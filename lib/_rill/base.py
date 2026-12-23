@@ -1597,6 +1597,19 @@ def _print_need(v):
 ESCAPE_BOUND = 10
 
 
+def identity(sess, call, args):
+    """identity(x): x, shown unless x is a call that hides its value (R's own evaluates it last: identity(invisible(5))
+    prints nothing, R 4.5.3)."""
+    e = call.args[0][1] if len(call.args) == 1 else None
+    if isinstance(e, Lang) and isinstance(e.fn, Sym):
+        f = sess.builtins.get(e.fn.name)
+        if e.fn.name in ("invisible", "(") and f is not None:
+            sess.visible = e.fn.name == "("
+        elif f is None and sess.frame is None:
+            raise NotSupported("identity() of a call of a function that may hide its value")
+    return args[0][1]
+
+
 def invisible(sess, call, args):
     v = args[0][1] if args else NULL
     sess.visible = False
@@ -2715,7 +2728,7 @@ BUILTINS["rownames"] = rownames_
 BUILTINS["colnames<-"] = colnames_assign_
 BUILTINS["rownames<-"] = rownames_assign_
 BUILTINS["row.names"] = row_names_
-BUILTINS["identity"] = lambda sess, call, args: args[0][1]
+BUILTINS["identity"] = identity
 BUILTINS["row.names<-"] = row_names_assign_
 BUILTINS["dimnames<-"] = dimnames_assign_
 BUILTINS["%o%"] = outer_op_
