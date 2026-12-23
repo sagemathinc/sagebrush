@@ -13,6 +13,8 @@ Parts of this package are ported from pandas 3.1.0 (https://github.com/pandas-de
 - **`py/pandas/_pd_options.py`:** the options machinery, from:
   - `pandas/_config/config.py`;
   - the validators of `pandas/core/config_init.py`.
+- **`py/pandas/_pd_datetime.py`:** the steps of a string date's fraction (`cast_from_unit`, `pandas/_libs/tslibs/conversion.pyx`) and of the format guessed from the first string (`guess_datetime_format`, `pandas/_libs/tslibs/parsing.pyx`).
+- **`py/pandas/_pd_groupby.py`:** the reductions, from `pandas/_libs/groupby.pyx`, and what `agg` does with a function's results and names, from `pandas/core/groupby/ops.py` (`extract_result`, `_cast_pointwise_result`) and `pandas/core/apply.py`.
 - **`py/pandas/_pd_frame.py`:** `DataFrame.assign`, from `pandas/core/frame.py`.
 - **`py/pandas/_pd_rank.py`:** ranking, from `pandas/_libs/algos.pyx` (rank_1d, rank_2d, rank_sorted_1d, Infinity, NegInfinity) and `pandas/_libs/groupby.pyx` (group_rank).
 - **`py/pandas/_pd_combine.py`:** an object column's value counts, from `pandas/_libs/hashtable_func_helper.pxi.in` (value_count_object) and the khash table of `pandas/_libs/include/pandas/vendored/klib/khash.h` and `khash_python.h`.
