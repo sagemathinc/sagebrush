@@ -82,6 +82,25 @@ fn json(op: &str, p: u64, a: &[u64], b: &[u64]) -> Value {
 }
 
 #[test]
+fn resultant_beyond_the_json_envelope() {
+    // Sage 10.10, including both sides of the old degree boundary.
+    let op = "nmod_poly_resultant";
+    for (p, n, expected) in [
+        ((1u64 << 61) - 1, 4096, 1738541148912780327),
+        ((1 << 61) - 1, 16384, 1559266993736286130),
+        (998244353, 65536, 458761234),
+    ] {
+        let mut a: Vec<_> = (0..n).map(|i| (31 * i * i + 5 * i + 23) % p).collect();
+        let mut b: Vec<_> = (0..n - 1).map(|i| (i * i * i + 17) % p).collect();
+        a.push(p - 1);
+        b.push(3);
+        let frame = req(op, p, &[&a, &b]);
+        assert_eq!(results(&call_bin(&frame)), Ok(vec![vec![expected]]));
+        assert_eq!(run_with(&frame, frame.len() - 1).unwrap_err().code, Code::Cap);
+    }
+}
+
+#[test]
 fn the_ops_agree_with_the_json_ops() {
     let mut s = 0x1234_5678_9abc_def1u64;
     // both sides of every cutoff (schoolbook/NTT, classical/Newton,
@@ -95,6 +114,9 @@ fn the_ops_agree_with_the_json_ops() {
             let r = results(&call_bin(&req("nmod_poly_divrem", p, &[&a, &b]))).unwrap();
             let j = json("nmod_poly_divrem", p, &a, &b);
             assert_eq!(r, vec![parse_csv(&j["q"]), parse_csv(&j["r"])], "divrem {p} {la} {lb}");
+            let op = "nmod_poly_resultant";
+            let r = results(&call_bin(&req(op, p, &[&a, &b]))).unwrap();
+            assert_eq!(r, vec![parse_csv(&json(op, p, &a, &b))], "resultant {p} {la} {lb}");
             let r = results(&call_bin(&req("nmod_poly_gcd", p, &[&a, &b]))).unwrap();
             assert_eq!(r, vec![parse_csv(&json("nmod_poly_gcd", p, &a, &b))], "gcd {p} {la} {lb}");
         }
