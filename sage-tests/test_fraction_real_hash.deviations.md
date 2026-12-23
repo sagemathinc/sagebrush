@@ -11,4 +11,6 @@ equals `r + 1`, by the products of numerators and denominators.
 | zeros with different denominators, all `== 0` | 4 different hashes | the hash of 0 |
 
 Python asks for equal hashes of equal objects: with different ones, `{a: 7}.get(b)` is `None` though `a == b`. Sagebrush
-hashes the reduced fraction. The fractions themselves stay as they are, unreduced.
+hashes the reduced fraction. The fractions themselves stay as they are, unreduced. Where the reduction in floating point
+finds no common factor, because of rounding, two such fractions can still have two hashes, as in Sage:
+`(r + 1)/(3*r + 2)` and `(r^2 - 1)/((3*r + 2)*(r - 1))`.
