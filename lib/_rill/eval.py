@@ -2043,7 +2043,7 @@ class Session:
             v = apply_method(self, name, e, args)
             if v is not None:
                 return v
-        if len(args) != 2 and name in _COUNTED:
+        if len(args) != 2 and name in _COUNTED and not (len(args) == 1 and name in ("+", "-")):
             from .language import wrong_count
             v = wrong_count(self, f, name, e, args)
             if v is not None:

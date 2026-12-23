@@ -1389,11 +1389,9 @@ def count_error(name, n, call):
 
 
 def wrong_count(sess, f, name, call, args):
-    """Operator name called with other than two arguments, as in `+`(1, 2, 3), do.call("<", list(1)) or a changed
+    """Operator name called with other than two arguments (nor a sign, -x), as in `+`(1, 2, 3), do.call("<", list(1)) or a changed
     call: R's error, after its arguments have run and a class's own method has had its turn; None to go on."""
     n = len(args)
-    if n == 1 and name in ("+", "-"):
-        return None
     if any(getattr(v, "attrs", None) and user_marked(v) for _, v in args):
         from .s3 import checked
         args = checked(sess, f, name, args, call)

@@ -7364,7 +7364,7 @@ import io, json, sys, tracemalloc
 sys.path.insert(0, "lib")
 from _rill import mem
 # (tryCatch()'s module and an error's, loaded at the first of each: not part of what the evaluation holds)
-import _rill.conditions, _rill.errors
+import _rill.conditions, _rill.errors, _rill.s3
 from _rill.eval import Session
 from _rill.parse import parse
 out = io.StringIO()

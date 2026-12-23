@@ -1487,17 +1487,17 @@
   },
   "rill-tests/env/test_3.R#env3-local-error-in-function-call": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out, the message the same",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (design/rill.md §14), the message the same",
    "sha256": "45cefb09a170cd8928bbb25c643751c8458beca0d9e3ddb083159b324cd87bbd"
   },
   "rill-tests/env/test_3.R#env3-local-error-builtin": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out, the message the same",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (design/rill.md §14), the message the same",
    "sha256": "56cf3f92e9510b17f0f48ba6eb28376e474ed5345186b78a56fb102377c03809"
   },
   "rill-tests/env/test_3.R#env3-codex-recall-local": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out, the message the same",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (design/rill.md §14), the message the same",
    "sha256": "f3860a3adabb324eacd8212db5813e132db4c1209a9044e60a3a408c05c96a60"
   },
   "rill-tests/lang/test_8.R#lang-get-missing": {
