@@ -57,9 +57,9 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
       return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
     }
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
-    // (not in place of a file's own that isn't an object)
-    const own = base.metadata.sagebrush ?? {};
-    if (c.ms != null && isObject(own)) base.metadata = { ...base.metadata, sagebrush: { ...own, ms: c.ms } };
+    // (not in place of a file's own there that says nothing of Sagebrush's: null, {} or no object)
+    const { sagebrush: own } = base.metadata;
+    if (c.ms != null && (own === undefined || (isObject(own) && Object.keys(own).length))) base.metadata = { ...base.metadata, sagebrush: { ...own, ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
     // documents can have different counts on the cell and each result, which round-trip independently.
     return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o = putNumbers(o), o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };

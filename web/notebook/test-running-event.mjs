@@ -282,7 +282,7 @@ try {
         b.code.replace(/\r\n/g, "\n") === (kind === "blankCRLF" ? " \n" : "") && b.n === null &&
         b.outputs.length === 0 && b.metadata?.tags?.[0] === "keep" &&
         // (nothing of the run's left; the line endings of its file noted)
-        JSON.stringify(b.metadata.sagebrush) === (kind === "blankCRLF" ? '{"source":[" \\r\\n"]}' : undefined)),
+        JSON.stringify(b.metadata.sagebrush_source) === (kind === "blankCRLF" ? '[" \\r\\n"]' : undefined)),
         `${kind}${suffix}: clear an imported blank with its original count and line endings`, u);
     }
   }

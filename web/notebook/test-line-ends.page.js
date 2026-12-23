@@ -83,12 +83,47 @@ window.run = async () => {
   }
   {
     // (an agent's edit here with \r\n, and another copy's of the same line)
-    const t = await page([{ id: "code", code: "a\nb", metadata: { sagebrush: { source: ["a\r\nb"] } } }]);
+    const t = await page([{ id: "code", code: "a\nb", metadata: { sagebrush_source: ["a\r\nb"] } }]);
     put("(one cell)", [["code", "a\r\nb"]], await t.saved());
     await t.nb.applyEdits({ set: [{ id: "code", code: "A\r\nB" }] }, { run: false });
     await t.there(set("code", { code: "A\nb" }));
     put("an agent's edit and another copy's: merged, with \\n", [["code", "A\nB"]], await t.saved());
     t.close();
+  }
+  // a setting of the cell changed here, its text in another copy: both kept (the note of the line ends goes with the text,
+  // which is no change of the metadata there); and the other way round
+  for (const ends of ["\r\n", "\n"]) for (const on of [true, false]) {
+    const own = on ? {} : { manual: true }, name = `${J(ends)}, "Run only by hand" ${on ? "set" : "cleared"}`;
+    const cells = () => IP.fromFile("m.ipynb", J({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [
+      { id: "c", cell_type: "code", metadata: { tags: ["t"], ...(on ? {} : { sagebrush: own }) }, execution_count: null, outputs: [], source: [`x=1${ends}`, "x"] },
+    ] })).cells;
+    const want = on ? { tags: ["t"], sagebrush: { manual: true } } : { tags: ["t"] };
+    const got = async (t) => { await t.saved(); return JSON.parse(IP.toIpynb({ mode: "python", ...(await t.stored()) })).cells.map((c) => [c.source.join(""), c.metadata]); };
+    const drop = (md) => { const { sagebrush_source: _s, ...rest } = md; return rest; };
+    {
+      const t = await page(cells());
+      await t.saved();
+      t.nb.setManual(t.cell("c"), on);
+      await t.there((cs) => cs.map((c) => ({ ...c, code: "x=2\nx", metadata: drop(c.metadata) })));
+      put(`${name} here, the text changed in another copy: both`, [["x=2\nx", want]], await got(t));
+      t.close();
+    }
+    {
+      const t = await page(cells());
+      await t.saved();
+      t.type("c", "x=3\nx");
+      await t.there((cs) => cs.map((c) => ({ ...c, metadata: { ...drop(c.metadata), ...(on ? { sagebrush: { manual: true } } : {}), ...(c.metadata.sagebrush_source ? { sagebrush_source: c.metadata.sagebrush_source } : {}) } })).map((c) => { if (!on) delete c.metadata.sagebrush; return c; }));
+      put(`${name} in another copy, the text changed here: both`, [["x=3\nx", want]], await got(t));
+      t.close();
+    }
+    {
+      const t = await page(cells());
+      await t.saved();
+      t.nb.setManual(t.cell("c"), on);
+      await t.there((cs) => cs.map((c) => ({ ...c, outputs: [{ output_type: "stream", name: "stdout", text: "1\n" }] })));
+      put(`${name} here, new outputs in another copy: the text as its file has it`, [[`x=1${ends}x`, want]], await got(t));
+      t.close();
+    }
   }
   {
     // (typed in the Markdown block editor, and undone there: not a change, so the other copy's deletion stands)
@@ -126,7 +161,7 @@ window.run = async () => {
     put("...and from the stored record", false, has(await t.stored()));
     t.close();
     // (an older page's: the text changed, the note left; opened here, and arriving from there)
-    const stale = [{ id: "s", type: "code", code: "x = 3", metadata: { tags: ["t"], sagebrush: { source: [`# ${SECRET}\r\nx = 1`] } } }, { id: "o", type: "code", code: "y" }];
+    const stale = [{ id: "s", type: "code", code: "x = 3", metadata: { tags: ["t"], sagebrush_source: [`# ${SECRET}\r\nx = 1`] } }, { id: "o", type: "code", code: "y" }];
     const raw = (rec) => new Promise((ok, no) => { const tx = w.main.transaction("notebooks", "readwrite"); tx.objectStore("notebooks").put(rec); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
     const old = crypto.randomUUID(), theirs = new W.IdbStore(w.main, old);
     await theirs.save({ name: "a", mode: "python", cells: [{ id: "s", type: "code", code: "x = 3" }] });
@@ -182,7 +217,7 @@ window.run = async () => {
   await again.release();
   {
     // (the workspace's write under the journal compares what it asked for with what is stored: so asked for without it)
-    const cells = (y) => [{ id: "s", type: "code", code: "x = 3", metadata: { sagebrush: { source: [`# ${SECRET}\r\nx = 1`] } } }, { id: "o", type: "code", code: y }];
+    const cells = (y) => [{ id: "s", type: "code", code: "x = 3", metadata: { sagebrush_source: [`# ${SECRET}\r\nx = 1`] } }, { id: "o", type: "code", code: y }];
     await w.create("/j.ipynb", { content: { mode: "python", cells: cells("y") } });
     const r = await w.write("/j.ipynb", { mode: "python", cells: cells("y2") }).then((x) => typeof x.rev, String), c = J((await w.read("/j.ipynb")).content);
     put("...and with the journal: written, without it", ["number", false, true], [r, has(c), c.includes("y2")]);

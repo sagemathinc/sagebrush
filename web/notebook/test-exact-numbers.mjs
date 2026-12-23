@@ -232,7 +232,7 @@ for (const sb of ["9007199254740993", "NaN", '"x"', "{}", "null", "[1,NaN]", "0"
   const w = parseExact(toIpynb(doc)), x = parseExact((await exported(doc)).s);
   same([text(w), text(x), text(w.cells[0])], [sb, sb, sb], `the notebook's sagebrush ${sb}${more}`);
   doc.cells[0].ms = 7;
-  same(text(parseExact(toIpynb(doc)).cells[0]), sb === "{}" || sb === "null" ? '{"ms":7}' : sb[0] === "{" ? '{"own":NaN,"ms":7}' : sb, `a cell's sagebrush ${sb}${more}, run`);
+  same(text(parseExact(toIpynb(doc)).cells[0]), sb === '{"own":NaN}' ? '{"own":NaN,"ms":7}' : sb, `a cell's sagebrush ${sb}${more}, run`);
   same(text(parseExact(toIpynb({ ...doc, mode: "cpython" }))), sb === '{"own":NaN}' ? '{"own":NaN,"mode":"cpython"}' : '{"mode":"cpython"}', `the notebook's sagebrush ${sb}${more}, a runtime chosen`);
 }
 // (Sagebrush's own note of a runtime goes with it)

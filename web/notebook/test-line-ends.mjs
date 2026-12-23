@@ -28,19 +28,24 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
   const pace = () => ({ signal: new AbortController().signal, breathe: async () => {}, stopped: () => { throw new Error("cancelled"); } });
   const exported = async (d) => { let s = ""; const dec = new TextDecoder(); for await (const b of notebookSlices(d, ipynbObject, pace())) s += dec.decode(b, { stream: true }); return s; };
   // (whatever the metadata is, and beside a run time: kept, with no note left in the file)
-  for (const md of [{}, { tags: ["x"] }, { sagebrush: {} }, { sagebrush: { ms: 5 } }, { z: 1, sagebrush: { x: 1, ms: 5 } }, { sagebrush: "x" }, { sagebrush: null }, { sagebrush: [1] }, { sagebrush: { source: 5, x: 1 } }]) {
-    const o = nb(md, ["a\r\n", "b\rc"]), d = open(o), want = J(md).includes("source") ? nb({ sagebrush: { x: 1 } }, o.cells[0].source) : o;
+  for (const md of [{}, { tags: ["x"] }, { sagebrush: {} }, { sagebrush: { ms: 5 } }, { z: 1, sagebrush: { x: 1, ms: 5 } }, { sagebrush: "x" }, { sagebrush: null }, { sagebrush: [1] }, { sagebrush: { source: 5, x: 1 } }, { sagebrush: { source: "vendor" } }, { sagebrush: { source: ["a\r\nb\rc"] } }, { sagebrush_source: "vendor" }, { sagebrush_source: ["a\nb"], z: 1 }, { sagebrush_source: [5] }, { sagebrush_source: null }]) {
+    const o = nb(md, ["a\r\n", "b\rc"]), d = open(o), want = o;
     check(d.cells[0].code === "a\nb\nc" && J(write(d)) === J(want), `metadata ${J(md)}: read with \\n, written as it was`, write(d).cells[0]);
     check((await exported(d)) === toIpynb(d), `metadata ${J(md)}: the workspace's export the same`);
     check(J(write(open(write(d)))) === J(want), `metadata ${J(md)}: ...twice`);
     d.cells[0].code = "a\nb\nc2";
     check(J(write(d).cells[0]) === J({ ...want.cells[0], source: ["a\n", "b\n", "c2"] }), `metadata ${J(md)}: changed: \\n, and no note`, write(d).cells[0]);
     const kept = fitCells(d.cells);
-    check(!/a\\r/.test(J(kept)) && J(write({ ...d, cells: kept }).cells[0]) === J(write(d).cells[0]), `metadata ${J(md)}: ...and what is stored has no note, the rest as it was`, kept);
-    // (something set beside the note since, "Run only by hand" say: kept, whatever the file had there)
-    const e = open(o), c = e.cells[0];
-    if (c.metadata.sagebrush) c.metadata = { ...c.metadata, sagebrush: { ...c.metadata.sagebrush, manual: true } };
-    check(write(e).cells[0].metadata.sagebrush?.manual === true && !("source" in write(e).cells[0].metadata.sagebrush), `metadata ${J(md)}: a setting made since is written`, write(e).cells[0]);
+    check((/a\\r/.test(J(md)) || !/a\\r/.test(J(kept))) && J(write({ ...d, cells: kept }).cells[0]) === J(write(d).cells[0]), `metadata ${J(md)}: ...and what is stored has no note, the rest as it was`, kept);
+    // (something set beside the note since, "Run only by hand" say: written, with the line ends)
+    const e = open(o), c = e.cells[0], sb = { ...(typeof md.sagebrush === "object" && !Array.isArray(md.sagebrush) ? md.sagebrush : {}), manual: true };
+    c.metadata = { ...c.metadata, sagebrush: sb };
+    check(J(write(e).cells[0].source) === J(o.cells[0].source) && J(write(e).cells[0].metadata.sagebrush) === J(sb), `metadata ${J(md)}: a setting made since is written`, write(e).cells[0]);
+    // (the same metadata in a file with \n only: also as it was, read once or twice, and once the text changed)
+    const p = nb(md, ["a\n", "b"]), q = open(p);
+    check(J(write(q)) === J(p) && (await exported(q)) === toIpynb(q) && J(write(open(write(q)))) === J(p), `metadata ${J(md)}, \\n only: written as it was`, write(q).cells[0]);
+    q.cells[0].code = "c";
+    check(J(write({ ...q, cells: fitCells(q.cells) }).cells[0]) === J({ ...p.cells[0], source: ["c"] }), `metadata ${J(md)}, \\n only: changed, the metadata as it was`, write(q).cells[0]);
   }
   // (beside a note of numbers JSON doesn't keep (src/exact-json.ts), whatever the file has in `sagebrush`: both put back; the text changed, the numbers still)
   const plain = (t) => JSON.parse(t.replace(/\bNaN\b/g, '"nan"').replace(/\b9007199254740993\b/g, '"big"'));
@@ -52,8 +57,11 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
     check(!/a\\r/.test(J(cells)) && J(w2) === J({ ...plain(t).cells[0], source: ["a\n", "c"] }), `with numbers${sb}: the text changed, the numbers kept`, w2);
   }
   check(!/sagebrush/.test(J(open(nb({}, ["a\n", "b"])))), "a file with \\n only: no note");
-  const own = write(open(nb({ sagebrush: { source: ["a\r\nb"] } }, ["a\n", "b"]))).cells[0];
-  check(J(own) === J(nb({}, ["a\n", "b"]).cells[0]), "a note that came in a file isn't one", own);
+  // (a note in a file, which an older page's export has: its text is not taken, nor kept; a value beside it is)
+  for (const [note, left] of [[["a\r\nb"], {}], [["OLD\r\nb"], {}], [["OLD\r\nb", "vendor"], { sagebrush_source: "vendor" }], [[null, "vendor"], { sagebrush_source: "vendor" }]]) for (const src of [["a\n", "b"], ["a\r\n", "b"]]) {
+    const own = write(open(nb({ sagebrush_source: note }, src))).cells[0];
+    check(J(own) === J(nb(left, src).cells[0]), `a note ${J(note)} that came in a file isn't one`, own);
+  }
   check(J(write(open(nb([1], ["a\r\n", "b"]))).cells[0].source) === J(["a\n", "b"]), "metadata that can't hold a note: \\n");
   // (nbformat 3; and the workspace's writes, an agent's say)
   const v3 = open({ nbformat: 3, nbformat_minor: 0, metadata: {}, worksheets: [{ cells: [{ cell_type: "code", input: ["a\r\n", "b"], metadata: {}, outputs: [] }, { cell_type: "heading", level: 2, source: ["t"], metadata: {} }] }] });
@@ -102,7 +110,7 @@ try {
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const r = await ev("window.run()", 60000);
   for (const [name, { want, got }] of Object.entries(r ?? {})) check(J(got) === J(want), name, { got, want });
-  check(Object.keys(r ?? {}).length === 37, "every case run", Object.keys(r ?? {}));
+  check(Object.keys(r ?? {}).length === 49, "every case run", Object.keys(r ?? {}));
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

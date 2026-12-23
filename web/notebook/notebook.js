@@ -27,7 +27,7 @@ import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
-import { FALLBACK_BASE, fitCells, fitSource, isObject, withCellIds } from "./nbformat.js";
+import { FALLBACK_BASE, fitCells, fitSource, isObject, joinNote, splitNote, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
@@ -3970,12 +3970,15 @@ export function createNotebook(root, opts = {}) {
       // (the base's mark, when there is a base: with equal outputs the mark merges as a field does, a change on one side
       //  kept (a run here that cleared it, its outputs the same bytes, stays cleared); with no base, either side's)
       const baseMark = b ? sbOf({ metadata: JSON.parse(b.metadata) }).hostOutputs === true : null;
-      if ("metadata" in rc) { // (TimeTravel's versions have none)
-        const lm = JSON.stringify(c.metadata ?? null), rm = JSON.stringify(rc.metadata ?? null);
-        if (lm !== rm) {
-          if (b && b.metadata === rm) dirty = true;
-          else c.metadata = rc.metadata ?? null;
-        }
+      // (the note of a file's line ends (nbformat.js) goes with the text it is of, not with the metadata's merge: an edit
+      //  there drops it, which is no change of the metadata)
+      if ("metadata" in rc && JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null)) { // (TimeTravel's versions have none)
+        const [lm, ln] = splitNote(c.metadata), [rm, rn] = splitNote(rc.metadata), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
+        const theirs = JSON.stringify(rm);
+        const changed = JSON.stringify(lm) !== theirs, mine = changed && b && JSON.stringify(bm) === theirs; // (changed here only: kept)
+        const there = rc.code ?? "", note = b && (c.ta.value === there ? bn === rn : b.code === there) ? ln : rn;
+        if (mine || note !== rn) dirty = true;
+        c.metadata = joinNote(mine ? lm : rm, note); // (dropped below if the merged text is another)
       }
       // the last run time (a cache, never a conflict): a change here only is
       // kept; otherwise the incoming one, unless it has none

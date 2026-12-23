@@ -145,42 +145,40 @@ export function upgradeV3Output(o, v = 3) {
 }
 
 // A cell's text is read with "\n" for each line end, as an editor has it, and everything reads that.  A file's own text, when
-// it has others ("\r\n", "\r"), is noted beside it, in metadata.sagebrush.source: [the text] (or [the text, the file's own
-// `sagebrush`], when that is {} or no object, so can't hold a note), and is written back by sourceOf while the cell's text
-// is still the one it was read as (#2891).  Never in a written file; one that came with it isn't a note.  A note of another
-// text than the cell's is an old text of it, which the person may have meant to be gone: fitSource drops it, at the edit
-// (notebook.js) and in whatever is stored (stores.js, workspace/api.ts nbDoc).
+// it has others ("\r\n", "\r"), is noted beside it, in the cell's metadata, under a key of its own (NOTE): [the text]; and is
+// written back by sourceOf while the cell's text is still the one it was read as (#2891).  Never in a written file; one that
+// came with it (an older page's export) isn't read, and is taken out.  With any other value of a file's own under that key:
+// [the text or null, that value], so it is kept.  A note of another text than the cell's is an old text of it, which the
+// person may have meant to be gone: fitSource drops it, at the edit (notebook.js) and in whatever is stored (stores.js,
+// workspace/api.ts nbDoc).
+const NOTE = "sagebrush_source";
 const LF = (t) => t.replace(/\r\n?/g, "\n");
 export const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-function noteSource(md, src) {
-  let sb = md?.sagebrush;
-  if (isObject(sb) && Object.hasOwn(sb, "source")) {
-    const { source: _s, ...others } = sb;
-    md = { ...md, sagebrush: others };
-    if (!Object.keys(others).length) delete md.sagebrush;
-    sb = md.sagebrush;
-  }
-  if (!src.includes("\r") || !(md == null || isObject(md))) return md;
-  const fits = isObject(sb) && Object.keys(sb).length > 0;
-  return { ...md, sagebrush: { ...(fits ? sb : {}), source: fits || sb === undefined ? [src] : [src, sb] } };
+const isNote = (v) => Array.isArray(v) && ((typeof v[0] === "string" && v[0].includes("\r")) ? v.length === 1 || v.length === 2 : v[0] === null && v.length === 2);
+/** A cell's metadata in two: [the metadata as its file has it, or null; the text noted, or null]. */
+export function splitNote(metadata) {
+  const note = metadata?.[NOTE];
+  if (!isNote(note)) return [metadata ?? null, null];
+  if (note.length > 1) return [{ ...metadata, [NOTE]: note[1] }, note[0]];
+  const { [NOTE]: _n, ...own } = metadata;
+  return [Object.keys(own).length ? own : null, note[0]];
+}
+/** ...and together again, for a cell whose text is `code` (when given): a noted text that isn't that one is dropped. */
+export function joinNote(own, text, code) {
+  if (own != null && !isObject(own)) return own; // (a file's, that can't hold a note)
+  const has = own != null && Object.hasOwn(own, NOTE), keep = typeof text === "string" && text.includes("\r") && (code === undefined || LF(text) === code);
+  return keep || has ? { ...own, [NOTE]: has ? [keep ? text : null, own[NOTE]] : [text] } : own;
 }
 /** A cell's text and metadata as its file has them. */
 export function sourceOf(c) {
-  const metadata = c.metadata ?? {}, note = metadata.sagebrush?.source;
-  if (!Array.isArray(note)) return { source: c.code, metadata };
-  const { source: _s, ...sb } = metadata.sagebrush, bare = !Object.keys(sb).length;
-  // (the file's own, unless something was set beside the note since)
-  const md = { ...metadata, sagebrush: bare && note.length > 1 ? note[1] : sb };
-  if (bare && note.length < 2) delete md.sagebrush;
-  return { source: typeof note[0] === "string" && LF(note[0]) === c.code ? note[0] : c.code, metadata: md };
+  const [own, text] = splitNote(c.metadata);
+  return { source: text !== null && LF(text) === c.code ? text : c.code, metadata: own ?? {} };
 }
 
 /** The metadata of a cell whose text is `code`: without a note of another text; the same object when there is none. */
 export function fitSource(metadata, code) {
-  const note = metadata?.sagebrush?.source;
-  if (!Array.isArray(note) || (typeof note[0] === "string" && LF(note[0]) === code)) return metadata;
-  const md = sourceOf({ code, metadata }).metadata;
-  return Object.keys(md).length ? md : null;
+  const [own, text] = splitNote(metadata);
+  return text === null || LF(text) === code ? metadata : joinNote(own, null, code);
 }
 /** A notebook document's cells, each with fitSource's metadata; the same array when none has another. */
 export function fitCells(cells) {
@@ -227,7 +225,7 @@ export function cellOf(c, v3 = 0) {
   }
   if (v3 && c.cell_type === "code" && c.collapsed !== undefined) md = { ...md, collapsed: c.collapsed };
   // (a heading's text is made here, on one line)
-  md = noteSource(md, c.cell_type === "heading" ? "" : given);
+  md = joinNote(splitNote(md)[0], c.cell_type === "heading" ? null : given, src);
   const metadata = md && typeof md === "object" && Object.keys(md).length ? { metadata: md } : {};
   if (c.cell_type === "code") {
     const outputs = Array.isArray(c.outputs) ? (v3 ? c.outputs.map((o) => upgradeV3Output(o, v3)) : c.outputs) : [];
