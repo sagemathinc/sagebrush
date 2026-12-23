@@ -1,4 +1,5 @@
 # Sage 10.10's answers: a named permutation group's degree must be an integer; 5/2 was cut down to 2.
+# (Sage keeps the groups it made: after TransitiveGroup(4, 1), numpy.complex128(4) finds it. The rows ask first.)
 import numpy as np
 from fractions import Fraction
 def row(name, f):
@@ -27,3 +28,20 @@ for bad in (None, -1, -1/2, 'x', 7): row('MathieuGroup(%r)' % (bad,), lambda: Ma
 for bad in (None, -1, -1/2, 'x'):
     row('SymmetricGroup(%r)' % (bad,), lambda: SymmetricGroup(bad))
     row('AlternatingGroup(%r)' % (bad,), lambda: AlternatingGroup(bad))
+# strings, as Integer() reads them: a prefix without a space inside, then digits
+for s in ('4', ' 4 ', '+4', '-4', '0x4', '0X4', '0x 4', '+0x4', '- 0x4', '0b100', '0o4', '04', '4 4', '0x_4', '0_x4', '0xb1', '0x+4', '0x-4', '0x+b', '0X+4', '0b+100', '0o-4', '0 x 4', '0 x4', '-0 x4', '0x0x4', '0o0o4', '0b0b1', '0x', '', '+', '4.0', '1/2', '0xg'):
+    row('Integer(%r)' % (s,), lambda: Integer(s))
+    row('SymmetricGroup(%r)' % (s,), lambda: str(SymmetricGroup(s)))
+for s in ('0x+b', '0xb'): row('MathieuGroup(%r)' % (s,), lambda: MathieuGroup(s).order())
+for s in ('0x+2', '0x2'): row('TransitiveGroup(4, %r)' % (s,), lambda: TransitiveGroup(4, s).order())
+# symbolic integers that == does not decide, and near ones that are none
+one = sqrt(e^2)/e; un = sqrt(pi^2)/pi
+for name, v in (('sqrt(e^2)/e*5', 5*one), ('sqrt(pi^2)/pi*5', 5*un), ('5 + 10^-40', SR(5) + 10^-40), ('5 + 10^-40*pi', 5 + 10^-40*pi), ('5 + 10^-400*pi', 5 + SR(10)^-400*pi), ('sqrt(25 + 10^-30)', sqrt(SR(25) + 10^-30)), ('one + 1/2', one + 1/2), ('sqrt(2)*sqrt(8) + 1', sqrt(2)*sqrt(8) + 1), ('floor(pi) + 2', floor(pi) + 2), ('log(e^5)', log(e^5)), ('5 + I', 5 + I), ('x', SR.var('x'))):
+    row(name, lambda: [SymmetricGroup(v).order(), AlternatingGroup(v).order(), CyclicPermutationGroup(v).order(), DihedralGroup(v).order(), TransitiveGroup(v, 1).order(), TransitiveGroups(v).cardinality()])
+    row(name + ' in PGL and PSL', lambda: [PGL(2, v).order(), PSL(v - 3, 3).order()])
+row('MathieuGroup of a symbolic 12', lambda: MathieuGroup(12*one).order())
+row('PSL and PGL of a symbolic 2', lambda: (PSL(2*one, 5).order(), PGL(2*one, 5).order()))
+for name, v in (('numpy.bool_', np.bool_(True)), ('numpy.complex128', np.complex128(6)), ('bytearray', bytearray(b'6')), ('memoryview', memoryview(b'6')), ('bytes', b'6')):
+    row(name, lambda: str(SymmetricGroup(v)))
+    row(name + ' as a transitive degree', lambda: TransitiveGroups(v).cardinality())
+    row(name + ' as a number', lambda: TransitiveGroup(9, v).order())

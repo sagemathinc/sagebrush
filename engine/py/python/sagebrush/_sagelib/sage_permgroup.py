@@ -78,18 +78,21 @@ def _named_degree(n):
     3), as Sage's named groups take it."""
     import sage_all
     value = sage_all._int_value(n)
-    if n is not None and not isinstance(n, (str, bytes)) and not bool(n == value):
+    if n is not None and not isinstance(n, (str, bytes)) and not bool(n == value) and not _undecided(n, value):
         # (the symbolic 1/2 is 0 to int())
         raise TypeError("%s is not an integer" % (n,))
     return value
 
 
-def _transitive_index(x):
-    """A degree or a number of a transitive group: 0.5 is Sage's TypeError
-    (NumPy's booleans are 0 and 1 here)."""
-    if type(x).__module__ == "numpy" and type(x).__name__.startswith("bool"):
-        return int(x)
-    return _named_degree(x)
+def _undecided(n, value):
+    """Whether the symbolic n may be the integer though == does not show it,
+    as for sqrt(e^2)/e*5: they agree to 1900 bits after the point."""
+    if not hasattr(n, "_op"):
+        return False
+    try:
+        return all(bool(abs(n.n(prec) - value) * 2**(prec - 100) < 1) for prec in (200, 2000))
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return False
 
 
 def _parse_cycles(s, projective=False):
@@ -1758,7 +1761,7 @@ class SymmetricGroup(_Named):
     """
     def __new__(cls, n):
         labels = None
-        if not isinstance(n, (str, bytes)) and hasattr(n, "__iter__"):
+        if not isinstance(n, (str, bytes, bytearray, memoryview)) and hasattr(n, "__iter__"):
             labels = list(n)
             n = len(labels)
         n = _named_degree(n)
@@ -2532,7 +2535,7 @@ class TransitiveGroup(_Named):
     """
 
     def __new__(cls, n, k):
-        n, k = _transitive_index(n), _transitive_index(k)
+        n, k = _named_degree(n), _named_degree(k)
         r = _call("transitive_group", n=n, k=k)
         G = object.__new__(cls)
         PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, n + 1), canonicalize=False)
@@ -2587,7 +2590,7 @@ class TransitiveGroups:
     """
 
     def __init__(self, n):
-        self._n = _transitive_index(n)
+        self._n = _named_degree(n)
         self._count = _call("transitive_group", n=self._n)
 
     def __repr__(self):
