@@ -44,23 +44,19 @@ for f in (lambda: ast.parse("x = 1  # type: int", type_comments=True), lambda: a
   ]);
 });
 
-// Known divergences, pinned beside CPython 3.14.10's answers: no cp1252 codec (#17724), and an eval-mode SyntaxError at
-// the end of input without a final newline has the end marker's position after the newline Sagebrush's tokenizer adds
-// (#17725). When either is fixed, its row moves to test/ast_cases.py.
-test("ast.parse's known divergences from CPython 3.14.10 (#17724, #17725)", () => {
+// Known divergence, pinned beside CPython 3.14.10's answer: no cp1252 codec (#17724). When it is fixed, its row moves to
+// test/ast_cases.py.
+test("ast.parse's known divergence from CPython 3.14.10 (#17724)", () => {
   const src = String.raw`
 import ast
-for f in (lambda: ast.parse(b"# coding: cp1252\nx = '\x80'"), lambda: ast.parse("1 +", mode="eval")):
-    try:
-        print(ast.dump(f()))
-    except SyntaxError as e:
-        print(repr(e.msg), e.lineno, e.offset, repr(e.text), e.end_lineno, e.end_offset)
+try:
+    print(ast.dump(ast.parse(b"# coding: cp1252\nx = '\x80'")))
+except SyntaxError as e:
+    print(repr(e.msg), e.lineno, e.offset, repr(e.text), e.end_lineno, e.end_offset)
 `;
   const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(got, [
     // CPython: Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='€'))])
     "'unknown encoding: cp1252' 0 -1 None None None",
-    // CPython: 'invalid syntax' 1 0 '1 +' 1 0
-    "'invalid syntax' 1 4 '1 +' 1 5",
   ]);
 });
