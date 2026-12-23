@@ -12,6 +12,7 @@
     ],
     "differs": [
       "Explicit ndmax is unsupported and raises NotImplementedError.",
+      "Fixed-width bytes, void and structured dtypes raise NotImplementedError. Bytes data without a dtype gives an object array (NumPy: a fixed-width bytes one).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line.",
       "Array interfaces require a data buffer. Raw pointers and like= dispatch are unsupported."
     ],
@@ -30,6 +31,7 @@
       }
     ],
     "differs": [
+      "Fixed-width bytes, void and structured dtypes raise NotImplementedError. Bytes data without a dtype gives an object array (NumPy: a fixed-width bytes one).",
       "Does not accept the argument device, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line.",
       "Array interfaces require a data buffer. Raw pointers and like= dispatch are unsupported."
@@ -3703,7 +3705,7 @@
   {
     "name": "numpy.dtype",
     "kind": "function",
-    "signature": "(obj)",
+    "signature": "(dtype, align=False, copy=False)",
     "summary": "A data type: float64, int64, complex128, bool, ...",
     "examples": [
       {
@@ -3720,6 +3722,7 @@
       }
     ],
     "differs": [
+      "Fixed-width bytes, void, structured and subarray dtypes, align=True, copy=True and metadata raise NotImplementedError.",
       "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested.",
       "Byte order conversion supports numeric dtypes."
     ],

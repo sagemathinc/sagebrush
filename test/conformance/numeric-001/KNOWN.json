@@ -1251,11 +1251,11 @@
     }
   },
   "NP251-result-type-004": {
-    "reason": "Structured dtypes are refused (NotImplementedError); NumPy raises DTypePromotionError.",
+    "reason": "Structured dtypes are explicitly unsupported; NumPy reports that int8 and void have no common dtype.",
     "observed": {
       "error": {
         "class": "NotImplementedError",
-        "message": "structured array dtypes are not supported",
+        "message": "structured dtype is not supported yet",
         "phase": "expression"
       },
       "id": "NP251-result-type-004",
@@ -1263,12 +1263,14 @@
     }
   },
   "NP251-result-type-005": {
-    "reason": "Structured dtype promotion is silently replaced by float64 (B40 F8).",
+    "reason": "Structured dtypes are explicitly unsupported; NumPy reports that int8 and void have no common dtype.",
     "observed": {
-      "id": "NP251-result-type-005",
-      "value": {
-        "dtype": "float64"
+      "error": {
+        "class": "NotImplementedError",
+        "message": "structured dtype is not supported yet",
+        "phase": "expression"
       },
+      "id": "NP251-result-type-005",
       "warnings": []
     }
   }

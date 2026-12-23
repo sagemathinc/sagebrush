@@ -262,7 +262,7 @@
           "value": "R = QQ[('u',)]; (u,) = R._first_ngens(1)\nS = R[('v',)]; (v,) = S._first_ngens(1)\nans = (u+v)**Integer(2)"
         },
         "result": {
-          "error": "TypeError"
+          "value": "v^2 + 2*u*v + u^2"
         }
       }
     },

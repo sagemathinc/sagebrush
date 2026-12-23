@@ -913,7 +913,8 @@ def issubdtype(arg1, arg2):
 def result_type(*arrays_and_dtypes):
     if not arrays_and_dtypes:
         raise ValueError("at least one array or dtype is required")
-    return _np.result_type(*arrays_and_dtypes)
+    # (an np.str_ is a string of its own length, never the name of a dtype)
+    return _np.result_type(*[x.dtype if isinstance(x, str_) else x for x in arrays_and_dtypes])
 
 
 def promote_types(type1, type2):
@@ -940,7 +941,7 @@ def can_cast(from_, to, casting="safe"):
     if mode not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     casting = mode
-    a = from_.dtype if isinstance(from_, ndarray) else dtype(from_)
+    a = from_.dtype if isinstance(from_, (ndarray, str_)) else dtype(from_)
     if a == b or casting == "unsafe":
         return True
     # (an unsized string target, str or 'U0', takes any string of its kind, in every mode)
@@ -959,6 +960,9 @@ def can_cast(from_, to, casting="safe"):
         return True
     if a.kind == b.kind == "U":
         return casting == "same_kind" or a.itemsize <= b.itemsize
+    # (a string to a number only by "unsafe")
+    if a.kind == "U":
+        return False
     if _np.result_type(a, b) == b:
         return True
     if casting == "same_kind":
@@ -6776,7 +6780,26 @@ def _search_key(x):
     return (r_nan, i_nan, 0 if r_nan else r, 0 if i_nan else i)
 
 
-def _search_generic(a, values, left):
+def _search_numeric(n, at, values, left):
+    # NumPy 2.5.1's numeric binsearch (binsearch.cpp): each value's range of n candidates halved, then one last
+    # comparison. On an unsorted array or interior NaNs its index can differ from bisect's.
+    if n:
+        at(n // 2)  # (the first pivot, read even with no values: a sorter's index there is checked)
+    result = []
+    for x in values:
+        pos, length = 0, n
+        while length > 1:
+            half = length // 2
+            length -= half
+            if at(pos + half) < x if left else not x < at(pos + half):
+                pos += half
+        if n and (at(pos) < x if left else not x < at(pos)):
+            pos += 1
+        result.append(pos)
+    return result
+
+
+def _search_generic(n, at, values, left):
     # NumPy's generic search reuses the previous bound. This matters for
     # unordered object pairs (numpy#15499) and for numeric bins whose order
     # changes when promoted to Unicode.
@@ -6788,14 +6811,14 @@ def _search_generic(a, values, left):
     # Even with no haystack, the first key is compared with itself.
     prev = values[0] if values else None
     for x in values:
-        hi = len(a)
+        hi = n
         if not before(prev, x) and result:
             hi = _builtins.min(lo + 1, hi)
             lo = 0
         prev = x
         while lo < hi:
             mid = (lo + hi) // 2
-            if before(a[mid], x):
+            if before(at(mid), x):
                 lo = mid + 1
             else:
                 hi = mid
@@ -6809,7 +6832,6 @@ def _check_search_depth(a):
 
 
 def searchsorted(a, v, side="left", sorter=None):
-    import bisect
     a = asarray(a)
     _check_search_depth(a)
     vv = asarray(v)
@@ -6826,17 +6848,26 @@ def searchsorted(a, v, side="left", sorter=None):
         a = a.astype(str)
     kinds = a.dtype.kind + vv.dtype.kind
     a = a.tolist()
+    n = len(a)
+    at = a.__getitem__
     if sorter is not None:
-        a = [a[i] for i in asarray(sorter).tolist()]
+        order = asarray(sorter).tolist()
+        if len(order) != n:
+            raise ValueError("sorter.size must equal a.size")
+
+        def at(i):
+            # (checked as it is read, as NumPy's: an index the search never reaches is not refused)
+            j = order[i]
+            if j < 0 or j >= n:
+                raise ValueError("Sorter index out of range.")
+            return a[j]
     values = vv.ravel().tolist()
     if "O" in kinds or "U" in kinds:
-        res = _search_generic(a, values, left)
+        res = _search_generic(n, at, values, left)
+    elif "c" in kinds or "f" in kinds:
+        res = _search_numeric(n, lambda i: _search_key(at(i)), [_search_key(x) for x in values], left)
     else:
-        f = bisect.bisect_left if left else bisect.bisect_right
-        if "c" in kinds or "f" in kinds:
-            res = [f(a, _search_key(x), key=_search_key) for x in values]
-        else:
-            res = [f(a, x) for x in values]
+        res = _search_numeric(n, at, values, left)
     if not vv.ndim:
         return int64(res[0])
     # (an empty v: a new empty array, NumPy's all-zero strides, not reshape's)
