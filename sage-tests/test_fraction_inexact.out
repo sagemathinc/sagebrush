@@ -1,0 +1,720 @@
+Integer Ring Real Field with 53 bits of precision f + g | (2.00000000000000*x^2 + 6.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision g + f | (2.00000000000000*x^2 + 6.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f - g | (2.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision g - f | (-2.00000000000000*x - 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f * g | (x^2 + x)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision g * f | (x^2 + x)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f / g | (x^2 + 4.00000000000000*x + 3.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision g / f | (x^2 + 2.00000000000000*x)/(x^2 + 4.00000000000000*x + 3.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f == g | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision g == f | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision f + 1/X | (x^2 + 2.00000000000000*x + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision 1/X + f | (x^2 + 2.00000000000000*x + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f - 1/X | (x^2 - 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision 1/X - f | (-x^2 + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f * 1/X | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision 1/X * f | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f / 1/X | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision 1/X / f | (x + 2.00000000000000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f == 1/X | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision 1/X == f | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision f + c | (2.50000000000000*x + 4.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision c + f | (2.50000000000000*x + 4.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f - c | (-0.500000000000000*x - 2.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision c - f | (0.500000000000000*x + 2.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f * c | (1.50000000000000*x + 1.50000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision c * f | (1.50000000000000*x + 1.50000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f / c | (0.666666666666667*x + 0.666666666666667)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision c / f | (1.50000000000000*x + 3.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f == c | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision c == f | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision f + X | (x^2 + 3.00000000000000*x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision X + f | (x^2 + 3.00000000000000*x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f - X | (-x^2 - x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision X - f | (x^2 + x - 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f * X | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision X * f | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f / X | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision X / f | (x^2 + 2.00000000000000*x)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f == X | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision X == f | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision f + 1 | (2.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision 1 + f | (2.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f - 1 | -1.00000000000000/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision 1 - f | 1.00000000000000/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f * 1 | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision 1 * f | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f / 1 | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision 1 / f | (x + 2.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Integer Ring Real Field with 53 bits of precision f == 1 | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision 1 == f | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision f + 1/y | TypeError
+Integer Ring Real Field with 53 bits of precision 1/y + f | TypeError
+Integer Ring Real Field with 53 bits of precision f - 1/y | TypeError
+Integer Ring Real Field with 53 bits of precision 1/y - f | TypeError
+Integer Ring Real Field with 53 bits of precision f * 1/y | TypeError
+Integer Ring Real Field with 53 bits of precision 1/y * f | TypeError
+Integer Ring Real Field with 53 bits of precision f / 1/y | TypeError
+Integer Ring Real Field with 53 bits of precision 1/y / f | TypeError
+Integer Ring Real Field with 53 bits of precision f == 1/y | False | <class 'bool'>
+Integer Ring Real Field with 53 bits of precision 1/y == f | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision f + g | (2.0000*x^2 + 6.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision g + f | (2.0000*x^2 + 6.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f - g | (2.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision g - f | (-2.0000*x - 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f * g | (x^2 + x)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision g * f | (x^2 + x)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f / g | (x^2 + 4.0000*x + 3.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision g / f | (x^2 + 2.0000*x)/(x^2 + 4.0000*x + 3.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f == g | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision g == f | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision f + 1/X | (x^2 + 2.0000*x + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision 1/X + f | (x^2 + 2.0000*x + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f - 1/X | (x^2 - 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision 1/X - f | (-x^2 + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f * 1/X | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision 1/X * f | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f / 1/X | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision 1/X / f | (x + 2.0000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f == 1/X | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision 1/X == f | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision f + c | (2.5000*x + 4.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision c + f | (2.5000*x + 4.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f - c | (-0.50000*x - 2.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision c - f | (0.50000*x + 2.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f * c | (1.5000*x + 1.5000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision c * f | (1.5000*x + 1.5000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f / c | (0.66667*x + 0.66667)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision c / f | (1.5000*x + 3.0000)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f == c | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision c == f | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision f + X | (x^2 + 3.0000*x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision X + f | (x^2 + 3.0000*x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f - X | (-x^2 - x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision X - f | (x^2 + x - 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f * X | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision X * f | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f / X | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision X / f | (x^2 + 2.0000*x)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f == X | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision X == f | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision f + 1 | (2.0000*x + 3.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision 1 + f | (2.0000*x + 3.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f - 1 | -1.0000/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision 1 - f | 1.0000/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f * 1 | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision 1 * f | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f / 1 | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision 1 / f | (x + 2.0000)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Integer Ring Real Field with 20 bits of precision f == 1 | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision 1 == f | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision f + 1/y | TypeError
+Integer Ring Real Field with 20 bits of precision 1/y + f | TypeError
+Integer Ring Real Field with 20 bits of precision f - 1/y | TypeError
+Integer Ring Real Field with 20 bits of precision 1/y - f | TypeError
+Integer Ring Real Field with 20 bits of precision f * 1/y | TypeError
+Integer Ring Real Field with 20 bits of precision 1/y * f | TypeError
+Integer Ring Real Field with 20 bits of precision f / 1/y | TypeError
+Integer Ring Real Field with 20 bits of precision 1/y / f | TypeError
+Integer Ring Real Field with 20 bits of precision f == 1/y | False | <class 'bool'>
+Integer Ring Real Field with 20 bits of precision 1/y == f | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision f + g | (2.0000000000000000000000000000*x^2 + 6.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision g + f | (2.0000000000000000000000000000*x^2 + 6.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f - g | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision g - f | (-2.0000000000000000000000000000*x - 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f * g | (x^2 + x)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision g * f | (x^2 + x)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f / g | (x^2 + 4.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision g / f | (x^2 + 2.0000000000000000000000000000*x)/(x^2 + 4.0000000000000000000000000000*x + 3.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f == g | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision g == f | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision f + 1/X | (x^2 + 2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision 1/X + f | (x^2 + 2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f - 1/X | (x^2 - 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision 1/X - f | (-x^2 + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f * 1/X | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision 1/X * f | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f / 1/X | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision 1/X / f | (x + 2.0000000000000000000000000000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f == 1/X | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision 1/X == f | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision f + c | (2.5000000000000000000000000000*x + 4.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision c + f | (2.5000000000000000000000000000*x + 4.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f - c | (-0.50000000000000000000000000000*x - 2.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision c - f | (0.50000000000000000000000000000*x + 2.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f * c | (1.5000000000000000000000000000*x + 1.5000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision c * f | (1.5000000000000000000000000000*x + 1.5000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f / c | (0.66666666666666666666666666667*x + 0.66666666666666666666666666667)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision c / f | (1.5000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f == c | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision c == f | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision f + X | (x^2 + 3.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision X + f | (x^2 + 3.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f - X | (-x^2 - x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision X - f | (x^2 + x - 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f * X | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision X * f | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f / X | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision X / f | (x^2 + 2.0000000000000000000000000000*x)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f == X | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision X == f | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision f + 1 | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision 1 + f | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f - 1 | -1.0000000000000000000000000000/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision 1 - f | 1.0000000000000000000000000000/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f * 1 | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision 1 * f | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f / 1 | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision 1 / f | (x + 2.0000000000000000000000000000)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Integer Ring Real Field with 100 bits of precision f == 1 | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision 1 == f | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision f + 1/y | TypeError
+Integer Ring Real Field with 100 bits of precision 1/y + f | TypeError
+Integer Ring Real Field with 100 bits of precision f - 1/y | TypeError
+Integer Ring Real Field with 100 bits of precision 1/y - f | TypeError
+Integer Ring Real Field with 100 bits of precision f * 1/y | TypeError
+Integer Ring Real Field with 100 bits of precision 1/y * f | TypeError
+Integer Ring Real Field with 100 bits of precision f / 1/y | TypeError
+Integer Ring Real Field with 100 bits of precision 1/y / f | TypeError
+Integer Ring Real Field with 100 bits of precision f == 1/y | False | <class 'bool'>
+Integer Ring Real Field with 100 bits of precision 1/y == f | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision f + g | (2.00000000000000*x^2 + 6.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision g + f | (2.00000000000000*x^2 + 6.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f - g | (2.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision g - f | (-2.00000000000000*x - 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f * g | (x^2 + x)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision g * f | (x^2 + x)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f / g | (x^2 + 4.00000000000000*x + 3.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision g / f | (x^2 + 2.00000000000000*x)/(x^2 + 4.00000000000000*x + 3.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f == g | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision g == f | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision f + 1/X | (x^2 + 2.00000000000000*x + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision 1/X + f | (x^2 + 2.00000000000000*x + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f - 1/X | (x^2 - 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision 1/X - f | (-x^2 + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f * 1/X | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision 1/X * f | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f / 1/X | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision 1/X / f | (x + 2.00000000000000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f == 1/X | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision 1/X == f | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision f + c | (2.50000000000000*x + 4.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision c + f | (2.50000000000000*x + 4.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f - c | (-0.500000000000000*x - 2.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision c - f | (0.500000000000000*x + 2.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f * c | (1.50000000000000*x + 1.50000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision c * f | (1.50000000000000*x + 1.50000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f / c | (0.666666666666667*x + 0.666666666666667)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision c / f | (1.50000000000000*x + 3.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f == c | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision c == f | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision f + X | (x^2 + 3.00000000000000*x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision X + f | (x^2 + 3.00000000000000*x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f - X | (-x^2 - x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision X - f | (x^2 + x - 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f * X | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision X * f | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f / X | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision X / f | (x^2 + 2.00000000000000*x)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f == X | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision X == f | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision f + 1 | (2.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision 1 + f | (2.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f - 1 | -1.00000000000000/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision 1 - f | 1.00000000000000/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f * 1 | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision 1 * f | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f / 1 | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision 1 / f | (x + 2.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Rational Field Real Field with 53 bits of precision f == 1 | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision 1 == f | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision f + 1/y | TypeError
+Rational Field Real Field with 53 bits of precision 1/y + f | TypeError
+Rational Field Real Field with 53 bits of precision f - 1/y | TypeError
+Rational Field Real Field with 53 bits of precision 1/y - f | TypeError
+Rational Field Real Field with 53 bits of precision f * 1/y | TypeError
+Rational Field Real Field with 53 bits of precision 1/y * f | TypeError
+Rational Field Real Field with 53 bits of precision f / 1/y | TypeError
+Rational Field Real Field with 53 bits of precision 1/y / f | TypeError
+Rational Field Real Field with 53 bits of precision f == 1/y | False | <class 'bool'>
+Rational Field Real Field with 53 bits of precision 1/y == f | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision f + g | (2.0000*x^2 + 6.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision g + f | (2.0000*x^2 + 6.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f - g | (2.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision g - f | (-2.0000*x - 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f * g | (x^2 + x)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision g * f | (x^2 + x)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f / g | (x^2 + 4.0000*x + 3.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision g / f | (x^2 + 2.0000*x)/(x^2 + 4.0000*x + 3.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f == g | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision g == f | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision f + 1/X | (x^2 + 2.0000*x + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision 1/X + f | (x^2 + 2.0000*x + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f - 1/X | (x^2 - 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision 1/X - f | (-x^2 + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f * 1/X | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision 1/X * f | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f / 1/X | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision 1/X / f | (x + 2.0000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f == 1/X | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision 1/X == f | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision f + c | (2.5000*x + 4.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision c + f | (2.5000*x + 4.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f - c | (-0.50000*x - 2.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision c - f | (0.50000*x + 2.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f * c | (1.5000*x + 1.5000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision c * f | (1.5000*x + 1.5000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f / c | (0.66667*x + 0.66667)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision c / f | (1.5000*x + 3.0000)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f == c | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision c == f | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision f + X | (x^2 + 3.0000*x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision X + f | (x^2 + 3.0000*x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f - X | (-x^2 - x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision X - f | (x^2 + x - 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f * X | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision X * f | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f / X | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision X / f | (x^2 + 2.0000*x)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f == X | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision X == f | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision f + 1 | (2.0000*x + 3.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision 1 + f | (2.0000*x + 3.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f - 1 | -1.0000/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision 1 - f | 1.0000/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f * 1 | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision 1 * f | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f / 1 | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision 1 / f | (x + 2.0000)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Rational Field Real Field with 20 bits of precision f == 1 | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision 1 == f | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision f + 1/y | TypeError
+Rational Field Real Field with 20 bits of precision 1/y + f | TypeError
+Rational Field Real Field with 20 bits of precision f - 1/y | TypeError
+Rational Field Real Field with 20 bits of precision 1/y - f | TypeError
+Rational Field Real Field with 20 bits of precision f * 1/y | TypeError
+Rational Field Real Field with 20 bits of precision 1/y * f | TypeError
+Rational Field Real Field with 20 bits of precision f / 1/y | TypeError
+Rational Field Real Field with 20 bits of precision 1/y / f | TypeError
+Rational Field Real Field with 20 bits of precision f == 1/y | False | <class 'bool'>
+Rational Field Real Field with 20 bits of precision 1/y == f | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision f + g | (2.0000000000000000000000000000*x^2 + 6.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision g + f | (2.0000000000000000000000000000*x^2 + 6.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f - g | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision g - f | (-2.0000000000000000000000000000*x - 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f * g | (x^2 + x)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision g * f | (x^2 + x)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f / g | (x^2 + 4.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision g / f | (x^2 + 2.0000000000000000000000000000*x)/(x^2 + 4.0000000000000000000000000000*x + 3.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f == g | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision g == f | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision f + 1/X | (x^2 + 2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision 1/X + f | (x^2 + 2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f - 1/X | (x^2 - 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision 1/X - f | (-x^2 + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f * 1/X | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision 1/X * f | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f / 1/X | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision 1/X / f | (x + 2.0000000000000000000000000000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f == 1/X | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision 1/X == f | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision f + c | (2.5000000000000000000000000000*x + 4.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision c + f | (2.5000000000000000000000000000*x + 4.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f - c | (-0.50000000000000000000000000000*x - 2.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision c - f | (0.50000000000000000000000000000*x + 2.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f * c | (1.5000000000000000000000000000*x + 1.5000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision c * f | (1.5000000000000000000000000000*x + 1.5000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f / c | (0.66666666666666666666666666667*x + 0.66666666666666666666666666667)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision c / f | (1.5000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f == c | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision c == f | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision f + X | (x^2 + 3.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision X + f | (x^2 + 3.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f - X | (-x^2 - x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision X - f | (x^2 + x - 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f * X | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision X * f | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f / X | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision X / f | (x^2 + 2.0000000000000000000000000000*x)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f == X | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision X == f | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision f + 1 | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision 1 + f | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f - 1 | -1.0000000000000000000000000000/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision 1 - f | 1.0000000000000000000000000000/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f * 1 | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision 1 * f | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f / 1 | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision 1 / f | (x + 2.0000000000000000000000000000)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Rational Field Real Field with 100 bits of precision f == 1 | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision 1 == f | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision f + 1/y | TypeError
+Rational Field Real Field with 100 bits of precision 1/y + f | TypeError
+Rational Field Real Field with 100 bits of precision f - 1/y | TypeError
+Rational Field Real Field with 100 bits of precision 1/y - f | TypeError
+Rational Field Real Field with 100 bits of precision f * 1/y | TypeError
+Rational Field Real Field with 100 bits of precision 1/y * f | TypeError
+Rational Field Real Field with 100 bits of precision f / 1/y | TypeError
+Rational Field Real Field with 100 bits of precision 1/y / f | TypeError
+Rational Field Real Field with 100 bits of precision f == 1/y | False | <class 'bool'>
+Rational Field Real Field with 100 bits of precision 1/y == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision f + g | (2.00000000000000*x^2 + 6.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision g + f | (2.00000000000000*x^2 + 6.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f - g | (2.00000000000000*x + 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision g - f | (-2.00000000000000*x - 3.00000000000000)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f * g | (x^2 + x)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision g * f | (x^2 + x)/(x^2 + 5.00000000000000*x + 6.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f / g | (x^2 + 4.00000000000000*x + 3.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision g / f | (x^2 + 2.00000000000000*x)/(x^2 + 4.00000000000000*x + 3.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f == g | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision g == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision f + 1/X | (x^2 + 2.00000000000000*x + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision 1/X + f | (x^2 + 2.00000000000000*x + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f - 1/X | (x^2 - 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision 1/X - f | (-x^2 + 2.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f * 1/X | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision 1/X * f | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f / 1/X | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision 1/X / f | (x + 2.00000000000000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f == 1/X | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision 1/X == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision f + c | (2.50000000000000*x + 4.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision c + f | (2.50000000000000*x + 4.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f - c | (-0.500000000000000*x - 2.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision c - f | (0.500000000000000*x + 2.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f * c | (1.50000000000000*x + 1.50000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision c * f | (1.50000000000000*x + 1.50000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f / c | (0.666666666666667*x + 0.666666666666667)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision c / f | (1.50000000000000*x + 3.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f == c | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision c == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision f + X | (x^2 + 3.00000000000000*x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision X + f | (x^2 + 3.00000000000000*x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f - X | (-x^2 - x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision X - f | (x^2 + x - 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f * X | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision X * f | (x^2 + x)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f / X | (x + 1.00000000000000)/(x^2 + 2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision X / f | (x^2 + 2.00000000000000*x)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f == X | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision X == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision f + 1 | (2.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision 1 + f | (2.00000000000000*x + 3.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f - 1 | -1.00000000000000/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision 1 - f | 1.00000000000000/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f * 1 | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision 1 * f | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f / 1 | (x + 1.00000000000000)/(x + 2.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision 1 / f | (x + 2.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field Real Field with 53 bits of precision f == 1 | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision 1 == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision f + 1/y | TypeError
+Algebraic Real Field Real Field with 53 bits of precision 1/y + f | TypeError
+Algebraic Real Field Real Field with 53 bits of precision f - 1/y | TypeError
+Algebraic Real Field Real Field with 53 bits of precision 1/y - f | TypeError
+Algebraic Real Field Real Field with 53 bits of precision f * 1/y | TypeError
+Algebraic Real Field Real Field with 53 bits of precision 1/y * f | TypeError
+Algebraic Real Field Real Field with 53 bits of precision f / 1/y | TypeError
+Algebraic Real Field Real Field with 53 bits of precision 1/y / f | TypeError
+Algebraic Real Field Real Field with 53 bits of precision f == 1/y | False | <class 'bool'>
+Algebraic Real Field Real Field with 53 bits of precision 1/y == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision f + g | (2.0000*x^2 + 6.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision g + f | (2.0000*x^2 + 6.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f - g | (2.0000*x + 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision g - f | (-2.0000*x - 3.0000)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f * g | (x^2 + x)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision g * f | (x^2 + x)/(x^2 + 5.0000*x + 6.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f / g | (x^2 + 4.0000*x + 3.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision g / f | (x^2 + 2.0000*x)/(x^2 + 4.0000*x + 3.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f == g | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision g == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision f + 1/X | (x^2 + 2.0000*x + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision 1/X + f | (x^2 + 2.0000*x + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f - 1/X | (x^2 - 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision 1/X - f | (-x^2 + 2.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f * 1/X | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision 1/X * f | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f / 1/X | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision 1/X / f | (x + 2.0000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f == 1/X | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision 1/X == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision f + c | (2.5000*x + 4.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision c + f | (2.5000*x + 4.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f - c | (-0.50000*x - 2.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision c - f | (0.50000*x + 2.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f * c | (1.5000*x + 1.5000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision c * f | (1.5000*x + 1.5000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f / c | (0.66667*x + 0.66667)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision c / f | (1.5000*x + 3.0000)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f == c | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision c == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision f + X | (x^2 + 3.0000*x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision X + f | (x^2 + 3.0000*x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f - X | (-x^2 - x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision X - f | (x^2 + x - 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f * X | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision X * f | (x^2 + x)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f / X | (x + 1.0000)/(x^2 + 2.0000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision X / f | (x^2 + 2.0000*x)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f == X | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision X == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision f + 1 | (2.0000*x + 3.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision 1 + f | (2.0000*x + 3.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f - 1 | -1.0000/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision 1 - f | 1.0000/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f * 1 | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision 1 * f | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f / 1 | (x + 1.0000)/(x + 2.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision 1 / f | (x + 2.0000)/(x + 1.0000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field Real Field with 20 bits of precision f == 1 | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision 1 == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision f + 1/y | TypeError
+Algebraic Real Field Real Field with 20 bits of precision 1/y + f | TypeError
+Algebraic Real Field Real Field with 20 bits of precision f - 1/y | TypeError
+Algebraic Real Field Real Field with 20 bits of precision 1/y - f | TypeError
+Algebraic Real Field Real Field with 20 bits of precision f * 1/y | TypeError
+Algebraic Real Field Real Field with 20 bits of precision 1/y * f | TypeError
+Algebraic Real Field Real Field with 20 bits of precision f / 1/y | TypeError
+Algebraic Real Field Real Field with 20 bits of precision 1/y / f | TypeError
+Algebraic Real Field Real Field with 20 bits of precision f == 1/y | False | <class 'bool'>
+Algebraic Real Field Real Field with 20 bits of precision 1/y == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision f + g | (2.0000000000000000000000000000*x^2 + 6.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision g + f | (2.0000000000000000000000000000*x^2 + 6.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f - g | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision g - f | (-2.0000000000000000000000000000*x - 3.0000000000000000000000000000)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f * g | (x^2 + x)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision g * f | (x^2 + x)/(x^2 + 5.0000000000000000000000000000*x + 6.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f / g | (x^2 + 4.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision g / f | (x^2 + 2.0000000000000000000000000000*x)/(x^2 + 4.0000000000000000000000000000*x + 3.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f == g | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision g == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision f + 1/X | (x^2 + 2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision 1/X + f | (x^2 + 2.0000000000000000000000000000*x + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f - 1/X | (x^2 - 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision 1/X - f | (-x^2 + 2.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f * 1/X | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision 1/X * f | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f / 1/X | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision 1/X / f | (x + 2.0000000000000000000000000000)/(x^2 + x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f == 1/X | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision 1/X == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision f + c | (2.5000000000000000000000000000*x + 4.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision c + f | (2.5000000000000000000000000000*x + 4.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f - c | (-0.50000000000000000000000000000*x - 2.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision c - f | (0.50000000000000000000000000000*x + 2.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f * c | (1.5000000000000000000000000000*x + 1.5000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision c * f | (1.5000000000000000000000000000*x + 1.5000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f / c | (0.66666666666666666666666666667*x + 0.66666666666666666666666666667)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision c / f | (1.5000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f == c | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision c == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision f + X | (x^2 + 3.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision X + f | (x^2 + 3.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f - X | (-x^2 - x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision X - f | (x^2 + x - 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f * X | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision X * f | (x^2 + x)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f / X | (x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision X / f | (x^2 + 2.0000000000000000000000000000*x)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f == X | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision X == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision f + 1 | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision 1 + f | (2.0000000000000000000000000000*x + 3.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f - 1 | -1.0000000000000000000000000000/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision 1 - f | 1.0000000000000000000000000000/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f * 1 | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision 1 * f | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f / 1 | (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision 1 / f | (x + 2.0000000000000000000000000000)/(x + 1.0000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Algebraic Real Field Real Field with 100 bits of precision f == 1 | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision 1 == f | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision f + 1/y | TypeError
+Algebraic Real Field Real Field with 100 bits of precision 1/y + f | TypeError
+Algebraic Real Field Real Field with 100 bits of precision f - 1/y | TypeError
+Algebraic Real Field Real Field with 100 bits of precision 1/y - f | TypeError
+Algebraic Real Field Real Field with 100 bits of precision f * 1/y | TypeError
+Algebraic Real Field Real Field with 100 bits of precision 1/y * f | TypeError
+Algebraic Real Field Real Field with 100 bits of precision f / 1/y | TypeError
+Algebraic Real Field Real Field with 100 bits of precision 1/y / f | TypeError
+Algebraic Real Field Real Field with 100 bits of precision f == 1/y | False | <class 'bool'>
+Algebraic Real Field Real Field with 100 bits of precision 1/y == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision f + g | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision g + f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f - g | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision g - f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f * g | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision g * f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f / g | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision g / f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f == g | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision g == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision f + 1/X | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1/X + f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f - 1/X | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1/X - f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f * 1/X | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1/X * f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f / 1/X | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1/X / f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f == 1/X | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision 1/X == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision f + c | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision c + f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f - c | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision c - f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f * c | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision c * f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f / c | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision c / f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f == c | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision c == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision f + X | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision X + f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f - X | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision X - f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f * X | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision X * f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f / X | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision X / f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f == X | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision X == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision f + 1 | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1 + f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f - 1 | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1 - f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f * 1 | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1 * f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f / 1 | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1 / f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f == 1 | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision 1 == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision f + 1/y | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1/y + f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f - 1/y | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1/y - f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f * 1/y | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1/y * f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f / 1/y | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision 1/y / f | TypeError
+Finite Field of size 5 Real Field with 53 bits of precision f == 1/y | False | <class 'bool'>
+Finite Field of size 5 Real Field with 53 bits of precision 1/y == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision f + g | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision g + f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f - g | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision g - f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f * g | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision g * f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f / g | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision g / f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f == g | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision g == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision f + 1/X | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1/X + f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f - 1/X | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1/X - f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f * 1/X | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1/X * f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f / 1/X | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1/X / f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f == 1/X | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision 1/X == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision f + c | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision c + f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f - c | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision c - f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f * c | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision c * f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f / c | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision c / f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f == c | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision c == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision f + X | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision X + f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f - X | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision X - f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f * X | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision X * f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f / X | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision X / f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f == X | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision X == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision f + 1 | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1 + f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f - 1 | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1 - f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f * 1 | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1 * f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f / 1 | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1 / f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f == 1 | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision 1 == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision f + 1/y | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1/y + f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f - 1/y | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1/y - f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f * 1/y | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1/y * f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f / 1/y | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision 1/y / f | TypeError
+Finite Field of size 5 Real Field with 20 bits of precision f == 1/y | False | <class 'bool'>
+Finite Field of size 5 Real Field with 20 bits of precision 1/y == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision f + g | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision g + f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f - g | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision g - f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f * g | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision g * f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f / g | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision g / f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f == g | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision g == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision f + 1/X | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1/X + f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f - 1/X | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1/X - f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f * 1/X | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1/X * f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f / 1/X | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1/X / f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f == 1/X | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision 1/X == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision f + c | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision c + f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f - c | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision c - f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f * c | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision c * f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f / c | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision c / f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f == c | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision c == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision f + X | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision X + f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f - X | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision X - f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f * X | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision X * f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f / X | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision X / f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f == X | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision X == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision f + 1 | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1 + f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f - 1 | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1 - f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f * 1 | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1 * f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f / 1 | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1 / f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f == 1 | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision 1 == f | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision f + 1/y | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1/y + f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f - 1/y | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1/y - f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f * 1/y | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1/y * f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f / 1/y | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision 1/y / f | TypeError
+Finite Field of size 5 Real Field with 100 bits of precision f == 1/y | False | <class 'bool'>
+Finite Field of size 5 Real Field with 100 bits of precision 1/y == f | False | <class 'bool'>

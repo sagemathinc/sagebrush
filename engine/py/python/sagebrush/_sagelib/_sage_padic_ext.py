@@ -1909,6 +1909,8 @@ class Polynomial_padic:
         return r
 
     def __eq__(self, o):
+        if type(o).__module__ == "_sage_frac" and type(o).__name__ == "QuotientElement":
+            return NotImplemented  # (compares over this field: p == t as t == p)
         try:
             t = self._common(o)
         except TypeError:
@@ -1919,7 +1921,8 @@ class Polynomial_padic:
         return all(c is None or c.is_zero() for c in d._c)
 
     def __ne__(self, o):
-        return not self.__eq__(o)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # (that of the constant for degree <= 0, so R.zero(), x - x and 0

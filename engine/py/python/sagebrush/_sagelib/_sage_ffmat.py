@@ -1592,6 +1592,48 @@ def _inexact_kind(F):
     return None
 
 
+def _is_polynomial_scalar(o):
+    """Whether o is a polynomial, a fraction of polynomials or an element of a quotient of a polynomial ring."""
+    return type(o).__name__ in ("FractionFieldElement", "QuotientElement", "Polynomial", "Polynomial_ff")
+
+
+def _vector_times_polynomial(v, o, left):
+    """v * o (o * v when left) for a vector v and a polynomial, a fraction of polynomials or an element of a
+    quotient of a polynomial ring o: entry by entry, in o's ring.  The parents decide, for a vector with no
+    entries too: a vector over QQ goes over GF(q) for an o over it, as in Sage; one over GF(q) has no product
+    with an o over QQ.
+
+    EXAMPLES::
+
+        sage: x = GF(5)['x'].gen(); (1/x) * vector(GF(5), [1, 7]), vector(GF(5), [1, 7]) * x
+        ((1/x, 2/x), (x, 2*x))
+        sage: x * vector(QQ, [1/2, 1])
+        (3*x, x)
+        sage: x * vector(GF(7), [])
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Vector space of dimension 0 over Finite Field of size 7'
+    """
+    QQ = _sa().QQ
+    B, K = v.base_ring(), o.parent().base_ring()
+    if type(o).__name__ == "FractionFieldElement":
+        K = o.parent().ring().base_ring()
+    try:
+        if K is QQ and _ff._is_ff_base(B) or B is QQ and _ff._is_ff_base(K) and not K.is_field():
+            raise TypeError
+        entries = list(v)
+        if B is QQ and _ff._is_ff_base(K):
+            B, entries = K, [K(a) for a in entries]
+        elif B is QQ and type(o).__name__ == "FractionFieldElement" and K is _sa().ZZ:
+            # (in Frac(QQ[x]), as Sage)
+            o = o.parent().ring().change_ring(QQ).fraction_field()(o)
+        (o * B(1) if left else B(1) * o)
+        return _sa().vector([o * a if left else a * o for a in entries])
+    except TypeError:
+        P, Q = v.parent(), o.parent()
+        raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((Q, P) if left else (P, Q)))
+
+
 @_meet_symbolic
 class FFVector:
     """A vector over a finite field.
@@ -1908,6 +1950,8 @@ class FFVector:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), _sa().parent(o)))
+            if type(o).__name__ in ("FractionFieldElement", "QuotientElement", "Polynomial", "Polynomial_ff"):
+                return _vector_times_polynomial(self, o, False)
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
                 # field, where Sage has the vector over that)
@@ -1945,6 +1989,8 @@ class FFVector:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (_sa().parent(o), self.parent()))
+            if type(o).__name__ in ("FractionFieldElement", "QuotientElement", "Polynomial", "Polynomial_ff"):
+                return _vector_times_polynomial(self, o, True)
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
                 # field, where Sage has the vector over that)

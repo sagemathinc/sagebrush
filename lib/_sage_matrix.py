@@ -438,6 +438,8 @@ class Vector(list):
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
+        if not isinstance(other, (list, tuple)) and hasattr(other, "parent"):
+            return NotImplemented  # (a scalar, such as a polynomial, whose coefficients are no vector)
         if len(other) != len(self):
             _different_degrees(self, other, "+")
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
@@ -449,6 +451,8 @@ class Vector(list):
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
+        if not isinstance(other, (list, tuple)) and hasattr(other, "parent"):
+            return NotImplemented  # (a scalar, such as a polynomial, whose coefficients are no vector)
         if len(other) != len(self):
             _different_degrees(self, other, "-")
         return _over_qq(self + (-Vector(other)), self, other)
@@ -512,6 +516,8 @@ class Vector(list):
             if len(other) != len(self):
                 _different_degrees(self, other, "*")
             return _qq_scalar(_norm(sum(a * b for a, b in zip(self, other))), self, other)
+        if _ffmat()._is_polynomial_scalar(other) and not poly and self.base_ring() in (_sa().ZZ, _sa().QQ):
+            return _ffmat()._vector_times_polynomial(self, other, False)
         w = None if poly else _scale_poly_vector(self, other)
         if w is not None:
             return w
@@ -529,6 +535,8 @@ class Vector(list):
         L = self._scalar_lift(other)
         if L is not None:
             return other * L
+        if _ffmat()._is_polynomial_scalar(other) and self.base_ring() in (_sa().ZZ, _sa().QQ):
+            return _ffmat()._vector_times_polynomial(self, other, True)
         w = _scale_poly_vector(self, other)
         if w is not None:
             return w
@@ -554,6 +562,8 @@ class Vector(list):
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
             return L * (_scalar_field(other)(1) / other)
+        if _ffmat()._is_polynomial_scalar(other) and self.base_ring() in (_sa().ZZ, _sa().QQ):
+            return self * (1 / other)
         if getattr(self, "_ring", None) is _sa().SR:
             other = _ffmat()._sr_entry(other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:

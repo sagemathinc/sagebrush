@@ -1922,6 +1922,8 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # let the larger parent compare scalars
         if _is_tower_element(other) or _is_unit(other):
             return NotImplemented
+        if type(other).__module__ == "_sage_frac" and type(other).__name__ in ("FractionFieldElement", "QuotientElement"):
+            return NotImplemented  # (compares over this field: K(3) == F(3) as F(3) == K(3))
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
@@ -1938,6 +1940,8 @@ class NumberFieldElement(_RationalValue):
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
                 return self._c[0] == other._c[0]
             return False
+        if type(other).__module__ == "_sage_qqbar":
+            return NotImplemented  # (an algebraic number compares by this field's embedding: w == AA(w) as AA(w) == w)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:

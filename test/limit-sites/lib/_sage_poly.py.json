@@ -9,6 +9,11 @@
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
+ "lib/_sage_poly.py :: Polynomial._over_residues :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Rational Field' and 'Finite Field of size 5' #0": {
+  "class": "none",
+  "owner": "polynomial coercion",
+  "reason": "Sage's TypeError for a polynomial over QQ plus a residue, in the doctest: matched words, no limit"
+ },
  "lib/_sage_poly.py :: Polynomial._root_power :: raise NotImplementedError(\"a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "univariate polynomials (Sage mode)",

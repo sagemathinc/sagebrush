@@ -176,7 +176,7 @@ def _parent_repr(x, foreign):
     from n = 2^64 say "(using NTL)"."""
     r = repr(x.parent())
     is_poly, B = foreign
-    if is_poly and not _number_field(B) and int(B.order()) == int(B.characteristic()) >= 2 ** 64 and not r.endswith(" (using NTL)"):
+    if is_poly and not _number_field(B) and 2 ** 64 <= int(B.characteristic()) == int(B.order()) and not r.endswith(" (using NTL)"):
         r += " (using NTL)"
     return r
 
