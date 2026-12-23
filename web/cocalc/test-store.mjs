@@ -1920,7 +1920,8 @@ for (const how of ["save", "noteQueued"]) for (const bad of ["invalid", "missing
   t.store.markEdited(); await keep(t.store, { ...ph, cells: [...ph.cells, { id: "n1", type: "code", code: "typed" }] });
   t.p.missing = false; t.p.edit(nb("second")); const shown = await t.store.load();
   const code = await t.store.clearOrigin().then(() => "ok", (e) => e.code);
-  ok(shown.cells[0].code === "second" && code === "UNSYNCED" && t.store.refusedDoc?.cells[1]?.code === "typed" && !t.p.count("write"), `${say}: a cell typed on the refusal is kept, and sign-out asks: ` + code);
+  // (read-only and the file gone: the page's edits are locked, and none is kept, as before)
+  if (write || bad !== "missing") ok(shown.cells[0].code === "second" && code === "UNSYNCED" && t.store.refusedDoc?.cells[1]?.code === "typed" && !t.p.count("write"), `${say}: a cell typed on the refusal is kept, and sign-out asks: ` + code);
   t.store.close();
 }
 // ... and never hides a real edit refused meanwhile (a save of the last visit's document, late), nor a queued one
@@ -1973,6 +1974,17 @@ for (const extra of ["doc", "cell"]) {
   u.store.close();
 }
 
+// ... and read-only, a setting changed on the refusal of a file that's gone never stops the file, once back, being followed
+{
+  const t = await open(nb("first"), { write: false, writes: false });
+  t.p.missing = true; const ph = await t.store.load();
+  await t.store.save({ ...ph, autorun: "always" }).catch(() => {});
+  t.p.missing = false; t.p.edit(nb("second")); await t.store.check();
+  const seen = [t.docs.at(-1)?.cells[0].code];
+  for (const x of ["third", "fourth"]) { t.p.edit(nb(x)); seen.push((await t.store.load()).cells[0].code); }
+  ok(seen.join() === "second,third,fourth" && t.store.state === "readOnly" && !t.store.asking && !t.store.unsynced(), "#14003, read-only: the file is followed again: " + seen);
+  t.store.close();
+}
 // ... and with the file gone and back unchanged under the refusal, an edit of it undone again is no longer "dirty"
 {
   const t = await open(nb("first"), { writes: true });

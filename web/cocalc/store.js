@@ -351,6 +351,9 @@ export class CocalcProjectStore {
     if (st < this.newestStamp || st < this.placeholderStamp) return;
     this.placeholderStamp = st;
     const unedited = placeholderShape(doc, this.path);
+    // (with writes off, a file that's gone keeps none: nothing asks the page there, so one kept would stop the file, once
+    //  back, from being followed)
+    if (!unedited && this.state !== "refused" && !this.writesEnabled) return;
     this.refusedDoc = doc; this.refusedStamp = null;
     if (!unedited || !this.placeholderShown || !this.placeholderClean || this.pending || this.inflight || this.queuedDoc) return;
     this.refusedDoc = null; this.savedGen = this.editGen;
@@ -1258,7 +1261,7 @@ export class CocalcProjectStore {
     this.asking = null; this.askProblem = null; this.lastDisk = null;
     // A change event on the placeholder must not bring back the previous visit's clean snapshot.
     this.placeholderClean = !this.ownUnsaved();
-    if (this.placeholderClean) this.lastDoc = null;
+    if (this.writesEnabled && this.placeholderClean) this.lastDoc = null;
     this.setState(state, `Can't open ${this.label}: ${why}${detail ? ` (${detail})` : ""}.`);
     const doc = { name: base, mode: "python", cells: [{ id: placeholderId, type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
     this.refusedShown = JSON.parse(JSON.stringify(doc));
