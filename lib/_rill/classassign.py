@@ -23,24 +23,9 @@ def _method_call(call, value, double):
             and target.args and isinstance(target.args[0][1], Sym)):
         return None
     nm = _names(value)
-    vals = value.data
-    if value.type == "integer" and len(vals) > 1 and nm is None and None not in vals and \
-            (all(b == a + 1 for a, b in zip(vals, vals[1:])) or all(b == a - 1 for a, b in zip(vals, vals[1:]))):
-        # (consecutive integers, up or down: R deparses 7:8 and 2:1)
-        shown = Lang(sym(":"), [(None, RVector("double", [float(vals[0])])), (None, RVector("double", [float(vals[-1])]))])
-    elif len(vals) == 1 and nm is None:
-        shown = RVector(value.type, vals)
-    elif value.type in ("character", "logical", "integer", "double", "complex"):
-        # (several elements break as a vector's, also after the last one; a named one, c(y = "z"), as a call's; integers
-        # not consecutive as c(1L, 3L), R 4.5.3)
-        from .fmt import VectorCall
-        # (an NA among other values is plain NA, its type theirs: c("z", NA), c(5L, NA); all NA keep theirs,
-        # c(NA_integer_, NA_integer_), R 4.5.3)
-        some = any(e is not None for e in vals)
-        shown = (VectorCall if len(vals) > 1 else Lang)(
-            sym("c"), [(None if nm is None else nm.data[k], RVector("logical" if some and e is None else value.type, [e]))
-                       for k, e in enumerate(vals)])
-    else:
+    from .apply import vector_expr
+    shown = vector_expr(value, nm)
+    if shown is None:
         return None
     # (f[] <- v: an empty subscript, `[<-.factor`(`*tmp*`, , value = v), R 4.5.3)
     from .values import MISSING
