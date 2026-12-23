@@ -194,3 +194,31 @@ limits("one value, image", lambda: plt.figure().add_subplot().imshow([[5, 5]], c
 limits("one value, values", dots([5, 5]), boundaries=[0, 4, 6, 10], values=[4, 5, 6])
 limits("limits turned round", unscaled(norm=Normalize(6, 5)), boundaries=[0, 5.2, 5.8, 10])
 limits("boundaries, no values", unscaled(), boundaries=[0, .3, .6, 1])
+# the limits a colorbar widens are those of what is plotted: the points' and the images' colors
+def spots(name, make, **kw):
+    f = plt.figure(figsize=(4, 4)); ax = f.add_axes([.1, .1, .6, .8]); ax.set_axis_off()
+    m = make(ax); f.colorbar(m, cax=f.add_axes([.8, .1, .1, .8]), **kw)
+    print(name, color(f, .25, .3), color(f, .55, .7), [round(float(v), 4) for v in m.get_clim()]); plt.close("all")
+def two(c, **k):
+    def make(ax):
+        ax.set_xlim(0, 4); ax.set_ylim(0, 4)
+        return ax.scatter([1, 3], [1, 3], c=c, cmap=rgb3, s=900, **k)
+    return make
+ends = dict(boundaries=[0, 4, 6, 10])
+spots("points", two([5, 5]), **ends)
+spots("points, 0", two([0, 0]), boundaries=[-1, -.05, .05, 1])
+spots("points, two values", two([2, 8]), **ends)
+spots("points, a norm", two([5, 5], norm=Normalize()), **ends)
+spots("points, limits given", two([4, 8], vmin=5, vmax=5), **ends)
+spots("points, one left out", two([float("nan"), 5]), **ends)
+spots("points, alpha", two([5, 5], alpha=.5), **ends)
+spots("points, alphas", two([5, 5], alpha=[1, .5]), **ends)
+spots("points, alpha array", two([5, 5], alpha=np.array([1, .5])), **ends)
+spots("points, edges of their color", two([5, 5], edgecolors="face", linewidths=30), **ends)
+spots("points, edges", two([5, 5], edgecolors="blue", linewidths=3), **ends)
+pic = lambda X, **k: lambda ax: ax.imshow(X, cmap=rgb3, aspect="auto", **k)
+spots("image", pic([[5, 5], [5, 5]]), **ends)
+spots("image, a norm", pic([[5, 5], [5, 5]], norm=Normalize()), **ends)
+spots("image, missing", pic([[5, float("nan")], [5, 5]]), **ends)
+spots("image, alpha", pic([[5, 5], [5, 5]], alpha=.5), **ends)
+spots("image, limits given", pic([[4, 9], [5, 5]], vmin=5, vmax=5), **ends)

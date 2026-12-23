@@ -5118,6 +5118,23 @@ class Axes:
             # (the norm's bounds as they are now, as matplotlib's get_clim reads its norm)
             art.get_clim = lambda: (art.norm.vmin, art.norm.vmax)
             art.get_cmap = lambda: _cmap_object(art.cmap)
+
+            def recolor(norm):
+                # (the norm's limits widened by a colorbar: the points' colors, and edges of their faces' color, by them)
+                nonlocal mapped_t
+                if not vals.size:
+                    return
+                mapped_t = norm(vals)
+                if mapped_alpha is not None:
+                    p.options.update(paint_m(_alpha_values(mapped_alpha)))
+                    return
+                new = [None] * n
+                for i, v in zip(kept, _mapped_css(mapped_t, mapped_cm, kept_alpha)):
+                    new[i] = v if alpha is None else _opaque(v)
+                p.options["colors"] = new
+                if face_edges:
+                    p.options["edgecolor"] = list(new)
+            art._recolor = recolor
         else:
             # (colors given: the colormap the default was when the points were made, a cmap given ignored, as
             # matplotlib's collection keeps it)
@@ -6787,6 +6804,17 @@ class Axes:
         art.get_extent = lambda: list(given_extent) if given_extent is not None else [left, right, bottom, top]
         art.get_array = lambda: A
         art._ax = self
+        if A.ndim == 2 and nr and nc:
+            def recolor(norm):
+                # (the limits widened by a colorbar: the pixels by them, as matplotlib's cmap(norm(A), bytes=True))
+                t = np.asarray(norm(A if A.dtype.kind == "f" else F))
+                bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
+                px = np.array(_cmap_object(art.cmap)(t, bytes=True), dtype=np.uint8)
+                px[bad] = 0
+                if alpha is not None:
+                    px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
+                prim._px, prim.href = px, _png_url(px)
+            art._recolor = recolor
         return art
 
     # ---------------------------------------------------------------- settings
@@ -10868,6 +10896,8 @@ class Colorbar:
                 norm = Normalize(*limits)
             else:
                 norm.vmin, norm.vmax = limits
+            if limits != (lo, hi) and getattr(m, "_recolor", None) is not None:
+                m._recolor(norm)  # (what is plotted is drawn by those limits too)
         cmap = _cmap_object((m.get_cmap() if hasattr(m, "get_cmap") else None) or _default_cmap())
         alpha = getattr(m, "_alpha", None)
 
