@@ -1,0 +1,123 @@
+L arithmetic refused
+L reflected refused
+L product refused
+L quotient refused
+L equal [False, False, True, False, False, False, 1]
+L arithmetic refused
+L reflected refused
+L product refused
+L quotient refused
+L equal [False, False, True, False, False, False, 1]
+L arithmetic refused
+L reflected refused
+L product refused
+L quotient refused
+L equal [False, False, True, False, False, False, 1]
+L R(v) refused
+L R(v + q) refused
+L R([1, v]) refused
+P arithmetic refused
+P reflected refused
+P product refused
+P quotient refused
+P equal [False, False, True, False, False, False, 1]
+P arithmetic refused
+P reflected refused
+P product refused
+P quotient refused
+P equal [False, False, True, False, False, False, 1]
+P arithmetic refused
+P reflected refused
+P product refused
+P quotient refused
+P equal [False, False, True, False, False, False, 1]
+P R(v) refused
+P R(v + q) refused
+P R([1, v]) refused
+Z arithmetic refused
+Z reflected refused
+Z product refused
+Z quotient refused
+Z equal [False, False, True, False, False, False, 1]
+Z arithmetic refused
+Z reflected refused
+Z product refused
+Z quotient refused
+Z equal [False, False, True, False, False, False, 1]
+Z arithmetic refused
+Z reflected refused
+Z product refused
+Z quotient refused
+Z equal [False, False, True, False, False, False, 1]
+Z R(v) refused
+Z R(v + q) refused
+Z R([1, v]) refused
+F arithmetic refused
+F reflected refused
+F product refused
+F quotient refused
+F equal [False, False, True, False, False, False, 1]
+F arithmetic refused
+F reflected refused
+F product refused
+F quotient refused
+F equal [False, False, True, False, False, False, 1]
+F arithmetic refused
+F reflected refused
+F product refused
+F quotient refused
+F equal [False, False, True, False, False, False, 1]
+F R(v) refused
+F R(v + q) refused
+F R([1, v]) refused
+R arithmetic refused
+R reflected refused
+R product refused
+R quotient refused
+R equal [False, False, True, False, False, False, 1]
+R arithmetic refused
+R reflected refused
+R product refused
+R quotient refused
+R equal [False, False, True, False, False, False, 1]
+R arithmetic refused
+R reflected refused
+R product refused
+R quotient refused
+R equal [False, False, True, False, False, False, 1]
+R R(v) refused
+R R(v + q) refused
+R R([1, v]) refused
+K arithmetic refused
+K reflected refused
+K product refused
+K quotient refused
+K equal [False, False, True, False, False, False, 1]
+K arithmetic refused
+K reflected refused
+K product refused
+K quotient refused
+K equal [False, False, True, False, False, False, 1]
+K arithmetic refused
+K reflected refused
+K product refused
+K quotient refused
+K equal [False, False, True, False, False, False, 1]
+K R(v) refused
+K R(v + q) refused
+K R([1, v]) refused
+in place refused
+L R(q) [q, 1 + q^2, True, True]
+P R(q) [q, 1 + q^2, True, True]
+Z R(q) [q, 1 + q^2, True, True]
+F R(q) [q, 1 + q^2, True, True]
+precision [q + O(q^3), O(q^3)]
+a coefficient's fraction 1/2*q
+not a polynomial refused
+not a polynomial refused
+constants [3, 1/2, 3.14159265358979]
+a constant with no coefficient refused
+symbolic [v + q, v*q, False, True, v, False, False]
+symbolic [v + q, v*q, False, True, v, False, False]
+symbolic [v + q, v*q, False, True, v, False, False]
+substituted v^2 + v + 1
