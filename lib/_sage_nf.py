@@ -1819,7 +1819,9 @@ _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__"
 def _late(name):
     def f(self, *args):
         _more()
-        return _RationalValue.__dict__[name](self, *args)
+        # (an absolute field's element may have its own, by the embedding: float(sqrt2), also on first use)
+        own = NumberFieldElement.__dict__.get(name) if isinstance(self, NumberFieldElement) else None
+        return (own or _RationalValue.__dict__[name])(self, *args)
     f.__name__ = name
     return f
 
@@ -2007,7 +2009,7 @@ class NumberFieldElement(_RationalValue):
         ideals = _sys.modules.get("_sage_nf_ideal")
         if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
             return NotImplemented
-        if _is_container(other) or _is_nf_polynomial(other):
+        if _is_container(other) or _is_nf_polynomial(other) or type(other).__name__ == "PolynomialInexact":
             return NotImplemented  # let the larger parent compare scalars
         if _is_tower_element(other) or _is_unit(other):
             return NotImplemented

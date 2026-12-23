@@ -414,7 +414,7 @@ class FractionFieldElement:
         return FractionField_(self._num.parent())
 
     def __repr__(self):
-        if self._den == 1:
+        if self._den == 1 or type(self._num).__name__ == "PolynomialInexact" and not self._num:
             return _plain_repr(self._num)
         n, d = _plain_repr(self._num), _plain_repr(self._den)
         if not _atomic_num(n):

@@ -125,8 +125,15 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
             F = b.parent() if k == "sage" else sage_all.CDF if type(b) is complex else sage_all.RDF
             g = _sage_rpoly.at_place(a, F)
             if g is not a:
+                if op == "/" and not rev and k == "sage":
+                    # (times the inverse in b's own field, as Sage: by RDF(0) an infinity)
+                    c = _sage_rpoly._inverse(b.parent(), b)
+                    P = _sage_rpoly.PolynomialRing_inexact(_sage_rpoly._meet_rings(g._ring._base, b.parent()), g._ring._name)
+                    return g._in(P)._scale(_sage_rpoly._conv(P._base, c))
                 if op == "call":
-                    return g(b)
+                    # (at a Python number a Python one, as in Sage; in CDF at a float when the field is complex)
+                    y = g(b)
+                    return y if k == "sage" or type(b) is float and g._ring._complex else type(b)(y)
                 f = {"+": o.add, "-": o.sub, "*": o.mul, "/": o.truediv, "==": o.eq}[op]
                 return f(b, g) if rev else f(g, b)
         x, y = (repr(b.parent()) if k == "sage" else "<class '%s'>" % type(b).__name__), repr(B if op == "call" else a.parent())
