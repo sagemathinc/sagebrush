@@ -30,8 +30,8 @@ for m, (R, e) in B.items():
     for v, (S, f) in B.items():
         if m == v or not {m, v} & {'K', 'L', 'C', 'N', 'SR', 'AA', 'QQb'} or m in ('C', 'QQb', 'N') and v in ('RR', 'RDF'):
             continue
-        # (rational right-hand sides over rings that do not meet: see the deviations file)
-        apart = {m, v} <= {'K', 'L', 'C', 'N'} or (m, v) == ('N', 'SR')
+        # (rational right-hand sides over fields that do not meet: see the deviations file)
+        apart = {m, v} <= {'K', 'L', 'C', 'N'} or m == 'GF' or v == 'N' and m != 'SR' or (m, v) in (('N', 'SR'), ('AA', 'C'))
         w = vector(S, [1, f]); X = matrix(S, [[1, f], [0, 1]]); Y = matrix(S, [[1], [f]]); k = m + " " + v
         # (AA beside SR: the same numbers, printed otherwise)
         g = ring if {m, v} & {'RR', 'RDF'} or {m, v} == {'AA', 'SR'} else r

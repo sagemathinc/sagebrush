@@ -176,10 +176,11 @@ def _solve_meeting(M, b, left=False):
 
 
 def _rational_side(R, S, b):
-    """b over the number field R when each of its entries is a rational
-    number, a float's its simplest one, or a constant of a polynomial ring S
-    over QQ or a number field; else None.  Rational numbers lie in every
-    number field, so M*x = b is solved where Sage finds no ring for R and S.
+    """b over the field R of numbers (or a finite one) when each of its entries
+    is a rational number, a float's its simplest one, or a constant of a
+    polynomial ring S over QQ or a number field; else None.  Rational numbers
+    lie in R (or reduce to it), so M*x = b is solved where Sage finds no ring
+    for R and S.
 
     TESTS::
 
@@ -188,6 +189,8 @@ def _rational_side(R, S, b):
         ((a), (a), [a])
         sage: N.<n> = NumberField(x^2 - 7); matrix(N, [[n]]).solve_right(vector(RDF, [0.5])), matrix(N, [[n]]).solve_right(vector(SR, [7]))
         ((1/14*n), (n))
+        sage: b = vector(N, [2]); [matrix(F, [[4]]).solve_right(b) for F in (AA, QQbar, RDF, RR, GF(7))]
+        [(1/2), (1/2), (0.5), (0.500000000000000), (4)]
         sage: M.solve_right(vector(R, [t]))
         Traceback (most recent call last):
         ...
@@ -197,18 +200,16 @@ def _rational_side(R, S, b):
         ...
         TypeError: no common canonical parent for objects with parents: 'Full MatrixSpace of 1 by 1 dense matrices over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Vector space of dimension 1 over Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?'
     """
-    if not _nf_ring(R):
+    if _ring_class(R) not in ("nf", "rel", "num", "AA", "QQbar", "mod"):
         return None
-    sa, known = _sa(), _ring_class(S) in ("nf", "rel", "num", "SR")
+    sa, known = _sa(), _ring_class(S) in ("nf", "rel", "num", "SR") + (("AA", "QQbar") if _ring_class(R) == "mod" else ())
 
     def entry(x):
         if not known:
             if not (hasattr(x, "is_constant") and hasattr(x, "constant_coefficient") and x.is_constant()):
                 raise TypeError
             x = x.constant_coefficient()
-        z = R(x)
-        sa.QQ(z)  # (a TypeError when it is not rational)
-        return z
+        return R(sa.QQ(x))  # (a TypeError when it is not rational)
     try:
         if hasattr(b, "_rows"):
             return FFMatrix(R, [[entry(x) for x in r] for r in b._rows], b.ncols())

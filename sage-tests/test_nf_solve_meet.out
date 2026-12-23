@@ -54,8 +54,6 @@ ZZ N M1 | [ 2/5*n - 1/5] / [-1/5*n + 3/5] | Number Field in n with defining poly
 ZZ N wide | (2/5*n - 1/5, -1/5*n + 3/5, 0) | Number Field in n with defining polynomial x^2 - 7
 ZZ N tall | (2/5*n - 1/5, -1/5*n + 3/5) | Number Field in n with defining polynomial x^2 - 7
 ZZ N none | ValueError
-ZZ N zero | Number Field in n with defining polynomial x^2 - 7
-ZZ N int | (6/5, 2/5) | Number Field in n with defining polynomial x^2 - 7
 ZZ N short | ValueError
 ZZ N long | ValueError
 ZZ SR right | (2/5*sqrt(2) - 1/5, -1/5*sqrt(2) + 3/5) | Symbolic Ring
@@ -138,8 +136,6 @@ QQ N M1 | [ 4/11*n - 1/11] / [-2/11*n + 6/11] | Number Field in n with defining 
 QQ N wide | (4/11*n - 1/11, -2/11*n + 6/11, 0) | Number Field in n with defining polynomial x^2 - 7
 QQ N tall | (4/11*n - 1/11, -2/11*n + 6/11) | Number Field in n with defining polynomial x^2 - 7
 QQ N none | ValueError
-QQ N zero | Number Field in n with defining polynomial x^2 - 7
-QQ N int | (14/11, 4/11) | Number Field in n with defining polynomial x^2 - 7
 QQ N short | ValueError
 QQ N long | ValueError
 QQ SR right | (4/11*sqrt(2) - 1/11, -2/11*sqrt(2) + 6/11) | Symbolic Ring
@@ -806,8 +802,6 @@ AA C M1 | TypeError
 AA C wide | TypeError
 AA C tall | TypeError
 AA C none | TypeError
-AA C zero | TypeError
-AA C int | TypeError
 AA C short | ValueError
 AA C long | ValueError
 AA N right | TypeError
@@ -818,8 +812,6 @@ AA N M1 | TypeError
 AA N wide | TypeError
 AA N tall | TypeError
 AA N none | TypeError
-AA N zero | TypeError
-AA N int | TypeError
 AA N short | ValueError
 AA N long | ValueError
 AA SR right | Symbolic Ring
@@ -944,8 +936,6 @@ QQb N M1 | TypeError
 QQb N wide | TypeError
 QQb N tall | TypeError
 QQb N none | TypeError
-QQb N zero | TypeError
-QQb N int | TypeError
 QQb N short | ValueError
 QQb N long | ValueError
 QQb SR right | ((2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37) | Symbolic Ring
@@ -1020,8 +1010,6 @@ RR N Mright | TypeError
 RR N Mleft | TypeError
 RR N M1 | TypeError
 RR N wide | TypeError
-RR N zero | TypeError
-RR N int | TypeError
 RR N short | ValueError
 RR N long | ValueError
 RR SR right | Symbolic Ring
@@ -1090,8 +1078,6 @@ RDF N Mright | TypeError
 RDF N Mleft | TypeError
 RDF N M1 | TypeError
 RDF N wide | TypeError
-RDF N zero | TypeError
-RDF N int | TypeError
 RDF N short | ValueError
 RDF N long | ValueError
 RDF SR right | Symbolic Ring
@@ -1132,8 +1118,6 @@ GF K M1 | TypeError
 GF K wide | TypeError
 GF K tall | TypeError
 GF K none | TypeError
-GF K zero | TypeError
-GF K int | TypeError
 GF K short | ValueError
 GF K long | ValueError
 GF L right | TypeError
@@ -1144,8 +1128,6 @@ GF L M1 | TypeError
 GF L wide | TypeError
 GF L tall | TypeError
 GF L none | TypeError
-GF L zero | TypeError
-GF L int | TypeError
 GF L short | ValueError
 GF L long | ValueError
 GF C right | TypeError
@@ -1156,8 +1138,6 @@ GF C M1 | TypeError
 GF C wide | TypeError
 GF C tall | TypeError
 GF C none | TypeError
-GF C zero | TypeError
-GF C int | TypeError
 GF C short | ValueError
 GF C long | ValueError
 GF N right | TypeError
@@ -1168,8 +1148,6 @@ GF N M1 | TypeError
 GF N wide | TypeError
 GF N tall | TypeError
 GF N none | TypeError
-GF N zero | TypeError
-GF N int | TypeError
 GF N short | ValueError
 GF N long | ValueError
 GF SR right | TypeError
@@ -1180,8 +1158,6 @@ GF SR M1 | TypeError
 GF SR wide | TypeError
 GF SR tall | TypeError
 GF SR none | TypeError
-GF SR zero | TypeError
-GF SR int | TypeError
 GF SR short | ValueError
 GF SR long | ValueError
 GF AA right | TypeError
@@ -1192,8 +1168,6 @@ GF AA M1 | TypeError
 GF AA wide | TypeError
 GF AA tall | TypeError
 GF AA none | TypeError
-GF AA zero | TypeError
-GF AA int | TypeError
 GF AA short | ValueError
 GF AA long | ValueError
 GF QQb right | TypeError
@@ -1204,7 +1178,5 @@ GF QQb M1 | TypeError
 GF QQb wide | TypeError
 GF QQb tall | TypeError
 GF QQb none | TypeError
-GF QQb zero | TypeError
-GF QQb int | TypeError
 GF QQb short | ValueError
 GF QQb long | ValueError
