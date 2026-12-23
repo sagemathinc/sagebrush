@@ -17,7 +17,8 @@
 import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
-import { loadRemotePicture, safeHtml } from "../safe-html.ts";
+import { loadRemotePicture, safeHtml, safeImage } from "../safe-html.ts";
+import { mdWanted } from "../mdedit/option.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
@@ -2945,6 +2946,7 @@ export function createNotebook(root, opts = {}) {
   // Markdown put into a cell as the person would type it: at the caret of the block or editor being written in, else
   // after the cell's text (kept as it is, every space of it), then drawn; an input event, so it is saved and recorded.
   function insertMd(cell, text) {
+    if (cell.blocks?.editor) return cell.blocks.insert(text);
     const field = cell.blocks?.field ?? (cell.el.classList.contains("rendered") ? null : cell.ta);
     if (field && field.isConnected) {
       // (an image is a paragraph of its own: a blank line before and after it, unless the caret is already there)
@@ -3033,10 +3035,52 @@ export function createNotebook(root, opts = {}) {
   // each shown rendered until it is clicked, then its own Markdown, as a
   // board's text is.  The cell's textarea keeps the text: what is saved,
   // merged, recorded and run; the blocks write to it, and follow it (paint).
+  // (with the option on (web/mdedit/option.ts), in the new Markdown editor instead: md-editor.ts, fetched the first time a
+  // cell is written in; the blocks until it is there. A MyST notebook keeps the blocks: they draw its directives)
+  let mdModule = null, mdLoading = null, composing = false;
+  const mdNew = new Set(); // (the cells open in it)
+  for (const t of ["compositionstart", "compositionend"]) root.addEventListener(t, (e) => { composing = e.type === "compositionstart"; if (!composing && mdModule) setTimeout(swapBlocks, 0); }, true);
+  function newEditor() {
+    if (!mdWanted() || meta.metadata?.sagebrush?.myst) return null;
+    mdLoading ??= import(asset("sagebrush-mdeditor.js")).then((m) => { mdModule = m; swapBlocks(); }, () => { mdLoading = null; });
+    return mdModule;
+  }
+  // (what is being written goes on in the new editor, its caret and focus too; never under an input method's work)
+  function swapBlocks() {
+    if (composing || locked()) return;
+    for (const cell of cells()) {
+      const b = cell.blocks, f = b?.field;
+      if (!b || b.editor) continue;
+      const on = f && document.activeElement === f, back = on && f.selectionDirection === "backward", at = on && [f.selectionStart, f.selectionEnd].map((p) => b.fieldOffset + p);
+      closeBlocks(cell);
+      if (openBlocks(cell) && at) cell.blocks.focus({ a: at[back ? 1 : 0], f: at[back ? 0 : 1] });
+    }
+  }
+  function openNew(cell, module) {
+    // (a cell deleted, or another notebook shown: its editor listens to nothing more)
+    for (const c of mdNew) if (!c.el.isConnected) closeBlocks(c);
+    const b = module.open({
+      value: cell.ta.value,
+      placeholder: "Text: Markdown, with math: $x^2$",
+      onChange: (v, how) => {
+        if (locked()) { queueMicrotask(() => { if (cell.blocks && cell.blocks.value !== cell.ta.value) cell.blocks.value = cell.ta.value; }); return; }
+        store?.inputJournal?.typed(how, cell.id, b.editor.m.f);
+        typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
+      },
+      onCaret: (e, at) => { if (!locked()) store?.inputJournal?.moved(e, cell.id, at); },
+      onKey: (e) => mdKey(cell, e),
+      onEdge: (up) => { const to = up ? prevCell(cell) : nextCell(cell); if (!to) return false; edit(to, up ? "end" : "start"); return true; },
+      picture: (src) => safeImage(src, { attachments: cell.attachments, fileImage, fileFolder, pixels, remote: false }),
+      remote: remotePictures() === true,
+      typeset: (el) => typesetMath(el),
+    });
+    mdNew.add(cell);
+    return b;
+  }
   const ensureBlocks = (cell) => (cell.type === "markdown" && !cell.el.classList.contains("rendered") && cell.el.isConnected ? openBlocks(cell) : cell.blocks);
   function openBlocks(cell) {
     if (cell.blocks || locked()) return cell.blocks;
-    const b = new BlockEditor(cell.ta.value, {
+    const module = newEditor(), b = module ? openNew(cell, module) : new BlockEditor(cell.ta.value, {
       render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell, true) }),
       typeset: (el) => typesetMath(el),
       highlight: (src) => highlightMarkdown(src, isSage()),
@@ -3062,6 +3106,7 @@ export function createNotebook(root, opts = {}) {
   function closeBlocks(cell) {
     if (!cell.blocks) return;
     cell.blocks.el.remove();
+    if (mdNew.delete(cell)) cell.blocks.destroy();
     cell.blocks = cell.blocksText = null;
     cell.el.classList.remove("blocks");
   }

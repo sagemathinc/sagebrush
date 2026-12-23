@@ -380,6 +380,9 @@ const graphResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(he
 // The 3D viewer's headset mode (web/viewer3d-xr.js, with web/xr-input.js), loaded by the viewer only when "Enter VR"
 // is pressed: never precached, and not an engine file (a page's own asset, as the notebook asks for it)
 const viewerXrResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "viewer3d-xr.js")], outdir: DIST, naming: "sagebrush-viewer3d-xr.js", target: "browser", format: "esm", minify: true });
+// The new Markdown editor in a notebook's cell (web/notebook/md-editor.ts), an option: fetched when one first writes in a
+// Markdown cell with it on; like the headset mode, never precached
+const mdEditorResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "md-editor.ts")], outdir: DIST, naming: "sagebrush-mdeditor.js", target: "browser", format: "esm", minify: true });
 // The notebook as a component (web/notebook), for other pages: web/embed.
 const notebookResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "index.js")], outdir: DIST, naming: "sagebrush-notebook.js", target: "browser", format: "esm", minify: true });
 // TimeTravel's history (web/notebook/history.js, with patchflow), loaded after the notebook

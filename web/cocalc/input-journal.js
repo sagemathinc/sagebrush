@@ -359,6 +359,10 @@ export class InputJournal {
     this.add(e, type, id, this.changed([[from, to]]));
   }
 
+  // (the new Markdown editor (web/notebook/md-editor.ts), which has no field: a change of its text, and its caret)
+  typed({ e, type, chars }, id, at) { if (type) this.add(e, type, id, chars); this.caretAt = id + ":" + at; }
+  moved(e, id, at) { if (this.caretAt !== (this.caretAt = id + ":" + at)) this.add(e, "cursor", id, at); }
+
   // (a copied or cut cell pasted as a cell: its text, as pasted text is counted, #14045)
   pasteCell(e, id, text) { if (text) this.add(e, "insertFromPaste", id, text.length); }
 
