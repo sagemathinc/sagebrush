@@ -7,7 +7,7 @@
 // "store.1" stores the bytes as they are (deterministic by construction). A compressing codec joins this table with
 // its own vendored implementation, and test-e2e-crypto.mjs admits no name without its determinism row (which must also
 // show sealBlob's header keeping the plaintext and compressed lengths apart: store.1's are equal).
-import { refuse } from "./bytes.ts";
+import { copyOf, refuse } from "./bytes.ts";
 
 export type PinnedCodec = Readonly<{
   name: string;
@@ -19,10 +19,10 @@ export type PinnedCodec = Readonly<{
 
 const store: PinnedCodec = Object.freeze({
   name: "store.1",
-  deflate: (plaintext: Uint8Array) => plaintext.slice(),
+  deflate: (plaintext: Uint8Array) => copyOf(plaintext),
   inflate(compressed: Uint8Array, maxOut: number) {
     if (compressed.length > maxOut) refuse("limit", "the stored bytes are longer than allowed");
-    return compressed.slice();
+    return copyOf(compressed);
   },
 });
 
