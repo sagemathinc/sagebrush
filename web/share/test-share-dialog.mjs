@@ -120,7 +120,7 @@ async function newPage(contextId, timing = {}) {
   return { send, ev, until, key, targetId, sessionId, timing };
 }
 let failures = 0, count = 0;
-const ok = (c, msg) => { count++; console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (c || detail === undefined ? "" : ": " + JSON.stringify(detail))); if (!c) failures++; };
 // (a process list from SystemInfo.getProcessInfo, used only when it is whole: nonempty, every entry an object with a
 // nonempty string type and a positive integer id, ids unique; anything else is unknown (null), so it can never show a
 // pid absent. Checked here on its own inputs, before any browser work: #243's tracing-attribution review)
@@ -587,7 +587,8 @@ try {
     ok(await q.ev("document.querySelector('#dldepsdlg').open && !document.querySelector('#sharedlg').open"), "With its files (.zip): the list of files opens in place of the Share dialog");
     // (#1962, the Codex review: the .zip reserved before the notebook's images are read again: two clicks while that read is held
     //  make one .zip, the second doing nothing; released, the dialog is idle again)
-    await q.until("!document.querySelector('#dldepsgo').disabled", 12000).catch(() => {});
+    // (its list drawn first: the dialog opens before its files are listed, and a click until then does nothing, #14395)
+    await q.until("document.querySelectorAll('#dldepslist .sharerow').length > 0 && !document.querySelector('#dldepsgo').disabled", 30000).catch(() => {});
     await q.ev(`(() => { const nb = window.sagebrush.notebook; window.__ready = nb.imagesReady; window.__prep = 0; window.__dl = [];
       window.__held = new Promise((r) => (window.__release = r)); nb.imagesReady = () => (window.__prep++, window.__held.then(() => window.__ready.call(nb))); return true; })()`);
     await q.ev("document.querySelector('#dldepsgo').click(); document.querySelector('#dldepsgo').click()");
@@ -595,6 +596,8 @@ try {
     const zheld = await q.ev("({ prep: window.__prep, text: document.querySelector('#dldepsgo').textContent, dl: window.__dl.length })");
     await q.ev("window.__release()");
     await q.until("window.__dl.length > 0 || /stopped|Nothing/.test(document.querySelector('#dldepsresult').textContent)", 30000).catch(() => {});
+    // (idle again, however long that takes; then a moment more, for a second .zip that must not come)
+    await q.until("document.querySelector('#dldepsgo').textContent === 'Download .zip'", 30000).catch(() => {});
     await sleep(500);
     const zafter = await q.ev("({ prep: window.__prep, dl: window.__dl, text: document.querySelector('#dldepsgo').textContent, result: document.querySelector('#dldepsresult').textContent })");
     ok(zheld.prep === 1 && /Preparing/.test(zheld.text) && zheld.dl === 0 && zafter.prep === 1 && zafter.dl.length === 1 && /\.zip$/.test(zafter.dl[0]) && zafter.text === "Download .zip", "Download .zip clicked twice while the notebook's images are read: reserved at the first, one .zip, then idle again", { zheld, zafter });
