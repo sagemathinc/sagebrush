@@ -141,9 +141,9 @@ function shifted(s: number, q: number, ql: number, beside: number): number {
   // below 1.5^-1100 of the first.
   if (s > 1100) return parts(glibcPow(q, -s), 0);
   const y = eulerMaclaurin(s, q, ql, beside, 0);
-  // (0 without a head: the tail is below 2^-1080)
-  if (y > 2 ** -1000 || (y === 0 && q >= 8 + 0.5 * s)) return y;
-  // Again, scaled: subnormal terms would each round.
+  if (y > 2 ** -1000) return y;
+  // Again, scaled: subnormal terms would each round, and a power can be 0
+  // where the sum isn't.
   const big = eulerMaclaurin(s, q, ql, beside, 128), small = big * 2 ** -128;
   return parts(small + (big - small * 2 ** 128 + rest[0]) * 2 ** -128, 0);
 }

@@ -34,6 +34,8 @@ test("real zeta agrees with the high-precision reference, scalar and array alike
     const y = got[i].pop()!, ref = row.pop()!;
     assert.deepEqual(got[i], row);
     if (!Number.isFinite(ref) || ref === 0) return assert.ok(Object.is(y, ref), `zeta(${row}) = ${y}, not ${ref}`);
+    // (1 ulp from the smallest double would allow 0)
+    assert.notEqual(y, 0, `zeta(${row}) = 0, not ${ref}`);
     // The reflection for x < 0 multiplies several rounded factors.
     const allowed = looser[String(row)] ?? (row[0] < 0 ? 4 : 1);
     assert.ok(Math.abs(y - ref) <= allowed * ulp(ref), `zeta(${row}) = ${y}, not ${ref}`);

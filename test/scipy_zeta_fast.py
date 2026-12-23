@@ -165,6 +165,11 @@ assert w.dtype == np.float32 and v.dtype == np.float64 and v.shape == (2, 3)
 assert np.array_equal(w, np.array([sc.zeta(float(s), float(np.float32(0.123456789))) for s in a], dtype=np.float32))
 assert v.tolist() == [[8.41439832211716, 4.934802200544679, 6.333967529208202],
                       [0.41439832211716, 0.9348022005446793, 3.95555329920276]]
+# The smallest double, from a power that underflows before the sum does.
+for q in (9e307, 1e308, 1.5e308):
+    tiny = float(sc.zeta(2.05, q))
+    assert tiny == 5e-324 and sc.zeta(np.array([2.05, 2.05]), q).tolist() == [tiny, tiny], (q, tiny)
+assert sc.zeta(2.1, 1e308) == 0 and sc.zeta(40., 1e300) == 0
 # Nonzero column offsets, including q on a different slice.
 s = np.array([0., 0., 45.249058580262464, 2., 0.])[2:4]
 q = np.array([0., 31.026824710004323, 100.])[1:3]
