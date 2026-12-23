@@ -162,6 +162,36 @@ for kw, w in (({"weight": "bold"}, "normal"), ({}, "bold")):
     a.set_yticks([])
     a.set_zticks([0], ["Z"], **kw)
     print("3-D tick", bool(re.search(r'<text[^>]*font-weight="bold"[^>]*>Z<', svg(a.figure))))
+
+
+# (pyplot's xticks and yticks: the major labels' or the minor ones' weight and rotation, by keyword or fontdict)
+def drawn(s):
+    return " ".join("%s:%s%g" % (t, "B" if "font-weight=\"bold\"" in p else "-", -float((re.search(r"rotate\((-?[0-9.]+)", p) or [0, 0])[1]))
+                    for p, t in sorted(re.findall(r"<text([^>]*)>(Major|Minor|North|East|Up)<", s), key=lambda m: m[1]))
+
+
+for axis in "xy":
+    other, one, ticks_ = "y" if axis == "x" else "x", getattr(plt, axis + "ticks"), "set_%sticks" % axis
+    for kw in ({"rotation": 45, "weight": "bold"}, {"fontdict": {"rotation": 30, "fontweight": "bold"}, "rotation": 45, "weight": "normal"}):
+        f, a = plt.subplots()
+        getattr(a, ticks_)([0], ["Major"])
+        one([.5], ["Minor"], minor=True, **kw)
+        print("pyplot minor", axis, drawn(svg(f)))
+        f, a = plt.subplots()
+        one([0], ["Major"], **kw)
+        one([.5], ["Minor"], minor=True)
+        print("pyplot major", axis, drawn(svg(f)))
+    f, a = plt.subplots()
+    getattr(a, ticks_)([0], ["Major"])
+    getattr(a, ticks_)([.5], ["Minor"], minor=True)
+    one(minor=True, rotation=45, weight="bold")
+    print("pyplot now  ", axis, drawn(svg(f)))
+    f = plt.figure()
+    a = f.add_subplot(projection="3d")
+    one([0], ["East"], fontweight="bold")
+    getattr(a, "set_%sticks" % other)([0], ["North"], fontdict={"weight": "bold"})
+    a.set_zticks([0], ["Up"], weight="bold", fontdict={"weight": "normal"})
+    print("pyplot 3-D  ", axis, re.sub(r"[-0-9.]*( |$)", r"\1", drawn(svg(f)).replace(":-", ":R")))
 f, a = plt.subplots(figsize=(6, 4))
 a.set_xticks([.5], ["0" * 30], weight="bold", rotation=90)
 f.tight_layout()

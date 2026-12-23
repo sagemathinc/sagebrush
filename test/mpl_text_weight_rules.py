@@ -78,6 +78,37 @@ def table(f):
     return out
 
 
+def fitted(f):
+    # (a bold cell's text shrunk to its column, a point at a time, by the width Agg hints it at)
+    a = f.add_subplot()
+    out = []
+    for word in ("Amount", "Category", "Total", "Year", "AVATAR", "Type\nWidth", "10,5 %"):
+        for width, size in ((0.05, 10), (0.1, 10), (0.15, 10), (0.2, 18), (0.12, 7.5)):
+            c = a.table(cellText=[[word]], colWidths=[width])[0, 0]
+            c.set_text_props(weight="bold")
+            c.set_fontsize(size)
+            out.append(c)
+    f.canvas.draw()
+    return [c.get_fontsize() for c in out]
+
+
+def room(f):
+    # (the room tight_layout leaves for bold tick labels, the major ones and the minor ones)
+    out = []
+    for kw, minor in (({"weight": "bold"}, {}), ({}, {"weight": "bold"})):
+        for axis in "xy":
+            f.clear()
+            a = f.add_subplot()
+            turn = {"rotation": 90} if axis == "x" else {}
+            ticks = getattr(a, "set_%sticks" % axis)
+            ticks([0.5], ["Average monthly income"], **turn, **kw)
+            ticks([0.25], ["Average weekly income"], minor=True, **turn, **minor)
+            f.tight_layout()
+            p = a.get_position()
+            out.append((round(float(p.x0), 6), round(float(p.y0), 6)))
+    return out
+
+
 def rcaxes(key, v):
     def g(f):
         rc[key] = v
@@ -85,7 +116,7 @@ def rcaxes(key, v):
     return g
 
 
-for f in (titles, labels, text, suptitles, detached, table):
+for f in (titles, labels, text, suptitles, detached, table, fitted, room):
     show(f.__name__, f)
 for k in ("axes.titleweight", "axes.labelweight", "font.weight"):
     show(k, rcaxes(k, 1001))
@@ -99,6 +130,7 @@ AX = {
     "title fontdict bad": lambda a: a.set_title("T", fontdict={"weight": "bad"}, weight="bold"),
     "title bad first": lambda a: a.set_title("T", fontweight="bad", weight="bold"),
     "legend empty": lambda a: a.legend([], [], prop={"weight": "bad"}),
+    "xticks labels alone": lambda a: plt.xticks(labels=["a"]),
     "ticks bad": lambda a: a.set_xticks([1], ["a"], weight="bad"),
     "ticks both": lambda a: a.set_xticks([1], ["a"], weight="bold", fontweight="normal"),
     "ticklabels bad": lambda a: (a.set_xticks([1]), a.set_xticklabels(["a"], fontdict={"weight": 1001})),
