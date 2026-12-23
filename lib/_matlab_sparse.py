@@ -934,7 +934,7 @@ acoth gamma mod rem atan2 double logical single""".split())
 
 
 def _elementwise_fn(name):
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if not _has_sparse(args):
@@ -1238,7 +1238,7 @@ def _chol_partial_rows(R11, S, q, lower):
 
 
 def _sparse_out(name):
-    f = _FULL[name]
+    f = _full_fn(name)
     which = _SPARSE_OUT[name]
 
     def g(nargout, *args):
@@ -1289,7 +1289,7 @@ def _fft_sizes_first(name):
     """fft2, ifft2, fftn and ifftn of a sparse X: the full transform, every argument after X
     checked as sizes before X is made full (only the inverses' text flags, such as
     'symmetric', are left to the full function), so a bad size of any class is refused at once"""
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if _has_sparse(args):
@@ -2418,7 +2418,7 @@ def _like_proto(args):
 
 
 def _like_fn(name, ok):
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         proto = _like_proto(args)
@@ -2747,7 +2747,7 @@ def find_(nargout, x, k=None, direction=None):
 
 
 def _operator_fn(name):
-    f = _FULL[name]
+    f = _full_fn(name)
     op = getattr(_m, name)
 
     def g(nargout, *args):
@@ -2765,7 +2765,7 @@ def _xor(nargout, a, b):
 
 def _refusing(name, msg, ident):
     """a built-in MATLAB does not take sparse arguments to"""
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if _has_sparse(args):
@@ -2804,6 +2804,15 @@ def _has_sparse(args):
     return False
 
 
+def _full_fn(name):
+    """the built-in for full arguments; a lazy family's stub is looked up at each call, since late() puts the real one
+    in its place"""
+    f = _FULL[name]
+    if getattr(f, "_lazy_family", False):
+        return lambda nargout, *args: _FULL[name](nargout, *args)
+    return f
+
+
 def _expanding(b):
     """a built-in that sees sparse arguments as the full matrices they stand for"""
     f = b.f
@@ -2838,6 +2847,12 @@ def late(names):
     """a lazily loaded family's built-ins, registered after activate(): wrapped as activate() wraps the start's,
     so that a family moved out of the start (_matlab._lazy_family) sees sparse arguments as it did there, on its
     first call and after (Codex on #17162: eigs's sparse B meant one thing through the stub, another after)"""
+    for name in names:
+        # (one that this file computes for sparse arguments: the family's file registered the full matrices' over it)
+        b = _m._B.get(name)
+        if b is not None and name in _NATIVE and b.f is not _NATIVE[name]:
+            _FULL[name] = b.f
+            b.f = _NATIVE[name]
     if not _active[0]:
         return
     for name in names:

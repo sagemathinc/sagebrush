@@ -475,7 +475,7 @@ def qr_(nargout, x, *args):
             # (scaled as np.linalg.qr scales: by a power of 2, which leaves the reflectors and Q unchanged; R back)
             Ms, e = _scaled(M)
             C, R = _nplinalg.qr_qtb(Ms, Bm, not econ)
-            return [_unmat(C), _unmat(_m._ldexp(R, -e))]
+            return [_unmat(C), _unmat(_ldexp(R, -e))]
     Q, R = np.linalg.qr(M, mode="reduced" if econ else "complete")
     if B is not None:
         Bm = _mat(B)

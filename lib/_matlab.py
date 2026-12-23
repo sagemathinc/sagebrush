@@ -14368,6 +14368,14 @@ def _handle_blocks(v):
     lines = ["    %s: %s" % (k.rjust(w), _brief(v.props[k], False) if v.props[k] is not None else "[]") for k in keys]
     return ["  %s with properties:" % name], ["\n".join(lines)] if lines else []
 
+# (lib/_matlab_linalg.py and lib/_matlab_poly.py: the factorizations, and the polynomial, interpolation and counting
+# functions, in the chunk matlab-numeric)
+_lazy_family("_matlab_linalg", ("cross", "pinv", "det", "eig", "svd", "lu", "qr", "chol", "null"))
+_lazy_family("_matlab_poly", ("nchoosek", "rat", "mode", "polyval", "polyfit", "roots", "conv", "deconv", "magic",
+                              "histc", "trapz", "accumarray", "interp1", "factor"))
+# (declared before the next line's snapshot, so that lib/_matlab_sparse.py finds them there)
+
+
 # ------------------------------------------------------------------ sparse matrices (lib/_matlab_sparse.py)
 
 # (lazy, its own chunk matlab-sparse (web/lib-chunks.mts): imported by the first call of one of its built-ins, or the
@@ -14481,10 +14489,5 @@ _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "i
            "optimset", "quad", "quadgk"))
 # (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
 _lazy_family("_matlab_eigs", ("eigs",))
-# (lib/_matlab_linalg.py and lib/_matlab_poly.py: the factorizations, and the polynomial, interpolation and counting
-# functions, in the chunk matlab-numeric)
-_lazy_family("_matlab_linalg", ("cross", "pinv", "det", "eig", "svd", "lu", "qr", "chol", "null"))
-_lazy_family("_matlab_poly", ("nchoosek", "rat", "mode", "polyval", "polyfit", "roots", "conv", "deconv", "magic",
-                              "histc", "trapz", "accumarray", "interp1", "factor"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)

@@ -37,6 +37,9 @@ for (const [module, count] of [["_matlab_linalg", 9], ["_matlab_poly", 14]] as c
 const CALLS = [
   "[V, D] = eig(single([2 0; 0 3])); disp(class(V)), disp(diag(D)')",
   "[L, U, P] = lu(single([1 2; 3 4])); disp(class(U)), disp(class(P)), disp(P)",
+  "S = sparse([4 1 0; 1 5 2; 0 2 6]); [C, R] = qr(S, [1; 2; 3]); disp(issparse(R)), disp(round(R \\ C - S \\ [1; 2; 3], 9)')",
+  "S = sparse([4 1 0; 1 5 2; 0 2 6]); [L, U, P] = lu(S); disp([issparse(L) issparse(U) issparse(P) issparse(qr(S)) issparse(chol(S))])",
+  "[R, p] = chol(sparse([4 2 2; 2 5 0; 2 0 -1])); disp(size(R)), disp(p), disp(issparse(unique(sparse([3 0 1]))))",
   "disp(det(sparse([1 2; 3 4]))), disp(full(chol(sparse([4 0; 0 9]))))",
   "f = @svd; disp(func2str(f)), disp(f([3 0; 0 4])')",
   "[p, S] = polyfit(1:4, [1 4 9 16], 2); disp(round(p, 6)), disp(S.df)",
