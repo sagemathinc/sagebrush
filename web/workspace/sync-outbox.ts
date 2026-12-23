@@ -1033,15 +1033,3 @@ export async function sender<T>(ns: string, f: (held: boolean) => Promise<T>, op
   if (!locks?.request) throw new Error("sync: this browser has no Web Locks");
   return locks.request(`sagebrush-sync:${ns}`, { ifAvailable: !!opts.ifAvailable, ...(opts.signal ? { signal: opts.signal } : {}) }, (lock: unknown) => f(!!lock));
 }
-
-/** The lowest scan watermark of any namespace in `meta`'s transaction: what dropOps may never pass. */
-export async function lowestWatermark(meta: IDBObjectStore): Promise<number | undefined> {
-  const keys = (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync:￿")))) as string[];
-  let low: number | undefined;
-  for (const k of keys) {
-    if (!k.endsWith(":scanned")) continue;
-    const v = (await req(meta.get(k))) as number | undefined;
-    if (typeof v === "number" && (low === undefined || v < low)) low = v;
-  }
-  return low;
-}
