@@ -92,3 +92,9 @@ True True False False False True False
 True True False False False True False
 True True False False False True False
 True True False False False True False
+2 + 3*x + 4*x^2 + 3*x^3 + O(x^4); 4 + 2*x^2 + x^3 + O(x^4); 2 + 4*x + 4*x^2 + x^3 + O(x^4); 
+refused; refused; refused; 
+2 + x^2 + O(x^4); 1 + x^2 + 2*x^3 + O(x^4); 2 + 2*x + x^2 + 2*x^3 + O(x^4); 
+refused; refused; refused; 
+2 + 3*x + 4*x^2 + 3*x^3 + O(x^4); 4 + 3*x^3 + O(x^4); 2 + 6*x + 4*x^2 + 3*x^3 + O(x^4); 
+refused; refused; refused; 

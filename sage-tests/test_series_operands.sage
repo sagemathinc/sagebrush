@@ -242,3 +242,12 @@ for A in (Qp(5, 3), Zp(5, 3)):
     for B in (ZZ, QQ, A):
         s = B[["y"]].gen(); v = B[["t"]].gen()
         print(p == s, s == p, p != s, p + 1 == s, p == v, p != v, v == p)
+# a series over a finite ring and a quotient of polynomials in its variable
+for A in (GF(5), GF(9, "a"), GF(7)):
+    x = A[["x"]].gen(); s = 2 + x + 3*x^2 + O(x^4)
+    for B in (ZZ, QQ):
+        p = B["x"].gen()
+        for f in (lambda: s/(1/(1 + p)), lambda: s/((1 + p)/(2 + p)), lambda: s*(1/(1 + p))):
+            try: print(f(), end="; ")
+            except (TypeError, ValueError, ArithmeticError, RuntimeError): print("refused", end="; ")
+        print()

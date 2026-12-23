@@ -1909,6 +1909,12 @@ class Series:
         if _no_operand(o, self._R._base):
             return NotImplemented
         B = self._R._base
+        if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
+            # (1/(1 + p), p in QQ['x'], divides as a series, not as a scalar: x/(1/(1 + p)) over QQ['a'] was (a + 1)*x)
+            t = self._common_target(o)
+            if t is not None:
+                s = self._over(t[0], laurent=t[1])
+                return s.__truediv__(s._R(o))
         S = _finite_scalar_ring(o, self._R._name)
         if S is None and _finite(B):
             self._target_base(o, "/")  # (its TypeError)
@@ -1916,12 +1922,6 @@ class Series:
             T = self._residue_base(S, "/", scalar=not isinstance(o, Series) and not _poly_elt(o))
             if T is not B:
                 return self._over(T).__truediv__(o)
-        if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
-            # (1/(1 + p), p in QQ['x'], divides as a series, not as a scalar: x/(1/(1 + p)) over QQ['a'] was (a + 1)*x)
-            t = self._common_target(o)
-            if t is not None:
-                s = self._over(t[0], laurent=t[1])
-                return s.__truediv__(s._R(o))
         # (a polynomial in the series variable divides as a series, not as a scalar)
         scalar = not isinstance(o, Series) and not self._R._var_poly(o)
         if scalar and _inexact_parent(o) is not None:

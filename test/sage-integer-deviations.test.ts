@@ -21,7 +21,7 @@ print(pow(2r, -1r), ~2r, pow(2r, 3r, -5r), [~k for k in range(1, 3)])
   ]);
 });
 
-test("numbers without a common ring have no lcm; divisors of an integral real; one rounding of a complex logarithm", () => {
+test("numbers without a common ring have no lcm; a nonzero real is a unit, whose only divisor is 1; one rounding of a complex logarithm", () => {
   const program = `
 for f in (lambda: lcm(6.0, Mod(3, 8)), lambda: gcd([6.0, Mod(3, 8)]), lambda: divisors(6.5)):
     try:
@@ -31,5 +31,5 @@ for f in (lambda: lcm(6.0, Mod(3, 8)), lambda: gcd([6.0, Mod(3, 8)]), lambda: di
 print(divisors(6.0), RealField(30, rnd='RNDU')(2).log(-2))
 `;
   const out = execFileSync("node", [cli, "--sage", "-c", program], { encoding: "utf8" });
-  assert.deepEqual(out.trim().split("\n"), ["TypeError", "TypeError", "TypeError", "[1, 2, 3, 6] 0.046420324 - 0.21039362*I"]);
+  assert.deepEqual(out.trim().split("\n"), ["TypeError", "TypeError", "[1.00000000000000]", "[1.00000000000000] 0.046420324 - 0.21039362*I"]);
 });
