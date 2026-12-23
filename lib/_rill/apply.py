@@ -900,8 +900,10 @@ def ifelse(sess, call):
                 # (R repeats the branch, which warns, then finds nothing to put there, R 4.5.3)
                 from .dates import _bare
                 sess.warn("'x' is NULL so the result will be NULL", None)
-                raise _bare("replacement has length zero")
-            if not isinstance(value, (RVector, RList)):
+                if which or not isinstance(used.get(True), RList):
+                    raise _bare("replacement has length zero")
+                # (a list so far: its elements removed, R 4.5.3)
+            elif not isinstance(value, (RVector, RList)):
                 raise NotSupported("ifelse with a non-atomic branch")
             used[which] = value
         if any(isinstance(v, RList) for v in used.values()):
