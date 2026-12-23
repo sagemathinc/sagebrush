@@ -950,8 +950,8 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check((await s.stopThen(t, () => late++)) === true && late === 1, "nothing running: done at once");
 }
 
-// each turn says the message it answers, in the order they went, not the order they were written: B queued, then C sent
-// now while A runs, run as A, C, B
+// each turn says the message it answers: a turn of the page's own, the one it was started for (B queued, then C sent now
+// while A runs, run as A, C, B); a paired agent's, the one the agent says (in_reply_to, on each of its events)
 {
   const answers = (t) => t.entries.filter((e) => e.kind === "turn").map((e) => t.entries.find((u) => u.kind === "user" && u.id === e.answers)?.text ?? null).join();
   {
@@ -962,141 +962,94 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
     for (const i of [0, 1, 2]) { h.demos[i].emit({ type: "turn_started" }); h.demos[i].finish(); await tick(); }
     check(h.demos.map((d) => d.prompt).join() === "A,C,B" && answers(t) === "A,C,B", "Send now before one queued: each turn says its own message (a turn in the page)", answers(t));
   }
-  const granted = (sent, features) => { const p = pairing(); p.sent = sent; p.hello = { agent: { name: "Claude" }, features, log: { instance: "aaaaaaaaaaaaaaaa" } }; return p; };
-  let seq = 0;
-  const mk = () => {
-    seq = 0;
+  const RUN = "aaaaaaaaaaaaaaaa";
+  /** A page and an agent that keeps a log, as sagebrush-agent does: a steer its turn ended without goes to the front of
+   *  its queue; each turn event says the message it answers. What it says waits (`down`) till the page is given it;
+   *  `reload`: the page loaded again from what it kept (or only connected again), then the agent's log. */
+  const pair = () => {
     const { h, host: hs } = host({ demo: undefined, mayDemo: () => false });
-    const sent = [];
-    h.pairing = granted(sent, ["chat.resume", "chat.steer"]);
-    const s = new ChatSession(hs), t = s.current();
-    const ev = (turn_id, event) => s.onAgent("turn.event", { conversation: t.id, turn_id, seq: ++seq, event });
-    const go = (id) => ev(id, { type: "turn_started" }), end = (id) => ev(id, { type: "turn_finished", outcome: "completed" });
-    return { h, hs, s, t, sent, go, end, ev };
+    const A = { log: [], down: [], queue: [], running: null, stopped: false, steers: [], n: 0 };
+    const link = () => { const p = pairing(); p.sent = []; p.hello = { agent: { name: "Claude" }, features: ["chat.resume", "chat.steer"], log: { instance: RUN } }; return p; };
+    h.pairing = link();
+    const x = { h, A, s: new ChatSession(hs) };
+    x.t = () => x.s.current();
+    x.id = (text) => x.t().entries.find((e) => e.kind === "user" && e.text === text)?.id;
+    const say = (method, params) => { const e = { seq: A.log.length + 1, method, params: { conversation: x.t().id, ...params } }; A.log.push(e); A.down.push(e); };
+    const event = (turn, e) => say("turn.event", { turn_id: turn.id, in_reply_to: turn.of, event: e });
+    /** the agent takes what the page sent */
+    x.took = () => { for (const [m, p] of h.pairing.sent.splice(0)) if (m === "chat.message") {
+      A.log.push({ seq: A.log.length + 1, method: "chat.message", params: { conversation: x.t().id, id: p.id, author: "person", text: p.text, ...(p.steer ? { steer: true } : {}) } });
+      if (p.steer && A.running) { A.steers.push(p.id); say("chat.receipt", { id: p.id, state: "steering" }); }
+      else { if (p.steer) say("chat.receipt", { id: p.id, state: "queued", reason: "idle" }); A.queue.push(p.id); }
+    } else if (m === "chat.interrupt") A.stopped = !!A.running; };
+    x.begins = () => { A.running = { id: `T${++A.n}`, of: A.queue.shift() }; event(A.running, { type: "turn_started" }); };
+    x.ends = (first = 0) => { const left = A.steers.splice(0), r = A.running; A.running = null; A.queue.unshift(...left); event(r, { type: "turn_finished", outcome: A.stopped ? "interrupted" : "completed" }); A.stopped = false; for (const id of first ? [...left].reverse() : left) say("chat.receipt", { id, state: "queued", reason: "ended" }); };
+    /** the page is given `n` of what the agent said (all, by default) */
+    x.gets = (n = Infinity) => { for (const e of A.down.splice(0, n)) x.s.onAgent(e.method, { ...structuredClone(e.params), seq: e.seq }); };
+    x.reload = (page = true) => {
+      x.s.endLive(true);
+      if (page) { h.kept = JSON.parse(JSON.stringify(h.stored)); x.s = new ChatSession(hs); x.s.endInterrupted(); }
+      h.pairing = link(); x.s.resume(); h.pairing.sent.length = 0; A.down.length = 0;
+      const after = x.t().agent_seq ?? 0;
+      x.s.onAgent("chat.replay", { conversation: x.t().id, instance: RUN, last: A.log.length, done: true, running: A.running ? [A.running.id] : [], events: A.log.filter((e) => e.seq > after).map((e) => structuredClone(e)) });
+    };
+    return x;
   };
+  const items = (t) => readerItems(t).map((it) => [it.start?.text, it.turns.map((x) => x.turn_id).join()].join(":")).join();
   {
-    const { s, t, sent, go, end } = mk();
-    s.submit("A", "sent"); go("T1"); s.submit("B", "queued"); s.submit("C", "sent"); end("T1");
-    go("T2"); end("T2"); go("T3"); end("T3"); go("T4");
-    check(sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join() === "A,C,B" && answers(t) === "A,C,B,", "…with a connected agent too; a turn it begins on its own answers none", answers(t));
-  }
-  {
-    // (a steer the agent queued runs next on its side, before what waits here; one it refused is never answered)
-    const { s, t, go, end } = mk();
-    s.submit("A", "sent"); go("T1"); s.submit("S", "steer"); s.submit("B", "queued");
-    const steer = t.entries.find((e) => e.text === "S");
-    s.onAgent("chat.receipt", { conversation: t.id, id: steer.id, state: "queued", reason: "ended", seq: ++seq });
-    end("T1"); go("T2"); end("T2"); go("T3");
-    check(answers(t) === "A,S,B", "…a steer the agent queued: its own turn, then the one queued here", answers(t));
-    end("T3"); s.submit("D", "sent");
-    s.onAgent("chat.rejected", { conversation: t.id, id: t.entries.at(-1).id, reason: { code: "busy" } });
-    go("T4");
-    check(answers(t) === "A,S,B,", "…a message refused: the next turn isn't its answer", answers(t));
+    const x = pair();
+    x.s.submit("A", "sent"); x.took(); x.begins(); x.gets(); x.s.submit("B", "queued"); x.s.submit("C", "sent"); x.ends(); x.gets(); x.took();
+    x.begins(); x.ends(); x.gets(); x.took(); x.begins(); x.ends(); x.gets();
+    check(answers(x.t()) === "A,C,B", "…with a connected agent too", answers(x.t()));
+    // (a turn it begins on its own, or that names no message of this chat: none, and by itself, never the one waiting)
+    x.s.submit("D", "sent");
+    const ev = (turn_id, more) => x.s.onAgent("turn.event", { conversation: x.t().id, turn_id, seq: x.A.log.push({}) , event: { type: "turn_started" }, ...more });
+    ev("own", {}); ev("other", { in_reply_to: "no-such-message" }); ev("odd", { in_reply_to: 7 });
+    check(answers(x.t()) === "A,C,B,,,", "…a turn it begins on its own, or for a message that isn't here, answers none", answers(x.t()));
+    check(items(x.t()) === "A:T1,B:T3,C:T2,D:,:own,:other,:odd", "…and each is by itself in the Turns view, the message waiting still waiting", items(x.t()));
+    x.s.onAgent("turn.event", { conversation: x.t().id, turn_id: "own2", seq: x.A.log.push({}), in_reply_to: x.id("D"), event: { type: "turn_started" } });
+    check(items(x.t()).includes("D:own2"), "…its own turn, when it comes, with it", items(x.t()));
   }
   {
-    // (a steer's "queued" receipt that comes after the turn it was for ended, once the message waiting here has gone:
-    //  the agent had the steer first, and runs it first. Live; with the connection lost between; and reloaded between)
-    const late = (s, t, seq) => ({ conversation: t.id, id: t.entries.find((e) => e.text === "S").id, state: "queued", reason: "ended", seq });
-    const said = ({ s, t, go, end }) => { go("T2"); end("T2"); go("T3"); end("T3"); return answers(t); };
-    {
-      const m = mk(), { s, t, sent, go, end } = m;
-      s.submit("A", "sent"); go("T1"); s.submit("S", "steer"); s.submit("B", "queued");
-      s.onAgent("chat.receipt", { conversation: t.id, id: t.entries.find((e) => e.text === "S").id, state: "steering", seq: ++seq });
-      end("T1");
-      check(sent.at(-1)[1].text === "B", "a steer whose receipt is late: the message queued here has gone", sent.at(-1));
-      s.onAgent("chat.receipt", late(s, t, ++seq));
-      check(said(m) === "A,S,B", "…the steer's turn is the steer's, the next one the other's", answers(t));
-      const items = readerItems(t).map((it) => [it.start?.text, it.turns.map((x) => x.turn_id).join()].join(":"));
-      check(items.join() === "A:T1,S:T2,B:T3", "…and so in the Turns view", items);
-    }
-    for (const reload of [false, true]) {
-      const m = mk(), { h, t, go, end } = m;
-      let { s } = m;
-      s.submit("A", "sent"); go("T1"); s.submit("S", "steer"); s.submit("B", "queued"); end("T1");
-      const b = t.entries.find((e) => e.text === "B").id;
-      s.endLive(true);
-      if (reload) { h.kept = JSON.parse(JSON.stringify(s.state)); s = new ChatSession(m.hs); }
-      h.pairing = granted([], ["chat.resume", "chat.steer"]);
-      s.resume();
-      const t1 = s.current(), events = [{ seq: ++seq, method: "chat.message", params: { conversation: t1.id, id: b, author: "person", text: "B" } }];
-      const receipt = late(s, t1, ++seq);
-      events.push({ seq, method: "chat.receipt", params: receipt });
-      for (const id of ["T2", "T3"]) for (const event of [{ type: "turn_started" }, { type: "turn_finished", outcome: "completed" }]) events.push({ seq: ++seq, method: "turn.event", params: { conversation: t1.id, turn_id: id, event } });
-      s.onAgent("chat.replay", { conversation: t1.id, instance: "aaaaaaaaaaaaaaaa", last: seq, done: true, events });
-      check(answers(t1) === "A,S,B", `…the same from the agent's log, ${reload ? "the page reloaded" : "connected again"}`, answers(t1));
-    }
-    {
-      // (steered before its first turn began: that turn is still the first message's; a steer delivered has no turn)
-      const m = mk(), { s, t, go, end } = m;
-      s.submit("A", "sent"); s.submit("S", "steer"); s.onAgent("chat.receipt", late(s, t, ++seq));
-      go("T1"); end("T1"); go("T2"); end("T2");
-      check(answers(t) === "A,S", "…a steer sent before the first turn began: after it", answers(t));
-      s.submit("C", "sent"); go("T3"); s.submit("D", "steer");
-      s.onAgent("chat.receipt", { conversation: t.id, id: t.entries.at(-1).id, state: "delivered", seq: ++seq });
-      s.submit("E", "queued"); end("T3"); go("T4");
-      check(answers(t) === "A,S,C,E", "…one that went into its turn: no turn of its own", answers(t));
-    }
-  }
-  // (two steers, neither with its receipt as the turn ended, then both queued: each one's turn is its own, in the order
-  //  they were written, whichever receipt comes first. Live, and from the agent's log after the connection was lost)
-  for (const first of ["S1", "S2"]) for (const replay of [false, true]) {
-    const m = mk(), { h, s, t, go, end } = m;
-    const idOf = (text) => t.entries.find((e) => e.text === text).id;
-    const receipt = (text, state) => ({ conversation: t.id, id: idOf(text), state, ...(state === "queued" ? { reason: "ended" } : {}), seq: ++seq });
-    s.submit("A", "sent"); go("T1"); s.submit("S1", "steer"); s.submit("S2", "steer");
-    for (const x of ["S1", "S2"]) s.onAgent("chat.receipt", receipt(x, "steering"));
-    if (!replay) {
-      end("T1");
-      for (const x of [first, first === "S1" ? "S2" : "S1"]) s.onAgent("chat.receipt", receipt(x, "queued"));
-      go("T2"); end("T2"); go("T3"); end("T3");
-    } else {
-      s.endLive(true);
-      h.pairing = granted([], ["chat.resume", "chat.steer"]);
-      s.resume();
-      const events = [], turn = (turn_id, event) => events.push({ seq: ++seq, method: "turn.event", params: { conversation: t.id, turn_id, event } });
-      turn("T1", { type: "turn_finished", outcome: "completed" });
-      for (const x of [first, first === "S1" ? "S2" : "S1"]) { const params = receipt(x, "queued"); events.push({ seq: params.seq, method: "chat.receipt", params }); }
-      for (const id of ["T2", "T3"]) { turn(id, { type: "turn_started" }); turn(id, { type: "turn_finished", outcome: "completed" }); }
-      s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: seq, done: true, events });
-    }
-    check(answers(h.stored.threads[0]) === "A,S1,S2", `two steers the agent queued (${first}'s receipt first), ${replay ? "from its log" : "live"}: each turn its own message's, in the chat as kept`, answers(h.stored.threads[0]));
+    // (a chat kept before turns said it, its turn matched to another message: the agent's word, on its next event)
+    const x = pair();
+    x.s.submit("A", "sent"); x.took(); x.begins(); x.gets();
+    x.t().entries.find((e) => e.kind === "turn").answers = "wrong";
+    x.ends(); x.gets();
+    check(answers(x.t()) === "A", "a turn matched wrongly before: put right by the agent's next event", answers(x.t()));
   }
   {
-    // (a message, then a steer before its turn began, the page loaded again: the log's order says which is first)
-    const m = mk(), { h, t, go, end } = m;
-    let { s } = m;
-    s.submit("A", "sent"); go("T1"); end("T1"); s.submit("P", "sent"); s.submit("S", "steer");
-    const [p, st] = ["P", "S"].map((x) => t.entries.find((e) => e.text === x));
-    st.mode = "steer"; delete st.receipt;
-    s.endLive(true);
-    h.kept = JSON.parse(JSON.stringify(s.state)); s = new ChatSession(m.hs);
-    h.pairing = granted([], ["chat.resume", "chat.steer"]);
-    s.resume();
-    const t1 = s.current(), conversation = t1.id, events = [];
-    const log = (method, params) => events.push({ seq: ++seq, method, params: { conversation, ...params } });
-    log("chat.message", { id: p.id, author: "person", text: "P" });
-    log("chat.message", { id: st.id, author: "person", text: "S", steer: true });
-    log("chat.receipt", { id: st.id, state: "queued", reason: "idle" });
-    for (const turn_id of ["T2", "T3"]) for (const event of [{ type: "turn_started" }, { type: "turn_finished", outcome: "completed" }]) log("turn.event", { turn_id, event });
-    s.onAgent("chat.replay", { conversation, instance: "aaaaaaaaaaaaaaaa", last: seq, done: true, events });
-    check(answers(t1) === "A,P,S", "a steer sent before a message's turn began, from the agent's log: after it, as the log has them", answers(t1));
+    // (the same, the agent naming no message: its own turn, never the message waiting, whatever was guessed)
+    const x = pair();
+    x.s.submit("A", "sent"); x.took(); x.begins(); x.ends(); x.gets(); x.s.submit("D", "sent");
+    const ev = (event) => x.s.onAgent("turn.event", { conversation: x.t().id, turn_id: "own", seq: x.A.log.push({}), event });
+    ev({ type: "turn_started" });
+    x.t().entries.find((e) => e.turn_id === "own").answers = x.id("D");
+    ev({ type: "turn_finished", outcome: "completed" });
+    check(items(x.t()) === "A:T1,D:,:own", "…a turn that names none, matched before to the message waiting: by itself again", items(x.t()));
   }
-  {
-    // (the connection lost before a message's turn began: the agent's log says whether it has it)
-    for (const has of [true, false]) {
-      const { h, s, t, go, end } = mk();
-      s.submit("A", "sent"); go("T1"); end("T1"); s.submit("L", "sent");
-      const lost = t.entries.at(-1).id;
-      s.endLive(true);
-      h.pairing = granted([], ["chat.resume"]);
-      s.resume();
-      const events = has ? [{ seq: ++seq, method: "chat.message", params: { conversation: t.id, id: lost, author: "person", text: "L" } }] : [];
-      s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: seq, done: true, events });
-      if (!has) s.submit("M", "sent");
-      go("T2");
-      check(answers(t) === (has ? "A,L" : "A,M"), `…the connection lost as it went, ${has ? "in the agent's log: its turn's" : "never in it: the next message's turn isn't its"}`, answers(t));
-    }
+  // Two steers sent while A runs, neither with its receipt as A's turn ends or is stopped (first: 2), then a message queued and a third steer; the
+  // page loaded again, or the connection lost, before each step in turn, and between any two things the agent said.
+  // Each turn with the message the agent ran it for, in the chat as kept
+  // and in the Turns view.
+  const script = (first) => [
+    (x) => { x.s.submit("A", "sent"); x.took(); }, (x) => x.begins(),
+    (x) => { x.s.submit("What is 2+2?", "steer"); x.took(); }, (x) => { x.s.submit("What is 3+3?", "steer"); x.took(); },
+    (x) => { if (first === 2) { x.s.interrupt(x.t()); x.took(); stops += x.A.stopped; } x.ends(first === 1); }, (x) => x.begins(), (x) => { x.s.submit("What is 4+4?", "steer"); x.took(); }, (x) => x.ends(), (x) => x.begins(), (x) => x.ends(), (x) => x.begins(), (x) => x.ends(),
+  ];
+  const wrong = [];
+  let played = 0, stops = 0;
+  for (const first of [0, 1, 2]) for (const page of [true, false]) for (let at = 0; at <= 12; at++) for (const got of [0, 1, 2, 9]) {
+    const x = pair();
+    script(first).forEach((step, i) => { if (i === at) { x.gets(got); x.reload(page); } else x.gets(); step(x); });
+    x.gets(at === 12 ? got : Infinity);
+    if (at === 12) x.reload(page);
+    played++;
+    const kept = JSON.parse(JSON.stringify(x.h.stored)).threads[0], truth = new Map(x.A.log.filter((e) => e.method === "turn.event").map((e) => [e.params.turn_id, e.params.in_reply_to]));
+    const turns = kept.entries.filter((e) => e.kind === "turn"), seen = new Map(readerItems(kept).flatMap((it) => it.turns.map((t) => [t.turn_id, it.start?.id])));
+    if (truth.size !== 4 || turns.length !== 4 || new Set(truth.values()).size !== 4 || turns.some((t) => t.answers !== truth.get(t.turn_id) || seen.get(t.turn_id) !== truth.get(t.turn_id))) wrong.push({ first, page, at, got, truth: [...truth], turns: turns.map((t) => [t.turn_id, t.answers]), seen: [...seen] });
   }
+  check(wrong.length === 0 && played === 312 && stops === 104, `steers the agent queued as its turn ended or was stopped, the page loaded again or its connection lost at every step (${played} runs): each turn with its own message`, wrong.length ? wrong.slice(0, 2) : [played, stops]);
 }
 
 const failed = results.filter(([ok]) => !ok).length;
