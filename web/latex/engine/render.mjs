@@ -63,7 +63,7 @@ const texText = (h) => {
 };
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
-const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
+const roman = (n) => { if (n <= 0) return ""; if (n > 99999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
 const alph = (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : String(n));
 const Alph = (n) => alph(n).toUpperCase();
 // enumitem's key=value options on a list, \begin{enumerate}[label=(T\arabic*),start=6,leftmargin=*]: its label and
@@ -106,11 +106,11 @@ export function installAlgorithms(m) { algorithms = m; }
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf }); figures = true; }
-// journal classes' front matter (revtex, aastex, elsarticle) is engine/frontmatter.mjs, installed as beamer's is: until
+// journal classes' front matter (revtex, aastex, elsarticle, IEEEtran's authors) is engine/frontmatter.mjs, installed as beamer's is: until
 // then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
-const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
+const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle|IEEEtran)$/;
 export let frontmatter = false;
-export function installFrontmatter(m) { if (!frontmatter) addClassNames(m.CLASS_COMMANDS); m.install(Renderer.prototype, CMDS, { esc, Flow }); frontmatter = true; }
+export function installFrontmatter(m) { if (!frontmatter) addClassNames(m.CLASS_COMMANDS); m.install(Renderer.prototype, CMDS, { esc, Flow, FNSYM, roman, cssDim }); frontmatter = true; }
 // geometry's options (engine/geometry.mjs) are a chunk too, installed by the host (installGeometry): until then a
 // document that loads geometry has its class's page and the render says it needs it (needGeometry)
 let geometry = null;
