@@ -272,6 +272,40 @@ for s in ${JSON.stringify(labels)}:
     const lowest = Math.max(...bar.map(([y]) => y));
     const first = letters.reduce((m, [y, x]) => x >= left && x <= right ? Math.min(m, y) : m, Infinity);
     assert.ok(lowest < first, `${name}: the bar's last row is ${lowest}, the letters' first ${first}`);
-    assert.ok(first - lowest < 40, `${name}: ${first - lowest} rows apart`);
+    // (our PNG font sets an accent at one height, across a capital: 0.4 em of the 125 rows an em has)
+    assert.ok(first - lowest < 60, `${name}: ${first - lowest} rows apart`);
   }
+});
+
+test("an SVG's texts are placed by dy, and an accent is in its letter's tspan", () => {
+  // librsvg 2.58 ignores dominant-baseline
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
+for s, v in (("a", "center"), ("a", "top"), ("a", "bottom"), ("$^2x$", "center"), (r"$\dot{x}$", "center"), (r"$\vec{x}$", "center")):
+    print(text(s, (0, 0), axes=False, vertical_alignment=v)._sagebrush_svg_())
+print(plot(x, (x, 0, 1), legend_label="$x^2$")._sagebrush_svg_())
+print(text3d("a", (0, 0, 0))._repr_svg_())
+`], { encoding: "utf8" }).trim().split("\n");
+  assert.equal(out.length, 8);
+  for (const svg of out) assert.doesNotMatch(svg, /dominant-baseline/);
+  const [middle, top, bottom, script, accent, arrow, plot, space] = out;
+  assert.match(middle, /<text [^>]* dy="0\.26em"[^>]*>a</);
+  assert.match(top, /<text [^>]* dy="0\.724em"[^>]*>a</);
+  assert.doesNotMatch(bottom, /<text [^>]* dy=/);
+  // a browser takes a first tspan's dy in place of the text's: a zero-width space has the text's
+  assert.match(script, /<text [^>]* dy="0\.26em"[^>]*>\u200b<tspan [^>]*dy="-0\.55em"/);
+  assert.match(accent, /<tspan font-style="italic">x\u0307<\/tspan>/);
+  assert.match(arrow, /<tspan font-style="italic">x<\/tspan>\u20d7/); // (a font without the arrow: Chromium draws a box for both)
+  assert.match(plot, /text-anchor="end" dy="0\.26em">0\.2</); // a tick label
+  assert.match(plot, /<text [^>]* dy="0\.26em"[^>]*><tspan font-style="italic">x</); // the legend's
+  assert.match(space, /<text [^>]* dy="0\.26em"[^>]*>a</);
+});
+
+test("a PNG and a PDF place their texts by the attribute", () => {
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
+from _graphics import shift_text, unshift_text
+for s in ('<text x="1" y="2" dominant-baseline="middle" fill="red">a</text>', '<text x="1" dominant-baseline="central"><tspan font-size="70%" dy="-0.55em">2</tspan></text>',
+          '<text dominant-baseline="hanging">a</text>', '<text x="1"><tspan dy="0.26em">a</tspan></text>'):
+    print(shift_text(s) != s, unshift_text(shift_text(s)).replace(chr(0x200b), "") == s)
+`], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, ["True True", "True True", "True True", "False True"]);
 });

@@ -558,7 +558,13 @@ def _tex_svg(tex):
                 elif name in ("hat", "widehat", "tilde", "widetilde", "vec", "dot", "ddot"):
                     mark = {"hat": "\u0302", "widehat": "\u0302", "tilde": "\u0303", "widetilde": "\u0303",
                             "vec": "\u20d7", "dot": "\u0307", "ddot": "\u0308"}[name]
-                    out.append(render(group(), style) + mark)
+                    # (inside the letter's own tspan: after it, a renderer sets the mark alone, beside the letter; but
+                    # the arrow, which few text fonts have, after it: within it Chromium draws a box for both)
+                    inner = render(group(), style)
+                    end = len(inner)
+                    while name != "vec" and inner.endswith("</tspan>", 0, end):
+                        end -= 8
+                    out.append(inner[:end] + mark + inner[end:])
                 elif name == "frac":
                     # inline, as a/b, grouped wherever a slash alone would
                     # read as another expression (the correctness review's CORR-578-1:
@@ -4042,7 +4048,33 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     if not _FOR_PDF and ' text-decoration="overline"' in body:
         from _pdf import draw_bars
         body = draw_bars(body)
-    return body, desc
+    return shift_text(body), desc
+
+
+# Where a text's letters stand below its y for each dominant-baseline, in Arial: half its x-height, half its ascent
+# less its descent, 0.8 of its ascent.
+_BASELINES = {"middle": "0.26em", "central": "0.346em", "hanging": "0.724em"}
+
+
+def shift_text(svg):
+    """SVG drawing with its texts' dominant-baseline as a dy, which every renderer follows (librsvg 2.58, Ubuntu
+    24.04's, ignores dominant-baseline). A text that starts with a shifted tspan, a script, gets a zero-width space
+    first: a browser would take the tspan's dy in place of the text's."""
+    import re
+
+    def shifted(m):
+        dy = _BASELINES.get(m.group(2))
+        return m.group(1) + (' dy="%s"' % dy if dy else "") + m.group(3) + (
+            "\u200b" if dy and ' dy="' in m.group(4) else "") + m.group(4)
+    return re.sub(r'(<text\b[^>]*) dominant-baseline="(\w+)"([^>]*>)((?:<tspan[^>]*>)*)', shifted, svg)
+
+
+def unshift_text(svg):
+    """shift_text undone, for the PNG and PDF writers: they place a text in their own fonts."""
+    import re
+    names = {v: k for k, v in _BASELINES.items()}
+    return re.sub(r'(<text\b[^>]*) dy="([\d.]+em)"', lambda m: '%s dominant-baseline="%s"' % (m.group(1), names[m.group(2)])
+                  if m.group(2) in names else m.group(), svg)
 
 
 def _svg_open(width, height, desc, cls="sb-plot", extra="", x0=0.0, y0=0.0):
