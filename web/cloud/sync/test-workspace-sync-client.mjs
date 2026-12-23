@@ -24,7 +24,7 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 const { WebSocketServer } = require("ws");
 
 const SITE = "https://sagebrush.test";
-// (each case signs in its own account, so none sees another's log: 97 of them and 40 more, then FULL and SMALL, which end the
+// (each case signs in its own account, so none sees another's log: 97 of them and 90 more, then FULL and SMALL, which end the
 // cases' pool, as core's reference run has them; an id's index stays under 100, its last group 12 hex digits.  The
 // sync Worker's SYNC_ACCOUNTS is this whole list)
 const accountId = (i) => `c1c1c1c1-${String(i).padStart(4, "0")}-4c1c-8c1c-c1c1c1c1c1${String(i).padStart(2, "0")}`;
