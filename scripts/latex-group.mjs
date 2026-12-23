@@ -246,7 +246,9 @@ export const LATEX_LAZY_CAPS = {
   JOURNALS: { label: "the LaTeX journal abbreviations chunk", raw: 2064, gzip: 858 },
   // (the names a document prints, redefined or in babel's languages: engine/docnames.mjs, the worker's, fetched when a
   //  document uses one, loads babel, or gives caption a name=; 13,598 raw / 5,908 gzip measured + 64)
-  DOCNAMES: { label: "the LaTeX document names chunk", raw: 15595, gzip: 6705 },
+  //  17,203 / 7,291: Dec 23, a title's names as they are where \maketitle prints it, \autoref's own next choice of a name
+  //  (17,139 / 7,227 measured + 64)
+  DOCNAMES: { label: "the LaTeX document names chunk", raw: 17203, gzip: 7291 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
   //  level 9) measured + 64)
