@@ -17,6 +17,7 @@ import { current, save, state } from "./session";
 import { openFromSide, refreshSideFiles } from "./side";
 import { delegateUi, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { over } from "./left";
 
 // (the 3D view, in builds that have it: web/build.ts's define)
 declare const __SB_SPACE__: boolean | undefined;
@@ -40,6 +41,7 @@ let placePushed = ""; // (the place the address last said: a different one is a 
 let placeReady = false; // (the address is the page's own once the start has read it: startPlace)
 
 export function saveHome() {
+  if (over) return; // (a later page's tabs are the newer ones)
   const open = fileMode && FILES.artifacts.some((a) => a.id === openArtifact) ? openArtifact : homeOpen;
   try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs: FILES.artifacts.map((x) => { const { id, kind, title, path, lang, location } = x; return { id, kind, title, path, lang, location }; }), open })); } catch {}
 }
@@ -99,7 +101,8 @@ export async function openInHome(a: Artifact) {
 //  A new place is a new history entry, so Back goes to the place before; a file within Home replaces it)
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}`);
 function syncPlaceUrl() {
-  if (!placeReady) return;
+  // (a document that is over loads afresh where the address says: it no longer moves it)
+  if (!placeReady || over) return;
   const q = new URLSearchParams(location.search);
   for (const k of ["home", "chat", "file", "new"]) q.delete(k);
   const extra = q.toString();
@@ -112,6 +115,7 @@ function syncPlaceUrl() {
   placePushed = key;
 }
 function onPopState() {
+  if (over) return;
   const q = new URLSearchParams(location.search);
   if (q.has("home")) {
     // (the entry's own file; none in it: Home with no file open. A tab closed since: Home as it was left)

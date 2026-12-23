@@ -63,7 +63,7 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft, stopDrafts } from "./page/drafts";
+import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -71,9 +71,10 @@ import { offerLinuxClaude } from "./page/linux";
 import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
-import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSaving, storeWaiting } from "./page/session";
+import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
-import { bootCloudFromAddress } from "./page/location-file";
+import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
+import { over, setOver, started } from "./page/left";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
@@ -99,13 +100,14 @@ declare const __SB_LATEX__: boolean | undefined;
 //  it had to save saved, nothing written after, its agent let go; and Back to it loads the page afresh, everything from
 //  storage as on any reload. The pages this one shares its parts with (Files, boards) keep their documents: a kernel or
 //  unsaved work may be in them)
-let over = false;
 let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
 let back = false, reloading = false;
+started();
 addEventListener("pagehide", (e) => {
   flushDrafts();
-  // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it)
-  if (chatStore) chatStore.pagehide();
+  // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it.
+  //  Into the cache: the same, and nothing after)
+  if (chatStore) { if (e.persisted) chatStore.cached(); else chatStore.pagehide(); }
   else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
@@ -114,17 +116,20 @@ addEventListener("pagehide", (e) => {
   // (one that stayed, below, then left or reloaded by the person: the grant's age counted up to now)
   if (over && !reloading) endOverdue();
   if (!e.persisted || over) return;
-  over = true;
-  stopSaving();
-  stopDrafts();
+  setOver();
   agentUi?.cached();
+  stopSession();
   leg?.close(); // (one not yet a pairing's: Chat here still connecting)
+  watchUse();
+});
+function watchUse() {
   // (and a browser that never shows it again as from the cache but goes on with it: used, it comes back all the same.
   //  Used by a person: the page's own focus, given to an element of it as its storage opens, is no use)
   const used = (e: Event) => { if (document.visibilityState === "visible" && (e.type !== "focus" || e.target === window)) void comeBack(); };
   for (const t of ["input", "focus", "pointerdown", "keydown", "click", "drop", "paste"]) addEventListener(t, used, true);
   document.addEventListener("visibilitychange", used);
-});
+}
+if (over) watchUse(); // (gone into the cache before this ran: page/left.ts)
 addEventListener("pageshow", (e) => { if (e.persisted) void comeBack(); });
 const endOverdue = () => { try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} }; // (no sessionStorage: no record)
 /** A cached document shown again: the page loads afresh, once what is typed in the pane is saved. Text that can't be
@@ -134,9 +139,10 @@ async function comeBack() {
   if (back) return;
   back = true;
   const slow = setTimeout(stay, 1000);
-  const saved = await Promise.all([...hosts.values()].map(async (h) => {
+  // (the next UI's chats, where storage was full as it left: neither written nor in the journal, tried again now)
+  const saved = await Promise.all([chatStore?.shownAgain() ?? true, ...[...hosts.values()].map(async (h) => {
     try { return h.leave ? await h.leave() : (await h.flush?.(), true); } catch { return false; }
-  }));
+  })]);
   clearTimeout(slow);
   if (!saved.every(Boolean) || unsavedText()) return stay();
   endOverdue();
@@ -146,12 +152,12 @@ async function comeBack() {
   setTimeout(() => { reloading = false; document.body.inert = false; stay(); }, 3000); // (the browser asked, for a notebook, and it was called off)
   location.reload();
 }
-const unsavedText = () => [...hosts.values()].some((h) => h.unsaved?.());
+const unsavedText = () => [...hosts.values()].some((h) => h.unsaved?.()) || locationsUnsaved();
 function stay() {
   const m = $("#older-copy");
   if (!m.hidden) return;
   m.hidden = false;
-  m.textContent = "This is an older copy of the page, kept because a change in the pane isn't saved. Copy what you need from it, then reload. Chats and drafts changed here aren't saved.";
+  m.textContent = `This is an older copy of the page, kept because a change in ${chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload. Chats and drafts changed here aren't saved.`;
   addEventListener("beforeunload", (e) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } });
 }
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
@@ -464,7 +470,8 @@ renderHeader();
   }
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
-  if (!uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
+  // (not in a document that is over: it loads afresh where the address says)
+  if (!over && !uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
 }
 setOpenArtifact(lastOpen(current()));
 // (the next UI: Home where the address opens on it, and the address following the place from here on)

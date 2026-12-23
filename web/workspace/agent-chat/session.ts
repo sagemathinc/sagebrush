@@ -364,6 +364,14 @@ export class ChatSession {
     });
   }
 
+  /** The page is over (gone into the back/forward cache, its chats kept by then): the turns that run in it are stopped,
+   *  and no message waiting behind one begins another. The paired agent's go on, at the agent. */
+  end() {
+    this.queues.clear();
+    this.atEnd.clear();
+    for (const l of [...this.local.values()]) l.turn.interrupt();
+  }
+
   interrupt(thread: Thread) {
     const scripted = this.local.get(thread.id);
     if (scripted) scripted.turn.interrupt();

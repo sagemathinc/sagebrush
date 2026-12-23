@@ -8,6 +8,7 @@ import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
 import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { over } from "./left";
 import { fileMode } from "./home";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
@@ -18,13 +19,13 @@ import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/age
 let storeFullSaid = 0;
 let saveTimer = 0;
 export let storeWaiting = false;
-let over = false;
-/** Nothing more is written from this document's chats (it went into the back/forward cache, its chats written first): a
- * later page's are the newer ones, and a save waiting here, or one a late change asks for, would undo them. */
-export function stopSaving() {
-  over = true;
+/** This document is over (page/left.ts), its chats written: a save waiting here, or one a late change asks for (store,
+ * below), would undo a later page's newer ones. And the turns this page runs itself are stopped, no queued one begun: a
+ * model's tools would go on changing files, spending from the person's key, in a page nobody sees. */
+export function stopSession() {
   storeWaiting = false;
   clearTimeout(saveTimer);
+  session.end();
 }
 
 // The next UI (?ui=next): the chats kept in this browser's IndexedDB, one record per chat (no 5 MB cap), each write
@@ -123,6 +124,8 @@ export const session = new ChatSession({
 });
 export const state = session.state;
 if (chatStore) {
+  // (gone into the cache while the chats were being read: it keeps none)
+  if (over) chatStore.cached();
   chatStore.handlers({
     hidden: () => document.hidden,
     changed: (ids, removed) => chatsChanged(ids, removed),
