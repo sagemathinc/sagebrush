@@ -572,23 +572,23 @@
   },
   "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-scalar-context": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-vector-context": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_17230.R#fmtc-17230-d-of-nonfinite": {
    "class": "internal-call",
@@ -1482,53 +1482,83 @@
   },
   "rill-tests/print/test_7.R#formatC-fixed-significant-carry": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   },
   "rill-tests/print/test_9.R#formatC-small-negative-carry": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   },
   "rill-tests/print/test_9.R#formatC-carry-exponent-grid": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   },
   "rill-tests/print/test_9.R#formatC-positive-small-carry": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   },
   "rill-tests/print/test_22297.R#fmtc-22297-fg-small-unpadded": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "7149a25f5f2d779b24cf34a226140eeceae33d9f93f3c827228d42fcdcce98da"
   },
   "rill-tests/print/test_6.R#formatc-conversions": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "2cf52cddcc7e0c33ddd5acdf2c77edd9cbb2a495340218a770d3b99894236178"
   },
   "rill-tests/print/test_17230.R#fmtc-17230-fg-zero-controls": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
-   "sha256": "dedfbf4bd8ed4e971cd9c53c8b739e12f5bb21376aeb31fd6858738568f9fadb"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_8.R#formatC-negative-carry": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   },
   "rill-tests/print/test_8.R#formatC-negative-noncarry": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   },
   "rill-tests/print/test_10.R#fg-nonzero-scientific-neighbors": {
    "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
    "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_14.R#fg-close-below-a-power-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number less than 3e-12 of it below a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_14.R#fg-no-digits-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "993207eec36fea3f029753883f1719fd428a858021d0612235fc91adf40d5704"
+  },
+  "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero-controls": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "2cf9bf8b6aca011ce783cf8f0aff34f5e63d58e5c21f8deb3dc9d74c180f3520"
+  },
+  "rill-tests/print/test_10.R#fg-zero-no-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-fg-negative-fractional-digits": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "438dd3edd0edbee0ea30689f3de4821d97a0b4272303927e2a98f97d291e0f97"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-negative-text-width": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "891b0af1af8fb1a48155ed4d7fae35c96bfa96ad7384e09961f3c1c8c60783f5"
   }
  },
  "format": 1

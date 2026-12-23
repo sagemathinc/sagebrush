@@ -9,3 +9,9 @@ formatC(1, format = "d"); formatC(1e-5, format = "fg")
 formatC(c(0, 9.994, 12345.67, 0.000012345), format = "fg", digits = 3, flag = "#")
 formatC(c(-9.994, -0.9994, -0.09994, -12345.67, -99.94), format = "fg", digits = 3)
 for (d in 1:6) print(formatC(c(3.14159265, 0.0271828, 1234.5678, -42345.6789, 0.5), format = "fg", digits = d))
+#-- fg-near-a-power
+for (k in c(-7, 0, 2, 5)) for (d in 13:16) for (fl in c("", "#")) cat(formatC(10^k * (1 - 4e-12), format = "fg", digits = d, flag = fl), formatC(-10^k * (1 + 4e-12), format = "fg", digits = d, flag = fl), "\n")
+#-- fg-close-below-a-power-refused
+for (g in c(1e-15, 1e-13, 1e-12, 2.2e-12)) for (d in 13:16) cat(g, d, formatC(1e-7 * (1 - g), format = "fg", digits = d), formatC(100 * (1 - g), format = "fg", digits = d, flag = "#"), "\n")
+#-- fg-no-digits-refused
+formatC(0, format = "fg", digits = 0, width = 3); formatC(c(62591, 3), format = "fg", digits = 0, width = 8)

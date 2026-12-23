@@ -15,15 +15,22 @@ def _fixed_significant(x, flags, width, precision):
     """formatC(format = "fg") of one number: ?formatC: "fixed format as "f", but digits as the minimum number of
     significant digits", trailing zeros dropped without the "#" flag.  With e the exponent of x, whose first digit stands
     for 10^e, that is digits - e - 1 decimals, none when x has more digits before the point.  A number that rounds up to
-    the next power of ten at so many digits (9.96 to 10) is refused: R's texts there aren't this rule's."""
+    the next power of ten at so many digits (9.96 to 10) is refused: R's texts there aren't this rule's.  So is one less
+    than 3e-12 of it below a power of ten, at any digits (R 4.5.3 has other digits than these up to 2.2e-12 below, not
+    from 2.4e-12 on: rill-tests/print/test_14.R, fg-near-a-power, fg-close-below-a-power-refused), and no digits at all
+    but for 0 (R rounds 62591 to 100000 there)."""
     if x == 0:
         return ["0"]
+    if precision == 0:
+        raise NotSupported("formatC() in format fg with digits = 0")
     digits = max(1, precision)
     e, _ = fmt._significant(x, digits)
     if abs(x) < float("1e%d" % e):
         # (below the double that 10^e is, so the rounding gave it one more digit; 1e-6 itself, a double a little below
         # its decimal value, isn't)
         raise NotSupported("formatC() in format fg of a number that its digits round up to a power of ten")
+    if float("1e%d" % (e + 1)) * (1 - 3e-12) < abs(x) <= float("1e%d" % (e + 1)):
+        raise NotSupported("formatC() in format fg of a number this close below a power of ten")
     decimals = max(0, digits - e - 1)
     raw = ("%" + "".join(c for c in "+ #" if c in flags) + ".*f") % (decimals, x)
     if "#" not in flags and decimals:
