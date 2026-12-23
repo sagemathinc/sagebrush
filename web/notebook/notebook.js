@@ -100,15 +100,29 @@ export const GRAPH = "application/vnd.sagebrush.graph+json";
 const REMOTE_SCENE_MAX = 64_000_000;
 // the most characters of a cell's HTML outputs that outputText gives (a page of a large table would fill an agent's context)
 const HTML_TEXT_MAX = 10_000;
-// t in at most about max characters: its start and its end, in whole lines where they are short, and what was left out.
-function shortText(t, max) {
-  if (t.length <= max) return t;
+// (characters as Python counts them: an emoji is one)
+const chars = (t) => { let n = 0; for (const _ of t) n++; return n; };
+// t, of n characters, in at most about max: its start and its end, in whole lines where they are short, and what was left out.
+function shortText(t, n, max) {
+  if (n <= max) return t;
   const half = max >> 1;
-  let a = t.slice(0, half).replace(/[\ud800-\udbff]$/, ""), b = t.slice(-half).replace(/^[\udc00-\udfff]/, "");
+  let a = [...t.slice(0, 2 * half)].slice(0, half).join(""), b = [...t.slice(-2 * half)].slice(-half).join("");
   const i = a.lastIndexOf("\n"), j = b.indexOf("\n");
-  if (i > half / 2) a = a.slice(0, i);
-  if (j >= 0 && j < half / 2) b = b.slice(j + 1);
-  return `${a}\n[... ${t.length - a.length - b.length} of ${t.length} characters left out: print the part you need ...]\n${b}`;
+  if (i > a.length / 2) a = a.slice(0, i);
+  if (j >= 0 && j < b.length / 2) b = b.slice(j + 1);
+  return `${a}\n[... ${n - chars(a) - chars(b)} of ${n} characters left out: print the part you need ...]\n${b}`;
+}
+// (a text form that only names the object: IPython's "<IPython.core.display.HTML object>", "<__main__.f.<locals>.T at 0x7f..>")
+const NAMES_OBJECT = /^<(?:[\p{L}\p{M}\p{N}\p{Pc}.]|<locals>|<lambda>)+(?: object| at 0x[\da-f]+| object at 0x[\da-f]+)>$/iu;
+// An HTML output's text as shown, a table's rows as lines: of a copy laid out off screen, so it is the same while the
+// output is hidden (TimeTravel open, a board's item out of view).
+function shownText(el) {
+  const at = document.createElement("div");
+  at.setAttribute("aria-hidden", "true");
+  at.style.cssText = "position:fixed;left:-20000px;top:0;width:1000px";
+  at.append(el.cloneNode(true));
+  document.body.append(at);
+  try { return at.innerText; } finally { at.remove(); }
 }
 const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 
@@ -3989,7 +4003,7 @@ export function createNotebook(root, opts = {}) {
       return new XMLSerializer().serializeToString(doc);
     };
     const whole = (c) => outputKey(saveOutputs(c.out).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)));
-    const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, Infinity)]]));
+    const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
     await ready;
@@ -3997,17 +4011,16 @@ export function createNotebook(root, opts = {}) {
     const same = [], changed = [];
     for (const c of cells()) {
       if (c.type !== "code") continue;
-      const after = outputText(c.out), [beforeText, beforeWhole, beforeFull] = before.get(c.id) ?? ["", "", ""];
+      const after = outputText(c.out), [beforeText, beforeWhole, beforeShort, beforeFull] = before.get(c.id) ?? ["", "", "", ""];
       if (whole(c) === beforeWhole) same.push(c.id);
-      else changed.push({ id: c.id, before: beforeText, after, ...(after !== beforeText ? {} : outputText(c.out, Infinity) === beforeFull ? { pictures: true } : { left_out: true }) }); // (left_out: they differ in the part shortText left out)
+      else changed.push({ id: c.id, before: beforeText, after, ...(outputText(c.out, HTML_TEXT_MAX, false) !== beforeShort ? {} : outputText(c.out, Infinity, false) === beforeFull ? { pictures: true } : { left_out: true }) }); // (left_out: they differ in the part shortText left out)
     }
     return { same, changed, report };
   }
   // A cell's output as text: pictures by their descriptions, controls by their values, HTML in at most htmlMax characters
-  // for all of the cell's HTML outputs.
-  function outputText(box, htmlMax = HTML_TEXT_MAX) {
-    const parts = [];
-    let left = htmlMax, skipped = 0;
+  // for all of the cell's HTML outputs, its controls' too; without the controls' ids (a run's own) if !ids.
+  function outputText(box, htmlMax = HTML_TEXT_MAX, ids = true, room = { left: htmlMax, skipped: 0 }) {
+    const parts = [], outer = arguments.length < 4;
     for (const el of box.children) {
       if (el.tagName === "PRE") parts.push(el.textContent);
       else if (el.tagName === "FIGURE") parts.push(`[picture: ${el.querySelector("svg")?.getAttribute("aria-label") ?? el.querySelector("img")?.alt ?? ""}]\n`);
@@ -4016,21 +4029,21 @@ export function createNotebook(root, opts = {}) {
       // object, as IPython's HTML has ("<IPython.core.display.HTML object>"), says nothing of what is shown)
       else if (el.classList.contains("html-out")) {
         const plain = el.sbBundle?.["text/plain"];
-        const t = (typeof plain === "string" && plain.trim() && !/^<[\w.]+ object( at 0x[\da-f]+)?>$/i.test(plain.trim()) ? plain : el.innerText).replace(/\n$/, "");
+        const t = (typeof plain === "string" && plain.trim() && !NAMES_OBJECT.test(plain.trim()) ? plain : shownText(el)).replace(/\n$/, ""), n = chars(t);
         // (too little room left for a useful part of it: only counted)
-        if (t.length > left && left < 200) { skipped++; continue; }
-        parts.push(shortText(t, left) + "\n");
-        left -= Math.min(t.length, left);
+        if (n > room.left && room.left < 200) { room.skipped++; continue; }
+        parts.push(shortText(t, n, room.left) + "\n");
+        room.left -= Math.min(n, room.left);
       }
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
       // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
       else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
-        parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout"), htmlMax));
+        parts.push(`[interact ${it?.name ?? ""} id=${ids ? el.dataset.key : ""} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout"), htmlMax, ids, room));
       }
     }
-    if (skipped) parts.push(`[... ${skipped} more HTML output${skipped > 1 ? "s" : ""} left out ...]\n`);
+    if (outer && room.skipped) parts.push(`[... ${room.skipped} more HTML output${room.skipped > 1 ? "s" : ""} left out ...]\n`);
     return parts.join("");
   }
   // Pictures in an output as PNG (what multimodal agents take), drawn from the SVG.
