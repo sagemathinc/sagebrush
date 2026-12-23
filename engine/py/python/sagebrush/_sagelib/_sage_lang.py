@@ -656,6 +656,18 @@ class RealNumber(float):
         """
         return _RealField()
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: RR(12).factor(), list(RR(12).factor()), RR(-6).factor().unit()
+            (12.0000000000000, [], -6.00000000000000)
+        """
+        import sage_all
+        return sage_all._unit_factorization(self)
+
     def is_integer(self):
         """Whether the number is an integer.
 
