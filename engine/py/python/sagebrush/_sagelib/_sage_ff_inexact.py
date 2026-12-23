@@ -100,7 +100,8 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
     a a polynomial over or an element of B (Zmod(n), a finite field or a number field)
     and b an inexact number of kind k ("py" a Python float or complex, "sage" an
     element of RR, RDF, CC, CDF, RealField(p) or ComplexField(p)): Sage's error, or
-    False for ==.
+    False for ==. For a polynomial over a number field with an embedding, the result
+    by that embedding, as in Sage.
 
     EXAMPLES::
 
@@ -118,6 +119,16 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
     if embedded(B) and not (is_poly and op == "/" and k == "py"):
         # (Sage computes: QQ(sqrt(2))[t] + RR(2) is t + 3.00000000000000; it refuses
         # only a polynomial's division with a Python float or complex)
+        if is_poly:
+            import _sage_rpoly, sage_all
+            import operator as o
+            F = b.parent() if k == "sage" else sage_all.CDF if type(b) is complex else sage_all.RDF
+            g = _sage_rpoly.at_place(a, F)
+            if g is not a:
+                if op == "call":
+                    return g(b)
+                f = {"+": o.add, "-": o.sub, "*": o.mul, "/": o.truediv, "==": o.eq}[op]
+                return f(b, g) if rev else f(g, b)
         x, y = (repr(b.parent()) if k == "sage" else "<class '%s'>" % type(b).__name__), repr(B if op == "call" else a.parent())
         raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % ((x, y) if rev else (y, x)))
     if op == "==":

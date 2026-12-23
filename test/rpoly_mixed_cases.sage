@@ -1,7 +1,6 @@
-# Sagebrush's own refusals for a polynomial over an inexact field with another ring (lib/_sage_rpoly.py
-# _refuse_foreign; test/rpoly-mixed.test.ts; the coordinator's #784 ruling): with a number field that has an
-# embedding Sage computes (RR[t] + w*t is 2.41421356237310*t, L33), so sagebrush refuses rather than answer;
-# Zmod(1)[u] is outside the class families probed in Sage.
+# A polynomial over an inexact field with another ring (lib/_sage_rpoly.py; test/rpoly-mixed.test.ts; the coordinator's
+# #784 ruling): with a number field that has an embedding it is computed by the embedding, as in Sage (L33); Zmod(1)[u] is
+# outside the class families probed in Sage, and gets sagebrush's own refusal.
 def show(f):
     try:
         print(f())
