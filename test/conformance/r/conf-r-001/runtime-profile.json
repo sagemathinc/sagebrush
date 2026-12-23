@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "profile": "rill",
-  "runtime_revision": "87f3be1f5c66cdeb473b7958763ddcf3964b6cb1",
+  "runtime_revision": "77c26a952d9dbe3a48bdc007d224270e2425cc65",
   "runtime_identity": "loader-executed-source-sha256-v1",
   "observation_revisions": [
     "0784b1aaf153d2d5b6b05078d05898a33940ffc9",
-    "87f3be1f5c66cdeb473b7958763ddcf3964b6cb1"
+    "77c26a952d9dbe3a48bdc007d224270e2425cc65"
   ],
   "owner": "R",
   "modules": {
