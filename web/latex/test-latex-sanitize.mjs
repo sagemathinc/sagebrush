@@ -14,7 +14,8 @@ import katex from "katex";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures, installFrontmatter } from "./engine/render.mjs";
+import { setKatex, installTables, installBeamer, installFigures, installFrontmatter } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import { splitChunk } from "./split.ts";
 import { safePreviewHtml, CACHE_LIMITS, cacheSizes } from "../safe-preview.ts";
 
