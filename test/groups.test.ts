@@ -841,3 +841,32 @@ print(sorted(G.conjugacy_classes()[1].list()))
     "[(2,3), (1,2), (1,3)]",
   ]);
 });
+
+test("copies and pickles of permutation groups, their subgroups and elements", () => {
+  // The last pickle was written, with protocol 0, before generated groups
+  // had a class of their own.
+  const out = cli("--sage", "-c", `
+import copy, pickle
+S = SymmetricGroup(3)
+P = PermutationGroup([(1,2,3)])
+H = S.subgroup([S((1,2,3))])
+named = [S, AlternatingGroup(4), DihedralGroup(4), CyclicPermutationGroup(4), KleinFourGroup(), TransitiveGroup(5, 3), MathieuGroup(11)]
+subs = [G.subgroup([G.gen(0)]) for G in named]
+groups = [P, H, H.subgroup([H.gen(0)])] + named + subs
+def makes(x, first=0):
+    return [copy.copy(x), copy.deepcopy(x)] + [pickle.loads(pickle.dumps(x, k)) for k in range(first, 5)]
+print(all(type(y) is type(G) and y == G and G == y and repr(y) == repr(G) and y.order() == G.order() for G in groups for y in makes(G)))
+print(all(y == G.gen(0) and y in G for G in groups for y in makes(G.gen(0), 2)))
+class Mine(PermutationGroup):
+    pass
+M = Mine([(1,2,3)])
+print(all(type(y) is Mine and y == M for y in makes(M)))
+class Tagged(PermutationGroup):
+    __slots__ = ("tag",)
+T = Tagged([(1,2,3)]); T.tag = 7
+print(all(type(y) is Tagged and y == T and y.tag == 7 for y in makes(T, 2)))
+old = pickle.loads(b"ccopy_reg\\n_reconstructor\\n(csage_permgroup\\nPermutationGroup\\nc__builtin__\\nobject\\nNtR(dV_n\\nI3\\nsV_gens\\n(lp0\\n(I1\\nI2\\nI0\\ntasV_cache\\n(dsb.")
+print(old == P, old == H, H == old, old.cayley_graph())
+`);
+  assert.equal(out.trimEnd(), "True\nTrue\nTrue\nTrue\nTrue True False Digraph on 3 vertices");
+});
