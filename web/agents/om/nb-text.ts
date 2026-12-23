@@ -13,6 +13,7 @@
 import { sourceOf, withCellIds } from "../../notebook/nbformat.js";
 import { fromFile, toIpynb, cellId } from "../../notebook/ipynb.js";
 import { fromMyst } from "../../notebook/myst.js";
+import { parseNotebook } from "../../../src/exact-json.ts";
 
 const FRONT = "---\njupytext:\n  text_representation:\n    format_name: myst\n---\n";
 const HEAD = "<!-- sagebrush-notebook";
@@ -87,7 +88,7 @@ const cellKey = (c: { type?: string; code: string }) => `${c.type ?? "code"}\u00
 // so assign the same stable fallbacks on read and on revision-checked write.
 function readDoc(name: string, text: string): Doc {
   const doc = fromFile(name, text) as Doc;
-  const raw = JSON.parse(text);
+  const raw = parseNotebook(text);
   const cells = raw.cells ?? raw.worksheets.flatMap((w: Doc) => w.cells ?? []);
   const ids = withCellIds(name, cells);
   doc.cells.forEach((cell, i) => {

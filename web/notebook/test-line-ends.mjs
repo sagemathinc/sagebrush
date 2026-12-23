@@ -42,6 +42,15 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
     if (c.metadata.sagebrush) c.metadata = { ...c.metadata, sagebrush: { ...c.metadata.sagebrush, manual: true } };
     check(write(e).cells[0].metadata.sagebrush?.manual === true && !("source" in write(e).cells[0].metadata.sagebrush), `metadata ${J(md)}: a setting made since is written`, write(e).cells[0]);
   }
+  // (beside a note of numbers JSON doesn't keep (src/exact-json.ts), whatever the file has in `sagebrush`: both put back; the text changed, the numbers still)
+  const plain = (t) => JSON.parse(t.replace(/\bNaN\b/g, '"nan"').replace(/\b9007199254740993\b/g, '"big"'));
+  for (const sb of ["", ',"sagebrush":{}', ',"sagebrush":"x"', ',"sagebrush":null', ',"sagebrush":{"ms":5}', ',"sagebrush":{"x":1}']) {
+    const t = J(nb({ at: 1 }, ["a\r\n", "b"])).replace('"at":1', `"k":NaN,"b":9007199254740993${sb}`), d = fromFile("a.ipynb", t), w = plain(toIpynb(d)).cells[0];
+    check(d.cells[0].code === "a\nb" && J(w) === J(plain(t).cells[0]), `with numbers${sb}: both as they were`, w);
+    d.cells[0].code = "a\nc";
+    const cells = fitCells(d.cells), w2 = plain(toIpynb({ ...d, cells })).cells[0];
+    check(!/a\\r/.test(J(cells)) && J(w2) === J({ ...plain(t).cells[0], source: ["a\n", "c"] }), `with numbers${sb}: the text changed, the numbers kept`, w2);
+  }
   check(!/sagebrush/.test(J(open(nb({}, ["a\n", "b"])))), "a file with \\n only: no note");
   const own = write(open(nb({ sagebrush: { source: ["a\r\nb"] } }, ["a\n", "b"]))).cells[0];
   check(J(own) === J(nb({}, ["a\n", "b"]).cells[0]), "a note that came in a file isn't one", own);
