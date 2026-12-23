@@ -2563,7 +2563,7 @@ def _dtype_class(dt):
     """NumPy's name of dt's DType class, as its loop errors print it: <class 'numpy.dtypes.Int64DType'>"""
     dt = _dtype_of(dt)
     k = {"b": "Bool", "i": "Int", "u": "UInt", "f": "Float", "c": "Complex"}.get(dt.kind)
-    name = k + ("" if dt.kind == "b" else str(dt.itemsize * 8)) if k else dt.name.capitalize()
+    name = k + ("" if dt.kind == "b" else str(dt.itemsize * 8)) if k else "Str" if dt.kind == "U" else dt.name.capitalize()
     return "<class 'numpy.dtypes.%sDType'>" % name
 
 

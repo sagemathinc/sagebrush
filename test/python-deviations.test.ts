@@ -152,6 +152,9 @@ test("NumPy: the nearer complex product and power", () => {
   assert.equal(Number(out[0]), ours);
   assert.ok(Math.abs(ours - exact) < Math.abs(numpy - exact));
   assert.equal(out[1], "0.0"); // NumPy: -8.326672684688674e-19
+  // (the same in the imaginary part, by any route; products that don't cancel exactly are NumPy's)
+  assert.equal(run("import numpy as np\na = np.array([0.1+0.3j, 0.5+0.7j])\nb = a.conj()\nprint((a*b).imag.tolist(), np.multiply(b, a).imag.tolist(), (a.flat*b).imag.tolist())\nprint((a*np.array([1.1+0.2j, 0.3-0.9j])).tolist())"),
+    "[0.0, 0.0] [0.0, 0.0] [0.0, 0.0]\n[(0.05000000000000002+0.35000000000000003j), (0.78-0.24000000000000002j)]");
 });
 
 // (pandas is an optional package: from the repository's own copy)

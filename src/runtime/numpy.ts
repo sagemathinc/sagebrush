@@ -4130,13 +4130,19 @@ function fusedSum32(x: number, y: number): number {
 // products with parts from 1e-25 to 1e25; np.multiply(np.complex64(1e20+1e20j), same) is -inf+inf j (1e40 - inf).
 const cmulFused32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
   [fusedSum32(ar * br, -f32(ai * bi)), fusedSum32(ar * bi, f32(ai * br))];
+// a b + c d as NumPy's fused complex128 loop, fma(a, b, c d), but 0 where the two products cancel exactly: NumPy
+// leaves the rounding error of c d there (np.array([0.1+0.1j]) squared has real part -8.3e-19; design/python-deviations.md)
+function fusedSum(a: number, b: number, c: number, d: number): number {
+  const p = a * b, q = c * d;
+  return p !== 0 && p === -q && fma64(a, b, -p) === -fma64(c, d, -q) ? 0 : fma64(a, b, q);
+}
 // One kernel for multiply and square, including the array ** 2 shortcut.
 // In a masked, interleaved view the choice can differ from run to run.
 function complexMultiplyKernel(dt: DType, inputs: NDArray[], call: ComplexLoop): CBin {
   const fused = fusedComplex(dt, inputs, call);
   const plain = dt === D.complex64 ? cmul32 : cmul;
   const simd: CBin = dt === D.complex64 ? cmulFused32
-    : (ar, ai, br, bi) => [fma64(ar, br, -(ai * bi)), fma64(ar, bi, ai * br)];
+    : (ar, ai, br, bi) => [fusedSum(ar, br, -ai, bi), fusedSum(ar, bi, ai, br)];
   // The 1-D loop visits every lane in logical order, including those
   // subsequently discarded by where=. Keep the cursor local to this call.
   let lane = 0;

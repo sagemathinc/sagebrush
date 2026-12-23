@@ -422,6 +422,7 @@ In these two cases NumPy 2.5.1's result is not the nearest one, and Sagebrush's 
 |---|---|---|---|
 | `np.complex64(2)**np.complex64(3+4j)`, imaginary part | `2.8854926` | `2.8854928` | `2.88549272551...`, and ours is the nearest float32 |
 | `(a*a)[0].real` with `a = np.array([0.1+0.1j])` | `-8.326672684688674e-19` | `0.0` | 0, as the two parts are equal |
+| `(b*b.conj())[0].imag` with `b = np.array([0.1+0.3j])` | `-1.6653345369377347e-18` | `0.0` | 0, as the two products cancel |
 
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
