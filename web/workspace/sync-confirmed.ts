@@ -582,6 +582,8 @@ async function overtaken(tx: IDBTransaction, ns: string, store: Store, device: s
   }
   await keepOvertaken(tx, ns, ids, wrote);
 }
+/** The ops with a text of their own: a move, a removal or a restore names its file's hash too, and brings nothing back. */
+const WRITES: ReadonlySet<string> = new Set(["create", "write", "adopt"]);
 /** …`ids`, deleted for good though in place, noted (also by a large deletion's pages, sync-replay.ts). */
 export async function keepOvertaken(tx: IDBTransaction, ns: string, ids: string[], wrote?: ReadonlyMap<string, ReadonlySet<string>>) {
   const byIdent = tx.objectStore("entries").index("byIdent"), out = tx.objectStore("outbox").index("byIdent"), keep: string[] = [];
@@ -590,7 +592,7 @@ export async function keepOvertaken(tx: IDBTransaction, ns: string, ids: string[
     // (one whose bytes aren't here can't be sent: a device that has them makes it again)
     if (!e || within(e.path, TRASH) || (e.kind === "file" && (e.remote || !e.migrated || !e.sha256))) continue;
     // (one with a write still to be decided, or decided later in the log, comes back as that write's copy)
-    if (e.kind === "file" && (wrote?.get(id)?.has(e.sha256!) || ((await req(out.getAll([ns, id]))) as { op: { sha256?: string } }[]).some((r) => r.op.sha256))) continue;
+    if (e.kind === "file" && (wrote?.get(id)?.has(e.sha256!) || ((await req(out.getAll([ns, id]))) as { op: { op: string } }[]).some((r) => WRITES.has(r.op.op)))) continue;
     keep.push(id);
   }
   await noteAgain(tx, ns, keep);

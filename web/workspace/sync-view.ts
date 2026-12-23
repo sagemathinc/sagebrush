@@ -393,6 +393,9 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     return true;
   };
   for (const it of items.values()) if (it.e && it.v.kind === "entry" && it.v.e.path !== it.e.path && !(await large(it))) await lift(it, it.v.e.path);
+  // (one that is at its place, but in a folder that moves on: at that place still, in the one that has the name now)
+  const staying = (top?: string) => [...items.values()].filter((it) => it.e && it.v.kind === "entry" && it.v.e.path === it.e.path && moved.has(it.id) && lifted.has(it.e.path) && !tops.has(it.e.path) && (top === undefined || it.e.path.startsWith(top + "/")));
+  for (const it of staying()) tops.set(it.e!.path, { item: it, to: it.e!.path });
   // (a descendant whose new path is exactly where its moved folder takes it is carried by that folder, not placed
   // (or logged) on its own: a remote move of a 100,000-entry folder is one change here, as the workspace's own is)
   for (const [old, t] of [...tops]) {
@@ -459,6 +462,14 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
           await lift(it, it.v.e.path);
           const at = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(it.v.kind === "entry" ? it.v.e.path : "/"));
           queue.splice(at < 0 ? queue.length : at, 0, { item: it, to: it.v.e.path, old: occ.path });
+          // (what is in it but has its place here, in the one that takes the name: after that one; shallowest first)
+          for (const x of staying(occ.path).sort((p, q) => depth(p.e!.path) - depth(q.e!.path))) {
+            const old = x.e!.path, up = [...tops.keys()].filter((p) => old.startsWith(p + "/")).sort((p, q) => q.length - p.length)[0];
+            if (up !== occ.path && tops.get(up)!.to + old.slice(up.length) === old) continue;
+            tops.set(old, { item: x, to: old });
+            const after = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(old));
+            queue.splice(after < 0 ? queue.length : after, 0, { item: x, to: old, old });
+          }
           moved = true;
           }
         }
