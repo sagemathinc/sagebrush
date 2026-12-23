@@ -335,3 +335,42 @@ test("the controls' corpus copies are removed when they finish", () => {
   removeCopies();
   assert.deepEqual(copies.filter((d) => existsSync(d)), []);
 });
+
+// Programs with headers of their own: comments, strings, rightward assignments, warnings printed at once, and help pages.
+// (The inner calls are made up.  t(program, stderr, recorded stderr, failed, refused); the script prints what differs.)
+test("control: --regen tells a program's own headers, messages and help searches from R's", () => {
+  const src = `
+import os, sys
+sys.path.insert(0, os.path.join(sys.argv[1], "rill-tests"))
+import run
+H=run.plain_headers; bad=0
+def t(code,a,b,f=True,src=False):
+    global bad
+    x=H(code,a,f); y=run.shows_r_source(code,"",x)
+    if x!=b or y!=src: bad+=1; print('BAD',repr(code),repr(x),y)
+t('foo("bad") # Error in date','Error in inner(zz) : m\\nCalls: foo -> inner\\nExecution halted\\n','Error: m\\nExecution halted\\n')
+t('foo()','Warning in inner(zz) : m\\n','Warning: m\\n',False); t('foo()','Warning in inner("a : b") :\\n  m\\nWarning in foo() : n\\n','Warning: m\\nWarning in foo() : n\\n',False)
+t('x <- 1; numeric(0) -> x[1]','Error in x[1] <- numeric(0) : m\\n','Error in x[1] <- numeric(0) : m\\n')
+t('"z" -> x$a[1]','Warning message:\\nIn \`[<-.factor\`(\`*tmp*\`, 1, value = "z") : m\\n','Warning message:\\nIn \`[<-.factor\`(\`*tmp*\`, 1, value = "z") : m\\n',False)
+t('3 ->> y[[1]]; z','Error in y[[1]] <<- 3 : m\\n','Error in y[[1]] <<- 3 : m\\n')
+t('3 -> y','Error in q[1] <- 3 : m\\n','Error: m\\n')
+for m in ('Backtrace:\\n  step','Warning messages:\\nnone','Error in inner(zz) : own','Warning in inner(zz) : own','Warning message:\\nIn inner(zz) : own'):
+    t('message("%s")'%m.replace('\\n','\\\\n'),m+'\\n',m+'\\n',False)
+t('d()','Error in \`d()\`:\\n! bad\\nBacktrace:\\n    x\\n 1. inner(zz)\\nExecution halted\\n','Error in \`d()\`:\\n! bad\\nExecution halted\\n')
+t('message("Backtrace"); d()','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n',src=True)
+t('cat("Error in", "u : "); foo()','Error in inner(zz) : m\\n','Error in inner(zz) : m\\n',src=True)
+t('message("Warning message:"); foo()','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n',False,True)
+t('message("a"); try(warning("one\\\\ntwo"))','a\\nWarning message:\\nIn inner(zz) : one\\ntwo\\n','a\\nWarning message:\\none\\ntwo \\n',False)
+t('g(); message("after")','Warning message:\\nIn inner(zz) : one\\nafter\\n','Warning message:\\none \\nafter\\n',False)
+P = run.plain_pages
+for c,o,w,l in (('??"a b"','Help files with alias or title matching \\u2018a\\nb\\u2019 using fuzzy\\nx\\n','[help search: a b]\\n',True),
+  ('??plot','Vignettes with name or title matching \\u2018plot\\u2019 u\\nq\\nDemos with name matching \\u2018plot\\u2019\\nz\\nHelp files with t matching \\u2018plot\\u2019\\n','[help search: plot]\\n',True),
+  ('?solve; 42','solve   package:base   R Documentation\\n\\nx\\n[1] 42\\n','[help page: solve, package base]\\n',False),('x <- 1\\nhelp(solve)\\n# end\\n','solve   package:base   R Documentation\\n','[help page: solve, package base]\\n',True)):
+    if P(o)!=w or run._help_last(c)!=l: bad+=1; print('BAD',c,repr(P(o)),run._help_last(c))
+if not run.shows_page('\\t\\tInformation on package \\u2018u\\u2019\\n'): bad+=1; print('BAD info')
+print('bad',bad)
+`;
+  const r = spawnSync("python3", ["-I", "-B", "-c", src, root], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "bad 0\n");
+});
