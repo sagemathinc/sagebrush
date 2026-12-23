@@ -34,11 +34,6 @@
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
- "lib/_sage_nf.py :: NumberFieldElement._symbolic_ :: raise NotImplementedError(\"an element of a number field of degree %d has no symbolic form in sagebrush yet\" % K._n) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a symbolic form needs radicals for a root of higher degree; quadratic fields and rational elements have one"
- },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
   "owner": "number fields",
