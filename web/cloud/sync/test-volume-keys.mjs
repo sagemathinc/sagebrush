@@ -182,6 +182,10 @@ try {
   const p4 = await put(phone, VOL, 0, row0, { commitment: COMMIT(vol("x")) });
   ok(p4.status === 409 && p4.reason === "commit_mismatch" && JSON.stringify(await keys(VOL)) === JSON.stringify(g1), `the same wrap under another commitment is refused (${p4.status} ${p4.reason})`);
 
+  // (the same wrap and commitment, signed by another current device: another row, and the first signer's is kept)
+  const p5 = await put(phone, VOL, 0, row0);
+  ok(p5.status === 409 && p5.reason === "key_exists" && JSON.stringify(await keys(VOL)) === JSON.stringify(g1), `the same wrap signed by another device is refused, the first signer kept (${p5.status} ${p5.reason})`);
+
   // the volume: the account's own, or nothing is stored, whoever signed
   {
     const had = JSON.stringify(await seam(A));
@@ -233,7 +237,7 @@ try {
     ok((await to({ headers: { origin: site, ...js }, body: "{}" })).status === 401, `${site}: signed out, 401`);
   }
 
-  // the signature: by a current device, over every column of exactly this row
+  // the signature: by a current device, over every column it sends of exactly this row
   const stranger = await device("stranger");
   const S1 = vol("s");
   const bad = [

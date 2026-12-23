@@ -2,7 +2,7 @@
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
-import { userNode as viewUserNode, turnNode as viewTurnNode } from "../../workspace/agent-chat/view";
+import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
 import { renderComposerState } from "../../workspace/agent-chat/composer";
 import { entryUrl } from "../../workspace/entry-url";
 import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
@@ -15,7 +15,7 @@ import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
-import { LINUX_PROTO, pageAgent, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, editor, pageAgent, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
@@ -66,7 +66,7 @@ export function typeset(el: Element, thread?: Thread) {
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string): string {
-  return markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+  return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 
 let headerFor = "";
@@ -96,6 +96,7 @@ export const renderedNode = (id: string): HTMLElement | null => (renderedThread 
 export function renderThread() {
   const thread = current();
   const log = $("#log");
+  const pressed = renderedThread === thread.id ? pressedOf() : null;
   if (renderedThread !== thread.id) {
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
@@ -120,11 +121,12 @@ export function renderThread() {
     seen.add(eid);
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
+      for (const f of hooks.entryNode) f(node, thread);
       if (r) r.node.replaceWith(node);
       r = { node, key };
       rendered.set(eid, r);
@@ -140,6 +142,32 @@ export function renderThread() {
   for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k));
   if (nearEnd) scrollToEnd(false);
   for (const f of hooks.threadRender) f(thread);
+  if (pressed && !pressed.button.isConnected) focusNext(pressed);
+}
+
+/** The key that pressed the button, held down still: what it repeats isn't for what has the focus now (a draft in the
+ *  message box would be sent). Until it's let go, or another is pressed. */
+function heldKey(e: KeyboardEvent) {
+  if (e.type === "keydown" && e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  for (const t of ["keydown", "keyup"] as const) removeEventListener(t, heldKey, true);
+}
+
+/** The button of a waiting message (Send, Remove) that has the focus, by its place in the message's row and the message. */
+function pressedOf() {
+  const button = document.activeElement, row = button?.closest<HTMLElement>("#log .user .att-actions");
+  if (!button || !row) return null;
+  const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
+  if (id === undefined) return null;
+  const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button) };
+}
+/** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
+ *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
+function focusNext({ ids, at }: { ids: string[]; at: number }) {
+  for (const t of ["keydown", "keyup"] as const) addEventListener(t, heldKey, true);
+  const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
+  if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
+  else editor.focus();
 }
 
 export function scrollToEnd(force: boolean) {
@@ -147,8 +175,14 @@ export function scrollToEnd(force: boolean) {
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
 }
 
+/** What the person can do with a message of the chat shown that the page won't send by itself. */
+function unsentOf(e: UserEntry): Unsent {
+  if (e.mode !== "queued") return {};
+  const t = current(), w = session.waitsFor(t, e), may = e.unsent || w?.free;
+  return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
+}
 function userNode(e: UserEntry): HTMLElement {
-  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md), () => userMarkdown(e));
+  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md, unsentOf(e)), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {

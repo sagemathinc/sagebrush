@@ -424,7 +424,8 @@ export class E2EStore {
   /**
    * Store one row of a storage volume's wrapped keys (volume-key.mjs). The server can't open the wrap; what it checks is
    * the PUT's signature, by a device current in the chain at the stored head, over the account, the chain generation and
-   * every column of the row. A row is inserted once: the same one again is answered as stored, another for the same
+   * every column the device sends (the chain position kept with a row, `seq`, is this server's own note, unsigned). A
+   * row is inserted once: the same PUT again, its signer and signature too, is answered as stored, another for the same
    * recipient is refused, and so is one committing to another key than the volume's rows do. A new row is for the
    * chain's current epoch; the rows of the epochs before it stay as they are.
    */
@@ -461,9 +462,9 @@ export class E2EStore {
       // (one key generation is one key: a row committing to another is refused, whoever it is for)
       const known = this.sql.exec("SELECT DISTINCT commitment FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ?", vid, keyGen).toArray()[0] as Row | undefined;
       if (known && known.commitment !== commitment) throw new SyncError("conflict", "this volume's key was stored with another commitment", { reason: "commit_mismatch" });
-      const r = this.sql.exec("SELECT sealed, generation, seq FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ? AND recipient_kind = ? AND recipient_id = ?", vid, keyGen, recipientKind, recipientId).toArray()[0] as Row | undefined;
+      const r = this.sql.exec("SELECT sealed, signer, sig, generation, seq FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ? AND recipient_kind = ? AND recipient_id = ?", vid, keyGen, recipientKind, recipientId).toArray()[0] as Row | undefined;
       if (r) {
-        if (b64(new Uint8Array(r.sealed as ArrayBuffer)) !== b.sealed) throw new SyncError("conflict", "this volume's key is already stored for this recipient, and a stored row is never replaced", { reason: "key_exists" });
+        if (b64(new Uint8Array(r.sealed as ArrayBuffer)) !== b.sealed || r.signer !== signer || r.sig !== b.sig) throw new SyncError("conflict", "this volume's key is already stored for this recipient, and a stored row is never replaced", { reason: "key_exists" });
         // (the stored record, as GET gives it: its own chain position, not the head's now)
         return { ...out, generation: r.generation as string, seq: Number(r.seq), stored: "same" as const };
       }
