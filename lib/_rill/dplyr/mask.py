@@ -28,6 +28,7 @@ from ..eval import (EMPTY_DOT, MISSING, UNFORCED, EnvFrame, NotSupported, RError
                     _Literal, _LoopJump, _Promise, _ReturnJump)
 from ..fmt import DEPARSE_CUTOFF, deparse, deparse_lines, deparse_symbol, syntactic
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
+from ..withdata import own_scopes
 from .rlang import OUTSIDE, RlangError
 
 
@@ -489,7 +490,10 @@ def _call_text(call):
         return fn + "()"
     if fn in ("%%", "%/%", "/") and len(call.args) == 2:
         return (" %s " % fn).join(deparse(a) for _, a in call.args)
-    return "\n".join(line.rstrip() for line in deparse_lines(call))
+    lines = deparse_lines(call)
+    if len(lines) > 1 and any(line.rstrip().endswith("{") for line in lines):
+        raise NotSupported("an error in a call with a block")
+    return " ".join(line.strip() for line in lines)
 
 
 class _NoColumn(RError):
@@ -553,7 +557,8 @@ def failing_call(sess, err, expr):
         calls = _frame_calls(expr) + [getattr(sess.frame, "call", None)]
         if own or any(call is c for c in calls):
             own = (name.group(1) or name.group(2)) in _symbols(expr)
-    if own:
+    # (local()'s code is the argument's own too)
+    if own or isinstance(call.fn, Sym) and call.fn.name == "eval" and "local" in _symbols(expr):
         return ""
     where = _call_text(call)
     if not where:
@@ -579,7 +584,7 @@ def column_frame(sess, mask):
     """What a function written in a verb's argument is made in, and an argument that calls or makes the program's
     functions is evaluated in: an environment for what it assigns, over the columns' (dplyr 1.2.1: a function it
     calls finds x from its parent.frame(), not in it)."""
-    outer = sess.frame
+    outer = enclosing(sess, MASKS[-1])
     for bindings in mask.scope(), {}:
         outer = ColumnFrame(outer, None)
         outer.mask = mask
@@ -587,6 +592,23 @@ def column_frame(sess, mask):
     sess.note_bindings(outer.parent.bindings)
     mask.frames.append(outer.parent)
     return outer
+
+
+def enclosing(sess, own=None):
+    """What a function written here is made in: the running frame, under an environment for each with() or verb whose
+    data the code sees (R 4.5.3: with(list(k = 9), group_map(gd, ~ nrow(.x) + k)) finds k), but for the entry own."""
+    frame = sess.frame
+    seen = own_scopes(sess)
+    for entry in sess.scopes:
+        if entry is own or not any(entry[0] is s for s in seen):
+            continue
+        frame = EnvFrame(frame, None)
+        frame.bindings = entry[0]
+        sess.note_bindings(entry[0])
+        mask = next((m for e, m in zip(MASKS, ACTIVE) if e is entry), None)
+        if mask is not None:
+            mask.frames.append(frame)
+    return frame
 
 
 class _Gone(_Entry):
@@ -696,11 +718,47 @@ def jumps(sess, expr, known=True):
 
 def inner_group(err, group):
     """The group an outer verb's error names, given its own, when another verb's error err is its cause."""
-    lines = err.message.split("\n")
-    if lines[0].startswith("\u2139 In argument: ") and err.fn not in SELECTING:
-        inner = re.match("\u2139 In group (.*)\\.$", lines[1]) if len(lines) > 1 else None
-        return inner and inner.group(1)
+    if err.message.startswith("\u2139 In argument: ") and err.fn not in SELECTING:
+        return getattr(err, "group", None)
     return group
+
+
+# (the longest line of 72 columns stays whole and 73 are broken, dplyr 1.2.1 at width 80: rill-tests/dplyr/test_10.R)
+_LINE = 72
+
+
+def info_line(sess, text):
+    """An "\u2139" line of a message as dplyr's conditions break it: at spaces, a string's too, the rest indented."""
+    line = "\u2139 " + text
+    width = sess.options["width"]
+    if len(line) <= min(_LINE, _LINE + width - 80):
+        return line
+    if width != 80 or "  " in text or "\n" in text or not text.isascii():
+        raise NotSupported("an error's message with this long line")
+    out = [""]
+    for word in line.split(" "):
+        if out[-1] and len(out[-1]) + 1 + len(word) > _LINE:
+            out.append("  " + word)
+        else:
+            out[-1] += (" " if out[-1] else "") + word
+    return "\n".join(out)
+
+
+def argument_error(sess, call, verb, argument, group, cause):
+    """The verb's error in one of its arguments: the argument, the group where there is one, and what caused it."""
+    lines = [info_line(sess, "In argument: `%s`." % argument)]
+    if group is not None:
+        lines.append(info_line(sess, "In group %s." % group))
+    err = RlangError("\n".join(lines + [cause]), call, verb)
+    err.group = group
+    return err
+
+
+def described(message):
+    """An error's own message under "Caused by error:", none for stop()'s without one."""
+    if "<vector>" in message:
+        raise NotSupported("an error's message that shows a value")
+    return "" if not message else "\n" + ("" if message.startswith("\u2139") else "! ") + message
 
 
 def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
@@ -742,9 +800,8 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         # dplyr 1.2.1: mutate(group_by(d, g), z = nrow(filter(e, nope))) names no group; a
         # selection has no groups to name and leaves this verb's)
         group = inner_group(err, group)
-        raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s" % (
-            argument_text(argname, expr), "" if group is None else "\u2139 In group %s.\n" % group,
-            err.top_level()[len("Error"):]), call, verb)
+        raise argument_error(sess, call, verb, argument_text(argname, expr), group,
+                             "Caused by error" + err.top_level()[len("Error"):])
     except RError as err:
         if verb is None:
             if isinstance(err, _NoColumn):
@@ -758,6 +815,4 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         where = failing_call(sess, err, expr)
         # (across.py's in_group: a function from the group of this argument to the one the message names)
         group = err.in_group(group) if hasattr(err, "in_group") else group
-        within = "" if group is None else "\u2139 In group %s.\n" % group
-        raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n%s%s" % (
-            arg, within, where, "" if err.message.startswith("\u2139") else "! ", err.message), call, verb)
+        raise argument_error(sess, call, verb, arg, group, "Caused by error%s:%s" % (where, described(err.message)))

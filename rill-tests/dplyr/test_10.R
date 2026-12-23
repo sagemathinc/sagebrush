@@ -196,3 +196,91 @@ f <- function(v) length(ls(parent.frame())); mutate(d, k = f(y))
 library(dplyr, warn.conflicts = FALSE)
 d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
 x <- 100; filter(d, x < .env$x)
+#-- functions-see-the-data-around
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g); e <- data.frame(a = 1:2)
+mutate(d, z = sum(mutate(e, across(a, ~ .x + max(x)))$a)); mutate(gd, z = sum(mutate(e, across(a, function(v) v + max(x)))$a)); mutate(d, z = nrow(filter(e, if_any(a, ~ .x > min(x))))); mutate(gd, z = nrow(filter(e, if_any(a, ~ .x >= min(x)))))
+mutate(d, z = sum(summarise(e, across(a, list(m = ~ sum(.x) + x[1])))$a_m)); with(d, mutate(e, across(a, ~ .x + max(x)))); with(d, filter(e, if_any(a, ~ .x > min(x)))); with(list(k = 9), mutate(e, across(a, ~ .x + k)))
+with(list(k = 9), unlist(group_map(gd, ~ nrow(.x) + k))); with(list(k = 9), group_modify(gd, ~ data.frame(m = sum(.x$x) + k))); with(list(k = 2), summarise(gd, across(x:y, ~ sum(.x) * k)))
+f <- function(k) mutate(d, z = sum(mutate(e, across(a, ~ .x + max(x) + k))$a)); f(100)
+#-- predicates-see-the-data-around
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g); e <- data.frame(a = 1:2)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+with(list(k = 5), mutate(d, across(where(~ is.numeric(.x) && max(.x) > k), ~ 0))); mutate(d, z = sum(select(e, where(~ max(.x) < max(y)))$a)); P(mutate(d, z = sum(mutate(e, across(where(~ max(.x) < max(y)), ~ 1))$a)))
+#-- errors-before-the-groups
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(summarise(gd, across(x, nope))); P(mutate(gd, across(x, list(nope)))); P(mutate(gd, across(x, 3))); P(mutate(gd, across(x, nope()))); P(filter(gd, if_any(x, nope))); P(filter(gd, if_any(x, 3))); P(mutate(gd, across(x, sum, .names = nope)))
+P(mutate(gd, across(where(~ nope), sum))); P(mutate(gd, across(where(~ stop("w")), sum))); P(mutate(gd, across(nope, sum))); P(mutate(gd, z = across(nope, sum))); P(mutate(gd, z = across(x, nope)))
+#-- errors-of-a-primitive
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(mutate(d, across(g, sum))); P(mutate(d, across(g, log))); P(mutate(d, across(g, list(a = sqrt)))); P(filter(d, if_any(g, sum))); P(filter(d, !if_all(g, sum))); P(mutate(d, across(where(sum), ~ 1))); P(mutate(d, across(g, ~ sqrt(.x))))
+#-- where-of-nothing
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(select(d, where(is.nope))); P(mutate(d, across(where(is.nope), sum))); P(mutate(d, across(!where(is.nope), ~ 1))); P(mutate(d, across(where(nope()), ~ 1))); P(mutate(d, z = pick(where(is.nope)))); P(filter(d, if_any(where(is.nope), ~ 1))); P(summarise(gd, across(where(is.nope), ~ 1)))
+#-- positions-past-the-columns
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(select(d, 9)); P(mutate(d, across(9, sum))); P(mutate(gd, across(9, sum))); P(filter(d, if_any(9, ~ .x > 1))); P(mutate(d, z = pick(9))); P(mutate(d, across(-9, ~ 1))); P(mutate(d, across(c(1, 9), ~ 1))); P(mutate(d, across(!9, ~ 1)))
+#-- long-lines-of-a-message
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(mutate(d, averagevalue = paste(x + y, x, y, "some long string to pass the limit of", nope))); P(mutate(d, averagevalue = x + y + x + y + x + y + x + y + x + y + x + y + x + y + nope))
+P(mutate(d, across(where(is.numeric), .fns = function(value) value + nope))); P(mutate(d, across(where(is.numeric), .fns = ~ .x + mean(.x) + max(.x) + nope))); P(group_by(d, k = paste(x + y, x, y, "some long string to pass the limit of", nope)))
+P(mutate(d, z1 = c(nope, "aaaaaaaaaa", "bbbbbbbbbb", "ccccccccc"))); P(mutate(d, z12 = c(nope, "aaaaaaaaaa", "bbbbbbbbbb", "ccccccccc"))); P(mutate(d, z123 = c(nope, "aaaaaaaaaa", "bbbbbbbbbb", "ccccccccc")))
+fg <- group_by(data.frame(f = strrep("long", 30), x = 1:2), f); P(mutate(fg, s = nope)); P(select(d, all_of(c("averyveryverylongcolumnname1", "averyveryverylongcolumnname2"))))
+P(mutate(d, z = ifelse(x > 1, "a long string constant here", "another long string constant") + 1))
+#-- a-groups-key-in-a-message
+library(dplyr, warn.conflicts = FALSE)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+f <- function(k) P(mutate(group_by(data.frame(f = k, x = 1:2), f), s = nope)); f(factor("u")); f(as.Date("2024-01-01")); f(NA_character_); f(1 / 3); f(1e10); f(1L); f(TRUE); f(123456.789); f(1.5); f("it's \"q\""); f(NA); f(NA_real_); f(1e5); f(100000L)
+#-- calls-an-error-names
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(mutate(gd, across(x, ~ nrow(group_modify(gd, ~ stop("gm")))))); P(mutate(d, z = local({ x + nope }))); f <- function(v) stop(); P(mutate(d, z = f(x))); P(mutate(d, across(x, f)))
+f <- function(v) stop("no"); L <- list(f = f); P(mutate(d, z = L$f(x))); P(mutate(d, z = L[["f"]](x))); P(mutate(d, z = L[[1]](x))); P(mutate(d, z = (f)(x)))
+#-- functions-out-of-lists
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+L <- list(a = function(v) exists("x", parent.frame(), inherits = FALSE), b = function(v) get("y", parent.frame())); mutate(d, k = L$a(x), l = L[["b"]](x)); mutate(gd, l = sum(L$b(x)))
+#-- as-data-frame-of-a-tibble-with-names
+library(dplyr, warn.conflicts = FALSE)
+r <- tibble(a = c(u = 1, v = 2), b = factor(c(p = "k", q = "l")), c = as.Date(c(s = "2024-01-01", t = "2024-01-02"))); r$a; e <- as.data.frame(r); e; e$a; e$b; e$c; str(e); as.data.frame(mutate(data.frame(x = 1:2), z = c(a = 1, b = 2)))$z
+#-- sizes-after-every-function
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+i <- 0; f <- function(v) { i <<- i + 1; v + i }; P(summarise(gd, across(x:y, list(f, f)))); i; i <- 0; h <- function(v) { i <<- i + 1; if (i == 1) 1 else 1:2 }; P(summarise(gd, across(x:y, h))); i
+#-- an-argument-inside-a-function-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+tryCatch(mutate(d, across(x:y, function(v) sapply(v, function(i) sum(v <= i)))), error = function(e) cat(conditionMessage(e), "\n"))
+#-- a-function-after-its-verb-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+fs <- NULL; e <- mutate(d, z = { fs <<- function(v) v + x; 1 }); tryCatch(fs(0), error = function(e) cat(conditionMessage(e), "\n"))
+#-- where-of-dots-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+f <- function(...) select(d, where(...)); f(is.numeric)
+#-- stopifnot-in-a-function-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+tryCatch(mutate(d, across(g, function(v) { stopifnot(is.numeric(v)); v })), error = function(e) cat(conditionMessage(e), "\n"))
+#-- a-broken-position-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+tryCatch(mutate(d, across(1.5, ~ 1)), error = function(e) cat(conditionMessage(e), "\n"))
+#-- a-range-past-the-columns-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+tryCatch(select(d, 2:5), error = function(e) cat(conditionMessage(e), "\n"))

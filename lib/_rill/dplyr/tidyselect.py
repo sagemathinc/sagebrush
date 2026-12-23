@@ -17,7 +17,7 @@ from ..eval import NotSupported, RError
 from ..fmt import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
-from .mask import MASKS, Quosure, argument_text, failing_call, written_in
+from .mask import MASKS, Quosure, argument_text, described, enclosing, failing_call, info_line, written_in
 from .rlang import RlangError
 
 
@@ -30,7 +30,9 @@ class Names(list):
 
 
 class SelectError(RError):
-    """tidyselect's error: its lines after the first are rlang's bullets."""
+    """tidyselect's error: its lines after the first are rlang's bullets.  within: the function an across() or if_any()
+    names for it, where that isn't itself."""
+    within = None
 
 
 def _missing_column(name):
@@ -52,13 +54,18 @@ def _fn_name(e):
 def _value(sess, e, helper):
     """The value of e, an argument of a helper such as all_of(); an error in it is the helper's (dplyr 1.2.1: "In
     argument: `all_of(nope)`.")."""
+    return _helped(sess, e, helper, lambda: sess.evaluate(e))
+
+
+def _helped(sess, e, helper, value):
     try:
-        return sess.evaluate(e)
+        return value()
     except (NotSupported, RlangError):
         raise
     except RError as err:
-        raise SelectError("\u2139 In argument: `%s`.\nCaused by error%s:\n! %s" % (
-            argument_text(None, helper), failing_call(sess, err, e), err.message))
+        raise SelectError("%s\nCaused by error%s:%s" % (
+            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), failing_call(sess, err, e),
+            described(err.message)))
 
 
 def _string(sess, e, what, helper):
@@ -87,8 +94,10 @@ def _location(e, k, n):
                           "to loss of precision." % (deparse(e), deparse(e)))
     k = int(k)
     if k > n:
-        raise SelectError("Can't select columns past the end.\n\u2139 Location %d doesn't exist.\n\u2139 There %s only "
+        err = SelectError("Can't select columns past the end.\n\u2139 Location %d doesn't exist.\n\u2139 There %s only "
                           "%d column%s." % (k, "is" if n == 1 else "are", n, "" if n == 1 else "s"))
+        err.within = "vars_select_eval"
+        raise err
     return k
 
 
@@ -135,7 +144,11 @@ def positions(sess, e, names):
     if name == "(" and len(e.args) == 1:
         return positions(sess, e.args[0][1], names)
     if name in ("-", "!") and len(e.args) == 1:
-        drop = set(positions(sess, e.args[0][1], names))
+        try:
+            drop = set(positions(sess, e.args[0][1], names))
+        except SelectError as err:
+            err.within = None
+            raise
         return [i for i in range(n) if i not in drop]
     if name == "c":
         out = []
@@ -153,7 +166,13 @@ def positions(sess, e, names):
                 out += positions(sess, a, names)
         return out
     if name == ":" and len(e.args) == 2:
-        lo, hi = (_one(sess, a[1], names) for a in e.args)
+        try:
+            lo, hi = (_one(sess, a[1], names) for a in e.args)
+        except SelectError as err:
+            if err.within is not None:
+                # (R's error names each location of the range that isn't there)
+                raise NotSupported("select() of a range of positions past the columns")
+            raise
         step = 1 if hi >= lo else -1
         return list(range(lo, hi + step, step))
     if name in ("&", "|") and len(e.args) == 2:
@@ -218,13 +237,16 @@ def positions(sess, e, names):
                 gone = ["`%s`" % k for k in v.data if k not in names]
                 if len(gone) > 5 or None in v.data:
                     raise NotSupported("all_of() of many columns the data lacks, or of NA")
-                raise SelectError("\u2139 In argument: `%s`.\nCaused by error in `all_of()`:\n! Can't subset elements that "
-                                  "don't exist.\n\u2716 %s." % (argument_text(None, e), "Element %s doesn't exist" % gone[0]
+                raise SelectError("%s\nCaused by error in `all_of()`:\n! Can't subset elements that "
+                                  "don't exist.\n\u2716 %s." % (info_line(sess, "In argument: `%s`." % argument_text(None, e)), "Element %s doesn't exist" % gone[0]
                                                                if len(gone) == 1 else "Elements %s don't exist" % _and_list(gone)))
         return out
     if name == "where" and len(e.args) == 1 and isinstance(names, Names):
         from .across import function_of, predicate
-        f = function_of(sess, e.args[0][1], sess.frame)
+        by = e.args[0][1]
+        if isinstance(by, Sym) and by.name == "...":
+            raise NotSupported("where() of `...`")
+        f = _helped(sess, by, e, lambda: function_of(sess, by, enclosing(sess)))
         out = []
         for i, c in enumerate(names.cols):
             v = predicate(sess, f, c)

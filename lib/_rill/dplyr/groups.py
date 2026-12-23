@@ -16,12 +16,12 @@ n_distinct().  What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-t
 from .. import mem
 from ..eval import NotSupported, RError
 from ..factors import is_factor
-from ..fmt import deparse
+from ..fmt import deparse, format_real
 from ..frames import is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, lgl
 from .across import in_groups, planned
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import SIZES, Mask, Quosure, _symbols, argument_text, column_name, evaluate, pronoun_name
+from .mask import SIZES, Mask, Quosure, _symbols, argument_error, argument_text, column_name, evaluate, pronoun_name
 from .rlang import OUTSIDE, RlangError
 
 GROUPED_CLASS = ["grouped_df"] + TBL_CLASS
@@ -123,21 +123,40 @@ def groups_of(df):
     cols = dict(columns(df))
     out = []
     for i, (first, rows) in enumerate(split_rows(df, names)):
-        shown = ", ".join("`%s = %s`" % (k, _key_text(cols[k], first)) for k in names)
-        out.append(("%d: %s" % (i + 1, shown), rows))
+        out.append((_Label(i + 1, first, names, cols), rows))
     return out
 
 
+class _Label:
+    """A group as dplyr's messages name it, made when one does: 1: `g = "a"`."""
+    __slots__ = ("number", "row", "names", "cols")
+
+    def __init__(self, number, row, names, cols):
+        self.number, self.row, self.names, self.cols = number, row, names, cols
+
+    def __str__(self):
+        return "%d: %s" % (self.number, ", ".join("`%s = %s`" % (k, _key_text(self.cols[k], self.row)) for k in self.names))
+
+
 def _key_text(col, i):
-    """A group's key as dplyr's messages show it: g = "B", k = 1."""
+    """A group's key as dplyr's messages show it: g = "B" for a string, a number of 7 digits, a factor's level and a
+    date without quotes, NA for any type's (dplyr 1.2.1)."""
+    v = col.data[i]
+    kind = list(col.attrs["class"].data) if col.attrs and "class" in col.attrs else None
+    if v is None:
+        return "NA"
     if is_factor(col):
         from ..factors import labels_of
         v = labels_of(take(col, [i]))[0]
-        return "NA" if v is None else deparse(RVector("character", [v]))
-    if col.type == "integer" and col.data[i] is not None:
-        # (without the L its deparse has: "In group 1: `v = 1`.")
-        return str(col.data[i])
-    return deparse(RVector(col.type, [col.data[i]]))
+        return "NA" if v is None else v
+    if kind == ["Date"]:
+        from ..dates import text_of
+        return text_of(take(col, [i]))[0]
+    if kind is not None or col.type not in ("character", "logical", "integer", "double"):
+        raise NotSupported("an error's message that names a group of this type")
+    if col.type == "double":
+        return format_real([v], 7)[0]
+    return str(v) if col.type == "integer" else deparse(RVector(col.type, [v]))
 
 
 # ---------------------------------------------------------------- combining per-group values
@@ -302,8 +321,8 @@ def grouped_mutate(sess, call, data, dots):
             else:
                 v = _plain(v, "mutate()")
                 if len(v.data) > 1:
-                    raise RlangError("ℹ In argument: `%s`.\nCaused by error:\n! `%s` must be size 0 or 1, not %d."
-                                     % (argument_text(name, e), col, len(v.data)), call, "mutate")
+                    raise argument_error(sess, call, "mutate", argument_text(name, e), None, "Caused by error:\n! `%s` "
+                                         "must be size 0 or 1, not %d." % (col, len(v.data)))
                 full[col] = _empty_of(v)
                 if col not in order:
                     order.append(col)
@@ -344,9 +363,9 @@ def grouped_mutate(sess, call, data, dots):
             continue
         if nulls and parts:
             # (some groups NULL, others a value: dplyr's error, at the first NULL group)
-            raise RlangError("ℹ In argument: `%s`.\nℹ In group %s.\nCaused by error:\n! `%s` must return compatible "
-                             "vectors across groups.\n✖ Can't combine NULL and non NULL results."
-                             % (argument_text(name, e), nulls[0], col), call, "mutate")
+            raise argument_error(sess, call, "mutate", argument_text(name, e), nulls[0], "Caused by error:\n! `%s` must "
+                                 "return compatible vectors across groups.\n✖ Can't combine NULL and non NULL results."
+                                 % col)
         if nulls:
             parts = None
         if parts is None:
@@ -622,6 +641,8 @@ def summarise_steps(sess, call, args):
             out = _put(out, col, _empty_of(v))
             continue
 
+        plan, wrong = planned(name, e), {}
+
         def value(i):
             label = groups[i][0]
             v = evaluate(sess, masks[i], e, "summarise", call, name, group=label)
@@ -631,12 +652,22 @@ def summarise_steps(sess, call, args):
                 v = RVector("integer", list(range(nrow_of(v))))
             v = _plain(v, "summarise()")
             if len(v.data) != 1:
-                group = "" if label is None else "ℹ In group %s.\n" % label
-                raise RlangError("ℹ In argument: `%s`.\n%sCaused by error:\n! `%s` must be size 1, not %d."
-                                 "\nℹ To return more or less than 1 row per group, use `reframe()`."
-                                 % (argument_text(name, e), group, col, len(v.data)), call, "summarise")
+                err = argument_error(sess, call, "summarise", argument_text(name, e), label, "Caused by error:\n! `%s` "
+                                     "must be size 1, not %d.\nℹ To return more or less than 1 row per group, use "
+                                     "`reframe()`." % (col, len(v.data)))
+                if plan is None or plan.now is None:
+                    raise err
+                # (across()'s functions all run, in every group, before their sizes are looked at)
+                wrong.setdefault(i, []).append((len(v.data), err))
+                return []
             return v
-        for v in in_groups(len(groups), planned(name, e), value):
+        values = in_groups(len(groups), plan, value)
+        if wrong:
+            first = wrong[min(wrong)]
+            if len({n for n, _ in first}) > 1:
+                raise NotSupported("across() giving columns of different lengths")
+            raise first[0][1]
+        for v in values:
             (frames if isinstance(v, list) else parts).append(v)
         if frames and (parts or any([k for k, _ in f] != [k for k, _ in frames[0]] for f in frames)):
             raise NotSupported("summarise() whose groups give different columns")
