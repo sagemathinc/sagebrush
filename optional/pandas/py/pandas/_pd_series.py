@@ -4,7 +4,7 @@ A Series is one column (_pd_column), an Index and a name.  Everything
 derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 """
 
-from datetime import date
+from datetime import date, datetime
 
 import numpy as np
 
@@ -802,12 +802,16 @@ class Series(object):
             # (pandas passes a range or a tuple to the array's own comparison, without its length check; to an object
             # column's as one value)
             right = other if self._pd_col.dtype == "object" else _array_op_values(self._pd_col, list(other), len(self))
+            if self._pd_col.dtype is DT and any(isinstance(x, date) and not isinstance(x, datetime) for x in other):
+                # (a tuple with a date isn't read as times: each value compared by itself, a time equal to no date)
+                return Series._pd_new(R.compare_each(self._pd_col, other, op), self._pd_index.copy(), self._pd_name)
             return Series._pd_new(R.compare(self._pd_col, right, op, type(other).__name__), self._pd_index.copy(),
                                   self._pd_name)
         elif isinstance(other, Index):
             # (an Index compares as its own array: an empty object or str one, element by element, has no order
             # error with times; an empty numeric one does, as an empty list does)
-            _compare_values(other.tolist(), len(self), False)
+            if len(other) != len(self):
+                raise ValueError("Lengths must match to compare", (len(self),), (len(other),))
             right = other._pd_column().copy()
             return Series._pd_new(R.compare(self._pd_col, right, op, R.array_name_of(right)), self._pd_index.copy(),
                                   self._pd_name if self._pd_name == other._pd_name else None)

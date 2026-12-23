@@ -378,7 +378,11 @@ class Index(object):
         if out or method not in ("__call__", "accumulate") or any(isinstance(x, DataFrame) for x in inputs):
             return r
         names = [x._pd_name for x in inputs if isinstance(x, Index)]
-        label = names[0] if all(x == names[0] for x in names) else None
+        if name in _OPERATOR_UFUNCS:
+            label = names[0] if all(x == names[0] for x in names) else None
+        else:
+            # (pandas' operators drop two names that differ; its other ufuncs keep the first)
+            label = next((x for x in names if x is not None), None)
 
         def wrap(v):
             if not isinstance(v, np.ndarray):
@@ -424,6 +428,9 @@ class Index(object):
 
 
 # (what leaves the labels of a RangeIndex evenly spaced, with an integer as the other operand)
+# (the two-operand ufuncs pandas gives to its operators, by NumPy's names)
+_OPERATOR_UFUNCS = frozenset(("add", "subtract", "multiply", "divide", "true_divide", "floor_divide", "remainder", "power",
+                              "bitwise_and", "bitwise_or", "bitwise_xor"))
 _RANGE_OPS = ("add", "subtract", "multiply", "negative", "positive", "absolute")
 
 

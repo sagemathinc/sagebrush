@@ -398,10 +398,16 @@ def compare(col, right, op, array_name="ndarray"):
     return Column("bool", np.array(out, dtype=bool))
 
 
+def compare_each(col, values, op):
+    """A bool Column: each value of col <op> the one beside it, by Python's comparison."""
+    f = _OPS[op]
+    return Column("bool", np.array([bool(f(a, b)) for a, b in zip(col.tolist(), values)], dtype=bool))
+
+
 def _compare_times(col, right, op, f, array_name="ndarray"):
     # (a datetime64[us] column: microseconds compared, NaT on either side comparing False, True for ne; a
     # string is parsed as pandas parses it; another value is equal to none, and ordering by it raises)
-    from ._pd_datetime import DT, NAT_INT, Timestamp, as_us, is_time, to_us
+    from ._pd_datetime import DT, NAT_INT, Timestamp, as_us, is_time, never_equal, times_equal, to_us
     from ._pd_index import inferred_times
     import datetime as _datetime
     v = col._pd_values
@@ -425,12 +431,16 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
         if all(is_missing(x) for x in rv):
             return Column("bool", np.full(n, op == "ne", dtype=bool))
         r = None
+        if op in ("eq", "ne") and (d is STR or all(isinstance(x, str) or (is_missing(x) and type(x).__name__ != "NaTType") for x in rv)):
+            try:
+                same = times_equal(v, rv)
+            except ValueError:
+                same = np.zeros(n, dtype=bool)
+            return Column("bool", same if op == "eq" else ~same)
         if d is STR:
             try:
                 r = np.array([NAT_INT if is_missing(x) else to_us(Timestamp(x)) for x in rv], dtype=np.int64)
             except ValueError:
-                if op in ("eq", "ne"):
-                    return Column("bool", np.full(n, op == "ne", dtype=bool))
                 raise TypeError("Invalid comparison between dtype=datetime64[us] and StringArray") from None
         elif all(isinstance(x, str) or (is_missing(x) and type(x).__name__ != "NaTType") for x in rv):
             # (object values that are all strings (None or NaN missing; NaT makes them mixed, as pandas infers):
@@ -460,6 +470,8 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
                 return Column("bool", np.full(n, op == "ne", dtype=bool))
             # (only NaT has an order with times; None and NaN don't)
             raise TypeError("Invalid comparison between dtype=datetime64[us] and %s" % type(right).__name__)
+        if isinstance(right, str) and op in ("eq", "ne") and never_equal(right):
+            return Column("bool", np.full(n, op == "ne", dtype=bool))
         if isinstance(right, str):
             try:
                 t = Timestamp(right)
