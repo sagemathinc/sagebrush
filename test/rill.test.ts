@@ -1826,7 +1826,7 @@ from _rill.eval import Session
 out = []
 s = Session(out.append, out.append)
 _rill._run(s, 's <- strrep("a,", 200000); b <- strrep("b", 100000); v <- rep(c("a,b", "x"), 10000); n <- 0', out.append)
-_rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000); k <- paste0("k", 1:20000); ab <- strrep("ab", 100000); wb <- strrep("😀b", 30000)', out.append)
+_rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000); k <- paste0("k", 1:20000); ab <- strrep("ab", 100000); ba <- strrep("a ", 100000); wb <- strrep("😀b", 30000)', out.append)
 _rill._run(s, 'n <- sub("a", "b", "a"); n <- strtoi("1")', out.append)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -1859,7 +1859,7 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
              'y <- gsub("😀", s, "😀")', 'y <- strtoi(d)', 'y <- strtoi("10", rep(10, 1e5))', 'y <- regexpr("c", l)', 'y <- gregexpr("c", l)',
              'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))',
              'y <- grepl(factor(s), w, fixed = TRUE)', 'y <- grepl(list(s), w, fixed = TRUE)', 'y <- strsplit(w, factor(s), fixed = TRUE)',
-             'y <- sub("(?:ab|c)*", "-", ab, perl = TRUE)', 'y <- sub("(?:a(?:b|c)|d)*", "-", ab, perl = TRUE)', 'y <- sub("([ab])*", "\\\\\\\\1", ab)', 'y <- sub("^(a)(b)(a)(b)(ab)*", "\\\\\\\\1", ab)', 'y <- grepl("^(?:a(?:b)?(?:cd)?(?:ef)?)*$", ab, perl = TRUE)', 'y <- grepl("(?:a[b]{1})*", ab, perl = TRUE)', 'y <- strsplit(wb, "^a|b")', 'y <- strsplit(k, k, fixed = TRUE)']:
+             'y <- sub("(?:ab|c)*", "-", ab, perl = TRUE)', 'y <- sub("(?:a(?:b|c)|d)*", "-", ab, perl = TRUE)', 'y <- sub("([ab])*", "\\\\\\\\1", ab)', 'y <- sub("^(a)(b)(a)(b)(ab)*", "\\\\\\\\1", ab)', 'y <- grepl("^(?:a(?:b)?(?:cd)?(?:ef)?)*$", ab, perl = TRUE)', 'y <- grepl("(?:a[b]{1})*", ab, perl = TRUE)', 'y <- grepl("^(?:\\\\\\\\b[ab]\\\\\\\\b\\\\\\\\b.)*$", ba, perl = TRUE)', 'y <- sub("(?:\\\\\\\\B[ab]\\\\\\\\B)+", "-", ab, perl = TRUE)', 'y <- strsplit(wb, "^a|b")', 'y <- strsplit(k, k, fixed = TRUE)']:
     res["ran"][code] = measure(code)
     _rill._run(s, "y <- 0", out.append)
 given, mem._allowance = mem._allowance, lambda: (None, "no memory figure")

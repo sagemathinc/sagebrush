@@ -552,7 +552,8 @@ class _Cost:
     follows it has one way out: the shorter ones fail at once."""
 
     def __init__(self, tree):
-        self.tree, self.ways, self.turns, self.stack, self.inside = tree, False, 0, 0, 0
+        self.tree, self.ways, self.turns, self.stack = tree, False, 0, 0
+        self.times = 1  # (how often the repeats around a part can come to it, None without end)
         self.looks = any(n[0] == "look" for n in _walk(tree))
         self.size = sum(1 for _ in _walk(tree))
         self.frame = TURN_BYTES + GROUP_BYTES * sum(n[0] == "group" and n[2] is not None for n in _walk(tree))
@@ -626,8 +627,7 @@ class _Cost:
         if plain[0] == "set":
             if not _simple(body):
                 # (its group is kept, so each turn is)
-                longest = (self.all if self.inside else self.run)(plain[1]) + 1
-                self.stack += (longest if hi is None or self.inside else min(longest, hi)) * self.frame
+                self.stack += self.kept(self.run(plain[1]) + 1, hi, self.all(plain[1]) + 1) * self.frame
             if lo == hi:
                 return 1, lo
             if single and final and not lazy:
@@ -648,18 +648,17 @@ class _Cost:
             return w + 1, k + 1
         if empty:
             raise _Costly()  # (a turn that takes nothing)
-        self.inside += 1
+        times, self.times = self.times, None if hi is None or self.times is None else self.times * hi
         w, k = self.visit(body, _union(after + f), False)
-        self.inside -= 1
+        self.times = times
         sets = _union(sum((n[1] for n in _walk(body) if n[0] == "set"), ()))
         run = self.run(sets) + 1
         turns = run // _least(body) + 1
-        # (each turn takes one of each character it can't do without)
-        turns = min([turns] + [self.all(ivs) + 1 for ivs in _needed(body)])
-        kept = turns if hi is None else min(turns, hi)
-        if self.inside:
-            # (all its turns, in all of the other's)
-            kept = min([self.all(sets) // _least(body) + 1] + [self.all(ivs) + 1 for ivs in _needed(body)])
+        # (each turn takes one of each character it can't do without: the first and the last of them are counted)
+        needed = _needed(body)
+        needed = min((self.all(ivs) + 1 for ivs in needed[:1] + needed[-1:]), default=turns)
+        turns = min(turns, needed)
+        kept = self.kept(turns, hi, min(self.all(sets) // _least(body) + 1, needed))
         self.stack += kept * (self.frame + _choices(body, self.frame))
         if hi is None:
             self.turns = max(self.turns, turns)
@@ -681,6 +680,11 @@ class _Cost:
             raise _Costly()
         return (hi - lo + 1) * w ** hi, k * hi * w ** hi
 
+    def kept(self, turns, hi, most):
+        """The turns of a repeat on the stack at once: turns or hi each time it is come to, most in the whole text."""
+        turns = turns if hi is None else min(turns, hi)
+        return most if self.times is None else min(most, turns * self.times)
+
     def bound(self, texts, anchored):
         """The steps to search these texts once, at worst; anchored: from their start only."""
         import re
@@ -693,7 +697,7 @@ class _Cost:
             starts = len(some) if anchored else sum(map(len, some)) + len(some)
             n = max(map(len, some))
             self.run = self.all = lambda ivs: n
-            turns, self.stack, self.inside = self.turns, 0, 0
+            turns, self.stack = self.turns, 0
             work = starts * self.visit(self.tree, (), True)[1]
             if work > BUDGET // 8 or self.turns > MAX_TURNS or self.stack > 2 ** 25:
                 # (the longest run of each repeat's own characters and how many there are, not the whole text)
@@ -714,7 +718,7 @@ class _Cost:
                         runs[ivs] = longest, most
                     return runs[ivs]
                 self.run, self.all = lambda ivs: runs_of(ivs)[0], lambda ivs: runs_of(ivs)[1]
-                self.turns, self.stack, self.inside = turns, 0, 0
+                self.turns, self.stack = turns, 0
                 work = starts * self.visit(self.tree, (), True)[1]
             total += work
             stack = max(stack, self.stack)
@@ -732,6 +736,8 @@ def _simple(node):
 def _choices(node, frame):
     """The bytes kept for the choices one way through node leaves to come back to: its alternatives and repeats."""
     kind = node[0]
+    if kind == "at":
+        return frame if node[1] in _WORDS else 0  # (written as an alternative)
     if kind == "rep":
         if _simple(node[1]):
             return frame
