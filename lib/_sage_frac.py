@@ -383,7 +383,7 @@ def _common_base(A, B, a, b, op, domain=True):
     scalar's parent) meet, each of them ZZ, QQ, Zmod(n) or a finite field, if it
     is an integral domain (or domain is False); else None. a and b are elements of
     A and B. Number fields, QQbar and AA too: with ZZ and QQ, a field in its
-    relative extensions, and AA in QQbar."""
+    relative extensions, one with an embedding in AA or QQbar, and AA in QQbar."""
     from _sage_poly import ZZ, QQ
     if A is B:
         return A
@@ -392,7 +392,11 @@ def _common_base(A, B, a, b, op, domain=True):
         if x and y:
             if x == y == 1:
                 return A if _extends(A, B) else B if _extends(B, A) else None
-            return (A if x > y else B) if x > 1 and y > 1 else None
+            if x > 1 and y > 1:
+                return A if x > y else B
+            # (a number field with its embedding: QuadraticField(2) in AA and QQbar, QuadraticField(-1) in QQbar)
+            C, K = (A, B) if x > y else (B, A)
+            return C if C.has_coerce_map_from(K) else None
         A, B = (A, B) if x else (B, A)
         return A if B is ZZ or B is QQ else None
     if A is ZZ or B is ZZ:
@@ -524,6 +528,12 @@ def _fraction_pair(a, b, op, reverse):
     fraction = isinstance(b, FractionFieldElement)
     if fraction and b._num.parent() is R:
         return a, b
+    if any(type(u).__name__ == "_TowerPolynomial" for u in (a._num, b._num if fraction else b)):
+        # (polynomials over QQ[x] or Frac(QQ[x]), _sage_tower.py: their own coercion decides, from their side
+        # where this one gives None)
+        if not fraction and _finite_polynomial(R, b):
+            return _no_common_parent(a, b, op, reverse)  # (a residue has no lift to QQ[x])
+        return (a, b) if fraction or reverse and op != "/" else (a, a._coerce(b))
     from _sage_poly import ZZ, QQ, _is_polynomial
     ff = _sys.modules.get("_sage_ff")
     B = R.base_ring()
@@ -648,10 +658,7 @@ def _inexact_pair(a, b, op, reverse):
             c, d = [x / a._den[0] for x in a._num.list()], b.list() if poly else [b] if b else []
             if len(c) != len(d):
                 return a, None
-            # (every one is asked before a refusal: one that differs decides)
-            same = [_equals_inexact(x, z) for x, z in zip(c, d)]
-            if None not in same or False in same:
-                return a, a if all(same) else None
+            return a, a if all(_equals_inexact(x, z) for x, z in zip(c, d)) else None
         _not_together(a, b, reverse)
     E = b.base_ring() if poly else _sage_rpoly._field(*(_sage_rpoly._scalar(b) or (True, isinstance(b, complex), 53)))
     T = _sage_rpoly.PolynomialRing_inexact(E, R.variable_name())
@@ -661,25 +668,30 @@ def _inexact_pair(a, b, op, reverse):
 
 
 def _equals_inexact(c, z):
-    """Whether c, a number field's element or an algebraic number, is the inexact number z in z's field; None
-    if that isn't known: an irrational element of a number field has no numerical value here yet, so whether
-    it is a z that isn't real."""
-    if isinstance(z, complex):
-        re, im = z.real, z.imag
-    elif type(z).__name__.startswith("Complex"):
-        re, im = z.real(), z.imag()
-    else:
-        re, im = z, 0
-    if not hasattr(c, "_K"):
-        # (part by part, as Sage)
-        return bool(c.real() == re and c.imag() == im)
+    """Whether c, a number field's element or an algebraic number, is the inexact number z once converted to
+    z's field, as in Sage: 1/3 is RR(1/3), and sqrt(2) is RR(2).sqrt().  An irrational element of a number
+    field without an embedding has no such conversion, so it is not equal.
+
+    EXAMPLES::
+
+        sage: x = QuadraticField(-1, 'i')['x'].gen(); i = x.base_ring().gen()
+        sage: i*x/x == CC(0, 1), i*x/x == CC(1), AA['x'].gen()^2/(10*AA['x'].gen()) == 0.1*RR['x'].gen()
+        (True, False, True)
+    """
+    E = z.parent() if hasattr(z, "parent") else _sa().CDF if isinstance(z, complex) else _sa().RDF
     try:
-        q = c._rational_()
+        return bool(E(_sa().QQ(c)) == z)
     except (TypeError, ValueError):
-        # (irrational, and a real z is rational, infinite or NaN)
-        return False if im == 0 or z != z else None
-    # (converted, as Sage: 1/3 is RR(1/3))
-    return bool((z.parent() if hasattr(z, "parent") else _sa().CDF if isinstance(z, complex) else _sa().RDF)(q) == z)
+        pass
+    if hasattr(c, "_K"):
+        QQbar = _sa().QQbar
+        if not QQbar.has_coerce_map_from(c._K):
+            return False
+        c = QQbar(c)
+    if not repr(E).startswith("Complex"):
+        # (a number that isn't real has no image there)
+        return not c.imag() and bool(E(c.real()) == z)
+    return bool(E(c) == z)
 
 
 def _foreign_nf_operand(o, R):
@@ -985,7 +997,7 @@ class FractionFieldElement:
         if _over_zz(n.parent()) and d.leading_coefficient() < 0:
             # x/-2 == -x/2 over ZZ
             n, d = -n, -d
-        if type(n).__name__ == "Polynomial":
+        if type(n).__name__ in ("Polynomial", "Polynomial_nf", "Polynomial_ff"):
             # The polynomial hash is independent of the number of variables.
             return hash((n, d))
         return hash((repr(n), repr(d)))

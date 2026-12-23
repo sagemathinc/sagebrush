@@ -13,6 +13,7 @@ const sage = (file: string) => execFileSync(process.execPath, [CLI, "--sage", fi
 for (const [what, name] of [
   ["residues, polynomials and fractions of polynomials", "mixed_parent_cases"],
   ["polynomials over ZZ and QQ with residues, vectors, quotient rings and inexact numbers", "mixed_parent_more"],
+  ["number fields with their embeddings in AA and QQbar, inexact numbers and dictionary keys", "mixed_parent_embedded"],
 ])
   test(`${what} meet, or refuse each other, as in Sage 10.10`, () => {
     const got = sage(join(TEST, `${name}.sage`));
@@ -60,7 +61,7 @@ print([w*x^2/x == B['x'].gen() for B in (RR, RDF, CC)], w*x/x == RR(2).sqrt(), x
       "True False True True True False",
       "ZeroDivisionError inverse of Mod(0, 5) does not exist",
       "TypeError unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Vector space of dimension 0 over Finite Field of size 7'",
-      "[False, False, False] False True",
+      "[False, False, False] True True",
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -121,6 +122,36 @@ print([F2(1) == 1/2, 1/2 == F2(1), F2(1) != 1/2, F5(1) == 1/5, F2(3) == K(3), K(
       "TypeError: unsupported operand parent(s) for *: 'Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1' and 'Real Field with 53 bits of precision'",
       "TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2 (using GF2X)' and 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?'",
       ...Array(10).fill("refused"), "(w*x + 1)/x (w*x - 1)/x w*x False Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?", "[False, False, True, False, False, False]"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Sage's conversion of an algebraic number can miss the nearest float, by a different amount on each path (design/sage-deviations.md).
+test("an exact fraction equals the nearest float of its value, and equal fractions over QQ and AA are one key", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-mixed-"));
+  try {
+    const file = join(dir, "rounded.sage");
+    writeFileSync(file, `
+x = AA['x'].gen(); s = AA(2).sqrt()
+for E in (RR, RDF, CC, CDF, RealField(20), RealField(100)):
+    y = E['x'].gen()
+    print([AA(q)*x/x == E(q) and E(q) == AA(q)*x/x and AA(q)*x^2/x == E(q)*y for q in (1/3, 1/10, 3/10, 1/7)], s*x/x == E(2).sqrt(), s*x/x == E(1.41421))
+for K in (QuadraticField(2), QuadraticField(-1), QuadraticField(-3), CyclotomicField(5)):
+    x = K['x'].gen(); g = K.gen()
+    print([(c*x/x == E(QQbar(c)), E(QQbar(c))*E['x'].gen() == c*x^2/x, c*x/x == E(QQbar(c)) + 1) for E in (CC, CDF) for c in (g, g/3, g + 1/3)])
+b = NumberField(polygen(QQ)^2 - 2, 'b').gen(); x = b.parent()['x'].gen(); i = QuadraticField(-1).gen(); z = i.parent()['x'].gen()
+print(b*x/x == RR(2).sqrt(), b*x/x == CC(2).sqrt(), 1/3*x/x == RR(1/3), i*z/z == RR(1), i*z/z == complex(0, 1), i*z/z == CC(0, RR('NaN')))
+keys = [1/P['x'].gen() for P in (QQ, AA, QQbar, QuadraticField(2))]
+print(len(set(keys)), AA(1) + CyclotomicField(2)(1))
+w = QuadraticField(2).gen()
+print(w == AA(w), AA(w) == w, w == QQbar(w), w != AA(w), w == AA(3).sqrt(), i == AA(1), AA(1) == i)
+`);
+    const row = "[(True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False), (True, True, False)]";
+    assert.deepEqual(sage(file), [
+      ...Array(6).fill("[True, True, True, True] True False"), row, row, row, row,
+      "False False False False True False", "1 2", "True True True False False False False",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

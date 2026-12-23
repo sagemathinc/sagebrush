@@ -1024,6 +1024,10 @@ class AlgebraicNumber:
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
+        if type(o).__name__.startswith("NumberFieldElement"):
+            # (the fields decide, not the value: one without an embedding, or a complex one for AA, has no map here)
+            A = AA if type(self) is AlgebraicReal else QQbar
+            return A(o) if A.has_coerce_map_from(o.parent()) else None
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
@@ -2072,8 +2076,31 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
+    """The number field element x as an algebraic number, by its field's embedding: the root sqrt(D) of
+    QuadraticField(D), sqrt(|D|)*I for D < 0, and exp(2*pi*I/n) of CyclotomicField(n).  In a field without
+    one only a rational number has a value.
+
+    EXAMPLES::
+
+        sage: AA(QuadraticField(2).gen()), QQbar(QuadraticField(-3).gen()/2)
+        (1.414213562373095?, 0.866025403784439?*I)
+        sage: QQbar(CyclotomicField(5).gen()) == QQbar.zeta(5), AA(NumberField(x^2 - 2, 'b')(3))
+        (True, 3)
+        sage: AA(NumberField(x^2 - 2, 'b').gen())
+        Traceback (most recent call last):
+        ...
+        ValueError: need a real or complex embedding to convert a non rational element of a number field into an algebraic number
+    """
     K = x.parent()
-    f = _primitive(K._poly) if hasattr(K, "_poly") else None
+    c = [_F(int(a.numerator()), int(a.denominator())) for a in map(_sa().QQ, x.list())] if hasattr(x, "list") else []
+    if not any(c[1:]):
+        if c:
+            return AlgebraicNumber(None, [c[0]], None)
+    elif QQbar.has_coerce_map_from(K):
+        n = getattr(K, "_cyclotomic_order", None)
+        return _embed_nf(c, QQbar.zeta(n) if n is not None else QQbar(-K._uf[0]).sqrt())
+    if c:
+        raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
     raise TypeError("Illegal initializer for algebraic number")
 
 

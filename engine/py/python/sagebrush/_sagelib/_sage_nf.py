@@ -1405,6 +1405,8 @@ class NumberFieldElement:
                 _reserve(_charge(), 4 * h, h.bit_length())
                 return _Cyc(m, self._c).to_field(h) == _Cyc(n, other._c).to_field(h)
             return False
+        if type(other).__module__ == "_sage_qqbar":
+            return NotImplemented  # (an algebraic number compares by this field's embedding: w == AA(w) as AA(w) == w)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:

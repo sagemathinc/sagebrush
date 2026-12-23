@@ -413,6 +413,13 @@ in ZZ[x]/(x^2 + 1), nor has a generator of GF(25) in GF(5)[x]/(x^2 + 1). Sagebru
 meet, then the modulus that divides the other in C[x]: the result is the same in either order, and every element has an
 image.
 
+An exact fraction equals an inexact number or polynomial when its coefficients do once converted. Sage's conversions of
+algebraic numbers and number field elements can miss the nearest float by one unit in the last place, and differ by path:
+RR of the element 1/3 of AA isn't RR(1/3). Sagebrush rounds to the nearest float, so the two are equal.
+
+Equal fractions over ZZ, QQ, a number field, AA and QQbar with a rational monic denominator have one hash. Sage's
+hash depends on the field, so `1/x` over QQ and over AA are equal and yet two dictionary keys.
+
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `GF(25, 'b')['x'].fraction_field()(1) + 1/5` | `ZeroDivisionError: fraction field element division by zero` | the same |
@@ -423,6 +430,10 @@ image.
 | `GF(2)['x'].fraction_field()(3) == QuadraticField(2)(3)` | `True` | `False` |
 | `1/x + w` for `w = QuadraticField(2, 'w').gen()` and `x` in Frac(QQ[x]) | `TypeError: unsupported operand parent(s) for +: ...` | `(w*x + 1)/x` |
 | `QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2)` | `AttributeError: 'sage.rings.real_mpfr.RealNumber' object has no attribute 'divides'` | `TypeError: unsupported operand parent(s) for *: ...` |
+| `AA(1/3)*x/x == RR(1/3)` for `x = AA['x'].gen()` | `False` | `True` |
+| `w*x/x == RR(2).sqrt()` for `w = QuadraticField(2, 'w').gen()`, `x` over its field | `False` | `True` |
+| `1/QQ['x'].gen() in {1/AA['x'].gen()}` | `False` | `True` |
+| `AA(1) + CyclotomicField(2)(1)` | `TypeError: unsupported operand parent(s) for +: ...` | `2` |
 | `GF(5)['x'].gen() * vector(QQ, [1/5, 3])` | segmentation fault | `ZeroDivisionError` |
 | `s + (s + QQ(1)/2)` for `s = ZZ['x'].quotient(x^2 + 1, 's').gen()` | `TypeError: unsupported operand parent(s) for +: ...` | `2*s + 1/2` |
 | `s - Zmod(5)(1)*s` for `s = Zmod(10)['x'].quotient(x^2 + 1, 's').gen()` | `0` modulo 10 | `0` modulo 5 |
