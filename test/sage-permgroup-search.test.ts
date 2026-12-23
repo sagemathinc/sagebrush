@@ -85,3 +85,31 @@ print(set(answer(x) for G in others for x in [G] + makes(G)))
 `, 60000);
   assert.equal(out, "{'({1},)1'}\n{'GAPError'}\n");
 });
+
+test("subgroups from every method know their group, after copy and pickle too", () => {
+  // (Sage pickles these with protocols 2 to 5 only and cannot deepcopy them)
+  const out = sage(`
+import copy, pickle
+x = polygen(QQ)
+def makes(H):
+    return [copy.copy(H), copy.deepcopy(H)] + [pickle.loads(pickle.dumps(H, k)) for k in range(int(6))]
+bad = []
+for G in [SymmetricGroup(4), PermutationGroup([(1,2,3,4), (1,2)]), TransitiveGroup(4, 3), PSL(2, 5), PGL(2, 3), PSL(3, 2),
+          PSL(2, 7).stabilizer(3), NumberField(x^3 - 2, 'a').galois_group()]:
+    g = G.gens()[0]
+    inner = [G.center(), G.centralizer(g), G.normalizer(G.subgroup([g])), G.stabilizer(1), G.stabilizer(2),
+             G.stabilizer([1, 2], action='OnSets')] + G.derived_series() + G.subgroups()[:12] + G.normal_subgroups()
+    own = [G.commutator(), G.intersection(G), G.intersection(G.stabilizer(1))]
+    # (a stabilizer in a stabilizer belongs to the latter)
+    first = G.stabilizer(1)
+    for A, H in [(G, H) for H in inner] + [(first, first.stabilizer(2))] + [(None, H) for H in own]:
+        for y in [H] + makes(H):
+            K = (A or G).subgroup(y.gens())
+            if not (type(y) is type(H) and y == H and H == y and str(y) == str(H) and y.order() == H.order()
+                    and hasattr(y, 'ambient_group') == (A is not None)
+                    and (A is None or K == y and y == K and y.ambient_group() == A)):
+                bad.append((str(G), str(H)))
+print(bad[:3])
+`, 180000);
+  assert.equal(out, "[]\n");
+});

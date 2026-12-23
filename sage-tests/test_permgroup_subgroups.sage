@@ -46,3 +46,29 @@ row('the whole group as a set stabilizer, on the left', lambda: [W == G for G in
 row('the whole group as a set stabilizer, on the right', lambda: [G == W for G in (W, S3, R, P, S3.subgroup(S3.gens()), R.subgroup(R.gens()), DihedralGroup(3))])
 row('a generated group and normal subgroups', lambda: ([P == H for H in S3.normal_subgroups()], [H == P for H in S3.normal_subgroups()], [P != H for H in S3.normal_subgroups()]))
 row('a generated group among the subgroups', lambda: (P in S3.subgroups(), S3.subgroup([(1,2,3)]) in S3.subgroups()))
+# every method that gives a subgroup of G gives one that knows G; commutator() and intersection() give a group of their own
+import copy, pickle
+x = polygen(QQ)
+def made(G):
+    g = G.gens()[0]
+    return [('center', [G.center()]), ('centralizer', [G.centralizer(g), G.centralizer(G)]),
+            ('normalizer', [G.normalizer(G.subgroup([g])), G.normalizer(G)]),
+            ('stabilizer', [G.stabilizer(1), G.stabilizer(2), G.stabilizer(1).stabilizer(2)]),
+            ('set stabilizer', [G.stabilizer(s, action='OnSets') for s in ([], [1], [1,2], (1,2), list(G.domain()))]),
+            ('derived_series', G.derived_series()), ('subgroups', G.subgroups()), ('normal_subgroups', G.normal_subgroups()),
+            ('commutator', [G.commutator()]), ('intersection', [G.intersection(H) for H in (G, G.stabilizer(1), PermutationGroup([(1,2)]))])]
+def related(G, H):
+    K = G.subgroup(H.gens())
+    return (K == H, H == K, K != H, len({K, H}), hasattr(H, 'ambient_group') and H.ambient_group() == G)
+def copies(H):
+    return all(y == H and H == y and str(y) == str(H) and hasattr(y, 'ambient_group') == hasattr(H, 'ambient_group')
+               for y in [copy.copy(H)] + [pickle.loads(pickle.dumps(H, k)) for k in range(2, 6)])
+places = [('S4', S4), ('a generated group', PermutationGroup([(1,2,3,4),(1,2)])), ('a subgroup', S4.subgroup([(1,2,3,4),(1,3)])), ('a set stabilizer', S4.stabilizer([1,2,3], action='OnSets')),
+          ('PSL(2,5)', PSL(2,5)), ('PGL(2,3)', PGL(2,3)), ('PSL(3,2)', PSL(3,2)), ('a stabilizer in PSL(2,7)', PSL(2,7).stabilizer(3)), ('a Galois group', NumberField(x^3 - 2, 'a').galois_group())]
+for name, G in places:
+    for method, groups in made(G):
+        row('%s of %s' % (method, name), lambda: (sorted(set(related(G, H) for H in groups)), all(copies(H) for H in groups)))
+row('methods that agree', lambda: (all(S4.stabilizer(i) == S4.stabilizer([i], action='OnSets') and S4.stabilizer(i) in S4.subgroups() for i in (1,2,3,4)), all(H in S4.normal_subgroups() for H in S4.derived_series()), D4.center() == D4.derived_series()[1], D4.center() in D4.normal_subgroups()))
+row('commutator() and the same subgroup', lambda: (S4.commutator() == S4.derived_series()[1], S4.derived_series()[1] == S4.commutator(), S4.commutator() in S4.normal_subgroups()))
+row('intersection() and the same subgroup', lambda: (S4.stabilizer(1).intersection(S4.stabilizer(2)) == S4.stabilizer(1).stabilizer(2), S4.stabilizer(1).stabilizer(2) == S4.stabilizer(1).intersection(S4.stabilizer(2))))
+row('a commutator of a subgroup prints', lambda: (S4.stabilizer(1).commutator(), S4.commutator().derived_series()[0].ambient_group() == S4.commutator()))
