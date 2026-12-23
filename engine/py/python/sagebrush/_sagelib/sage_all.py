@@ -3428,17 +3428,18 @@ def _poly_like(a):
 
 def _nf_gcd(args, listed, op):
     """gcd or lcm of args when one of them is an element of a number field, else None.  A list folds
-    from 0 or 1, as Sage's: gcd([K(4)]) is 1, and lcm([a, 2]) is 2 where lcm([2, a]) is 1."""
+    from the integer 0 or 1, as Sage's: gcd([K(4)]) is 1, lcm([a, 2]) is 2 where lcm([2, a]) is 1,
+    and lcm([2/3, K(3)]) is lcm(2, K(3)) = 6."""
     m = _sys0.modules.get("_sage_nf")
     i = next((i for i, a in enumerate(args) if isinstance(a, m._RationalValue)), None) if m is not None else None
     if i is None:
         return None
-    r, rest = args[i], args[:i] + args[i + 1:]
     if listed or len(args) > 2:  # (Sage takes two arguments or a list)
-        r, rest = r.parent()(op == "lcm"), args
-    for a in rest:
-        r = getattr(r, op)(a)
-    return r
+        r, f = int(op == "lcm"), gcd if op == "gcd" else lcm
+        for a in args:
+            r = f(r, a)
+        return r
+    return getattr(args[i], op)(args[1 - i])
 
 
 def gcd(*args):

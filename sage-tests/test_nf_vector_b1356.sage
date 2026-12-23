@@ -179,3 +179,5 @@ for nm, l in (("a2", [a, 2]), ("va23", vector([a, 2, 3])), ("2a", [2, a]), ("23a
 q("two", lambda: (gcd(K(4), QQ(6)), gcd(QQ(6), K(4)), lcm(K(4), QQ(6)), gcd(a, 1/2), lcm(a, 1/2), gcd(K(0), QQ(0)), lcm(L(4), QQ(6))))
 P2.<b2> = NumberField(polygen(QQ)^2 - 2)
 q("lists", lambda: (bool(pi == b2), b2 in [pi, 1], [pi, 1] == [b2, 1], bool(SR(3) == P2(3)), [b2, pi].index(pi), [pi, r] == [r, pi], r in [pi, 1]))
+M = QuadraticField(-1, "i4")
+q("rational first", lambda: (lcm([2/3, M(3)]), lcm([2/3, M(5)]), gcd([2/3, M(3)]), lcm([M(3), 2/3]), lcm([2/3, 3/4, M(5)]), gcd([2/3, M(0)]), lcm([1/2, M(1/2)])))
