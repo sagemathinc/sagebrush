@@ -71,7 +71,7 @@ def _nf_view(x):
             return x
         K = sm._entries_number_field(map(sm._sr_rational, itertools.chain.from_iterable(x._rows)))
         return x if K is None else FFMatrix(K, [[sm._sr_rational(e) for e in r] for r in x._rows], x.ncols())
-    if isinstance(x, sm.Vector) and not isinstance(x, sm.SeriesVector) and x.base_ring() is _sa().SR:
+    if isinstance(x, sm.Vector) and not getattr(x, "_over_ring", False) and x.base_ring() is _sa().SR:
         K = sm._entries_number_field(map(sm._sr_rational, list.__iter__(x)))
         return x if K is None else FFVector(K, [sm._sr_rational(e) for e in x])
     return x
@@ -84,7 +84,7 @@ def _loose(x):
     import _sage_matrix as sm
     if isinstance(x, sm.Matrix):
         rows = x._rows if x._base is _sa().SR else ()
-    elif isinstance(x, sm.Vector) and not isinstance(x, sm.SeriesVector):
+    elif isinstance(x, sm.Vector) and not getattr(x, "_over_ring", False):
         rows = (x,)
     else:
         return False
