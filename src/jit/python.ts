@@ -7,7 +7,7 @@ import { Refusal, atLine, infer, plain, refuse } from "./infer";
 import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
 import { bail, typeOf, unboxValue, type Ctx } from "./rt";
 import { SELF } from "./emit-js";
-import { arrayOp, pythonIndex, runtimeCall, randomDraw, distribution, reseed, wholeArray, makeArray, fillArray, reshaped, flatElement, rounded,
+import { arrayOp, pythonIndex, runtimeCall, randomDraw, distribution, reseed, wholeArray, makeArray, fillArray, reshaped, flatElement, rounded, copied,
   DRAWS, MAKERS, REDUCTIONS } from "./python-ops";
 
 export type Def = Extract<Stmt, { k: "FunctionDef" }>;
@@ -137,9 +137,11 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
   function choose(test: Value, yes: () => Value, no: () => Value) {
     const l = b.newBlock(), r = b.newBlock(), end = b.newBlock(["result"]);
     b.cbr(test, l, r);
-    b.at(l); const a = yes(); b.br(end, [a]);
-    b.at(r); const d = no(); b.br(end, [d]);
-    b.at(end);
+    // (what one side finds out about a variable is not known on the other)
+    const before = env;
+    env = new Map(before); b.at(l); const a = yes(); b.br(end, [a]);
+    env = new Map(before); b.at(r); const d = no(); b.br(end, [d]);
+    env = before; b.at(end);
     return end.params[0];
   }
   // The name a chain of attributes starts from, if it is a global one.
@@ -202,7 +204,9 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       case "BinOp": return bin(e.op, expr(e.left), expr(e.right));
       case "UnaryOp": {
         const x = expr(e.operand);
-        if (e.op === "+") return b.emit("neg", [b.emit("neg", [x])]);
+        // (+x of a float is x itself)
+        if (e.op === "+") return defer([x], ([t]) => t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
+          { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
       case "IfExp": return choose(expr(e.test), () => expr(e.body), () => expr(e.orelse));
@@ -262,7 +266,9 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     }
     if (kind === "np.full") {
       if (e.args.length !== 2) refuse("np.full is supported with a shape and a number");
-      const shape = e.args[0], dims = (shape.k === "Tuple" ? shape.elts.map(expr) : [expr(shape)]).map(whole);
+      const shape = e.args[0];
+      if (shape.k === "Tuple" && !shape.elts.length) refuse("an array without dimensions is not supported");
+      const dims = (shape.k === "Tuple" ? shape.elts.map(expr) : [expr(shape)]).map(whole);
       const el = kw ? dtype(kw.value) : null;
       return defer([...dims, expr(e.args[1])], ts => { ints(ts.slice(0, -1)); return fillArray(value, ts, el, dims.length); }, "alloc");
     }
@@ -282,6 +288,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     }
     const xs = method ? [expr(f.value)] : e.args.map(expr);
     if (kind === "np.random.seed" || DRAWS.includes(kind.slice(10))) {
+      if (kw && kind === "np.random.seed") refuse("a keyword argument of np.random.seed is not supported");
       if (kw) xs.push(expr(kw.value));
       const i = defer(xs, ts => kind === "np.random.seed" ? reseed(value, ts) : distribution(kind, value, ts, !!kw));
       i.effect = "rng";
@@ -296,6 +303,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       return i;
     }
     if (kw || (method && e.args.length)) refuse(`these arguments of ${spell(f)} are not supported`);
+    if (kind === "method.amax" || kind === "method.amin") refuse(`an array has no method ${kind.slice(7)}`);
     if (REDUCTIONS.includes(kind.replace(/^(np|method)\./, "")) && xs.length === 1) return defer(xs, ts => wholeArray(kind, value, ts));
     if (MAKERS.includes(kind.slice(3))) return defer(xs, ts => makeArray(kind, value, ts), "alloc");
     if (["np.ravel", "method.ravel", "method.flatten"].includes(kind) && xs.length === 1) return defer(xs, ts => reshaped(kind.split(".")[1], ts));
@@ -314,7 +322,8 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         return b.emit("cast", xs, { ty: kind === "int" ? PY_INT : kind === "float" ? PY_FLOAT : PY_BOOL });
       if (kind === "np.float64" || kind === "np.int64" || kind === "np.bool_")
         return b.emit("cast", xs, { ty: kind === "np.float64" ? NP_FLOAT : kind === "np.int64" ? NP_INT : NP_BOOL });
-      if (["np.copy", "method.copy"].includes(kind)) return b.emit("copy", xs);
+      if (kind === "method.copy") return b.emit("copy", xs);
+      if (kind === "np.copy") return defer(xs, ([t]) => copied(value, t));
       if (["np.median", "np.sum", "np.mean", "method.mean", "method.sum"].includes(kind))
         return b.emit("reduce", xs, { imm: kind.split(".")[1], deopt: kind });
       if (["math.sqrt", "math.floor", "math.ceil", "math.trunc", "math.fabs"].includes(kind))
@@ -329,7 +338,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       ["bool", "np.bool_"].includes(key) ? NP_BOOL : refuse(`the dtype ${spell(e)} is not supported`);
   }
   // A size or bound that may be an np.int64, as Python's int.
-  const whole = (v: Value) => (v as Inst).op === "const" ? v : defer([v], ([t]) =>
+  const whole = (v: Value) => (v as Inst).op === "const" && tyKey(v.ty!) === "int:py" ? v : defer([v], ([t]) =>
     ["int:py", "i64:np"].includes(tyKey(t)) ? { op: "cast", ty: PY_INT } : refuse(`a size or a bound of a range is ${plain(t)}`));
   // A call of a function marked with @njit, this one included.
   function marked(f: any, e: Extract<Expr, { k: "Call" }>): Value {
@@ -366,6 +375,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       if (flagged.has(t.id)) env.set(flag(t.id), b.const(true, PY_BOOL));
     }
     else if (t.k === "Subscript") b.emit("store", [...address(t), v], { flavor: "py", effect: "store" });
+    else if ((t.k === "Tuple" || t.k === "List") && !t.elts.length) refuse("unpacking into no variables is not supported");
     else if (t.k === "Tuple" || t.k === "List") t.elts.forEach((x, k) => {
       if (x.k === "Starred") refuse("* in an assignment is not supported");
       assign(x, defer([v], ([ty]) => ty.k === "tuple" && ty.els.length === t.elts.length ?
@@ -394,6 +404,8 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
   type Item = Value | Item[];
   interface Items { count: Value; at(k: Value): Item }
   const one = (x: Expr | undefined, what: string) => x ?? refuse(`${what} without an argument`);
+  const iterator = (e: Expr | undefined) => !!e && ((e.k === "Attribute" && e.attr === "flat") || (e.k === "Call" && e.func.k === "Name" &&
+    !locals.has(e.func.id) && ["enumerate", "zip", "reversed"].includes(resolve(e.func).kind)));
   function items(e: Expr): Items {
     const kind = e.k === "Call" && e.func.k === "Name" && !locals.has(e.func.id) ? resolve(e.func).kind : "";
     if (e.k === "Call" && ["range", "enumerate", "zip", "reversed"].includes(kind)) {
@@ -410,11 +422,12 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         one(e.args[0], "zip");
         return { count: all.map(x => x.count).reduce((x, y) => choose(cmp("<", y, x), () => y, () => x)), at: k => all.map(x => x.at(k)) };
       }
+      if (kind === "reversed" && iterator(e.args[0])) return refuse("reversed of an iterator is not supported");
       const from = items(one(e.args[0], kind));
       if (e.args.length > (kind === "enumerate" && !kw ? 2 : 1)) refuse(`these arguments of ${kind} are not supported`);
       if (kind === "reversed") return { count: from.count, at: k => from.at(bin("-", bin("-", from.count, constant(1)), k)) };
-      const start = kw ? expr(kw.value) : e.args[1] ? expr(e.args[1]) : null;
-      return { count: from.count, at: k => [start ? bin("+", whole(start), k) : k, from.at(k)] };
+      const first = kw?.value ?? e.args[1], start = first && whole(expr(first));
+      return { count: from.count, at: k => [start ? bin("+", start, k) : k, from.at(k)] };
     }
     if (e.k === "Attribute" && e.attr === "flat" && !(rootName(e) !== null && scope.module(e.value))) {
       const a = expr(e.value);
@@ -584,7 +597,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
   }
   statements(def.body);
   if (!b.block.term) b.ret(null);
-  infer(b.fn, { ...PYTHON, result(i, ts) {
+  infer(b.fn, { ...PYTHON, deferred: rules, result(i, ts) {
     const rule = rules.get(i);
     if (!rule && ts.some(t => t.k === "arr") &&
         ["neg", "cmp", "add", "sub", "mul", "div"].includes(i.op)) {

@@ -72,3 +72,9 @@ Linux, 8 vCPUs, Xeon at 2.80 GHz, Node 24.21.0. Times in microseconds per iterat
 | --- | ---: | ---: |
 | jit-loop | 3.78 | 3.09 |
 | jit-loop-sort | 11.34 | 9.97 |
+
+`node dist/src/cli.js bench/njit/small_calls.py` times functions that are over in no time. A compiled call costs about
+0.1 microseconds more than one of ordinary Python, for its checks. So a function of numbers that has no loop and does not
+call itself runs as ordinary Python; it is compiled only into the compiled functions that call it. A loop earns the
+0.1 microseconds back after about ten rounds: a function that only ever does three is slower marked, by that much.
+`_njit.always(True)` compiles everything that can be, for the tests.

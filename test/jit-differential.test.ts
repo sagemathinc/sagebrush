@@ -12,6 +12,7 @@ import { NUMPY } from "../src/jit/dispatch";
 const header = `
 import numpy as np, math, sys, io, _njit
 from _njit import dispatcher as njit
+_njit.always(True)
 def run(f, args, on):
     _njit.enable(on)
     np.random.seed(17)
@@ -27,10 +28,13 @@ def run(f, args, on):
     except Exception as e:
         value, err = None, (type(e).__name__, str(e))
     finally:
+        # (the state the call left, also where it seeded: then the module has another generator)
+        rng = [np.random.get_state()] if f.__name__ != "other_stream" else []
         np.random._global._g = stream
+        rng.append(np.random.get_state())
         sys.stdout = old
         _njit.enable(True)
-    return value, err, capture.getvalue(), np.random.get_state()
+    return value, err, capture.getvalue(), rng
 cases = []
 `;
 let seq = 0;
@@ -159,6 +163,47 @@ function edges(): Row[] {
     ["for i in range(y):\n    x *= 3\nreturn x, x / 2., -x, abs(x), bool(x)", "np.zeros(0), -2**52, 5", "wide"],
     ["print(x, y)\nreturn x", "np.zeros(0), 1, 2", "refuse"],
     ["return ~x, x << y, y << 60, 1 << 1100", "None, 2**53-2, 2"],
+// numbers that are in a result more than once: the same object as often as in the interpreter
+    ["z = x + 2.0\nreturn z, z, (z, x), x", "None, 1.0, 2"],
+    ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 0", "undo"],
+    ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 2", "any"],
+    ["z = x + 2.5\nw = z\nfor i in range(y): w = w + 1.0 if i else z\nreturn z, w, +w", "None, 1.0, 3"],
+    ["u, v = x + 1.0, x + 2.0\nfor i in range(y): u, v = v, u\nreturn u, v, u", "None, 1.0, 3"],
+    ["return +x, x, float(x), +y, y", "None, np.float64(2.0), 3.0"],
+    ["return +x, +y", "None, True, 2**60"],
+    ["() = (x,)\nreturn 5", "None, 1, 0", "refuse"],
+    // (a conversion chosen for an int, where a later round of the loop brings a float)
+    ["z = 1\nw = 0\nfor i in range(y):\n  w = +z\n  z = x\nreturn w, z", "None, 2.5, 3", "any"],
+    ["z = a[0]\nreturn z, z, a[0]", "np.array([2.0, 3.0]), 0, 0"],
+    ["return (x*3+9007199254740993) & 255, (x*3+9007199254740993) % 256", "None, 5, 0", "wide"],
+    ["return a.sum(), np.mean(a)", "np.array([1e308, 1e308]), 0, 0", "undo"],
+    ["return a.sum(), np.mean(a)", "np.array([np.inf, -np.inf]), 0, 0", "undo"],
+    ["return a.sum(), np.mean(a)", "np.array([np.inf, 1.0]), 0, 0"],
+    ["return a.sum(), np.mean(a)", "np.array([np.nan, 1.0]), 0, 0"],
+    ["b = np.copy(a)\nreturn b, a.copy(), b.sum()", "np.arange(6.0).reshape(2, 3).T, 0, 0", "undo"],
+    ["return x.sqrt()", "None, 2.0, 0", "refuse"],
+    ["return x.isfinite()", "None, np.float64(2.0), 0", "refuse"],
+    // what Codex's review of enumerate, zip, seeds and defaults found
+    ["if x: z = 42\nw = z if x else 7\nreturn z", "None, False, 0", "undo"],
+    ["if x: z = 42\nw = x and z\nreturn z", "None, False, 0", "any"],
+    ["i = 0\nwhile i < x:\n  if i: z = i\n  w = z if i else 0\n  i += 1\nreturn w", "None, 3, 0"],
+    ["for i in reversed(zip(range(3), range(3))): return x\nreturn -1", "np.arange(4), 1, 0", "refuse"],
+    ["for i in reversed(enumerate(range(3))): return x\nreturn -1", "np.arange(4), 1, 0", "refuse"],
+    ["for i in reversed(reversed(range(3))): return x\nreturn -1", "np.arange(4), 1, 0", "refuse"],
+    ["for i in reversed(a.flat): return x\nreturn -1", "np.arange(4), 1, 0", "refuse"],
+    ["for i in reversed(a): return i\nreturn -1", "np.arange(4), 1, 0"],
+    ["for i in reversed(range(x)): return i\nreturn -1", "None, 4, 0"],
+    ["c = 0\nfor i, j in enumerate(range(2.5)): c += i\nreturn c", "None, 0, 0", "refuse"],
+    ["c = 0\nfor i, j in enumerate(range(0), 1.5): c += i\nreturn c", "None, 0, 0", "refuse"],
+    ["c = 0\nfor i, j in enumerate(range(2), start=1.5): c += i\nreturn c", "None, 0, 0", "refuse"],
+    ["c = 0\nn = 1\nfor k in range(2):\n  for i in range(n): c += 1\n  n = 2.2\nreturn c", "None, 0, 0", "refuse"],
+    ["return np.full((), 7).shape", "None, 0, 0", "refuse"],
+    ["return a.amax()", "np.arange(4), 0, 0", "refuse"],
+    ["return a.amin()", "np.arange(4), 0, 0", "refuse"],
+    ["np.random.seed(size=5)\nreturn 1", "None, 0, 0", "refuse"],
+    ["np.random.seed(x)\nreturn np.random.rand(), np.random.uniform(0.0, 1.0)", "None, 0, 0"],
+    ["z = 0.0\nfor i in range(x):\n  np.random.seed(i)\n  z += np.random.rand()\nreturn z", "None, 40, 0"],
+    ["for i in range(3):\n  np.random.seed(i)\n  z = np.random.rand()\nreturn z // x", "None, 0, 0", "undo"],
     ["return x & y, x | y, x ^ y", "None, True, False"],
     ["s = 0\nfor i in range(y):\n    x = (1103515245 * x + 12345) & 0x7fffffff\n    s ^= x >> 3\nreturn s, x", "None, 1, 50"],
     // the elements of a[i][j], a row that is kept, and one stored through
@@ -340,13 +385,14 @@ function counts(): Row[] {
   const rows: Row[] = [];
   for (const f of functions()) {
     for (const args of ["None, 3.0, 4.0", "None, 12, 5", "None, np.float64(0.5), np.int64(2)"])
-      for (let n = 0; n <= 4; n++) rows.push([`return ${f}(${["x", "y", "12.0", "2"].slice(0, n).join(", ")})`, args, "any"]);
+      // (np.random.seed() takes its seed from the system: another one each time)
+      for (let n = f === "np.random.seed" ? 1 : 0; n <= 4; n++) rows.push([`return ${f}(${["x", "y", "12.0", "2"].slice(0, n).join(", ")})`, args, "any"]);
     if (!f.startsWith("math.")) for (const rest of ["", ", x", ", x, y", ", x, y, 2"]) rows.push([`return ${f}(a${rest})`, "np.arange(1., 7.)*1.5, 0, 2", "any"]);
   }
   return rows;
 }
 function generate(n: number): Row[] {
-  const names = functions();
+  const names = functions().filter(f => f !== "np.random.seed");
   let seed = 0x1a51;
   const pick = <T>(xs: T[]) => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -476,6 +522,7 @@ a = np.ones(1)
     "a non-finite float power",
     "a reduction of an empty array",
     "a strided sum",
+    "a sum that overflows, or of both infinities",
     "a variable without a value",
     "an int past 2**53",
     "an np.float64 NaN with a payload",
@@ -512,6 +559,7 @@ a = np.ones(1)
     "randint bounds",
     "shapes that do not broadcast",
     "sqrt of a negative number or NaN",
+    "two equal results that may be the same object",
     "wide integer comparison",
     "zero median element",
     "zero range step",

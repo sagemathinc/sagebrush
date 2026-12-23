@@ -118,11 +118,11 @@ export interface Inst extends Value {
 }
 export interface Param extends Value { name: string }
 
-export type Term =
+export type Term = { /** The source line. */ line?: number } & (
   | { k: "br"; to: Block; args: Value[] }
   | { k: "cbr"; cond: Value; then: Block; thenArgs: Value[]; else: Block; elseArgs: Value[] }
   | { k: "ret"; value: Value | null }
-  | { k: "deopt"; reason: string };
+  | { k: "deopt"; reason: string });
 
 export interface Block { id: number; params: Param[]; insts: Inst[]; term: Term | null; poll?: true; line?: number }
 
@@ -177,6 +177,7 @@ export class Builder {
   ret(value: Value | null): void { this.term({ k: "ret", value }); }
   deopt(reason: string): void { this.term({ k: "deopt", reason }); }
   private term(t: Term): void {
+    if (this.line !== undefined) t.line = this.line;
     if (this.cur.term !== null) throw new Error(`block ${this.cur.id} is already terminated`);
     this.cur.term = t;
   }

@@ -95,7 +95,7 @@ export const MAX_ROUNDS = 1000;
  * Fills every value's type, the function's return type and each block parameter's, in place; throws a Refusal where
  * the contract refuses.  Values the lowering already typed (parameters, constants) keep their types.
  */
-export function infer(fn: Fn, contract: Rules): void {
+export function infer(fn: Fn, contract: Rules & { deferred?: { has(i: Inst): boolean } }): void {
   const order = rpo(fn);
   const known = (v: Value): Ty | null => v.ty;
   let ret: Ty | null = null;
@@ -113,7 +113,7 @@ export function infer(fn: Fn, contract: Rules): void {
       for (const inst of b.insts) {
         const args = inst.args.map(known);
         if (args.some((t) => t === null)) continue;
-        if (inst.op === "const" || inst.op === "cast") {
+        if (inst.op === "const" || (inst.op === "cast" && !contract.deferred?.has(inst))) {
           if (inst.ty === null) refuse(`a ${inst.op} without its type`);
           continue;
         }

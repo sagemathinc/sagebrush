@@ -4,9 +4,8 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
-import { known, dispatchers, type Dispatcher } from "./state";
+import { always, known, dispatchers, withDefaults, type Dispatcher } from "./state";
 import { loadCompiler } from "./load";
-import { withDefaults } from "./defaults";
 
 // Capture identities at import, before a user can replace a module attribute.
 // A function already patched before the first compilation isn't an intrinsic.
@@ -32,6 +31,7 @@ export function rememberNumpy(m: any, path: string | null) {
   }
 }
 
+const number = (x: any) => typeof x === "number" || typeof x === "boolean" || x instanceof Obj.FloatBox;
 const all = new Set<WeakRef<Dispatcher>>();
 const remove = new FinalizationRegistry<WeakRef<Dispatcher>>(ref => all.delete(ref));
 
@@ -54,7 +54,7 @@ function dispatcher(py: any) {
   const ref = new WeakRef(d);
   all.add(ref);
   remove.register(d, ref);
-  const f: any = (...args: any[]) => {
+  const call = (args: any[]) => {
     const all = enabled && !d.undoing ? withDefaults(py, args) : null;
     if (all) {
       if (compiler === undefined) compiler = loadCompiler();
@@ -72,8 +72,30 @@ function dispatcher(py: any) {
     d.python++;
     return py(...args);
   };
+  // A small function of numbers has to cost no more than an unmarked one: no list of its arguments, no search.
+  const rest = (args: IArguments) => call(Array.prototype.slice.call(args));
+  const f: any = [
+    null,
+    function (a: any) {
+      return arguments.length !== 1 ? rest(arguments) : d.flat && !always.on && number(a) ? (d.python++, py(a)) : call([a]);
+    },
+    function (a: any, b: any) {
+      return arguments.length !== 2 ? rest(arguments) : d.flat && !always.on && number(a) && number(b) ? (d.python++, py(a, b)) : call([a, b]);
+    },
+    function (a: any, b: any, c: any) {
+      return arguments.length !== 3 ? rest(arguments) :
+        d.flat && !always.on && number(a) && number(b) && number(c) ? (d.python++, py(a, b, c)) : call([a, b, c]);
+    },
+    function (a: any, b: any, c: any, e: any) {
+      return arguments.length !== 4 ? rest(arguments) :
+        d.flat && !always.on && number(a) && number(b) && number(c) && number(e) ? (d.python++, py(a, b, c, e)) : call([a, b, c, e]);
+    },
+  ][py.$sig?.args.length] ?? ((...args: any[]) => call(args));
   dispatchers.set(f, d);
-  for (const k of ["$pyfn", "$sig", "__name__", "__qualname__", "__module__", "__doc__", "__defaults__", "__kwdefaults__", "$globals", "$line"]) f[k] = py[k];
+  for (const k of ["$pyfn", "$sig", "__name__", "__qualname__", "__module__", "__doc__", "$globals", "$line"]) f[k] = py[k];
+  // (one set of defaults, set through either)
+  for (const k of ["__defaults__", "__kwdefaults__"])
+    Object.defineProperty(f, k, { get: () => py[k], set: v => { py[k] = v; }, enumerable: true, configurable: true });
   f.$kwPos = true;
   f.$kw = (p: any[], names: string[], vs: any[]) => {
     const all = enabled && !d.undoing ? withDefaults(py, p, names, vs) : null;
@@ -81,7 +103,7 @@ function dispatcher(py: any) {
     d.python++;
     return Obj.callKw(py, p, names, vs);
   };
-  f.$attrs = new Map([["py_func", py], ["__wrapped__", py]]);
+  f.$attrs = new Map([...(py.$attrs ?? []), ["py_func", py], ["__wrapped__", py]]);
   return f;
 }
 const get = (f: any) => dispatchers.get(f) ?? Obj.raise(Obj.T.TypeError, "not an njit dispatcher");
@@ -95,6 +117,7 @@ function report() {
     lines.push(`${d.py.__qualname__}: ${times(d.jit, "compiled call")}, ${times(d.python, "call")} as ordinary Python, ${d.deopts} undone`);
     for (const [sig, ok, why] of signatures(d))
       lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): runs as ordinary Python. ${why}`);
+    if (d.flat && !always.on) lines.push("  with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled");
     for (const why of d.unfit) lines.push(`  runs as ordinary Python where ${why}`);
     for (const [why, n] of d.why) lines.push(`  undone ${n === 1 ? "once" : `${n} times`} and repeated as ordinary Python: ${why}`);
   }
@@ -122,6 +145,7 @@ newBuiltinModule("_njit", m => {
     known.set(r, "range");
     return null;
   }, "register_range");
+  m.always = Obj.builtin((on: any) => { always.on = truth(on); return null; }, "always");
   m.signatures = Obj.builtin((f: any) => signatures(get(f)), "signatures");
   m.bigints = Obj.builtin((f: any) => get(f).bigints, "bigints");
   m.stats = Obj.builtin((f: any) => {

@@ -3,16 +3,15 @@ import { parse } from "../parse";
 import type { Expr, Module } from "../ast";
 import { R, scripts } from "../runtime/index";
 import * as Obj from "../runtime/object";
-import { NDArray } from "../runtime/numpy";
+import { NDArray, jitSupport } from "../runtime/numpy";
 import { mathIntrinsics } from "../runtime/modules";
-import { type Ty, tyKey } from "./ir";
+import { type Fn, type Ty, rpo, tyKey } from "./ir";
 import { PYTHON } from "./contract-python";
 import { Refusal, plain, refuse } from "./infer";
 import { emitJs, invoke } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
-import { known, dispatchers, type Dispatcher, type Guard, type Spec } from "./state";
-import { withDefaults } from "./defaults";
+import { always, known, dispatchers, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
 
 const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
 function definition(f: any) {
@@ -41,6 +40,18 @@ const holds = (s: Spec) => {
   for (const check of s.guards) if (!check()) return false;
   return true;
 };
+// A compiled call costs a fraction of a microsecond more than one of Python's.
+// Without a loop there is nothing to earn it back with.
+function flat(d: Dispatcher): boolean {
+  let def: Def;
+  try { def = definition(d.py).def; } catch { return true; }
+  const loops = (x: any): boolean => Array.isArray(x) ? x.some(loops) : x !== null && typeof x === "object" &&
+    (["For", "While", "Comp"].includes(x.k) || (x.k === "Call" && x.func.k === "Name" && x.func.id === def.name) || Object.values(x).some(loops));
+  return !loops(def.body);
+}
+const small = (fn: Fn) => rpo(fn).every(b => !b.poll && b.insts.every(i => i.ty?.k !== "arr" && i.op !== "reduce" &&
+  (i.op !== "callRuntime" || i.args.every(x => x.ty?.k !== "arr"))));
+
 const active = new Set<Dispatcher>();
 function specialize(d: Dispatcher, types: Ty[]): Spec {
   const key = types.map(tyKey).join(",");
@@ -82,17 +93,20 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         // An array is the object itself: its elements are read when they are used.
         if (!ty || (ty.k !== "scalar" && ty.k !== "arr")) return refuse(`the global ${text(e)} is not a number or an array of numbers`);
         let last = value;
+        // (the same array can have become read-only, or of another shape)
+        const same = (v: any) => Object.is(v, last) && (ty.k !== "arr" || (!v.ro && v.ndim === ty.rank && v.dt === dt));
+        const dt = ty.k === "arr" ? value.dt : null;
         const now = () => e.k === "Name" ? (g[e.id] === undefined ? R.builtins[e.id] : g[e.id]) : value;
         guards.push(() => {
           const v = now();
-          if (Object.is(v, last)) return true;
+          if (same(v)) return true;
           const t = typeOf(v);
           return t !== null && tyKey(t) === tyKey(ty);
         });
         // Scalar bindings are reloaded. Same type, new value needs no new code.
         return { ty, read() {
           const v = e.k === "Name" ? g[e.id] : value;
-          if (!Object.is(last, v)) {
+          if (!same(v)) {
             const t = typeOf(v);
             if (!t || tyKey(t) !== tyKey(ty)) return bail("global changed type");
             last = v;
@@ -123,6 +137,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         return { ty: s.code.fn.ret!, run: s.code.run };
       },
     });
+    spec.small = small(fn);
     spec.code = emitJs(fn, PYTHON, true);
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
@@ -138,17 +153,20 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
 }
 
 const array = (x: NDArray) => x.ro ? "a read-only array" : `a ${x.ndim}-D array of ${x.dt.name}`;
-// Plain Python scalars as a small number, so that a call of a function of a
-// few of them finds its specialization without making its types. Zero: the
+// Python scalars and arrays as a small number, so that a call of a function of
+// a few of them finds its specialization without making its types. Zero: the
 // general way.
+const D = jitSupport().D;
 function quickKey(args: any[]): number {
-  if (args.length > 4) return 0;
+  if (args.length > 8) return 0;
   let key = 1;
   for (const x of args) {
     const k = typeof x === "number" ? (Number.isInteger(x) ? 1 : 2) : typeof x === "boolean" ? 3 :
-      x === null ? 4 : x instanceof Obj.FloatBox ? 2 : 0;
+      x === null ? 4 : x instanceof Obj.FloatBox ? 2 :
+      x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && (x.ndim === 1 || x.ndim === 2) ?
+        (x.dt === D.float64 ? 4 : x.dt === D.int64 ? 6 : x.dt === D.bool ? 8 : -x.ndim) + x.ndim : 0;
     if (!k) return 0;
-    key = key * 5 + k;
+    key = key * 16 + k;
   }
   return key;
 }
@@ -156,9 +174,13 @@ function quickKey(args: any[]): number {
 // calls go to the interpreter, except one in 2, 4, ... up to 1024.
 const PATIENCE = 8;
 
+const number = (x: any) => typeof x === "number" || typeof x === "boolean" || x instanceof Obj.FloatBox;
 export function tryCall(d: Dispatcher, args: any[]) {
+  if (!always.on && (d.flat ??= flat(d)) && args.every(number)) return;
   const key = quickKey(args);
   let s = key ? d.quick.get(key) : undefined;
+  // The interpreter is right whatever a name is bound to now.
+  if (s && !always.on && (s.small || (s.idle && s.idle--))) return;
   if (!s || !holds(s)) {
     const ts = args.map(typeOf);
     if (!ts.every((t): t is Ty => t !== null)) {
@@ -173,7 +195,8 @@ export function tryCall(d: Dispatcher, args: any[]) {
     if (key) d.quick.set(key, s);
     if (s.code && !holds(s)) return;
   }
-  if (!s.code) return;
+  if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
+  if (s.small && !always.on) return;
   if (s.rest) { s.rest--; return; }
   const r = invoke(s.code, args, d);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
@@ -190,5 +213,8 @@ function describe(t: Ty): string {
   return ({ "int:py": "int", "f64:py": "float", "bool:py": "bool", "i64:np": "np.int64",
     "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
 }
-export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s =>
-  Obj.tuple([s.types.map(describe).join(", "), !!s.code, s.code ? describe(s.code.fn.ret!) : s.reason]));
+const SMALL = "It has no loop, so it would not be faster compiled";
+export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
+  const runs = !!s.code && (always.on || !s.small);
+  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? SMALL]);
+});

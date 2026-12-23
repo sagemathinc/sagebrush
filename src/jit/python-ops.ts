@@ -59,10 +59,18 @@ const gcd = (a: number, b: number) => {
   while (b) [a, b] = [b, a % b];
   return a;
 };
+// np.copy keeps the order of a transposed array, a.copy() does not.
+export function copied(value: any, t: Ty): Resolution {
+  if (t.k !== "arr") return refuse("np.copy of a number");
+  return t.rank === 1 ? { op: "copy", ty: t, imm: undefined } :
+    { ty: t, imm: (_: Ctx, a: NDArray) => a.isC() ? H.copy(a) : Obj.callObj(value, [a]) };
+}
 export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
   if (kind === "np.sqrt" && ts.length === 1 && ts[0].k === "arr") return arrayOp("sqrt", ts);
   if (kind === "np.sort" && ts.length === 1 && ts[0].k === "arr" && ts[0].rank === 1)
     return { ty: ts[0], imm: (_: Ctx, a: NDArray) => Obj.callObj(value, [a]) };
+  // (a float has no method sqrt)
+  if (kind.startsWith("method.")) return refuse("the method " + kind.slice(7));
   const math = kind.startsWith("math.");
   const fn = kind.split(".")[1];
   const key = `${fn}/${ts.length}`;
@@ -225,7 +233,12 @@ export function reseed(value: any, ts: Ty[]): Resolution {
   if (!state || ts.length !== 1 || tyKey(ts[0]) !== "int:py") return refuse("np.random.seed takes one int here");
   return { ty: { k: "none" }, imm: (c: Ctx, n: any) => {
     const old = state._g;
-    (c.undo ??= []).push(() => { state._g = old; });
+    // (one generator to go back to, and none kept of those made and replaced in this call)
+    if (c.seeded?.has(state)) c.gens?.delete(old);
+    else {
+      (c.seeded ??= new Set()).add(state);
+      (c.undo ??= []).push(() => { state._g = old; });
+    }
     return Obj.callObj(value, [box(PY_INT, n)]);
   } };
 }

@@ -7,7 +7,7 @@ total: 1 compiled call, 1 call as ordinary Python, 0 undone
   runs as ordinary Python where x is of type list, which is not supported
 plain: 0 compiled calls, 0 calls as ordinary Python, 0 undone
 plain: 0 compiled calls, 0 calls as ordinary Python, 0 undone
-plain: 1 compiled call, 0 calls as ordinary Python, 0 undone
-  (int) -> int: compiled
-plain: 1 compiled call, 0 calls as ordinary Python, 0 undone
-  (float) -> float: compiled
+plain: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled
+plain: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled

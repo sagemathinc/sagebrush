@@ -8,7 +8,7 @@
 //
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { type Contract, atLine, plain, refuse } from "./infer";
-import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unboxValue } from "./rt";
+import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue } from "./rt";
 import { structured } from "./structured";
 import { type Direct, drawPlan, gather, median, sample } from "./python-ops";
 import * as Obj from "../runtime/object";
@@ -21,6 +21,9 @@ export interface Compiled {
   src: string;
   /** The compiled function: the context, then the parameters unboxed. */
   run: (c: Ctx, ...args: any[]) => any;
+  /** The kinds of the parameters and of the result ("arr": an array), null for the others. */
+  keys: (string | null)[];
+  result: string | null;
 }
 
 /** The `imm` of a call that is the function being compiled itself. */
@@ -93,7 +96,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   const isU = (v: Value) => tyOf(v).k === "union";
   const members = (v: Value): ScalarTy[] => {
     const t = tyOf(v);
-    return t.k === "union" ? t.members : t.k === "scalar" ? [t] : refuse(`a ${t.k} where a scalar is needed`);
+    return t.k === "union" ? t.members : t.k === "scalar" ? [t] : refuse(`${plain(t)} is used where a number is needed`);
   };
   // (a scalar operand as a number: a bool coerced, as Python's bools are ints)
   const num = (v: Value) => (members(v).some((m) => m.rep === "bool") ? `(+${name(v)})` : name(v));
@@ -102,7 +105,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   // unchanged. Arrays are already objects, Python integers are primitives.
   const boxed = (v: Value) => tyOf(v).k === "tuple" ||
     (["scalar", "union"].includes(tyOf(v).k) && members(v).some(m => m.rep === "f64" || m.box === "np"));
-  const track = fn.params.some(boxed);
+  const { shared, twins, same } = aliases(order, boxed);
+  const track = fn.params.some(boxed) || shared.size > 0;
   const nestedOrigins = order.some(block => block.insts.some(i => i.op === "call" && i.args.some(boxed)));
   const refsOf = new Map<Value, string>();
   const origin = (v: Value) => refsOf.get(v) ?? "undefined";
@@ -180,7 +184,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       x.args.forEach(grow);
     };
     grow(of);
-    if (b.insts.slice(from, at).every(x => tree.has(x) || x.op === "const" || fixed(x) !== null || (!checked(x) && !external(x)))) for (const x of tree) replaced.add(x);
+    if (b.insts.slice(from, at).every(x => tree.has(x) || (x.op === "const" && typeof x.imm !== "bigint") || fixed(x) !== null || (!checked(x) && !external(x)))) for (const x of tree) replaced.add(x);
   });
   function low(v: Value): string {
     const i = v as Inst;
@@ -310,7 +314,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         if (to.rep === "bool") return [`${v} = ${from.rep === "bool" ? name(x) : `${name(x)} !== 0`};`];
         if (to.rep === "f64") return [`${v} = H.asFloat(${num(x)});`,
           // (float(x) of a float is x itself)
-          ...(refsOf.has(i) ? [`${origin(i)} = ${isU(x) ? `${tag(x)} === "f64:py" ? ${origin(x)} : undefined` : origin(x)};`] : [])];
+          ...(refsOf.has(i) ? [`${origin(i)} = ${isU(x) ? `${tag(x)} === "f64:py" ? ${origin(x)} : undefined` : keyOf(i) === "f64:py" && tyKey(from) === "f64:py" ? origin(x) : "undefined"};`] : [])];
         if (to.rep === "int" || to.rep === "i64") {
           const e = from.rep !== "f64" ? num(x) : isU(x) && slow ? `(typeof ${name(x)} === "bigint" ? ${name(x)} : H.trunc(${name(x)}))` : `H.trunc(${num(x)})`;
           return [`${v} = ${to.rep === "i64" && slow ? `H.safe(H.asFloat(${e}))` : e};`];
@@ -455,7 +459,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       if (isU(p)) decl.push(`${tagName(p)} = ""`);
     }
     for (const i of b.insts) {
-      if (i.op === "tuple" || i.op === "item" || (i.op === "cast" && keyOf(i) === "f64:py" && members(i.args[0]).some(m => tyKey(m) === "f64:py")) || (i.op === "call" && i.args.some(boxed))) reference(i);
+      if (i.op === "tuple" || i.op === "item" || (i.op === "cast" && keyOf(i) === "f64:py" && members(i.args[0]).some(m => tyKey(m) === "f64:py")) || (i.op === "call" && i.args.some(boxed)) || shared.has(i)) reference(i);
       decl.push(`${name(i)} = ${init(i)}`);
       if (isU(i)) decl.push(`${tagName(i)} = ""`);
     }
@@ -473,6 +477,15 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       for (const i of b.insts) {
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
         lines.push(...atLine(i.line, () => inst(i, b)));
+        if (shared.has(i) && !["tuple", "item", "cast", "call"].includes(i.op)) lines.push(`${origin(i)} = undefined;`);
+        // (a number several times in a result is one object; two that may be one, by different ways here, are not told apart)
+        if (i.op === "tuple") for (const [x, y] of twins.get(i) ?? [])
+          lines.push(`if (${origin(x)} === undefined && ${origin(y)} === undefined && Object.is(${name(x)}, ${name(y)})) H.twins(${name(x)}, ${tag(x)});`);
+        if (i.op === "tuple") for (const x of new Set(i.args)) if (shared.has(same(x))) {
+          const o = origin(same(x));
+          lines.push(`if (${o} === undefined) ${o} = H.boxed(${tag(same(x))}, ${name(same(x))});`);
+          if (same(x) !== x) lines.push(`${origin(x)} = ${o};`);
+        }
         if (refsOf.has(i) && i.op === "tuple") lines.push(`${origin(i)} = [${i.args.map(origin).join(", ")}];`);
         if (refsOf.has(i) && i.op === "item") lines.push(`${origin(i)} = ${origin(i.args[0])}?.[${Number(i.imm)}];`);
         if (!slow && checked(i) && !lowBits.has(i) && !replaced.has(i)) {
@@ -486,7 +499,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       const t = b.term!;
       if (t.k === "br") lines.push(...edge(t.to, t.args));
       else if (t.k === "cbr") {
-        const cv = members(t.cond).every((m) => m.rep === "bool") ? name(t.cond) : `${num(t.cond)} !== 0`;
+        const cv = atLine(t.line, () => members(t.cond).every((m) => m.rep === "bool") ? name(t.cond) : `${num(t.cond)} !== 0`);
         lines.push(`if (${cv}) {`, ...edge(t.then, t.thenArgs), "} else {", ...edge(t.else, t.elseArgs), "}");
       } else if (t.k === "ret") {
         if (track || nestedOrigins)
@@ -516,7 +529,57 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   ].join("\n");
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const run = new Function("H", "INTR", "K", src)(H, INTR, K);
-  return { fn, src, run, exactInts };
+  // (the kinds of numbers and arrays, looked up once)
+  const key = (t: Ty) => t.k === "scalar" ? tyKey(t) : t.k === "arr" ? "arr" : null;
+  return { fn, src, run, exactInts, keys: fn.params.map(p => key(p.ty!)), result: fn.ret!.k === "scalar" ? tyKey(fn.ret!) : null };
+}
+
+/**
+ * Which numbers a result holds more than once. `shared`: values used several times in tuples. `twins`: the pairs of a
+ * tuple's elements that are different values here but can be the same object, as when a loop variable took one from the
+ * other. Tuples in tuples: refused where that is not known.
+ */
+function aliases(order: Block[], boxed: (v: Value) => boolean): { shared: Set<Value>; twins: Map<Inst, [Value, Value][]>; same: (v: Value) => Value } {
+  const shared = new Set<Value>(), twins = new Map<Inst, [Value, Value][]>();
+  // (float(x) of a float is x)
+  const same = (v: Value): Value => (v as Inst).op === "cast" && tyKey(v.ty!) === "f64:py" && tyKey((v as Inst).args[0].ty!) === "f64:py" ? same((v as Inst).args[0]) : v;
+  const tuples = order.flatMap(b => b.insts.filter(i => i.op === "tuple"));
+  if (!tuples.length) return { shared, twins, same };
+  const from = new Map<Value, Set<Value>>(), into = new Map<Value, Value[]>();
+  for (const b of order) for (const i of b.insts) if (i.op === "tuple" || i.op === "item" || i.op === "call" || same(i) !== i) into.set(i, i.args);
+  const edge = (to: Block, args: Value[]) => to.params.forEach((p, k) => into.set(p, [...(into.get(p) ?? []), args[k]]));
+  for (const b of order) {
+    const t = b.term;
+    if (t?.k === "br") edge(t.to, t.args);
+    else if (t?.k === "cbr") { edge(t.then, t.thenArgs); edge(t.else, t.elseArgs); }
+  }
+  // The values an object can come from.
+  const sources = (v: Value) => {
+    const old = from.get(v);
+    if (old) return old;
+    const seen = new Set<Value>([v]), ends = new Set<Value>();
+    for (const x of seen) {
+      const xs = into.get(x);
+      if (xs) xs.filter(boxed).forEach(y => seen.add(y));
+      if (!xs || (x as Inst).op === "call") ends.add(x);
+    }
+    from.set(v, ends);
+    return ends;
+  };
+  const meet = (x: Value, y: Value) => [...sources(x)].some(v => sources(y).has(v));
+  const leaves = (v: Value): Value[] => (v as Inst).op === "tuple" ? v.ty!.k === "tuple" ? (v as Inst).args.flatMap(leaves) : [] : boxed(v) ? [same(v)] : [];
+  for (const t of tuples) {
+    const xs = [...new Set(t.args.flatMap(leaves))], own = new Set(t.args.map(same));
+    const counts = new Map<Value, number>();
+    for (const v of t.args.flatMap(leaves)) counts.set(v, (counts.get(v) ?? 0) + 1);
+    for (const [v, n] of counts) if (n > 1 && v.ty!.k !== "tuple") shared.add(v);
+    for (let j = 0; j < xs.length; j++) for (let k = 0; k < j; k++) if (meet(xs[j], xs[k])) {
+      if (xs[j].ty!.k === "tuple" || xs[k].ty!.k === "tuple" || !own.has(xs[j]) || !own.has(xs[k])) refuse("a result with tuples that may hold the same objects");
+      shared.add(xs[j]).add(xs[k]);
+      twins.set(t, [...(twins.get(t) ?? []), [xs[j], xs[k]]]);
+    }
+  }
+  return { shared, twins, same };
 }
 
 /** The outcome of a compiled call: its value boxed for the interpreter, or the deopt's reason (the call undone). */
@@ -530,10 +593,14 @@ export type Outcome = { ok: true; value: any } | { ok: false; why: string };
 export function invoke(comp: Compiled, args: any[], counters?: { bigints: number }): Outcome {
   const c = newCtx();
   try {
-    const xs = comp.fn.params.map((p, k) => unboxValue(p.ty!, args[k], comp.exactInts));
+    const { keys, run } = comp, xs: any[] = [];
+    for (let k = 0; k < keys.length; k++) {
+      const x = args[k], key = keys[k];
+      xs.push(key === null ? unboxValue(comp.fn.params[k].ty!, x, comp.exactInts) : typeof x === "bigint" && comp.exactInts ? x : unbox(key, x));
+    }
     c.originals = args;
-    const r = comp.run(c, ...xs);
-    return { ok: true, value: box(comp.fn.ret!, r, c.rk, c.original) };
+    const r = xs.length === 1 ? run(c, xs[0]) : xs.length === 2 ? run(c, xs[0], xs[1]) : run(c, ...xs);
+    return { ok: true, value: comp.result && c.original === undefined ? H.boxed(comp.result, r) : box(comp.fn.ret!, r, c.rk, c.original) };
   } catch (e) {
     if (c.intr || Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
     rollback(c);

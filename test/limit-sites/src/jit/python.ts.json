@@ -1,4 +1,9 @@
 {
+ "src/jit/python.ts :: call :: if (kind === \"method.amax\" || kind === \"method.amin\") refuse(`an array has no method ${kind.slice(7)}`); #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
  "src/jit/python.ts :: call :: if (kind === \"min\" || kind === \"max\") { #0": {
   "class": "none",
   "owner": "jit",

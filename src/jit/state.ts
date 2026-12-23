@@ -12,6 +12,11 @@ export interface Spec {
   again?: number;
   undone?: number;
   rest?: number;
+  /** Calls left to the interpreter before the names it was refused with are looked at again. */
+  idle?: number;
+  calls?: number;
+  /** Too small to gain by a compiled call: then only compiled code calls it. */
+  small?: boolean;
 }
 export interface Dispatcher {
   py: any;
@@ -21,6 +26,8 @@ export interface Dispatcher {
   jit: number;
   python: number;
   deopts: number;
+  /** It has no loop and does not call itself: with numbers it runs as ordinary Python. Found at the first call. */
+  flat?: boolean;
   /** The interpreter is repeating a call that was rolled back. */
   undoing: boolean;
   /** Why calls had arguments no specialization can take. */
@@ -29,5 +36,28 @@ export interface Dispatcher {
   why: Map<string, number>;
 }
 
+/** Compile also what gains nothing by it, for the tests. */
+export const always = { on: false };
 export const known = new WeakMap<object, string>();
 export const dispatchers = new WeakMap<object, Dispatcher>();
+
+/** All the arguments of a call, by position, with the defaults of those left out. Null: Python has to bind them. */
+export function withDefaults(py: any, args: any[], names: string[] = [], values: any[] = []): any[] | null {
+  const sig = py.$sig;
+  if (!sig || sig.vararg || sig.kwarg || sig.kwonly?.length) return null;
+  const n = sig.args.length;
+  if (args.length === n && !names.length) return args;
+  const defaults: any[] = py.__defaults__ ?? [], all = args.slice();
+  if (args.length > n) return null;
+  for (let i = 0; i < names.length; i++) {
+    const at = sig.args.indexOf(names[i]);
+    if (at < args.length || at < (sig.posonly ?? 0) || at in all) return null;
+    all[at] = values[i];
+  }
+  for (let i = args.length; i < n; i++) if (!(i in all)) {
+    const k = i - (n - defaults.length);
+    if (k < 0) return null;
+    all[i] = defaults[k];
+  }
+  return all;
+}
