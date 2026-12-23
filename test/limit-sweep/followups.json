@@ -1,6 +1,15 @@
 {
  "items": [
   {
+   "id": "FU-B13-1",
+   "keys": [
+    "lib/_magma.py :: _matrix_admit :: raise MagmaError(\"%s exceeds the matrix work limit of %d entry products\" % (what, _MATRIX_WORK), where, True) #0"
+   ],
+   "owner": "magma",
+   "status": "open",
+   "what": "The existing Magma matrix work allowance now also admits exact adjoints and minors. Include this shared entry-product bound when routing matrix work through a configurable limit."
+  },
+  {
    "id": "FU-B14-1",
    "keys": [
     "engine/poly/src/binomial.rs :: stage_b :: let (work, out_bytes, scratch, costs) = ledger().ok_or_else(|| b.refuse(\"work (overflow)\", u64::MAX, b.work_left()))?; #0",
