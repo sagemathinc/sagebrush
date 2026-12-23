@@ -999,7 +999,16 @@ struct Run {
     dy: f32,
 }
 
-fn text_runs(el: &Element, st: &Style, out: &mut Vec<Run>) -> Result<(), String> {
+/// A mark over a <text>'s letters (\bar, \hat), a tspan's data-over: a path in thousandths of an em about its middle,
+/// from its foot up; `wide`: stretched over all its letters (data-wide).
+struct Mark {
+    shape: tiny_skia::Path,
+    wide: bool,
+    runs: std::ops::Range<usize>,
+    style: Style,
+}
+
+fn text_runs(el: &Element, st: &Style, out: &mut Vec<Run>, marks: &mut Vec<Mark>) -> Result<(), String> {
     for c in &el.children {
         match c {
             Node::Text(t) => out.push(Run { text: t.clone(), style: st.clone(), dx: 0.0, dy: 0.0 }),
@@ -1018,15 +1027,18 @@ fn text_runs(el: &Element, st: &Style, out: &mut Vec<Run>) -> Result<(), String>
                 };
                 let dx = e.attr("dx").map(em).transpose()?.unwrap_or(0.0);
                 let dy = e.attr("dy").map(em).transpose()?.unwrap_or(0.0);
-                let mut sub = vec![];
-                text_runs(e, &s, &mut sub)?;
-                if let Some(first) = sub.first_mut() {
+                let start = out.len();
+                text_runs(e, &s, out, marks)?;
+                if let Some(first) = out.get_mut(start) {
                     first.dx += dx;
                     first.dy += dy;
                 } else if dx != 0.0 || dy != 0.0 {
                     out.push(Run { text: String::new(), style: s.clone(), dx, dy });
                 }
-                out.extend(sub);
+                // (after those of the tspans in it, which it stands on)
+                if let Some(shape) = e.attr("data-over").map(path_data).transpose()?.flatten() {
+                    marks.push(Mark { shape, wide: e.attr("data-wide").is_some(), runs: start..out.len(), style: s });
+                }
             }
             Node::El(e) if matches!(e.name.as_str(), "title" | "desc") => {}
             Node::El(e) => return Err(format!("a <{}> in a <text>", e.name)),
@@ -1036,8 +1048,8 @@ fn text_runs(el: &Element, st: &Style, out: &mut Vec<Run>) -> Result<(), String>
 }
 
 fn draw_text(ctx: &mut Ctx, pix: &mut Pixmap, el: &Element, st: &Style, t: Transform, mask: Option<&Mask>) -> Result<(), Fail> {
-    let mut runs = vec![];
-    text_runs(el, st, &mut runs)?;
+    let (mut runs, mut marks) = (vec![], vec![]);
+    text_runs(el, st, &mut runs, &mut marks)?;
     // whitespace: newlines and tabs are spaces, runs of spaces one, none at either end
     let mut prev_space = true;
     for r in runs.iter_mut() {
@@ -1067,9 +1079,11 @@ fn draw_text(ctx: &mut Ctx, pix: &mut Pixmap, el: &Element, st: &Style, t: Trans
     let mut placed: Vec<(char, f32, f32, f32, usize)> = vec![]; // (char, x, y, scale, run)
     let (mut x, mut y) = (0.0f32, 0.0f32);
     let mut prev: Option<(char, usize)> = None;
+    let mut ends = Vec::with_capacity(runs.len()); // each run's first and last pen position and its baseline
     for (ri, r) in runs.iter().enumerate() {
         x += r.dx;
         y += r.dy;
+        let start = x;
         let face = font::face(r.style.bold);
         let scale = r.style.font_size / face.units_per_em;
         for ch in r.text.chars() {
@@ -1085,8 +1099,55 @@ fn draw_text(ctx: &mut Ctx, pix: &mut Pixmap, el: &Element, st: &Style, t: Trans
             x += face.advance(ch) * scale;
             prev = Some((ch, ri));
         }
+        ends.push((start, x, y));
     }
-    let width = x;
+    let mut width = x;
+    // each run's letters, how high they, and the marks on them, reach, how far right the marks before them move them,
+    // and the room those take beside it
+    let mut paths = Vec::with_capacity(runs.len());
+    for (ri, r) in runs.iter().enumerate() {
+        let mut pb = PathBuilder::new();
+        let face = font::face(r.style.bold);
+        let skew = if r.style.italic { 0.2126 } else { 0.0 }; // tan 12 degrees
+        for (ch, px, py, scale, _) in placed.iter().filter(|p| p.4 == ri) {
+            face.outline(&mut pb, *ch, *px, *py, *scale, skew);
+        }
+        paths.push(pb.finish());
+    }
+    let mut tops: Vec<f32> = paths.iter().map(|p| p.as_ref().map_or(f32::INFINITY, |p| p.bounds().top())).collect();
+    let mut moved = vec![0.0f32; runs.len()];
+    let mut room = vec![(0.0f32, 0.0f32); runs.len()];
+    // each mark above the highest letter or mark under it, in the middle where the letters lean to, or as wide as they
+    // are; one wider than its letters takes room beside them (lib/_pdf.py _Layout does the same in the SVG's and the
+    // PDF's fonts)
+    let mut drawn: Vec<(tiny_skia::Path, &Style, usize, f32)> = vec![]; // (path, style, first run, its move then)
+    for m in &marks {
+        let top = tops[m.runs.clone()].iter().copied().fold(f32::INFINITY, f32::min);
+        let inked = |r: &usize| ends[*r].1 > ends[*r].0;
+        let (Some(first), Some(last)) = (m.runs.clone().find(inked), m.runs.clone().rev().find(inked)) else { continue };
+        if !top.is_finite() {
+            continue;
+        }
+        let (left, right) = (ends[first].0 + moved[first], ends[last].1 + moved[last]);
+        let em = m.style.font_size;
+        let lean = if !m.wide && runs[last].style.italic { 0.5 * 0.2126 * (ends[last].2 - top) } else { 0.0 };
+        let (sy, half) = (em / 1000.0, m.shape.bounds());
+        let sx = if m.wide { sy.max((right - left) / 2.0 / half.right()) } else { sy };
+        let middle = (left + right) / 2.0 + lean;
+        let before = (left - room[first].0 - (middle + half.left() * sx - 0.03 * em)).max(0.0);
+        let after = (middle + half.right() * sx + 0.03 * em - right - room[last].1).max(0.0);
+        room[first].0 += before;
+        room[last].1 += after;
+        for r in first..runs.len() {
+            moved[r] += before + if r > last { after } else { 0.0 };
+        }
+        width += before + after;
+        let place = Transform::from_row(sx, 0.0, 0.0, sy, middle + before, top - 0.09 * em);
+        if let Some(path) = m.shape.clone().transform(place) {
+            tops[last] = path.bounds().top();
+            drawn.push((path, &m.style, first, moved[first]));
+        }
+    }
     let shift_x = match st.anchor {
         Anchor::Start => 0.0,
         Anchor::Middle => -width / 2.0,
@@ -1106,16 +1167,13 @@ fn draw_text(ctx: &mut Ctx, pix: &mut Pixmap, el: &Element, st: &Style, t: Trans
         _ => 0.0,
     };
     let tt = t.pre_translate(x0 + shift_x, y0 + shift_y);
-    for (ri, r) in runs.iter().enumerate() {
-        let mut pb = PathBuilder::new();
-        let face = font::face(r.style.bold);
-        let skew = if r.style.italic { 0.2126 } else { 0.0 };
-        for (ch, px, py, scale, _) in placed.iter().filter(|p| p.4 == ri) {
-            face.outline(&mut pb, *ch, *px, *py, *scale, skew);
+    for (ri, path) in paths.iter().enumerate() {
+        if let Some(path) = path {
+            draw_path(pix, path, &runs[ri].style, tt.pre_translate(moved[ri], 0.0), mask, true, true)?;
         }
-        if let Some(path) = pb.finish() {
-            draw_path(pix, &path, &r.style, tt, mask, true, true)?;
-        }
+    }
+    for (path, style, first, then) in &drawn {
+        draw_path(pix, path, style, tt.pre_translate(moved[*first] - then, 0.0), mask, true, false)?;
     }
     Ok(())
 }
@@ -1159,6 +1217,10 @@ fn draw(ctx: &mut Ctx, pix: &mut Pixmap, el: &Element, parent: &Style, pt: Trans
     match el.name.as_str() {
         "defs" | "clipPath" | "title" | "desc" | "style" | "metadata" => return Ok(()),
         _ => {}
+    }
+    // (a label's marks as drawn for the font an SVG names: draw_text draws them over this one's letters)
+    if el.attr("data-drawn").is_some() {
+        return Ok(());
     }
     // an animation's frames (lib/_graphics.py): the first one
     if el.attr("class").map(|c| c.split_whitespace().any(|w| w == "sb-frame")).unwrap_or(false) {
@@ -1279,6 +1341,27 @@ mod tests {
             s += "</g>";
         }
         s + "</svg>"
+    }
+
+    #[test]
+    fn a_mark_is_drawn_over_its_letters_and_an_svgs_own_drawing_of_it_is_not() {
+        let rows = |label: &str| {
+            let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="10" y="80" font-size="40">{label}</text></svg>"#);
+            let pix = render(&svg, 1.0, None, None).ok().unwrap().0;
+            (0..100u32).filter(|y| (0..100).any(|x| pix.pixel(x, *y).unwrap().alpha() > 128)).collect::<Vec<_>>()
+        };
+        let over = |s: &str| format!(r#"<tspan data-over="M-1 0L1 0L1 -100L-1 -100Z" data-wide="1">{s}</tspan>"#);
+        // (the bands of drawn rows with blank rows between them: the marks', then the letters')
+        let bands = |label: &str| rows(label).chunk_by(|a, b| a + 1 == *b).map(<[u32]>::to_vec).collect::<Vec<_>>();
+        let (x, one, two) = (bands("x"), bands(&over("x")), bands(&over(&over("x"))));
+        assert_eq!((x.len(), one.len(), two.len()), (1, 2, 3));
+        assert_eq!((&one[1], &two[2], &two[1]), (&x[0], &x[0], &one[0])); // the letter and the first mark stay
+        for mark in &two[..2] {
+            assert!((3..=5).contains(&mark.len()), "{:?}", mark); // 0.1 em thick
+        }
+        assert_eq!(rows(&over(" ")), rows(" "));
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path data-drawn="1" d="M0 0h9v9h-9z"/></svg>"#;
+        assert!(render(svg, 1.0, None, None).ok().unwrap().0.pixels().iter().all(|p| p.alpha() == 0));
     }
 
     #[test]

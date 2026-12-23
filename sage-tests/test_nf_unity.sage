@@ -1,0 +1,20 @@
+# Sage 10.10. An odd cyclotomic conductor has twice as many roots of unity.
+def err(f):
+    try: return f()
+    except Exception as e: return type(e).__name__
+x = polygen(QQ, 'x')
+C = CyclotomicField(5,'z')
+D = CyclotomicField(12,'w')
+print(C.zeta(), C.zeta_order(), C.roots_of_unity())
+print(C.zeta(5), C.zeta(all=True), C.zeta(2,all=True))
+print(D.zeta(), D.zeta_order(), D.roots_of_unity())
+print(D.zeta(3,all=True), D.zeta(4), D.zeta(6), D.zeta(1))
+print(err(lambda: C.zeta(3,all=True)), err(lambda: C.zeta(0)))
+Q = QuadraticField(-3, 'b')
+print(Q.zeta(), Q.zeta_order(), Q.roots_of_unity(), Q.zeta(3,all=True), Q.zeta(4,all=True))
+F = NumberField(3*x^2+1,'c')
+print(F.zeta(6), F.roots_of_unity())
+G = QuadraticField(-1,'i')
+print(G.zeta(), G.zeta_order(), G.roots_of_unity(), G.zeta(4,all=True))
+K = NumberField(x^3-x-1,'a')
+print(K.zeta(), K.zeta_order(), K.roots_of_unity(), err(lambda: K.zeta(3)))
