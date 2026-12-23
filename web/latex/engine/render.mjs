@@ -843,7 +843,12 @@ class Renderer {
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
-        case "x": i = this.tok(nodes, i, ctx, flow); break;
+        case "x": {
+          const j = this.tok(nodes, i, ctx, flow);
+          // (what it read went on to a later line, a formula's closing $ on the next one: what follows is there)
+          for (let k = i + 1; k <= j && k < nodes.length; k++) { const x = nodes[k]; if (x.p !== undefined) this.lastPos = x.p; if (x.fp !== undefined) this.lastFile = x.fp; }
+          i = j; break;
+        }
         case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
         case "K": this.counterTarget(n); break;
         case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
@@ -2260,7 +2265,7 @@ Renderer.prototype.dimen = function (nodes, i, glue = true) {
   let last = d.end - 1;
   // (a glue register is the whole of the glue, as TeX reads it: "\hskip\parskip plus 1 inch" prints "plus 1 inch"; a
   //  dimension's, or a multiple of either, goes on)
-  if (glue && !(d.reg && !d.num && /^(?!footskip)\w*skip$|^(top|item|par|partop)sep$/.test(d.reg))) {
+  if (glue && !(d.reg && !d.num && SKIPS.has(d.reg))) {
     for (const part of ["plus", "minus"]) { const k = kw(last + 1, part); const s = k >= 0 ? one(k, true) : null; if (s) last = s.end - 1; }
   }
   return [/fil/.test(d.css) ? "" : d.css, last];

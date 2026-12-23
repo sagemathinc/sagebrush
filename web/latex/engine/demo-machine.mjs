@@ -137,8 +137,17 @@ const INPUT_NEST = 16;
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
-// (an option list's options, at most 64)
-const optNames = (s) => s.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 64);
+const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
+// (one group alone: its inside; a token list's parts between its commas, not those inside a group)
+const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
+const commaParts = (l) => {
+  const items = [[]]; let d = 0;
+  for (const t of l) {
+    if (isB(t)) d++; else if (isE(t)) d--;
+    if (d === 0 && t === mkChar(CAT.OTHER, 44)) items.push([]); else items[items.length - 1].push(t);
+  }
+  return items;
+};
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
@@ -342,6 +351,14 @@ export class Machine extends CoreMachine {
     }
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
+  }
+  // (a token list expanded, as \edef does; an option list's options, each its tokens, as LaTeX reads them: macros expanded,
+  //  the spaces between dropped, but for those inside a group)
+  expanded(l) { if (!l.some(isCs)) return l; this.pushList([mkChar(CAT.BGROUP, 123)].concat(l, [mkChar(CAT.EGROUP, 125)])); return this.readGroupExpanded(); }
+  optList(l) {
+    if (!l) return [];
+    let d = 0;
+    return commaParts(this.expanded(l).filter((t) => { if (isB(t)) d++; else if (isE(t)) d--; return d > 0 || t !== SPACE_TOK; })).filter((o) => o.length);
   }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
@@ -583,7 +600,7 @@ export class Machine extends CoreMachine {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.clsOpts = opt ? optNames(this.toks2str(opt)) : []; this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
       //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
       //  [authoryear], and it doesn't load natbib at all with [nonatbib])
@@ -673,7 +690,7 @@ export class Machine extends CoreMachine {
       //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
       const steps = list.map((n) => ({ name: n, key: keyOf[n], url: urlOwners(URL_PACKAGES, n) }));
       if (!reads.length) for (const st of steps) this.ownPkg(st);
-      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64), opts: opt ? optNames(this.toks2str(opt)) : [] }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64), opts: this.optList(opt) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
     // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
@@ -695,31 +712,55 @@ export class Machine extends CoreMachine {
     P.prim("ProvidesPackage", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("ProvidesFile", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
-    // (its options: each one's code, run by \ProcessOptions in the order declared, or, starred, in the order given: those
-    //  of its \usepackage or passed to it, and of the class's, those it declares; \DeclareOption*'s for one it doesn't)
+    // (its options, as pdflatex runs them: \ProcessOptions, those declared, in that order, that its \usepackage gives it,
+    //  or a \PassOptionsToPackage, or the class was given; then \DeclareOption*'s code for each other one of its own.
+    //  Starred: the class's it declares, then its own but those, each as it comes. One at a time, so an option's code can
+    //  declare another; a declared one's code is gone once processed, \DeclareOption*'s stays)
     const frame = (m) => { const fr = m.pkgFrames?.at(-1), st = fr?.steps[0]; if (st) { st.decl ??= new Map(); st.opts = fr.opts; } return st; };
-    const runOpts = (m, names) => {
-      const fr = frame(m), out = [];
-      for (const o of names) {
-        const code = fr.decl.get(o) ?? fr.decl.get("*"); if (!code) continue;
-        out.push(m.csTok("def"), m.csTok("CurrentOption"), mkChar(CAT.BGROUP, 123), ...m.str2toks(o), mkChar(CAT.EGROUP, 125), ...code);
-      }
-      m.pushList(out);
-    };
+    const opts = (m, k) => m.getS("opt:" + k)?.data ?? [];
+    const setCur = (m, l) => m.defineMacro("CurrentOption", meaning("macro", { pre: [], delims: [], body: l, long: false, prot: false }), false);
+    // (it: gives {o, code} at each turn; \CurrentOption is o while its code runs, and after them all what it was before)
+    const runOpts = (m, it, end) => { (m.optRuns ??= []).push({ it, end, was: end ? [] : m.mean(m.csTok("CurrentOption"))?.body ?? [] }); m.pushList([m.csTok("sb@nextopt")]); };
+    P.prim("sb@nextopt", function () {
+      const run = this.optRuns?.at(-1); if (!run) return;
+      const { value: x, done } = run.it.next();
+      if (done) { this.optRuns.pop(); setCur(this, run.was); run.end?.(); return; }
+      this.charge(x.o.length + 1); setCur(this, x.o); this.pushList(x.code.concat([this.csTok("sb@nextopt")]));
+    });
+    P.A = P.A.set("m:CurrentOption", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }));
     P.prim("DeclareOption", function () {
       const t = this.skipSpacesRaw(), any = t === mkChar(CAT.OTHER, 42); if (!any && t !== null) this.back(t);
-      const name = any ? "*" : this.toks2str(this.readArgRaw()).trim(), code = this.readArgRaw(); frame(this)?.decl.set(name, code);
+      const o = any ? null : this.expanded(this.readArgRaw()), code = this.readArgRaw(), fr = frame(this);
+      if (any) { if (fr) fr.other = code; } else fr?.decl.set(this.toks2str(o), { o, code });
     });
-    P.prim("ExecuteOptions", function () { const l = optNames(this.toks2str(this.readArgRaw())), fr = frame(this); if (fr) runOpts(this, l.filter((o) => fr.decl.has(o))); });
-    P.prim("PassOptionsToPackage", function () { const o = this.toks2str(this.readGroupExpanded()), to = this.toks2str(this.readArgRaw()).trim(), was = (this.passed ??= new Map()).get(to) ?? []; if (was.length < 64) this.passed.set(to, [...was, ...optNames(o)]); });
+    P.prim("ExecuteOptions", function () {
+      const l = this.optList(this.readArgRaw()), fr = frame(this), m = this;
+      if (fr) runOpts(this, (function* () { for (const x of l) { const o = strip(x), d = fr.decl.get(m.toks2str(o)); if (d?.code) yield { o, code: d.code }; } })());
+    });
+    P.prim("PassOptionsToPackage", function () {
+      const l = this.optList(this.readArgRaw()), k = "pkg:" + this.toks2str(this.expanded(this.readArgRaw())), was = opts(this, k);
+      this.charge(was.length + 1); this.setS("opt:" + k, meaning("data", { data: was.concat(l) }), true);
+    });
     P.prim("PassOptionsToClass", function () { this.readArgRaw(); this.readArgRaw(); });
     P.prim("OptionNotUsed", function () {});
     P.prim("ProcessOptions", function () {
       const t = this.skipSpacesRaw(), given = t === mkChar(CAT.OTHER, 42); if (!given && t !== null) this.back(t);
-      const fr = frame(this); if (!fr) return;
-      const own = [...new Set([...(this.passed?.get(fr.name) ?? []), ...fr.opts])], cls = (this.clsOpts ?? []).filter((o) => fr.decl.has(o) && !own.includes(o));
-      const all = [...cls, ...own];
-      runOpts(this, given ? all : [...[...fr.decl.keys()].filter((o) => o !== "*" && all.includes(o)), ...own.filter((o) => !fr.decl.has(o))]);
+      const fr = frame(this), m = this; if (!fr) return;
+      const keyed = (l) => l.map((x) => { const o = strip(x), k = m.toks2str(o); return { o, k, raw: o === x ? k : null }; }), cls = keyed(opts(this, "cls")), own = keyed(opts(this, "pkg:" + fr.name).concat(fr.opts));
+      this.charge(cls.length + own.length);
+      const used = new Set(), other = (x) => (fr.other && { o: x.o, code: fr.other });
+      runOpts(this, (function* () {
+        if (given) for (const x of cls) { const d = fr.decl.get(x.k); if (d?.code && !used.has(x.k)) { used.add(x.k); yield { o: x.o, code: d.code }; } }
+        else {
+          const asked = new Set([...cls, ...own].map((x) => x.raw));   // (one in braces, {a}, isn't seen here but below, as in LaTeX)
+          for (const [k, d] of fr.decl) { m.charge(1); if (asked.has(k)) { used.add(k); if (d.code) yield { o: d.o, code: d.code }; } }
+        }
+        for (const x of own) {
+          if (used.has(x.k)) continue;
+          const d = fr.decl.get(x.k), y = d?.code ? { o: x.o, code: d.code } : other(x);
+          if (y) yield y;
+        }
+      })(), () => { for (const d of fr.decl.values()) d.code = null; });
     });
     P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
@@ -905,9 +946,6 @@ export class Machine extends CoreMachine {
     // costs its size once
     P.prim("@for", function () {
       const cs = this.nextRaw(); if (cs === null || !isCs(cs)) return;
-      const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
-      // (one group alone: its inside)
-      const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
       let l = [];
       for (let t = this.nextRaw(), d = 0; ; t = this.nextRaw()) {
         if (t === null) throw new BoundError("E-RUNAWAY-DEF");
@@ -918,22 +956,18 @@ export class Machine extends CoreMachine {
       const body = this.readArgRaw();
       if (l[0] === mkChar(CAT.OTHER, 58) && l[1] === mkChar(CAT.OTHER, 61)) l = l.slice(2);
       l = strip(l);
-      // (a macro with an optional argument expands once to its look for a [: one item, as \@for has it)
+      // (a macro with an optional argument expands once to its look for a [, one item with what follows it: that is a copy
+      //  of the macro here, as LaTeX's \\lst is, so that the loop's variable or its body can define \lst again)
       const m0 = l.length && isCs(l[0]) ? this.mean(l[0]) : null;
-      if (m0 && !(m0.type === "lmacro" && m0.dflt)) {
+      if (m0?.type === "lmacro" && m0.dflt) { const nm = "\\" + this.intern.name(l[0]); this.setS("m:" + nm, m0, false); l = [this.csTok(nm)].concat(l.slice(1)); }
+      else if (m0) {
         const end = this.csTok("sb@forend");
         this.pushList(l.concat([end])); this.nextXOnce();
         l = [];
         for (let t = this.nextRaw(); t !== end; t = this.nextRaw()) { if (t === null) throw new BoundError("E-RUNAWAY-DEF"); l.push(t); this.charge(1); }
       }
       if (!l.length) return;
-      const items = [[]];
-      for (let k = 0, d = 0; k < l.length; k++) {
-        const t = l[k];
-        if (isB(t)) d++; else if (isE(t)) d--;
-        if (d === 0 && t === mkChar(CAT.OTHER, 44)) { items.push([]); continue; }
-        items[items.length - 1].push(t);
-      }
+      const items = commaParts(l);
       const n = this.getS("sb:forn") ?? 0; this.setS("sb:forn", n + 1, true);
       const bodyCs = this.csTok("sb@for@" + n);
       this.defineMacro("sb@for@" + n, meaning("macro", { pre: [], delims: [], body, long: true, prot: false }), false);
