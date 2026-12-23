@@ -3499,8 +3499,7 @@ class Axes:
             o[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())]
         if rcParams.get("axes.autolimit_mode") == "round_numbers" and not self._opts.get("_tight"):
             o["autolimit_round"] = True
-            size = self._opts.get("tick_size", self._style["_sizes"]["tick_size"])
-            o["tick_bins"] = self._tick_bins(size)
+            o["tick_bins"] = self._tick_bins()
         r = self._limit_panel(a, group, **o).ranges(500, 400)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
@@ -7127,16 +7126,13 @@ class Axes:
 
     clear = cla
 
-    def _tick_bins(self, size):
+    def _tick_bins(self):
         """_axis_bins on each axis, of the Axes whose locator it is: an Axes sharing it has that one's ticks"""
-        bins = self._axis_bins(size)
-        for a in ("x", "y"):
-            ax = self._locator_axes(a)
-            if ax is not self:
-                bins[a] = ax._axis_bins(ax._opts.get("tick_size", ax._style["_sizes"]["tick_size"]))[a]
-        return bins
+        x, y = self._locator_axes("x"), self._locator_axes("y")
+        bins = x._axis_bins()
+        return bins if x is y else {"x": bins["x"], "y": y._axis_bins()["y"]}
 
-    def _axis_bins(self, size):
+    def _axis_bins(self):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
@@ -7154,18 +7150,11 @@ class Axes:
         fig = self.figure
         if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
             # (once subplots_adjust set the figure's subplot parameters: these axes' own size there, as _placed puts them)
-            from matplotlib._axes_geometry import position, _uses_grid
+            from matplotlib._axes_geometry import _uses_grid
             if _uses_grid(self):
-                # (the box the axes are drawn in, after a fixed aspect shrinks it, as matplotlib's tick space reads it;
-                # the aspect reads the limits, which read the ticks: inside that read, the box before the aspect)
-                if getattr(self, "_tick_box_busy", False):
-                    bb = position(self, original=True)
-                else:
-                    self._tick_box_busy = True
-                    try:
-                        bb = position(self)
-                    finally:
-                        self._tick_box_busy = False
+                # (the box as an aspect was last applied to it, by a draw or get_position, as matplotlib's tick space
+                # reads it)
+                bb = self._active_position()
                 # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
                 w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
         elif self.__dict__.get("_applied") is not None or self.__dict__.get("_box_aspect") is not None:
@@ -7177,9 +7166,11 @@ class Axes:
             nr, nc = grid
             w *= nc * (sp["right"] - sp["left"]) / (nc + sp["wspace"] * (nc - 1))
             h *= nr * (sp["top"] - sp["bottom"]) / (nr + sp["hspace"] * (nr - 1))
-        pt = size / PT
-        return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
-                "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
+        # (each axis's own labels' size, as tick_params(axis=) sets it)
+        sizes = self._style["_sizes"]["tick_size"]
+        x, y = (self._opts.get("_%stick_size" % a, sizes) / PT for a in ("x", "y"))
+        return {"x": min(9, max(1, int(math.floor(w * W * 72 / (x * 3))))),
+                "y": min(9, max(1, int(math.floor(h * H * 72 / (y * 2)))))}
 
     def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
@@ -7320,7 +7311,7 @@ class Axes:
                 o[a + "tick_space"] = _tick_space(self, a)
         # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
         o["text_measure"] = _tick_text_extent
-        o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
+        o.setdefault("tick_bins", self._tick_bins())
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
         # (an aspect with adjustable 'box': the limits stay and the box

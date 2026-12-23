@@ -67,3 +67,62 @@ for case in CASES.split("\n"):
             print("  ", name, *(fmt(getattr(ax, "get_" + k)()) for k in ("xlim", "ylim", "autoscalex_on", "autoscaley_on", "xinverted")),
                   "" if ax.get_xscale() == "log" else fmt(ax.get_xticks()))
     plt.close(f)
+
+
+# a 3-D Axes' limits, set by ticks or with autoscaling left on, are not autoscaled again by a draw
+def drawn(f):
+    f.savefig(io.StringIO(), format="svg")
+
+
+def lims3(a):
+    return [[round(float(v), 3) for v in g()] for g in (a.get_xlim, a.get_ylim, a.get_zlim)]
+
+
+for op in ("a.set_xticks([1, 2])", "a.set_zticks([0, 9])", "a.set(xticks=[1, 20])", "a.set_xlim(0, 3, auto=True)",
+           "a.set_xlim(0, 3, auto=None)", "a.set_zlim(0, 3, auto=True)", "a.set_xticks([0, 20]); f.tight_layout()"):
+    f = plt.figure()
+    a = f.add_subplot(projection="3d")
+    a.scatter([5, 9], [1, 2], [3, 4])
+    exec(op)
+    before = lims3(a)
+    drawn(f)
+    print(op, before, lims3(a) == before)
+f, (a, b) = plt.subplots(1, 2, subplot_kw=dict(projection="3d"), sharex=True)
+a.scatter([5, 9], [1, 2], [3, 4])
+b.set_xticks([0, 20])
+drawn(f)
+print(lims3(a), lims3(b))
+
+f = plt.figure()
+b = f.add_subplot(121, projection="3d")
+a = f.add_subplot(122, sharex=b)
+a.plot([1, 50], [3, 4])
+f.tight_layout()
+print([round(float(v), 3) for v in a.get_xlim()])
+f, a = plt.subplots()
+a.plot([0, 330], [-7, 27])
+plt.xticks(fontsize=28)
+print([round(float(v), 4) for v in a.get_xticks()])
+
+# each axis's tick count comes from its own labels' size, on the Axes whose locator it is
+for op in ("b.tick_params(axis='y', labelsize=5)", "b.tick_params(axis='x', labelsize=5)", "d.tick_params(labelsize=5)",
+           "b.tick_params(axis='y', labelsize=20)"):
+    f, ((a, b), (c, d)) = plt.subplots(2, 2, sharex="col", sharey="row")
+    exec(op)
+    d.plot([0, 330], [-7, 27])
+    print(op, [[round(float(v), 4) for v in t] for t in (b.get_xticks(), d.get_xticks(), c.get_yticks(), d.get_yticks())])
+f, a = plt.subplots()
+b = a.twinx()
+a.tick_params(axis="y", labelsize=25)
+b.plot([0, 330], [-7, 27])
+print([[round(float(v), 4) for v in t] for t in (a.get_xticks(), b.get_xticks(), b.get_yticks())])
+
+# the tick count reads the box as an aspect was last applied to it
+for mode in ("data", "round_numbers"):
+    with plt.rc_context({"axes.autolimit_mode": mode}):
+        for op in ("f.tight_layout(); b.set_aspect('equal'); b.plot(*xy)", "b.set_aspect('equal'); f.canvas.draw(); b.plot(*xy)",
+                   "b.plot(*xy); b.set_aspect('equal'); f.canvas.draw(); f.tight_layout()"):
+            f, (a, b) = plt.subplots(2, 1)
+            xy = [-11, 21, 68], [19, -13, 182]
+            exec(op)
+            print(mode, op, [[round(float(v), 3) for v in g()] for g in (b.get_xlim, b.get_ylim, b.get_yticks, b.get_xticks)])

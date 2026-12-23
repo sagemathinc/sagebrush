@@ -383,6 +383,14 @@ class Axes3D(Axes):
             self._datalim_update("z", _flat(Z), not had_data)
         self.autoscale_view()
 
+    def _unstale(self):
+        # (a 3-D Axes' limits are made at once: nothing asked for waits for a read or a draw; what a 2-D Axes sharing
+        # x or y was asked for, it makes when it is read)
+        for a in ("x", "y"):
+            for g in self._group(a):
+                if isinstance(g, Axes3D):
+                    g._opts["_" + a + "stale"] = False
+
     def autoscale_view(self, tight=None, scalex=True, scaley=True, scalez=True):
         for a, on in (("x", scalex), ("y", scaley), ("z", scalez)):
             if not on or not self._autos[a][0]:
