@@ -154,8 +154,12 @@ def _by_rows(M, f):
 def _char_array(codes, dims, units_only):
     """a char array's codes as the file has them, of UTF-16 code units or characters, in its size; with units_only, code
     units, to be written again as they were"""
+    size = _stored(dims)
+    if len(codes) == int(np.prod(size)) and max(codes) > 0xFFFF:
+        # (as SciPy writes text, in UTF-8: the size counts characters)
+        return np.array([float(c) for c in codes]).reshape(size)
     units = _units(codes)
-    a = np.array([float(c) for c in units]).reshape(_stored(dims))
+    a = np.array([float(c) for c in units]).reshape(size)
     if not units_only and a.ndim == 2 and any(0xD800 <= c < 0xE000 for c in units):
         # (a pair is one character here, along its row; a row's blanks that made up for another row's pairs, off)
         short = min(len(_joined([int(c) for c in r])) for r in a.T.tolist())

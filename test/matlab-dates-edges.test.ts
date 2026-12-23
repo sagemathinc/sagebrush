@@ -126,7 +126,7 @@ test("save writes characters past U+FFFF as UTF-16, and load reads them back", (
 });
 
 // (a Level 5 MAT-file by hand, in either byte order: char arrays of UTF-16 code units, given as their size and units)
-function matFile(big: boolean, vars: [string, number[], number[]][]): Buffer {
+function matFile(big: boolean, vars: [string, number[], number[] | string][]): Buffer {
   const u = (size: 2 | 4, v: number[]) => {
     const b = Buffer.alloc(size * v.length);
     v.forEach((x, k) => size === 2 ? (big ? b.writeUInt16BE(x, 2 * k) : b.writeUInt16LE(x, 2 * k)) : big ? b.writeUInt32BE(x, 4 * k) : b.writeUInt32LE(x, 4 * k));
@@ -134,8 +134,9 @@ function matFile(big: boolean, vars: [string, number[], number[]][]): Buffer {
   };
   // (up to four bytes of data go beside the type and size, in one word)
   const el = (type: number, d: Buffer) => d.length && d.length <= 4 ? Buffer.concat([u(4, [d.length * 65536 + type]), d, Buffer.alloc(4 - d.length)]) : Buffer.concat([u(4, [type, d.length]), d, Buffer.alloc((8 - (d.length % 8)) % 8)]);
-  const char = (name: string, dims: number[], units: number[]) =>
-    el(14, Buffer.concat([el(6, u(4, [4, 0])), el(5, u(4, dims)), el(1, Buffer.from(name)), el(4, u(2, units))]));
+  // (code units, or UTF-8 text)
+  const char = (name: string, dims: number[], units: number[] | string) =>
+    el(14, Buffer.concat([el(6, u(4, [4, 0])), el(5, u(4, dims)), el(1, Buffer.from(name)), typeof units === "string" ? el(16, Buffer.from(units)) : el(4, u(2, units))]));
   const head = Buffer.alloc(128, " ");
   head.write("MATLAB 5.0 MAT-file"); head.fill(0, 116, 124);
   u(2, [0x0100, 0x4d49]).copy(head, 124);
@@ -161,6 +162,22 @@ test("save -append leaves the other variables as they are, characters past U+FFF
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test("load keeps the size of text that SciPy wrote, which counts characters", () => {
+  // (savemat("s.mat", {"v": "a😀", "w": ["a😀", "bcd"], "o": "😀"}): UTF-8, by columns; and MATLAB's own size, of code units)
+  const dir = mkdtempSync(join(tmpdir(), "sb-scipy-"));
+  try {
+    writeFileSync(join(dir, "s.mat"), matFile(false, [["v", [1, 2], "a😀"], ["w", [2, 3], "ab😀c d"], ["o", [1, 1], "😀"], ["m", [1, 3], "a😀"]]));
+    const show = "s = load('s.mat'); disp([size(s.v) size(s.w) size(s.o) size(s.m)]), disp([double(s.v) double(s.o) double(s.m)]), disp(s.w)";
+    writeFileSync(join(dir, "main.m"), `${show}\nx = 1; save('s.mat', 'x', '-append', '-v6')\n${show}\n`);
+    const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    const once = ["1 2 2 3 1 1 1 2", "97 128512 128512 97 128512", "a😀", "bcd"];
+    assert.deepEqual(r.stdout.trim().split("\n").map((l) => l.trim().replace(/ +/g, " ")), [...once, ...once]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
