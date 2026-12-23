@@ -75,6 +75,20 @@ export interface UserEntry {
   agent?: string;
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
+  // (it didn't go, or it was waiting as the page closed and the agent's log no longer says whether it went: only the
+  //  person sends it. `unsent_why`: why it couldn't go, "run": its agent has started again since; absent, it isn't known whether it went)
+  unsent?: true;
+  unsent_why?: "full" | "over" | "disconnected" | "run";
+  /** one that hasn't gone: whom it was written for. The paired agent, by its name, and its run (undefined: one without a
+   *  log); or `here`: whoever answers this chat in the page. It goes to no other by itself; absent (a message kept from
+   *  before), it isn't known, and it goes to none */
+  to?: { agent?: string; run?: string; here?: true };
+  /** sent while a turn ran (when): it goes before those waiting since before, the last such first */
+  ahead?: number;
+  /** how often the page changed what it says of one that hasn't gone (waiting, not sent): the last word counts */
+  v?: number;
+  /** its place among the chat's entries, once two copies of the chat were merged (thread-merge.ts) */
+  pos?: number;
   // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
   marker?: "context-cleared" | "agent-switched";
@@ -125,6 +139,8 @@ export interface Artifact {
   lang?: string;
   body: string;
   turn_id: string;
+  /** the number of the event that wrote it last, as its turn's `seq` */
+  seq?: number;
   // a workspace file: the pane shows (and edits) the file itself
   path?: string;
   // a file of another Files location (locations.ts: "cloud:<vid>", "machine:<id>"): `path` is within it
@@ -168,6 +184,11 @@ export interface Turn {
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
   agent?: string;
+  // set for a turn the page runs itself (an agent in this page, or the scripted demo): never the paired agent's
+  here?: true;
+  // set for a turn of the paired agent's that the page ended by itself, its chat being answered by another agent now:
+  // the paired one may still run it
+  left?: true;
   /** the person's message it answers (its id): of a turn of the page's own, the one it was started for; of a paired
    *  agent's, the one the agent says (session.ts). "": none said (a turn the agent began on its own). Absent in a chat
    *  kept from before turns said it */
@@ -175,12 +196,43 @@ export interface Turn {
   // the connection to its agent was lost while it ran (a reload, a navigation, a dropped pairing); the agent's log
   // says how it went once the page is paired again (chat.resume), and its turn_finished clears this
   away?: true;
+  /** the last event of it that is in: its agent's number, or for one of an agent without a log, or of the page's own, the
+   *  page's */
+  seq?: number;
+  /** how often the page changed what it says of one running (away, back, left): the last word counts */
+  v?: number;
+  /** its place among the chat's entries, once two copies of the chat were merged (thread-merge.ts) */
+  pos?: number;
   /** the person tried this failed or interrupted turn again (the next UI's Retry): a new turn below answers the same
    *  message */
   retried?: true;
 }
 
-export interface Thread {
+/** Live messages applied while the log before them was still to come (its ask was refused): the last number from before
+ *  them, and their turns, each with its last number here and, if it began here, its first; and the artifacts and cards
+ *  they changed and the steers they had receipts for, each with the number that did last (a card's key names its turn
+ *  too). */
+export interface Gap {
+  after: number;
+  turns: { id: string; from?: number; last: number }[];
+  items?: { key: string; last: number }[];
+  /** the last number in as this was written: a chat that has a later one went on in a page that knows no gaps */
+  top?: number;
+}
+
+/** A chat's place in the log of one run of an agent. */
+export interface RunPlace {
+  /** the last number of it that is in */
+  agent_seq?: number;
+  /** when the page first followed it (ms): the last such run is the one the chat's own fields are of */
+  agent_since?: number;
+  /** its agent's name */
+  agent_name?: string;
+  /** what the page still has to ask the log for, before agent_seq */
+  agent_gap?: Gap;
+}
+
+export interface Thread extends RunPlace {
   id: string;
   title: string;
   /** pinned by the person: listed under Pinned, above the recent chats */
@@ -188,10 +240,16 @@ export interface Thread {
   entries: (UserEntry | Turn)[];
   artifacts: Artifact[];
   applied_seq: number;
-  // the agent's own numbering (its log's, chat.resume): the last number applied here, and the run of the agent it
-  // came from; the page's applied_seq above is its own, separate from these
-  agent_seq?: number;
+  // the agent's own numbering (its log's, chat.resume): the run of the agent the chat followed last, and its place in that
+  // run's log (RunPlace); the page's applied_seq above is its own, separate from these
   agent_instance?: string;
+  /** the runs it followed before that one, or beside it (another tab of this browser may be connected to another agent),
+   *  each with its own place */
+  agent_runs?: Record<string, RunPlace>;
+  /** the messages waiting to go to the agent, first to go first (their ids): kept, so a reload sends each in its turn */
+  queue?: string[];
+  /** the messages the person removed before they went (their ids): another tab's copy doesn't bring them back */
+  removed?: string[];
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];
@@ -472,21 +530,28 @@ export function withTurnMeta(was: TurnMeta | undefined, e: { subject?: unknown; 
   return m.subject || m.priority ? m : undefined;
 }
 
-// The thread's turn that is running here: never one that is away (its agent isn't connected, so nothing on the page
-// may bind to it).
-export function runningTurn(thread: Thread): Turn | undefined {
-  for (let i = thread.entries.length - 1; i >= 0; i--) {
-    const e = thread.entries[i];
-    if (e.kind === "turn") return e.outcome || e.away ? undefined : e;
-  }
-  return undefined;
+const lastTurn = (thread: Thread, whose: "agent" | "page") => thread.entries.findLast((e): e is Turn => e.kind === "turn" && !!e.here === (whose === "page"));
+
+/** The last turn of the paired agent's in the thread ("agent"), or of the page's own ("page"), if it is running: never
+ *  one that is away (its agent isn't connected, so nothing on the page may bind to it). The two may run at once, when a
+ *  chat has just changed from one to the other, so whoever asks says whose. */
+export function runningTurn(thread: Thread, whose: "agent" | "page"): Turn | undefined {
+  const e = lastTurn(thread, whose);
+  return e && !e.outcome && !e.away ? e : undefined;
 }
 
-/** The thread's last turn, if it is away. */
+/** The paired agent's last turn in the thread, if it is away (the page's own never is). */
 export function awayTurn(thread: Thread): Turn | undefined {
-  for (let i = thread.entries.length - 1; i >= 0; i--) {
-    const e = thread.entries[i];
-    if (e.kind === "turn") return !e.outcome && e.away ? e : undefined;
-  }
-  return undefined;
+  const e = lastTurn(thread, "agent");
+  return e && !e.outcome && e.away ? e : undefined;
+}
+
+/** Whether this very turn, whosever it is, is the last of its kind and running. */
+export function turnRuns(thread: Thread, turn_id: string): boolean {
+  return runningTurn(thread, "agent")?.turn_id === turn_id || runningTurn(thread, "page")?.turn_id === turn_id;
+}
+
+/** The name of the paired agent the chat was last with, if it is known. */
+export function chatAgent(thread: Thread): string | undefined {
+  return thread.agent_name ?? lastTurn(thread, "agent")?.agent;
 }
