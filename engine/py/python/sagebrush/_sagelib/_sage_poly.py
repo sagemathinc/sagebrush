@@ -84,10 +84,41 @@ def _qq_coeff(a):
     return _sa().Rational._from_coprime_ints(a, 1) if isinstance(a, int) and not isinstance(a, bool) else a
 
 
-def _poly_repr(coeffs, name):
-    # Sage's Polynomial._repr for atomic coefficients (_sage_modular has the general one)
-    from _sage_modular import _poly_repr as r
-    return r(coeffs, name)
+def _poly_repr(coeffs, name, atomic=True):
+    """A polynomial with coefficients coeffs (constant first), as Sage prints
+    it (Polynomial._repr): highest degree first, unit coefficients dropped,
+    non-atomic coefficients with several terms in parentheses."""
+    s = " "
+    m = len(coeffs)
+    for n in range(m - 1, -1, -1):
+        c = coeffs[n]
+        if c == 0 or (isinstance(c, str) and c == "0"):
+            continue
+        if s != " ":
+            s += " + "
+        x = y = c if isinstance(c, str) else repr(c)
+        if y.startswith("-"):
+            y = y[1:]
+        if not atomic and n > 0 and ("+" in y or "-" in y):
+            x = "(%s)" % x
+        if n > 1:
+            v = "*%s^%s" % (name, n)
+        elif n == 1:
+            v = "*%s" % name
+        else:
+            v = ""
+        s += x + v
+    s = s.replace(" + -", " - ")
+    s = _re.sub(r" 1\*", " ", s)
+    s = _re.sub(r" -1\*", " -", s)
+    if s == " ":
+        return "0"
+    s = s[1:]
+    if s.startswith("1*"):
+        s = s[2:]
+    elif s.startswith("-1*"):
+        s = "-" + s[3:]
+    return s
 
 
 # Greek letters with a LaTeX command (Sage leaves Alpha, omicron, varpi, ...
@@ -2116,8 +2147,17 @@ class Polynomial:
             sage: R.<x> = QQ[]
             sage: (x^2 - 1).lcm(x^2 + 2*x + 1)
             x^3 + x^2 - x - 1
+
+        Over QQ it is monic, as Sage's (#3133)::
+
+            sage: (x^2/2 - 1).lcm(x/3 + 1), (2*x^2 + 4).lcm(3*x - 3)
+            (x^3 + 3*x^2 - 2*x - 6, x^3 - x^2 + 2*x - 2)
         """
-        return (self * other).quo_rem(self.gcd(other))[0]
+        m = (self * other).quo_rem(self.gcd(other))[0]
+        # (over a field Sage's lcm is monic; over ZZ it is left as it was)
+        if m._c and m._ring._base is not ZZ:
+            m = m.monic()
+        return m
 
     def xgcd(self, other):
         """(g, s, t) with g = s*self + t*other: g the monic gcd, and s, t the

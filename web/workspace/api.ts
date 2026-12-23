@@ -43,7 +43,7 @@ import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, unde
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
-import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
+import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
   path: string;
@@ -1636,7 +1636,7 @@ export class Workspace {
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, before anything is read or changed. */
   /** `opts.expect`: only that entry (its kind, fid, creation and, a document's, ref, as remove's), checked holding the
    * lock: another there now, a WorkspaceError("conflict"), nothing written. */
-  async write(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored = {}): Promise<{ entry: Entry; rev: number; late?: string }> {
+  async write(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored = {}): Promise<{ entry: Entry; rev: number; late?: string }> {
     // (an agent's write with its author (S6): only from an agent's view (forAgent, whose host gives it), the author's
     // actor that view's; anything else refused before anything is read or written)
     if (opts.author !== undefined) {
@@ -1906,7 +1906,7 @@ export class Workspace {
     // (not confirmed: a commit already sent may still be made, so what happened isn't said, only what to do)
     throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: a tab of this browser has it open and didn't confirm it (read it again before trying again)`);
   }
-  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
+  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
     const collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     return this.lockedFor(p, async () => {
       await this.admitAt(admit, "write", "target", path(p));
@@ -2061,7 +2061,7 @@ export class Workspace {
    * latest version is already those bytes, and its new bytes kept as a version too (its result), both with the
    * author, in the same transaction: kept with the write, or nothing is (a write whose versions can't be kept doesn't
    * happen). */
-  private async writeFile(e: Entry, content: unknown, opts: { base?: number; keepEmpty?: boolean; fid?: string } & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
+  private async writeFile(e: Entry, content: unknown, opts: { base?: number; keepEmpty?: boolean; fid?: string; over?: boolean } & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
     const b = bytesOf(content);
     if (b.length > this.limits.maxFileBytes) throw new WorkspaceError("limit", `a file is at most ${this.limits.maxFileBytes} bytes`);
     if (opts.fid !== undefined && e.fid !== opts.fid) throw new WorkspaceError("conflict", `${e.path} is another file now`);
@@ -2069,6 +2069,11 @@ export class Workspace {
     if (e.unmoved) throw new WorkspaceError("limit", tooLarge(e));
     let old = await this.contents(e);
     if (opts.base !== undefined && (e.rev ?? 0) !== opts.base) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, old);
+    // (sync, #22836: another device's version listed here, its bytes not down yet: this write is made from the bytes still
+    // here, not from that version.  The same bytes again are no edit, so that version still comes, unless they never
+    // went up (refused): then this save sends them.  `over`: a version restored over the listed one, made from that)
+    if (e.remote && e.migrated && e.fid) old = await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(e.fid!)));
+    if (e.remote && !opts.over && old !== undefined && sameBytes(old, b) && (await unsentOf(this.ws, e.fid!)) !== (await bytesHash(b))) return { entry: e, rev: e.rev ?? 0 };
     // (the bytes it had, kept as a version: a write that can't keep them doesn't happen)
     // (nothing to lose, nothing kept: the same bytes again, or, asked for (Python's writes: open("w") empties a file first), empty bytes; CORR-12C-4)
     const fid = e.fid ?? hex(8);
@@ -2081,11 +2086,12 @@ export class Workspace {
     // as kept, else as just computed for its version or its old copy's mark; the bytes hashed only when no
     // hash of them is at hand: design/sync-client.md §3)
     const sha256 = await bytesHash(b);
-    const base = e.sha256 ?? version?.sha256 ?? oldMark?.sha256 ?? (old === undefined ? undefined : sameBytes(old, b) ? sha256 : await bytesHash(old));
+    // (listed but not here: the bytes still here; none ever here, or that very version written: the listed one)
+    const base = e.remote && !opts.over && old !== undefined && sha256 !== e.sha256 ? (version?.sha256 ?? (await bytesHash(old))) : e.sha256 ?? version?.sha256 ?? oldMark?.sha256 ?? (old === undefined ? undefined : sameBytes(old, b) ? sha256 : await bytesHash(old));
     // (sync on: bytes it replaces that are pinned (committed here, not yet decided) are kept as a version even where
     // they otherwise wouldn't be (empty, keepEmpty false), within the cap (read now: it can't be awaited in the
     // transaction); new bytes are pinned, the same bytes again not (one pin per storage): design/sync-client.md C2)
-    const same = old !== undefined && sameBytes(old, b);
+    const same = old !== undefined && sameBytes(old, b) && sha256 === (e.sha256 ?? sha256);
     // (whether sync is on is read in the transaction itself, its stores always taken; the cap, the browser's
     // estimate, asked at most every 2 s; the version only bytes that aren't kept would need is of empty bytes)
     const cap = await capNow();
@@ -2426,7 +2432,7 @@ export class Workspace {
    * What it had is kept as a version, as for any write. */
   async restoreVersion(p: string, id: number, expect: { fid: string; rev: number }): Promise<Entry> {
     const bytes = await this.versionById(p, id);
-    return (await this.write(p, bytes, { base: expect.rev, fid: expect.fid })).entry;
+    return (await this.write(p, bytes, { base: expect.rev, fid: expect.fid, over: true })).entry;
   }
 
   /** `expect` (what the person confirmed, CORR-F85-1): for a data file,
@@ -3383,6 +3389,19 @@ export class Workspace {
       throw new WorkspaceError("storage", `${e.path}'s present bytes couldn't be kept as a version (${(err as Error)?.name ?? err}), so it isn't written over`);
     }
   }
+  /** (sync, #22836) The bytes data file `fid` had here, which a download is about to replace, as a version to keep: null
+   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown). */
+  async replacedVersion(fid: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
+    const bytes = (await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(fid)))) as Uint8Array | undefined;
+    if (!bytes?.length || bytes.length > this.limits.maxVersionBytes) return null;
+    const v = await this.versionOf({ fid } as Entry, bytes);
+    return v && { v, bytes };
+  }
+  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes. */
+  async keepReplaced(tx: IDBTransaction, { v, bytes }: { v: Version; bytes: Uint8Array }) {
+    const latest = await this.latestVersion(tx, v.fid);
+    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs) await this.putVersion(tx, v, bytes);
+  }
   /** The record of `bytes` kept as `e`'s version (hashed here, before any transaction), or null for a file with no id. */
   private async versionOf(e: Entry, bytes: Uint8Array, sha256?: string): Promise<Version | null> {
     const fid = e.fid;
@@ -3463,7 +3482,7 @@ export class Workspace {
     return id;
   }
   /** (after a change that kept a version: the cleanup begun if it left versions due) */
-  private versionsLeft() {
+  versionsLeft() {
     // (a pin released in the change: its version prunable again, its file due: the cleanup begun)
     afterReleases(this);
     if (!this.versionsDue) return;

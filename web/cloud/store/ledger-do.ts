@@ -60,19 +60,32 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   current(epoch: number): Promise<boolean> { return this.core.current(epoch); }
   key(key: string): Promise<KeyRec | null> { return this.core.key(key); }
   fence(): Promise<number> { return this.core.fence(); }
+  setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }) { return this.core.setBudget(b); }
+  async adopt(items: { key: string; etag: string; size: number }[], bucket: string): Promise<number> {
+    await this.name(bucket);
+    const n = await this.core.adopt(items);
+    if ((await this.core.state()).checking > 0) await this.arm();
+    return n;
+  }
   abandon(id: number): Promise<void> { return this.core.abandon(id); }
-  deleted(key: string): Promise<number | null> { return this.core.deleted(key); }
-  async deleting(key: string, epoch: number): Promise<boolean> {
-    const ok = await this.core.deleting(key, epoch);
-    if (ok) await this.arm();
-    return ok;
+  async deleted(key: string, id?: number): Promise<number | null> {
+    const n = await this.core.deleted(key, id);
+    await this.arm();
+    return n;
+  }
+  undelete(key: string, id: number): Promise<void> { return this.core.undelete(key, id); }
+  async deleting(key: string, epoch: number, alone?: boolean, bucket?: string): Promise<false | "busy" | number> {
+    if (bucket !== undefined) await this.name(bucket);
+    const id = await this.core.deleting(key, epoch, alone);
+    if (typeof id === "number") await this.arm();
+    return id;
   }
   async commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void> {
     await this.core.commit(o, key);
-    if ((await this.core.state()).checking > 0) await this.arm();
+    await this.arm();
   }
 
-  async reserve(o: { bucket: string; key: string; bytes: number; epoch: number; limits: Limits }): Promise<ReserveResult> {
+  async reserve(o: { bucket: string; key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult> {
     await this.name(o.bucket);
     const r = await this.core.reserve(o);
     if (r.ok) await this.arm();
