@@ -159,15 +159,24 @@ try {
   const T = await made();
   ok("HM-lost-default", T === T0 && !!took && !H.chats.get(T).meta.effort && said(T).join() === "think as usual", "a choice the host took without saying so, then the default: the message runs with the default", { T, T0, took, effort: H.chats.get(T).meta.effort });
 
-  // ---- a new chat made there and refused, then left: the empty chat doesn't stay on the host
+  // ---- a new chat made there and refused, then left: an empty chat of the list, never removed from here unasked (the line
+  //      slow, and another client writing in it just then)
   const refused = async (words) => { await newThere(); await click("#who"); await until(`(${select("Thinking")}?.options.length ?? 0) > 1`, 8000); await pickIn("Thinking", 1); await done(); refuse(false); await settle(words); return newest(); };
-  const E1 = await refused("never mind this one");
+  const E1 = await refused("never mind this one"), D1 = await shownId();
   await empty();
   await until(`!/never mind/.test(${inBox})`, 3000).catch(() => {});
+  let lists = 0, removals = 0;
+  at["chat.list"] = (raw) => { lists++; return call0.call(line.table, "chat.list", raw, line.ctx); };
+  at["chat.remove"] = (raw) => { removals++; return call0.call(line.table, "chat.remove", raw, line.ctx); };
+  await slow(650);
   await pick(A);
-  let t0 = Date.now(); while (H.chats.get(E1) && Date.now() - t0 < 6000) await sleep(50);
-  await sleep(200);
-  ok("HM-left-empty", !H.chats.get(E1) && !(await ev(onPage)).includes(E1), "a new chat refused and then left without a word in it: gone from the host too", { there: !!H.chats.get(E1), list: await ev(onPage) });
+  ok("HM-left-empty", await seen(`${onPage}.includes("${E1}") && !${onPage}.includes("${D1}")`, 5000), "a new chat refused and then left without a word in it: an empty chat of the host's list", await ev(onPage));
+  let t0 = Date.now(); while (!lists && Date.now() - t0 < 1500) await sleep(20);
+  await there("chat.send", { conversation: E1, id: "phone0", text: "written just then" });
+  await sleep(2500);
+  ok("HM-left-kept", !removals && said(E1).join() === "written just then" && (await ev(onPage)).includes(E1), "…written in from elsewhere just then: it's there, with that message", { removals, there: !!H.chats.get(E1), list: await ev(onPage) });
+  await slow(0);
+  delete at["chat.list"]; delete at["chat.remove"];
 
   // ---- …or written in from elsewhere: it's a chat of its own, and deleting the new one leaves it
   const E2 = await refused("to be sent later"), D2 = await shownId();
@@ -315,6 +324,24 @@ try {
   await there("chat.remove", { conversation: E.id });
   ok("HM-removed-words", there0 && await seen(`!localStorage.getItem("sagebrush-agents-drafts-v1")?.includes("words of a removed chat") && !(${onPage}).includes("${E.id}")`, 5000), "a chat removed from elsewhere: its words aren't left in this browser", { there0, drafts: await drafts() });
 
+  // ---- a file of this browser beside a chat there: this browser's, also after another message, another chat, a reload
+  await go(`${origin}/agents/?speed=20&chat=${A}`);
+  await until(`!!document.querySelector("#threads .thost .conn.on") && !!document.querySelector("#side-files .ftree")`, 15000);
+  await ev(`(() => { const d = new DataTransfer(); d.items.add(new File(["LOCAL CONTENT"], "example.txt")); if (!document.querySelector("#side-files.open")) document.querySelector("#side-files .sec-h").click(); document.querySelector("#side-files .ftree").dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true })); return true; })()`);
+  const mine = `document.querySelector('#side-files .frow[data-path="/example.txt"]')`, pane = text("#artifacts");
+  await until(`!!${mine}`, 15000); await ev(`(${mine}.click(), true)`);
+  const local = `/LOCAL CONTENT/.test(${pane}) && !/outside the files/.test(${pane})`;
+  const opened = await seen(local, 8000);
+  await say("one more"); await until(`/one more/.test(${log})`, 8000); await sleep(1500);
+  const said2 = await ev(local);
+  await pick(E2); await pick(A);
+  const back = await seen(local, 5000);
+  await ev(`(${mine}.click(), true)`); await sleep(300);
+  const clicked = await ev(local);
+  await go(`${origin}/agents/?speed=20&chat=${A}`);
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(1500);
+  ok("HM-own-file", opened && said2 && back && clicked && await seen(local, 5000), "a file of this browser beside a host's chat: it's shown, after another message, another chat and a reload too", { opened, said: said2, back, clicked, pane: await ev(pane) });
+
   // ---- a file beside a chat there, typed in while the host is away, and the host forgotten
   writeFileSync(join(home, "notes.txt"), "first line\n");
   await go(`${origin}/agents/?speed=20&chat=${A}`);
@@ -322,7 +349,7 @@ try {
   const row = `[...document.querySelectorAll('#side-files-body .lrow[data-location="machine:${ID}"]')].find((r) => r.querySelector(".n")?.textContent === "notes.txt")`;
   await until(`!!${row}`, 15000); await ev(`(${row}.click(), true)`);
   await until(`/first line/.test(${text("#artifacts")})`, 8000);
-  await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => !b.hidden).click(), true)`);
+  await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.getClientRects().length).click(), true)`);
   await until(`!!document.querySelector("#artifacts textarea.lf-edit")`, 5000);
   const hostPort = H.transport.loopbackPort;
   H.stop();
@@ -343,7 +370,7 @@ try {
   const openAway = async (words) => {
     await until(`!!${row}`, 15000); await ev(`(${row}.click(), true)`);
     await until(`/first line/.test(${text("#artifacts")})`, 8000);
-    await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => !b.hidden).click(), true)`);
+    await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.getClientRects().length).click(), true)`);
     await until(`!!document.querySelector("#artifacts textarea.lf-edit")`, 5000);
     H.stop();
     await until(`!document.querySelector("#threads .thost .conn.on")`, 10000);

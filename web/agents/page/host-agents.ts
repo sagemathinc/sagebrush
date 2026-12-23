@@ -37,7 +37,7 @@ const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(local
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 type Choice = { agent: AgentKind; model?: string; effort?: string };
-type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; listed: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; unmade: Set<string>; off: () => void };
+type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; listed: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; off: () => void };
 /** a new chat, until its first message has made it on its host. `key`: its own name for it, so asked twice (an answer
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
@@ -105,7 +105,7 @@ function sync() {
     changed = true;
     const link = linkOf(r);
     const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
-    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), unmade: new Set(), off: () => {} };
+    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false }));
     const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); };
     link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw);
@@ -184,7 +184,7 @@ function catchUp(l: Live): Promise<void> {
   l.gen = l.link.gen;
   // (what may be chosen is asked beside it: a slow answer holds up no message)
   if (!l.models) l.asking ??= l.chats.models().then((m) => { l.asking = null; if (m) { l.models = m; redraw(); } }, () => { l.asking = null; });
-  l.catching = l.chats.resume().finally(() => { l.catching = null; for (const id of l.unmade) void unmake(l, id); if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else redraw(); });
+  l.catching = l.chats.resume().finally(() => { l.catching = null; if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else redraw(); });
   return l.catching;
 }
 /** The host's connection, opened again if it dropped; false (and said) when it can't be. */
@@ -239,16 +239,6 @@ async function letGo(l: Live, ids: string[]) {
 }
 /** Whether a chat there has anything in it. */
 const used = (l: Live, id: string | undefined) => !!id && !!l.chats.chats.find((c) => c.id === id)?.last;
-/** A chat made there for a new chat that was let go before a word went to it: removed there, if it's still empty; not
- *  listed meanwhile, and tried again once the host is back. */
-async function unmake(l: Live, id: string) {
-  l.unmade.add(id);
-  if (!l.link.client || (await l.chats.refresh()) !== null) return;
-  if (!l.unmade.has(id)) return;
-  if (l.chats.chats.some((c) => c.id === id) && !used(l, id) && (await l.chats.remove(id)) !== null) return;
-  l.unmade.delete(id);
-  redraw();
-}
 /** the chat the address asked for as the page opened, when this browser had never heard of it: shown once its host has
  *  listed it, within a minute, if the person is still where the page opened, with nothing typed or sent since */
 let wanted: { id: string; from: string; text: string; said: number; till: number } | null = null;
@@ -270,11 +260,12 @@ function keep(l: Live, id: string) {
 }
 /** The files of a chat put where they are: a path is in the folder the agents work in, which the host names; one outside
  *  the host's files is shown as the event gave it. Never left with only its path: that would open this browser's own
- *  file of that name. */
+ *  file of that name. A file of no turn was opened here by the person, and is where they opened it: this browser's, or
+ *  the location it names. */
 function placed(l: Live, t: Thread) {
   const place = `machine:${l.record.id}`, work = l.chats.work;
   for (const a of t.artifacts) {
-    const p = a.location ? undefined : a.path ?? unplaced.get(a);
+    const p = a.location || !a.turn_id ? undefined : a.path ?? unplaced.get(a);
     if (!p) continue;
     delete a.path;
     // (the host hasn't said that folder yet: once it has)
@@ -702,15 +693,15 @@ const hostAgents: import("./state").HostAgents = {
   attaching(id, on) { const n = (attaching.get(id) ?? 0) + (on ? 1 : -1); if (n > 0) attaching.set(id, n); else attaching.delete(id); },
   hosts() {
     const pins = readJson<Record<string, true>>(PINS, {});
-    // (a new chat never written in, nor named, goes as another is shown; one with words in its box stays)
+    // (a new chat never written in, nor named, goes as another is shown; one with words in its box stays. Made there
+    //  already, it's an empty chat of the list then: never removed from here unasked, as someone else may be writing in it)
     restored.delete(state.current);
     let left = false;
-    const drop = (k: string, d: Draft) => { const l = live.get(d.host); if (d.made && l) { l.unmade.add(d.made); queueMicrotask(() => void unmake(l, d.made!)); } return drafts.delete(k); };
-    for (const [k, d] of drafts) if (k !== state.current && !restored.has(k) && !attaching.has(k) && !d.making && !d.named && !pins[k] && !d.thread.entries.length && !unsentIn(k).trim()) left = drop(k, d);
+    for (const [k, d] of drafts) if (k !== state.current && !restored.has(k) && !attaching.has(k) && !d.making && !d.named && !pins[k] && !d.thread.entries.length && !unsentIn(k).trim()) left = drafts.delete(k);
     if (left) keepDrafts();
     return [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name)).map((l) => {
       const its = [...drafts.values()].filter((d) => d.host === l.record.id), made = new Set(its.map((d) => d.made));
-      const mine = l.chats.chats.filter((c) => c.last ? true : !made.has(c.id) && !l.unmade.has(c.id)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, waiting: !!c.asking }));
+      const mine = l.chats.chats.filter((c) => c.last || !made.has(c.id)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, waiting: !!c.asking }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, pinned: !!pins[d.thread.id], running: d.making, waiting: false }));
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
@@ -740,9 +731,6 @@ const hostAgents: import("./state").HostAgents = {
     const d = drafts.get(id);
     if (d) {
       drafts.delete(id); unpin(id); putDraft(id, "", true); keepDrafts();
-      // (made there already: it goes too, if nobody has written in it)
-      const l = d.made ? live.get(d.host) : undefined;
-      if (l) void unmake(l, d.made!);
       if (state.current === id) leave(); else redraw();
       return;
     }
