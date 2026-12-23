@@ -28,6 +28,16 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ffsub.py :: conway_ok :: except _sff.ConwayBudgetExceeded: #0": {
+  "class": "3",
+  "owner": "finite fields + configuration",
+  "reason": "conway_ok's lookup of an unknown Conway polynomial, for fields of at most 2^16 elements by default: past it, or past the search's budget, the field is treated as one of another modulus, whose subfields and embeddings are the same by the general algorithms"
+ },
+ "lib/_sage_ffsub.py :: conway_ok :: if f is None or q > min(bound, CONWAY_MAX) or getattr(K, \"_not_conway\", False): #0": {
+  "class": "3",
+  "owner": "finite fields + configuration",
+  "reason": "conway_ok's lookup of an unknown Conway polynomial, for fields of at most 2^16 elements by default: past it, or past the search's budget, the field is treated as one of another modulus, whose subfields and embeddings are the same by the general algorithms"
+ },
  "lib/_sage_ffsub.py :: cover :: if p ** L > EMBED_MAX: #0": {
   "class": "3",
   "owner": "finite fields",

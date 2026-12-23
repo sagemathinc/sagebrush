@@ -1,0 +1,155 @@
+(t, 1/2*t)
+(1/2*t, t)
+(t, 1/2*t)
+Power Series Ring in t over Rational Field
+Power Series Ring in t over Finite Field of size 5
+Power Series Ring in t over Rational Field
+Power Series Ring in t over Integer Ring
+Power Series Ring in t over Finite Field of size 5
+Power Series Ring in t over Finite Field of size 5
+Power Series Ring in t over Integer Ring
+Power Series Ring in t over Rational Field
+Power Series Ring in t over Real Field with 53 bits of precision
+Power Series Ring in t over Complex Field with 53 bits of precision
+Power Series Ring in t over Real Double Field
+TypeError
+TypeError
+Power Series Ring in t over Algebraic Field
+Power Series Ring in t over Integer Ring
+Power Series Ring in t over Ring of integers modulo 6
+Power Series Ring in t over Finite Field in z2 of size 2^2
+Power Series Ring in t over Finite Field of size 5
+Power Series Ring in t over Finite Field of size 5
+(t, 2*t)
+(t, 2*t)
+Power Series Ring in t over Finite Field in z2 of size 5^2
+TypeError
+TypeError
+Power Series Ring in t over Rational Field
+Power Series Ring in t over Rational Field
+TypeError
+TypeError
+TypeError
+TypeError
+Power Series Ring in t over Real Field with 53 bits of precision
+Power Series Ring in t over Finite Field of size 3
+TypeError
+(t^-1, 1/2*t^-1)
+(t^-1, 1/2*t^-1)
+Laurent Series Ring in t over Rational Field
+TypeError
+Power Series Ring in t over Rational Field
+Power Series Ring in t over Rational Field
+TypeError
+Power Series Ring in t over Rational Field
+(t^-1, 2*t^-1)
+Power Series Ring in t over Rational Field
+(False, False)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(True, True)
+(True, True, Power Series Ring in t over Finite Field of size 5, Power Series Ring in t over Finite Field of size 5, Power Series Ring in t over Finite Field of size 5)
+(False, False)
+TypeError
+(True, True, Power Series Ring in t over Finite Field in z2 of size 5^2, Power Series Ring in t over Finite Field in z2 of size 5^2)
+(True, True, Power Series Ring in t over Finite Field of size 3, Power Series Ring in t over Finite Field of size 3)
+(True, True, Power Series Ring in t over Ring of integers modulo 2, Power Series Ring in t over Ring of integers modulo 2)
+(False, False)
+TypeError
+(False, False)
+TypeError
+TypeError
+(False, False)
+TypeError
+TypeError
+(False, False)
+(False, False)
+TypeError
+TypeError
+(False, False)
+TypeError
+TypeError
+(True, True, Power Series Ring in t over Finite Field of size 5, Power Series Ring in t over Finite Field of size 5)
+(False, False)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(False, False)
+(False, False)
+TypeError
+TypeError
+(t^2, t)
+Power Series Ring in t over Rational Field
+Power Series Ring in t over Rational Field
+(t^2, t)
+TypeError
+(t^2, 3*t)
+(t^2, 3*t)
+TypeError
+((1 + O(5^20))*t, (3 + O(5^20))*t)
+((1 + O(5^20))*t, (3 + O(5^20))*t)
+((5^-1 + O(5^19))*t, (3 + O(5^20))*t)
+(1/5*t, 3*t)
+TypeError
+(1.414213562373095?*t, 3*t)
+(1 + t + t^2 + t^3 + t^4 + O(t^5), 0)
+(1 + t + t^2 + t^3 + t^4 + O(t^5), 0)
+(1/2 + 1/2*t + 1/2*t^2 + 1/2*t^3 + 1/2*t^4 + O(t^5), 0)
+5
+(2 + 2*t + 2*t^2 + 2*t^3 + 2*t^4 + O(t^5), 0)
+(0, 0)
+(O(t^3), 0)
+TypeError
+TypeError
+True
+TypeError
+TypeError
+TypeError
+ZeroDivisionError
+((t, 2*t), Power Series Ring in t over Finite Field in b of size 5^2)
+((t, t), Power Series Ring in t over Ring of integers modulo 2)
+TypeError
+(True, False, False, False, True)
+(t, None)
+(0, 0, t^2, t^2, 1, 1, False)
+TypeError
+TypeError
+TypeError
+(b*t, b + t)
+TypeError
+TypeError
+TypeError
+(False, False, False, True)
+(False, False)
+TypeError
+(t^2, True, Laurent Series Ring in t over Finite Field of size 5)
+((t^2, t), Power Series Ring in t over Finite Field of size 5)
+((1/2*t^2, t), Power Series Ring in t over Rational Field)
+TypeError
+((t^2, t), Power Series Ring in t over Integer Ring)
+((t^2, t), Power Series Ring in t over Finite Field of size 5)
+TypeError
+TypeError
+TypeError
+TypeError
+((1, t), Laurent Series Ring in t over Rational Field)
+(1.414213562373095?*t, 2*t)
+(t^2, 2*t)
+(2*t, 2*t)
+((-1/2*t, -3*t), (-1/2*t, -3*t), (t, 6*t), (t, 6*t))
+(1/2*t, 3*t)
+(7*t, 15*t)
+(10*t^2, 10*t^2)
+((t^-1, 3*t^-1), Laurent Series Ring in t over Rational Field)
+((t^-1, 3*t^-1), ())

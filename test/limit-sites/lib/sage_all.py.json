@@ -336,7 +336,7 @@
   "owner": "Sage kernel",
   "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
  },
- "lib/sage_all.py :: _factor_limit :: (factor(98, limit=2) is 2 * 49); limit 1 is the full factorization, as Sage.\"\"\" #0": {
+ "lib/sage_all.py :: _factor_limit :: (factor(98, limit=2) is 2 * 49).\"\"\" #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
@@ -347,11 +347,6 @@
   "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
  },
  "lib/sage_all.py :: _factor_limit :: if limit <= 0: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
- },
- "lib/sage_all.py :: _factor_limit :: if limit == 1: #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
@@ -463,6 +458,11 @@
   "owner": "Sage kernel",
   "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
  },
+ "lib/sage_all.py :: factor :: if isinstance(limit, str): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
  "lib/sage_all.py :: factor :: if limit is not None: #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -478,7 +478,12 @@
   "owner": "Sage kernel",
   "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
  },
- "lib/sage_all.py :: factor :: return _factor_limit(int(n), _zz_arg(limit)) #0": {
+ "lib/sage_all.py :: factor :: raise ValueError(\"trial division will always be used when limit is provided\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
+ "lib/sage_all.py :: factor :: return _factor_limit(int(n), int(limit)) # (7/2 is 3, as Sage's) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"

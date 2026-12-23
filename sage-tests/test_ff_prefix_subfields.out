@@ -1,0 +1,601 @@
+TypeError
+(False, False, Finite Field in a of size 2^2)
+(False, False, Finite Field in a of size 2^2)
+TypeError
+(True, True)
+(False, False)
+0
+0
+(False, False)
+(False, False)
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+(True, True)
+z4^2
+b^2
+b^2
+TypeError
+z4^2
+w4^2
+Finite Field in w6 of size 2^6
+w6^5 + w6^4 + w6^3 + w6 + 1
+Finite Field in z6 of size 2^6
+TypeError
+b^2
+b^2
+w4^2
+b^2
+z4^2
+Finite Field in z4 of size 2^4
+(False, False, True, Finite Field in b of size 2^4)
+Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: z2 |--> b^2 + b
+True
+Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: z2 |--> b^2 + b
+Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: z2 |--> b^2 + b
+True
+True
+True
+True
+AttributeError
+1
+1
+x + 1
+(True, True)
+(True, True)
+4
+Ring endomorphism of Finite Field of size 5
+  Defn: 4 |--> 4
+ValueError
+Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field in b of size 5^2
+  Defn: 4 |--> 4
+ValueError
+Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field of size 5
+  Defn: 4 |--> 4
+Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field of size 5
+  Defn: 1 |--> 1
+ValueError
+[4]
+Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field in b of size 5^2
+  Defn: 4 |--> 4
+[Ring endomorphism of Finite Field of size 5
+  Defn: 4 |--> 4]
+Identity endomorphism of Finite Field of size 5
+Identity endomorphism of Finite Field of size 5
+Natural morphism:
+  From: Finite Field of size 5
+  To:   Finite Field of size 5
+Natural morphism:
+  From: Finite Field of size 5
+  To:   Finite Field of size 5
+(4, 2, 2)
+[1]
+Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field in b of size 5^2
+  Defn: 1 |--> 1
+Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field in b of size 5^2
+  Defn: 1 |--> 1
+ValueError
+[b, 2*b + 1]
+[2*b + 1, b]
+[b, b + 1, b^2, b^2 + 1]
+[b, b + 1, b^2, b^2 + 1]
+[b, b + 2, b + 1]
+[b, b + 2, b + 1]
+[2*c^3 + 2*c^2 + 1, c^3 + c^2]
+[2*c^3 + 2*c^2 + 1, c^3 + c^2]
+[2*z4^3 + 2*z4^2 + 1, z4^3 + z4^2]
+[2*z4^3 + 2*z4^2 + 1, z4^3 + z4^2]
+[2*b + 1, b]
+[z2, 2*z2 + 1]
+[z6^5 + z6^4 + z6^2 + 1, z6^4 + z6^2 + z6 + 1, z6^5 + z6]
+[z6^4 + z6^2 + z6 + 1, z6^5 + z6, z6^5 + z6^4 + z6^2 + 1]
+[c^4 + c^2 + c + 1, c^5 + c, c^5 + c^4 + c^2 + 1]
+[c^4 + c^2 + c + 1, c^5 + c, c^5 + c^4 + c^2 + 1]
+[b, 3*b^2 + 1, 2*b^2 + 4*b + 4]
+[b, 2*b]
+[2*c^3 + 2*c^2 + 2, c^3 + c^2 + 1]
+Finite Field of size 2
+Finite Field of size 2
+(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in ab of size 2^2
+  Defn: 1 |--> 1)
+Finite Field in ab of size 2^2
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in ab of size 2^2
+  Defn: 1 |--> 1), (Finite Field in ab of size 2^2, Identity endomorphism of Finite Field in ab of size 2^2)]
+Finite Field in ac2 of size 2^2
+(Finite Field in q of size 2^2, Ring morphism:
+  From: Finite Field in q of size 2^2
+  To:   Finite Field in ac of size 2^4
+  Defn: q |--> ac^2 + ac)
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in ac of size 2^4
+  Defn: 1 |--> 1), (Finite Field in ac2 of size 2^2, Ring morphism:
+  From: Finite Field in ac2 of size 2^2
+  To:   Finite Field in ac of size 2^4
+  Defn: ac2 |--> ac^2 + ac), (Finite Field in ac of size 2^4, Identity endomorphism of Finite Field in ac of size 2^4)]
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in ad of size 2^4
+  Defn: 1 |--> 1), (Finite Field in ad2 of size 2^2, Ring morphism:
+  From: Finite Field in ad2 of size 2^2
+  To:   Finite Field in ad of size 2^4
+  Defn: ad2 |--> ad^3 + ad + 1), (Finite Field in ad of size 2^4, Identity endomorphism of Finite Field in ad of size 2^4)]
+(Finite Field in ad2 of size 2^2, Ring morphism:
+  From: Finite Field in ad2 of size 2^2
+  To:   Finite Field in ad of size 2^4
+  Defn: ad2 |--> ad^3 + ad + 1)
+Finite Field in ad of size 2^4
+ValueError
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in ad of size 2^4
+  Defn: 1 |--> 1), (Finite Field in ad2 of size 2^2, Ring morphism:
+  From: Finite Field in ad2 of size 2^2
+  To:   Finite Field in ad of size 2^4
+  Defn: ad2 |--> ad^2 + ad), (Finite Field in ad of size 2^4, Identity endomorphism of Finite Field in ad of size 2^4)]
+(Finite Field in ad of size 2^4, Identity endomorphism of Finite Field in ad of size 2^4)
+(Finite Field in z4 of size 2^4, Identity endomorphism of Finite Field in z4 of size 2^4)
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in z4 of size 2^4
+  Defn: 1 |--> 1), (Finite Field in z2 of size 2^2, Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z2 |--> z4^2 + z4), (Finite Field in z4 of size 2^4, Identity endomorphism of Finite Field in z4 of size 2^4)]
+[(Finite Field in z4 of size 2^4, Identity endomorphism of Finite Field in z4 of size 2^4)]
+Finite Field of size 5
+(Finite Field of size 5, Identity endomorphism of Finite Field of size 5)
+[(Finite Field of size 5, Identity endomorphism of Finite Field of size 5)]
+Finite Field of size 3
+(Finite Field of size 3, Ring morphism:
+  From: Finite Field of size 3
+  To:   Finite Field in a of size 3^2
+  Defn: 1 |--> 1)
+[(Finite Field of size 3, Ring morphism:
+  From: Finite Field of size 3
+  To:   Finite Field in a of size 3^2
+  Defn: 1 |--> 1), (Finite Field in a of size 3^2, Identity endomorphism of Finite Field in a of size 3^2)]
+Finite Field in a of size 3^2
+(Finite Field in a of size 3^2, Identity endomorphism of Finite Field in a of size 3^2)
+(Finite Field of size 3, Ring morphism:
+  From: Finite Field of size 3
+  To:   Finite Field in a of size 3^2
+  Defn: 1 |--> 1)
+(Finite Field in a_fixed of size 3^2, Ring morphism:
+  From: Finite Field in a_fixed of size 3^2
+  To:   Finite Field in a of size 3^2
+  Defn: a_fixed |--> 2*a + 2)
+TypeError
+(Finite Field in b_fixed of size 3^2, Ring morphism:
+  From: Finite Field in b_fixed of size 3^2
+  To:   Finite Field in b of size 3^2
+  Defn: b_fixed |--> 2*b + 1)
+(Finite Field in z2_fixed of size 3^2, Ring morphism:
+  From: Finite Field in z2_fixed of size 3^2
+  To:   Finite Field in z2 of size 3^2
+  Defn: z2_fixed |--> 2*z2 + 1)
+(Finite Field of size 5, Ring endomorphism of Finite Field of size 5
+  Defn: 1 |--> 1)
+(Finite Field in b_fixed of size 2^2, Ring morphism:
+  From: Finite Field in b_fixed of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: b_fixed |--> b^2 + b)
+(Finite Field in z4_fixed of size 2^2, Ring morphism:
+  From: Finite Field in z4_fixed of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z4_fixed |--> z4^2 + z4)
+(Finite Field in b_fixed of size 2^2, Ring morphism:
+  From: Finite Field in b_fixed of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: b_fixed |--> b^3 + b)
+(Finite Field in b_fixed of size 2^4, Ring morphism:
+  From: Finite Field in b_fixed of size 2^4
+  To:   Finite Field in b of size 2^4
+  Defn: b_fixed |--> b^2 + b)
+(Finite Field of size 3, Ring morphism:
+  From: Finite Field of size 3
+  To:   Finite Field in b of size 3^2
+  Defn: 1 |--> 1)
+(Finite Field in b_fixed of size 3^2, False, 2*b + 1, x^2 + 2*x + 2)
+1
+0
+2
+4
+3
+1
+2
+ValueError
+TypeError
+1
+1
+TypeError
+2
+TypeError
+2
+1
+4
+2
+2
+1
+Coercion map:
+  From: Set of Python objects of class 'int'
+  To:   Finite Field in z2 of size 2^2
+4
+1
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+Finite Field in a of size 3^2
+ValueError
+ValueError
+Finite Field of size 5
+2
+2
+0
+ValueError
+ValueError
+ValueError
+Finite Field of size 5
+Finite Field of size 5
+Finite Field of size 5
+ValueError
+ValueError
+ValueError
+Finite Field of size 2
+Finite Field in z2 of size 2^2
+ValueError
+Finite Field in a of size 3^2
+Finite Field in a of size 3^2
+Finite Field in a of size 3^2
+ValueError
+ValueError
+ValueError
+Finite Field in a of size 2^15
+Finite Field in a of size 3^10
+ValueError
+Finite Field of size 5
+TypeError
+[1]
+[1]
+[3]
+[1]
+[1 2]
+[2]
+[1 2]
+IndexError
+2
+[]
+[1]
+[3]
+[3 4]
+[1 2]
+IndexError
+(3, 4)
+[3 4]
+[3]
+TypeError
+TypeError
+[1 2]
+[1]
+[3]
+TypeError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+[+infinity]
+ZeroDivisionError
+[NaN + NaN*I]
+ZeroDivisionError
+ZeroDivisionError
+3
+(True, False)
+((Finite Field of size 5, Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field of size 5
+  Defn: 1 |--> 1), Identity endomorphism of Finite Field of size 5)
+(Finite Field in c_fixed of size 3^3, Ring morphism:
+  From: Finite Field in c_fixed of size 3^3
+  To:   Finite Field in c of size 3^6
+  Defn: c_fixed |--> 2*c^5 + 2*c^4)
+(Finite Field in c_fixed of size 3^2, Ring morphism:
+  From: Finite Field in c_fixed of size 3^2
+  To:   Finite Field in c of size 3^6
+  Defn: c_fixed |--> 2*c^5 + 2*c^3 + c^2 + 2*c + 2)
+(Finite Field of size 3, Ring morphism:
+  From: Finite Field of size 3
+  To:   Finite Field in c of size 3^6
+  Defn: 1 |--> 1)
+(Finite Field in z6_fixed of size 3^3, Ring morphism:
+  From: Finite Field in z6_fixed of size 3^3
+  To:   Finite Field in z6 of size 3^6
+  Defn: z6_fixed |--> 2*z6^5 + 2*z6^4)
+(Finite Field of size 5, Ring endomorphism of Finite Field of size 5
+  Defn: 1 |--> 1)
+True
+[(x + 2, 1), (x^2 + 2*x + 2, 2*k^4 + 2*k^3 + k^2 + 2*k + 2), (x^3 + 2*x^2 + 1, 2*k^5 + k^4 + 2*k^3 + 2*k^2 + 2*k), (x^6 + x + 2, k)]
+[(x + 6, 1), (x^2 + 4*x + 1, 6*k^3 + k^2 + 5*k + 6), (x^4 + x + 1, k)]
+[(x + 4, 1), (x^2 + 2, 4*k^2), (x^4 + 2, k)]
+[(x + 2, 1), (x^2 + 2*x + 2, 2*k^2), (x^4 + x^2 + 2, k)]
+[(x + 16, 1), (x^2 + 3, 16*k^2), (x^4 + 3, k)]
+[(x + 16, 1), (x^2 + 6, 16*k^2), (x^4 + 6, k)]
+[(x + 12, 1), (x^2 + 2, 12*k^2), (x^4 + 2, k)]
+(False, False, 0)
+(False, False, 0, False)
+(True, False)
+0
+(Finite Field in w6 of size 2^6, Finite Field in w6 of size 2^6)
+(z4^2 + z4, 1, a)
+(True, True, False)
+(True, True)
+False
+[(Finite Field in u of size 2^2, Ring morphism:
+  From: Finite Field in u of size 2^2
+  To:   Finite Field in a of size 2^4
+  Defn: u |--> a^2 + a)]
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in a of size 2^4
+  Defn: 1 |--> 1), (Finite Field in u2 of size 2^2, Ring morphism:
+  From: Finite Field in u2 of size 2^2
+  To:   Finite Field in a of size 2^4
+  Defn: u2 |--> a^2 + a), (Finite Field in a of size 2^4, Identity endomorphism of Finite Field in a of size 2^4)]
+(a + 1, 2*a, 2)
+[(Finite Field of size 3, Ring morphism:
+  From: Finite Field of size 3
+  To:   Finite Field in a of size 3^2
+  Defn: 1 |--> 1), (Finite Field in a of size 3^2, Identity endomorphism of Finite Field in a of size 3^2)]
+(2*b, x^2 + 2*x + 2)
+(Finite Field in w2 of size 3^2, True)
+(Finite Field in b of size 3^2, 2*b)
+Finite Field in b of size 3^2
+Finite Field of size 3
+(x^2 + 1, Finite Field in b of size 3^2)
+(x^2 + 1, Finite Field in b of size 3^2)
+(Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in w4 of size 2^4
+  Defn: z2 |--> w4^2 + w4, w4^2)
+Ring morphism:
+  From: Finite Field in a of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: a |--> b^2 + b
+Ring morphism:
+  From: Finite Field in a of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: a |--> b^2 + b
+(5, 3, 7, x + 2, [5], 3)
+(x^2 + 5, [(4, 1), (3, 1)])
+ArithmeticError
+b + 5
+Vector space of dimension 2 over Finite Field of size 7
+(3, 3, True)
+ValueError
+ValueError
+(0, Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field in b of size 5^2
+  Defn: 0 |--> 0, Ring endomorphism of Finite Field of size 5
+  Defn: 0 |--> 0)
+(ad^3 + ad, ad2, ad2 + 1)
+(Finite Field in q of size 2^2, True)
+[c^3 + 1, c^3 + c + 1, c^3 + c^2 + 1, c^3 + c^2 + c]
+[ad, ad^2, ad^3 + 1, ad^3 + ad^2 + ad]
+[c^3 + c + 1, c^6 + c^2 + 1, c^7 + c^4 + c + 1, c^7 + c^6 + c^4 + c^3 + c^2]
+[ad^2 + ad, ad^2 + ad + 1, ad^3 + ad^2, ad^3 + ad^2 + 1]
+[ad^3 + ad, ad^3 + ad + 1]
+((Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in aa of size 2^2
+  Defn: 1 |--> 1), 1)
+(1, 2, 2)
+(2, 2)
+TypeError
+TypeError
+([1]
+[3], [1 2], [4], [2]
+[4], 2, [3 4])
+([1 2]
+[3 4], [], [2]
+[4])
+TypeError
+TypeError
+ZeroDivisionError
+TypeError
+ZeroDivisionError
+ZeroDivisionError
+(Finite Field in a of size 3^2, Finite Field in a of size 3^2, Finite Field in a of size 3^2, Finite Field in a of size 2^3, Finite Field of size 2, Finite Field of size 5)
+Finite Field of size 65521
+ValueError
+ValueError
+True
+(True, True)
+(False, True)
+(a + 1, z2 + 1)
+(a + 1, w2 + 1)
+(w2 + 1, z2 + 1)
+(True, False, False)
+(b^2, b^2, 0, 0)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(Finite Field of size 5, 4)
+False
+ValueError
+True
+Finite Field in z2 of size 2^2
+(True, True)
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in a of size 2^2
+  Defn: 1 |--> 1), (Finite Field in a of size 2^2, Identity endomorphism of Finite Field in a of size 2^2)]
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in b of size 2^4
+  Defn: 1 |--> 1), (Finite Field in w2 of size 2^2, Ring morphism:
+  From: Finite Field in w2 of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: w2 |--> b^2 + b), (Finite Field in b of size 2^4, Identity endomorphism of Finite Field in b of size 2^4)]
+Finite Field in w2 of size 2^2
+0
+(True, False)
+False
+(True, False, False)
+(True, False)
+TypeError
+TypeError
+TypeError
+([], [4])
+(z2 + 4, False, True)
+(True, True, True)
+(Finite Field of size 5, [(Finite Field of size 5, Natural morphism:
+  From: Finite Field of size 5
+  To:   Finite Field of size 5)], False, [(Finite Field of size 5, Natural morphism:
+  From: Finite Field of size 5
+  To:   Finite Field of size 5)])
+([(Finite Field of size 5, Identity endomorphism of Finite Field of size 5)], [])
+ValueError
+(True, True, [(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in a of size 2^2
+  Defn: 1 |--> 1)])
+Finite Field in b of size 2^4
+(Finite Field in b of size 2^4, Identity endomorphism of Finite Field in b of size 2^4)
+[(Finite Field in b of size 2^4, Identity endomorphism of Finite Field in b of size 2^4)]
+[(Finite Field in q of size 2^2, Ring morphism:
+  From: Finite Field in q of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: q |--> b^2 + b)]
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in b of size 2^4
+  Defn: 1 |--> 1), (Finite Field in q2 of size 2^2, Ring morphism:
+  From: Finite Field in q2 of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: q2 |--> b^2 + b), (Finite Field in b of size 2^4, Identity endomorphism of Finite Field in b of size 2^4)]
+TypeError
+[]
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in b of size 2^6
+  Defn: 1 |--> 1), (Finite Field in b2 of size 2^2, Ring morphism:
+  From: Finite Field in b2 of size 2^2
+  To:   Finite Field in b of size 2^6
+  Defn: b2 |--> b^3 + b^2 + b), (Finite Field in b3 of size 2^3, Ring morphism:
+  From: Finite Field in b3 of size 2^3
+  To:   Finite Field in b of size 2^6
+  Defn: b3 |--> b^5 + b^4 + b^2 + 1), (Finite Field in b of size 2^6, Identity endomorphism of Finite Field in b of size 2^6)]
+[(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in b of size 2^6
+  Defn: 1 |--> 1), (Finite Field in b2 of size 2^2, Ring morphism:
+  From: Finite Field in b2 of size 2^2
+  To:   Finite Field in b of size 2^6
+  Defn: b2 |--> b^5 + b^4 + b^3 + 1), (Finite Field in b3 of size 2^3, Ring morphism:
+  From: Finite Field in b3 of size 2^3
+  To:   Finite Field in b of size 2^6
+  Defn: b3 |--> b^5 + b^3 + b^2 + b + 1), (Finite Field in b of size 2^6, Identity endomorphism of Finite Field in b of size 2^6)]
+[(Finite Field of size 3, Ring morphism:
+  From: Finite Field of size 3
+  To:   Finite Field in b of size 3^4
+  Defn: 1 |--> 1), (Finite Field in b2 of size 3^2, Ring morphism:
+  From: Finite Field in b2 of size 3^2
+  To:   Finite Field in b of size 3^4
+  Defn: b2 |--> b^3 + 2*b^2 + 1), (Finite Field in b of size 3^4, Identity endomorphism of Finite Field in b of size 3^4)]
+[(Finite Field in q of size 3^2, Ring morphism:
+  From: Finite Field in q of size 3^2
+  To:   Finite Field in b of size 3^4
+  Defn: q |--> b^3 + 2*b^2 + 1)]
+(Finite Field in b2 of size 5^2, Ring morphism:
+  From: Finite Field in b2 of size 5^2
+  To:   Finite Field in b of size 5^4
+  Defn: b2 |--> b^3 + b^2 + b + 3)
+(Finite Field in b2 of size 5^2, Ring morphism:
+  From: Finite Field in b2 of size 5^2
+  To:   Finite Field in b of size 5^4
+  Defn: b2 |--> 4*b^2)
+x^4 + 2
+[2*c^3 + 2*c^2 + 1, c^3 + c^2]
+[2*c^3 + 2*c^2 + 1, c^3 + c^2]
+[2*z4^3 + 2*z4^2 + 1, z4^3 + z4^2]
+[2*w4^3 + 2*w4^2 + 1, w4^3 + w4^2]
+[z6^5 + z6^4 + z6^2 + 1, z6^4 + z6^2 + z6 + 1, z6^5 + z6]
+[c^4 + c^2 + c + 1, c^5 + c, c^5 + c^4 + c^2 + 1]
+[w3, w3^2, w3^2 + w3]
+[b, b^2, b^2 + b]
+[z6^5 + z6^4 + z6^2 + 1, z6^4 + z6^2 + z6 + 1, z6^5 + z6]
+[z3, z3^2, z3^2 + z3]
+[a, a^2, a^2 + a]
+[a, a^2, a^3 + a^2 + 1, a^4, a^4 + a^3 + a + 1]
+[a, a^2, a^3 + a^2 + 1, a^4, a^4 + a^3 + a + 1]
+[z3, z3 + 2, z3 + 1]
+[z3, z3 + 2, z3 + 1]
+[2*z6^5 + 2*z6^4 + 2, 2*z6^5 + 2*z6^4, 2*z6^5 + 2*z6^4 + 1]
+[2*z6^5 + 2*z6^4, 2*z6^5 + 2*z6^4 + 2, 2*z6^5 + 2*z6^4 + 1]
+[z8^7 + z8^4 + z8^3, z8^6 + z8^3 + z8^2 + z8, z8^6 + z8^3 + z8^2 + z8 + 1, z8^7 + z8^4 + z8^3 + 1]
+[Ring endomorphism of Finite Field in b of size 3^2
+  Defn: b |--> b, Ring endomorphism of Finite Field in b of size 3^2
+  Defn: b |--> 2*b + 1]
+[Ring morphism:
+  From: Finite Field in z2 of size 3^2
+  To:   Finite Field in z4 of size 3^4
+  Defn: z2 |--> 2*z4^3 + 2*z4^2 + 1, Ring morphism:
+  From: Finite Field in z2 of size 3^2
+  To:   Finite Field in z4 of size 3^4
+  Defn: z2 |--> z4^3 + z4^2]
+[Ring morphism:
+  From: Finite Field in w3 of size 2^3
+  To:   Finite Field in z6 of size 2^6
+  Defn: w3 |--> z6^5 + z6^4 + z6^2 + 1, Ring morphism:
+  From: Finite Field in w3 of size 2^3
+  To:   Finite Field in z6 of size 2^6
+  Defn: w3 |--> z6^4 + z6^2 + z6 + 1, Ring morphism:
+  From: Finite Field in w3 of size 2^3
+  To:   Finite Field in z6 of size 2^6
+  Defn: w3 |--> z6^5 + z6]

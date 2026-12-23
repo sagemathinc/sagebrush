@@ -611,7 +611,7 @@ def _finite(B):
     return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext")
 
 
-def series_multiple(v, s, left):
+def _series_multiple(v, s, left):
     """s*v or v*s for a series s and a vector v over a ring: a vector over the series ring of the common ring of
     v's base ring and the coefficients of s, which the two parents decide, never the entries.
 

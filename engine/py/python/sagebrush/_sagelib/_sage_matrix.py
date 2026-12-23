@@ -227,8 +227,8 @@ class Vector(list):
         return _sa().vector(F, list(self))
 
     def _series_multiple(self, s, left):
-        from _sage_series import series_multiple
-        return series_multiple(self, s, left)
+        from _sage_series import _series_multiple
+        return _series_multiple(self, s, left)
 
     def __mul__(self, other):
         if type(other).__name__ == "Series" and not isinstance(self, SeriesVector):

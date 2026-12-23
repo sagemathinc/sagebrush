@@ -68,6 +68,11 @@
   "owner": "series rings",
   "reason": "Laurent series slicing is not available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: Series._target_base :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op or \"+\").lstrip(\"r\"), self._R, o.parent() if hasattr(o, \"parent\") else S0)) #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a TypeError for a series and a number, series or vector over a ring with no common parent (GF(5)[[t]] with QQ[[t]], QQ[[t]] with a vector over GF(5)), as in Sage; not a cap"
+ },
  "lib/_sage_series.py :: _admit_slots :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -102,6 +107,11 @@
   "class": "coverage",
   "owner": "series rings",
   "reason": "LaurentSeriesRing with a count of 0 (Sage makes a ring that cannot print itself, L39): refused rather than guessed; not a cap"
+ },
+ "lib/_sage_series.py :: _series_multiple :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (a, b)) #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a TypeError for a series and a number, series or vector over a ring with no common parent (GF(5)[[t]] with QQ[[t]], QQ[[t]] with a vector over GF(5)), as in Sage; not a cap"
  },
  "lib/_sage_series.py :: _series_ring_from_list :: raise NotImplementedError(\"multivariate power series rings are not available in sagebrush yet\") #0": {
   "class": "coverage",
