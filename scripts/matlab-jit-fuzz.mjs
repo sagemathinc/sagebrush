@@ -1,4 +1,5 @@
-// fuzz.mjs SEED N: a MATLAB program of N random %#jit functions, each called with several arguments in try/catch
+// matlab-jit-fuzz.mjs SEED N: a MATLAB program of N random %#jit functions, each called with several arguments in
+// try/catch. Compiled and interpreted, it must print the same.
 const [seed, N] = process.argv.slice(2).map(Number);
 let s = seed * 7919 + 13;
 const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

@@ -72,6 +72,7 @@ function specialize(d: MatlabDispatcher, nargout: number, types: Ty[]): MatlabSp
     spec.code = emitJs(fn, MATLAB);
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
+    if (Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
     spec.reason = e instanceof Refusal ? e.message : "compiler: " + (e as Error).message;
   } finally {
     if (!recursive) active.delete(mine);

@@ -2693,7 +2693,11 @@ def jit(fun, tree, names, look):
     def builtin(name):
         return look(name) is _B.get(name, _MISS)
 
-    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names, builtin)
+    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names, builtin, _jit_admit)
+
+
+def _jit_admit(need):
+    _admit_bytes(need, "An array")
 
 
 class Anon:

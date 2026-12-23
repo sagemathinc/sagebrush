@@ -11,7 +11,7 @@ import { type Contract, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unboxValue } from "./rt";
 import { structured } from "./structured";
 import { drawPlan, gather, median, sample } from "./python-ops";
-import { arrayLocals, matlabInst } from "./emit-matlab";
+import { arrayLocals, deadArrays, matlabInst } from "./emit-matlab";
 import * as Obj from "../runtime/object";
 
 
@@ -361,7 +361,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         out.push(`${name(p)} = ${tmp[k]};`);
         if (refsOf.has(p)) out.push(`${origin(p)} = ${tmp[k]}r;`);
         if (isU(p)) out.push(`${tagName(p)} = ${tmp[k]}k;`);
-        if (matlab && tyOf(args[k]).k === "arr") out.push(...arrayLocals(p, name).set);
+        // (null: a variable without a value yet)
+        if (matlab && tyOf(args[k]).k === "arr") out.push(`if (${name(p)} !== null) { ${arrayLocals(p, name).set[0]} }`);
       });
       out.push("}");
     }
@@ -396,6 +397,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       if (isU(i)) decl.push(`${tagName(i)} = ""`);
     }
   }
+  const dead = matlab ? deadArrays(order, fn.params) : null;
+  const free = (vs: Iterable<Value> | undefined) => { for (const v of vs ?? []) lines.push(`${name(v)} = ${name(v)}d = null;`); };
   const visited = new Set<Block>();
   const fast = new Map<Block, string[]>();
   const retU = fn.ret?.k === "union";
@@ -406,10 +409,12 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       const from = lines.length;
       if (slow || !direct) lines.push(`case ${b.id + (slow ? offset : 0)}:`);
       if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
+      if (dead) free(dead.at.get(b));
       for (const i of b.insts) {
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
         lines.push(...inst(i, b));
         if (matlab && tyOf(i).k === "arr") lines.push(...arrayLocals(i, name).set);
+        if (dead) free(dead.after.get(i));
         if (refsOf.has(i) && i.op === "tuple") lines.push(`${origin(i)} = [${i.args.map(origin).join(", ")}];`);
         if (refsOf.has(i) && i.op === "item") lines.push(`${origin(i)} = ${origin(i.args[0])}?.[${Number(i.imm)}];`);
         if (!matlab && !slow && checked(i)) {

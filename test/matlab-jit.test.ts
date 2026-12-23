@@ -130,6 +130,39 @@ test("a built-in's name taken by a function of the program's is that function", 
   assert.deepEqual(lines(r), ["double [1 1]: 97"]);
 });
 
+test("names, & and | in a value, and ans: as the interpreter has them", async () => {
+  const bodies: [name: string, call: string, body: string][] = [
+    // (the value of a statement alone is ans)
+    ["a1", "a1(3)", "ans = 1; abs(x+1); r = ans;"],
+    // (& and | short-circuit in a condition only, not in the value of && or ||, even inside a condition)
+    ["a2", "a2([1 2 3])", "r = (1 | x(10)) && 1;"], ["a3", "a3([1 2 3])", "r = ~(0 & x(10)) || 0;"],
+    ["a4", "a4([1 2 3])", "r = 0; if ((1 | x(10)) && 1) == 1, r = 1; end"], ["a5", "a5([1 2 3])", "r = 0; if (1 | x(10)) && 1, r = 1; end"],
+    // (an assignment that never runs makes its name a variable all the same)
+    ["a6", "a6(-1)", "if x > 0, r = 1; return; pi = 4; end, r = pi;"],
+    // (a function of the file, and a variable of its name)
+    ["a7", "a7(3)", "r = other(x) + 1; other = 2; r = r*other;"],
+    ["a8", "a8(3)", "for k = 1:x, if k == 2, w = [k k]; end, end, r = w(1);"], ["a9", "a9(3)", "for k = 1:x, r = k; end"],
+  ];
+  const r = await both(bodies.map(([, c]) => `try, sh(${c}); catch e, disp(e.message); end`).join("\n") + "\n" +
+    bodies.map(([n, , b]) => `function r = ${n}(x) %#jit\n${b}\nend\n`).join("") + "function r = other(x) %#jit\nr = x;\nend\n" + show);
+  assert.deepEqual(lines(r), ["double [1 1]: 4", "Index exceeds the number of array elements. Index must not exceed 3.", "Index exceeds the number of array elements. Index must not exceed 3.",
+    "Index exceeds the number of array elements. Index must not exceed 3.", "double [1 1]: 1", "Unrecognized function or variable 'pi'.", "Unrecognized function or variable 'other'.", "double [1 1]: 2", "double [1 1]: 3"]);
+  for (const n of ["a5", "a8", "a9"]) assert.match(r.report, new RegExp(`^${n}: 1 compiled calls, 0 interpreted calls, 0 given up$`, "m"));
+});
+
+test("a long function with many variables set on some paths only compiles in time", async () => {
+  const n = 100, each = (f: (k: number) => string) => Array.from({ length: n }, (_, k) => f(k)).join("\n");
+  const r = await both(`t = tic; y = f(${n}); s = toc(t); sh(y); if s > 10, disp(s); end
+function r = f(x) %#jit
+${each((k) => `if x > ${k}, v${k} = ${k}; end`)}
+r = 0;
+${each((k) => `if x > ${k}, r = r + v${k}; end`)}
+end
+${show}`);
+  assert.deepEqual(lines(r), [`double [1 1]: ${(n * (n - 1)) / 2}`]);
+  assert.match(r.report, /^f: 1 compiled calls, 0 interpreted calls, 0 given up$/m);
+});
+
 test("random programs: compiled and interpreted agree", async () => {
   let compiled = 0;
   await Promise.all([1, 2, 3, 4].map(async (seed) => {

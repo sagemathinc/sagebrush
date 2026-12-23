@@ -1,6 +1,6 @@
 // The JavaScript of a MATLAB instruction (src/jit/emit-js.ts): plain double arithmetic, which is MATLAB's, and
 // checked element loads and stores of a column-major array, whose buffer and sizes are kept in locals of their own.
-import type { Inst, Ty, Value } from "./ir";
+import { type Block, type Inst, type Param, type Ty, type Value, successors } from "./ir";
 import { refuse } from "./infer";
 
 /** An array value's locals: its buffer, its first element's place, its rows, columns and number of elements. */
@@ -10,6 +10,41 @@ export function arrayLocals(v: Value, name: (v: Value) => string) {
     declare: [`${a}d = null`, `${a}o = 0`, `${a}m = 0`, `${a}c = 0`, `${a}n = 0`],
     set: [`${a}d = ${a}.data; ${a}o = ${a}.offset; ${a}m = ${a}.shape[1]; ${a}c = ${a}.shape[0]; ${a}n = ${a}m * ${a}c;`],
   };
+}
+
+/** Where each array's locals are cleared, so that it can be freed while the call goes on: after an instruction, its
+ * last use in a block that no later one needs it in, and at the start of a block that the way there needed it for. */
+export function deadArrays(order: Block[], params: Value[]) {
+  const isArr = (v: Value) => v.ty?.k === "arr" && !params.includes(v);
+  const live = new Map<Block, Set<Value>>(order.map((b) => [b, new Set()]));
+  // (what a block's terminator passes on, and what its successors need)
+  const out = (b: Block) => {
+    const s = new Set<Value>();
+    for (const [to, args] of successors(b)) {
+      for (const v of args) if (isArr(v)) s.add(v);
+      for (const v of live.get(to)!) if (!to.params.includes(v as Param)) s.add(v);
+    }
+    if (b.term?.k === "ret" && b.term.value && isArr(b.term.value)) s.add(b.term.value);
+    return s;
+  };
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const b of [...order].reverse()) {
+      const s = out(b);
+      for (let k = b.insts.length - 1; k >= 0; k--) { s.delete(b.insts[k]); for (const v of b.insts[k].args) if (isArr(v)) s.add(v); }
+      if (s.size !== live.get(b)!.size) { live.set(b, s); changed = true; }
+    }
+  }
+  const after = new Map<Inst, Value[]>(), at = new Map<Block, Set<Value>>(order.map((b) => [b, new Set()]));
+  for (const b of order) {
+    const s = out(b);
+    for (const [to] of successors(b)) for (const v of s) if (!live.get(to)!.has(v) && !to.params.includes(v as Param)) at.get(to)!.add(v);
+    for (let k = b.insts.length - 1; k >= 0; k--) {
+      const i = b.insts[k];
+      for (const v of new Set([i, ...i.args])) if (isArr(v) && !s.has(v)) { after.set(i, [...(after.get(i) ?? []), v]); s.add(v); }
+    }
+  }
+  return { after, at };
 }
 
 interface Host {

@@ -8,7 +8,8 @@
 // it: a read that finds a name dropped at a join notes the name, and the lowering starts over.
 import type { Expr as SourceExpr, FuncDef, LValue, Stmt as SourceStmt } from "../matlab";
 import { Builder, type Block, type Fn, type Inst, type Op, type Ty, type Value, NONE } from "./ir";
-import { infer, refuse } from "./infer";
+import { Refusal, infer, refuse } from "./infer";
+import { H, INTR, newCtx } from "./rt";
 import {
   BUILTINS, CONSTANTS, INLINE, LOGICAL, MATLAB, NUM, TESTS, type MInst, type Note, type Resolution, builtin, isScalar, lastOf, matrix, name as typeName,
   own, rangeAt, rangeLast, rangeSteps, resolve, transpose,
@@ -41,8 +42,12 @@ function assignments(body: Stmt[], out: Uses = { set: new Set(), indexed: new Se
   return out;
 }
 
+// (the generated code nests a block of JavaScript for each: past this many, engines run out of stack parsing it)
+const MOST_BLOCKS = 1000;
+
 interface Slot { v: Value; /** Whether the variable has a value here; null: it surely has. */ set: Value | null }
 type Env = Map<string, Slot>;
+/** Some reads found a variable dropped at a join: the lowering starts over, with flags for those variables. */
 class Restart extends Error {}
 
 export function lowerMatlab(def: Def, types: Ty[], nargout: number, scope: Scope): Fn {
@@ -50,9 +55,11 @@ export function lowerMatlab(def: Def, types: Ty[], nargout: number, scope: Scope
   for (;;) {
     const before = tracked.size;
     try {
-      return lowerOnce(def, types, nargout, scope, tracked);
+      const fn = lowerOnce(def, types, nargout, scope, tracked);
+      if (tracked.size === before) return fn;
     } catch (e) {
-      if (!(e instanceof Restart) || tracked.size === before) throw e;
+      // (a refusal after a dropped variable may be about its stand-in)
+      if (!(e instanceof Restart || e instanceof Refusal) || tracked.size === before) throw e;
     }
   }
 }
@@ -65,12 +72,17 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
   if (types.length > def.params.length) refuse("too many arguments");
   if (!def.outs.length) refuse("a function without outputs");
   if (nargout > def.outs.length) refuse("too many outputs");
+  const written = assignments(def.body), own_ = [...def.params, ...def.outs, ...written.set, ...written.indexed];
+  // (a statement that is a value alone sets ans)
+  if (own_.includes("ans")) refuse("a variable named ans");
   const b = new Builder(def.name, MATLAB.name, types.map((ty, i) => ({ name: def.params[i], ty })));
-  const written = assignments(def.body);
   // (the names that are variables at this point of the text)
   const vars = new Set([...def.params, ...def.outs]);
   let env: Env = new Map();
 
+  const before = tracked.size, ctx = newCtx();
+  // (Stop, while a long function is compiled)
+  const poll = () => { if (INTR[0] & 17) H.intr(ctx); };
   const emit = (op: Op, args: Value[], note: Note = {}, extra: Partial<Inst> = {}) => b.emit(op, args, { flavor: "ml", deopt: op, note, ...extra } as Partial<MInst>);
   const call = (args: Value[], rule: (ts: Ty[]) => Resolution) => emit("callRuntime", args, { rule });
   const number = (x: number) => b.const(x, NUM);
@@ -84,8 +96,9 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     const s = env.get(n);
     if (!s) {
       if (tracked.has(n)) return refuse(`${n} is used before it has a value`);
+      // (noted, and the rest read too, so that one more pass knows every such variable)
       tracked.add(n);
-      throw new Restart();
+      return b.const(null, NONE);
     }
     if (s.set) {
       const ok = b.newBlock(), no = b.newBlock();
@@ -148,7 +161,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
   function binary(e: Extract<Expr, { k: "bin" }>): Value {
     if (e.op === "&&" || e.op === "||") {
       const yes = b.newBlock(), no = b.newBlock(), end = b.newBlock(["test"]);
-      branch(e, yes, no);
+      branch(e, yes, no, false);
       b.at(yes).br(end, [flag(true)]);
       b.at(no).br(end, [flag(false)]);
       b.at(end);
@@ -171,16 +184,17 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
   }
   const truth = (v: Value, whole = false) => emit("math", [v], { fn: "truth", whole });
 
-  /** Goes to `yes` or to `no` as the condition says; the operators of one short-circuit (`&` and `|` too). */
-  function branch(e: Expr, yes: Block, no: Block, whole = false): void {
+  /** Goes to `yes` or to `no` as e says. cond: in an if's or while's condition, where & and | short-circuit too;
+   * whole: e is all of it. */
+  function branch(e: Expr, yes: Block, no: Block, cond: boolean, whole = false): void {
     const before = env;
     env = new Map(env);
-    if (e.k === "bin" && ["&&", "&", "||", "|"].includes(e.op)) {
+    if (e.k === "bin" && (e.op === "&&" || e.op === "||" || (cond && (e.op === "&" || e.op === "|")))) {
       const next = b.newBlock();
-      if (e.op[0] === "&") branch(e.l, next, no); else branch(e.l, yes, next);
+      if (e.op[0] === "&") branch(e.l, next, no, cond); else branch(e.l, yes, next, cond);
       b.at(next);
-      branch(e.r, yes, no);
-    } else if (e.k === "un" && (e.op === "~" || e.op === "!")) branch(e.e, no, yes);
+      branch(e.r, yes, no, cond);
+    } else if (e.k === "un" && (e.op === "~" || e.op === "!")) branch(e.e, no, yes, cond);
     else b.cbr(truth(expr(e), whole), yes, no);
     env = before;
   }
@@ -198,6 +212,8 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
   /** A call of a function: one of the file's own marked ones, or a built-in it knows. */
   function apply(f: string, args: Expr[], outs: number): Value {
     if (scope.local(f)) {
+      // (in the translated function its name is that variable everywhere, unset here)
+      if (own_.includes(f)) return refuse(`${f}, a function of the file and a variable here`);
       const xs = args.map(expr);
       return emit("call", xs, { rule: (ts) => { const s = scope.callee(f, outs, ts); return { ty: s.ty, imm: s.run as any }; } });
     }
@@ -302,7 +318,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     names.forEach((n, k) => { const f = flags.indexOf(n); env.set(n, { v: head.params[k], set: f < 0 ? null : head.params[names.length + f] }); });
     const k = head.params[names.length + flags.length];
     const body = b.newBlock(), done = b.newBlock(), top = env, breaks: Exit[] = [];
-    if (s.k === "while") branch(s.cond, body, done, true);
+    if (s.k === "while") branch(s.cond, body, done, true, true);
     else b.cbr(emit("cmp", [k, to!], { rel: down ? "ge" : "le" }), body, done);
     loop = {
       next() {
@@ -346,7 +362,10 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     const arrays: Value[] = b.fn.params.filter((p) => p.ty!.k === "arr"), values: Value[] = [];
     for (const n of outs) {
       // (an output without a value: an error, or none where no output was asked for)
-      if (!env.has(n)) return b.deopt(`${n} has no value`);
+      if (!env.has(n)) {
+        if (written.set.has(n)) tracked.add(n);
+        return b.deopt(`${n} has no value`);
+      }
       const v = read(n), held = [...arrays, ...values];
       values.push(held.length ? call([v, ...held], ([t]) => (t.k === "union" ? refuse(`an output that is a ${typeName(t)}`) : { ty: t, imm: own })) : v);
     }
@@ -360,7 +379,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
         // (an error: the interpreter raises it, from the call's start)
         if (f === "error" && !vars.has(f) && !scope.local(f)) { scope.builtin(f); return b.deopt("error()"); }
         if (s.print) refuse("a statement that prints (it has no semicolon)");
-        // (its value would be ans, which no compiled function reads)
+        // (its value would be ans, which this function does not have: refused above)
         expr(e);
         return;
       }
@@ -393,7 +412,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
         const exits: Exit[] = [];
         for (const [c, body] of s.clauses) {
           const yes = b.newBlock(), no = b.newBlock();
-          branch(c, yes, no, true);
+          branch(c, yes, no, true, true);
           const before = env;
           b.at(yes);
           env = new Map(before);
@@ -416,15 +435,24 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     }
   }
   function statements(body: Stmt[]) {
-    for (const s of body) {
-      if (b.block.term) break;
+    for (const [k, s] of body.entries()) {
+      if (b.block.term) {
+        // (never run, but its assignments make their names variables from here on)
+        const rest = assignments(body.slice(k));
+        for (const n of [...rest.set, ...rest.indexed]) vars.add(n);
+        break;
+      }
+      poll();
       statement(s);
     }
   }
   statements(def.body);
   if (!b.block.term) leave();
+  if (tracked.size > before) throw new Restart();
+  if (b.fn.blocks.length > MOST_BLOCKS) refuse("it is too long");
 
   infer(b.fn, { ...MATLAB, result(i, ts) {
+    poll();
     const r = resolve(i, ts);
     if (r.imm) i.imm = r.imm;
     return r.ty;

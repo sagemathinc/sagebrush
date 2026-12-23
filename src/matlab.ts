@@ -381,9 +381,6 @@ export const NESTING_MESSAGE = "this code is nested too deeply";
 export const MAX_CHAIN = 4000;
 export const CHAIN_MESSAGE = "this expression is too long";
 
-// (SAGEBRUSH_MATLAB_JIT=force compiles every function, as if each were marked: for tests)
-const forceJit = () => typeof process !== "undefined" && process.env?.SAGEBRUSH_MATLAB_JIT === "force";
-
 class Parser {
   private i = 0;
   private nest = 0; // the parser's current nesting (MAX_NESTING)
@@ -1674,7 +1671,8 @@ class Emitter {
     // (with an arguments block: the positional arguments declared, nargin(fun)'s count)
     const npos = f.args.length ? `, ${f.params.filter((p) => !f.args.some((a) => a.field && a.name === p)).length}` : "";
     this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"}${npos})`);
-    if (f.jit || forceJit()) this.jitMark(f, py, imports?.length ? "import statements" : opts.nest || f.nested ? "nested functions" : this.classCtx ? "a class's method" : null);
+    // (SAGEBRUSH_MATLAB_JIT=force compiles every function, as if each were marked: for tests)
+    if (f.jit || (typeof process !== "undefined" && process.env?.SAGEBRUSH_MATLAB_JIT === "force")) this.jitMark(f, py, imports?.length ? "import statements" : opts.nest || f.nested ? "nested functions" : this.classCtx ? "a class's method" : null);
   }
 
   /** A function marked %#jit: its syntax tree, for the compiler (src/jit/matlab-dispatch.ts), or why it has none;

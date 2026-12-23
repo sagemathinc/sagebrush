@@ -21,6 +21,9 @@ export interface Dispatcher {
 export const known = new WeakMap<object, string>();
 export const dispatchers = new WeakMap<object, Dispatcher>();
 
+/** lib/_matlab.py's check that this host has room for an array of so many bytes: it raises where it hasn't. */
+export const matlabHost: { admit: ((bytes: number) => unknown) | null } = { admit: null };
+
 /** A MATLAB function marked %#jit (src/jit/matlab-dispatch.ts), and what each signature of it became. */
 export interface MatlabSpec {
   types: Ty[];

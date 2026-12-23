@@ -69,7 +69,7 @@ end, end
 r = L(end,end);
 end
 function u = heat(n,s) %#jit
-u = zeros(1,n); u(n/2) = 1; 
+u = zeros(1,n); u(n/2) = 1;
 for t=1:s
  v = u;
  for i=2:n-1, v(i) = u(i) + 0.25*(u(i-1)-2*u(i)+u(i+1)); end

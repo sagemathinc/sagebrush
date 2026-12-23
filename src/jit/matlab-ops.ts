@@ -1,12 +1,15 @@
 // The MATLAB contract (design/jit.md §4.2) and the operations compiled MATLAB code calls. A number is a double, a
 // comparison a logical, an array a column-major NDArray whose stored shape is MATLAB's reversed (lib/_matlab.py's
 // values). Nothing here answers differently from lib/_matlab.py: what it would refuse, or answer with a value of
-// another kind (a complex root, a grown array), deopts, and the interpreter runs the call from its start.
+// another kind (a complex root, a grown array), deopts, and the interpreter runs the call from its start. The one
+// difference: which sign bit a NaN has, which JavaScript does not say.
 import { NDArray, empty, jitSupport } from "../runtime/numpy";
 import { glibcPow } from "../runtime/libm";
+import { T, isinstance } from "../runtime/object";
 import { type Inst, type ScalarTy, type Ty, NONE, arr, scalar, tuple, tyKey, union } from "./ir";
 import { type Contract, joinStructural, refuse } from "./infer";
 import { type Ctx, H, INTR, bail } from "./rt";
+import { matlabHost } from "./state";
 
 export const NUM = scalar("f64", "ml"), LOGICAL = scalar("bool", "ml");
 export const NUMS = arr(NUM, 2, "F"), LOGICALS = arr(LOGICAL, 2, "F");
@@ -35,9 +38,17 @@ export interface MInst extends Inst { note?: Note }
 const poll = (c: Ctx) => { if (INTR[0] & 17) H.intr(c); };
 // (MATLAB refuses an array of 5 GB or more here, lib/_matlab.py _made; the interpreter says so)
 const MOST = 2 ** 29;
+/** An array of n elements, zeros, where this host has room for it; else the interpreter's to refuse. */
+function room(shape: number[], dt: any): NDArray {
+  const bytes = shape.reduce((a, b) => a * b) * dt.ctor.BYTES_PER_ELEMENT;
+  if (bytes > 1 << 22) {
+    try { matlabHost.admit?.(bytes); } catch (e) { return isinstance(e, T.KeyboardInterrupt) ? (() => { throw e; })() : bail("not enough memory for an array"); }
+  }
+  return empty(shape, dt);
+}
 export function make(rows: number, cols: number, logical = false): NDArray {
   if (!(Number.isInteger(rows) && Number.isInteger(cols) && rows >= 0 && cols >= 0 && rows * cols < MOST)) return bail("these array sizes");
-  return empty([cols + 0, rows + 0], logical ? D.bool : D.float64);
+  return room([cols + 0, rows + 0], logical ? D.bool : D.float64);
 }
 export const rowsOf = (a: NDArray) => a.shape[1], colsOf = (a: NDArray) => a.shape[0];
 
@@ -296,7 +307,7 @@ export function matrix(rows: number, cols: number, ts: Ty[]): Resolution {
 
 // ------------------------------------------------------------------ the contract
 
-const LIMIT = "it changes an array's size";
+const GROWS = "it changes an array's size";
 /** Each operation's result (design/jit.md §4.2). An operation on arrays is given the function that does it (`imm`). */
 export function resolve(i: MInst, ts: Ty[]): Resolution {
   const note = i.note ?? {};
@@ -350,7 +361,7 @@ export function resolve(i: MInst, ts: Ty[]): Resolution {
     case "store": {
       const a = ts[0], v = ts[ts.length - 1];
       for (const t of ts.slice(1, -1)) if (tyKey(t) !== tyKey(NUM)) return refuse(`a ${name(t)} as an index`);
-      if (a.k !== "arr") return refuse(LIMIT);
+      if (a.k !== "arr") return refuse(GROWS);
       if (ts.length > 4) return refuse("more than two indices");
       if (isArr(v)) return refuse("an array assigned to a part of an array");
       if (a.el.rep === "bool" && v.k === "union") return refuse("a double or a logical assigned into a logical array");

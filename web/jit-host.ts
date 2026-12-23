@@ -11,4 +11,4 @@ export { NDArray, admitWork, empty, copy, jitSupport } from "../src/runtime/nump
 export { MT19937, maskedBounded, mask32 } from "../src/runtime/numpy_random";
 export { glibcPow } from "../src/runtime/libm";
 export { INTR } from "../src/runtime/interrupt";
-export { known, dispatchers } from "../src/jit/state";
+export { known, dispatchers, matlabHost } from "../src/jit/state";
