@@ -55,6 +55,12 @@ TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", 
               "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
 for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
     TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
+# (the file functions' orders, R 4.5.3, None for `...`; what a value changes in them is conns.next_arguments's)
+FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "ok", "warn", "encoding"),
+              "cat": ("file", None, "sep", "append"), "file": ("description", "open", "encoding"),
+              "unlink": ("x", "recursive"), "textConnection": ("object", "open"),
+              "scan": ("na.strings", "n", "file", "text", "fileEncoding", "what", "nmax", "sep", "skip", "nlines", "quiet",
+                       "encoding")}
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -793,6 +799,9 @@ class Session:
                             if method is not None:
                                 mode, expr, val = "eval", method, None
                                 continue
+                        if type(order) is _FileOrder:
+                            from .conns import next_arguments
+                            order = next_arguments(self, e.fn.name, plan, order, done)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
                             expr, mode = self._arg(e, order[i]), "eval"
@@ -2201,6 +2210,11 @@ def _as_method(e, err):
     err.frames = frames
 
 
+class _FileOrder(list):
+    """The order of a file function's arguments, looked at again after each (conns.next_arguments)."""
+    __slots__ = ()
+
+
 def _argument_order(name, sig, plan, count):
     """The actuals to force, in evaluation order, for both direct and forwarded calls."""
     order = list(range(count))
@@ -2220,10 +2234,18 @@ def _argument_order(name, sig, plan, count):
             if name == "stop" and plan.count(None) > 1:
                 fs = ("call.", "...", "domain")
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
-        if name == "cat":
-            # (R 4.5.3's cat forces file, then append, before what it writes: cat({cat("T"); "a"}, file = {cat("F");
-            # "x"}) prints F, then T)
-            order.sort(key=lambda j: ("file", "append").index(plan[j]) if plan[j] in ("file", "append") else 2)
+        if name in FILE_ORDER:
+            fs = FILE_ORDER[name]
+            if name == "scan":
+                # (R 4.5.3: n and nmax together are an error before any argument runs; text and the encodings run only
+                # where they are used; what comes before the input where n is counted in it)
+                if "n" in plan and "nmax" in plan:
+                    return []
+                unused = ("text",) if "file" in plan else ("fileEncoding", "encoding")
+                order = [j for j in order if plan[j] not in unused]
+                if "n" in plan:
+                    fs = ("na.strings", "n", "what") + tuple(f for f in fs[2:] if f != "what")
+            order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs)))
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:

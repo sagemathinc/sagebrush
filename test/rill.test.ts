@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { recorded, runAlone } from "./rill-corpus-run";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -2248,20 +2248,26 @@ test("§9: regular file writes and removal use the Python file layer", () => {
 
 // (R makes tempdir() when it starts; Rill makes it at the first write into it, through the same file layer, private,
 // and removes it at exit: only its own directory and the plain files in it)
-test("§9: the session's temporary directory is made by the first write into it and removed at exit, only if still its own", () => {
+test("§9: the session's temporary directory is made by the first write into it and removed at exit with the files the session wrote, never another's", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-tempdir-"));
   try {
     // (the CLI's os has no symlink: the linked fixture is made here)
     mkdirSync(join(dir, "fixture"));
     writeFileSync(join(dir, "target"), "keep");
-    symlinkSync("../target", join(dir, "fixture", "link"));
+    symlinkSync(join(dir, "target"), join(dir, "fixture", "link"));
+    mkdirSync(join(dir, "out"));
+    for (const name of ["dots", "dot", "slashes", "linked", "hard"]) writeFileSync(join(dir, "out", name), "keep\n");
+    symlinkSync(join(dir, "out"), join(dir, "fixture", "folder"), "dir");
+    linkSync(join(dir, "out", "hard"), join(dir, "fixture", "hard"));
     const got = py(String.raw`
 import json, os, shutil, _rill
 from _rill import paths
 from _rill.eval import Session
 out = []
-def session():
+def session(at=None):
     s = Session(out.append, out.append)
+    if at:
+        s.r_tempdir = at
     assert _rill._run(s, 'p <- tempfile(); q <- file.exists(c(tempdir(), p))', out.append) == 0
     d = s.r_tempdir
     assert s.globals["q"].data == [True, False] and not os.path.exists(d)
@@ -2269,37 +2275,92 @@ def session():
 def write(s, code='writeLines("a", p)'):
     out.clear()
     return _rill._run(s, code, out.append)
-ident = lambda d: (os.lstat(d).st_dev, os.lstat(d).st_ino)
+leave = lambda s: paths._remove_tempdir(s.r_tempdir, s.r_tempdir_at, s.r_tempfiles)
 res = {}
 s, d = session()
 assert write(s, 'writeLines("a", "elsewhere")') == 0 and not os.path.exists(d)
 assert write(s) == 0
 res["mode"] = oct(os.lstat(d).st_mode & 0o777)
-paths._remove_tempdir(d, ident(d))
+assert write(s, 'cat("b\\n", file = p, append = TRUE); q <- tempfile(); writeLines("q", q); file.remove(q); writeLines("r", q)') == 0
+leave(s)
 res["removed"] = not os.path.lexists(d)
 # a directory of that name that this session didn't make is neither used nor removed
 s, d = session()
 os.mkdir(d)
 res["foreign"] = [write(s), os.listdir(d)]
 os.rmdir(d)
-# replaced since: left alone
-s, d = session()
+# replaced since: left alone, whether the new directory and a file of the old name in it get the old inodes or not
+res["replaced"] = []
+for name in ("keep", None):
+    for moved in (True, False):
+        s, d = session()
+        assert write(s) == 0
+        p = s.globals["p"].data[0]
+        if moved:
+            os.rename(d, d + "-old")
+        else:
+            shutil.rmtree(d)
+        os.mkdir(d)
+        with open(d + "/keep" if name else p, "w") as f:
+            f.write("a\n")
+        leave(s)
+        res["replaced"].append(len(os.listdir(d)))
+        shutil.rmtree(d)
+        if moved:
+            shutil.rmtree(d + "-old")
+# what others put in it stays: a file, a directory, a link and what it names, and a file of ours they changed
+s, d = session(os.path.abspath("Rtmp"))
 assert write(s) == 0
-old = ident(d)
-os.rename(d, d + "-old")
-os.mkdir(d)
-open(d + "/keep", "w").close()
-paths._remove_tempdir(d, old)
-res["replaced"] = os.listdir(d)
+p = s.globals["p"].data[0]
+os.mkdir(d + "/sub")
+os.rename("fixture/link", d + "/link")
+with open(p, "a") as f:
+    f.write("changed")
+leave(s)
+res["kept"] = [sorted(x if x in ("sub", "link") else "p" for x in os.listdir(d)), open("target").read()]
+os.unlink(d + "/link")
 shutil.rmtree(d)
-# a link in it is removed, never followed; a directory in it is left
-shutil.rmtree(d + "-old")
-os.mkdir("fixture/sub")
-paths._remove_tempdir("fixture", ident("fixture"))
-res["kept"] = [os.listdir("fixture"), open("target").read()]
+# a file outside is never the session's to remove, whatever its path says: there before or not, and whether that write
+# made the directory (the first one does); a name in the directory is, however it is written
+s, d = session(os.path.abspath("Rtmp"))
+def append(path):
+    return write(s, 'cat("more\\n", file = paste0(tempdir(), "%s"), append = TRUE)' % path)
+status = [append("/../out/dots"), append("/../out/new"), append("/.././/out//dot"), append("//../out/slashes")]
+os.rename("fixture/folder", d + "/folder")
+os.rename("fixture/hard", d + "/hard")
+status += [append("/folder/linked"), append("/folder/new2"), append("/hard")]
+status += [append("/./a"), append("//b"), append("/../Rtmp/c"), append("/folder/../Rtmp/e")]
+# made by another program, then only written to; and the session's own, changed by another program in between
+with open(d + "/theirs", "w") as f:
+    f.write("keep\n")
+status += [append("/theirs"), append("/both")]
+with open(d + "/both", "a") as f:
+    f.write("theirs\n")
+status += [append("/both")]
+leave(s)
+res["outside"] = [status, {x: open("out/" + x).read() for x in sorted(os.listdir("out"))}, sorted(os.listdir(d))]
+os.unlink(d + "/folder")
+shutil.rmtree(d)
+# replaced, then written to: the new directory is another's, the new file in it the session's
+s, d = session(os.path.abspath("Rtmp"))
+assert write(s) == 0
+shutil.rmtree(d)
+os.mkdir(d)
+assert write(s) == 0
+leave(s)
+res["adopted"] = os.path.isdir(d)
+shutil.rmtree(d, ignore_errors=True)
+# before the directory is made, a path that goes through it and out again isn't looked for (R's is there)
+s, d = session()
+res["early"] = [write(s, code % "paste0(tempdir(), '/../x')") for code in
+                ["file.exists(%s)", "readLines(%s)", "file(%s, 'r')", "unlink(%s)", "file.remove(%s)"]]
+res["early"].append(os.path.exists(d))
 print(json.dumps(res))
 `, dir);
-    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: ["keep"], kept: [["sub"], "keep"] });
+    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: [1, 1, 1, 1], kept: [["link", "p", "sub"], "keep"],
+      outside: [Array(14).fill(0), { dot: "keep\nmore\n", dots: "keep\nmore\n", hard: "keep\nmore\n", linked: "keep\nmore\n", new: "more\n", new2: "more\n", slashes: "keep\nmore\n" },
+        ["both", "folder", "hard", "theirs"]],
+      adopted: true, early: [1, 1, 1, 1, 1, false] });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -2500,7 +2561,7 @@ def read(fd, count):
     pos += len(part)
     return part
 def info(_):
-    return SimpleNamespace(st_mode=0o100644, st_size=size)
+    return SimpleNamespace(st_mode=0o100644, st_size=size, st_dev=1, st_ino=1)
 conns.os = SimpleNamespace(open=open_read, read=read, close=fds.remove, stat=info, fstat=info,
                            O_RDONLY=0, O_NONBLOCK=2048)
 reserved = 0
@@ -4250,11 +4311,11 @@ test("§9: the gate inventory lists every route in lib/_rill, each with its deci
   for (const k of Object.keys(inventory)) assert.ok(!/^import:(io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: no other file, process or network modules`);
   assert.deepEqual(Object.keys(inventory).filter(k => k.startsWith("host:os.")).sort(), [
     "host:os.O_APPEND", "host:os.O_CREAT", "host:os.O_NOFOLLOW", "host:os.O_NONBLOCK", "host:os.O_RDONLY",
-    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.listdir", "host:os.lseek",
+    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.lseek",
     "host:os.lstat", "host:os.mkdir", "host:os.open", "host:os.read", "host:os.rmdir", "host:os.stat", "host:os.unlink",
     "host:os.write",
   ]);
-  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink", "mkdir", "listdir", "rmdir"]) assert.equal(inventory["host:os." + op].decision, "gated");
+  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink", "mkdir", "rmdir"]) assert.equal(inventory["host:os." + op].decision, "gated");
 });
 
 // (the correctness review's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must

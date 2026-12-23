@@ -2118,6 +2118,10 @@
    "decision": "internal",
    "why": "create only at first open"
   },
+  "host:os.O_EXCL": {
+   "decision": "internal",
+   "why": "a new file in the session's temporary directory: only one this session made is removed at exit"
+  },
   "host:os.O_TRUNC": {
    "decision": "internal",
    "why": "truncate only at first open in write mode"
@@ -2154,9 +2158,17 @@
    "decision": "gated",
    "why": "the session's own temporary directory (private, a random name under /tmp), at the first write into it; R code can't name another"
   },
-  "host:os.listdir": {
-   "decision": "gated",
-   "why": "the session's own temporary directory, at exit, to remove its files"
+  "gate:a path out of the temporary directory before it is made": {
+   "decision": "refused",
+   "why": "R's directory is there from the start; Rill makes it only at the first write, so the system would find nothing"
+  },
+  "gate:a file with a carriage return changed while it is partly read": {
+   "decision": "refused",
+   "why": "R looks ahead after a carriage return, and at the file's end then reads nothing once"
+  },
+  "gate:a long file changed while it is partly read": {
+   "decision": "refused",
+   "why": "where the change shows depends on how R buffered the file (conns.BUFFER)"
   },
   "host:os.rmdir": {
    "decision": "gated",
