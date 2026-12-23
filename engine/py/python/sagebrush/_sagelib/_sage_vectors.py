@@ -83,7 +83,8 @@ def ring_vector(entries, ring=None):
             if type(x).__name__ not in ("FractionFieldElement", "Series", "int"):
                 ring = (ring(0) + x - x).parent()
         inexact = [x for x in entries if _inexact_parent(x) is not None]
-        if inexact and _inexact_parent(_base_zero(ring)) is None and ring is not _sa().SR:
+        zero = _base_zero(ring)
+        if inexact and _inexact_parent(zero) is None and _sa().parent(zero) is not _sa().SR:
             # (over QQ(sqrt(2))(x) a real entry was a fraction near it: Sage's ring is over the reals or the complexes)
             raise NotImplementedError("a vector over %s with an entry of %s is not available in sagebrush yet"
                                       % (ring, _inexact_parent(inexact[0])))
