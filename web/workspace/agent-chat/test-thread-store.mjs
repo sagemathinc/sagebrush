@@ -47,6 +47,13 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   const q = mergeEntries([user("s", "go", { mode: "queued" })], [user("s", "go", { mode: "sent" })])[0];
   const r = mergeEntries([user("s", "st", { mode: "steer", receipt: "delivered" })], [user("s", "st", { mode: "steer", receipt: "steering" })])[0];
   check(q.mode === "sent" && r.receipt === "delivered", "a message's further copy: sent over queued, delivered over steering", [q.mode, r.receipt]);
+  // (a queued message that went out with task updates in front of it has a new id then (preface.ts): still one message,
+  //  the copy sent, under the id the agent knows, whichever copy is merged into which, also where both say sent)
+  const out = user("sbp.6.s", "go", { context: "[note]" });
+  for (const mode of ["queued", "sent"]) for (const [a, b] of [[user("s", "go", { mode }), out], [out, user("s", "go", { mode })]]) {
+    const one = mergeEntries([a], [b]);
+    check(one.length === 1 && one[0].id === "sbp.6.s" && one[0].mode === "sent" && one[0].context === "[note]", `a message sent with task updates, and a copy of it still ${mode} under its first id: one message, as it went out`, one);
+  }
   // (the chat's own fields, three ways: renamed in one copy since the base, kept; pinned in the other, kept)
   const base = thread("x", [user("u1", "one")], { title: "Old" });
   const mine = { ...clone(base), title: "Renamed here" }, theirs = { ...clone(base), pinned: true, entries: [user("u1", "one"), user("u2", "two")] };
@@ -690,6 +697,23 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     const read = (t) => R.isRead(R.readerItems(t)[1], t.reader) && !R.isRead(R.readerItems(t)[0], t.reader);
     check(read(await storedThread(env, "O")) && read(A.x("O")) && read(B.x("O")), `a turn opened in one tab while it ran and in the other at its end (${endFirst ? "the ended" : "the running"} copy written first): read`, [(await storedThread(env, "O")).reader, A.x("O").reader, B.x("O").reader]);
   }
+}
+
+// ---- a queued message that goes out with task updates (preface.ts: its id then says so) while another tab has the chat
+{
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  const A = await tab(env);
+  const q = user("q", "after this", { mode: "queued" });
+  A.state.threads.push(thread("X", [user("h", "hello"), q]));
+  await A.store.flush();
+  const B = await tab(env);
+  Object.assign(q, { id: "sbp.6.q", mode: "sent", context: "[note]" });
+  B.x().entries.push(user("b", "from B"));
+  await B.store.flush(); await A.store.flush();
+  await sleep(60); await B.store.takeRemote(); await A.store.takeRemote();
+  const all = [await storedThread(env, "X"), A.x(), B.x()].map((t) => t.entries.filter((e) => e.text === "after this"));
+  check(all.every((l) => l.length === 1 && l[0].id === "sbp.6.q" && l[0].mode === "sent" && l[0].context === "[note]"), "a queued message sent with task updates while another tab has the chat: once, as sent, in the store and in both tabs", all);
+  check(A.x().entries.includes(q), "…and still the message object the session holds");
 }
 
 const failed = results.filter(([ok]) => !ok).length;

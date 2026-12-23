@@ -685,9 +685,9 @@ export class ChatStore {
     //  messages and turns too: the session holds them (a queued message it marks sent, a running turn), so each keeps
     //  its object, given the merged copy's content)
     const mine = new Map<string, object>();
-    for (const e of t.entries) mine.set(e.kind === "turn" ? "t:" + e.turn_id : "u:" + (e as { id: string }).id, e);
+    for (const e of t.entries) mine.set(entryKey(e), e);
     merged.entries = merged.entries.map((e) => {
-      const o = mine.get(e.kind === "turn" ? "t:" + e.turn_id : "u:" + (e as { id: string }).id) as Record<string, unknown> | undefined;
+      const o = mine.get(entryKey(e)) as Record<string, unknown> | undefined;
       if (!o || o === e) return e;
       const c = e as unknown as Record<string, unknown>;
       for (const k of Object.keys(o)) delete o[k];

@@ -1,6 +1,7 @@
 // The agents chat's turn view (web/agents, and the chat panel to come): a person's message and an agent's turn as DOM
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
+import { messageKey } from "./preface";
 import { ATTENTION_STATES, TOOL_STATUSES, count, errorLine, langOf, own, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 
@@ -41,7 +42,7 @@ function disclosure(e: UserEntry) {
   const label = e.receipt === "rejected" ? "Task updates weren’t sent to the agent"
     : e.mode === "steer" && e.receipt !== "delivered" && e.receipt !== "queued" ? "Task updates awaiting confirmation"
     : "Sagebrush also told the agent: task updates (from the task agents' work)";
-  return `<details class="told"><summary>${label}</summary><pre>${esc(e.context.slice(0, 4000))}</pre></details>`;
+  return `<details class="told" data-k="told:${esc(messageKey(e.id))}"><summary>${label}</summary><pre>${esc(e.context.slice(0, 4000))}</pre></details>`;
 }
 
 export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement {

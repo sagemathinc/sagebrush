@@ -16,9 +16,10 @@
 // turns overwriting each other.
 import type { Artifact, Part, Thread, Turn, UserEntry } from "./events";
 import { mergeReader } from "./reader-model";
+import { messageKey } from "./preface";
 
 type Entry = UserEntry | Turn;
-export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
+export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + messageKey(e.id));
 
 /** `first` with what only `second` has put in: every item of both, once; `pick` chooses between the two copies of an
  *  item both have; `only`, which of second's may go in. Each goes just before the item that follows it in `second`
@@ -58,8 +59,9 @@ export function mergeSeq<T>(first: T[], second: T[], key: (x: T) => string, pick
 }
 
 const RECEIPT: Record<string, number> = { steering: 1, queued: 2, delivered: 3, rejected: 3 };
-/** How far on a copy of the person's message is: its receipt (final ones last), sent after queued, settled. */
-const userRank = (u: UserEntry) => (RECEIPT[u.receipt ?? ""] ?? 0) * 4 + (u.mode === "queued" ? 0 : 2) + (u.settled ? 1 : 0);
+/** How far on a copy of the person's message is: its receipt (final ones last), sent after queued, settled; then the
+ *  one with the id it went out under (preface.ts), which the agent's receipts, turns and log name. */
+const userRank = (u: UserEntry) => ((RECEIPT[u.receipt ?? ""] ?? 0) * 4 + (u.mode === "queued" ? 0 : 2) + (u.settled ? 1 : 0)) * 2 + (messageKey(u.id) !== u.id ? 1 : 0);
 
 const partKey = (p: Part, i: number) => {
   const x = p as { kind: string; id?: string; call?: string };

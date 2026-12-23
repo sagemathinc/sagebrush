@@ -26,10 +26,11 @@
 //
 // The prototype's host items (a sensor's wake, a scheduled prompt, a proposal, another agent's message, a fresh run, a
 // memory request, a sign-in) come with the host lanes, as their fields come into events.ts.
+import { messageKey } from "./preface";
 import type { Thread, Turn, UserEntry } from "./events";
 
 export type Entry = UserEntry | Turn;
-export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
+export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + messageKey(e.id));
 
 /** The reader state kept on the chat's stored thread (`thread.reader`), merged across tabs by mergeReader. */
 export interface ReaderState {

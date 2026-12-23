@@ -15,3 +15,7 @@ export function splitPreface(id: string, text: string): { text: string; context?
   if (!(n < text.length - 2) || text.slice(n, n + 2) !== "\n\n") return { text };
   return { text: text.slice(n + 2), context: text.slice(0, n) };
 }
+
+/** What stays the same of a message's id: a queued message has its plain id until it goes out with a note (`sbp.N.id`),
+ *  so two copies of one chat (another tab's, a journal's) may name the same message either way. */
+export const messageKey = (id: string): string => id.replace(/^sbp\.[1-9]\d*\./, "");

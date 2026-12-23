@@ -1,7 +1,7 @@
 // The agents chat's conversation, apart from any page that draws it (the Agents page, and the chat panel to come): the
 // threads, the person's messages and their queue, the paired agent's turns and permission cards, and a scripted turn
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
-import { splitPreface, withPreface } from "./preface";
+import { messageKey, splitPreface, withPreface } from "./preface";
 import { apply, awayTurn, newThread, runningTurn, type Draft, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
@@ -555,9 +555,12 @@ export class ChatSession {
         thread.agent_seq = e.seq;
         const m = e.params as { id: string; text: string };
         // (a message the person sent from another tab: shown as sent; never queued again, never sent again)
-        if (e.method === "chat.message" && !thread.entries.some((x) => x.kind === "user" && x.id === m.id)) {
-          // (the person's own words, and apart from them the note the page put in front, if it did)
-          const sp = splitPreface(m.id, m.text);
+        const had = thread.entries.find((x): x is UserEntry => x.kind === "user" && messageKey(x.id) === messageKey(m.id));
+        // (the person's own words, and apart from them the note the page put in front, if it did)
+        const sp = splitPreface(m.id, m.text);
+        // (a copy kept from before it went out with a note: the same message, now under the id the agent knows)
+        if (e.method === "chat.message" && had && had.id !== m.id && sp.context) { had.id = m.id; had.context = sp.context; }
+        else if (e.method === "chat.message" && !had) {
           thread.entries.push({ kind: "user", id: m.id, text: sp.text, ...(sp.context ? { context: sp.context } : {}), mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
         }
         if (e.method === "chat.message" && (e.params as { steer?: unknown }).steer !== true)

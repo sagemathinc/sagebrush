@@ -916,6 +916,15 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
     const [r, typed] = reader.current().entries.slice(-2);
     check(r?.text === "What changed?" && r.context === NOTE, "replay keeps the marked note apart from the person's words", r);
     check(typed?.text === wire.text && !typed.context, "identical typed text never becomes a disclosure", typed);
+    // (a copy kept from before the message went out, under its first id: the log's is that message)
+    const kept = { kind: "user", id: wire.id.split(".")[2], text: "What changed?", mode: "sent", time: 1 };
+    const { h: old, host: oh } = host();
+    old.kept = { threads: [{ id: "k", title: "K", entries: [kept], artifacts: [], applied_seq: 0, agent: true }], current: "k" };
+    old.pairing = resumable("aaaaaaaaaaaaaaaa", []);
+    const back = new ChatSession(oh);
+    back.onAgent("chat.replay", { conversation: "k", instance: "aaaaaaaaaaaaaaaa", last: 1, done: true, events: [{ seq: 1, method: "chat.message", params: { ...wire, conversation: "k" } }] });
+    const only = back.current().entries;
+    check(only.length === 1 && only[0].id === wire.id && only[0].text === "What changed?" && only[0].context === NOTE, "replay of a message kept under its first id: the same message, not a second one", only);
   }
 }
 
