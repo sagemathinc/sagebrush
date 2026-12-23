@@ -1126,6 +1126,13 @@ def _eval_string(R, s):
 
 # ------------------------------------------------------------------ elements
 
+def _in_other_variable(o, R):
+    """Whether o is a polynomial in one variable that R lacks: Sage has no common ring for the two,
+    even for a constant (x + QQ['t'](2) is a TypeError for x in QQ[x, y])."""
+    return type(o).__name__ in ("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "Polynomial_padic") \
+        and o.parent().variable_name() not in R._names
+
+
 class MPolynomial:
     """A polynomial in several variables.
 
@@ -1697,6 +1704,8 @@ class MPolynomial:
             A = _scalars_of(o)
             if A is not None and (A is P or not _may_coerce(A, R._base)):
                 return None
+        if _in_other_variable(o, R):
+            return None
         ff = _sys.modules.get("_sage_ff")
         if ff is not None and isinstance(o, ff.Polynomial_ff) and R._base in (_sa().ZZ, _sa().QQ):
             # (R(o) lifts the coefficients; GF(5)[t] has no canonical map to
@@ -1712,7 +1721,7 @@ class MPolynomial:
         polynomial over that base (x + 1/2 is in QQ[x, y] for x in ZZ[x, y],
         x + 1.5 in RR[x, y] for x in QQ[x, y], as in Sage); None otherwise."""
         R = self._ring
-        if isinstance(o, (int, str)) or hasattr(o, "_op"):
+        if isinstance(o, (int, str)) or hasattr(o, "_op") or _in_other_variable(o, R):
             return None
         try:
             if isinstance(o, MPolynomial):
