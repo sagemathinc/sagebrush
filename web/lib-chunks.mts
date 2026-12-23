@@ -22,8 +22,8 @@
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
-// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.spatial and scipy.signal are mod-scipy-special,
-// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
+// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial and scipy.signal are mod-scipy-special,
+// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
 // matplotlib._colorbar is mod-matplotlib-colorbar;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
@@ -125,6 +125,12 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_data") return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
+  if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
+  // (and the sparse matrices, the same way: matlab-sparse)
+  if (top === "_matlab_sparse") return "matlab-sparse";
+  // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
+  if (/^_matlab_(linalg|poly)$/.test(top)) return "matlab-numeric";
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)
@@ -133,13 +139,16 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
+  // (the set functions, with the array functions: setxor is one of these; and the random numbers)
+  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
-  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.spatial and scipy.signal: each a group of its own,
-  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-spatial and mod-scipy-signal, so that
+  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial and scipy.signal: each a group of its own,
+  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial and mod-scipy-signal, so that
   // importing scipy's other submodules (mod-scipy) doesn't fetch them, nor they
   // those)
-  const sub = /^scipy\/(special|stats|optimize|linalg|spatial|signal)(?:\.py$|\/)/.exec(path);
+  const sub = /^scipy\/(special|stats|optimize|linalg|ndimage|spatial|signal)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that

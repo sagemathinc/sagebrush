@@ -349,10 +349,11 @@ async function main() {
   }
   // (a notebook as written: all of it, cells with their outputs, its language, its metadata, everything a later save
   // replaces; key order aside.  Not the store's own envelope, which the workspace sets on every write (the revision,
-  // the journal's marks, and the name, from the path): the correctness review B1-COPY-1)
+  // the journal's marks, the autosave's id, and the name, from the path): the correctness review B1-COPY-1.  Every field
+  // IdbStore.save leaves out of a record is here: test-share-copy-race.mjs reads them from stores.js)
   const canon = (v: any): any => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
   const asWritten = (d: any) => {
-    const { id: _i, rev: _r, updated: _u, baseRev: _b, j: _j, hash: _h, unjournaled: _n, stampOf: _s, name: _m, ...rest } = d ?? {};
+    const { id: _i, rev: _r, updated: _u, baseRev: _b, j: _j, hash: _h, unjournaled: _n, stampOf: _s, name: _m, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...rest } = d ?? {};
     return JSON.stringify(canon({ ...rest, cells: rest.cells ?? [], mode: rest.mode ?? "python" }));
   };
   const sameDoc = (a: any, b: any) => asWritten(a) === asWritten(b);
@@ -462,7 +463,13 @@ async function main() {
       if (!kernel.worker) kernel.start();
       if (gh) (kernel as any).worker?.postMessage({ startDir: startDirOf(f) });
       // (where the sandbox can't run, a Run touches no cell: the page says why once, the outputs as shared kept)
-      nb ??= createNotebook($("#nb"), { kernel, staleOnLoad: true, assetBase: "/", refuseRun: () => (RUNNER_BROWSER ? false : (($("#status").textContent = sandboxText.no), true)) });
+      // (nor in a language the interpreter doesn't run: GNU Octave, GNU R, CPython)
+      const refuseRun = () => {
+        const why = RUNNER_BROWSER ? WorkerKernel.cantRun(nb?.mode) : sandboxText.no;
+        if (why) $("#status").textContent = why;
+        return !!why;
+      };
+      nb ??= createNotebook($("#nb"), { kernel, staleOnLoad: true, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
       // (the book's version, when the reader has a copy, keeps nothing: their copy is one, and it isn't written over)
       store = new CopyStore(doc, f, copy, !(at && which === "original" && copies()[keyOf(f)]));
       await nb.attach(store);

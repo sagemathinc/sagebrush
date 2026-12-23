@@ -17,6 +17,9 @@ import {
   declaresFrontmatter,
   declaresGeometry,
   declaresNatbib,
+  declaresTables,
+  declaresRefNames,
+  declaresSage,
 } from "./engine/pipeline.mjs";
 import {
   setKatex,
@@ -25,7 +28,11 @@ import {
   installFrontmatter,
   installGeometry,
   installJournals,
+  installDocNames,
   installNatbib,
+  installTables,
+  installRefNames,
+  installSageShow,
   installAlgorithms,
 } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
@@ -47,13 +54,19 @@ const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex
 //  one of them, else when a render says so (needFrontmatter))
 const loadFrontmatter = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-frontmatter.js", self.location.href).href).then(installFrontmatter));
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
+// (the tables' code, engine/tables.mjs: the same, when the text has a table or a render meets one (needTables))
+const loadTables = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-tables.js", self.location.href).href).then(installTables));
 const loadAlgorithms = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-algorithms.js", self.location.href).href).then(installAlgorithms));
 // (geometry's options, engine/geometry.mjs: a chunk of its own, fetched with KaTeX's when the text loads geometry, else
 //  when a render says so (needGeometry))
 const loadGeometry = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-geometry.js", self.location.href).href).then(installGeometry));
 const loadJournals = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-journals.js", self.location.href).href).then(installJournals));
+const loadDocNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-docnames.js", self.location.href).href).then(installDocNames));
 // (natbib's citations, engine/natbib.mjs: the same, when the text loads natbib or a render says so (needNatbib))
 const loadNatbib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-natbib.js", self.location.href).href).then(installNatbib));
+// (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs: the same)
+const loadRefNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-refnames.js", self.location.href).href).then(installRefNames));
+const loadSageShow = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-sageshow.js", self.location.href).href).then(installSageShow));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
@@ -80,6 +93,9 @@ self.onmessage = async (e: MessageEvent) => {
       declaresFrontmatter(t0) && loadFrontmatter().catch(() => {}),
       declaresGeometry(t0) && loadGeometry().catch(() => {}),
       declaresNatbib(t0) && loadNatbib().catch(() => {}),
+      declaresTables(t0) && loadTables().catch(() => {}),
+      declaresRefNames(t0) && loadRefNames().catch(() => {}),
+      declaresSage(t0) && loadSageShow().catch(() => {}),
     ]);
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
     const sage = m.sage && m.sage.wrapper === WRAPPER_VERSION && Array.isArray(m.sage.saved) ? { saved: m.sage.saved.slice(0, 1000) } : undefined;
@@ -93,11 +109,16 @@ self.onmessage = async (e: MessageEvent) => {
     // (the inputs with a .bib's .bbl made for the keys the render cites, inputs.ts renderInputs: a \cite inside a macro gets
     //  its entry, as LaTeX's second run; their version with the .bbl's hash, inputsVersion)
     const optsOf = (x: ReturnType<typeof engineInputs> | null) => x ? { inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, version: inputsVersion(x, inputs!.version) } } : {};
-    let opts = {} as ReturnType<typeof optsOf>, r: any;
-    if (inputs) {
-      const got = renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold: !!m.cold, ...o }); opts = o; return res; });
-      r = got.r;
-    } else r = eng.update(text, { cold: !!m.cold });
+    let opts = {} as ReturnType<typeof optsOf>;
+    const settle = (cold: boolean): any => {
+      if (!inputs) return eng!.update(text, { cold });
+      return renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold, ...o }); opts = o; return res; }).r;
+    };
+    let r = settle(!!m.cold);
+    // (a table the text didn't declare, in an \input or made by a macro: its chunk first, and the inputs settled again with
+    //  its cells read, as a \cite in one adds its entry to the .bbl and an overlay command asks for beamer)
+    if (r.needTables && await loadTables().then(() => true, () => false)) r = settle(false);
+    const cited = hasBib ? JSON.stringify(r.cites?.keys) : "";
     // (beamer's, PythonTeX's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
     //  rendered again after each, not expanded again)
     r = await withChunks(r, {
@@ -105,11 +126,17 @@ self.onmessage = async (e: MessageEvent) => {
       frontmatter: loadFrontmatter,
       pythontex: loadPythontex,
       algorithms: loadAlgorithms,
+      tables: loadTables,
       figures: loadFigures,
       geometry: loadGeometry,
       journals: loadJournals,
+      docnames: loadDocNames,
       natbib: loadNatbib,
+      sageshow: loadSageShow,
+      refnames: loadRefNames,
     }, () => eng.update(text, opts));
+    // (a \cite a chunk's render brought, in a table or a text a PythonTeX result makes: the .bbl made again with it)
+    if (hasBib && JSON.stringify(r.cites?.keys) !== cited) r = settle(false);
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)
