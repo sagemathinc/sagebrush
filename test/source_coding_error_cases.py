@@ -59,6 +59,16 @@ SOURCES = {
     "nul": b"x = 1\n\0\n",
     "nul_latin": b"# coding: latin-1\nx = '\xe9\0'\n",
     "syntax_error_latin": b"# coding: latin-1\nx = '\xe9' +\n",
+    # (names as codecs.lookup takes them: encodings.aliases', and no other spelling)
+    "alias_1252": b"# coding: 1252\nx = '\x80'\n",
+    "alias_iso8859": b"# coding: iso8859\nx = '\xe9'\n",
+    "alias_utf8_ucs2": b"# coding: utf8_ucs2\nx = '\xc3\xa9'\n",
+    "not_a_name_cp_1252": b"# coding: cp-1252\nx = 1\n",
+    "not_a_name_utf8_sig": b"# coding: utf8-sig\nx = 1\n",
+    "unknown_gb": b"# coding: gb-not-real\nx = 1\n",
+    # (a lone surrogate the declared codec gives: not UTF-8 source)
+    "surrogate": b"# coding: raw-unicode-escape\nx = '\\ud800'\n",
+    "surrogate_third": b"# coding: raw-unicode-escape\ny = 1\nx = 'ab\\udc80'\n",
 }
 
 
@@ -98,6 +108,10 @@ try:
     show("str: unknown", lambda: run("# coding: nope\nx = 'é€'\n", "compile"))
     show("eval", lambda: eval(b"# coding: latin-1\n'\xe9'\n"))
     show("eval: bad", lambda: eval(b"'\xe9'"))
+    # a str subclass names the file as a str does
+    class Name(str):
+        pass
+    show("str subclass filename", lambda: ast.parse(b"x = '\xe9'", Name("<named>")))
     # reload() reads the file as import does
     m = importlib.import_module("sc_latin")
     with open(m.__file__, "wb") as f:

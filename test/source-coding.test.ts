@@ -112,6 +112,16 @@ const PROGRAMS: Record<string, string> = {
   badAsciiHere: "# coding: ascii \xe9\nprint(1)\n",
   utf16: "\xff\xfex\0=\x001\0\n\0",
   onlyAComment: "# \xe9\n",
+  badAfterCode: "x = 1\nprint('\xe9')\n",
+  badThenDeclared: "# bad \xff\n# coding: utf-8\nprint(42)\n",
+  bomBadFirst: BOM + "# bad \xff\nprint(42)\n",
+  surrogate: "# coding: raw-unicode-escape\nprint(ascii('\\ud800'))\n",
+  surrogateThird: "# coding: raw-unicode-escape\nx = 1\ny = 'ab\\udc80'\n",
+  alias1252: "# coding: 1252\nprint(ascii('\x80'))\n",
+  aliasIso8859: "# coding: iso8859\nprint(ascii('\xe9'))\n",
+  notANameCp1252: "# coding: cp-1252\nprint(1)\n",
+  notANameUtf8Sig: "# coding: utf8-sig\nprint(1)\n",
+  unknownGb: "# coding: gb-not-real\nprint(1)\n",
 };
 
 test("source coding: a program file, and one on stdin, read as CPython's: its output, SyntaxError and exit status", () => {
@@ -147,10 +157,10 @@ test("source coding: a program piped to stdin is read in its declared codec, and
     const r = spawnSync(process.execPath, [CLI, "-m", "undeclared"], { cwd: dir, encoding: "utf8" });
     assert.deepEqual([r.status, r.stdout], [1, ""]);
     assert.match(r.stderr, /undeclared\.py", line 2\n.*\n.*\^\nSyntaxError: Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see/);
-    // (the line the byte is on: CPython's file reader calls the second line, after a line of code, line 1)
+    // (CPython's file reader calls the second line, after a line of code, line 1; its text is the second line's)
     const f = spawnSync(process.execPath, [CLI, join(dir, "undeclared.py")], { encoding: "utf8" });
     assert.equal(f.stdout, "");
-    assert.match(f.stderr, /undeclared\.py", line 2\n/);
+    assert.match(f.stderr, /undeclared\.py", line 1\n    print\('.'\)\n.*\^\nSyntaxError: Non-UTF-8 code starting with '\\xe9' in file .*undeclared\.py on line 1, but no encoding declared; see/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -163,12 +173,21 @@ test("source coding: a codec CPython has and Sagebrush doesn't is refused by nam
   }
 });
 
-test("source coding: Sage's load() reads a file in its declared codec", () => {
+// (Sage 10.10's load() reads a .py or .sage file as UTF-8 text, so a coding declaration is a comment there)
+test("source coding: Sage's load() reads a file as UTF-8 text, as Sage's does", () => {
   const dir = mkdtempSync(join(tmpdir(), "source-coding-"));
   try {
-    for (const ext of ["py", "sage"]) writeFileSync(join(dir, "latin." + ext), Buffer.from("# coding: latin-1\nprint(ascii('\xc3\xa9'))\n", "latin1"));
+    for (const ext of ["py", "sage"]) {
+      writeFileSync(join(dir, "latin." + ext), Buffer.from("# coding: latin-1\nprint(ascii('\xc3\xa9'))\n", "latin1"));
+      writeFileSync(join(dir, "bad." + ext), Buffer.from("# coding: latin-1\nprint(ascii('\xe9'))\n", "latin1"));
+    }
     const out = execFileSync(process.execPath, [CLI, "--sage", "-c", "load('latin.py', 'latin.sage')"], { cwd: dir, encoding: "utf8" });
-    assert.equal(out, "'\\xc3\\xa9'\n'\\xc3\\xa9'\n");
+    assert.equal(out, "'\\xe9'\n'\\xe9'\n");
+    for (const ext of ["py", "sage"]) {
+      const r = spawnSync(process.execPath, [CLI, "--sage", "-c", `load('bad.${ext}')`], { cwd: dir, encoding: "utf8" });
+      assert.equal(r.status, 1, ext);
+      assert.match(r.stderr, /UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9 in position 31: invalid continuation byte/, ext);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

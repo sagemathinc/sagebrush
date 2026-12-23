@@ -122,3 +122,56 @@ test("without PYTHONIOENCODING the streams say utf-8 and their error handlers", 
   const r = run(false, undefined, ["-c", "import sys\nfor f in (sys.stdin, sys.stdout, sys.stderr): print(f.encoding, f.errors)"]);
   assert.equal(r.stdout, "utf-8 strict\nutf-8 strict\nutf-8 backslashreplace\n");
 });
+
+// (codecs.lookup's names: encodings.aliases' and the codec modules' own, normalized as CPython's, from a table made
+// from CPython 3.14.10's: src/runtime/codec-names.ts)
+test("PYTHONIOENCODING: the encoding names CPython takes, and only those", () => {
+  const show = "import sys\nfor f in (sys.stdin, sys.stdout, sys.stderr): print(f.encoding, f.errors)";
+  for (const spec of ["1252", "iso8859", "utf8_ucs2", "UTF 8", "latin 1", "U8", "ISO_8859-1:1987", "646", "Windows-1252:replace"]) same(spec, ["-c", show]);
+  for (const spec of ["utf8-sig", "cp-1252", "utf.8", "latin.1:replace"]) {
+    const [ours, python] = [false, true].map((p) => run(p, spec, ["-c", "print(42)"]));
+    assert.deepEqual([ours.status, ours.stdout], [python.status, python.stdout], spec);
+    assert.equal(ours.stderr, `sagebrush: PYTHONIOENCODING: unknown encoding: ${spec.split(":")[0]}\n`);
+  }
+});
+
+// (CPython's TextIOWrapper reads a chunk of 8192 bytes, or of what the characters still wanted take, whichever is more,
+// and decodes all of it)
+test("PYTHONIOENCODING: a sized read reads and decodes CPython's chunks, and a bad size reads nothing", () => {
+  same("utf-8", ["-c", "import sys; print(len(sys.stdin.read(8193)))"], Buffer.concat([Buffer.alloc(8193, 97), Buffer.from([0xff])]));
+  same("utf-8", ["-c", "import sys\ntry:\n    sys.stdin.read(1)\nexcept UnicodeError as e:\n    print(e)"], Buffer.from("a\xff", "latin1"));
+  same("utf-16-le", ["-c", "import sys; print(len(sys.stdin.read(5000)), len(sys.stdin.read()))"], Buffer.from("x".repeat(9000), "utf16le"));
+  const sizes = "import sys\nfor n in ('x', 1.5, b'1'):\n    try:\n        sys.stdin.read(n)\n    except TypeError as e:\n        print(e)\nprint(repr(sys.stdin.read()))";
+  for (const spec of ["utf-8", "latin-1"]) same(spec, ["-c", sizes], "hi");
+  assert.deepEqual(run(false, undefined, ["-c", sizes], "hi"), run(true, undefined, ["-c", sizes], "hi"));
+});
+
+test("PYTHONIOENCODING: a sized read takes time in proportion to what it reads", () => {
+  same("utf-8", ["-c", "import sys, time\nt = time.process_time()\nn = len(sys.stdin.read(4 << 20))\nprint(n, time.process_time() - t < 2)"], Buffer.alloc((4 << 20) + 10, 97));
+});
+
+test("PYTHONIOENCODING: surrogatepass across two reads; two lone surrogates refused, not joined, in one read or two", () => {
+  same("utf-8:surrogatepass", ["-c", "import sys\ns = sys.stdin.readline()\nprint(len(s), ascii(s[-2:]))"], Buffer.concat([Buffer.alloc(8190, 97), Buffer.from([0xed, 0xa0, 0x80, 0x0a])]));
+  // (CPython keeps '\ud800' and '\udc00' as two code points; a JS string can't, so Sagebrush refuses them, whether one
+  // read or two decoded them)
+  for (const before of [8189, 1]) {
+    const r = run(false, "utf-8:surrogatepass", ["-c", "import sys\ns = sys.stdin.readline()\nprint(len(s), ascii(s[-1]))"], Buffer.concat([Buffer.alloc(before, 97), Buffer.from([0xed, 0xa0, 0x80, 0xed, 0xb0, 0x80])]));
+    assert.equal(r.status, 1, String(before));
+    assert.match(r.stderr, /NotImplementedError: a lone high surrogate followed by a lone low surrogate would become one character/, String(before));
+  }
+});
+
+test("PYTHONIOENCODING and str.encode: surrogateescape's error starts at the first character it can't take, as CPython's", () => {
+  const prog = String.raw`for s in ('\udc80\xe9', '\udc80\udc81\u20ac\udc82', 'a\udc80\u20ac'):
+    try:
+        print(s)
+    except UnicodeEncodeError as e:
+        print('print', e.start, e.end)
+    for enc in ('ascii', 'latin-1', 'utf-8', 'cp1252'):
+        try:
+            s.encode(enc, 'surrogateescape')
+        except UnicodeEncodeError as e:
+            print(enc, e.start, e.end)`;
+  same("ascii:surrogateescape", ["-c", prog]);
+  same("latin-1:surrogateescape", ["-c", prog]);
+});
