@@ -31,7 +31,8 @@ export function fromHtml(html) {
     if (t === "CODE" || t === "TT" || t === "KBD") { const c = plain(n.textContent).replace(/[\t\r\n]+/g, " "); if (!c.trim()) return c; rich = true; const f = "`".repeat(1 + Math.max(0, ...[...c.matchAll(/`+/g)].map((m) => m[0].length))); return f + (f.length > 1 ? " " : "") + c + (f.length > 1 ? " " : "") + f; }
     if (t === "A") { inLink = true; const x = inl(n); inLink = false; const u = (n.getAttribute("href") ?? "").trim().replace(/[<>\\\s\ufdd0-\ufdef]/g, encodeURIComponent); if (!/^(https?:|mailto:)/i.test(u) || !x.trim()) return x; rich = true; return n.textContent.trim() === u && /^[\w:/.%#?=&+-]+[\w/]$/.test(u) ? u : `[${x.trim()}](${/[()]/.test(u) ? `<${u}>` : u})`; }
     if (t === "IMG") { const u = (n.getAttribute("src") ?? "").trim().replace(/[\ufdd0-\ufdef]/g, "").replace(/[<>()\\\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0")); if (!/^https?:/i.test(u)) return ""; rich = true; return `![${plain(n.alt ?? "").replace(/[\s\[\]\\`<]+/g, " ").trim()}](${u})`; }
-    if (n.classList.contains("katex") || n.classList.contains("math")) { const x = n.querySelector("annotation")?.textContent ?? n.dataset.tex; if (x) { rich = true; return `$${plain(x).replace(/[\s$]+/g, " ").trim()}$`; } }
+    if (n.classList.contains("katex") || n.classList.contains("math")) { const x = n.querySelector("annotation")?.textContent ?? n.dataset.tex; if (x) { rich = true; // (on one line, without dollars that would end it: "\\$" is one that shows; a comment ends with its line)
+      return `$${plain(x).replace(/\\([\s\S])|%.*(\n\s*|$)|[\s$]+/g, (m, c) => (c === undefined ? (m[0] === "%" ? "" : " ") : /\s/.test(c) ? "\\ " : m)).trim()}$`; } }
     if (BLOCK.test(t)) return "\n\n" + block(n) + "\n\n";
     return inl(n);
   }
