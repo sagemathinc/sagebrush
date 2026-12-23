@@ -197,6 +197,15 @@ async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
 export function closedElsewhere(threadId: string) {
   if (fileMode) return;
   const t = current(), shut = t.closed ?? [];
+  // (a preview tab the other took for its next file: one shown or worked in here stays, a kept tab from now on)
+  for (const [k, a] of previewed) {
+    if (!k.startsWith(`${threadId}\n`) || t.artifacts.some((x) => x.id === a.id)) continue;
+    previewed.delete(k);
+    if (a.id !== openArtifact && (a.preview || !hosts.has(hostKey(threadId, a.id)))) continue;
+    const { preview: _, ...kept } = a;
+    t.artifacts = [...t.artifacts, kept];
+    save();
+  }
   // (asked once for each close there: a tab that couldn't be closed stays, with its bar, and isn't asked again as the
   //  chat goes on)
   for (const k of tried) if (k.startsWith(`${threadId}\n`) && !shut.includes(k.slice(threadId.length + 1))) tried.delete(k);
@@ -211,6 +220,8 @@ export function closedElsewhere(threadId: string) {
   }
 }
 const tried = new Set<string>();
+/** the tabs shown here that were previews when they were, by chat and artifact, as they are now */
+const previewed = new Map<string, TabArt>();
 
 /** The thread's latest artifact whose tab the person hasn't closed (null: none). */
 export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
@@ -348,6 +359,7 @@ export function renderArtifacts() {
     renderBar(undefined);
     return;
   }
+  if ((a as TabArt).preview || previewed.has(`${thread.id}\n${a.id}`)) previewed.set(`${thread.id}\n${a.id}`, a);
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);

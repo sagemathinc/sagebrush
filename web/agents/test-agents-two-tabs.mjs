@@ -171,7 +171,7 @@ try {
   const row = (name) => `#side-files-body [data-path="${dir}/${name}"]`;
   /** The file's row in a tab's sidebar, its folders opened. */
   const rowIn = async (t, name) => {
-    await t.ev(`(async () => { for (const p of ["/Attachments", ${JSON.stringify(dir)}]) { const r = document.querySelector('#side-files-body [data-path="' + p + '"]'); if (r && !document.querySelector(${JSON.stringify(row(name))})) { r.click(); await new Promise((f) => setTimeout(f, 300)); } } return true; })()`);
+    await t.ev(`(async () => { const find = (p) => document.querySelector('#side-files-body [data-path="' + p + '"]'); for (const p of ["/Attachments", ${JSON.stringify(dir)}]) { let r = find(p); for (let i = 0; !r && i < 40; i++) { await new Promise((f) => setTimeout(f, 50)); r = find(p); } if (r?.getAttribute("aria-expanded") === "false") r.click(); } return true; })()`);
     await t.until(`!!document.querySelector(${JSON.stringify(row(name))})`, 5000);
   };
   await rowIn(one, "notes.txt");
@@ -287,7 +287,9 @@ try {
   await two.front(); await rowIn(two, "loop.ipynb"); await two.click(row("loop.ipynb"));
   await two.until(`!!${NB}?.querySelector(".runb")`); await two.ev(`(${NB}.querySelector(".runb").click(), true)`);
   await two.until(`/· running/.test(${TAB}?.textContent)`, 60000);
-  await one.until(`!!${TAB}`, 8000); await one.front(); await one.click(`#artifacts [data-close$="loop.ipynb"]`);
+  await one.until(`!!${TAB}`, 8000);
+  ok("TT-preview", (await one.ev(`document.querySelector('#artifacts .tab.on')?.dataset.tab`)) === `${dir}/notes.txt` && await shownIn(one, "from two then one"), "a file shown here as a preview, its tab taken there for the next file: it stays shown here, a tab of its own", await one.tabs());
+  await one.front(); await one.click(`#artifacts [data-close$="loop.ipynb"]`);
   await one.until(`!${TAB}`, 5000);
   const again = await one.seen(`!!${TAB}`, 8000);
   ok("TT-running", again && (await two.ev(`/· running/.test(${TAB}?.textContent) && !document.querySelector("#close-running").open`)), "a notebook with a cell running, closed in the other tab: it stays, unasked, its cell running, and is a tab there again", { again, one: await one.tabs(), two: await two.tabs() });
