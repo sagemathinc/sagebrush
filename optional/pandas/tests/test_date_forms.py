@@ -9,7 +9,7 @@ FORMS = ["2024-02-30", "2024-xx-01", "bad", " 2020", "2021", "2020 ", "2020-01 "
          "2020-1-2T03:04:05", "2020-1-2", "2020-01-02 3:04", "2020-1-2 03:04:05", "2020-01-02T3:04", "2020-1-02T03:04",
          "2020-13-01", "", "NaT", None, "2020-1-2T03:04:05.5", "2020-01-02 foo", "1st bar 2020"]
 # (forms with a q, and words, that are no date either)
-WORDS = ["q", "q1", "2024q5", "2024q0", "2024q12", "seq1", "2024q", "20241q", "2024q1 x", "2024-01-0q", "tomorrow", "noon", "xjan", "bad mar", "?"]
+WORDS = ["q", "q1", "2024q5", "2024q0", "2024q12", "seq1", "2024q", "20241q", "2024q1 x", "2024-01-0q", "tomorrow", "noon", "Today", "NOW", "Now", "today ", " now", "now.", "xjan", "bad mar", "?"]
 for errors in ("raise", "coerce"):
     for x in FORMS + WORDS:
         try:
@@ -17,6 +17,14 @@ for errors in ("raise", "coerce"):
         except Exception as e:
             r = type(e).__name__
         print(errors, repr(x), "|", r)
+    for x in ("Today", "NOW", "now "):
+        for y in ([x, "2024-01-01"], ["2024-01-01", x], [x, x]):
+            try:
+                r = [str(t) for t in pd.to_datetime(y, errors=errors)]
+            except Exception as e:
+                r = type(e).__name__
+            print(errors, y, "|", r)
+    print(errors, (pd.Series(pd.to_datetime(["2024-01-01"])) == "Today").tolist())
     for x in FORMS:
         for y in FORMS:
             if x in ("", "NaT", None) and y in ("", "NaT", None):

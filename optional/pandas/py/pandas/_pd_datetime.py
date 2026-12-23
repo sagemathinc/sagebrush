@@ -389,9 +389,9 @@ _QUARTER = re.compile(r"(?:\d\d|\d{4})-?q[1-4]|(?:\d|\d{3}) q[1-4]|[1-4]q(?:-\d|
 
 def _unparsed(s):
     # (no digit and no month's name, or a word that is no part of a date, a time zone's name in capitals aside: pandas'
-    # DateParseError; else a form this subset doesn't read)
+    # DateParseError; else a form this subset doesn't read; "now" and "today" are read as they are here only, not "Today")
     words = re.findall(r"[^\W\d_]+", s)
-    if not _QUARTER.fullmatch(s) and s.strip(" .,").lower() not in ("now", "today") and (
+    if not _QUARTER.fullmatch(s) and s not in ("now", "today") and (
             any(w.lower() not in _DATE_WORDS and w != w.upper() for w in words)
             or not re.search(r"\d", s) and not any(w.lower() in _MONTH_WORDS for w in words)):
         return DateParseError("Unknown datetime string format, unable to parse: %s" % s)

@@ -33,9 +33,25 @@ raise '2024q1 x' | DateParseError
 raise '2024-01-0q' | DateParseError
 raise 'tomorrow' | DateParseError
 raise 'noon' | DateParseError
+raise 'Today' | DateParseError
+raise 'NOW' | DateParseError
+raise 'Now' | DateParseError
+raise 'today ' | DateParseError
+raise ' now' | DateParseError
+raise 'now.' | DateParseError
 raise 'xjan' | DateParseError
 raise 'bad mar' | DateParseError
 raise '?' | DateParseError
+raise ['Today', '2024-01-01'] | DateParseError
+raise ['2024-01-01', 'Today'] | ValueError
+raise ['Today', 'Today'] | DateParseError
+raise ['NOW', '2024-01-01'] | DateParseError
+raise ['2024-01-01', 'NOW'] | ValueError
+raise ['NOW', 'NOW'] | DateParseError
+raise ['now ', '2024-01-01'] | DateParseError
+raise ['2024-01-01', 'now '] | ValueError
+raise ['now ', 'now '] | DateParseError
+raise [False]
 raise '2024-02-30' '2024-02-30' | DateParseError
 raise '2024-02-30' '2024-xx-01' | DateParseError
 raise '2024-02-30' 'bad' | DateParseError
@@ -591,9 +607,25 @@ coerce '2024q1 x' | NaT
 coerce '2024-01-0q' | NaT
 coerce 'tomorrow' | NaT
 coerce 'noon' | NaT
+coerce 'Today' | NaT
+coerce 'NOW' | NaT
+coerce 'Now' | NaT
+coerce 'today ' | NaT
+coerce ' now' | NaT
+coerce 'now.' | NaT
 coerce 'xjan' | NaT
 coerce 'bad mar' | NaT
 coerce '?' | NaT
+coerce ['Today', '2024-01-01'] | ['NaT', '2024-01-01 00:00:00']
+coerce ['2024-01-01', 'Today'] | ['2024-01-01 00:00:00', 'NaT']
+coerce ['Today', 'Today'] | ['NaT', 'NaT']
+coerce ['NOW', '2024-01-01'] | ['NaT', '2024-01-01 00:00:00']
+coerce ['2024-01-01', 'NOW'] | ['2024-01-01 00:00:00', 'NaT']
+coerce ['NOW', 'NOW'] | ['NaT', 'NaT']
+coerce ['now ', '2024-01-01'] | ['NaT', '2024-01-01 00:00:00']
+coerce ['2024-01-01', 'now '] | ['2024-01-01 00:00:00', 'NaT']
+coerce ['now ', 'now '] | ['NaT', 'NaT']
+coerce [False]
 coerce '2024-02-30' '2024-02-30' | ['NaT', 'NaT']
 coerce '2024-02-30' '2024-xx-01' | ['NaT', 'NaT']
 coerce '2024-02-30' 'bad' | ['NaT', 'NaT']
