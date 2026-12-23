@@ -1766,6 +1766,25 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(!s.isRunning(t), "and once it ends, nothing is running", s.isRunning(t));
 }
 
+// (the same with no turn of the paired agent's: a message goes at once though its log is awaited; and Send on one that
+// wasn't sent needs no connection)
+{
+  const { h, host: hs } = host();
+  hs.inPage = () => true;
+  hs.localAgent = () => "Model in browser";
+  h.kept = { threads: [{ id: "c", title: "C", entries: [{ kind: "user", id: "u1", text: "kept back", mode: "queued", unsent: true, time: 1 }], artifacts: [], applied_seq: 0, agent: true, agent_seq: 7, agent_instance: "aaaaaaaaaaaaaaaa" }], current: "c" };
+  const s = new ChatSession(hs);
+  s.sendUnsent(s.current(), "u1");
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "kept back", "an in-page agent's chat, not connected: Send on a message not sent runs it in the page", h.demos.length);
+  h.demos[0].finish();
+  await tick();
+  h.pairing = resumable();
+  s.resume();
+  s.submit("now", "sent");
+  check(h.demos.length === 2 && h.demos[1].prompt === "now", "connected, the paired agent's log awaited: a message runs in the page at once", h.demos.map((d) => d.prompt));
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);
