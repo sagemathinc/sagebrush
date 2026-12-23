@@ -3256,6 +3256,9 @@ export function createNotebook(root, opts = {}) {
     // Serialize with the edits, but give each cell write its own retry state. It cannot
     // supersede a whole document (or another cell), even when it succeeds.
     queueSave({ departure: mine, release }, destination, next, JSON.stringify(next));
+    const pending = unsettled.get(doc.id);
+    lateSaves.set(doc.id, pending);
+    pending.then(() => { if (lateSaves.get(doc.id) === pending) lateSaves.delete(doc.id); });
   }
   // A journal compares the live document with its actual revision and must also write a
   // requested replacement verbatim. Neither uses classic run order or projected positions.
@@ -3336,6 +3339,7 @@ export function createNotebook(root, opts = {}) {
   // (each stored notebook's latest save not yet answered, whichever showing of it asked: its next save runs after it,
   // and attach() reads after it; never another notebook's, whose save may be waiting for a connection)
   const unsettled = new Map();
+  const lateSaves = new Map(); // (those of a late result, by notebook: saveParked)
   // (the page has let go the notebook shown while the next waits for its own save: nothing typed into it until the next
   // one is shown would be kept, so it is held read-only; a detach, or another opening, ends that)
   let endHold = null;
@@ -4176,7 +4180,12 @@ export function createNotebook(root, opts = {}) {
       // journal lock), else what they hold is shown as it was before, as saved, and the next edit saved over it. A store
       // told of what is queued (noteQueued) shows that itself, and a save to a project may take long, or be offline.
       // (Until a result ends that waits for this opening to finish: it can't be waited for here.)
-      for (let own; !s.noteQueued && !opening.late && (own = unsettled.get(saveKey(s)));) {
+      // (A notebook kept in this browser waits only for a late result, which nothing applies here once it has landed: an
+      // edit's save is applied to the notebook shown when it lands (subscribe), its revision checked by the next one, and
+      // it may wait long for the lock another tab holds, with nothing opened meanwhile. A store isn't told of its own
+      // saves: the one shown opened again itself waits for them)
+      const pending = s.appliesSaves && s !== store ? lateSaves : unsettled;
+      for (let own; !s.noteQueued && !opening.late && (own = pending.get(saveKey(s)));) {
         // (the notebook shown opened again itself is held too: what was typed into it would be replaced by the read; what
         // changes it all the same, a run's output, is saved, and waited for, before the read)
         if (!endHold && (!store || saveKey(store) === saveKey(s))) holdEdits();
