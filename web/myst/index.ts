@@ -182,7 +182,8 @@ export function matchDirective(src: string, spaced = false): Directive | null {
     if (ch !== ":") close = closeTicks.test(line);
     else {
       const c = /^ {0,3}(:{3,})(\{)?/.exec(line);
-      if (c && c[2] && c[1].length === n) depth++;
+      // (the book's parser closes at the first long enough)
+      if (c && c[2] && c[1].length === n && !spaced) depth++;
       else if (c && !c[2] && /^ {0,3}:{3,}[ \t]*$/.test(line) && c[1].length >= n) {
         if (depth > 0 && c[1].length === n) depth--;
         else close = true;
@@ -203,6 +204,15 @@ export function matchDirective(src: string, spaced = false): Directive | null {
       }
       body = body.slice(close.index + close[0].length);
     }
+  } else if (spaced) {
+    // (as myst-parser reads them: every line there that starts with a colon, a nested ::: fence's too, though not the
+    // first line of a colon fence's; text there spoils them all)
+    let o: RegExpExecArray | null, bad = false;
+    while (!(ch === ":" && !opts.size && !bad && /^ {0,3}:{3}/.test(body)) && (o = /^[ \t]*:(?:([\w-]+):(?=[ \t\n]|$)[ \t]*)?([^\n]*)(?:\n|$)/.exec(body))) {
+      if (o[1]) opts.set(o[1], unquote(o[2].trim())); else if (/^[^\s:]|^:+[^\s:]/.test(o[2])) bad = true;
+      body = body.slice(o[0].length);
+    }
+    if (bad) opts.clear();
   } else {
     let o: RegExpExecArray | null;
     while ((o = /^[ \t]*:([\w-]+):[ \t]*([^\n]*)(?:\n|$)/.exec(body))) {
@@ -236,11 +246,11 @@ const KNOWN = (name: string) => has(PRF, name) || has(ADMON, name) || ["prf:proo
 // what a count of the published book's numbers also reads the bodies of (Full): the directives of docutils, Sphinx,
 // sphinx-design, sphinx-togglebutton and the book's theme that hold Markdown; an unknown one is an error there, its
 // body never read
-const HOLDS = new Set(["dropdown", "tab-set", "tab-item", "grid", "grid-item", "grid-item-card", "card", "div", "margin", "sidebar", "aside", "container", "compound", "topic", "epigraph", "highlights", "pull-quote", "only", "toggle"]);
+const HOLDS = new Set(["dropdown", "tab-set", "tab-item", "grid", "grid-item", "grid-item-card", "card", "card-carousel", "div", "margin", "sidebar", "aside", "container", "compound", "topic", "epigraph", "highlights", "pull-quote", "only", "toggle"]);
 // (docutils' that take no argument: text on the opening line is their body's first line)
 const NO_ARG = (name: string) => (has(ADMON, name) && name !== "admonition") || ["prf:proof", "epigraph", "highlights", "pull-quote", "compound", "grid-item"].includes(name);
 // (of those, the ones that are an error without their argument)
-const NEEDS_ARG = new Set(["tab-item", "topic", "only"]);
+const NEEDS_ARG = new Set(["tab-item", "topic", "only", "card-carousel"]);
 /** A count of what the published book numbers in a chapter, for the chapters after it (web/myst/book.ts): also what
  * the notebook shows as text or doesn't number: labelled $$ math, a footnote's, an {include}'s and any container's
  * directives.  `all`: the book's math_number_all; `dollars`, `amsmath`: whether it reads $$ math, and LaTeX's
@@ -342,46 +352,70 @@ function included(text: string, opts: Map<string, string>): string | null {
 const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))/m;
 // (only at the file's start: a later "---" is a rule or a directive's options, never front matter)
 export const plainBody = (t: string) => { const m = PLAIN_FM.exec(t); return t.slice(m?.index === 0 ? m[0].length : 0).replace(/^\uFEFF/, ""); };
-/** A MyST notebook's text without the Markdown cells its metadata removes from the published book ("+++" with the tag
- * remove-cell): each to the next cell's start.  (`colons`: whether ::: fences are: a card's +++ is its footer's;
- * `dollars`: whether $$ is math.  Nor is one in an HTML block or in $$ math a cell's.) */
-export function publishedCells(text: string, { colons = true, dollars = true } = {}): string {
-  const out: string[] = [];
-  // (the fence it is in: its character, how many, and the column its lines start at, past 0 for one opened on a list
-  // item's own line, which ends with the item)
-  let removed = false, fence: [string, number, number] | null = null;
-  // (the end of the HTML block or the math it is in; the last line that closes math)
-  // (`para`: after a paragraph's line, which $$ doesn't end)
-  let until: RegExp | null = null, para = false;
-  const lines = text.split("\n"), math = /\$\$[ \t]*(?:\([^()\n]*\)[ \t]*)?$/, closer = lines.findLastIndex((l) => math.test(l));
-  for (const [at, line] of lines.entries()) {
-    const inText = para;
+// Reads lines in order: whether each is right in the document, in no list item, fence, HTML block or $$ math begun
+// above it (one that begins one is)
+function topLevel(lines: string[], colons: boolean, dollars: boolean): { (at: number): boolean; past(): void } {
+  // (the end of the fence, HTML block or math it is in; the column a list item's lines start at; whether the line
+  // before is a paragraph's, right here or in an item)
+  let until: RegExp | null = null, item = 0, para = false;
+  const math = /\$\$[ \t]*(?:\([^()\n]*\)[ \t]*)?$/, closer = lines.findLastIndex((l) => math.test(l));
+  const read = (at: number): boolean => {
+    const line = lines[at], text = para;
     para = false;
     if (until) {
       if (until.test(line)) until = null;
-      if (!removed) out.push(line);
-      continue;
+      return false;
     }
-    if (fence && line.trim() && indent(line, fence[2]) < fence[2]) fence = null;
-    const f = /^( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) {1,4})*)(`{3,}|~{3,}|:{3,})(.*)$/.exec(line);
-    if (fence) {
-      const end = /^\s*(`{3,}|~{3,}|:{3,})\s*$/.exec(line);
-      if (end && end[1][0] === fence[0] && end[1].length >= fence[1] && indent(line, fence[2] + 4) < fence[2] + 4) fence = null;
-    } else if (f && (colons || f[2][0] !== ":")) {
-      fence = [f[2][0], f[2].length, f[1].trim() ? f[1].length : 0];
-      if (!f[1].trim() && f[2][0] !== ":" && /^\{(?:code|raw)-cell\}/.test(f[3])) removed = false;
-    } else if (/^\+{3}/.test(line)) {
-      let tags: unknown = null;
-      try { tags = JSON.parse(line.replace(/^\++/, "") || "{}")?.tags; } catch {}
-      removed = Array.isArray(tags) && (tags.includes("remove-cell") || tags.includes("remove_cell"));
-      out.push("+++");
-      continue;
-    } else if (dollars && !inText && /^ {0,3}\$\$/.test(line)) {
-      if (at < closer && !math.test(line.replace(/^ {0,3}\$\$/, ""))) until = math;
-    } else {
-      const end = htmlEnd(line);
-      if (end && !end.test(line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) until = end;
-      para = !end && !!line.trim() && (inText || (indent(line, 4) < 4 && !linkDefined(line, 0))) && !/^ {0,3}(?:#{1,6}(?:\s|$)|=+\s*$|-+\s*$|%|\([^()\n]+\)=\s*$)/.test(line);
+    if (item && (!line.trim() || indent(line, item) >= item)) {
+      para = !!line.trim();
+      return false;
+    }
+    item = 0;
+    const f = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,}|:{3,})/.exec(line);
+    if (f && (colons || f[1][0] !== ":")) {
+      until = new RegExp(`^ {0,3}${f[1][0]}{${f[1].length},}[ \\t]*$`);
+      return true;
+    }
+    const rule = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line);
+    // (a paragraph is ended by an item with text only, numbered 1 if it is)
+    const m = rule ? null : /^( {0,3}(?:[-*+]|(\d{1,9})[.)]))( +|$)(.*)$/.exec(tabs(line));
+    if (m && !(text && (!m[4] || (m[2] && +m[2] !== 1)))) {
+      item = m[1].length + (m[3].length > 4 || !m[4] ? 1 : m[3].length);
+      para = !!m[4] && !/^(?:`{3}|~{3}|:{3})/.test(m[4]);
+      return true;
+    }
+    if (dollars && !text && /^ {0,3}\$\$/.test(line)) {
+      // (one closed on its line with more after it is a paragraph's)
+      if (line.includes("$$", line.indexOf("$$") + 2)) para = !math.test(line);
+      else if (at < closer) until = math;
+      else para = true;
+      return true;
+    }
+    const end = htmlEnd(line, !text);
+    if (end) {
+      if (!end.test(line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) until = end;
+    } else para = !!line.trim() && !rule && (text || (indent(line, 4) < 4 && !linkDefined(line, 0))) && !/^ {0,3}(?:#{1,6}(?:\s|$)|=+\s*$|-+\s*$|%|\+{3}|\([^()\n]+\)=\s*$)/.test(line);
+    return true;
+  };
+  // (`past`: what the line read last begins was passed over)
+  return Object.assign(read, { past: () => { until = null; para = false; } });
+}
+/** A MyST notebook's text without the Markdown cells its metadata removes from the published book ("+++" with the tag
+ * remove-cell): each to the next cell's start.  (`colons`: whether ::: fences are; `dollars`: whether $$ is math: in
+ * one, a card's say, +++ starts no cell.) */
+export function publishedCells(text: string, { colons = true, dollars = true } = {}): string {
+  const out: string[] = [], lines = text.split("\n"), top = topLevel(lines, colons, dollars);
+  let removed = false;
+  for (const [at, line] of lines.entries()) {
+    if (top(at)) {
+      if (/^ {0,3}(?:`{3,}|~{3,})\{(?:code|raw)-cell\}/.test(line)) removed = false;
+      else if (/^\+{3}/.test(line)) {
+        let tags: unknown = null;
+        try { tags = JSON.parse(line.replace(/^\++/, "") || "{}")?.tags; } catch {}
+        removed = Array.isArray(tags) && (tags.includes("remove-cell") || tags.includes("remove_cell"));
+        out.push("+++");
+        continue;
+      }
     }
     if (!removed) out.push(line);
   }
@@ -402,27 +436,29 @@ const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMEN
 const HTML_OTHER: [RegExp, RegExp][] = [[/^ {0,3}<\?/, /\?>/], [/^ {0,3}<![A-Z]/, />/], [/^ {0,3}<!\[CDATA\[/, /\]\]>/]];
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
-// a tab set's tabs, all of it that is in the published book: anything else right in it is dropped
-function tabItems(body: string): string {
-  let out = "", until: RegExp | null = null;
-  for (let pos = 0; pos < body.length;) {
-    const nl = body.indexOf("\n", pos), next = nl < 0 ? body.length : nl + 1, line = body.slice(pos, nl < 0 ? next : nl);
-    if (until) { if (until.test(line)) until = null; pos = next; continue; }
-    const d = /^ {0,3}(?:`{3}|~{3}|:{3})/.test(line) ? matchDirective(body.slice(pos), true) : null;
-    if (d?.name === "tab-item") out += d.raw.replace(/\n?$/, "\n");
-    // (nor one in a code block or an HTML block)
-    const f = d ? null : /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line), end = d || f ? null : htmlEnd(line);
-    if (f) until = new RegExp(`^ {0,3}${f[1][0]}{${f[1].length},}[ \\t]*$`);
-    else if (end && !end.test(line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) until = end;
-    pos = d ? pos + d.raw.length : next;
+// a tab set's tabs, all of it that is in the published book, and the files it includes: anything else right in it is
+// dropped
+function tabItems(body: string, colons: boolean): (string | Directive)[] {
+  const out: (string | Directive)[] = [], lines = body.split("\n"), top = topLevel(lines, colons, false);
+  for (let pos = 0, at = 0; at < lines.length;) {
+    const line = lines[at], fence = top(at) && /^ {0,3}(?:`{3}|~{3}|:{3})/.test(line);
+    const d = fence && (colons || !/^ *:/.test(line)) ? matchDirective(body.slice(pos), true) : null;
+    if (!d) { pos += line.length + 1; at++; continue; }
+    if (d.name === "tab-item") {
+      const raw = d.raw.replace(/\n?$/, "\n");
+      if (typeof out.at(-1) === "string") out[out.length - 1] += raw; else out.push(raw);
+    } else if (d.name === "include") out.push(d);
+    top.past();
+    pos += d.raw.length;
+    at += d.raw.split("\n").length - (d.raw.endsWith("\n") ? 1 : 0);
   }
   return out;
 }
-// where an HTML block starting on this line ends (kinds 1 to 6), or null: none starts
-function htmlEnd(line: string): RegExp | null {
+// where an HTML block starting on this line ends, or null: none starts (`alone`: a tag alone on its line may)
+function htmlEnd(line: string, alone: boolean): RegExp | null {
   if (HTML_RAW.test(line)) return /<\/(?:script|pre|style|textarea)>/i;
   if (HTML_COMMENT.test(line)) return /-->/;
-  return HTML_OTHER.find(([open]) => open.test(line))?.[1] ?? (HTML_BLOCK.test(line) ? /^\s*$/ : null);
+  return HTML_OTHER.find(([open]) => open.test(line))?.[1] ?? (HTML_BLOCK.test(line) || (alone && HTML_ALONE.test(line)) ? /^\s*$/ : null);
 }
 
 // what docutils passes over to find what a (label)= target names: blank lines, other targets, Markdown cell breaks (+++),
@@ -555,6 +591,13 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
     read(part);
     files.pop();
   };
+  // (a tab set's tabs, those of a file it includes too)
+  const tabSet = (body: string, cell: string, depth: number) => {
+    for (const part of tabItems(body, full!.colons)) {
+      if (typeof part === "string") whole(part, cell, depth);
+      else include(part.arg, part.opts, (t) => tabSet(plainBody(t), cell, depth));
+    }
+  };
   // (says whether it ends in an open paragraph)
   const scan = (text: string, cell: string, depth: number, quote = 0): boolean => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
@@ -569,8 +612,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
     // (where the last thing that may be indexed starts: past it, a list item is read as lines)
     const last = full ? text.length : Math.max(text.lastIndexOf("```"), text.lastIndexOf("~~~"), text.lastIndexOf(":::"), text.lastIndexOf(")="));
     while (pos < text.length) {
-      const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
-      const next = nl < 0 ? text.length : nl + 1;
+      const nl = text.indexOf("\n", pos), next = nl < 0 ? text.length : nl + 1;
+      let line = text.slice(pos, nl < 0 ? text.length : nl);
       // (whether the line before was a paragraph's, which only some blocks may interrupt)
       const afterPara = para, afterItem = item, aim = aimed;
       para = item = false;
@@ -606,8 +649,10 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         blank = false;
         continue;
       }
+      // (a ::: fence that is no directive's: only its body is anything)
+      if (full?.colons && /^ {0,3}:{3,}[^{]*$/.test(line)) line = "";
       blank = !line.trim();
-      const d = full && !full.colons && /^ {0,3}:{3}/.test(line) ? null : matchDirective(text.slice(pos), !!full);
+      const d = !line || full && !full.colons && /^ {0,3}:{3}/.test(line) ? null : matchDirective(text.slice(pos), !!full);
       if (d) {
         // (and its lines with the fence's own indent off)
         const lead = full ? indent(line, 3) : 0;
@@ -621,9 +666,10 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
           else if (d.name === "glossary") for (const m of depth < FULL_DEPTH ? d.body.matchAll(/^([ \t]+)\S.*(?:\n(?:[ \t].*|(?=\n|$)))*/gm) : []) whole(m[0].replace(new RegExp(`^[ \\t]{1,${m[1].length}}`, "gm"), ""), cell, depth + 1);
           // (its cells: a list of lists, else it is an error)
           else if (d.name === "list-table") { if (depth < FULL_DEPTH && listOfRows(d.body)) whole(d.body, cell, depth + 1); }
-          else if (depth < FULL_DEPTH && HOLDS.has(d.name) && (d.arg || !NEEDS_ARG.has(d.name))) {
+          else if (depth < FULL_DEPTH && HOLDS.has(d.name) && (d.arg || !NEEDS_ARG.has(d.name)) && (d.name !== "card-carousel" || /^(?:[1-9]|1[0-2])$/.test(d.arg))) {
             // (a card's header ends at its ^^^ line)
-            whole(d.name === "tab-set" ? tabItems(body) : d.name === "card" || d.name === "grid-item-card" ? body.replace(/^\^{3,}[ \t]*$/m, "") : body, cell, depth + 1);
+            if (d.name === "tab-set") tabSet(body, cell, depth + 1);
+            else whole(d.name === "card" || d.name === "grid-item-card" ? body.replace(/^\^{3,}[ \t]*$/m, "") : body, cell, depth + 1);
           }
         }
         // (as the renderer: past MAX_DEPTH, or not known, shown as text: no number, nothing inside scanned)
