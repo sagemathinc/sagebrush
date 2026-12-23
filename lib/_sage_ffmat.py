@@ -732,6 +732,12 @@ def _real_part_field(C):
     return sa.RealField(_num_kind(C)[2])
 
 
+def _algebraic(R):
+    """Whether R is AA or QQbar."""
+    q = _sys.modules.get("_sage_qqbar")
+    return q is not None and (R is q.AA or R is q.QQbar)
+
+
 def _ring_class(R):
     """What sagebrush models of R's coercions into other rings: "ZZ", "QQ",
     "mod" (GF(q), Z/nZ), "AA", "QQbar", "num", "nf", "SR", else None."""
@@ -1797,7 +1803,7 @@ class FFVector:
         return r if r is NotImplemented else not r
 
     def __hash__(self):
-        if not self._immutable and _ring_class(self._base) in ("AA", "QQbar"):
+        if not self._immutable and _algebraic(self._base):
             raise TypeError("mutable vectors are unhashable")
         return hash(tuple(self._e))
 
@@ -1882,7 +1888,7 @@ class FFVector:
             (Algebraic Field, (1.414213562373095?*I), (-1.414213562373095?*I))
         """
         B = self._base
-        if _vec_base(o) is not None or not (_mod_ring(B) or _ring_class(B) in ("AA", "QQbar") or _nf_base(B) or _nf_base(_scalar_parent(o))):
+        if _vec_base(o) is not None or not (_mod_ring(B) or _algebraic(B) or _nf_base(B) or _nf_base(_scalar_parent(o))):
             return None
         K = _pushout(B, o)
         if K is None:

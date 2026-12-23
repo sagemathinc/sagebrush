@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// An inexact number with a number field that has an embedding: Sage computes,
-// sagebrush refuses rather than answer (L33); and Zmod(1), outside the class
+// An inexact number with a number field that has an embedding: computed for its
+// elements, refused for its polynomials and Python floats, where Sage computes (L33); and Zmod(1), outside the class
 // families probed in Sage, gets sagebrush's own refusal (lib/_sage_ff.py
 // refuse_inexact; L34).
 const TEST = __dirname + "/../../test/";
@@ -13,11 +13,12 @@ test("Zmod, finite fields and number fields refuse an embedded number field's mi
   const RR = "Real Field with 53 bits of precision";
   const Q = "sage.rings.number_field.number_field_element_quadratic.NumberFieldElement_quadratic";
   assert.deepEqual(out.trim().split("\n"), [
-    `NotImplementedError: arithmetic with ${K} and ${RR} together is not available in sagebrush yet`,
+    // (an embedded number field meets RR, RDF and CC by its embedding, as in Sage)
+    "3.41421356237309",
     `NotImplementedError: arithmetic with ${RR} and Univariate Polynomial Ring in t over ${K} together is not available in sagebrush yet`,
-    `NotImplementedError: arithmetic with ${K} and Real Double Field together is not available in sagebrush yet`,
+    "True",
     `NotImplementedError: arithmetic with ${K} and <class 'float'> together is not available in sagebrush yet`,
-    "NotImplementedError: arithmetic with Cyclotomic Field of order 3 and degree 2 and Complex Field with 53 bits of precision together is not available in sagebrush yet",
+    "-1.36602540378444 + 0.366025403784439*I",
     "TypeError: sagebrush does not compute + with Ring of integers modulo 1 and a Python float",
     "TypeError: sagebrush does not compute * with Univariate Polynomial Ring in u over Ring of integers modulo 1 and a Python float",
     // (with the factor backends made to fail: a refusal's class is chosen without factorization, REFUSAL-WORK-1)
