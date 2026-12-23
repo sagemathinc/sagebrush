@@ -234,7 +234,8 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (b instanceof Response) return b;
     const vid = randomId(), reg = mine();
     // (its row first, so a creation that dies anywhere below is still found by its id)
-    await reg.volumeIntent({ owner, vid });
+    const intent = await reg.volumeIntent({ owner, vid });
+    if ("error" in intent) return fromVol(intent, () => json(200, {}));
     const made = await vol(vid).create({ owner, vid, device: member.device, sealed_meta: b.sealed_meta as string, config: b.config as string, key_commitment: b.key_commitment as string, key: b.key === undefined ? undefined : (b.key as string) });
     // (the volume is made, or refused, whatever becomes of its row: one left "creating" is settled by the sweep, which
     // asks the volume itself)

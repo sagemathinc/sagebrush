@@ -38,6 +38,15 @@ export const VOLUME = {
    * and staging's 2-day lifecycle rule removes it.)  The Worker's own PUT ends well within it (CLOUD.putMs)
    */
   settleMs: 3600_000,
+  /** a registry's next look at a volume its sweep kept, and at everything while CLOUD_DELETES is off */
+  sweepAgainMs: 24 * 3600_000,
+  /** ...at a purge still waiting for the last upload to end, and at a delete with more to list */
+  purgeAgainMs: 10 * 60_000,
+  moreMs: 60_000,
+  /** ...and after a failure: this, doubled each time, a day at most */
+  retryMs: 3600_000,
+  /** volumes one alarm handles */
+  jobsMax: 10,
   /** key ids listed at most */
   keysListMax: 100,
   /** a commit's packs at most: the packs this push adds (each checked staged or stored; the base's are not relisted) */
@@ -74,6 +83,8 @@ export interface CloudBucket {
 export interface VolumeEnv extends SyncEnv {
   CLOUD_BUCKET?: CloudBucket;
   CLOUD_VOLUMES?: string;
+  /** "1": the registry's sweep and an account's purge may delete; otherwise they only wait */
+  CLOUD_DELETES?: string;
   SYNC_VOLUME?: Namespace<SyncVolume>;
   R2_ACCOUNT_ID?: string;
   R2_PARENT_ACCESS_KEY_ID?: string;
@@ -239,11 +250,23 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   // (cloud-route.ts makes them); no request names one here.
   private volumesTable() {
     this.sql.exec("CREATE TABLE IF NOT EXISTS volumes (vid TEXT PRIMARY KEY, owner TEXT NOT NULL, created_ms INTEGER NOT NULL, state TEXT NOT NULL)");
+    // (a job per volume: to sweep it if nothing was ever committed, or to purge it.  due: when next, null for never;
+    // asked: the volume was asked to delete itself and hasn't said it was kept, so it can't be claimed)
+    this.sql.exec("CREATE TABLE IF NOT EXISTS jobs (vid TEXT PRIMARY KEY, why TEXT NOT NULL, due INTEGER, tries INTEGER NOT NULL, asked INTEGER NOT NULL)");
+    this.addJobs();
+  }
+  /** A sweep's job for every row without a job. */
+  private addJobs() {
+    this.sql.exec("INSERT OR IGNORE INTO jobs (vid, why, due, tries, asked) SELECT vid, 'sweep', created_ms + ?, 0, 0 FROM volumes", VOLUME.sweepAgeMs);
   }
   /** A volume about to be made: its row, "creating", before its first write. */
-  async volumeIntent(a: { owner: string; vid: string }): Promise<void> {
+  async volumeIntent(a: { owner: string; vid: string }): Promise<VolResult<null>> {
+    if (this.get("closed")) return err(410, "deleted", "this account's volumes were deleted");
     this.volumesTable();
     this.sql.exec("INSERT INTO volumes (vid, owner, created_ms, state) VALUES (?, ?, ?, 'creating')", a.vid, a.owner, Date.now());
+    this.addJobs();
+    await this.arm();
+    return { ok: null };
   }
   /** It exists now. */
   async volumeLive(a: { owner: string; vid: string }): Promise<void> {
@@ -254,6 +277,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   async volumeRefused(a: { owner: string; vid: string }): Promise<void> {
     this.volumesTable();
     this.sql.exec("DELETE FROM volumes WHERE vid = ? AND owner = ? AND state = 'creating'", a.vid, a.owner);
+    this.sql.exec("DELETE FROM jobs WHERE vid NOT IN (SELECT vid FROM volumes)");
   }
   /** The account's volumes, oldest first. */
   async volumeRows(a: { owner: string }): Promise<{ vid: string; created_ms: number; state: "creating" | "live" }[]> {
@@ -261,12 +285,107 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return (this.sql.exec("SELECT vid, created_ms, state FROM volumes WHERE owner = ? ORDER BY created_ms, vid", a.owner).toArray() as { vid: string; created_ms: number; state: "creating" | "live" }[]).map((r) => ({ vid: r.vid, created_ms: Number(r.created_ms), state: r.state }));
   }
 
+  // ---- deleting them: the sweep of volumes nothing was ever committed to, and an account's purge.  Driven here, by this
+  // object's alarm, from its own rows; the volume itself decides a sweep, in turn with its commits (sweep(), below), and does
+  // the deleting.  Nothing is asked to delete unless CLOUD_DELETES is "1".
+  private deletes(): boolean {
+    return this.env.CLOUD_DELETES === "1";
+  }
+  /** The alarm set for the earliest job, unless it already comes sooner. */
+  private async arm(): Promise<void> {
+    const due = (this.sql.exec("SELECT MIN(due) AS due FROM jobs").toArray()[0] as { due: number | null }).due;
+    if (due === null) return;
+    const now = Date.now(), at = Math.max(Number(due) - this.ahead, now + (this.deletes() ? 0 : VOLUME.sweepAgainMs)), set = await this.ctx.storage.getAlarm();
+    if (set === null || set > at) await this.ctx.storage.setAlarm(at);
+  }
+  async alarm(): Promise<void> {
+    this.volumesTable();
+    if (this.deletes()) await this.inTurn(() => this.runJobs());
+    await this.arm();
+  }
+  /** The jobs that are due, one at a time (in turn: two runs at once could leave a kept volume claimable while the other
+   *  run is still asking it to delete itself). */
+  private async runJobs(): Promise<void> {
+    const now = Date.now() + this.ahead;
+    const due = this.sql.exec("SELECT v.vid, v.owner, v.created_ms FROM jobs j JOIN volumes v ON v.vid = j.vid WHERE j.due <= ? ORDER BY j.due LIMIT ?", now, VOLUME.jobsMax).toArray() as { vid: string; owner: string; created_ms: number }[];
+    for (const v of due) await this.runJob(String(v.vid), String(v.owner), Number(v.created_ms));
+  }
+  private async runJob(vid: string, owner: string, created_ms: number): Promise<void> {
+    const job = () => this.sql.exec("SELECT why, tries FROM jobs WHERE vid = ?", vid).toArray()[0] as { why: string; tries: number } | undefined;
+    const why = job()?.why;
+    if (!why) return;
+    // (the account's own volume is never swept, however long it stays empty: decided in the same step that marks a job
+    // asked, and claimOwnVolume refuses a volume so marked, so one or the other wins)
+    if (why === "sweep" && this.get("own_vid") === vid) {
+      this.sql.exec("UPDATE jobs SET due = NULL WHERE vid = ?", vid);
+      return;
+    }
+    this.sql.exec("UPDATE jobs SET asked = 1 WHERE vid = ?", vid);
+    const ns = this.env.SYNC_VOLUME!, v = ns.get(ns.idFromName("vol:" + vid));
+    let r: VolResult<Swept>;
+    try {
+      r = why === "purge" ? await v.purge({ vid, owner }) : await v.sweep({ vid, owner, created_ms });
+    } catch {
+      r = err(503, "unavailable", "the volume did not answer");
+    }
+    const now = Date.now() + this.ahead, j = job();
+    // (a purge asked for while the sweep was deciding: the purge's own turn comes next, whatever the sweep said)
+    if (!j || j.why !== why) return;
+    // (gone, or another account's volume, which this row can't touch: the row goes)
+    if ("ok" in r ? r.ok.state === "deleted" || (r.ok.state === "kept" && r.ok.forget) : r.error.status === 403) {
+      this.sql.exec("DELETE FROM jobs WHERE vid = ?", vid);
+      this.sql.exec("DELETE FROM volumes WHERE vid = ?", vid);
+      return;
+    }
+    if ("ok" in r && r.ok.state === "kept") {
+      // (committed: a person's data, never swept, so never looked at again)
+      const done = r.ok.why === "committed";
+      if (done) this.sql.exec("UPDATE volumes SET state = 'live' WHERE vid = ?", vid);
+      this.sql.exec("UPDATE jobs SET asked = 0, tries = 0, due = ? WHERE vid = ?", done ? null : now + VOLUME.sweepAgainMs, vid);
+      return;
+    }
+    if ("ok" in r && r.ok.state === "deleting" && !r.ok.stuck) {
+      this.sql.exec("UPDATE jobs SET tries = 0, due = ? WHERE vid = ?", now + (why === "purge" ? VOLUME.purgeAgainMs : VOLUME.moreMs), vid);
+      return;
+    }
+    const tries = Number(j.tries) + 1, status = "error" in r ? r.error.status : r.ok.state === "deleting" ? r.ok.status : undefined;
+    this.sql.exec("UPDATE jobs SET tries = ?, due = ? WHERE vid = ?", tries, now + Math.min(VOLUME.retryMs * 2 ** (tries - 1), VOLUME.sweepAgainMs), vid);
+    if (tries >= 3) console.log(JSON.stringify({ code: "cloud_delete_failing", why, tries, status }));
+  }
+  /**
+   * An account's purge (sync/server.ts, for a deleted account): every volume it has a row for, and its own volume, are
+   * deleted, whatever is in them, and it can have no more.  Resolves to how many are left: called again until none is,
+   * and the alarm works on them between calls.
+   */
+  async purgeVolumes(a: { owner: string }): Promise<{ left: number }> {
+    this.volumesTable();
+    this.set("closed", "1");
+    const own = this.get("own_owner") === a.owner ? this.get("own_vid") : null, now = Date.now() + this.ahead;
+    // (one claimed before there were rows)
+    if (own) this.addRow(own, a.owner);
+    this.sql.exec("UPDATE jobs SET why = 'purge', due = ?, tries = 0, asked = 1 WHERE why <> 'purge'", now);
+    // (a volume being deleted is no longer the account's own)
+    this.sql.exec("DELETE FROM meta WHERE k = 'own_vid' AND v IN (SELECT vid FROM jobs WHERE why = 'purge')");
+    if (this.deletes()) await this.inTurn(() => this.runJobs());
+    await this.arm();
+    return { left: Number((this.sql.exec("SELECT COUNT(*) AS n FROM volumes").toArray()[0] as { n: number }).n) };
+  }
+  /** A row for a volume that exists and has none (made before there were rows): its age counts from now. */
+  private addRow(vid: string, owner: string): void {
+    this.sql.exec("INSERT OR IGNORE INTO volumes (vid, owner, created_ms, state) VALUES (?, ?, ?, 'live')", vid, owner, Date.now());
+    this.addJobs();
+  }
+
   // ---- an account's own volume, its "My files" (cloud-route.ts GET and POST own): kept by the object named
   // "own:<owner>", never by a volume's own object (it has no vid of its own), so it is one per account and one at a
-  // time; set once, by the first claim, and never changed or cleared here (no route moves or drops it)
+  // time; set once, by the first claim, and never changed; cleared only when that volume is purged (no route moves or
+  // drops it)
   /** The account's own volume, or null if none is claimed yet. */
   async ownVolume(a: { owner: string }): Promise<{ vid: string | null }> {
     const who = this.get("own_owner");
+    // (every page asks this: rows from before there were jobs get theirs, and their alarm)
+    this.volumesTable();
+    await this.arm();
     return { vid: who === a.owner ? this.get("own_vid") : null };
   }
   /** Claims `vid` (already checked to be one of the account's volumes) as the account's own, if none is: the own
@@ -275,8 +394,18 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!VID.test(a.vid)) return err(400, "invalid", "vid");
     const who = this.get("own_owner");
     if (who !== null && who !== a.owner) return err(403, "forbidden", "not this account's");
+    this.volumesTable();
+    const row = () => this.sql.exec("SELECT asked FROM jobs WHERE vid = ?", a.vid).toArray()[0] as { asked: number } | undefined;
+    // (no row: made before there were rows, or swept since the caller looked. The volume itself says which)
+    if (!this.get("own_vid") && !this.get("closed") && !row()) {
+      const ns = this.env.SYNC_VOLUME!, h = await ns.get(ns.idFromName("vol:" + a.vid)).head({ owner: a.owner });
+      if ("error" in h) return h;
+      if (!this.get("closed")) this.addRow(a.vid, a.owner);
+    }
+    if (this.get("closed")) return err(410, "deleted", "this account's volumes were deleted");
     const had = this.get("own_vid");
     if (had) return { ok: { vid: had } };
+    if (row()?.asked) return err(410, "gone", "this volume is being checked: try again");
     this.set("own_owner", a.owner);
     this.set("own_vid", a.vid);
     return { ok: { vid: a.vid } };

@@ -171,6 +171,11 @@ export class SyncVolume extends Volume {
   async testLosePut(a) { this.losePut = a.suffix; }
   /** (the next volume's row can't be written) */
   async testFailIntent() { this.failIntent = true; }
+  // (the alarm going off now, and when it is next set for)
+  async testAlarm() { await this.ctx.storage.deleteAlarm(); await this.alarm(); return this.ctx.storage.getAlarm(); }
+  async testAlarmAt() { return this.ctx.storage.getAlarm(); }
+  // (a registry from before there were jobs, or rows)
+  async testDropTables(a) { for (const t of a.tables) this.ctx.storage.sql.exec("DROP TABLE IF EXISTS " + t); await this.ctx.storage.deleteAlarm(); }
   async volumeIntent(a) {
     if (this.failIntent) { this.failIntent = false; throw new Error("the row failed"); }
     return super.volumeIntent(a);

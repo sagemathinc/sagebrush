@@ -47,10 +47,11 @@ import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, isStaleBuild, served } from "./floors.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
-import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
+import type { SyncVolume } from "./volume.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
 export interface RateLimit { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -61,6 +62,8 @@ declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> 
 }
 
 export type Env = SyncEnv & ShareEnv & {
+  /** cloud volumes, where they are bound (DEV) */
+  SYNC_VOLUME?: Namespace<SyncVolume>;
   /** a test seam: this account id's enable stops after its registration, as if its answer were held (CORR-A62-1) */
   SYNC_TEST_HOLD_ENABLE?: string;
   /** a test seam: registering this account id in D1 fails, as an outage would (CORR-00F-1) */
@@ -269,6 +272,12 @@ onAccountPurge(async (shareEnv, account, rid) => {
   const hash = await accountHash(account);
   const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
   await recordPurge(env, hash, r, "admin");
+  // (its cloud volumes, web/cloud/sync/volume.ts: gone before the purge advances.  Each waits for the last upload that
+  // could still land, so the first calls fail here and a later run of the scheduled job finds them gone)
+  if (env.SYNC_VOLUME) {
+    const { left } = await env.SYNC_VOLUME.get(env.SYNC_VOLUME.idFromName("own:" + hash)).purgeVolumes({ owner: hash });
+    if (left > 0) throw new Error(`${left} cloud volumes still being deleted`);
+  }
 });
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
