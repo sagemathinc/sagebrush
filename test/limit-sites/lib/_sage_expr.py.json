@@ -260,7 +260,7 @@
   "owner": "univariate polynomials/runtime memory",
   "row": "inv-13"
  },
- "lib/_sage_expr.py :: _in_ring.fraction :: raise (NotImplementedError if algebraic else TypeError)(\"%s is not a variable of %r\" % (others[0], ring)) #0": {
+ "lib/_sage_expr.py :: _in_ring.fraction :: raise (NotImplementedError if algebraic else TypeError)(\"%s is not a variable of %r\" % (foreign[0], ring)) #0": {
   "class": "none",
   "owner": "symbolic expressions",
   "reason": "Sage's own error type for a variable that is not the ring's over a number field, AA or QQbar; not a cap"
