@@ -366,13 +366,20 @@ await exitOf(server3);
   a.sv.kill("SIGKILL");
   await a.exited;
   ok(lstatSync(join(dir, "control.sock")).isSocket(), "(a killed server left its control socket's file)");
-  // (killed while its disk-state record was armed: in the same boot the next start refuses, and says to reboot; after a
-  // reboot (a new boot id, tests only) every database is checked and it serves: disk-gate.ts)
+  // (killed while its disk-state record was armed: in the same boot the next start compares every file with the disk,
+  // checks every database, and serves: disk-gate.ts)
   const same = await start();
+  ok(/files \(\d+ MB\) are on the disk as written, and every database passed integrity_check/.test(same.log()) && /Serving/.test(same.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a SIGKILL while armed, a start in the same boot compares the disk, checks and serves");
+  same.sv.kill("SIGTERM");
   await same.exited;
-  ok(!/Serving/.test(same.log()) && /was writing when its server last stopped/.test(same.log()) && /reboot/.test(same.log()), "after a SIGKILL while armed, a start in the same boot is refused");
+  // (a disk error seen: refused in the same boot; after a reboot (a new boot id, tests only) checked, and it serves)
+  const recFile = join(dir, "state", "disk-state.json");
+  writeFileSync(recFile, JSON.stringify({ ...JSON.parse(readFileSync(recFile, "utf8")), state: "poisoned", reason: "test" }));
+  const poisoned = await start();
+  await poisoned.exited;
+  ok(!/Serving/.test(poisoned.log()) && /stopped after a disk error/.test(poisoned.log()) && /reboot/.test(poisoned.log()), "after a disk error, a start in the same boot is refused");
   const b = await start({ SAGEBRUSH_TEST_BOOT_ID: crypto.randomUUID() });
-  ok(/every database passed integrity_check/.test(b.log()) && /Serving/.test(b.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a reboot: checked, the stale socket removed, serving; admin reaches it through the new socket");
+  ok(/every database passed integrity_check/.test(b.log()) && /Serving/.test(b.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a reboot: checked, serving; admin reaches it through the new socket");
   b.sv.kill("SIGTERM");
   const code = await b.exited;
   const rec = JSON.parse(readFileSync(join(dir, "state", "disk-state.json"), "utf8"));

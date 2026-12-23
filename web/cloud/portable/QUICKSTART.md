@@ -154,10 +154,10 @@ Images that include the server's disk-state record add one more rule. **n34 does
 doesn't apply. To check an image, run `docker exec sagebrush ls /var/lib/sagebrush/site/state/disk-state.json`: the file
 is there only on images that have the record.
 
-On those images, a server killed outright while its disk-state record is armed won't start again until the machine
-restarts: what reached the disk can't be known before then. The record is armed during a database transaction, and until
-roughly 2 seconds of database inactivity after any statement (reads too) or bucket write. That covers `docker rm -f`,
-`docker kill`, running out of memory, and a crash.
+On those images, a server killed outright (`docker rm -f`, `docker kill`, running out of memory, a crash) checks its data
+when it next starts, and then serves. It first compares its files with the disk itself. Older images, and data on a file
+system where that can't be done, need the machine restarted instead, if the record was armed: during a database
+transaction, and until roughly 2 seconds after any statement (reads too) or bucket write. The server says so in its log.
 - **Docker Desktop:** restarting Docker Desktop counts as a restart.
 - **Linux:** the host has to reboot.
 

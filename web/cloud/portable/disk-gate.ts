@@ -12,17 +12,22 @@
 //   every request is refused, and no database is closed, rolled back or checkpointed: the handles stay open in
 //   `held` until the process ends, which it does by SIGKILL (an exit would close them, and SQLite checkpoints on
 //   close: measured with Bun 1.4.4).  A full disk first gives back state/reserve (made at init), so the record fits.
-// - recovery(): a record that isn't "clean" is accepted only in a later boot (/proc/sys/kernel/random/boot_id), and
-//   then only after every database passes PRAGMA integrity_check in a child process (cli.ts integrity).
+// - recovery(): a record that isn't "clean" is accepted in a later boot (/proc/sys/kernel/random/boot_id), after every
+//   database passes PRAGMA integrity_check in a child process (cli.ts integrity).  In the same boot only an "armed" one
+//   (a server killed while writing, no disk error seen) can be, and only once every file on the disk has been compared
+//   with the kernel's cache too (disk-compare.ts), so that the check sees what it would see after a reboot.
 import { Database, type Statement } from "bun:sqlite";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { uptime, type Armed, type Compared } from "./disk-compare.ts";
 
 export type DiskState = "clean" | "armed" | "poisoned";
 export interface DiskRecord {
   state: DiskState;
   boot_id: string;
   at: string;
+  /** "armed": how long the machine had been up then (s): whether the clock was set back since (disk-compare.ts) */
+  up?: number;
   reason?: string;
 }
 
@@ -148,7 +153,7 @@ export class DiskGate {
     if (this.state !== "armed") {
       try {
         this.hooks.fault?.("record");
-        writeRecord(this.stateDir, { state: "armed", boot_id: bootId(), at: new Date().toISOString() });
+        writeRecord(this.stateDir, { state: "armed", boot_id: bootId(), at: new Date().toISOString(), up: uptime() ?? undefined });
       } catch (e) {
         throw this.poison(`the record couldn't be armed: ${(e as Error).message}`, e);
       }
@@ -408,9 +413,15 @@ function bootTime(): number {
  * Every database's PRAGMA integrity_check (opened read-only: nothing written, nothing checkpointed), and every object a
  * disk bucket's index lists present at its size.  The problems found, none when all is well.
  */
-export function integrityCheck(dirs: string[], buckets: string[]): string[] {
+export function integrityCheck(dirs: string[], buckets: string[], say: (line: string) => void = () => {}): string[] {
   const problems: string[] = [];
-  for (const f of databasesUnder([...dirs, ...buckets])) {
+  const all = databasesUnder([...dirs, ...buckets]);
+  let told = Date.now();
+  for (const [i, f] of all.entries()) {
+    if (Date.now() - told >= 10_000) {
+      told = Date.now();
+      say(`Checking the databases: ${i} of ${all.length}. Please wait; a reboot would only start this over.`);
+    }
     try {
       const d = new Database(f, { readonly: true });
       try {
@@ -446,12 +457,14 @@ export function integrityCheck(dirs: string[], buckets: string[]): string[] {
 
 /**
  * Whether the site may be served.  "clean": yes.  No record and no database yet: a new site (its record and reserve
- * made now).  Anything else is an unknown disk outcome: refused in the boot it happened in, and in a later boot accepted
- * only once `check` (integrityCheck, in a child process) finds nothing; the record is then "clean" again.  A missing or
- * unreadable record with databases gives no boot: it counts as this boot's if any database changed since this boot
- * began.
+ * made now).  Anything else is an unknown disk outcome.  In a later boot it is accepted only once `check`
+ * (integrityCheck, in a child process) finds nothing; the record is then "clean" again.  In the boot it happened in it
+ * is refused, but for one case: "armed", with `compare` (disk-compare.ts, given when the record was armed) finding the
+ * disk equal to the cache in every file, and then the same check.  A write found lost makes the record "poisoned".  A
+ * missing or unreadable record with databases gives no boot: it counts as this boot's if any database changed since
+ * this boot began.
  */
-export function recovery(stateDir: string, dirs: string[], buckets: string[], check: () => string[]): { ok: true; note: string } | { ok: false; message: string } {
+export function recovery(stateDir: string, dirs: string[], buckets: string[], check: () => string[], compare?: (armed: Armed) => Compared): { ok: true; note: string } | { ok: false; message: string } {
   const r = readRecord(stateDir);
   if (r?.state === "clean") {
     makeReserve(stateDir);
@@ -468,11 +481,24 @@ export function recovery(stateDir: string, dirs: string[], buckets: string[], ch
       ? `stopped after a disk error (${r.at}): ${r.reason}`
       : `was writing when its server last stopped (${r.at})`;
   const sameBoot = r ? r.boot_id === bootId() : newestChange([...dirs, ...buckets]) >= bootTime();
-  if (sameBoot)
-    return {
-      ok: false,
-      message: `this site ${why}.  What reached the disk can't be known until the machine restarts: reboot it, then start the server again, which checks every database first (RUNBOOK.md, "After a disk error").`,
-    };
+  if (sameBoot) {
+    const refused = (more = "") => ({
+      ok: false as const,
+      message: `this site ${why}.${more}  What reached the disk can't be known until the machine restarts: reboot it, then start the server again, which checks every database first (RUNBOOK.md, "After a disk error").`,
+    });
+    if (r?.state !== "armed" || !compare) return refused();
+    const c = compare({ at: r.at, up: r.up });
+    if (c.lost.length) {
+      const reason = `the disk lost a write: ${c.lost.slice(0, 5).join("; ")}`;
+      writeRecord(stateDir, { state: "poisoned", boot_id: bootId(), at: new Date().toISOString(), reason });
+      return refused(`  Compared with the disk, ${reason}.`);
+    }
+    if (c.cannot !== null) return refused(`  The disk couldn't be compared without a reboot: ${c.cannot}.`);
+    const problems = check();
+    if (problems.length) return { ok: false, message: `this site ${why}, and its check found problems: ${problems.join("; ")}.  Restore it from a backup (RUNBOOK.md).` };
+    freshSite(stateDir);
+    return { ok: true, note: `this site ${why}; ${c.files} files (${(c.bytes / 1e6).toFixed(0)} MB) are on the disk as written, and every database passed integrity_check` };
+  }
   const problems = check();
   if (problems.length)
     return { ok: false, message: `this site ${why}, and after a reboot its check found problems: ${problems.join("; ")}.  Restore it from a backup (RUNBOOK.md).` };

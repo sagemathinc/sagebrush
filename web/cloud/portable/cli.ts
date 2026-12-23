@@ -34,6 +34,7 @@ import { runCommand, type ControlRequest } from "./auth/control.ts";
 import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
+import { compareSince, compareWithDisk, filesToCompare, type Armed, type Compared } from "./disk-compare.ts";
 import { DiskGate, freshSite, integrityCheck, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
 
 export interface SiteConfig {
@@ -365,9 +366,16 @@ async function serve(argv: string[]) {
   // is a killed server's (SIGKILL, docker rm -f, a crash, a power cut) and is removed; anything else there is refused)
   const left = (() => { try { return lstatSync(p.control); } catch { return null; } })();
   if (left && !left.isSocket()) die(`${p.control} is in the way: it isn't a socket (remove it)`);
-  if (left) unlinkSync(p.control);
-  // (before any database is opened: a write whose outcome on disk is unknown is decided by a reboot and a check)
-  const rec = recovery(p.state, [p.data, p.state], [p.bucket], () => integrityChild(dir));
+  if (left) {
+    try {
+      unlinkSync(p.control);
+    } catch (e) {
+      die(`${p.control}, left by a server that was killed, can't be removed: ${(e as Error).message}`);
+    }
+  }
+  // (before any database is opened: a write whose outcome on disk is unknown is decided by comparing the disk with the
+  // cache, or by a reboot, and then a check.  This process holds the server lock: no other server is writing)
+  const rec = recovery(p.state, [p.data, p.state], [p.bucket], () => integrityChild(dir), (armed) => compareChild(dir, armed));
   if (!rec.ok) die(rec.message);
   if (rec.note) console.log(`Disk state: ${rec.note}.`);
   const g = new DiskGate(p.state);
@@ -523,24 +531,50 @@ async function restore(argv: string[]) {
   }
 }
 
-/** serve's check after a reboot, in a process of its own: every database's integrity_check and the bucket's files */
+/**
+ * serve's check before a site whose last server was killed is served again, in a process of its own: every database's
+ * integrity_check and the bucket's files; with --compare AT,UPTIME, the files compared with the disk instead (disk-compare.ts).
+ * Progress goes to stderr, the answer to stdout's last line.
+ */
 async function integrity(argv: string[]) {
   const raw = arg(argv, "data");
   if (!raw) die("--data DIR is required");
   const p = paths(resolve(raw!));
-  const problems = integrityCheck([p.data, p.state], [p.bucket]);
+  const say = (line: string) => console.error(line);
+  const at = arg(argv, "compare");
+  if (at !== undefined) {
+    const [when, up] = at.split(",");
+    const r = compareWithDisk(filesToCompare([p.data, p.state], [p.bucket], compareSince({ at: when, up: up ? Number(up) : undefined })), say);
+    console.log(JSON.stringify(r));
+    process.exit(0);
+  }
+  const problems = integrityCheck([p.data, p.state], [p.bucket], say);
   console.log(JSON.stringify({ problems }));
   process.exit(problems.length ? 1 : 0);
 }
 
-/** The integrity check as a child process (this same binary, or this script from source) */
-function integrityChild(dir: string): string[] {
+/** `integrity` as a child process (this same binary, or this script from source), its progress in this one's stderr */
+function integrityRun(dir: string, more: string[] = []) {
   const self = import.meta.path.startsWith("/$bunfs/") ? [process.execPath] : [process.execPath, import.meta.path];
-  const r = spawnSync(self[0], [...self.slice(1), "integrity", "--data", dir], { encoding: "utf8", env: process.env });
+  return spawnSync(self[0], [...self.slice(1), "integrity", "--data", dir, ...more], { encoding: "utf8", env: process.env, stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 << 20 });
+}
+
+function compareChild(dir: string, armed: Armed): Compared {
+  console.log("This site's server was killed while it was writing.  Comparing its files with the disk, then checking every database; a large site takes minutes.");
+  const r = integrityRun(dir, ["--compare", `${armed.at},${armed.up ?? ""}`]);
+  try {
+    const c = JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "") as Compared;
+    if (r.status === 0 && Array.isArray(c.lost) && (c.cannot === null || typeof c.cannot === "string")) return c;
+  } catch {}
+  return { lost: [], cannot: `the comparison itself failed (${r.signal ?? `exit ${r.status}`})`, files: 0, bytes: 0 };
+}
+
+function integrityChild(dir: string): string[] {
+  const r = integrityRun(dir);
   try {
     return (JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "") as { problems: string[] }).problems;
   } catch {
-    return [`the check itself failed (exit ${r.status}): ${(r.stderr || r.stdout).trim().slice(0, 500)}`];
+    return [`the check itself failed (${r.signal ?? `exit ${r.status}`}): ${(r.stdout ?? "").trim().slice(0, 500)}`];
   }
 }
 
@@ -579,7 +613,7 @@ async function check(argv: string[]) {
   const markers = restoreMarkers(dir);
   say(markers.length === 0, markers.length ? unfinishedMessage(dir) : "no unfinished restore");
   // ("armed" is a running server's normal state; stopped, the record must say "clean".  Otherwise no database is opened
-  // below: what reached the disk is unknown until a reboot and serve's check)
+  // below: what reached the disk is unknown until serve has compared and checked it, or a reboot)
   let diskGood = false;
   {
     // (the record and whether a server runs, taken together: sampleRecord, the lock never held across the read)
@@ -593,7 +627,14 @@ async function check(argv: string[]) {
     const { rec, running } = sampleRecord(probe, () => readRecord(paths(dir).state), (r) => r?.state !== "clean");
     const good = rec?.state === "clean" || (running && rec?.state === "armed");
     diskGood = good;
-    say(good, good ? `the disk-state record: ${rec!.state}${running ? " (the server is running)" : ""}` : `the disk-state record: ${rec ? `${rec.state} since ${rec.at}${rec.reason ? `: ${rec.reason}` : ""}` : "missing or unreadable"} (serve checks every database after a reboot: RUNBOOK.md, "After a disk error")`);
+    say(good, good ? `the disk-state record: ${rec!.state}${running ? " (the server is running)" : ""}` : `the disk-state record: ${rec ? `${rec.state} since ${rec.at}${rec.reason ? `: ${rec.reason}` : ""}` : "missing or unreadable"} (serve compares and checks everything when it starts, or says why it can't: RUNBOOK.md, "After a disk error")`);
+    // (whether a kill while writing needs a reboot here: tried on state/reserve, 1 MiB that never changes)
+    const reserve = join(paths(dir).state, "reserve");
+    if (existsSync(reserve)) {
+      const c = compareWithDisk({ files: [reserve], folders: [], roots: [] });
+      const no = c.lost[0] ?? c.cannot;
+      console.log(no === null ? "note this disk can be compared: a server killed while writing starts again by itself" : `note this disk can't be compared (${no}): a server killed while writing starts again only after a reboot`);
+    }
   }
   const st = existsSync(dir) ? lstatSync(dir) : null;
   say(!!st && st.isDirectory() && !st.isSymbolicLink() && (st.mode & 0o077) === 0 && (typeof process.getuid !== "function" || st.uid === process.getuid()), `the data directory ${dir}: ours, a real directory, 0700`);
