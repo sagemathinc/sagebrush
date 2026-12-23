@@ -50,3 +50,8 @@ try:
     show(np.mgrid[0:1:5j])
 except Exception as e:
     print(type(e).__name__, str(e))
+
+# the number of points for real steps, dense and sparse, in one and two dimensions
+for start, stop, step in ((.89, .6, -.01), (.47, .49, .01), (1, 1.3, .1), (0, 1, .1)):
+    print(start, stop, step, np.mgrid[start:stop:step].shape, np.ogrid[start:stop:step].shape,
+          np.mgrid[start:stop:step, 0:2].shape, [g.shape for g in np.ogrid[start:stop:step, 0:2]])
