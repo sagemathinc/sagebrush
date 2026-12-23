@@ -178,7 +178,15 @@ export function mathObjects({ show, status }) {
     state.changed = true;
     state.job?.abort();
   }
-  async function compute(nd, automatic = false) {
+  // (asked to run what the starter is refining already: its end is the answer; stopping it stops both)
+  function compute(nd, automatic = false) {
+    const state = states.get(nd.id);
+    if (state?.job && !gone && !automatic) return state.running;
+    const running = start(nd, automatic);
+    if (state?.job) state.running = running;
+    return running;
+  }
+  async function start(nd, automatic) {
     const state = states.get(nd.id);
     if (gone || !state || state.job) return { ok: false, stopped: true };
     state.changed = true;
