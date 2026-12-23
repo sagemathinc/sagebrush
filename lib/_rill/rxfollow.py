@@ -18,7 +18,7 @@ from .regex import MAX_PLACES, _Automaton, _CLASS, _has
 
 # Rill's own limits, measured as regex.py's are
 MAX_WORK = 2000000      # steps to build the states of one call's patterns, each its share: under 1 s
-MAX_READ = 2 * 10 ** 7  # characters one call reads, going back over the text included: 2 s at 10 million a second
+MAX_READ = 2 * 10 ** 7  # characters one call reads, going back over the text included: 2.4 s at 8 million a second
 EACH = 15               # what one search costs, in characters: its call and set-up, about 1.5 microseconds
 HELD_BYTES = 5 << 23    # what those states can hold, reserved by the caller: up to 5 MB measured for each of three
 

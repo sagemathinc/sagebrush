@@ -18,7 +18,8 @@ TOP = 0x10FFFF
 # Rill's own limits, not R's: a pattern past one is refused. The times are measured (CPython 3.14, one core of the
 # development host): within them, building a pattern took at most 0.45 s over 19,000 random ones.
 BUDGET = 2 * 10 ** 8    # steps of the backtracking engine, at worst, for one call: 6 s at its 32 million a second
-MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack: 21 MB
+MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
+TURN_BYTES = 75         # what it keeps for a turn, and again for each choice in it: 65 to 71 measured
 MAX_NODES = 400         # positions of the automaton, enough for {m,n} with n up to 255 and some more beside it
 MAX_PLACES = 3000       # the same, for Rill's own matcher
 MAX_PAIRS = 100000      # pairs of places looked at to decide whether a pattern has two ways to match
@@ -548,7 +549,7 @@ class _Cost:
     follows it has one way out: the shorter ones fail at once."""
 
     def __init__(self, tree):
-        self.tree, self.ways, self.turns = tree, False, 0
+        self.tree, self.ways, self.turns, self.stack, self.inside = tree, False, 0, 0, 0
         self.looks = any(n[0] == "look" for n in _walk(tree))
         self.size = sum(1 for _ in _walk(tree))
         self.run = lambda ivs: 1000
@@ -639,9 +640,13 @@ class _Cost:
             return w + 1, k + 1
         if empty:
             raise _Costly()  # (a turn that takes nothing)
+        self.inside += 1
         w, k = self.visit(body, _union(after + f), False)
+        self.inside -= 1
         run = self.run(_union(sum((n[1] for n in _walk(body) if n[0] == "set"), ()))) + 1
         turns = run // _least(body) + 1
+        # (a repeat in another one can take all its turns in each of the other's)
+        self.stack += (turns if hi is None or self.inside else min(turns, hi)) * TURN_BYTES * (1 + _choices(body))
         if hi is None:
             self.turns = max(self.turns, turns)
         else:
@@ -669,12 +674,12 @@ class _Cost:
         for s in texts:
             if s:
                 sizes.setdefault(len(s).bit_length(), []).append(s)
-        self.turns = total = 0
+        self.turns = total = stack = 0
         for some in sizes.values():
             starts = len(some) if anchored else sum(map(len, some)) + len(some)
             n = max(map(len, some))
             self.run = lambda ivs: n
-            turns = self.turns
+            turns, self.stack, self.inside = self.turns, 0, 0
             work = starts * self.visit(self.tree, (), True)[1]
             if work > BUDGET // 8 or self.turns > MAX_TURNS:
                 # (the longest run of each repeat's own characters, instead of the whole text)
@@ -686,10 +691,24 @@ class _Cost:
                         runs[ivs] = n if ivs == ((0, TOP),) else max(
                             (m.end() - m.start() for s in some for m in rx.finditer(s)), default=0)
                     return runs[ivs]
-                self.run, self.turns = run, turns
+                self.run, self.turns, self.stack, self.inside = run, turns, 0, 0
                 work = starts * self.visit(self.tree, (), True)[1]
             total += work
+            stack = max(stack, self.stack)
+        self.stack = stack
         return total
+
+
+def _choices(node):
+    """How many choices one way through node leaves to come back to: its alternatives, its repeats and its groups."""
+    kind = node[0]
+    if kind == "rep":
+        return 1 + _choices(node[1])
+    if kind == "group":
+        return 1 + _choices(node[1])
+    if kind == "alt":
+        return 1 + max(_choices(n) for n in node[1])
+    return sum(_choices(n) for n in node[1]) if kind == "cat" else 0
 
 
 def _least(node):
@@ -1167,8 +1186,10 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
     copies = rx.fresh if fn == "strsplit" else rx.cut and fn in ("gsub", "gregexpr")
     if copies and sum(len(s) ** 2 for s in texts if s) > 4 * 10 ** 9:
         raise NotSupported("%s with this regular expression on text this long" % what)
-    # (71 bytes a turn measured, for (?:ab)*)
-    rx.stack = 100 * cost.turns
+    rx.stack = cost.stack
+    if rx.fresh or rx.cut:
+        # (the copy searched last and the one made next, up to 4 bytes a character)
+        rx.stack += 8 * max((len(s) for s in texts if s), default=0)
     if parser.guarded:
         from .rxfollow import HELD_BYTES, Follower
         rx.guard(Follower(_uncaptured(tree), perl, share, what))
