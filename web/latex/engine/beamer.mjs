@@ -94,7 +94,7 @@ export function install(proto, CMDS, deps) {
       const b = this.slideOpen(flow, n, " titlesl" + (side ? " sbar" : ""), "", ctx.bcol); b.attrs += ' data-steps="1"';
       b.tail = "\u0001Bf" + n + "\u0002";
       const inner = flow.open("div", ' class="slide-body"');
-      this.titleSeen = true; flow.block("\u0001TITLE\u0002");
+      this.titleSeen = true; this.titleMark(flow);
       flow.close(inner); flow.close(b);
     },
     // (metropolis' title page: a rule between the title and the author, the progress bar's colour)
@@ -278,7 +278,9 @@ export function install(proto, CMDS, deps) {
         for (const k of used) for (const x of this.bshort?.[k] !== undefined ? this.bshortSage[k] : this.metaSage[k]) this.sageShown.add(x);
       }
     },
-    furnish(w, n) { return this.bcache?.get(w + n) ?? ""; },
+    // (a title's or an author's \thanks mark: on the title page only, not in the furniture)
+    // eslint-disable-next-line no-control-regex
+    furnish(w, n) { return (this.bcache?.get(w + n) ?? "").replace(/<sup>\ufdd0\d+\ufdd0<\/sup>/g, ""); },
   });
   Object.assign(CMDS, {
     // (beamer's overlays: every step is shown, so \only, \uncover, \visible and \onslide show their content; \alt its first)
@@ -369,7 +371,7 @@ export function install(proto, CMDS, deps) {
   };
   CMDS.subtitle = function (nodes, i, ctx) {
     const [, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
-    [this.meta.subtitle, this.metaSage.subtitle] = this.captured(() => this.inline(a, ctx)); return j;
+    this.field("subtitle", a, ctx); return j;
   };
   // \title, \author, \institute and \date in beamer: a [short] form first, for the furniture; the long one as before
   for (const k of ["title", "author", "institute", "date"]) {
