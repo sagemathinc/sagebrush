@@ -1,0 +1,88 @@
+(-x)^2 | (-x)^{2}
+(-1) * (-x)^2 | \left(-1\right) \cdot (-x)^{2}
+(x + 1) * (-x)^2 | \left(x + 1\right) \cdot (-x)^{2}
+(-x) * (-x)^2 | \left(-x\right) \cdot (-x)^{2}
+(1/2) * (-x)^2 | \left(\frac{1}{2}\right) \cdot (-x)^{2}
+(-1/2) * (-x)^2 | \left(-\frac{1}{2}\right) \cdot (-x)^{2}
+-x | (-x)
+(-1) * (-x) | \left(-1\right) \cdot (-x)
+(x + 1) * (-x) | \left(x + 1\right) \cdot (-x)
+(-x) * (-x) | \left(-x\right) \cdot (-x)
+(1/2) * (-x) | \left(\frac{1}{2}\right) \cdot (-x)
+(-1/2) * (-x) | \left(-\frac{1}{2}\right) \cdot (-x)
+(-x) * x | (-x) \cdot x
+(-1) * (-x) * x | \left(-1\right) \cdot (-x) \cdot x
+(x + 1) * (-x) * x | \left(x + 1\right) \cdot (-x) \cdot x
+(-x) * (-x) * x | \left(-x\right) \cdot (-x) \cdot x
+(1/2) * (-x) * x | \left(\frac{1}{2}\right) \cdot (-x) \cdot x
+(-1/2) * (-x) * x | \left(-\frac{1}{2}\right) \cdot (-x) \cdot x
+(-x)^-1 | (-x)^{-1}
+(-1) * (-x)^-1 | \left(-1\right) \cdot (-x)^{-1}
+(x + 1) * (-x)^-1 | \left(x + 1\right) \cdot (-x)^{-1}
+(-x) * (-x)^-1 | \left(-x\right) \cdot (-x)^{-1}
+(1/2) * (-x)^-1 | \left(\frac{1}{2}\right) \cdot (-x)^{-1}
+(-1/2) * (-x)^-1 | \left(-\frac{1}{2}\right) \cdot (-x)^{-1}
+x + 1 | (x + 1)
+(-1) * (x + 1) | \left(-1\right) \cdot (x + 1)
+(x + 1) * (x + 1) | \left(x + 1\right) \cdot (x + 1)
+(-x) * (x + 1) | \left(-x\right) \cdot (x + 1)
+(1/2) * (x + 1) | \left(\frac{1}{2}\right) \cdot (x + 1)
+(-1/2) * (x + 1) | \left(-\frac{1}{2}\right) \cdot (x + 1)
+(x + 1)^2 | (x + 1)^{2}
+(-1) * (x + 1)^2 | \left(-1\right) \cdot (x + 1)^{2}
+(x + 1) * (x + 1)^2 | \left(x + 1\right) \cdot (x + 1)^{2}
+(-x) * (x + 1)^2 | \left(-x\right) \cdot (x + 1)^{2}
+(1/2) * (x + 1)^2 | \left(\frac{1}{2}\right) \cdot (x + 1)^{2}
+(-1/2) * (x + 1)^2 | \left(-\frac{1}{2}\right) \cdot (x + 1)^{2}
+x^-1 | x^{-1}
+(-1) * x^-1 | \left(-1\right) \cdot x^{-1}
+(x + 1) * x^-1 | \left(x + 1\right) \cdot x^{-1}
+(-x) * x^-1 | \left(-x\right) \cdot x^{-1}
+(1/2) * x^-1 | \left(\frac{1}{2}\right) \cdot x^{-1}
+(-1/2) * x^-1 | \left(-\frac{1}{2}\right) \cdot x^{-1}
+(i + 1)^2 | (\sqrt{-1} + 1)^{2}
+(-1) * (i + 1)^2 | \left(-1\right) \cdot (\sqrt{-1} + 1)^{2}
+(x + 1) * (i + 1)^2 | \left(x + 1\right) \cdot (\sqrt{-1} + 1)^{2}
+(-x) * (i + 1)^2 | \left(-x\right) \cdot (\sqrt{-1} + 1)^{2}
+(1/2) * (i + 1)^2 | \left(\frac{1}{2}\right) \cdot (\sqrt{-1} + 1)^{2}
+(-1/2) * (i + 1)^2 | \left(-\frac{1}{2}\right) \cdot (\sqrt{-1} + 1)^{2}
+(-i)^2 | (-\sqrt{-1})^{2}
+(-1) * (-i)^2 | \left(-1\right) \cdot (-\sqrt{-1})^{2}
+(x + 1) * (-i)^2 | \left(x + 1\right) \cdot (-\sqrt{-1})^{2}
+(-x) * (-i)^2 | \left(-x\right) \cdot (-\sqrt{-1})^{2}
+(1/2) * (-i)^2 | \left(\frac{1}{2}\right) \cdot (-\sqrt{-1})^{2}
+(-1/2) * (-i)^2 | \left(-\frac{1}{2}\right) \cdot (-\sqrt{-1})^{2}
+a - b | (a - b)
+(-1) * (a - b) | \left(-1\right) \cdot (a - b)
+(x + 1) * (a - b) | \left(x + 1\right) \cdot (a - b)
+(-x) * (a - b) | \left(-x\right) \cdot (a - b)
+(1/2) * (a - b) | \left(\frac{1}{2}\right) \cdot (a - b)
+(-1/2) * (a - b) | \left(-\frac{1}{2}\right) \cdot (a - b)
+(-y)^2 | (-y)^{2}
+(-1) * (-y)^2 | \left(-1\right) \cdot (-y)^{2}
+(x + 1) * (-y)^2 | \left(x + 1\right) \cdot (-y)^{2}
+(-x) * (-y)^2 | \left(-x\right) \cdot (-y)^{2}
+(1/2) * (-y)^2 | \left(\frac{1}{2}\right) \cdot (-y)^{2}
+(-1/2) * (-y)^2 | \left(-\frac{1}{2}\right) \cdot (-y)^{2}
+(y + 1)^2 | (y + 1)^{2}
+(-1) * (y + 1)^2 | \left(-1\right) \cdot (y + 1)^{2}
+(x + 1) * (y + 1)^2 | \left(x + 1\right) \cdot (y + 1)^{2}
+(-x) * (y + 1)^2 | \left(-x\right) \cdot (y + 1)^{2}
+(1/2) * (y + 1)^2 | \left(\frac{1}{2}\right) \cdot (y + 1)^{2}
+(-1/2) * (y + 1)^2 | \left(-\frac{1}{2}\right) \cdot (y + 1)^{2}
+2^3 * 5 | 2^{3} \cdot 5
+-1 * 2^3 * 5 | -1 \cdot 2^{3} \cdot 5
+1/2 * 2^3 * 5 | \frac{1}{2} \cdot 2^{3} \cdot 5
+-1/2 * 2^3 * 5 | -\frac{1}{2} \cdot 2^{3} \cdot 5
+-3 | -3
+-1 * -3 | -1 \cdot -3
+1/2 * -3 | \frac{1}{2} \cdot -3
+-1/2 * -3 | -\frac{1}{2} \cdot -3
+2 * 3^-1 | 2 \cdot 3^{-1}
+-1 * 2 * 3^-1 | -1 \cdot 2 \cdot 3^{-1}
+1/2 * 2 * 3^-1 | \frac{1}{2} \cdot 2 \cdot 3^{-1}
+-1/2 * 2 * 3^-1 | -\frac{1}{2} \cdot 2 \cdot 3^{-1}
+1 | 1
+-1 | -1
+1/2 | \frac{1}{2}
+-1/2 | -\frac{1}{2}
