@@ -187,6 +187,22 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+def _approximate_monic(f):
+    """f, a result of arithmetic, with a monic denominator if its
+    coefficients are approximate or symbolic (no factor is cancelled; a
+    fraction made from two polynomials keeps them as given)."""
+    kind = type(f._num).__name__
+    if kind == "PolynomialInexact":
+        lc = f._den.leading_coefficient()
+        if lc != 1:
+            f._num, f._den = f._num / lc, f._den / lc
+    elif kind == "_TowerPolynomial" and f._num.parent()._symbolic:
+        lc = f._den.leading_coefficient()
+        if lc != 1:
+            f._num, f._den = f._num * (1 / lc), f._den * (1 / lc)
+    return f
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
@@ -309,6 +325,8 @@ class FractionFieldElement:
         if (type(num).__name__ == "PolynomialInexact" or
                 type(num).__name__ == "_TowerPolynomial" and num.parent()._symbolic):
             reduce = False
+            if not num:
+                den = num.parent()(1)
         tower = (type(num).__name__ == "_TowerPolynomial"
                  and not (num.parent()._field or num.parent()._symbolic))
         if reduce and (tower or _over_zz(num.parent())):
@@ -441,14 +459,30 @@ class FractionFieldElement:
         self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den)
+        if not o or not self:
+            # (a fraction plus zero is itself, as it was written)
+            return self if self else o
+        return _approximate_monic(FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den))
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
         return self.__add__(o)
 
     def __neg__(self):
-        return FractionFieldElement(-self._num, self._den, False)
+        return _approximate_monic(FractionFieldElement(-self._num, self._den, False))
+
+    def __pos__(self):
+        return self
+
+    def __invert__(self):
+        """The inverse.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); ~(x/(x + 1)), +(1/x)
+            ((x + 1)/x, 1/x)
+        """
+        return self ** -1
 
     def __sub__(self, o):
         self, o = _pair(self, o, "-")
@@ -464,7 +498,7 @@ class FractionFieldElement:
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._num, self._den * o._den)
+        return _approximate_monic(FractionFieldElement(self._num * o._num, self._den * o._den))
 
     def __rmul__(self, o):
         self, o = _pair(self, o, "*", True)
@@ -474,7 +508,7 @@ class FractionFieldElement:
         self, o = _pair(self, o, "/")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._den, self._den * o._num)
+        return _approximate_monic(FractionFieldElement(self._num * o._den, self._den * o._num))
 
     def __rtruediv__(self, o):
         self, o = _pair(self, o, "/", True)
@@ -483,8 +517,8 @@ class FractionFieldElement:
     def __pow__(self, n):
         n = int(n)
         if n < 0:
-            return FractionFieldElement(self._den ** (-n), self._num ** (-n))
-        return FractionFieldElement(self._num ** n, self._den ** n, False)
+            return _approximate_monic(FractionFieldElement(self._den ** (-n), self._num ** (-n)))
+        return _approximate_monic(FractionFieldElement(self._num ** n, self._den ** n, False))
 
     def _flat_fraction(self):
         """Canonical comparison with the multivariate representation."""
