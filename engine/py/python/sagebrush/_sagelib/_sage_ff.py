@@ -143,6 +143,28 @@ def _no_coercion(op, a, b):
 
 
 
+def _symbolic_list(x, R):
+    """The coefficients of the symbolic expression x as a polynomial of the
+    ring R: in R's variable; another one is Sage's TypeError (it was read as
+    R's).
+
+    EXAMPLES::
+
+        sage: K = QuadraticField(2); var('t y')
+        (t, y)
+        sage: K['t'](t^2 + 1), GF(5)['t'](7*t + 1/2)
+        (t^2 + 1, 2*t + 3)
+        sage: K['t'](y)
+        Traceback (most recent call last):
+        ...
+        TypeError: y is not a variable of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+    """
+    for v in x.variables():
+        if str(v) != R.variable_name():
+            raise TypeError("%s is not a variable of %r" % (v, R))
+    return x.list()
+
+
 def _is_symbolic(x):
     """Whether x is Sagebrush's own symbolic Expression (_sage_expr's), not a user's class of that name (by type(),
     which a class can't misreport, as it can its __class__)."""
@@ -4643,12 +4665,16 @@ class PolynomialRing_ff_(_ParentMethods):
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if type(x).__name__ in ("Vector", "FFVector"):
+            raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if _has_coefficients(x) or _is_symbolic(x):
+        if _is_symbolic(x):
+            return Polynomial_ff(self, [B(c) for c in _symbolic_list(x, self)])
+        if _has_coefficients(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
             # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,
