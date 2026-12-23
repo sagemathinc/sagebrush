@@ -107,6 +107,53 @@ for f in [lambda: sc.eval_legendre(np.array([500000, 500001]), 0.3), lambda: sc.
   ].join("\n"));
 });
 
+test("scipy.special: real log Gamma near both zeros within two ulps of mpmath", () => {
+  // mpmath.loggamma at 50 digits, rounded once. SciPy 1.18.1 gives
+  // 0.0022673224879090625 at 0.99609375 and loses even the sign just below 2.
+  assert.equal(py(`
+import math
+import scipy.special as sc
+for x, ref in [(0.99609375, 0.00226732248790912), (1 - 2**-53, 6.408381213480008e-17),
+               (1 + 2**-52, -1.2816762426960008e-16), (1.00390625, -0.0022422226599611503),
+               (1.99609375, -0.0016465768332272093), (2 - 2**-52, -9.387698065543117e-17),
+               (2 + 2**-51, 1.8775396131086244e-16), (2.00390625, 0.0016564177556961728)]:
+    for f in (sc.gammaln, sc.loggamma):
+        y = float(f(x))
+        if not abs(y - ref) <= 2 * math.ulp(ref):
+            print(f.__name__, x, y, ref)
+    if x < 1.5:
+        y = float(sc.betaln(x, 1))
+        if not abs(y + math.log(x)) <= 2 * math.ulp(math.log(x)):
+            print("betaln", x, y)
+`), "");
+});
+
+test("scipy.special.yv at zero (SciPy 1.18.1) and the right-hand sign where Y diverges", () => {
+  assert.equal(py(`
+import math
+import scipy.special as sc
+print(sc.yv([-2, -1.5, -1.25, -1, -0.5], 0).tolist(), sc.y0(0), sc.y1(0))
+for v in [-3, -2.75, -2, -1.75, -1.25, -1, -0.75, -0.25, 0, 0.5, 1, 2]:
+    pole, near = float(sc.yv(v, 0)), float(sc.yv(v, 1e-20))
+    if not (math.isinf(pole) and pole * near > 0):
+        print("yv", v, pole, near)
+`), "[-inf, inf, inf, inf, -inf] -inf -inf\n");
+});
+
+test("scipy.special: incomplete gamma limits (SciPy 1.18.1) and complementary finite tails", () => {
+  assert.equal(py(`
+import math
+import scipy.special as sc
+print(sc.gammainc(math.inf, math.inf), sc.gammaincc(math.inf, math.inf))
+print(sc.gammaincinv(0, 0.99999), sc.gammainccinv(0, 1e-5))
+for a in (0, 0.5, 2, 20, math.inf, math.nan):
+    for x in (0, 0.25, 1, 20, math.inf, math.nan):
+        p, q = float(sc.gammainc(a, x)), float(sc.gammaincc(a, x))
+        if math.isfinite(p) and math.isfinite(q) and p + q != 1:
+            print(a, x, p, q)
+`), "nan nan\n0.0 0.0\n");
+});
+
 test("scipy.special.y1 for large x, where SciPy's (Cephes's) loses accuracy: mpmath's values", () => {
   // (mpmath.bessely(1, x) at 400 digits for 1e300, 60 elsewhere; SciPy 1.18's
   // y1 is 1.2e-8 off at the second and gives -6.5e-151 at the first)

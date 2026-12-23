@@ -141,28 +141,32 @@ def _admit(name, work, cols):
                                   % (name, total, count, _WORK_MAX))
 
 
-def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex_output=False):
+def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex_output=False,
+           finish=None, label=None):
     """A SciPy-like ufunc from scalar functions real(*floats) and cplx(*complexes);
-    work(*floats) -> (terms, reason) declares a real loop's variable work."""
+    work(*floats) -> (terms, reason) declares a real loop's variable work.
+    label, when given, is the public name its errors use (the ufunc's own name is SciPy's internal one)."""
+    shown = label or name
 
     def f(*args, **kw):
+        subok = np._check_subok(kw.pop("subok", True))
         if kw:
-            raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (name, ", ".join(sorted(kw))))
+            raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (shown, ", ".join(sorted(kw))))
         if nin < len(args) <= nin + nout:
-            raise NotImplementedError("scipy.special.%s: positional out is not supported in Sagebrush" % name)
+            raise NotImplementedError("scipy.special.%s: positional out is not supported in Sagebrush" % shown)
         if len(args) != nin:
-            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (name, nin, nin + nout, len(args)))
+            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (shown, nin, nin + nout, len(args)))
         if integer and name != "expn":
             if name != "eval_hermite" and np.asarray(args[-1]).dtype.kind == "c":
-                raise NotImplementedError("scipy.special.%s: complex polynomial argument" % name)
+                raise NotImplementedError("scipy.special.%s: complex polynomial argument" % shown)
             if not np.can_cast(np.asarray(args[0]).dtype, "l", "safe"):
                 if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
                     raise _unsupported(name)
-                raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % name)
-        c, arrs = _loop(name, args, cplx is not None)
+                raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % shown)
+        c, arrs = _loop(shown, args, cplx is not None)
         # A weak integer promotes a boolean operand to the default
         # integer before these ufuncs choose their floating loop.
-        if (name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc", "zeta")
+        if (shown in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc", "zeta")
                 and any(type(x) is int for x in args) and any(a.dtype.kind == "b" for a in arrs)):
             c = "d"
         # An ld->d (or lddd->d) loop precedes the all-floating loops.
@@ -176,16 +180,16 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         shape = b[0].shape
         # Account for broadcast columns and tuple outputs before flattening.
         if nout > 1 or integer or complex_output or work is not None:
-            _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + name)
-        if name == "zeta" and c in "fd":
-            values = _zeta_vector(b, c)
-            return values[()] if shape == () else values
+            _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + shown)
+        if shown == "zeta" and c in "fd":
+            # (wrapped as every ufunc's result: an operand's __array_wrap__, a scalar for a 0-d one)
+            return np._ufunc_result(f, args, _zeta_vector(b, c), subok, index=0)
         is_c = c in "FD"
         one = cplx if is_c else real
         conv = complex if is_c else float
         cols = [x.astype(c).ravel().tolist() for x in b]
         if work is not None and not is_c:
-            _admit(name, work, cols)
+            _admit(shown, work, cols)
         out = []
         for vals in (zip(*cols) if cols else ()):
             if work is not None:
@@ -194,12 +198,14 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         if complex_output:
             c = "F" if c in "fF" else "D"
 
-        def result(values):
+        def result(values, index=0):
             res = np.array(values, dtype=c).reshape(shape)
-            return res[()] if shape == () else res
+            if finish is not None:
+                res = finish(arrs[0], res)
+            return np._ufunc_result(f, args, res, subok, index=index)
 
         if nout > 1:
-            return tuple(result([v[j] for v in out]) for j in range(nout))
+            return tuple(result([v[j] for v in out], j) for j in range(nout))
         return result(out)
 
     f.__name__ = name
@@ -277,7 +283,7 @@ def _gammaln(x):
         return x  # (SciPy: +inf at +inf, -inf at -inf)
     if _is_nonpos_int(x):
         return _INF
-    return _math.lgamma(x)
+    return _S._lgamma(x)
 
 
 gammaln = _ufunc("gammaln", 1, _guard("gammaln", _gammaln, pole=lambda x: _INF))
@@ -359,8 +365,7 @@ def _psi_real(x):
 
 psi = _ufunc("psi", 1, _guard("psi", _psi_real, pole=_psi_pole),
              _guard("psi", lambda z: complex(_S.psi(z)), pole=lambda z: complex(_NAN, _NAN)))
-digamma = _ufunc("digamma", 1, _guard("digamma", _psi_real, pole=_psi_pole),
-                 _guard("digamma", lambda z: complex(_S.psi(z)), pole=lambda z: complex(_NAN, _NAN)))
+digamma = psi
 
 
 def polygamma(n, x):
@@ -420,9 +425,9 @@ def _hurwitz_work(x, q):
     return int(_math.floor(-q)) + 1, "a q at or below -%d (its head sum's work)" % _WORK_MAX
 
 
-_zeta_1 = _ufunc("zeta", 1, _zeta_real,
-                 _guard("zeta", lambda z: complex(_S.zeta(z)), pole=lambda z: complex(_INF, 0)))
-_zeta_2 = _ufunc("zeta", 2, _zeta_real, work=_hurwitz_work)
+_zeta_1 = _ufunc("_riemann_zeta", 1, _zeta_real,
+                 _guard("zeta", lambda z: complex(_S.zeta(z)), pole=lambda z: complex(_INF, 0)), label="zeta")
+_zeta_2 = _ufunc("_zeta", 2, _zeta_real, work=_hurwitz_work, label="zeta")
 
 
 def zeta(x, q=None, out=None):
@@ -482,6 +487,8 @@ betaln = _ufunc("betaln", 2, _guard("betaln", _betaln, pole=lambda a, b: _INF, n
 def _gammainc(a, x):
     if a < 0 or x < 0:
         return _NAN
+    if a == _INF:
+        return _NAN if x == _INF else 0.0
     if a == 0:
         return 1.0 if x > 0 else _NAN
     if x == _INF:
@@ -492,6 +499,8 @@ def _gammainc(a, x):
 def _gammaincc(a, x):
     if a < 0 or x < 0:
         return _NAN
+    if a == _INF:
+        return _NAN if x == _INF else 1.0
     if a == 0:
         return 0.0 if x > 0 else _NAN
     if x == _INF:
@@ -1055,7 +1064,22 @@ def _yv(v, x):
     if x < 0:
         return _NAN
     if x == 0:
-        return -_INF
+        if v >= 0 or v == -_INF:
+            return -_INF
+        # Y_-a = cos(pi a) Y_a + sin(pi a) J_a. Reduce the order exactly
+        # for the sign, including odd integers beyond 2**31.
+        r = -v % 2
+        if r == 0.5 or r == 1.5:
+            # At negative half-integers the limit is zero. SciPy 1.18.1
+            # instead gives the sign from the rounded angle, reversing it
+            # for even integer parts below -2**31, then NaN past 1e10.
+            if v < -1e10:
+                return _NAN
+            c = _math.cos(_math.pi * v)
+            if r == 0.5 and v < -(2 ** 31 + 1):
+                c = -c
+            return _INF if c < 0 else -_INF
+        return _INF if 0.5 < r < 1.5 else -_INF
     if x == _INF:
         return _NAN
     return float(_S.bessely(v, x))
@@ -2307,21 +2331,14 @@ def _log_expit(x):
     return -_math.log1p(_math.exp(-x))
 
 
-_expit_values = _ufunc("expit", 1, _guard("expit", _expit))
-
-
-def expit(*args, **kw):
+def _expit_nans(x, r):
     # (a NaN x: xsf's exp(-x) carries -x's NaN through, quieted, so SciPy's NaN is x's payload with its sign bit
     # flipped and its quiet bit set. Done on the bytes: a NaN carried as a JavaScript number may lose its sign or
     # payload)
-    y = _expit_values(*args, **kw)
-    r = np.asarray(y)
-    if r.dtype.kind != "f":
-        return y
-    x = np.broadcast_to(np.asarray(args[0]), r.shape).astype(r.dtype)
+    x = x.astype(r.dtype)
     nans = np.flatnonzero(np.isnan(x)).tolist()
     if not nans:
-        return y
+        return r
     w = r.dtype.itemsize
     q = 0x08 if w == 8 else 0x40
     xb = x.tobytes()
@@ -2338,10 +2355,10 @@ def expit(*args, **kw):
         j = i + 1
     parts.append(rb[j * w:])
     # (a copy: frombuffer's array is read-only, a ufunc's result is not)
-    res = np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
-    return res[()] if r.shape == () else res
+    return np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
 
 
+expit = _ufunc("expit", 1, _guard("expit", _expit), finish=_expit_nans)
 logit = _ufunc("logit", 1, _guard("logit", _logit))
 log_expit = _ufunc("log_expit", 1, _guard("log_expit", _log_expit))
 
