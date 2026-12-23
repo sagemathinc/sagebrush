@@ -2670,8 +2670,8 @@ async function readoptedWhose() {
 }
 /** (#22868) Two devices that synced a small tree, stopped, the synced data deleted; then at random: files written, moved and
  * put in Trash on both, folders too, before they sync again and (A) once it has; one after the other or at once.  At rest
- * both have the same files in place (a first sync leaves alone what is in a folder the person here put in Trash), and each text that was in place on a device as it started again is on both: in place, or in
- * Trash if anyone put something there.  (Folders in folders aren't put in Trash by themselves: one put there before the
+ * both have the same files, in place and in Trash, and each text that was in place on a device as it started again is on
+ * both: in place, or in Trash if anyone put something there.  (Folders in folders aren't put in Trash by themselves: one put there before the
  * folder it was in can come back in another place on one device, #22957.) */
 async function readoptedAtRandom(from, count) {
   for (let seed = from; seed < from + count; seed++) {
@@ -2712,8 +2712,7 @@ async function readoptedAtRandom(from, count) {
         cb = viewClient(b);
       }
       const last = {}, fine = (o) => { const all = Object.values(o), live = liveOf(o); return before.every((t) => (trashed ? all : live).includes(t) || dropped.has(t)); };
-      const inPlace = (o) => Object.entries(o).filter(([p]) => !p.startsWith("/Trash/"));
-      check(await until(agreeing(a, b, last, fine, inPlace), 12_000), `readopted at random, seed ${seed}: ` + J([log, before, last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4), o.base?.slice(0, 4)])]));
+      check(await until(agreeing(a, b, last, fine), 12_000), `readopted at random, seed ${seed}: ` + J([log, before, last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4), o.base?.slice(0, 4)])]));
     } finally {
       await stop(ca);
       await stop(cb);
@@ -2733,9 +2732,87 @@ async function readoptedModel() {
   await readoptedAtRandom(0, 5);
 }
 
+async function firstTrashFolder() {
+  // (#22984: what is in a folder already in Trash as the first sync begins goes up too, before the folder's removal, so
+  // the folder can come back anywhere with all that was in it.  Both orders of the journal, which goes by identity)
+  for (const order of ["folder first", "file first"]) {
+    const start = async () => {
+      const d = await twoDevices(), f = await d.a.create("/f.txt", { content: "init" });
+      let dir = "";
+      for (let i = 0; !dir; i++) { const x = await d.a.mkdir("/d" + i); if (x.fid < f.fid === (order === "folder first")) dir = x.path; }
+      return { ...d, f, dir };
+    };
+    const again = async (d, paths) => {
+      check(await until(() => settled(d.a, d.ca)), `first sync, Trash's folder (${order}): up`);
+      for (const p of paths) { await seen(d.b, d.cb, p); await until(async () => { const e = await d.b.stat(p); return e && !e.remote; }); }
+      await stop(d.ca);
+      await stop(d.cb);
+      await account();
+    };
+    const log = async (w) => (await serverOps(w)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4)]);
+    {
+      // (never on a server: a file in a folder in it, a notebook; brought back on the other device)
+      let { a, b, ca, cb, f, dir } = await start();
+      const what = `first sync, Trash's folder (${order}), new`;
+      try {
+        await stop(ca);
+        await stop(cb);
+        await account();
+        await a.mkdir(dir + "/in");
+        await a.rename("/f.txt", dir + "/in/f.txt");
+        const nb = await a.create(dir + "/n.ipynb");
+        await a.remove(dir);
+        ca = viewClient(a);
+        check(await until(() => settled(a, ca), 20_000), `${what}: up`);
+        const { all } = await serverOps(a), at = (g) => all.findIndex(g), rm = at((o) => o.op === "remove");
+        check(at((o) => o.fid === f.fid) >= 0 && at((o) => o.fid === f.fid) < rm && at((o) => o.ref === nb.ref) >= 0 && at((o) => o.ref === nb.ref) < rm && all.filter((o) => o.op === "remove").length === 1, `${what}: its files sent, then its removal, once: ` + J(await log(a)));
+        const here = await a.list("/", { recursive: true }), listed = await metaGet(a.ws, `sync:${nsOf(ca)}:listed`);
+        check(here.filter((e) => e.kind !== "folder").every((e) => e.path.startsWith("/Trash/")) && !(listed?.paths ?? []).length, `${what}: still in Trash here, nothing listed: ` + J([here.map((e) => e.path), listed]));
+        cb = viewClient(b);
+        const t = "/Trash" + dir;
+        check(await until(async () => !!(await b.stat(t + "/in/f.txt")) && !!(await b.stat(t + "/n.ipynb")), 12_000), `${what}: in Trash on the other device`);
+        await b.restore(t);
+        const last = {};
+        check(await until(agreeing(a, b, last, (o) => o[dir + "/in/f.txt"] === "init"), 12_000) && !!(await a.stat(dir + "/n.ipynb")), `${what}: brought back there: in place on both, with its text: ` + J([last, await log(a)]));
+      } finally { await stop(ca); await stop(cb); }
+    }
+    for (const how of ["A first", "B first"]) {
+      // (A's newer text in a folder it put in Trash, B's old one in place)
+      let { a, b, ca, cb, dir } = await start();
+      const what = `first sync, Trash's folder (${order}), a newer text in it (${how})`;
+      try {
+        await a.rename("/f.txt", dir + "/f.txt");
+        await again({ a, b, ca, cb }, [dir + "/f.txt"]);
+        await a.write(dir + "/f.txt", "A's newer");
+        await a.remove(dir);
+        if (how === "A first") { ca = viewClient(a); await until(() => settled(a, ca), 20_000); cb = viewClient(b); }
+        else { cb = viewClient(b); await until(() => settled(b, cb), 20_000); ca = viewClient(a); }
+        const last = {}, want = how === "A first" ? (o) => J(liveOf(o)) === J(["A's newer", "init"]) : (o) => J(Object.entries(o)) === J([["/Trash" + dir + "/f.txt", "init"]]);
+        check(await until(agreeing(a, b, last, want), 12_000), `${what}: ${how === "A first" ? "both texts in place" : "in Trash, as a file by itself"}, on both: ` + J([last, await log(a)]));
+      } finally { await stop(ca); await stop(cb); }
+    }
+    {
+      // (B moved the file into a folder and put that in Trash; A has written it since)
+      let { a, b, ca, cb, dir } = await start();
+      const what = `first sync, Trash's folder (${order}), a file moved into it`;
+      try {
+        await again({ a, b, ca, cb }, ["/f.txt", dir]);
+        await b.rename("/f.txt", dir + "/f.txt");
+        await b.remove(dir);
+        ca = viewClient(a);
+        await until(() => settled(a, ca), 20_000);
+        await a.write("/f.txt", "A's newer");
+        await until(() => settled(a, ca), 20_000);
+        cb = viewClient(b);
+        const last = {};
+        check(await until(agreeing(a, b, last, (o) => o["/f.txt"] === "A's newer"), 12_000), `${what}: A's newer text on both: ` + J([last, await log(a)]));
+      } finally { await stop(ca); await stop(cb); }
+    }
+  }
+}
 async function firstSync() {
   // (a tree made before sync: each identity up once, adopted or made; one in Trash as adopt then remove; one inside a
-  // folder in Trash not adopted; the folder before what is in it)
+  // folder in Trash adopted too, before the folder's removal (#22984); a folder before what is in it)
   await account();
   const w = await fresh();
   await w.mkdir("/p");
@@ -2757,7 +2834,8 @@ async function firstSync() {
     check(by(f.fid).length === 1 && by(f.fid)[0].op === "adopt" && by(f.fid)[0].parent === p.fid && by(f.fid)[0].dseq > by(p.fid)[0].dseq, "first sync: its file adopted once, into it by identity, after it");
     check(by(g.fid).length === 1 && by(nb.ref).length === 1, "first sync: a root file and a notebook adopted once each");
     check(J(by(t.fid).map((o) => o.op)) === J(["adopt", "remove"]), "first sync: one in Trash: adopted where it was, then removed: " + J(by(t.fid).map((o) => o.op)));
-    check(by(inq.fid).length === 0, "first sync: inside a folder in Trash: not adopted");
+    const q = mine.filter((o) => o.path === "/q" || o.fid === (by(inq.fid)[0]?.parent ?? "-"));
+    check(by(inq.fid).length === 1 && by(inq.fid)[0].op === "adopt" && J(q.map((o) => o.op)) === J(["mkdir", "remove"]) && q[0].dseq < by(inq.fid)[0].dseq && by(inq.fid)[0].dseq < q[1].dseq, "first sync: inside a folder in Trash: adopted, then the folder removed: " + J([q.map((o) => o.op), by(inq.fid).map((o) => o.op)]));
     const puts = (await ctl("log")).http.filter((h) => h.method === "PUT" && (h.status === 201 || h.status === 200)).length;
     check(puts >= 3, "first sync: the files' bytes uploaded: " + puts);
     const ns = nsOf(c);
@@ -6819,7 +6897,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, readopted, readoptedTrash, readoptedFolder, readoptedWhose, readoptedModel, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, readopted, readoptedTrash, readoptedFolder, readoptedWhose, readoptedModel, firstTrashFolder, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 

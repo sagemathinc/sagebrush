@@ -359,7 +359,7 @@ Every local op records `after`: its identity's resulting state, in the same form
    - The work is fixed when `W1` is chosen: at most the ops made during the walk. Continuous edits can't extend it, and no quiet interval is needed.
    - The last replay page, in the same transaction, sets the scan watermark to `W1` and marks the journal `captured`. The journal is then exactly the tree as of `W1`.
 4. **Connect.** The account socket is opened only now. So the `index` the server sends right after `welcome` (it doesn't wait to be asked) is applied to the confirmed index as usual, and the journal stays in the view (layer 2).
-5. **Drain**, top-down from the root through the journal's `byParent` index: parents before their children; a record under a trashed or forgotten ancestor is not adopted. Each page is one transaction, as the outbox has room:
+5. **Drain**, top-down from the root through the journal's `byParent` index: parents before their children; a record under a forgotten ancestor is not adopted. What is under a folder in Trash goes up as well, and the folder's `remove` after all of it (#22984). Each page is one transaction, as the outbox has room:
    - it marks its journal records sent;
    - makes their outbox records, with the next `dseq`s and paths derived from their parents';
    - and hands their pins to those records.
@@ -863,7 +863,7 @@ Where the code settles what the plan left open, or differs from it:
 - **The announce** (plan-sync-rebuilt r3 §4) is sent for every obligation, not only `invalid`. A server without `rebuilt` (core's) answers `invalid` "unknown message": an obligation that needs no reset there (a refusal, a divergence) then completes by the same compare-and-swap, with no new floor; the refusal limit (`invalid`) can't be lifted without the reset, so it halts, stably and said, recorded against its counter so no reconnect rebuilds or sends again (the correctness review's CORR-PR65-IMPL-2).
 - **The journals' drain** goes in rounds over key order. A record goes once its folder has gone. Gone identities (forget) go after every present one, in key order rather than deepest-first: a forget of a folder already forgotten is a no-op on the server.
   - Its position is the journal's own: bound to its generation, and cleared in the transaction that installs a journal (rebuild's `done`, the first sync's capture), so a new journal never inherits another's traversal (the correctness review's CORR-PR65-IMPL-1).
-  - A record under a folder in Trash, gone, or not adopted itself is not adopted.
+  - A record under a folder that is gone is not adopted. A folder in Trash is made, what is in it sent at the place it had, and only then is the folder removed, in a phase of its own (#22984): the server then has every file, so the folder can come back on any device. While that goes on, other devices may see the folder in place.
 - **Downloads:** the signed URL is taken from the followed redirect's final URL (`fetch` can't read a 303's Location). A 403 from the files host drops it, and the next attempt asks for a fresh one.
 - **Rebuild pages commit with `durability: "relaxed"`** (clean, capture, view, retire). Each records its own position with its effect, so a page that an OS crash loses (committed to the browser, not yet flushed) is redone from the previous position. A tab's crash loses nothing committed. `done` and the announce's ack keep the default durability.
 - **Requests per transaction:**
