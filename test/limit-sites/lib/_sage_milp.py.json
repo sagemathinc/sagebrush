@@ -1,4 +1,34 @@
 {
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.__init__ :: raise NotImplementedError( #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Linear programs over rings other than QQ, ZZ and RDF are not supported."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram._add_row :: raise ValueError(\"min and max arguments are required to be constants\") from None #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: def add_constraint(self, linear_function, max=None, min=None, name=None, return_indices=False): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: for f, lower, upper in zip(c, c._entries(min), c._entries(max)): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: function with bounds min and max. With return_indices=True, #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if any(not _vector_bound(b) for b in (min, max)): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if min is None and max is None: #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -8,6 +38,11 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: raise ValueError(\"min and max arguments are required to be constants\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
  },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: raise ValueError(\"min and max must not be specified for (in)equalities\") #0": {
   "class": "none",
@@ -19,9 +54,39 @@
   "owner": "Sage kernel",
   "reason": "Validate model constraint arguments. These bounds apply to linear functions."
  },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: self._add_row(name, c, min, max) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.get_values.conv :: raise RuntimeError(\"variable %s exceeds integrality tolerance %s\" % (o, tolerance)) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The value is farther from an integer than the caller's tolerance, as in Sage."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.set_max :: self._set_bound(v, max, False) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver=\"ppl\") is None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a node cap on the integer feasibility probe after an unbounded relaxation; an unfinished probe reports 'unbounded or infeasible'"
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a node cap on the integer feasibility probe after an unbounded relaxation; an unfinished probe keeps the 'unbounded or infeasible' status"
+ },
+ "lib/_sage_milp.py :: _activity :: \"\"\"Minimum or maximum attainable row activity over the column box.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "An extremum of a linear function over variable bounds."
+ },
+ "lib/_sage_milp.py :: _branch_and_bound :: def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver=\"highs\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The solver name selects integrality checks. The existing search node limit is unchanged."
  }
 }

@@ -141,6 +141,7 @@ TABLE = {
     # sequences and sets
     "Append": (["sequences and sets"], "A sequence with one more element at the end."),
     "Include": (["sequences and sets"], "A set or sequence with an element added (if not already there)."),
+    "Multiplicity": (["sequences and sets"], "How many times an element occurs in a multiset."),
     "Explode": (["sequences and sets"], "A sequence's elements as separate values, one per assigned name."),
     "Exclude": (["sequences and sets"], "A set or sequence with an element removed."),
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
@@ -163,13 +164,18 @@ TABLE = {
     "Format": (["records"], "The format of a record."),
     # polynomials
     "Polynomial": (["polynomials"], "A univariate polynomial from its coefficients, constant term first."),
-    "PolynomialRing": (["polynomials"], "A polynomial ring over a ring."),
-    "Degree": (["polynomials"], "The degree of a polynomial."),
-    "Coefficients": (["polynomials"], "The coefficients of a polynomial, constant term first."),
+    "PolynomialRing": (["polynomials"], "A polynomial ring in one variable or in n variables with lexicographic order."),
+    "TotalDegree": (["polynomials"], "The largest total degree of a term in the multivariate polynomial f."),
+    "Terms": (["polynomials"], "The nonzero terms of f in descending lexicographic order."),
+    "Monomials": (["polynomials"], "The monomials of f in descending lexicographic order, each with coefficient one."),
+    "LeadingTerm": (["polynomials"], "The first term of a nonzero multivariate polynomial in lexicographic order, including its coefficient."),
+    "GroebnerBasis": (["polynomials"], "The reduced lexicographic Gröbner basis of the polynomial ideal I."),
+    "Degree": (["polynomials"], "The degree of a polynomial, using total degree in several variables."),
+    "Coefficients": (["polynomials"], "The coefficients in ascending degree for one variable, or nonzero coefficients in descending lexicographic order for several variables."),
     "Coefficient": (["polynomials"], "The coefficient of x^i in a polynomial."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
     "Evaluate": (["polynomials"], "A polynomial's value at a point."),
-    "Derivative": (["polynomials"], "The derivative of a polynomial."),
+    "Derivative": (["polynomials"], "The derivative of a polynomial, or its partial derivative with respect to a generator."),
     "Integral": (["polynomials"], "The integral of a polynomial over the rationals, with constant term 0."),
     "Normalize": (["polynomials"], "A polynomial over the rationals divided by its leading coefficient (monic)."),
     "Normalise": (["polynomials"], "The same as Normalize."),
@@ -210,7 +216,7 @@ TABLE = {
     "jInvariant": (["elliptic curves"], "The j-invariant of an elliptic curve."),
     "CremonaReference": (["elliptic curves"], "The Cremona label of an elliptic curve over Q."),
     "TorsionSubgroup": (["elliptic curves"], "The torsion subgroup of the rational points of an elliptic curve."),
-    "Rank": (["elliptic curves", "matrices"], "The rank of an elliptic curve or a matrix."),
+    "Rank": (["elliptic curves", "matrices", "polynomials"], "The rank of an elliptic curve or a matrix, or the number of variables in a multivariate polynomial ring."),
     # finite fields
     "GF": (["finite fields"], "The finite field with q = p^n elements, GF(q) or GF(p, n), defined by the Conway polynomial."),
     "FiniteField": (["finite fields"], "The finite field with q elements: the same as GF(q) or GF(p, n)."),
@@ -751,6 +757,9 @@ FF""",
     "Include": """\
 > Include({1, 2}, 5);
 { 1, 2, 5 }""",
+    "Multiplicity": """\
+> Multiplicity({* 1, 1, 2 *}, 1);
+2""",
     "Explode": """\
 > a, b := Explode([1, 2]); a; b;
 1
@@ -832,6 +841,42 @@ t^3 + 3*t^2 + 3*t + 1
 > Q<y> := PolynomialRing(GF(5));
 > (y + 1)^5;
 y^5 + 1""",
+    "TotalDegree": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> f := x^2*y + 3*x*y^2 - 1;
+> TotalDegree(f);
+3""",
+    "Terms": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> f := x^2*y + 3*x*y^2 - 1;
+> Terms(f);
+[
+    x^2*y,
+    3*x*y^2,
+    -1
+]""",
+    "Monomials": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> f := x^2*y + 3*x*y^2 - 1;
+> Monomials(f);
+[
+    x^2*y,
+    x*y^2,
+    1
+]""",
+    "LeadingTerm": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> f := x^2*y + 3*x*y^2 - 1;
+> LeadingTerm(f);
+x^2*y""",
+    "GroebnerBasis": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> I := ideal<P | x^2 - y, x*y - 1>;
+> GroebnerBasis(I);
+[
+    x - y^2,
+    y^3 - 1
+]""",
     "Degree": """\
 > P<x> := PolynomialRing(Integers());
 > Degree(x^5 - x);
@@ -1389,6 +1434,7 @@ LANGUAGE = [
      "is reported and the next one runs, and a runtime or syntax error stops the file; standard input (a session) reports every error and goes on; "
      "a notebook cell stops at its first error"),
     ("maps", "map< A -> B | x :-> e >, pmap< >, hom< > by a rule (with an inverse rule), a graph of pairs or arrows; f(x), x @ f, y @@ f, composition f * g"),
+    ("polynomials", "P<x,y> := PolynomialRing(R, 2) over the rationals, integers or a prime field, and ideals ideal< P | f, g >"),
     ("constructors", "name< ... >: those not implemented yet raise a clear error"),
 ]
 

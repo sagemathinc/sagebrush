@@ -56,6 +56,42 @@
    ]
   },
   {
+   "name": "@mlc-ai/web-llm",
+   "version": "0.2.89",
+   "license": "Apache-2.0",
+   "path": "node_modules/.pnpm/@mlc-ai+web-llm@0.2.89/node_modules/@mlc-ai/web-llm",
+   "in": [
+    "the Agents page's in-browser models (agents/webllm-worker.js)"
+   ]
+  },
+  {
+   "name": "@mlc-ai/web-runtime",
+   "version": "0.28.0-dev2",
+   "license": "Apache-2.0",
+   "path": "node_modules/.pnpm/@mlc-ai+web-runtime@0.28.0-dev2/node_modules/@mlc-ai/web-runtime",
+   "in": [
+    "the Agents page's in-browser models (agents/webllm-worker.js)"
+   ]
+  },
+  {
+   "name": "@mlc-ai/web-tokenizers",
+   "version": "0.1.6",
+   "license": "Apache-2.0",
+   "path": "node_modules/.pnpm/@mlc-ai+web-tokenizers@0.1.6/node_modules/@mlc-ai/web-tokenizers",
+   "in": [
+    "the Agents page's in-browser models (agents/webllm-worker.js)"
+   ]
+  },
+  {
+   "name": "@mlc-ai/web-xgrammar",
+   "version": "0.1.27",
+   "license": "Apache-2.0",
+   "path": "node_modules/.pnpm/@mlc-ai+web-xgrammar@0.1.27/node_modules/@mlc-ai/web-xgrammar",
+   "in": [
+    "the Agents page's in-browser models (agents/webllm-worker.js)"
+   ]
+  },
+  {
    "name": "@preact/signals-core",
    "version": "1.14.4",
    "license": "MIT",
@@ -177,6 +213,15 @@
     "KaTeX's stylesheet and fonts (copied)",
     "math",
     "the atlas"
+   ]
+  },
+  {
+   "name": "loglevel",
+   "version": "1.9.2",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/loglevel@1.9.2/node_modules/loglevel",
+   "in": [
+    "the Agents page's in-browser models (agents/webllm-worker.js)"
    ]
   },
   {
