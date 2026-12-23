@@ -22,7 +22,7 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
  },
- "lib/_graphics.py :: Line.svg :: \"\".join(parts), _esc(color), _fmt(o.get(\"thickness\", 1.5)), o.get(\"cap\", \"round\"), #0": {
+ "lib/_graphics.py :: Line.svg :: \"\".join(parts), _esc(color), _fmt_width(o.get(\"thickness\", 1.5)), o.get(\"cap\", \"round\"), #0": {
   "class": "none",
   "owner": "matplotlib",
   "reason": "the line cap style (butt or round) of a drawn line, not a cap"
@@ -279,5 +279,10 @@
   "class": "none",
   "owner": "matplotlib graphics",
   "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
+ },
+ "lib/_graphics.py :: save_name :: raise NotImplementedError(\"saving a picture as %r (Sage's .sobj files) is not available in Sagebrush: \" #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Sage saves a plot to NAME.sobj when the name has no extension; Sagebrush writes no .sobj files."
  }
 }

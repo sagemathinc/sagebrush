@@ -57,9 +57,17 @@ try {
   check(await ev("document.querySelectorAll('[data-region=hosts] .card.host').length") >= 2, "the hosts page shows its hosts");
 
   // ---- team mode: agents work, turns stream; the agent pane and the needs-you mark
-  await ev("pilot.scenario('team'); pilot.speed = 20; true");
-  check(await until("pilot.agents.length >= 5 && pilot.messages.length > 10"), "team mode: agents start and message each other");
-  await ev("pilot.speed = 1; true");
+  // A slow first tick at 20x can cover both assignments before any wall-clock timer runs.
+  const assignments = await ev(`(() => {
+    pilot.scenario('team');
+    pilot.speed = 20;
+    pilot.fleet.clock.advance(3000);
+    return pilot.messages.filter(m => m.from !== 'you').map(m => [m.to, m.via, m.state, m.waitReason]);
+  })()`);
+  check(new Set(assignments.map(([to]) => to)).size === 2 && assignments.every(([, via, state]) => via === "local" && state === "acked"), "team mode: both workers acknowledge their first assignments locally", assignments);
+  check(await until("pilot.agents.length >= 5 && pilot.messages.length > 10"), "team mode: agents start and message each other", await ev("({ agents: pilot.agents.length, messages: pilot.messages.length })"));
+  // Keep this revision selected through Copy and Quote. A new version redraws the viewer, including the selection.
+  await ev("pilot.speed = 0; true");
   await go({ view: "chat", agent: "coordinator" });
   check(await until("!!document.querySelector('.pc-stream .turn .pc-turnhead')"), "a turn in the chat log has its subject heading");
   check(await until("document.querySelectorAll('.pc-stream .artifact-card').length > 0"), "the coordinator's turns made artifacts (plan.md)");
@@ -72,7 +80,7 @@ try {
   check(/^## Steps/.test(copied) && /\| Step \| Agent \| State \|\n\| --- \| --- \| --- \|/.test(copied) && /- \[[x ]\] /.test(copied), "copying rendered Markdown gives Markdown (heading, task list, table)", copied);
   await ev("document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), true");
   check(await until("!document.querySelector('.selbar').hidden"), "a selection shows Reply, Quote and Copy");
-  // (the chat log behind the viewer keeps growing and scrolling: that never hides the bar; a scroll of the viewer does)
+  // (a scroll of the chat log behind the viewer leaves the bar shown; a scroll of the viewer hides it)
   check(await ev("(() => { const log = document.querySelector('.pc-stream'); log.dispatchEvent(new Event('scroll')); return !document.querySelector('.selbar').hidden; })()"), "another pane scrolling (the chat log behind the viewer) leaves the bar shown");
   check(await ev("(() => { const v = document.querySelector('dialog.artv[open] .artv-body'); v.dispatchEvent(new Event('scroll')); const hidden = document.querySelector('.selbar').hidden; document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return hidden; })()"), "a scroll of the viewer holding the selection hides the bar");
   check(await until("!document.querySelector('.selbar').hidden"), "and the next mouseup shows it again");
@@ -86,6 +94,7 @@ try {
   await until("!document.querySelector('.selbar').hidden");
   await ev("document.querySelector('.selbar [data-sel=quote]').click(), true");
   check(await until("!document.querySelector('dialog.artv[open]') && /^> ## Steps/.test(document.querySelector('.pc-box .mb')?.innerText ?? '')"), "Quote puts the selection into the composer as a quote");
+  await ev("pilot.speed = 1; true");
 
   // ---- a paste: formatted text becomes Markdown, and nothing in it runs
   await ev(`(() => { window.__pwned = 0; const ed = document.querySelector('.pc-box .pe'); ed.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); const dt = new DataTransfer(); dt.setData('text/html', '<p><b>bold</b> and <img src=x onerror="window.__pwned=1"></p>'); dt.setData('text/plain', 'bold'); document.querySelector('.pc-box textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);

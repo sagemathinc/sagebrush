@@ -105,3 +105,11 @@ test("autoscale(False) keeps the view last resolved, as Matplotlib 3.11.1 (#7354
   // (an inverted axis made logarithmic, then read)
   assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(1.0, 0.0)");
 });
+
+test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
+  const prog = (name: string) => `from scipy.integrate import ode\nout = []\nfor k in range(3):\n    calls = [0]\n    def f(t, y):\n        calls[0] += 1\n        if t == .5: y[0] += 1\n        return [0.]\n    q = ode(f).set_integrator('${name}', first_step=.25, max_step=.25).set_initial_value([1.])\n    out.append((q.integrate(.5).tolist(), calls[0], q.integrate(1.).tolist()))\nprint(out[0], out[0] == out[1] == out[2])`;
+  // (the deviation: SciPy 1.18.1 prints ([2.0], 25, [4.0]) False)
+  assert.equal(run(prog("dop853")), "([2.0], 25, [3.0]) True");
+  // (as SciPy's)
+  assert.equal(run(prog("dopri5")), "([2.0], 13, [3.0]) True");
+});
