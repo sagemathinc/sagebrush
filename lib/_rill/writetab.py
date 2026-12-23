@@ -20,7 +20,7 @@ the text reserved, before the first is built.
 from . import fmt, mem
 from .eval import NotSupported, RError, _condition, _Promise
 from .frames import data_frame, is_df, make_df
-from .onneed import on_need, value
+from .onneed import needed, on_need, value
 from .strings import _as_chars
 from .values import NULL, Lang, RList, RVector, sym, user_marked
 
@@ -299,7 +299,7 @@ def _write(sess, call, given, name, header_na=False, sep=" ", dec=".", qmethod="
     quote = RVector("logical", [True])
     if "quote" in given:
         quote = yield from value(given["quote"], name)
-    x = yield from value(given["x"], name, own=True)
+    x = yield from needed(given, "x", name, call, own=True)
     if user_marked(x) and _classes(x) != ["noquote"]:
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     table = _columns(sess, call, x)

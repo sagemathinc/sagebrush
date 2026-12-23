@@ -2466,9 +2466,9 @@ FORMALS = {
     "setNames": Closure("object", "nm", required=("nm",)),
     "file.path": Closure(DOTS, "fsep"),
     "rle": Closure("x", required=("x",)),
+    # (x's lack is an error where it is read, after quote: onneed.py)
     **dict.fromkeys(("write.table", "write.csv", "write.csv2"), Closure(
-        "x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod", "fileEncoding",
-        required=("x",))),
+        "x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod", "fileEncoding")),
     "inverse.rle": Closure("x", DOTS, required=("x",)),
     # (a missing one is an error only where it is read, after those before it: onneed.py)
     "row": Closure("x", "as.factor"),
