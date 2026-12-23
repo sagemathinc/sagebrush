@@ -33,7 +33,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-101-7
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p); 
+con <- file(p);
 tryCatch(write.csv(matrix(1:4,2), file = con, append = "T", fileEncoding = s("fileEncoding", "")), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -58,14 +58,14 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-101-25
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.table(matrix(c("a","b",NA,"d"),2), file = con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-101-29
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "a"); 
+con <- file(p, "a");
 tryCatch(write.csv(sep = ",", file = con, dec = c(",","x"), data.frame(a=c(1.5,NA),d=as.Date(c("2020-01-01",NA)),f=factor(c("u","v"))), col.names = NA), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -78,14 +78,14 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-101-37
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.csv2(factor(c("u",NA,"v")), file = con, col.names = s("col.names", FALSE), append = NULL), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-101-41
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "a"); 
+con <- file(p, "a");
 tryCatch(write.table(table(Freq=c("a","b")), file = con, dec = 1, col.names = logical()), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -158,7 +158,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-102-33
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "w"); 
+con <- file(p, "w");
 tryCatch(write.table(s("x", matrix(1:2,1,dimnames=list("r",c("p","q")))), file = con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -207,7 +207,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-103-6
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "w"); 
+con <- file(p, "w");
 tryCatch(write.csv(qmethod = "d", s("x", 0.1+0.2), file = con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -268,7 +268,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-103-47
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "a"); 
+con <- file(p, "a");
 tryCatch(write.table(s("x", table(c("a","b"),c("u","v"))), file = con, na = NA_character_, append = NA, fileEncoding = s("fileEncoding", "")), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -305,7 +305,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-104-14
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.table(data.frame(), file = con, sep = TRUE), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -330,14 +330,14 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-104-30
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "a"); 
+con <- file(p, "a");
 tryCatch(write.table(as.Date(c("2020-01-01",NA)), file = con, qmethod = ), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-104-34
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.csv2(structure(1:2,names=c(NA,NA)), file = con, fileEncoding = s("fileEncoding", ""), quote = ), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -350,7 +350,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-104-43
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.csv(s("x", data.frame()), file = con, eol = "!\n"), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -369,7 +369,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-104-57
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p); 
+con <- file(p);
 tryCatch(write.csv2(s("x", table(Freq=c("a","b"))), file = con, col.names = s("col.names", NA)), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")

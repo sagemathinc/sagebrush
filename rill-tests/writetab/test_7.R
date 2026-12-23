@@ -33,7 +33,7 @@ write.table(1, quote=stop("Q"))
 #-- writetab-mixed-101-2
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.table(TRUE, file = con, na = s("na", 1), quote = TRUE), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -52,7 +52,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-101-15
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "w"); 
+con <- file(p, "w");
 tryCatch(write.table(table(c("a","b","a")), file = con, sep = s("sep", ",")), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -77,7 +77,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-101-32
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.csv(s("x", data.frame(a=1:2,b=c("x","y"))), file = con, fileEncoding = "", append = s("append", FALSE), row.names = NA, na = NA_character_), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -174,7 +174,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-102-40
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.csv(c(u="p",v=NA), file = con, sep = ",", row.names = s("row.names", NA)), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -187,7 +187,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-102-48
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.csv2(file = con, col.names = FALSE, c(u="p",v=NA), fileEncoding = s("fileEncoding", ""), eol = "!\n"), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -200,14 +200,14 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-102-56
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.table(c(1.5,NA,1e-20), file = con, eol = 1), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-103-0
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "w"); 
+con <- file(p, "w");
 tryCatch(write.csv(s("x", as.difftime(1.5,units="hours")), file = con, eol = 1, col.names = TRUE, row.names = NA), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -220,7 +220,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-103-9
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p); 
+con <- file(p);
 tryCatch(write.table(table(character()), file = con, na = s("na", 1), sep = s("sep", 1)), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -233,7 +233,7 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-103-17
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "r"); 
+con <- file(p, "r");
 tryCatch(write.table(123456789.123, file = con, qmethod = s("qmethod", NULL), sep = "\t"), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
@@ -342,14 +342,14 @@ cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-104-33
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p); 
+con <- file(p);
 tryCatch(write.csv2(s("x", data.frame(a=numeric())), file = con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
 #-- writetab-mixed-104-38
 p <- tempfile(); writeLines("old", p)
 s <- function(n, v) { cat(n, ""); v }
-con <- file(p, "a"); 
+con <- file(p, "a");
 tryCatch(write.table(NULL, file = con, eol = s("eol", "!\n")), error = function(e) cat("E:", conditionMessage(e), "\n"))
 tryCatch(close(con), error = function(e) cat("E:", conditionMessage(e), "\n"))
 cat(readLines(p, warn = FALSE), sep = "|")
