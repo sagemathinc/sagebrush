@@ -337,6 +337,10 @@ def bind(sess, call, args, cols):
     then); otherwise it is dropped, though its type still counts.  The whole peak is reserved before anything
     is copied (§8.5)."""
     from .base import coerce
+    if any(isinstance(v, RList) for _, v in args):
+        from . import dfbind
+        if dfbind.has_frame(args):
+            return (dfbind.cbind if cols else dfbind.rbind)(sess, call, args)
     parts = []
     for i, (tag, v) in enumerate(args):
         if tag == "deparse.level":

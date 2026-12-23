@@ -848,13 +848,18 @@ def _named(e, run):
         raise
 
 
+def _frame_names():
+    from .dfops import _HANDLERS as frames
+    return frames
+
+
 def operand(sess, name, f, e, args, before, refusal):
     """The value of builtin f (called as name, perhaps an alias) applied to args, one of them a list, which it refused:
     the rule fitted here, else refusal again."""
     if sess.builtins.get(name) is not f:
         name = _by_function.get(id(f))
         if name is None:
-            for k in (*_HANDLERS, "$", "[[", "$<-", "[[<-", "names", "nrow", "ncol", "length", "dim", "str", "print", "["):
+            for k in (*_HANDLERS, "$", "[[", "$<-", "[[<-", "names", "nrow", "ncol", "length", "dim", "str", "print", "[", "abs", *_frame_names()):
                 g = sess.builtins.get(k)
                 if g is not None:
                     _by_function[id(g)] = k
@@ -865,6 +870,13 @@ def operand(sess, name, f, e, args, before, refusal):
         if v is None:
             raise refusal
         return v
+    if any(isinstance(v, RList) and v.attrs and "class" in v.attrs for _, v in args):
+        # (a data frame has a class: the rule is its own)
+        from .dfops import handler
+        h = handler(name, args)
+        if h is not None:
+            del sess.warnings[before:]
+            return _named(e, lambda: h(sess, name, f, e, args))
     h = _HANDLERS.get(name)
     if h is None or not all(_plain(v) for _, v in args if isinstance(v, RList)):
         raise refusal

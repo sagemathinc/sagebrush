@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector, Sym, has_class
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class
 
 
 def is_df(v):
@@ -108,8 +108,8 @@ def unique_bytes(count, longest):
     return count * (3 * mem.ELEMENT_BYTES["character"] + 4 * (longest + 1 + len(str(count))))
 
 
-def make_unique(names):
-    """make.unique: a repeated name gets .1, .2, ... in order (?make.unique)."""
+def make_unique(names, sep="."):
+    """make.unique: a repeated name gets .1, .2, ... in order (?make.unique; rbind()'s row names have no dot)."""
     seen = {}
     taken = set(names)
     out = []
@@ -121,7 +121,7 @@ def make_unique(names):
         k = seen[s]
         while True:
             k += 1
-            cand = "%s.%d" % (s, k)
+            cand = "%s%s%d" % (s, sep, k)
             if cand not in taken:
                 break
         seen[s] = k
@@ -141,8 +141,9 @@ def _flag(v, what):
     raise NotSupported("%s other than TRUE or FALSE" % what)
 
 
-def data_frame(sess, call, args):
-    """data.frame(..., row.names = NULL, check.names = TRUE, stringsAsFactors = FALSE)."""
+def data_frame(sess, call, args, plain=False):
+    """data.frame(..., row.names = NULL, check.names = TRUE, stringsAsFactors = FALSE).  plain: called by a function
+    of R's own (cbind), whose error or warning is shown by its message alone."""
     f = _factors()
     check_names, as_factors, row_names = True, False, None
     items = []
@@ -166,13 +167,18 @@ def data_frame(sess, call, args):
             # (NULL is an argument of no rows: data.frame(NULL, a = 1:2) is R's "differing number of rows: 0, 2")
             lengths.append(0)
             continue
+        given = True
+        if type(v) is RList and not (v.attrs and "class" in v.attrs) or isinstance(v, RVector) and v.attrs and \
+                "dim" in v.attrs and "class" not in v.attrs:
+            from .dfbind import as_frame
+            given, v = False, as_frame(sess, v, name, expr)
         if is_df(v):
             # (a data frame's columns, under their own names, each after the argument's tag and a dot when it has
             # more than one column, R 4.5.3)
             sub = v.attrs["names"].data
             for c, nm in zip(v.data, sub):
                 cols.append(c)
-                framed.append(True)
+                framed.append(given)
                 names.append("%s.%s" % (name, nm) if name and len(sub) > 1 else nm)
             # (its rows, with or without columns: a 2-row frame of no columns makes a 2-row frame)
             lengths.append(nrow_of(v))
@@ -190,7 +196,11 @@ def data_frame(sess, call, args):
         framed.append(False)
         lengths.append(len(v.data))
         if name is None:
-            name = fmt.deparse_call_line(expr) if not isinstance(expr, RVector) else fmt.deparse(expr)
+            if isinstance(expr, Lang):
+                name = fmt.deparse_call_line(expr)
+            else:
+                from .dfbind import argument_name
+                name = argument_name(expr)
         names.append(name)
     if check_names:
         names = _repair_names(names)
@@ -204,9 +214,14 @@ def data_frame(sess, call, args):
         for L in lengths:
             if L not in seen:
                 seen.append(L)
-        raise RError("arguments imply differing number of rows: %s" % ", ".join(str(L) for L in seen), call)
+        message = "arguments imply differing number of rows: %s" % ", ".join(str(L) for L in seen)
+        if plain:
+            from .dfbind import error
+            raise error(message)
+        raise RError(message, call)
     if row_names is None and first_names is not None and len(first_names.data) < n:
-        sess.warn("row names were found from a short variable and have been discarded", call)
+        sess.warn("row names were found from a short variable and have been discarded", None if plain else call,
+                  caller=False if plain else None)
     # (every column at n elements, a copy of each factor's levels, and the factors made from strings: the whole
     # peak, first)
     levels = sum(len(f.levels_of(c)) for c in cols if f.is_factor(c))
@@ -529,8 +544,8 @@ def _cols_index(df, j, call):
         # (an empty mask selects no column: d[logical(0)] is n x 0, R 4.5.3, #3107)
         if not j.data:
             return []
-        if any(e is None for e in j.data):
-            raise NotSupported("selecting columns with this mask")
+        if None in j.data:
+            raise RError("undefined columns selected", call)
         if any(j.data[k:]):
             # (a mask longer than the columns selects columns that don't exist, R 4.5.3)
             raise RError("undefined columns selected", call)

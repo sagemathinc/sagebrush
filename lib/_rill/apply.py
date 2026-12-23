@@ -24,6 +24,11 @@ def _data(value, caller):
         from .dates import elements, is_time
         if is_time(value):
             return elements(value)
+    if type(value) is RList and value.attrs and "class" in value.attrs:
+        from .frames import is_df
+        if is_df(value):
+            # (a data frame is the list of its columns)
+            return RList(value.data, {"names": value.attrs["names"]})
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
         raise NotSupported("%s on this kind of input" % caller)
     return value
@@ -490,6 +495,11 @@ def _apply(sess, call, vals, extra):
     if "simplify" in vals:
         vals["simplify"] = yield from _force(vals["simplify"], call)
     x, margin = (yield from _force(vals["X"], call)), (yield from _force(vals["MARGIN"], call))
+    if type(x) is RList and x.attrs and "class" in x.attrs:
+        from .frames import is_df
+        if is_df(x):
+            from .dfops import as_matrix
+            x = as_matrix(sess, x)
     shape = dims(x)
     if shape is None:
         if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:

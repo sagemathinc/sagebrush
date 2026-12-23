@@ -19,7 +19,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, RList, RVector, has_class
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
@@ -272,7 +272,36 @@ def str_lines(x, scipen=0, width=WIDTH):
         elif fr.is_df(v):
             # (at the top a header of its own; nested, right after its tag, its columns then shown as a list's elements
             # are: "int [1:2] 1 2", not "int  1 2", R 4.5.3)
+            kind = list(v.attrs["class"].data)
+            if kind == ["tbl_df", "tbl", "data.frame"]:
+                # (a tibble, its columns shown as a list's elements are, R 4.5.3 with tibble 3.3)
+                out.append("%stibble [%d \u00d7 %d] (S3: tbl_df/tbl/data.frame)" %
+                           ("" if top else prefix + " ", fr.nrow_of(v), len(v.data)))
+                if not v.data:
+                    out.append(" Named list()")
+                _push_children(stack, v, depth + 1, False)
+                continue
+            if kind != ["data.frame"]:
+                raise NotSupported("str() of a data frame of class %s" % kind[0])
             out.append(("" if top else prefix) + _df_header(v))
+            extra = [k for k in v.attrs if k not in ("names", "class", "row.names")]
+            if extra:
+                # (the attributes follow the columns: na.omit()'s, R 4.5.3)
+                if set(extra) - {"na.action", "out.attrs"} or not top or len(extra) > 1:
+                    raise NotSupported("str() of a data frame with other attributes")
+                own = v.attrs[extra[0]]
+                if extra == ["out.attrs"]:
+                    # (expand.grid()'s, a list, each line one level in)
+                    first, *rest = str_lines(own, scipen, width)
+                    after = ["  .." + line[1:] for line in rest]
+                    first = " - attr(*, \"out.attrs\")=" + first
+                elif has_class(own, "omit"):
+                    bare = RVector(own.type, own.data, {k: a for k, a in own.attrs.items() if k != "class"} or None)
+                    first, after = _vector_line(bare, False, 1, scipen, width)
+                    first = " - attr(*, \"na.action\")= 'omit' " + first
+                else:
+                    raise NotSupported("str() of a data frame with this na.action")
+                stack.append((_TRUNCATED, "\n".join([first] + after), depth, in_df, False))
             _push_children(stack, v, depth + 1, top)
         elif isinstance(v, RList):
             if v.attrs and set(v.attrs) != {"names"}:

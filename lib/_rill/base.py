@@ -598,6 +598,8 @@ def unary(sess, call, op, x):
 
 def absolute(sess, call, args):
     x = args[0][1]
+    if isinstance(x, RList) and x.attrs and "class" in x.attrs:
+        raise NotSupported("abs() of this kind of value")
     if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "complex"):
         raise RError("non-numeric argument to mathematical function", call)
     if _factor_kind(x):
@@ -1720,6 +1722,12 @@ def _lazy(module, name):
             from .mat import ENTRIES
         elif module == "arrays":
             from .arrays import ENTRIES
+        elif module == "dfbind":
+            from .dfbind import ENTRIES
+        elif module == "dfops":
+            from .dfops import ENTRIES
+        elif module == "dfassign":
+            from .dfassign import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
         elif module == "dates":
@@ -1883,6 +1891,24 @@ crossprod_ = _lazy("mat", "crossprod")
 tcrossprod_ = _lazy("mat", "tcrossprod")
 cbind_ = _lazy("mat", "cbind")
 rbind_ = _lazy("mat", "rbind")
+# (the functions about data frames' rows: dfops.py)
+_FRAME_FUNCTIONS = (
+    ("as.matrix", Closure("x", DOTS, "rownames.force", required=("x",))),
+    ("data.matrix", Closure("frame", "rownames.force", required=("frame",))),
+    ("anyNA", Primitive("x", "recursive", least=1)),
+    ("complete.cases", Closure(DOTS)),
+    ("na.omit", Closure("object", DOTS, required=("object",))),
+    ("anyDuplicated", Closure("x", "incomparables", DOTS, "fromLast", required=("x",))),
+    ("as.data.frame", Closure("x", "row.names", "optional", DOTS, "stringsAsFactors", "nm", "responseName", required=("x",))),
+    ("expand.grid", Closure(DOTS, "KEEP.OUT.ATTRS", "stringsAsFactors")),
+    ("stack", Closure("x", DOTS, required=("x",))),
+    ("unstack", Closure("x", DOTS, required=("x",))),
+    ("is.data.frame", Closure("x", required=("x",))),
+    ("NROW", Closure("x", required=("x",))),
+    ("NCOL", Closure("x", required=("x",))),
+)
+cbind_data_frame_ = _lazy("dfbind", "cbind.data.frame")
+rbind_data_frame_ = _lazy("dfbind", "rbind.data.frame")
 solve_ = _lazy("mat", "solve")
 det_ = _lazy("mat", "det")
 chol_ = _lazy("mat", "chol")
@@ -2202,6 +2228,8 @@ FORMALS = {
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
+    "cbind.data.frame": Closure(DOTS, "deparse.level"),
+    "rbind.data.frame": Closure(DOTS, "deparse.level", "make.row.names", "stringsAsFactors", "factor.exclude"),
     "solve": Closure("a", "b", DOTS, required=("a",)),
     "det": Closure("x", DOTS, required=("x",)),
     "chol": Closure("x", DOTS, required=("x",)),
@@ -2453,6 +2481,13 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
+for _f, _formals in _FRAME_FUNCTIONS:
+    BUILTINS[_f] = _lazy("dfops", _f)
+    FORMALS[_f] = _formals
+BUILTINS["within"] = _lazy("dfassign", "within")
+FORMALS["within"] = Closure("data", DOTS, required=("data",))
+BUILTINS["cbind.data.frame"] = cbind_data_frame_
+BUILTINS["rbind.data.frame"] = rbind_data_frame_
 BUILTINS["solve"] = solve_
 BUILTINS["det"] = det_
 BUILTINS["chol"] = chol_

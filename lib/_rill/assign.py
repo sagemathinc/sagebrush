@@ -203,8 +203,13 @@ def _method_context(x, double):
 
 def subassign(sess, call, args, double=False):
     """`[<-`(x, i, value) (`double`: for `[[<-`, whose methods' warnings name it)."""
-    if len(args) > 3:
-        raise NotSupported("[<- with %d subscripts" % (len(args) - 2))
+    x = args[0][1]
+    if len(args) > 3 or isinstance(x, RList) and x.attrs and "class" in x.attrs and not double:
+        from . import dfassign
+        if isinstance(x, RList) and dfassign.is_df(x):
+            return dfassign.frame_assign(sess, call, args)
+        if len(args) > 3:
+            return dfassign.matrix_assign(sess, call, args)
     # (x[] <- v: no subscript, all of x)
     i = args[1][1] if len(args) == 3 else MISSING
     raw = args[-1][1]
