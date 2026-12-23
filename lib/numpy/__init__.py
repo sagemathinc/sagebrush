@@ -960,8 +960,10 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
+    if isinstance(copy, str):
+        raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
     if not copy:
-        return _np.asarray(a, dtype, copy, order)
+        return _np.asarray(a, dtype, None if copy is None else False, order)
     if isinstance(a, ndarray) and a.ndim > 1:
         o = "K" if order is None else _array_order(order)
         # A chooses a contiguous layout for a plain copy. A cast keeps
@@ -3542,6 +3544,11 @@ def around(a, decimals=0, out=None):
 
 
 def _round_float(a, decimals):
+    if a.dtype.kind == "c":
+        result = empty_like(a)
+        result.real[...] = _round_float(a.real, decimals)
+        result.imag[...] = _round_float(a.imag, decimals)
+        return result
     if decimals == 0:
         return rint(a)
     f = _round_scale(abs(decimals))

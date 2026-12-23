@@ -6,7 +6,8 @@ import { $, esc } from "./dom";
 import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
 import { agentName, current, live } from "./session";
-import { LINUX_PROTO, connectingTo, linuxClaude, linuxOf, pairing, placeholderTo, waitingFor } from "./state";
+import { LINUX_PROTO, connectingTo, linuxClaude, linuxOf, pairing, placeholderTo, waitingFor, workspace } from "./state";
+import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
 function whoText(who: HTMLElement, dot: string, name: string, small: string) {
@@ -30,6 +31,9 @@ export function renderHeader() {
     $("#howto").hidden = true; $("#connect").hidden = true; $("#send-hint").hidden = true;
     linuxClaude?.showChat(current().id);
   }
+  // (the next UI: no classic "Use your own Claude" or "Connect Claude" in the header (the prototype's B4); Connect is the
+  //  status's popover's, below, or the chooser's "on your computer")
+  if (uiNext()) { $("#howto").hidden = true; $("#help").hidden = true; $("#connect").hidden = true; }
   if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {
@@ -65,6 +69,14 @@ export function renderHeader() {
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
     : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
+  // (the next UI: the header's Connect, in the popover; the page's own Connect dialog, as the button opened it)
+  if (uiNext() && !live() && workspace) {
+    const p = Object.assign(document.createElement("p"), { className: "who-connect" });
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect Claude on your computer…" });
+    b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#connect").click(); };
+    p.append(b);
+    $("#who-info").append(p);
+  }
   for (const f of hooks.headerRender) f(current());
 }
 
@@ -83,8 +95,12 @@ export function mountWhoPopover() {
     who.setAttribute("aria-expanded", String(on));
     if (on) place();
   };
-  // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4))
-  who.addEventListener("click", () => { if (LINUX_PROTO) { show(false); void chooseLinuxAgent(); return; } show(info.hidden); });
+  // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4); where
+  //  the chooser can't be had (its agents' code didn't load), this popover, so the status always opens something)
+  who.addEventListener("click", () => {
+    if (LINUX_PROTO) { const was = info.hidden; show(false); void chooseLinuxAgent().then((chose) => { if (!chose && was) show(true); }); return; }
+    show(info.hidden);
+  });
   addEventListener("resize", () => { if (!info.hidden) place(); });
   addEventListener("pointerdown", (e) => { if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
   // (first, and taken: Escape that closes it doesn't also stop a running turn or leave full screen)
