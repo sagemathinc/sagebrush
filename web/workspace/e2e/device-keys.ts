@@ -1036,15 +1036,17 @@ const addedName = (requestBytes: string): string => String((JSON.parse(JSON.pars
 /** Send a chain append's exact request text, and decide its outcome from the chain: our exact entry at `seq` ->
  * done; another entry there -> stale; `seq` still empty -> the same bytes again, then pending; a definitive refusal
  * (a 4xx other than 409 and 429) with `seq` empty -> refused (these bytes will never be accepted), or sign_in when it
- * is for want of a recent sign-in. `send` false: nothing is sent, and `seq` empty -> stale. */
+ * is for want of a recent sign-in (also when the chain then can't be read: it was refused, so it is never sent again by
+ * itself). `send` false: nothing is sent, and `seq` empty -> stale. */
 async function appendBytes(t: Transport, account: string, seq: number, entryHash: string, requestBytes: string, send = true): Promise<Appended> {
   const F = fleetCore();
+  let signIn = false;
   for (let attempt = 0; attempt < 2; attempt++) {
-    let status: number | null = null, signIn = false;
+    let status: number | null = null;
     if (send) try {
       const r = await t("POST", `${API}/chain`, requestBytes);
       status = r.status;
-      signIn = status === 401 && r.json?.error === "fresh_auth_required";
+      signIn = (status === 401 && r.json?.error === "fresh_auth_required") || (signIn && status !== 201);
     } catch { /* (decided from the chain) */ }
     if (status === 201) return "done";
     const c = await fetchChain(t, account).catch(() => null);
@@ -1058,7 +1060,7 @@ async function appendBytes(t: Transport, account: string, seq: number, entryHash
     // (409 (stale), 429 and 5xx stay retryable)
     if (status !== null && status >= 400 && status < 500 && status !== 409 && status !== 429) return "refused";
   }
-  return "pending";
+  return signIn ? "sign_in" : "pending";
 }
 
 /** "Start over" after phase 5 (the person's explicit action, never a timer): erase the commit-uncertain record and its
