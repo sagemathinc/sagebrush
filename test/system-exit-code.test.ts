@@ -1,7 +1,7 @@
 // A SystemExit's code is read as CPython reads it (Python/pythonrun.c, #12672): a class before SystemExit in the
 // exception's MRO that defines `code` or __getattribute__ is asked; otherwise SystemExit's own member, never missing
-// (deleted or never set, it is None).  The command line (src/cli.ts), the Terminal's copy (src/exit-status.ts) and a
-// notebook cell (src/notebook-session.ts, which the kernel shares) each read it so.  ROWS' statuses and stderr are
+// (deleted or never set, it is None).  The command line (src/cli.ts), the Terminal's copy (src/exit-status.ts) and the
+// Console (src/notebook-session.ts, which the kernel shares) each read it so.  ROWS' statuses and stderr are
 // CPython 3.14.10's; DEVIATIONS are where Sagebrush still differs, both before and after #16428 (#16508).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -63,15 +63,15 @@ test("the Terminal (src/exit-status.ts's guarded): a SystemExit's code is looked
   }
 });
 
-test("a notebook cell: a SystemExit's code is looked up as the command line does", async () => {
+test("the Console: a SystemExit's code is looked up as the command line does", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
   await s.ready;
-  for (let i = 0; i < ALL.length; i++) await s.handle({ id: i + 1, code: ALL[i][1] });
+  for (let i = 0; i < ALL.length; i++) await s.handle({ id: i + 1, code: ALL[i][1], repl: true });
   const err = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stderr").map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
-  // (a cell ends well on a status of 0 or None; any other fails it, a status that isn't an integer written)
+  // (an entry ends well on a status of 0 or None; any other fails it, a status that isn't an integer written)
   assert.deepEqual(ALL.map((_, i) => [failed(i + 1), err(i + 1)]), ALL.map(([, , status, e]) => [status !== 0, e]));
 });
 

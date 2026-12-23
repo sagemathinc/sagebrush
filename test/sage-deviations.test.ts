@@ -38,6 +38,62 @@ test("a literal after a comment inside an f-string field is preparsed (Sage 10.1
   assert.notEqual(preparse(src), sage);
 });
 
+test("factor of NaN and of an infinity: no factorization, as for 0 (Sage 10.10 has them as units)", () => {
+  // [input, Sage 10.10's answer, Sagebrush's]
+  const rows = [
+    ["RR('NaN')", "NaN", "factorization of NaN is not defined"],
+    ["RDF('NaN')", "NaN", "factorization of NaN is not defined"],
+    ["float('nan')", "NaN", "factorization of NaN is not defined"],
+    ["CC(RR('NaN'))", "NaN", "factorization of NaN is not defined"],
+    ["RR(oo)", "+infinity", "factorization of +infinity is not defined"],
+    ["RDF(oo)", "+infinity", "factorization of +infinity is not defined"],
+    ["float('inf')", "+infinity", "factorization of +infinity is not defined"],
+    ["RealField(100)(oo)", "+infinity", "factorization of +infinity is not defined"],
+    ["RR(-oo)", "-infinity", "factorization of -infinity is not defined"],
+  ];
+  const src = `for x in [${rows.map(r => r[0]).join(", ")}]:
+    try:
+        print(factor(x))
+    except ArithmeticError as e:
+        print(e)
+    # the proof: a unit's product with its inverse is 1
+    assert parent(x) in (float, CC) or not x * x^-1 == 1
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), rows.map(r => r[2]));
+  rows.forEach(r => assert.notEqual(r[1], r[2]));
+});
+
+test("euler_phi of a complex number that isn't real is refused (Sage 10.10 orders it by its real part)", () => {
+  // [input, Sage 10.10's answer, Sagebrush's]
+  const rows = [
+    ["CC(0, 1)", "1", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
+    ["CDF(0, 1)", "1", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
+    ["CC(-3, 5)", "0", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
+    ["CC(RR('NaN'))", "0", "ValueError: cannot convert NaN or infinity to Pari float"],
+    ["CC(1, RR('NaN'))", "1", "ValueError: cannot convert NaN or infinity to Pari float"],
+    ["CDF(0, RDF('NaN'))", "0", "PariError: overflow in dbltor [NaN or Infinity]"],
+    ["CDF(1, RDF(oo))", "1", "PariError: overflow in dbltor [NaN or Infinity]"],
+    ["__import__('numpy').complex128(1 + 1j)", "1", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
+  ];
+  const src = `for x in [${rows.map(r => r[0]).join(", ")}]:
+    try:
+        print(euler_phi(x))
+    except Exception as e:
+        print(type(e).__name__ + ":", e)
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), rows.map(r => r[2]));
+  rows.forEach(r => assert.notEqual(r[1], r[2]));
+});
+
+test("is_squarefree is False for NaN and the infinities, which aren't units (Sage 10.10: True)", () => {
+  const xs = ["RR('NaN')", "RR(oo)", "RDF('NaN')", "RDF(-oo)", "float('nan')", "CC(1, RR('NaN'))", "CDF(1, RDF('NaN'))", "CC(RR(oo))"];
+  const src = `print([is_squarefree(x) for x in [${xs.join(", ")}]])`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out.trim(), `[${xs.map(() => "False").join(", ")}]`);
+});
+
 // (the runs share one process: a Sage-mode start is the slow part)
 test("exact answers where Sage 10.10 gives none, or one that is not right", () => {
   const src = [
