@@ -8,7 +8,7 @@ import { DRAFTS_KEY, HOST_CHAT_LISTS, isNewHostChat } from "../../workspace/host
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
 // written alone into the record as read then, so another tab's drafts of other chats stay. Bounded, so the chats' own
-// record has room: a draft over DRAFT_MAX isn't kept, a chat no longer stored loses its draft, and over DRAFTS_MAX in
+// record has room: a draft over DRAFT_MAX is kept only while the page is open, a chat no longer stored loses its draft, and over DRAFTS_MAX in
 // all the other chats' longest drafts go first, whether written before or waiting now. Both are measured as stored
 // (JSON, its escapes counted). Best effort: storage that is full or unavailable keeps nothing new.
 const DRAFTS = DRAFTS_KEY;
@@ -41,7 +41,7 @@ export function flushDrafts() {
   for (const [id, t] of draftsPending) {
     if (!t.trim()) delete d[id];
     else if (JSON.stringify(t).length <= DRAFT_MAX) d[id] = t;
-    // (over the limit: the last copy within it stays)
+    // (over the limit: the last copy within it stays there, and this text in draftsPending, while the page is open)
   }
   // (the chats as stored (another tab's newer ones too), and this tab's)
   let stored: Set<string> | null = null;
@@ -87,7 +87,7 @@ export function flushDrafts() {
   while (others.length && JSON.stringify(d).length > DRAFTS_MAX) delete d[others.shift()!];
   try {
     localStorage.setItem(DRAFTS, JSON.stringify(d));
-    draftsPending.clear();
+    for (const [id, t] of draftsPending) if (!t.trim() || JSON.stringify(t).length <= DRAFT_MAX) draftsPending.delete(id);
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
 }
 export function putDraft(id: string, text: string, now = false) {

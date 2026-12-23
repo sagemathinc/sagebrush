@@ -61,6 +61,8 @@ export interface AttachHost {
   /** A chat whose agent is on one of the person's hosts: any file, saved there, under its own name; resolves to its
    *  path as that agent reads it. Null for this browser's own chats. */
   elsewhere?(conversation: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  /** Files are being attached to that chat, from now until this is called with false. */
+  attaching?(conversation: string, on: boolean): void;
 }
 
 const EXT = (u: Uint8Array) => (u[0] === 0x89 ? "png" : u[0] === 0xff ? "jpg" : u[0] === 0x47 ? "gif" : "webp");
@@ -78,11 +80,13 @@ export async function attach(h: AttachHost, conversation: string, files: File[])
   if (files.length > ATTACH_MAX) return h.toast(ATTACH_COPY.tooMany);
   const there = h.elsewhere?.(conversation);
   if (there) {
+    h.attaching?.(conversation, true);
     for (const f of files) {
       if (f.size > FILE_BYTES_MAX) { h.toast(ATTACH_COPY.fileTooBig(f.size)); continue; }
       try { h.append(conversation, `File: \`${await there(safeName(f.name), new Uint8Array(await f.arrayBuffer()))}\``); }
       catch (e) { h.toast(ATTACH_COPY.fileFailed(String((e as Error)?.message ?? e).slice(0, 200))); }
     }
+    h.attaching?.(conversation, false);
     return;
   }
   const folder = attachFolder(conversation);

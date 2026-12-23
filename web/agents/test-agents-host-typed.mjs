@@ -86,7 +86,9 @@ try {
   const turns = (k) => `document.querySelectorAll("#log .turn").length === ${k} && !/Working|Thinking…/.test(${log})`;
 
   // (the page's messages to the host held back `__slow` ms, in order: what a slow line does)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const s = WebSocket.prototype.send; let last = 0; WebSocket.prototype.send = function (x) { const at = Math.max(last, Date.now() + (window.__slow ?? 0)); last = at; const ms = at - Date.now(); if (ms <= 0) s.call(this, x); else setTimeout(() => { if (this.readyState === 1) s.call(this, x); }, ms); }; })()` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const s = WebSocket.prototype.send, q = []; let t = 0; const pump = () => { t = 0; while (q.length && q[0].at <= Date.now()) { const { w, x } = q.shift(); if (w.readyState === 1) s.call(w, x); } if (q.length) t = setTimeout(pump, q[0].at - Date.now()); }; WebSocket.prototype.send = function (x) { q.push({ at: Date.now() + (window.__slow ?? 0), w: this, x }); if (!t) pump(); }; })()` });
+  // (and the page's opening held back while the session says so: its files wait for a lock)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { if (!sessionStorage.getItem("__late")) return; const r = LockManager.prototype.request; window.__opening = true; setTimeout(() => (window.__opening = false), 3000); LockManager.prototype.request = async function (...a) { while (window.__opening) await new Promise((f) => setTimeout(f, 50)); return r.apply(this, a); }; })()` });
   const slow = (ms) => ev(`(window.__slow = ${ms}, true)`);
   const type = async (t) => { await box(); await send("Input.insertText", { text: t }); await sleep(60); };
   const inBox = text("#editor"), chatNow = () => ev(`new URLSearchParams(location.search).get("chat")`);
@@ -191,6 +193,74 @@ try {
   if ((await ev(onPage)).includes(D)) await pick(D);
   ok("HT-new-words", /not sent yet/.test(await ev(inBox)), "…its words in its box", await ev(inBox));
 
+  // ---- a new chat asked for while the list is drawn anew before it's shown: it's the one shown
+  await pick(mine);
+  await ev(`(document.querySelector('#threads .thread[data-thread="${A}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
+  await until(`!!document.querySelector(".tmenu")`, 3000);
+  await ev(`(() => { const pin = [...document.querySelectorAll(".tmenu button")].find((b) => /^(Pin|Unpin)$/.test(b.textContent.trim())); document.querySelector("#threads .thost .tnew-host").click(); pin.click(); return true; })()`);
+  ok("HT-new-redrawn", await seen(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "") && new URLSearchParams(location.search).get("chat") === document.querySelector("#threads .thread.on").dataset.thread`, 4000), "a new chat asked for, the list drawn anew before it's shown: shown, and in the list", await ev(onPage));
+
+  // ---- a file being attached to a new chat with nothing in its box, another chat opened meanwhile
+  const E = await shownId();
+  await slow(1200);
+  await drop("alone.csv");
+  await sleep(100);
+  await pick(mine);
+  await slow(0);
+  await seen(`Object.values(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")).some((t) => /alone\\.csv/.test(t))`, 12000);
+  ok("HT-attach-alone", (await ev(onPage)).includes(E) && /alone\.csv/.test((await drafts())[E] ?? ""), "a file being attached to a new chat as another is opened: the chat stays, its file's line in its box", { on: await ev(onPage), d: (await drafts())[E] });
+  if ((await ev(onPage)).includes(E)) await pick(E);
+  ok("HT-attach-alone-box", /alone\.csv/.test(await ev(inBox)), "…there when it's opened again", await ev(inBox));
+
+  // ---- a message longer than a draft kept in storage: still there after another chat (in that new chat, deleted after)
+  await box(); await send("Input.insertText", { text: `long start ${"word ".repeat(15000)}long end` }); await sleep(500);
+  await pick(mine); await pick(E);
+  ok("HT-long", await ev(`(() => { const t = document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""); return /long start/.test(t) && /long end/.test(t); })()`), "a very long text in the box, another chat opened and back: all there", await ev(`document.querySelector("#editor").innerText.length`));
+  await ev(`(document.querySelector('#threads .thread[data-thread="${E}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
+  await until(`!!document.querySelector(".tmenu")`, 3000);
+  await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Delete").click(), true)`);
+  await until(`!${onPage}.includes(${JSON.stringify(E)})`, 5000);
+  await pick(A);
+
+  // ---- two messages on their way that both fail: back in the order they were sent
+  refuse = 2;
+  await slow(700);
+  await say("alpha words"); await sleep(80); await say("beta words");
+  await seen(`/alpha words[^]*beta words/.test(${inBox}) || /beta words[^]*alpha words/.test(${inBox})`, 8000);
+  ok("HT-failed-order", /alpha words[^]*beta words/.test(await ev(inBox)), "two messages that fail: back in the order they were sent", await ev(inBox));
+  await slow(0);
+  await box(); await enter();
+  await until(turns(5), 15000);
+
+  // ---- the host took a message, but the page left before it heard: known when the page is back, run once
+  {
+    const notify = H.transport.notify.bind(H.transport), n1 = said(A).filter((x) => x === "taken unheard").length;
+    H.transport.notify = () => {};
+    H.chats.send = (...a) => { H.chats.send = realSend; realSend(...a); return new Promise(() => {}); };
+    await say("taken unheard");
+    for (let i = 0; i < 50 && said(A).filter((x) => x === "taken unheard").length === n1; i++) await sleep(100);
+    await go(`${origin}/agents/?speed=20&chat=${A}`);
+    H.transport.notify = notify; H.chats.send = realSend;
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+    await until(turns(6), 15000);
+    ok("HT-taken", await seen(`!/taken unheard/.test(${inBox})`, 5000) && said(A).filter((x) => x === "taken unheard").length === 1, "a message the host took as the page went, unheard: in the chat, not in the box to be sent again", { box: await ev(inBox), said: said(A) });
+  }
+
+  // ---- the page loaded again on a host's chat: what's typed while it still opens is that chat's
+  await ev(`(sessionStorage.setItem("__late", "1"), true)`);
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${A}` });
+  await sleep(200);
+  await until(`!!document.querySelector('#editor .mb')`);
+  await type("typed early");
+  ok("HT-early-setup", await ev(`window.__opening === true`), "(the page still opening as it's typed)");
+  await ev(`(sessionStorage.removeItem("__late"), true)`);
+  await until(`!window.__opening && /on lab box/.test(${who})`, 15000);
+  await sleep(500);
+  const early = await drafts();
+  ok("HT-early", /typed early/.test(await ev(inBox)) && /typed early/.test(early[A] ?? "") && !Object.entries(early).some(([k, t]) => k !== A && /typed early/.test(t)), "words typed while the page opens on a host's chat: in that chat's box, no other's", early);
+  await box(); await enter();
+  await until(turns(7), 15000);
+
   // ---- drafts of chats this tab doesn't have, another tab's: written by it, never dropped by this one's next write
   const other = `host-${Date.now().toString(36)}-otherx`, old = `host-${(Date.now() - 9 * 86_400_000).toString(36)}-oldonex`;
   await ev(`(() => { const k = "sagebrush-agents-drafts-v1", d = JSON.parse(localStorage.getItem(k) ?? "{}"); Object.assign(d, { ${JSON.stringify(other)}: "another tab's", ${JSON.stringify(old)}: "long gone", ${JSON.stringify(B)}: "for B", nosuchchat: "x" }); localStorage.setItem(k, JSON.stringify(d)); return true; })()`);
@@ -233,15 +303,25 @@ try {
   ok("HT-stays", (await shownId()) === A && /on lab box/.test(await ev(who)), "this browser's last chat deleted: the host's chat shown stays shown", { shown: await shownId(), A });
 
   // ---- a sign-out leaves nothing of the hosts in this tab's or this browser's records
+  await newThere(); await type("words of a new one"); const F = await shownId(); await pick(A); await sleep(400);
   await ev(`(localStorage.setItem("sb-side-order", JSON.stringify(["host:${ID}", "browser"])), localStorage.setItem("sb-side-folded", JSON.stringify({ browser: true, "host:${ID}": true })), localStorage.setItem("sb-home-tabs-v1", JSON.stringify({ tabs: [{ id: "h", kind: "code", title: "s", path: "/secret.txt", location: "machine:${ID}" }, { id: "m", kind: "code", title: "m", path: "/mine.txt" }], open: null })), true)`);
   await type("words for the host");
   await sleep(500);
   await ev(`(sessionStorage.setItem('sb-location-unsaved:["machine:${ID}","/x.txt"]', JSON.stringify({ text: "unsaved", base: null })), true)`);
 
   // ---- first, the host's record gone in another tab (Forget there), with words in the box: never another chat's
-  await ev(`(localStorage.setItem("x-hosts", localStorage.getItem("sb-hosts-v1")), localStorage.removeItem("sb-hosts-v1"), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+  // (and as the other tab's own forgetting leaves it: no lists, no choices)
+  await box();
+  await ev(`(localStorage.setItem("x-hosts", localStorage.getItem("sb-hosts-v1")), localStorage.removeItem("sb-hosts-v1"), localStorage.removeItem("sb-host-chat-lists-v1"), localStorage.removeItem("sb-host-chat-choice-v1"), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
   ok("HT-forgotten-shown", await seen(`!document.querySelector("#threads .thost") && !/lab box/.test(${who})`, 5000), "the host forgotten in another tab: its chat isn't shown any more", await ev(who));
   ok("HT-forgotten-words", !/words for the host/.test(await ev(inBox)), "…nor its words in the box of the chat shown now", await ev(inBox));
+  await send("Input.insertText", { text: "typed after" }); await enter(); await sleep(200);
+  ok("HT-forgotten-typing", !/typed after/.test(await ev(inBox)) && !/typed after/.test(await ev(log)), "…what the person goes on typing goes to no other chat", { box: await ev(inBox) });
+  ok("HT-forgotten-shown-words", await ev(`/words for the host/.test(document.querySelector("dialog.host-gone-dlg textarea")?.value ?? "")`), "…the words they had typed are shown, to copy", await ev(`document.querySelector("dialog[open]")?.innerText`));
+  await ev(`(document.querySelector("dialog.host-gone-dlg")?.close(), true)`);
+  await sleep(500);
+  const after = await drafts();
+  ok("HT-forgotten-new", !(F in after) && !(A in after), "…no draft of its chats is kept, a new one's neither", Object.keys(after));
   await sleep(300);
   await ev(`(new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget"), true)`);
   await sleep(600);

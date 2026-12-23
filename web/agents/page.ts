@@ -163,6 +163,7 @@ const attachments = mountAttach({
   toast: (t) => toast(t, 6000),
   anyFile: (conv) => hasOpenModel(conv),
   elsewhere: (conv) => hostAgents?.attach(conv) ?? null,
+  attaching: (conv, on) => hostAgents?.attaching(conv, on),
 });
 // (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
 {
@@ -180,6 +181,12 @@ if (hooks.start.length) {
   headerTools.style.cssText = "display: inline-flex; align-items: center; gap: 8px";
   $(".top .top-actions").prepend(headerTools);
   for (const f of hooks.start) f({ headerTools });
+}
+// (the next UI: the chat the address names is the one shown from the start, its draft in the box, before anything the
+//  page waits for: what's typed meanwhile is that chat's)
+if (uiNext()) {
+  const want = new URLSearchParams(location.search).get("chat");
+  if (want && want !== state.current && session.chat(want)) { state.current = want; save(); showDraft(); }
 }
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });

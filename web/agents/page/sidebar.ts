@@ -119,6 +119,8 @@ function fold(key: string) { const f = folded(); if (f[key]) delete f[key]; else
 /** A new chat in this browser, from its section's + (page.ts sets it: what ＋ New chat did before there were hosts). */
 let newHere = () => {};
 export function setNewHere(f: () => void) { newHere = f; }
+/** Which button of the list this is: its chat's or its section's, and which of theirs. */
+const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   const list = $("#threads");
@@ -130,8 +132,7 @@ export function renderSidebar() {
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-  const of = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
-  const back = on ? of(on) : "";
+  const back = on ? buttonOf(on) : "";
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
@@ -180,7 +181,7 @@ export function renderSidebar() {
       if (!closed) s.body();
     }
   }
-  if (back) [...list.querySelectorAll<HTMLElement>("button")].find((b) => of(b) === back)?.focus({ preventScroll: true });
+  if (back) [...list.querySelectorAll<HTMLElement>("button")].find((b) => buttonOf(b) === back)?.focus({ preventScroll: true });
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it. */
   function row(t: Thread, on?: { running: boolean; waiting: boolean }) {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });

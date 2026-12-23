@@ -21,6 +21,8 @@ export const DEVICE_DB = "sagebrush-host-device-v1";
  *  sessionStorage. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1";
+/** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
+export const HOST_SENT = "sb-host-sent-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). */
@@ -30,8 +32,9 @@ export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random(
 export const isNewHostChat = (id: string) => id.startsWith("host-");
 
 /** Take out of this browser's records what's of a host's chats and files: `host`'s when it's forgotten (text typed in its
- *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. */
-export function forgetKept(host?: string, tab = false): void {
+ *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. `chat`: more chats that are the host's, by
+ *  their ids, whose drafts go. */
+export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false): void {
   const local = () => localStorage;
   const edit = (k: string, f: (v: any) => any, s: () => Storage = local) => {
     if (tab && s === local) return;
@@ -51,9 +54,12 @@ export function forgetKept(host?: string, tab = false): void {
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id)));
   edit(HOST_CHAT_CHOICE, (v) => without(v, (h) => host === undefined || h === host));
   edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
-  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || (host === undefined && isNewHostChat(id))));
+  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && isNewHostChat(id))));
+  edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
+  // (a file's tab with text typed and not saved stays, as the text does)
+  const unsaved = (place: string, path: unknown) => { try { return sessionStorage.getItem(UNSAVED_PREFIX + JSON.stringify([place, path])) !== null; } catch { return false; } };
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
-  edit(HOME_TABS_KEY, (v) => ({ ...v, tabs: Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location)) : [] }));
+  edit(HOME_TABS_KEY, (v) => ({ ...v, tabs: Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location) || (host !== undefined && unsaved(t.location, t.path))) : [] }));
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
@@ -151,7 +157,7 @@ export async function forgetHosts(): Promise<void> {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); } catch {}
   dropLinks();
   // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)

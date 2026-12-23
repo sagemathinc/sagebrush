@@ -81,8 +81,8 @@ type Kept = { text: string; base: string | null; sent?: Sent | null };
  *  unsaved text (not only in sessionStorage, which may be full), and where the person was. */
 type Carry = { kept: Kept | null; edit: boolean; sel: [number, number] | null; focus: boolean };
 const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, path]);
-/** Whether this tab keeps unsaved text of a file elsewhere. */
-export const hasUnsaved = (locId: string, path: string) => readKept(keptKey(locId, path)) !== null;
+/** Whether this tab has unsaved text of a file elsewhere: kept, or only in the file's tab (sessionStorage may be full). */
+export const hasUnsaved = (locId: string, path: string) => { const k = keptKey(locId, path); return readKept(k) !== null || [...unsavedDocs].some(([f, of]) => of === k && f()); };
 function readKept(k: string): Kept | null { try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
 function writeKept(k: string, v: Kept | null) {
   if (!v) { try { sessionStorage.removeItem(k); } catch {} return; }
@@ -93,13 +93,13 @@ function writeKept(k: string, v: Kept | null) {
 //  listener is there only while such text is: a page with a beforeunload listener at all is treated differently by the
 //  browser on a reload (the paired agent's reconnect after a reload was lost with one always present), so a page with
 //  nothing unwritten has none, exactly as before)
-const unsavedDocs = new Set<() => boolean>();
+const unsavedDocs = new Map<() => boolean, string>(); // (each with its file's key)
 const onLeave = (ev: BeforeUnloadEvent) => { ev.preventDefault(); ev.returnValue = ""; };
 let guarding = false;
 // (text left waiting with a tab whose chat was left while its place wasn't connected: it still asks first)
 const leftBehind = new Map<string, () => boolean>();
 function guardLeave() {
-  const any = [...unsavedDocs].some((f) => f());
+  const any = [...unsavedDocs.keys()].some((f) => f());
   if (any && !guarding) addEventListener("beforeunload", onLeave);
   else if (!any && guarding) removeEventListener("beforeunload", onLeave);
   guarding = any;
@@ -135,7 +135,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const say = `Your last changes to ${path} aren't saved: that place isn't connected here now. They're put back once it is.`;
     const off = onLocations(() => { if (locations().some((l) => l.id === a.location) && hosts.get(h.key) === h) { letGo(); again(carry); } });
     const letGo = () => { off(); unsavedDocs.delete(waiting); guardLeave(); };
-    unsavedDocs.add(waiting);
+    unsavedDocs.set(waiting, key);
     guardLeave();
     setBar(before ? { kind: "refused", text: say, actions: [] } : null);
     h.copy = () => before?.text ?? "";
@@ -148,7 +148,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       if (readKept(key)?.text !== before!.text) return false; // (sessionStorage is full: it isn't let go)
       const f = () => readKept(key) !== null;
       leftBehind.set(key, f);
-      unsavedDocs.add(f);
+      unsavedDocs.set(f, key);
       return true;
     };
     h.release = async () => { if (before && !waits()) return { ok: false, why: say }; letGo(); return { ok: true }; };
@@ -193,7 +193,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   const letGo = () => { gone = true; off(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
   // (while it closes too: until the close has written or copied it, the text is only here)
   const isUnsaved = () => doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
-  unsavedDocs.add(isUnsaved);
+  unsavedDocs.set(isUnsaved, key);
   const show = (focus = true) => {
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
     toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";

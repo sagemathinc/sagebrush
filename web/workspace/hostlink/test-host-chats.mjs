@@ -158,6 +158,35 @@ try {
     const two = await K.send(kc.id, "yes");
     ok(two.state !== "duplicate" && two.id !== one.id && await until(() => H.chats.get(kc.id).after(0, 1000).filter((e) => e.method === "chat.message").length === 2, 5000), "…the same words sent again are a message of their own", two);
   }
+  // (two on their way as the line drops, both taken: each is known by its own id; one kept over a reload too)
+  {
+    const kc = await C.create("claude"), landed = [];
+    let lost = true;
+    const lossy = { call: async (m, p, ms) => { const r = await client.call(m, p, ms); return m === "chat.send" && lost ? { timeout: true } : r; } };
+    const K = new HostChats(lossy, { landed: (_c, words) => landed.push(words) });
+    await K.refresh(); await K.open(kc.id);
+    await Promise.all([K.send(kc.id, "A"), K.send(kc.id, "B")]);
+    const kept = K.unansweredAll();
+    ok(kept.map((x) => x.text).join() === "A,B" && kept[0].id !== kept[1].id && K.idFor(kc.id, "A") === kept[0].id && K.idFor(kc.id, "B") === kept[1].id, "two sends without an answer: each text's own id is kept", kept);
+    await until(() => H.chats.list().find((c) => c.id === kc.id)?.running === false, 10_000);
+    await K.catchUp(kc.id);
+    ok(landed.join() === "A,B" && !K.unansweredAll().length, "…both found in the chat later, and told", landed);
+    // (another page, given the kept ids; its kept copy of the chat already has the first)
+    const again = [], L = new HostChats(client, { landed: (_c, words) => again.push(words) });
+    for (const x of kept) L.unanswered(kc.id, x.text, x.id);
+    await L.refresh(); L.seed(kc.id, structuredClone(K.kept(kc.id)));
+    await L.catchUp(kc.id);
+    ok(again.join() === "A,B" && !L.unansweredAll().length, "…and by a page that was loaded again, from its kept copy", again);
+    lost = false;
+  }
+  // (its event heard before the send is given up on: it went)
+  {
+    const kc = await C.create("claude");
+    const K = new HostChats({ call: async (m, p, ms) => { const r = await client.call(m, p, ms); if (m === "chat.send") { await K.catchUp(kc.id); return { timeout: true }; } return r; } });
+    await K.refresh(); await K.open(kc.id);
+    const r = await K.send(kc.id, "heard");
+    ok(!("failed" in r) && !K.unansweredAll().length, "a message whose event came though its answer didn't: sent", r);
+  }
   // ---- a chat asked for twice under one key (its answer was lost): made once; where the agents work, said by the host
   {
     const n = C.chats.length, a = await C.create("claude", "keyed", "host-k1"), b = await C.create("codex", "again", "host-k1"), other = await C.create("claude", "keyed", "host-k2");

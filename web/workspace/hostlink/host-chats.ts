@@ -35,6 +35,8 @@ export type KeptChat = { thread: Thread; last: number; turnSeq: number };
 type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
 
 const EVENTS_PAGE = 500;
+/** at most this many sends without an answer are remembered in a conversation */
+const PENDING_MAX = 50;
 /** the agents' names, as a turn says who ran it */
 export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", open: "Open model" };
 /** the host's code for a reply too big for the connection (a page of events: asked again in smaller pages) */
@@ -56,8 +58,8 @@ export class HostChats {
   home = "";
   work: string | null | undefined = undefined;
   private convs = new Map<string, Conv>();
-  /** each conversation's last send that didn't get an answer: the same text sent again goes with the same id */
-  private pending = new Map<string, { text: string; id: string }>();
+  /** each conversation's sends that got no answer, oldest first: the same text sent again goes with the same id */
+  private pending = new Map<string, { text: string; id: string }[]>();
 
   constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void } = {}) {}
 
@@ -164,6 +166,8 @@ export class HostChats {
             if ((res.last ?? 0) <= c.last || c.last === had) break;
           }
         } while (c.again);
+        // (a send from before the page was loaded again that was in the kept copy already)
+        for (const p of [...(this.pending.get(conversation) ?? [])]) if (!c.sending?.has(p.id) && c.thread.entries.some((x) => x.kind === "user" && x.id === p.id)) { this.answered(conversation, p.id); this.on.landed?.(conversation, p.text); }
       } finally { c.loading = null; }
       this.on.change?.(conversation);
     })();
@@ -185,9 +189,7 @@ export class HostChats {
   /** Send the person's message: it starts a turn, is steered into the running one (steer, when the agent takes it),
    *  or waits for the next. `id`: the message's own id, to send the same message again harmlessly. */
   async send(conversation: string, text: string, o: { steer?: boolean; id?: string } = {}): Promise<{ state: string; id: string } | { failed: string; id: string }> {
-    // (the same text as a send that got no answer goes again with its id: if the host took it, it says "duplicate")
-    const p = this.pending.get(conversation);
-    const id = o.id ?? (p && p.text === text ? p.id : newId());
+    const id = o.id ?? this.idFor(conversation, text);
     // (shown at once; its own event from the host then says where it goes)
     const c = this.convs.get(conversation), known = c?.thread.entries.some((x) => x.kind === "user" && x.id === id);
     if (c && !known) {
@@ -197,11 +199,31 @@ export class HostChats {
     }
     const r = await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}) });
     const state = (r.result as { state?: string } | undefined)?.state;
-    if (state) { this.pending.delete(conversation); return { state, id }; }
-    this.pending.set(conversation, { text, id });
+    if (state) { this.answered(conversation, id); return { state, id }; }
+    // (its event came, though its answer didn't: the host has it)
+    if (c && !known && !c.sending?.has(id) && c.thread.entries.some((x) => x.kind === "user" && x.id === id)) { this.answered(conversation, id); return { state: "sent", id }; }
+    this.unanswered(conversation, text, id);
     // (not taken, as far as this knows: no longer shown as sent. If the host has it after all, its event brings it back)
     if (c?.sending?.delete(id)) { c.thread.entries = c.thread.entries.filter((x) => !(x.kind === "user" && x.id === id)); this.on.change?.(conversation); }
     return { failed: why(r), id };
+  }
+
+  /** The id a message goes with: that of the same text's send that got no answer (if the host took that one, it says
+   *  "duplicate"), else a new one. */
+  idFor(conversation: string, text: string): string { return this.pending.get(conversation)?.find((x) => x.text === text)?.id ?? newId(); }
+  /** A send whose answer never came (also one from before the page was loaded again): known by its id when it turns out
+   *  that the host has it. */
+  unanswered(conversation: string, text: string, id: string) {
+    const l = this.pending.get(conversation) ?? [];
+    if (l.some((x) => x.id === id)) return;
+    this.pending.set(conversation, [...l, { text, id }].slice(-PENDING_MAX));
+  }
+  /** The sends that got no answer, for the page to keep as it goes. */
+  unansweredAll(): { conversation: string; id: string; text: string }[] { return [...this.pending].flatMap(([conversation, l]) => l.map((x) => ({ conversation, ...x }))); }
+  private answered(conversation: string, id: string): { text: string } | undefined {
+    const l = this.pending.get(conversation), p = l?.find((x) => x.id === id);
+    if (p) { const rest = l!.filter((x) => x !== p); if (rest.length) this.pending.set(conversation, rest); else this.pending.delete(conversation); }
+    return p;
   }
 
   async interrupt(conversation: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation }); return r.result ? null : why(r); }
@@ -235,7 +257,7 @@ export class HostChats {
         //  agent's receipt)
         // (one this browser showed as it was sent: now in its place)
         // (one whose answer was lost, and is here after all: the same words said again are a message of their own)
-        if (this.pending.get(t.id)?.id === p.id) { this.pending.delete(t.id); this.on.landed?.(t.id, p.text); }
+        if (this.answered(t.id, p.id)) this.on.landed?.(t.id, p.text);
         if (c.sending?.delete(p.id)) t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
         const steer = p.steer === true && !!runningTurn(t);
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };

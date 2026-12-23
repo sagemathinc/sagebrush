@@ -138,7 +138,7 @@ function onPopState() {
   placePushed = `chat:${id}`;
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();
-  else void leaveFiles().then(async (ok) => { if (!ok) return; if (id !== state.current) { if (!(await mayLeaveThread())) return; state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); });
+  else void leaveFiles().then(async (ok) => { if (!ok) return; if (id !== state.current) { if (!(await mayLeaveThread()) || !session.chat(id)) return; state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); });
 }
 
 /** renderArtifacts' part for the places (the next UI only): the body's classes for Home, Home's tab kept, the address. */
