@@ -60,6 +60,7 @@ def _line_type(v, i, fn):
 def _series_style(args, i, fn, cex):
     """One column or legend key. Each aesthetic cycles over its own vector."""
     mat = fn != "legend"
+    # (?matplot's defaults: col 1:6, lty 1:5)
     col = _arg(args, "col", _iv(1 + i % 6) if mat else MISSING)
     lty = _arg(args, "lty", _iv(1 + i % 5) if mat else MISSING)
     pch = _arg(args, "pch")
@@ -194,6 +195,8 @@ def _text_width(s, scale):
         width += _WIDTHS[ord(ch) - 32]
         if i:
             width += _KERN.get(s[i - 1:i + 1], 0)
+    # (504 points are ?pdf's 7 inches; sizes are whole points: strwidth("M", cex = k) in R 4.5.3 is that of 6, 8, 10, 12,
+    # 12, 13 and 14 points for k = 0.5, 0.66, 0.83, 1, 1.03, 1.05 and 1.2)
     return 0.001 * width * math.floor(12 * scale + 0.5) / 504
 
 
@@ -291,7 +294,9 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
         raise NotSupported("legend() without positive text size and plot region")
     a, b, c, d = page.usr
     # (the sums below are in R's order, and pin and the character size as R has them, so that a legend's size and
-    # text positions round and print as R's: 648 legends recorded, R 4.5.3)
+    # text positions round and print as R's: 648 legends recorded, R 4.5.3. dx and dy are a character's par("cin"),
+    # 0.15 and 0.2 inches. In R 4.5.3's legend(plot = FALSE)$rect and pdf(): fill adds 0.8 dx, its box 0.5 dy high;
+    # lines add seg.len dx, 0.7 dx less with merge; an empty legend is 2.5 dx wide and one line more than its labels high)
     dx, dy = 0.15 * scale / (pin[0] / (b - a)), scale * (0.19999999999999996 * (d - c) / pin[1])
 
     def across(s):
@@ -323,6 +328,7 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     if merge and not lines:
         sess.warn(unmerged, call)
         merge = False
+    # (seg.len 2, x.intersp 1, y.intersp 1: ?legend's defaults)
     seg = _legend_number(args, "seg.len", 2) if lines else 0
     gap = _legend_number(args, "x.intersp", 1)
     step = dy * (_legend_number(args, "y.intersp", 1) - 1) + dy
@@ -500,6 +506,7 @@ def _plot_table(sess, call, args):
         dots = _without(args, "x", "type")
         kind = _string1(_arg(args, "type"), "plot.table(type =)") or "h"
         if _arg(dots, "lwd") is MISSING:
+            # (R 4.5.3's pdf() draws plot(table(x))'s spikes 1.50 wide, lwd 1 being 0.75)
             dots.append(("lwd", _dv(2)))
         defaults = [("xlab", _cv(xlab)), ("ylab", _cv(_label(call, "x", _plot_sig()))),
                     ("ylim", _dv(0, max(ys.data)))]
@@ -520,6 +527,7 @@ def _plot_table(sess, call, args):
 def _ppoints(n, a):
     """Plotting positions for n order statistics, including the small-sample correction through n = 10."""
     if a is None:
+        # (?ppoints: a = 3/8 for n <= 10, 1/2 above)
         a = 0.375 if n <= 10 else 0.5
     return ((i - a) / (n + 1 - 2 * a) for i in range(1, n + 1))
 
@@ -612,6 +620,7 @@ def qqline(sess, call, args):
     dist = _arg(args, "distribution")
     if dist is not MISSING and not (isinstance(dist, RBuiltin) and dist.name == "qnorm"):
         raise NotSupported("qqline(distribution =) other than qnorm")
+    # (probs c(0.25, 0.75) and qtype 7: ?qqline's defaults)
     probs = _numbers(_arg(args, "probs", _dv(0.25, 0.75)), "qqline(probs =)")
     if len(probs) != 2:
         err = RError("length(probs) == 2 is not TRUE", call)

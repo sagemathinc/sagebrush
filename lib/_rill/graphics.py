@@ -590,6 +590,7 @@ def _label(call, formal, sig):
         if e.type == "integer" and all(b - a == 1 for a, b in zip(k, k[1:])):
             return "%d:%d" % (k[0], k[-1])
         text = "c(%s)" % ", ".join(fmt.deparse(RVector(e.type, [v])) for v in k)
+        # (450 is our own margin below 500, deparse1's width.cutoff in ?deparse, where R starts to break lines)
         if len(text) > 450:
             raise NotSupported("plot() of a long value without xlab and ylab")  # (R breaks its deparse into lines)
         return text
@@ -688,6 +689,7 @@ def _plot_window(sess, args, xs, ys, log, fn):
             raise _error("need finite '%slim' values" % axis, "plot.window(...)",
                          ["plot", "plot.default", "localWindow", "plot.window"])
         bounds = _window(limits, values, axis)
+        # (.Machine$double.xmin and double.xmax, ?.Machine)
         if axis in log and (bounds[0] < math.log10(2.2250738585072014e-308)
                             or bounds[1] >= math.log10(1.7976931348623157e308)):
             raise NotSupported(fn + "() with logarithmic limits outside the normal double range")
@@ -715,6 +717,8 @@ def _axis_values(lo, hi, logged, value=False):
         values = _drawn_ticks(10.0 ** lo, 10.0 ** hi)
         values = [v for v in values if v > 0]
     else:
+        # (R 4.5.3 axTicks(1) for xlim = c(1, 10^e): 1, 2, 5 in each decade for e = 2, 1 and 5 for e = 3, powers of ten
+        # from e = 4; every 2nd power for e = 10, 11, 12, 14, 3rd for 15 and 16, 4th for 20, 5th for 25, 6th for 30, 10th for 50)
         step = max(1, (b - a) // 5)
         multiples = (1, 2, 5) if b - a < 3 else (1, 5) if b - a == 3 else (1,)
         values = [m * 10.0 ** k for k in range(a - 1, b + 1) for m in multiples
@@ -1452,6 +1456,7 @@ def _set_grid(sess, value, bycol=False, panels=None):
     sess.graphics_panels = panels
     sess.graphics_fresh = True
     nr, nc = value.data
+    # (0.83 and 0.66: ?par, mfrow)
     p["cex"] = _dv(0.66 if max(nr, nc) >= 3 else 0.83 if (nr, nc) == (2, 2) else 1.0)
     p["mex"] = _dv(1)
     _sync_margins(sess)
@@ -1948,6 +1953,8 @@ def _title_item(args, fn, name, label):
         font = _number1(_arg(args, "font.main"), fn + "(font.main =)", 2)
         if font not in (1, 2, 3, 4) or not math.isfinite(size) or size <= 0:
             raise NotSupported(fn + "() with this title font or size")
+    # (cex.main 1.2 and font.main 2 are par()'s in R 4.5.3. Lines: in its pdf() the baselines of sub, xlab and ylab are
+    # those of mtext() on line 4, 3 and 3; main's is 0.05 of a line above line 1.5)
     side, line = {"main": (3, 1.5), "sub": (1, 4), "xlab": (1, 3), "ylab": (2, 3)}[name]
     return ("mtext", [label], side, line, 0.5, col, size, font)
 
@@ -1965,6 +1972,8 @@ def _plot_titles(page, args, fn):
         page.items.append(_title_item(args, fn, "sub", sub))
 
 
+# Helvetica's pair adjustments in thousandths of an em: strwidth(ab) - strwidth(a) - strwidth(b) at 12 points on
+# R 4.5.3's pdf(), for all 95 x 95 pairs of printable ASCII; the 183 that aren't 0
 _KERN = {}
 for _delta, _pairs in (
         (-180, "P,"),
@@ -3287,14 +3296,16 @@ def _boxplot(sess, call, args, groups=None):
                                  "plot.window(xlim = xlim, ylim = ylim, log = log, yaxs = pars$yaxs)", _BXP_FRAMES)
         # (notch = TRUE: the notches' ends count in the value axis's range)
         values = stats + (outs if outline else []) + (confs if notch else [])
+        # (half a unit each side: R 4.5.3's par("usr") is 0.42 2.58 for two boxes, 0.46 1.54 for one)
         along = _window(xlim, [min(at) - 0.5, max(at) + 0.5], "x")
         value = _window(ylim, values, "y")
         page = _bars_page(sess, args, value + along if horiz else along + value, xlab, ylab, main, "boxplot")
-    # (light grey unless col is given; col = NULL leaves the boxes unfilled)
+    # (light grey unless col is given, ?boxplot's col = "lightgray"; col = NULL leaves the boxes unfilled)
     fills = _fills(args, "boxplot", call, m) if _arg(args, "col") is not MISSING else ["#d3d3d3"] * m
     border = _border(args, "boxplot", call)
     put = (lambda item: _add(sess, page, item)) if add else page.items.append
-    # (a box is 0.8 wide, a lone one 0.4; the whiskers' ends half that, and so is a notch's waist)
+    # (a box is 0.8 wide, a lone one 0.4; the whiskers' ends half that, and so is a notch's waist; the median's line
+    # is 3 times as thick: measured in R 4.5.3's pdf() of boxplot(list(1:5, 2:9)) and boxplot(1:20, notch = TRUE))
     half = 0.4 if m > 1 else 0.2
 
     def line(u0, v0, u1, v1, lwd=1.0, lty=1):
