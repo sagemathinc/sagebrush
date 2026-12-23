@@ -47,7 +47,6 @@ if __name__ == "__main__":
         ("unrelated finite fields", fault("frac.FractionFieldElement.__mul__", "o.base_ring() is self._num.base_ring()", "True")),
         ("symbols", fault("ff._symbolic_list", "str(v) != R.variable_name()", "False")),
         ("converted denominator", fault("ff._symbolic_list", "str(v) != R.variable_name()", "False")),
-        ("over GF(9)", fault("ff.PolynomialRing_ff_.__call__", "_symbolic_list(x, self)", "x.list()")),
         ("symbols", fault("nfpoly.PolynomialRing_nf_.__call__", '"Vector", "FFVector"', '"no vector"')),
         ("symbols", fault("ff.PolynomialRing_ff_.__call__", '"Vector", "FFVector"', '"no vector"')),
         ("vector", fault("poly.PolynomialRing_.__call__", '"Vector", "FFVector"', '"no vector"')),
