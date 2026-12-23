@@ -41,11 +41,12 @@ pass, and CI runs them.
   NumPy's iterator visits the array, so they agree to the last bit for a
   transposed, F-ordered, strided or reversed array too
   (`numpy-tests/test_reduce_order.py`). `mean`, `var` and `std` follow
-  NumPy's formulas. One gap remains: an operation's result (`a + 1`,
-  `astype`) is laid out in C order, where NumPy keeps an F-ordered or
-  transposed input's layout, so a reduction of such a result (a sum, a
-  mean, or `var` and `std` of it) can differ from NumPy's in the last bits;
-  `var` and `std` of the input itself agree.
+  NumPy's formulas. On ndarray inputs, `np.copy`, `np.array`, `np.asarray`
+  and `astype` keep memory order by default. Arithmetic such as `a + 1` can
+  still produce a C-ordered result where NumPy keeps an F-ordered or
+  transposed input's layout. A reduction of that result (a sum, mean, `var`
+  or `std`) can then differ from NumPy's in the last bits. `var` and `std` of
+  the input itself agree.
 - **Random:** NumPy's exact streams.
   - `np.random.seed` and `RandomState`: MT19937 with NumPy's legacy seeding,
     53-bit doubles, polar-method normals, masked-rejection integers, and
@@ -138,12 +139,25 @@ pass, and CI runs them.
     are KNOWN rows (`numpy-tests/b112_known.json`), asserted per side. A
     residual tie-break for them was tried and dropped: a genuine small
     singular value can't be told from rounding noise by its size.
-  - One documented difference: for `I + 10·N` (31×31, N the shift) at `rcond=1e-30`, NumPy's
+  - Differences from NumPy 2.5.1 covered by the upstream issue tests
+    - `matrix_rank` compares a vector's length against explicit tolerances (#7906).
+      A scalar tolerance gives an int, and an array of tolerances gives an array of its
+      shape, as for the matrix of that one row. NumPy gives one int and ignores them.
+      A zero vector has rank 0 for every tolerance, negative ones too, as NumPy's
+      vector answer (its one-row matrix gives 1 for a negative tolerance).
+      With `rtol` a nonzero finite vector has rank 1 exactly when `rtol < 1`, also where its
+      length would overflow or `rtol` times it would round up; lengths are compared in float64.
+    - Integer and boolean `pinv` use float64 for `rtol=None` and empty results (#30917, #18527).
+    - Euclidean and Frobenius norms scale extreme inputs (#19097). Zero entries in
+      negative-order vector norms give zero without a divide warning (#5422).
+  - For `I + 10·N` (31×31, N the shift) at `rcond=1e-30`, NumPy's
     `dgelsd` reports a smallest singular value of 3.06e-28, about 309× the
     true 9.9e-31, and so returns rank 31. Sagebrush's value is correct to
     1e-14, and its rank is 30.
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
-  `fftfreq` and `fftshift`.
+  `fftfreq` and `fftshift`. Unlike NumPy 2.5.1, multidimensional
+  transforms can resize several axes with `s` and write to the final
+  `out` buffer without broadcasting intermediate data (#28890).
 - **Polynomials:** `polyfit` (NumPy's scaled least squares, its rank cutoff,
   covariance and RankWarning), `polyval`, `roots`, `poly`, `poly1d`,
   `polyder`/`polyint`, ... (NumPy's code, complex coefficients kept), and
@@ -168,6 +182,11 @@ pass, and CI runs them.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
+- **`.flat`** reads and writes the array in C order, including through
+  transposed and strided views. Comparisons use all current elements in
+  that order without advancing the iterator, so `a.flat[a.flat != 2] = 0`
+  updates the matching elements. For a non-C-contiguous array, `np.asarray`
+  of the iterator makes a read-only copy and `flat.copy()` a writable one.
 
 **Not yet:**
 - object and structured arrays (string arrays, dtype `<Un`, support creation,
@@ -182,9 +201,7 @@ pass, and CI runs them.
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as
-  does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8);
-- `.flat` of a noncontiguous array is a read-only copy (writing through it
-  raises instead of reaching the array).
+  does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8).
 
 ## Speed
 

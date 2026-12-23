@@ -95,7 +95,7 @@ const lazyPinned = {
   COMMENTS_DOC: [41864, 16405],
   DOC: [3584, 1792],
   EXAM: [5887, 2782],
-  FIGURES: [58320, 22061],
+  FIGURES: [62861, 24039],
   FRONTMATTER: [8972, 3498],
   GEOMETRY: [4562, 2019],
   HL: [4474, 2419],
@@ -107,7 +107,8 @@ const lazyPinned = {
   PYTHONTEX: [5120, 2304],
   RUN: [20122, 7934],
   SHARE: [4473, 2270],
-  TOOLS: [26018, 10590],
+  TABLES: [10770, 4659],
+  TOOLS: [26346, 10692],
   VIEW: [3378, 1672],
 };
 const CHUNKS = Object.keys(lazyPinned).length;

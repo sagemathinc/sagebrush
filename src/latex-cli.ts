@@ -21,6 +21,7 @@ import {
   installBeamer,
   installExam,
   installFigures,
+  installTables,
   installFrontmatter,
   installGeometry,
   installJournals,
@@ -30,6 +31,7 @@ import {
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as examCode from "../web/latex/engine/exam.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
+import * as tablesCode from "../web/latex/engine/tables.mjs";
 import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
 import * as geometryCode from "../web/latex/engine/geometry.mjs";
 import * as journalsCode from "../web/latex/engine/journals.mjs";
@@ -55,6 +57,7 @@ setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 installBeamer(beamerCode);
 installExam(examCode);
 installFigures(figuresCode);
+installTables(tablesCode);
 installFrontmatter(frontmatterCode);
 installGeometry(geometryCode);
 installJournals(journalsCode);

@@ -2,6 +2,7 @@
 // now, Note and Stop buttons, and their labels. What sending does (the queues, interrupting a turn) stays in page.ts, passed in as hooks.
 import { BlockEditor } from "../../board/blocks";
 import type { UserEntry } from "./events";
+import { mountSmartPaste, type SmartPaste } from "./smart-paste";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
@@ -11,9 +12,13 @@ export interface ComposerHooks {
   /** which turn Stop would stop now: a word that is another one once that turn has ended or another chat is shown */
   turn(): string;
   render(src: string): string;
+  /** the text being written, highlighted (escaped HTML): Markdown's by default */
+  highlight?(src: string): string;
   typeset(el: Element): void;
   /** after every change of the text the person makes (not one set by the page) */
   changed?(value: string): void;
+  /** the next UI: a block of text pasted offers Markdown, a code block or its language guessed (smart-paste.ts) */
+  smartPaste?: boolean;
 }
 
 // (whether the thread shown has a turn running, as last rendered: then the primary action steers it where its agent
@@ -28,15 +33,18 @@ let turnNow = () => "";
 let asked: { turn: string; close(): void } | null = null;
 
 /** The editor in #editor (Shift+Enter sends, or while a turn runs steers it (queues where the agent can't be steered);
- *  Alt+Enter queues; Ctrl/Cmd+Enter adds a note) and the buttons' wiring. Only Send now and Stop interrupt the agent. */
+ *  Alt+Enter queues; Ctrl/Cmd+Enter adds a note) and the buttons' wiring. Only Send now and Stop interrupt the agent.
+ *  With `smartPaste`, a block of text pasted into it offers Markdown, a code block or its language guessed. */
 export function mountComposer(h: ComposerHooks): BlockEditor {
+  let paste: SmartPaste | null = null;
   const primary = () => h.submit(running ? (steer ? "steer" : nowFirst ? "sent" : "queued") : "sent");
   const editor = new BlockEditor("", {
     render: h.render,
+    ...(h.highlight ? { highlight: h.highlight } : {}),
     typeset: h.typeset,
     placeholder: "Message Claude…",
     keepEmpty: true,
-    onChange: (v) => { keysShown(v); h.changed?.(v); },
+    onChange: (v) => { keysShown(v); paste?.changed(); h.changed?.(v); },
     onKey(e) {
       if (e.key !== "Enter") return false;
       if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) return (e.preventDefault(), primary(), true);
@@ -46,10 +54,12 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
     },
   });
   $("#editor").append(editor.el);
+  // (a block pasted: [Markdown] [Code block] [its language], over the composer; Ctrl/Cmd+Shift+V pastes plain, as ever)
+  if (h.smartPaste) paste = mountSmartPaste(editor, $("#editor").closest<HTMLElement>(".composer") ?? $("#editor"));
   // (the keys row under the prompt shows once there's something to send, #1806: also when the page sets the text, a
   //  draft brought back or the box cleared after a send)
   const proto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(editor), "value")!;
-  Object.defineProperty(editor, "value", { get: () => proto.get!.call(editor), set: (v: string) => { proto.set!.call(editor, v); keysShown(v); }, configurable: true });
+  Object.defineProperty(editor, "value", { get: () => proto.get!.call(editor), set: (v: string) => { paste?.dismiss(); proto.set!.call(editor, v); keysShown(v); }, configurable: true });
   keysShown(editor.value);
   $("#send").onclick = primary;
   // (beside Steer, the second button queues; beside Queue, it is Send now, which interrupts)
@@ -145,3 +155,6 @@ function keysShown(v: string) {
 
 /** The chat's Stop, named after the agent (the notebook has a Stop of its own). */
 export const stopLabel = (agent: string) => `Stop ${agent}`;
+/** The Agents page's next UI (the prototype's): the button says just "Stop", and which agent it stops is in its
+ *  tooltip (William, Dec 19: a long model name made it huge). */
+export const stopTitle = (agent: string) => `Stop ${agent}`;
