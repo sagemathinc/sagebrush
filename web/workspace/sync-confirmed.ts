@@ -11,11 +11,12 @@
 //   device's echoes) are for echo matching only: never reduced, never moving it.
 import type { Workspace } from "./api";
 import { inTx, req, hex } from "./db";
-import { MAX_DEPTH, MAX_PATH, parentOf } from "./paths";
+import { MAX_DEPTH, MAX_PATH, TRASH, parentOf, within } from "./paths";
 import { OVERLAY, runPage, rowsOf, Halt, type Hidden, type Overlay, type Store } from "./sync-overlay";
 import { D11, RW, type Mapping } from "./sync-rewrite";
 import { VIEW_STORES, applyView, type ListedWhy } from "./sync-view";
-import { capNow } from "./sync-pins";
+import { trashedHere } from "./sync-adopt";
+import { capNow, pendingOf, putPending, stateOf } from "./sync-pins";
 import { ledgerPage } from "./sync-refs";
 import { docKeyPage, type DocKeyVerdict } from "./sync-dockeys";
 import type { Entry, Op, SyncRenamed } from "./api";
@@ -490,6 +491,7 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
           // rest of the page's view applied as usual)
           if (large && hooks.onLarge) await hooks.onLarge(tx, large);
           const skip = new Set(large?.replay ?? []);
+          await adoptedOver(tx, ns, idbStore(tx, prefix), w.device, taken ?? [], outcomes ?? []);
           const store = idbStore(tx, prefix), ids = [...new Set([...changed, ...(await own(taken, store))])];
           last = await applyView({ w, tx, ns, store, cap, ownPlaced }, ids.filter((id) => !skip.has(id)));
         },
@@ -505,6 +507,28 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
     if (gone.length) await w.dropContents(gone).catch((err) => console.warn("sync: dropping forgotten contents:", err));
     return { ...r, listed };
   })();
+}
+
+/** (#22868) This device's adopts in a page of a data file another device had put there first, unseen when they were sent
+ * (after "Delete my synced data" every device sends its files anew): an adopt of a file already there does nothing.  Where
+ * the server's bytes are others, this device's present ones are to go up as a write with no `base`, which keeps both: a
+ * successor (sync-outbox.ts), noted before the view of the page, so they stay here until then.  The same bytes: nothing. */
+async function adoptedOver(tx: IDBTransaction, ns: string, store: Store, device: string, taken: SyncOp[], outcomes: Outcome[]) {
+  const meta = tx.objectStore(META), out: string[] = [];
+  for (const [i, o] of taken.entries()) {
+    if (o.device !== device || o.op !== "adopt" || o.kind !== "file" || !o.fid || outcomes[i]?.skipped === undefined) continue;
+    const there = await store.byId(o.fid), e = (await req(tx.objectStore("entries").index("byIdent").get(o.fid))) as Entry | undefined;
+    // (edited here since: that edit goes up on its own, and is kept beside the server's)
+    if (!there || there.sha256 === o.sha256 || !e || e.remote || e.sha256 !== o.sha256) continue;
+    // (put in Trash by the person here: it stays there.  By another device: it goes up, also once that comes, `out`)
+    if (within(e.path, TRASH) && (await trashedHere(tx, ns, device, e, taken))) continue;
+    const p = await pendingOf(tx, o.fid);
+    putPending(tx, p, ns, { ...stateOf(p, ns), held: false, successor: { out: true }, heldSeq: 0 }, undefined);
+    out.push(o.fid);
+  }
+  if (!out.length) return;
+  const k = `sync:${ns}:successors`, list = ((await req(meta.get(k))) as string[] | undefined) ?? [];
+  meta.put([...new Set([...list, ...out])], k);
 }
 
 /** The client's `onIndex` (sync-client.ts) for the confirmed index and its view (step 4).  D11: a pending replay (a
