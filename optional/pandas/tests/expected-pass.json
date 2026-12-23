@@ -18,6 +18,7 @@
   "test_assign.py",
   "test_astype.py",
   "test_attrs.py",
+  "test_b1080.py",
   "test_big_int_object.py",
   "test_budget.py",
   "test_budget_map.py",
