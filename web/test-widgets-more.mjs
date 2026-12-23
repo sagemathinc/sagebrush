@@ -138,6 +138,8 @@ try {
   await until(`${ctl(18)}.querySelector('output').textContent === '3' && ${ctl(18)}.querySelector('button.play').textContent === '▶' && !${ctl(18)}.querySelector('button.play').classList.contains('pause')`, 15000);
   await until(idle);
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[2]); return true; })()");
+  // (it also reruns by itself, once for each value Play took: the last of those runs may still be to come)
+  await until(`/(^|\\n)3$/.test((${outs})[2].trim())`, 10000).catch(() => {});
   const got = (await ev(outs))[2].trim().split("\n");
   const expect = ["1000.0", "(1.5, 3.5)", "'hi'", "('b', 'd')", "10", "('p', 'r')", "'green'", "'hello\\nthere'", "True", "'two'", "'s3'",
     "datetime.date(2026, 12, 12)", "datetime.time(10, 30, 15)", "(10, True)", "['a', 'b']", "[1]", "b'abc'", "'a.txt'", "3"];

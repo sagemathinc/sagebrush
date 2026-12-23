@@ -1259,7 +1259,8 @@ export function createNotebook(root, opts = {}) {
       if (c.kind === "html") {
         // (a local kernel's HTML, sanitized, as its other HTML output is; a remote kernel's as text, never markup)
         const d = v.appendChild(h("div", "html"));
-        if (it.remote || c.plain === true) d.textContent = String(c.value ?? "");
+        if (c.plain === true) { d.textContent = String(c.value ?? ""); return; } // (a Label's text)
+        if (it.remote) d.textContent = String(c.value ?? "");
         else {
           d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
           // (HTMLMath: the math in its text typeset, as a cell's Markdown math is)
