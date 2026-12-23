@@ -71,7 +71,7 @@ export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
   // (the equations of the text being read, out of Marked's way (markdown-scan.ts), and put back: `written` in what isn't
   // shown as Markdown, before any check of it, and in the page's HTML at the end)
-  const reading = { texParens: opts.texParens, colons: !!opts.myst };
+  const reading = { texParens: opts.texParens, colons: !!opts.myst, dollars: opts.headingIds };
   let math = masked(src, reading);
   const written = (s: string) => (math ? math.written(s) : s);
   let quotes = 0, bounded = false;

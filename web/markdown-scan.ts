@@ -14,6 +14,8 @@ export interface Reading {
   texParens?: boolean;
   /** A line starting with ":::" is the edge of a MyST directive, which no equation crosses. */
   colons?: boolean;
+  /** `\\(...\\)` is put back as `$...$` and `\\[...\\]` as `$$...$$`, as nbconvert's headings' ids have them. */
+  dollars?: boolean;
   /** Where the text's blocks are, by `blocksOf`. */
   blocks?: Numbers | null;
 }
@@ -452,8 +454,8 @@ export function masked(src: string, o: Reading): Masked | null {
   const written = (t: string) => t.replace(marks, "").replace(hidden, (c) => String.fromCharCode(c.charCodeAt(0) - block));
   const run = `${SYMBOL}([${D}${I}])([^${N}<]*)${N}([^${N}<]*)${N}([^${E}<]*)${E}${SYMBOL}`;
   const draw = (tag: string, kind: string, a: string, t: string, b: string) => {
-    const tex = written(t);
-    return `<${tag} class="math${kind === D ? " display" : ""}" data-tex="${esc(tex.trim())}">${esc(written(a) + tex + written(b))}</${tag}>`;
+    const tex = written(t), open = written(a), dollars = o.dollars && open.startsWith("\\") ? (kind === D ? "$$" : "$") : null;
+    return `<${tag} class="math${kind === D ? " display" : ""}" data-tex="${esc(tex.trim())}">${esc((dollars ?? open) + tex + (dollars ?? written(b)))}</${tag}>`;
   };
   const inTags = new RegExp(`<(/?)([a-z][a-z0-9]*)[^>]*>|${run}`, "gi");
   const aloneInTags = new RegExp(`<(/?)([a-z][a-z0-9]*)[^>]*>|(?<=^|\\n|<br>) *${run.replace(`${D}${I}`, D)}[ \\t]*(?:\\n|<br>|$)`, "gi");
