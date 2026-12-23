@@ -215,6 +215,32 @@ try {
     const back = await direct(v, later(), 4);
     ok(await back.hears(5), "and is told the new one then");
     back.ws.close(1000);
+    await back.closes();
+    // (the very first question about a new socket answered only after two commits; and the first HEAD read only then)
+    await account.testHoldFeed();
+    const n1 = await direct(v, later(), 5);
+    await n1.quiet();
+    await move();
+    await move();
+    ok(n1.heads().length === 0, "(nothing is told while the account hasn't answered the first time)");
+    // (and a third commit while HEAD, read as the second left it, is on its way)
+    await W.testHoldHead();
+    await account.testOpenFeed();
+    await W.testHeadRead();
+    await move();
+    await W.testOpenHead();
+    ok((await n1.hears(8)) && J(n1.heads()) === "[6,7,8]", "a new socket, its first answer late: every commit since it opened, in order: " + J(n1.heads()));
+    n1.ws.close(1000);
+    await n1.closes();
+    await account.testHoldFeed();
+    const n2 = await direct(v, later(), 2);
+    await n2.quiet();
+    await move();
+    await account.testOpenFeed();
+    await n2.hears(9);
+    await move();
+    ok((await n2.hears(10)) && J(n2.heads()) === "[9,10]", "one that was behind too: from the first commit after it opened: " + J(n2.heads()));
+    n2.ws.close(1000);
   }
 
   // ---- the account can't say: nothing is told; the client connects again

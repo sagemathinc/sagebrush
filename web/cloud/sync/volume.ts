@@ -491,6 +491,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   //
   // What a socket is told, it is told in turn (feedTurn), in the order the commits made it: its first HEAD, read after it
   // was open, and each commit since. So a slow answer to one delays that socket's next, and never overtakes or loses one.
+  // A first HEAD read only after a commit isn't told: it would pass over the commits still to be told, which say it all.
   //
   // Nothing is sent before asking that the device is still the account's and its session still live. Both are also asked
   // when the account says either may have ended (feedCheck). A socket ends with the token it came with (15 minutes): the
@@ -521,7 +522,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     server.serializeAttachment({ ...att, n: open.length ? this.feedOf(open.at(-1)!).n + 1 : 1 } satisfies Feed);
     this.feedAlarm();
     // (asked again now that the socket is among those feedCheck looks at: an end told before that is not missed)
-    this.ctx.waitUntil(this.feedTurn(server, () => this.readHead(o.ok).then((x) => x?.head ?? null)));
+    this.ctx.waitUntil(this.feedTurn(server, async () => {
+      const head = (await this.readHead(o.ok))?.head ?? null, first = this.firstTell.get(server);
+      return head && first !== undefined && head.generation >= first ? "told by its commits" : head;
+    }));
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": FEED_PROTOCOL } });
   }
   async webSocketMessage(ws: WebSocket) {
@@ -571,8 +575,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return false;
   }
   private turns = new WeakMap<WebSocket, Promise<void>>();
+  /** the first commit's generation a socket was to be told since it opened */
+  private firstTell = new WeakMap<WebSocket, number>();
   /** One thing told to one socket, after everything it is being told already.  `head`: what, read in its turn. */
-  private feedTurn(ws: WebSocket, head: () => FeedHead | Promise<FeedHead | null>): Promise<void> {
+  private feedTurn(ws: WebSocket, head: () => FeedHead | Promise<FeedHead | "told by its commits" | null>): Promise<void> {
     const turn = (this.turns.get(ws) ?? Promise.resolve()).then(async () => {
       if (this.feedOf(ws).ended || !(await this.feedLive(ws))) return;
       const h = await Promise.resolve().then(head).catch(() => null);
@@ -583,6 +589,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       if (!h || pastEnd(f.until)) return this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
       // (told already: HEAD, read in an earlier turn, had it. A client's own `since` is only what it says: one ahead of
       // HEAD is told HEAD as well)
+      if (h === "told by its commits") return;
       if (f.told ? h.generation <= f.generation : h.generation === f.generation) return;
       try {
         wireText(ws, JSON.stringify({ type: "head", generation: h.generation, snapshot: h.snapshot, device: h.device, time_ms: h.time_ms }));
@@ -596,7 +603,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   /** Every socket is told of a new HEAD, in its turn. */
   private feedTell(h: FeedHead) {
-    for (const ws of this.feedOpen()) this.ctx.waitUntil(this.feedTurn(ws, () => h));
+    for (const ws of this.feedOpen()) {
+      if (!this.firstTell.has(ws)) this.firstTell.set(ws, h.generation);
+      this.ctx.waitUntil(this.feedTurn(ws, () => h));
+    }
   }
   /** What HEAD is now isn't known (its write's answer was lost): each client connects again and is told what it finds. */
   private feedLost() {
