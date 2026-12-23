@@ -451,18 +451,18 @@ C3 Q5 :: TypeError
 C3 Q-15 :: TypeError
   == :: (False, False, False, False, False)
   compose :: TypeError
-C3 C4 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C3 C5 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C3 C4 :: (([0, zeta12^2], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([1], Laurent Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([0, zeta12^3], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([zeta12^3, -1], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4))
+  == :: (True, True, False, False, True)
+  compose :: ([1, -zeta12], Power Series Ring in y over Cyclotomic Field of order 12 and degree 4)
+C3 C5 :: (([0, zeta15^5 + 1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([0, zeta15^3], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([zeta15^3, -1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1], Power Series Ring in y over Cyclotomic Field of order 15 and degree 8)
 C3 C6 :: (([0, zeta3 + 1], Power Series Ring in x over Cyclotomic Field of order 3 and degree 2), ([1], Laurent Series Ring in x over Cyclotomic Field of order 3 and degree 2), ([0, zeta3 + 1], Power Series Ring in x over Cyclotomic Field of order 3 and degree 2), ([zeta3 + 1, -1], Power Series Ring in x over Cyclotomic Field of order 3 and degree 2))
   == :: (True, True, False, False, True)
   compose :: ([1, -1], Power Series Ring in y over Cyclotomic Field of order 6 and degree 2)
-C3 C8 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C3 C8 :: (([0, zeta24^4], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24^3], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24^3, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta24^7 - zeta24^3], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
 C3 C9 :: (([0, zeta9^3 + 1], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([1], Laurent Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([0, zeta9], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([zeta9, -1], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta9^4], Power Series Ring in y over Cyclotomic Field of order 9 and degree 6)
@@ -496,24 +496,24 @@ C4 Q5 :: TypeError
 C4 Q-15 :: TypeError
   == :: (False, False, False, False, False)
   compose :: TypeError
-C4 C3 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C4 C5 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C4 C6 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C4 C3 :: (([0, zeta12^3 + 1], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([1], Laurent Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([0, zeta12^2 - 1], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([zeta12^2 - 1, -1], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4))
+  == :: (True, True, False, False, True)
+  compose :: ([1, -zeta12], Power Series Ring in y over Cyclotomic Field of order 12 and degree 4)
+C4 C5 :: (([0, zeta20^5 + 1], Power Series Ring in x over Cyclotomic Field of order 20 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 20 and degree 8), ([0, zeta20^4], Power Series Ring in x over Cyclotomic Field of order 20 and degree 8), ([zeta20^4, -1], Power Series Ring in x over Cyclotomic Field of order 20 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta20^7 - zeta20^5 + zeta20^3 - zeta20], Power Series Ring in y over Cyclotomic Field of order 20 and degree 8)
+C4 C6 :: (([0, zeta12^3 + 1], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([1], Laurent Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([0, zeta12^2], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([zeta12^2, -1], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta12^3 - zeta12], Power Series Ring in y over Cyclotomic Field of order 12 and degree 4)
 C4 C8 :: (([0, zeta8^2 + 1], Power Series Ring in x over Cyclotomic Field of order 8 and degree 4), ([1], Laurent Series Ring in x over Cyclotomic Field of order 8 and degree 4), ([0, zeta8], Power Series Ring in x over Cyclotomic Field of order 8 and degree 4), ([zeta8, -1], Power Series Ring in x over Cyclotomic Field of order 8 and degree 4))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta8^3], Power Series Ring in y over Cyclotomic Field of order 8 and degree 4)
-C4 C9 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C4 C15 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C4 C9 :: (([0, zeta36^9 + 1], Power Series Ring in x over Cyclotomic Field of order 36 and degree 12), ([1], Laurent Series Ring in x over Cyclotomic Field of order 36 and degree 12), ([0, zeta36^4], Power Series Ring in x over Cyclotomic Field of order 36 and degree 12), ([zeta36^4, -1], Power Series Ring in x over Cyclotomic Field of order 36 and degree 12))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta36^7 - zeta36], Power Series Ring in y over Cyclotomic Field of order 36 and degree 12)
+C4 C15 :: (([0, zeta60^15 + 1], Power Series Ring in x over Cyclotomic Field of order 60 and degree 16), ([1], Laurent Series Ring in x over Cyclotomic Field of order 60 and degree 16), ([0, zeta60^4], Power Series Ring in x over Cyclotomic Field of order 60 and degree 16), ([zeta60^4, -1], Power Series Ring in x over Cyclotomic Field of order 60 and degree 16))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta60^15 + zeta60^13 - zeta60^7 - zeta60^5 + zeta60], Power Series Ring in y over Cyclotomic Field of order 60 and degree 16)
 C4 C24 :: (([0, zeta24^6 + 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta24^7], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
@@ -541,27 +541,27 @@ C5 Q5 :: (([0, zeta5 + 1], Power Series Ring in x over Cyclotomic Field of order
 C5 Q-15 :: TypeError
   == :: (False, False, False, False, False)
   compose :: TypeError
-C5 C3 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C5 C4 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C5 C6 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C5 C8 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C5 C9 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C5 C3 :: (([0, zeta15^3 + 1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([0, zeta15^5], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([zeta15^5, -1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1], Power Series Ring in y over Cyclotomic Field of order 15 and degree 8)
+C5 C4 :: (([0, zeta20^4 + 1], Power Series Ring in x over Cyclotomic Field of order 20 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 20 and degree 8), ([0, zeta20^5], Power Series Ring in x over Cyclotomic Field of order 20 and degree 8), ([zeta20^5, -1], Power Series Ring in x over Cyclotomic Field of order 20 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta20^7 - zeta20^5 + zeta20^3 - zeta20], Power Series Ring in y over Cyclotomic Field of order 20 and degree 8)
+C5 C6 :: (([0, zeta30^6 + 1], Power Series Ring in x over Cyclotomic Field of order 30 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 30 and degree 8), ([0, zeta30^5], Power Series Ring in x over Cyclotomic Field of order 30 and degree 8), ([zeta30^5, -1], Power Series Ring in x over Cyclotomic Field of order 30 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta30^6 - zeta30], Power Series Ring in y over Cyclotomic Field of order 30 and degree 8)
+C5 C8 :: (([0, zeta40^8 + 1], Power Series Ring in x over Cyclotomic Field of order 40 and degree 16), ([1], Laurent Series Ring in x over Cyclotomic Field of order 40 and degree 16), ([0, zeta40^5], Power Series Ring in x over Cyclotomic Field of order 40 and degree 16), ([zeta40^5, -1], Power Series Ring in x over Cyclotomic Field of order 40 and degree 16))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta40^13], Power Series Ring in y over Cyclotomic Field of order 40 and degree 16)
+C5 C9 :: (([0, zeta45^9 + 1], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([1], Laurent Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([0, zeta45^5], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([zeta45^5, -1], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta45^14], Power Series Ring in y over Cyclotomic Field of order 45 and degree 24)
 C5 C15 :: (([0, zeta15^3 + 1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([0, zeta15], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([zeta15, -1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta15^4], Power Series Ring in y over Cyclotomic Field of order 15 and degree 8)
-C5 C24 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C5 C24 :: (([0, zeta120^24 + 1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([1], Laurent Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([0, zeta120^5], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([zeta120^5, -1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta120^29], Power Series Ring in y over Cyclotomic Field of order 120 and degree 32)
 C5 N :: TypeError
   == :: (False, False, False, False, False)
   compose :: TypeError
@@ -589,15 +589,15 @@ C6 Q-15 :: TypeError
 C6 C3 :: (([0, zeta6 + 1], Power Series Ring in x over Cyclotomic Field of order 6 and degree 2), ([1], Laurent Series Ring in x over Cyclotomic Field of order 6 and degree 2), ([0, zeta6 - 1], Power Series Ring in x over Cyclotomic Field of order 6 and degree 2), ([zeta6 - 1, -1], Power Series Ring in x over Cyclotomic Field of order 6 and degree 2))
   == :: (True, True, False, False, True)
   compose :: ([1, -1], Power Series Ring in y over Cyclotomic Field of order 3 and degree 2)
-C6 C4 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C6 C5 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C6 C8 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C6 C4 :: (([0, zeta12^2 + 1], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([1], Laurent Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([0, zeta12^3], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4), ([zeta12^3, -1], Power Series Ring in x over Cyclotomic Field of order 12 and degree 4))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta12^3 - zeta12], Power Series Ring in y over Cyclotomic Field of order 12 and degree 4)
+C6 C5 :: (([0, zeta30^5 + 1], Power Series Ring in x over Cyclotomic Field of order 30 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 30 and degree 8), ([0, zeta30^6], Power Series Ring in x over Cyclotomic Field of order 30 and degree 8), ([zeta30^6, -1], Power Series Ring in x over Cyclotomic Field of order 30 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta30^6 - zeta30], Power Series Ring in y over Cyclotomic Field of order 30 and degree 8)
+C6 C8 :: (([0, zeta24^4 + 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24^3], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24^3, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta24^7], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
 C6 C9 :: (([0, zeta9^3 + 2], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([1], Laurent Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([0, zeta9], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([zeta9, -1], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta9^4 + zeta9], Power Series Ring in y over Cyclotomic Field of order 9 and degree 6)
@@ -631,24 +631,24 @@ C8 Q5 :: TypeError
 C8 Q-15 :: TypeError
   == :: (False, False, False, False, False)
   compose :: TypeError
-C8 C3 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C8 C3 :: (([0, zeta24^3 + 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24^4 - 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24^4 - 1, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta24^7 - zeta24^3], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
 C8 C4 :: (([0, zeta8 + 1], Power Series Ring in x over Cyclotomic Field of order 8 and degree 4), ([1], Laurent Series Ring in x over Cyclotomic Field of order 8 and degree 4), ([0, zeta8^2], Power Series Ring in x over Cyclotomic Field of order 8 and degree 4), ([zeta8^2, -1], Power Series Ring in x over Cyclotomic Field of order 8 and degree 4))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta8^3], Power Series Ring in y over Cyclotomic Field of order 8 and degree 4)
-C8 C5 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C8 C6 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C8 C9 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C8 C15 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C8 C5 :: (([0, zeta40^5 + 1], Power Series Ring in x over Cyclotomic Field of order 40 and degree 16), ([1], Laurent Series Ring in x over Cyclotomic Field of order 40 and degree 16), ([0, zeta40^8], Power Series Ring in x over Cyclotomic Field of order 40 and degree 16), ([zeta40^8, -1], Power Series Ring in x over Cyclotomic Field of order 40 and degree 16))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta40^13], Power Series Ring in y over Cyclotomic Field of order 40 and degree 16)
+C8 C6 :: (([0, zeta24^3 + 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24^4], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24^4, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta24^7], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
+C8 C9 :: (([0, zeta72^9 + 1], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([1], Laurent Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([0, zeta72^8], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([zeta72^8, -1], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta72^17], Power Series Ring in y over Cyclotomic Field of order 72 and degree 24)
+C8 C15 :: (([0, zeta120^15 + 1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([1], Laurent Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([0, zeta120^8], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([zeta120^8, -1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta120^23], Power Series Ring in y over Cyclotomic Field of order 120 and degree 32)
 C8 C24 :: (([0, zeta24^3 + 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta24^4], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
@@ -679,24 +679,24 @@ C9 Q-15 :: TypeError
 C9 C3 :: (([0, zeta9 + 1], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([1], Laurent Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([0, zeta9^3], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([zeta9^3, -1], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta9^4], Power Series Ring in y over Cyclotomic Field of order 9 and degree 6)
-C9 C4 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C9 C5 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C9 C4 :: (([0, zeta36^4 + 1], Power Series Ring in x over Cyclotomic Field of order 36 and degree 12), ([1], Laurent Series Ring in x over Cyclotomic Field of order 36 and degree 12), ([0, zeta36^9], Power Series Ring in x over Cyclotomic Field of order 36 and degree 12), ([zeta36^9, -1], Power Series Ring in x over Cyclotomic Field of order 36 and degree 12))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta36^7 - zeta36], Power Series Ring in y over Cyclotomic Field of order 36 and degree 12)
+C9 C5 :: (([0, zeta45^5 + 1], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([1], Laurent Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([0, zeta45^9], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([zeta45^9, -1], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta45^14], Power Series Ring in y over Cyclotomic Field of order 45 and degree 24)
 C9 C6 :: (([0, zeta9 + 1], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([1], Laurent Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([0, zeta9^3 + 1], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6), ([zeta9^3 + 1, -1], Power Series Ring in x over Cyclotomic Field of order 9 and degree 6))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta9^4 + zeta9], Power Series Ring in y over Cyclotomic Field of order 9 and degree 6)
-C9 C8 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C9 C15 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C9 C24 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C9 C8 :: (([0, zeta72^8 + 1], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([1], Laurent Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([0, zeta72^9], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([zeta72^9, -1], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta72^17], Power Series Ring in y over Cyclotomic Field of order 72 and degree 24)
+C9 C15 :: (([0, zeta45^5 + 1], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([1], Laurent Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([0, zeta45^3], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([zeta45^3, -1], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta45^8], Power Series Ring in y over Cyclotomic Field of order 45 and degree 24)
+C9 C24 :: (([0, zeta72^8 + 1], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([1], Laurent Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([0, zeta72^3], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([zeta72^3, -1], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta72^11], Power Series Ring in y over Cyclotomic Field of order 72 and degree 24)
 C9 N :: TypeError
   == :: (False, False, False, False, False)
   compose :: TypeError
@@ -724,24 +724,24 @@ C15 Q-15 :: (([0, zeta15 + 1], Power Series Ring in x over Cyclotomic Field of o
 C15 C3 :: (([0, zeta15 + 1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([0, zeta15^5], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([zeta15^5, -1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta15^6], Power Series Ring in y over Cyclotomic Field of order 15 and degree 8)
-C15 C4 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C15 C4 :: (([0, zeta60^4 + 1], Power Series Ring in x over Cyclotomic Field of order 60 and degree 16), ([1], Laurent Series Ring in x over Cyclotomic Field of order 60 and degree 16), ([0, zeta60^15], Power Series Ring in x over Cyclotomic Field of order 60 and degree 16), ([zeta60^15, -1], Power Series Ring in x over Cyclotomic Field of order 60 and degree 16))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta60^15 + zeta60^13 - zeta60^7 - zeta60^5 + zeta60], Power Series Ring in y over Cyclotomic Field of order 60 and degree 16)
 C15 C5 :: (([0, zeta15 + 1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([0, zeta15^3], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([zeta15^3, -1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta15^4], Power Series Ring in y over Cyclotomic Field of order 15 and degree 8)
 C15 C6 :: (([0, zeta15 + 1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([0, zeta15^5 + 1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8), ([zeta15^5 + 1, -1], Power Series Ring in x over Cyclotomic Field of order 15 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta15^6 + zeta15], Power Series Ring in y over Cyclotomic Field of order 15 and degree 8)
-C15 C8 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C15 C9 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C15 C24 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C15 C8 :: (([0, zeta120^8 + 1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([1], Laurent Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([0, zeta120^15], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([zeta120^15, -1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta120^23], Power Series Ring in y over Cyclotomic Field of order 120 and degree 32)
+C15 C9 :: (([0, zeta45^3 + 1], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([1], Laurent Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([0, zeta45^5], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24), ([zeta45^5, -1], Power Series Ring in x over Cyclotomic Field of order 45 and degree 24))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta45^8], Power Series Ring in y over Cyclotomic Field of order 45 and degree 24)
+C15 C24 :: (([0, zeta120^8 + 1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([1], Laurent Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([0, zeta120^5], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([zeta120^5, -1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta120^13], Power Series Ring in y over Cyclotomic Field of order 120 and degree 32)
 C15 N :: TypeError
   == :: (False, False, False, False, False)
   compose :: TypeError
@@ -772,21 +772,21 @@ C24 C3 :: (([0, zeta24 + 1], Power Series Ring in x over Cyclotomic Field of ord
 C24 C4 :: (([0, zeta24 + 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24^6], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24^6, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta24^7], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
-C24 C5 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C24 C5 :: (([0, zeta120^5 + 1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([1], Laurent Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([0, zeta120^24], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([zeta120^24, -1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta120^29], Power Series Ring in y over Cyclotomic Field of order 120 and degree 32)
 C24 C6 :: (([0, zeta24 + 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24^4], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24^4, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta24^5], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
 C24 C8 :: (([0, zeta24 + 1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([1], Laurent Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([0, zeta24^3], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8), ([zeta24^3, -1], Power Series Ring in x over Cyclotomic Field of order 24 and degree 8))
   == :: (True, True, False, False, True)
   compose :: ([1, zeta24^4], Power Series Ring in y over Cyclotomic Field of order 24 and degree 8)
-C24 C9 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
-C24 C15 :: TypeError
-  == :: (False, False, False, False, False)
-  compose :: TypeError
+C24 C9 :: (([0, zeta72^3 + 1], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([1], Laurent Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([0, zeta72^8], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24), ([zeta72^8, -1], Power Series Ring in x over Cyclotomic Field of order 72 and degree 24))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta72^11], Power Series Ring in y over Cyclotomic Field of order 72 and degree 24)
+C24 C15 :: (([0, zeta120^5 + 1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([1], Laurent Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([0, zeta120^8], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32), ([zeta120^8, -1], Power Series Ring in x over Cyclotomic Field of order 120 and degree 32))
+  == :: (True, True, False, False, True)
+  compose :: ([1, zeta120^13], Power Series Ring in y over Cyclotomic Field of order 120 and degree 32)
 C24 N :: TypeError
   == :: (False, False, False, False, False)
   compose :: TypeError
