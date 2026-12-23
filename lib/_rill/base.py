@@ -1201,10 +1201,6 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         # (the generics R's print.table() was seen to call, as tables.CONSULTED's)
         for g in ("print", "dim", "is.na", "is.numeric"):
             refuse_own_method(sess, g, v.attrs["class"].data, g != "print")
-        if set(v.attrs) == {"names", "class"} and v.type in ("character", "double"):
-            from .stats import print_reversed
-            print_reversed(sess, v, opts, limit, right, na)
-            return
         if v.type == "character":
             from .stats import print_table
         else:

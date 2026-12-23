@@ -1426,18 +1426,5 @@ def print_summary_default(sess, v, digits=None, limit=None):
         sess.write_out(" [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n" % (n - limit))
 
 
-def print_reversed(sess, v, opts, limit, right, na):
-    """print() of a "table" without extents, rev(summary(x))'s: a named vector, strings without quotes, a missing
-    value blank (R 4.5.3, stats-sum-rev in rill-tests/stats/test_6.R)."""
-    from . import fmt
-    from .base import _print_reservation
-    if right is not None or na is not None or len(v.data) > limit or not v.data:
-        raise NotSupported("printing this table")
-    with _print_reservation(RVector("character", ["x" * 24] * len(v.data), {"names": v.attrs["names"]})):
-        strs = v.data if v.type == "character" else fmt.format_real(v.data, opts.digits, opts.scipen)
-        fmt._print_named(["" if _missing(e) else t for e, t in zip(v.data, strs)], v.attrs["names"].data,
-                         sess.write_out, opts)
-
-
 ENTRIES = {"median": median, "quantile": quantile, "var": var, "sd": sd, "fivenum": fivenum, "IQR": IQR,
            "mad": mad, "summary": summary, "cor": cor, "cov": cov}

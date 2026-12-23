@@ -109,12 +109,6 @@
    "stdout": "[1] \"own\"\n"
   },
   {
-   "id": "stats-sum-rev",
-   "status": 0,
-   "stderr": "",
-   "stdout": "   Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n                                                \n     Mode     Class    Length \ncharacter character         2 \n   NA's    TRUE   FALSE    Mode \n      1       1       1 logical \n   Length     Class      Mode \n        1 character character \n[1] \"Mode\"   \"Class\"  \"Length\"\n[1] \"character\"\n[1] 6\n"
-  },
-  {
    "id": "stats-sum-digits",
    "status": 0,
    "stderr": "",

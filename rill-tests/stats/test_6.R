@@ -86,14 +86,6 @@ rev(summary(c(1, 2, 4)))
 #-- stats-sum-own-format-strings-refused
 format.summaryDefault <- function(x, ...) "own"
 format(summary(c("a", "b")))
-#-- stats-sum-rev
-rev(summary(numeric(0)))
-rev(summary(c("a", "b")))
-rev(summary(c(TRUE, FALSE, NA)))
-rev(rev(summary("a")))
-names(rev(summary("a")))
-rev(summary("a"))[["Class"]]
-length(rev(summary(numeric(0))))
 #-- stats-sum-digits
 s <- summary(c(1e-7, 1))
 format(s, digits = 2.4)

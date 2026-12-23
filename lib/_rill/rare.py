@@ -185,7 +185,7 @@ def element(x, i, call, exact):
         if cls is not None and cls.data[-1] == "difftime" and "dim" not in x.attrs:
             from .dates import _unclassed
             x = _unclassed(x)
-        elif not (set(x.attrs) == {"names", "class"} and cls is not None and list(cls.data) in (["summaryDefault", "table"], ["table"])):
+        elif not (set(x.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["summaryDefault", "table"]):
             raise NotSupported("[[ on a vector with attributes other than names")
     elif x.attrs and "dim" in x.attrs and i.type == "character" and len(x.attrs["dim"].data) == 1:
         # (an array of one extent is read by its dimnames in R)

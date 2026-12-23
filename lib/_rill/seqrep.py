@@ -200,9 +200,4 @@ def rev(sess, call, args):
         out = one_extent_kept(out, x)
         if has_class(x, "Date") or has_class(x, "difftime"):
             return restore(out, x)
-        if has_class(x, "summaryDefault") and (x.type == "character" or any(v is None or v != v for v in x.data)) or \
-                set(x.attrs or ()) == {"names", "class"} and list(x.attrs["class"].data) == ["table"]:
-            # (R's result is a "table", which prints strings without quotes and a missing value as a blank: R 4.5.3,
-            # stats-sum-rev in rill-tests/stats/test_6.R)
-            out.attrs = {**(out.attrs or {}), "class": RVector("character", ["table"])}
         return out
