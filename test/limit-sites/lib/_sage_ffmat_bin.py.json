@@ -1,4 +1,9 @@
 {
+ "lib/_sage_ffmat_bin.py ::  :: _WIDE_MAX_WORDS = 64 #0": {
+  "class": "none",
+  "owner": "linear algebra/runtime memory",
+  "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
+ },
  "lib/_sage_ffmat_bin.py :: _ech_bin_call :: reservation refused (Cap) is the memory error, a protocol or invariant #0": {
   "class": "2",
   "disposition": {
@@ -108,5 +113,20 @@
   },
   "owner": "linear algebra/runtime memory",
   "reason": "the binary route's host admission (product or echelon): past SBW1's frame cap a fixed-limit refusal through the memory guard (never the loop); a need past the one-matrix budget refused through the memory guard"
+ },
+ "lib/_sage_ffmat_bin.py :: _mul_wide_route :: if w > _WIDE_MAX_WORDS or not _wide_pays(r, k, c, w): #0": {
+  "class": "none",
+  "owner": "linear algebra/runtime memory",
+  "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
+ },
+ "lib/_sage_ffmat_bin.py :: _mul_wide_route :: matrix over base = Z/n, n past 2^63: at most _WIDE_MAX_WORDS words, #0": {
+  "class": "none",
+  "owner": "linear algebra/runtime memory",
+  "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
+ },
+ "lib/_sage_ffmat_bin.py :: _mul_wide_route :: the frame and the host's need (_wide_need) within its budget.  Else #0": {
+  "class": "none",
+  "owner": "linear algebra/runtime memory",
+  "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
  }
 }

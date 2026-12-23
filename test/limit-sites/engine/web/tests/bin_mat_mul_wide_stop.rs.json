@@ -1,0 +1,17 @@
+{
+ "engine/web/tests/bin_mat_mul_wide_stop.rs :: req :: let mut n = vec![u64::MAX; l]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_wide_stop.rs :: stop_in_every_phase_releases_and_charges_a_prefix :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_wide_stop.rs :: stop_in_every_phase_releases_and_charges_a_prefix :: let mut whole = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ }
+}

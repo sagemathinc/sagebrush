@@ -43,5 +43,25 @@
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",
   "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_wide_product_allocates_within_its_reservation :: assert_eq!((g, first), (wire::ERROR_REPLY_MAX, \"nmod_mat_mul_wide\".len())); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_wide_product_allocates_within_its_reservation :: assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0)), \"refused one unit short\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_wide_product_allocates_within_its_reservation :: let moduli: [&[u64]; 3] = [&[u64::MAX - 58], &[u64::MAX, (1 << 25) - 1], &p521]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_wide_product_allocates_within_its_reservation :: let mut p521 = [u64::MAX; 9]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
  }
 }

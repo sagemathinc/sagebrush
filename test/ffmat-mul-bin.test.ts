@@ -6,7 +6,7 @@ import { binCall } from "../src/runtime/engine";
 import { SLOW } from "./slow-tests";
 
 // GF(p) matrix products on the binary route (nmod_mat_mul over SBW1) in pyjs: the cases of test/ffmat_mul_bin.py (shared
-// with CPython, engine/py/test_mul_bin.py), in a 1 GiB heap so that the cases' operands are admitted by the figure in force.
+// with CPython, engine/py/test_mul_bin.py; wide*: Z/n past 2^63, nmod_mat_mul_wide), in a 1 GiB heap so that the cases' operands are admitted by the figure in force.
 const CLI = join(__dirname, "..", "src", "cli.js");
 const CASES = join(__dirname, "..", "..", "test", "ffmat_mul_bin.py");
 const HEAP = ["--max-old-space-size=1024", "--expose-gc"];
@@ -60,6 +60,7 @@ function binaryProduct(): boolean {
 for (const [c, full] of [
   ["lazy", false], ["correct", false], ["gf2", false], ["threshold", false], ["frame", false], ["preflight", false],
   ["outcomes", false], ["fields", false], ["oracle", false], ["mem", true],
+  ["wide", false], ["wideroute", false], ["widecheck", false], ["widemem", true],
 ] as const) {
   test(`GF(p) products, the binary route in pyjs: ${c}`, (t) => {
     if (!binaryProduct()) return t.skip("this engine build predates the binary nmod_mat_mul");
@@ -68,6 +69,6 @@ for (const [c, full] of [
     assert.ifError(r.error);
     assert.equal(r.status, 0, (r.stdout + r.stderr).slice(-2000));
     assert.match(r.stdout, new RegExp(`^ok ${c} `, "m"));
-    if (c === "mem") console.log(r.stdout.trim());
+    if (c.endsWith("mem")) console.log(r.stdout.trim());
   });
 }

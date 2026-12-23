@@ -11,7 +11,7 @@
 use sagebrush_arith::cost::{metered, Meter};
 use sagebrush_arith::nmod::Modulus;
 use sagebrush_arith::nmod_mat::{product_peak, Mat};
-use sagebrush_web::bin_ops::{call_bin, mat_mul_reply_len, mat_mul_reservation, MAT_MUL_FAST_ALLOWANCE};
+use sagebrush_web::bin_ops::{call_bin, mat_mul_reply_len, mat_mul_reservation, mat_mul_wide_reply_len, mat_mul_wide_reservation, MAT_MUL_FAST_ALLOWANCE};
 use sagebrush_wire as wire;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -118,13 +118,15 @@ fn mat1(rows: usize, cols: usize, words: &[u64]) -> Vec<u8> {
 }
 
 fn req(p: u64, r: usize, k: usize, c: usize, a: &[u64], b: &[u64]) -> Vec<u8> {
-    let args = [u641(&[p]), mat1(r, k, a), mat1(k, c, b)];
-    let op = "nmod_mat_mul";
+    frame("nmod_mat_mul", &[u641(&[p]), mat1(r, k, a), mat1(k, c, b)])
+}
+
+fn frame(op: &str, args: &[Vec<u8>]) -> Vec<u8> {
     let mut v = wire::MAGIC.to_vec();
     v.extend_from_slice(&(op.len() as u32).to_le_bytes());
     v.extend_from_slice(op.as_bytes());
     v.extend_from_slice(&(args.len() as u32).to_le_bytes());
-    for x in &args {
+    for x in args {
         v.extend_from_slice(&(x.len() as u32).to_le_bytes());
         v.extend_from_slice(x);
     }
@@ -249,6 +251,58 @@ fn the_product_allocates_within_its_reservation_and_reads_no_free_memory() {
     assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0)), "refused one unit short");
     assert_eq!((g, first), (wire::ERROR_REPLY_MAX, "nmod_mat_mul".len()));
     assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
+    sagebrush_ledger::hooks::set_fake_rows(None);
+    sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
+
+    the_wide_product_allocates_within_its_reservation(&mut s, held);
+}
+
+/// nmod_mat_mul_wide likewise (called from the test above: the ledger's
+/// state is the process's).
+fn the_wide_product_allocates_within_its_reservation(s: &mut u64, held: f64) {
+    let wide = |n: &[u64], r: usize, k: usize, c: usize, s: &mut u64| {
+        let l = n.len();
+        // (entries below n: the top word below n's)
+        let mut m = |e: usize| -> Vec<u64> { (0..e * l).map(|i| if i % l == l - 1 { rng(s) % n[l - 1] } else { rng(s) }).collect() };
+        let (a, b) = (m(r * k), m(k * c));
+        frame("nmod_mat_mul_wide", &[u641(n), mat1(r, k * l, &a), mat1(k, c * l, &b)])
+    };
+    let mut p521 = [u64::MAX; 9];
+    p521[8] = 0x1ff;
+    let moduli: [&[u64]; 3] = [&[u64::MAX - 58], &[u64::MAX, (1 << 25) - 1], &p521];
+    assert!(matches!(wire::parse_reply(&call_bin(&wide(moduli[1], 2, 2, 2, s))), Ok(Ok(_))));
+    for n in moduli {
+        let l = n.len();
+        for (r, k, c) in [(1usize, 1usize, 1usize), (1, 4096, 1), (300, 1, 300), (64, 50, 70), (400, 390, 385)] {
+            if r * l > 1000 {
+                continue;
+            }
+            let q = wide(n, r, k, c, s);
+            let (g, first, out) = measured(&q);
+            assert!(matches!(wire::parse_reply(&out), Ok(Ok(_))), "{l} words {r}x{k}x{c}");
+            let bound = mat_mul_wide_reservation(r, k, c, n).unwrap() as usize;
+            let reply = mat_mul_wide_reply_len(r, c, l).unwrap();
+            let lower = (8 * l * (r * k + k * c) + 8 * r * c).max(8 * l * r * c + reply);
+            eprintln!("{l} words {r}x{k}x{c}: lower {lower} <= growth {g} <= reservation {bound}");
+            assert_eq!(first, 8 * l * r * k, "the first allocation is A's decode");
+            assert!(lower <= g && g <= bound, "{l} words {r}x{k}x{c}: {lower} <= {g} <= {bound}");
+            assert!(bound <= 5 * g / 4 + 16384, "{l} words {r}x{k}x{c}: the reservation {bound} is loose over {g}");
+            assert_eq!(sagebrush_web::sb_outstanding_bytes(), held, "the reservation is released");
+        }
+    }
+    // the ledger's boundary, and a refusal that allocates nothing but the
+    // ledger's record and the error reply
+    let n = moduli[1];
+    let q = wide(n, 40, 50, 60, s);
+    let need = mat_mul_wide_reservation(40, 50, 60, n).unwrap();
+    let (num, den) = (sagebrush_ledger::FRAG_NUM, sagebrush_ledger::FRAG_DEN);
+    let exact = 4 * (num * (held as u64 + need)).div_ceil(den);
+    sagebrush_ledger::hooks::set_fake_rows(Some(vec![(exact, 0, None)]));
+    assert!(matches!(wire::parse_reply(&call_bin(&q)), Ok(Ok(_))), "admitted at exactly its reservation");
+    sagebrush_ledger::hooks::set_fake_rows(Some(vec![(exact - 4, 0, None)]));
+    let (g, first, out) = measured(&q);
+    assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0)), "refused one unit short");
+    assert_eq!((g, first), (wire::ERROR_REPLY_MAX, "nmod_mat_mul_wide".len()));
     sagebrush_ledger::hooks::set_fake_rows(None);
     sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
 }

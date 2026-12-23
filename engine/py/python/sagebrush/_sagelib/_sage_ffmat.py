@@ -2408,7 +2408,9 @@ class FFMatrix:
             A, o = self._coerced(o, "*")
             _admit_size(A._base, A.nrows(), o.ncols())  # (the product's size before it is built)
             # (over a prime field, from the product's shape alone: the
-            # engine's nmod_mat_mul, or its memory error, never this loop)
+            # engine's nmod_mat_mul, or its memory error, never this loop;
+            # over Z/n past 2^63, n prime or not, the engine's
+            # nmod_mat_mul_wide where the shape and n fit it)
             r, k, c = A.nrows(), A._ncols, o.ncols()
             if not r:
                 return FFMatrix(A._base, [], c)
@@ -3493,10 +3495,18 @@ def _mul_bin(base, r, k, c):
     """The binary route's module (lib/_sage_ffmat_bin.py) when the product
     of an r x k and a k x c matrix over base may take nmod_mat_mul: a prime
     field the engine takes, the binary entry point present, at least
-    _MUL_BIN_MIN multiply-adds; else None, without importing it."""
+    _MUL_BIN_MIN multiply-adds; or when it takes nmod_mat_mul_wide: Z/n for
+    n past 2^63, prime or not, under that route's own conditions
+    (_mul_wide_route).  Else None, below the threshold without importing
+    it."""
     if not _MUL_BIN_ENABLED or not isinstance(base, _ff.IntegerModRing_) or min(r, k, c) < 1 or r * k * c < _MUL_BIN_MIN:
         return None
-    if not _ff._SBW1_LE or not _engine_prime(base):
+    if not _ff._SBW1_LE:
+        return None
+    if base._n >> 63:
+        import _sage_ffmat_bin
+        return _sage_ffmat_bin if _sage_ffmat_bin._mul_wide_route(base, r, k, c) else None
+    if not _engine_prime(base):
         return None
     import _sage_ffmat_bin
     return _sage_ffmat_bin

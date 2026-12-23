@@ -389,6 +389,11 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
+ "lib/_sage_ffmat.py :: _mul_bin :: (_mul_wide_route). Else None, below the threshold without importing #0": {
+  "class": "none",
+  "owner": "linear algebra/runtime memory",
+  "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
+ },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",
   "owner": "python"

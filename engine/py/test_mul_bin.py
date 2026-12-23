@@ -14,12 +14,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "..", "..", "test", "ffmat_mul_bin.py")
 
 bad = 0
-for case in ["lazy", "correct", "gf2", "threshold", "frame", "preflight", "outcomes", "fields", "oracle", "mem"]:
+for case in ["lazy", "correct", "gf2", "threshold", "frame", "preflight", "outcomes", "fields", "oracle", "mem", "wide", "wideroute", "widecheck", "widemem"]:
     t = time.time()
     p = subprocess.run([sys.executable, CASES, case], capture_output=True, text=True, timeout=1800)
     good = p.returncode == 0 and ("\nok %s " % case) in "\n" + p.stdout
     bad += not good
     print("%-10s %s  (%.1f s)" % (case, "ok" if good else "FAIL", time.time() - t))
-    if not good or case == "mem":
+    if not good or case in ("mem", "widemem"):
         print("    " + (p.stdout.strip() + ("\n" + p.stderr.strip()[-2000:] if not good else "")).replace("\n", "\n    "))
 sys.exit(1 if bad else 0)

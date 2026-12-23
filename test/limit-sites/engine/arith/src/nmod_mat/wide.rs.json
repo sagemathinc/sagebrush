@@ -1,0 +1,32 @@
+{
+ "engine/arith/src/nmod_mat/wide.rs ::  :: const MAX_PRIMES: usize = 1 << 16; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ },
+ "engine/arith/src/nmod_mat/wide.rs :: digit :: let (mut q, mut r) = if u64::from(u[m]) >= d1 { (u64::from(u32::MAX), top - u64::from(u32::MAX) * d1) } else { (top / d1, top % d1) }; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ },
+ "engine/arith/src/nmod_mat/wide.rs :: each_prime :: (count < MAX_PRIMES).then_some(count) #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ },
+ "engine/arith/src/nmod_mat/wide.rs :: prime_start :: let s = (u64::MAX / (k as u64).max(1)).isqrt(); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ },
+ "engine/arith/src/nmod_mat/wide.rs :: primes_bound :: usize::try_from(need_bits(k, bits)? / e + 1).ok().filter(|&n| n < MAX_PRIMES) #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ },
+ "engine/arith/src/nmod_mat/wide.rs :: residues :: let (p, pinv) = (m.n, u64::MAX / m.n); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ }
+}
