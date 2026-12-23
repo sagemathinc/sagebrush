@@ -179,6 +179,66 @@
    "status": 0,
    "stderr": "",
    "stdout": "| done | 0.92 3.08 0.80 6.20 \n| error: invalid plot type 'z' | 0.92 3.08 0.80 6.20 \n| error: invalid plot type 'z' | 0.92 3.08 0.80 6.20 \n| error: invalid plot type 'z' | 0.92 3.08 0.80 6.20 \n| done | 0.92 3.08 0.80 6.20 \n"
+  },
+  {
+   "id": "title-style-first-in-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid color name 'badsub' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'badmain' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'badlab' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'badsub' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'badlab' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'badlab' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'badmain' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'badsub' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'badsub' | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'bad' | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "title-sizes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| error: graphical parameter \"cex.main\" has the wrong length | -0.04  1.04 -0.04  1.04 \n| error: graphical parameter \"cex.main\" has the wrong length | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: graphical parameter \"cex.main\" has the wrong length | -0.04  1.04 -0.04  1.04 \n| done | 0.92 3.08 0.80 6.20 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| done | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "title-fonts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| done | 0.92 3.08 0.92 3.08 \n| error: graphical parameter \"font.main\" has the wrong length | -0.04  1.04 -0.04  1.04 \n| error: graphical parameter \"font.main\" has the wrong length | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"font.main\" | -0.04  1.04 -0.04  1.04 \n| done | 0.92 3.08 0.80 6.20 \n"
+  },
+  {
+   "id": "title-colour-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: graphical parameter \"col.main\" has the wrong length | -0.04  1.04 -0.04  1.04 \n| error: graphical parameter \"col.sub\" has the wrong length | -0.04  1.04 -0.04  1.04 \n| done | 0.92 3.08 0.92 3.08 \n| done | 0.92 3.08 0.92 3.08 \n| error: numerical color values must be >= 0, found -1 | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "title-style-or-others",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid \"log=z\" specification | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n| error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "title-style-read-before-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cex.main | error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: col.main | -0.04  1.04 -0.04  1.04 \ncex.main | error: invalid \"log=z\" specification | -0.04  1.04 -0.04  1.04 \ncex.main col.main | error: invalid value specified for graphical parameter \"cex.main\" | -0.04  1.04 -0.04  1.04 \ncex.main | error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: col.main | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "limits-x-before-y",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "curve-add-order-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "main ylim | done | 0.92 3.08 0.92 3.08 \nylim main | done | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "curve-add-order-no-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "col lwd main | error: plot.new has not been called yet | 0 1 0 1 \n"
+  },
+  {
+   "id": "curve-add-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ndouble 0.0 0.5 1.0 | double 0.00 0.05 0.10 | -0.040  1.040 -0.004  0.104 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \n"
   }
  ],
  "file": "rill-tests/graphics/test_14.R",

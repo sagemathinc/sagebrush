@@ -935,6 +935,71 @@ print(json.dumps(dict(labels=labels, blank=blank, bare=bare.count('<path d="M'),
   assert.deepEqual(got.later, [2, "M"]);
 });
 
+test("R graphics: what an error in main leaves drawn, curve(add = TRUE) without a line, bad title sizes, and what is refused", () => {
+  const got = run(SHOW + `
+import re
+def lines(src, fails=False):
+    # the drawn series, each as its corners
+    shown.clear()
+    assert (_rill.run_cell(src) != 0) == fails, _rill.cell_error()
+    paths = re.findall('<path d="(M[^"]*)"', shown[-1]["image/svg+xml"])
+    return [[float(v) for v in re.findall("-?[0-9.]+", d)] for d in paths if not re.search("h-4|v4|V|H", d)]
+def circles(src):
+    lines(src, True)
+    return shown[-1]["image/svg+xml"].count("<circle")
+def stderr(src):
+    return _rill.run_cases([["a", src]])[0]["stderr"]
+kept = [lines(s, True) for s in (
+    'plot(2:4, type = "l", main = stop("no"))', 'curve(x + 1, 1, 3, n = 3, main = stop("no"))',
+    'matplot(cbind(1:3, 2:4, 3:5), type = "l", main = stop("no"))')]
+marks = circles('plot(2:4, main = stop("no"))')
+add = 'plot(1:3, type = "n"); curve(x + 0, 1, 3, n = 3, add = TRUE%s)'
+added = [len(lines(add % s)) for s in ("", ", col = NULL", ', type = "n"')]
+sizes = [stderr("plot(1:3, %s)" % s) for s in ('cex.main = "a"', 'cex.main = ""', "font.main = 2147483648", "font.main = 2147483647")]
+own = [stderr(s) for s in (
+    'plot.data.frame <- function(x, ...) cat("mine"); plot(data.frame(a = 1:2, b = 1:2))',
+    'plot.function <- function(x, ...) cat("mine"); plot(sin)',
+    'plot(1:3); lines.numeric <- function(x, ...) cat("mine"); lines(1:3)',
+    'plot(1:3); points.integer <- function(x, ...) cat("mine"); points(1:3)',
+    'plot.numeric <- function(x, ...) cat("mine"); curve(x + 0.5, n = 3)',
+    'plot.integer <- function(x, ...) cat("mine"); matplot(1:3)',
+    'plot.integer <- function(x, ...) cat("mine"); plot(data.frame(a = 1:2, b = 1:2))',
+    'lines.integer <- function(x, ...) cat("mine"); matplot(matrix(1:4, 2))')]
+rs = [stderr(s) for s in (
+    'plot.default <- function(x, ...) cat("mine"); curve(x + 0.5, n = 3)',
+    'plot.default <- function(x, ...) cat("mine"); plot(factor(1:2))',
+    'lines.numeric <- function(x, ...) cat("mine"); matplot(1:3)',
+    'f <- function() { plot.numeric <- function(x, ...) cat("mine"); curve(x + 0.5, n = 3) }; f()')]
+refused = [stderr(s) for s in (
+    "curve(x + 1, -2147483648, 0, n = 2)", "plot(table(1:3), type = NULL)",
+    'plot(1:3, log = "x"); curve(x + 1, 1, 2, n = 2, add = TRUE)')]
+print(json.dumps(dict(kept=kept, marks=marks, added=added, sizes=sizes, own=own, rs=rs, refused=refused)))
+`);
+  // (R 4.5.3's pdf(): 74.40 87.20 m 266.40 259.20 l 458.40 431.20 l, and for matplot()'s first column of three, the only one
+  // drawn, 74.40 87.20 m 266.40 173.20 l 458.40 259.20 l, in the box 59.04 73.44 to 473.76 444.96)
+  const diagonal = [78.1, 414.95, 266.4, 244.8, 454.7, 74.65];
+  assert.deepEqual(got.kept, [[diagonal], [diagonal], [[78.1, 414.95, 266.4, 329.87, 454.7, 244.8]]]);
+  // (and three circles, around 74.40 87.20, 266.40 259.20 and 458.40 431.20)
+  assert.equal(got.marks, 3);
+  // (R's pdf(): one line; none for col = NULL and for type = "n")
+  assert.deepEqual(got.added, [1, 0, 0]);
+  const bad = (name: string) => `Error: invalid value specified for graphical parameter "${name}"\n`;
+  assert.deepEqual(got.sizes, [
+    bad("cex.main") + "In addition: Warning message:\nNAs introduced by coercion \n",
+    bad("cex.main"),
+    bad("font.main") + "In addition: Warning message:\nNAs introduced by coercion to integer range \n",
+    ""]);
+  // (a method of the program's that R would call: refused, never Rill's own plot)
+  const refusal = (what: string) => `Error: Sagebrush's R doesn't support ${what} yet\n`;
+  assert.deepEqual(got.own, ["plot.data.frame", "plot.function", "lines.numeric", "points.integer", "plot.numeric", "plot.integer",
+    "plot.integer", "lines.integer"].map((name) => refusal(`calling ${name} as the program defines it`)));
+  // (and one R doesn't call)
+  assert.deepEqual(got.rs, ["", "", "", ""]);
+  // (Rill's own words: R draws these)
+  assert.deepEqual(got.refused, ["curve() from or to -2147483648", "plot(type = NULL) of a table",
+    "curve(add =) on logarithmic axes"].map(refusal));
+});
+
 test("R graphics: names under bars and boxes are left out by their size in the layout", () => {
   const got = run(SHOW + `
 import re

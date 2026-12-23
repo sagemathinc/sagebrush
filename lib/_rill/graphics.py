@@ -929,6 +929,32 @@ def _plot_args(sess, call, args, method, sig, lazy=False):
     return out if lazy else [(name, force_arg(sess, v)) for name, v in out]
 
 
+def _refuse_own(sess, generic, x):
+    """Refuse plot(x), lines(x) or points(x) where the program defines the method R would call for x's class or kind,
+    plot.data.frame, plot.function or lines.numeric."""
+    from .dispatch import refuse_own_default, refuse_own_method
+    from .values import RBuiltin, RClosure
+    cls = getattr(x, "attrs", None) and x.attrs.get("class")
+    if isinstance(x, (RClosure, RBuiltin)) and not cls:
+        cls = _cv("function")
+    if x is MISSING:
+        return
+    if generic == "plot" and cls and set(cls.data) & {"function", "data.frame", "factor", "table", "formula"}:
+        # (R 4.5.3 has its own methods for these, which come before a plot.default of the program's)
+        refuse_own_method(sess, generic, cls.data)
+    else:
+        refuse_own_default(sess, generic, x)
+
+
+def _refuse_own_inside(sess, generic, x):
+    """The same for the call of plot() or lines() that R makes itself within curve(), matplot(), qqnorm() or plot() of a
+    formula, table or data frame: it finds a plot.numeric of the program's, not one defined in the calling function, and
+    not its plot.default (R 4.5.3)."""
+    from .dispatch import refuse_own_method
+    if isinstance(x, RVector):
+        refuse_own_method(sess, generic, [x.type] + ["numeric"] * (x.type in ("integer", "double")), True)
+
+
 def plot(sess, call, args):
     """Dispatch on x before forcing the other arguments of plot(x, y, ...)."""
     from .formula import is_formula
@@ -936,6 +962,7 @@ def plot(sess, call, args):
     if x is MISSING:
         args = _formula_method_args(sess, call, args, "plot")
         x = _arg(args, "x")
+    _refuse_own(sess, "plot", x)
     if is_formula(x) or has_class(x, "factor") or has_class(x, "table"):
         from . import plots
     if is_formula(x):
@@ -962,6 +989,8 @@ def _plot_default(sess, call, args, table=None):
     x = _arg(args, "x")
     if isinstance(x, (RClosure, RBuiltin)):
         return _plot_function(sess, call, args, x)
+    from .frames import is_df
+    _refuse_own_inside(sess, "plot", x.data[0] if is_df(x) and x.data else x)
     own = ("x", "y", "type", "xlim", "ylim", "main", "sub", "xlab", "ylab", "log")
     _check_dots(args, own + _TITLE_STYLE, "plot")
     # (R evaluates an argument when it comes to it: x, y, log, xlab, ylab, then those of _new_plot, whatever the call's
@@ -998,6 +1027,36 @@ def _plot_default(sess, call, args, table=None):
     return NULL
 
 
+def _title_checks(sess, args, fn, frames):
+    """R 4.5.3's errors for the titles' colours, sizes and fonts, given for a title that isn't drawn too. The first bad one in
+    the call is named (graphics/test_14 title-style-first-in-call); they come after limits that aren't two numbers and
+    before two that aren't finite (title-colour-or-limits). NULL is not giving it."""
+    for name, v in args:
+        if name not in _TITLE_STYLE or v is NULL or v is MISSING:
+            continue
+        if isinstance(v, (RVector, RList)) and len(v.data) != 1:
+            raise _error('graphical parameter "%s" has the wrong length' % name, None, frames)
+        if name.startswith("col."):
+            _colour(v, fn, None, frames)
+            continue
+        if not isinstance(v, RVector) or v.type not in ("integer", "double", "logical", "character"):
+            raise NotSupported("%s(%s =) of this kind of value" % (fn, name))
+        k, cex = v.data[0], name.startswith("cex.")
+        if isinstance(k, str):
+            if any(c.isdigit() for c in k) or k.strip().lower().lstrip("+-") in ("inf", "infinity", "nan") or k != "" == k.strip():
+                raise NotSupported('%s(%s = "%s")' % (fn, name, k))  # (R takes "1" as 1)
+            if k:
+                sess.warn("NAs introduced by coercion", PLAIN)  # (for "a" and "TRUE", not for "", R 4.5.3)
+            k = None
+        elif k is not None and not cex and abs(k) >= 2147483648:
+            sess.warn("NAs introduced by coercion to integer range", PLAIN)  # (2147483648 and -2147483648, R 4.5.3)
+            k = None
+        # (a size is any number above 0, 1e-300 and 1e10 too; a font is cut to a whole number, 1.7 to 1 and 0.9999999 to a bad
+        # 0, and 2147483647 is the largest: title-sizes, title-fonts)
+        if k is None or k != k or k == math.inf or (k <= 0 if cex else k < 1):
+            raise _error('invalid value specified for graphical parameter "%s"' % name, None, frames)
+
+
 def _new_plot(sess, args, xs, ys, log, xlab, ylab, fn, default_type, frames, table=None):
     """A new page with one series, plot()'s and curve()'s. args: the arguments still to evaluate, in the order R 4.5.3
     does it: xlim, ylim; the new page; the titles' colours and sizes as the call has them; type; pch, col, cex, lwd;
@@ -1019,10 +1078,7 @@ def _new_plot(sess, args, xs, ys, log, xlab, ylab, fn, default_type, frames, tab
         _check_limits(args)
         if log not in _LOGS:
             raise _error('invalid "log=%s" specification' % log)
-        # (a title's colour that isn't one: after limits that aren't two numbers, before two that aren't finite;
-        # test_14 title-colour-or-limits)
-        for name in ("col.main", "col.sub", "col.lab"):
-            _colour(_arg(args, name), fn, None, frames)
+        _title_checks(sess, args, fn, frames)
         return _plot_window(sess, args, xs, ys, log, fn, True)
 
     page = Page(_windowed(sess, window), xlab, ylab, None)
@@ -1070,6 +1126,7 @@ def _low_level(sess, call, args, fn, default_type):
     points-order, points-opens-device)."""
     frames = [fn, fn + ".default"]
     args = list(args)
+    _refuse_own(sess, fn, _arg(args, "x"))
     _check_dots(args, ("x", "y", "type"), fn)
     t = _type(_read(sess, args, "type"), default_type, fn, None, frames)
     xs, ys, _ = _xy(sess, call, _read(sess, args, "y"), fn, None, frames)
@@ -2564,13 +2621,11 @@ def _seq_error(message):
 
 def _curve_add(sess, call, v):
     """curve()'s add: True, False, or "na" for anything else (R 4.5.3: NULL, 1, 0, "TRUE", c(TRUE, FALSE) and list(TRUE) are
-    all taken as NA; names don't count: graphics/test_14 curve-add-kinds)."""
+    all taken as NA; names, a dim or a class don't count: graphics/test_14 curve-add-kinds, curve-add-attributes)."""
     add = "na"
     if v is MISSING:
         add = False
     elif isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
-        if set(v.attrs or ()) - {"names"}:
-            raise NotSupported("curve(add =) with attributes")
         add = v.data[0]
     if add is not False and not getattr(sess, "graphics_open", False):
         # (?curve: "Taken as FALSE (with a warning if a different value is supplied) if no graphics device is open")
@@ -2701,6 +2756,7 @@ def _curve(sess, call, expr, args, fn_value, label=None):
         ys = _numbers(y, "curve() of this kind of value")
         if len(ys) != n:
             raise RError("'expr' did not evaluate to an object of length 'n'", call)
+        _refuse_own_inside(sess, "lines" if add is True else "plot", xv)
         if add is True:
             # (type first, a bad one being the error also without a plot; then col and lwd; then the others, which R
             # evaluates and doesn't use, xlab and xlim excepted; then the plot is looked for: test_14 curve-add-order)

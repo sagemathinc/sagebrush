@@ -273,3 +273,82 @@ z(matplot(m, type = c("l", "z")))
 z(matplot(m, type = "lz"))
 z(matplot(m, type = "zl"))
 z(matplot(m, type = c("lp", "b")))
+
+# The titles' colours, sizes and fonts: which values are errors, which error comes first and what is evaluated before
+# it (R 4.5.3).
+
+#-- title-style-first-in-call
+z <- function(x) { r <- tryCatch({ suppressWarnings(x); "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+t1 <- table(c(1, 1, 2, 4))
+z(plot(1:3, col.sub = "badsub", col.main = "badmain"))
+z(plot(1:3, col.main = "badmain", col.sub = "badsub"))
+z(plot(1:3, col.lab = "badlab", col.sub = "badsub"))
+z(plot(1:3, col.sub = "badsub"))
+z(plot(1:3, col.lab = "badlab"))
+z(matplot(m, col.lab = "badlab", col.main = "badmain"))
+z(matplot(m, col.main = "badmain", col.lab = "badlab"))
+z(matplot(m, col.sub = "badsub"))
+z(plot(t1, col.sub = "badsub", col.main = "badmain"))
+z(plot(1:3, cex.main = "a", col.main = "bad", font.main = 0))
+z(plot(1:3, font.main = 0, cex.main = "a", col.main = "bad"))
+z(plot(1:3, col.main = "bad", cex.main = "a"))
+z(matplot(m, cex.main = -1, col.main = "bad"))
+#-- title-sizes
+z <- function(x) { r <- tryCatch({ suppressWarnings(x); "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+for (size in list("a", NA, NA_character_, NaN, Inf, -1, 0, FALSE, 1e-300, 0.5, 2L, NULL, 1:2, numeric(0))) z(plot(1:3, cex.main = size))
+z(matplot(m, cex.main = 0)); z(matplot(m, cex.main = 1:2)); z(matplot(m, cex.main = 0.5)); z(plot(table(1:3), cex.main = "a")); z(matlines(m, cex.main = "a"))
+#-- title-fonts
+z <- function(x) { r <- tryCatch({ suppressWarnings(x); "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+for (font in list("a", NA, NaN, Inf, -1, 0, 0.9999999, 1, 1.7, 4L, 2147483647, 2147483648, NULL, 1:2, numeric(0))) z(plot(1:3, font.main = font))
+z(matplot(m, font.main = 0)); z(matplot(m, font.main = 1))
+#-- title-colour-length
+z <- function(x) { r <- tryCatch({ suppressWarnings(x); "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+z(plot(1:3, col.main = c("red", "blue"))); z(plot(1:3, col.sub = character(0))); z(plot(1:3, col.lab = "red")); z(plot(1:3, col.main = NULL)); z(plot(1:3, col.main = -1))
+#-- title-style-or-others
+z <- function(x) { r <- tryCatch({ suppressWarnings(x); "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+z(plot(1:3, cex.main = "a", xlim = 1:3))
+z(plot(1:3, cex.main = "a", ylim = 1:3))
+z(plot(1:3, cex.main = "a", xlim = c(NA, 1)))
+z(plot(1:3, cex.main = "a", ylim = c(NA, 1)))
+z(plot(1:3, cex.main = "a", log = "z"))
+z(plot(1:3, cex.main = "a", type = "z"))
+z(plot(1:3, cex.main = "a", col = "nocol"))
+z(plot(1:3, cex.main = "a", main = stop("M")))
+#-- title-style-read-before-limits
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ suppressWarnings(x); "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(plot(1:3, xlim = 1:3, cex.main = p("cex.main", 1)))
+z(plot(1:3, xlim = 1:3, col.main = stop("col.main")))
+z(plot(1:3, log = "z", cex.main = p("cex.main", 1)))
+z(plot(1:3, cex.main = p("cex.main", "a"), col.main = p("col.main", 1)))
+z(matplot(m, xlim = 1:3, cex.main = p("cex.main", 1)))
+z(matplot(m, xlim = 1:3, col.main = stop("col.main")))
+#-- limits-x-before-y
+z <- function(x) { r <- tryCatch({ suppressWarnings(x); "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(plot(1:3, xlim = 1, ylim = 1:3))
+z(plot(1:3, ylim = 1:3, xlim = 1))
+z(plot(1:3, xlim = 1:2, ylim = 1:3))
+z(matplot(m, xlim = 1, ylim = 1:3))
+
+# curve(add = TRUE): the order of the arguments it doesn't use, and attributes of add (R 4.5.3).
+
+#-- curve-add-order-unused
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(1:3); z(curve(x + 1, n = 2, add = TRUE, main = p("main", ""), ylim = p("ylim", 1:2))); z(curve(x + 1, n = 2, add = TRUE, ylim = p("ylim", 1:2), main = p("main", "")))
+#-- curve-add-order-no-plot
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+invisible(par("mar")); z(curve(x + 1, n = 2, add = TRUE, lwd = p("lwd", 1), main = p("main", ""), col = p("col", 1)))
+#-- curve-add-attributes
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = matrix(TRUE), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = matrix(FALSE), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = structure(TRUE, class = "a"), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = matrix(NA), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = matrix(TRUE, 1, 2), n = 3))

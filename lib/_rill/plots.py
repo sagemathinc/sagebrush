@@ -12,7 +12,7 @@ from .graphics import (Page, _BACKGROUND, _CAP_EM, _FILL_PCH, _KERN, _PAR_FIXED,
                        _border, _boxplot,
                        _check_dots, _check_limits, _colour, _cv, _dbl, _deparsed, _dv, _error, _flag, _formals, _formula_rows,
                        _formula_var, _geometry, _grouped_boxes, _is_flat, _iv, _label, _log_axes, _logged, _lv, _marking, _matrix_size,
-                       _method_call, _named_list, _new_page, _number1, _numbers, _only, _open, _page, _pch,
+                       _method_call, _named_list, _new_page, _number1, _numbers, _only, _open, _page, _pch, _refuse_own_inside, _title_checks,
                        _plot_default, _plot_sig, _plot_titles, _plot_window, _ratio, _read, _read_given, _refuse,
                        _started, _string1, _strings,
                        _type, _under, _windowed, _xy, _yes, abline, axis, barplot, box)
@@ -146,6 +146,10 @@ def _matplot(sess, call, args, fn):
     if add:
         _started(sess)
     count = max(nx, ny)
+    # (the first column of a new plot by plot(), the others by lines(), points too: R 4.5.3 calls a lines.numeric of the
+    # program's for them)
+    for generic in ["plot"] * (not add) + ["lines"] * (add or count > 1):
+        _refuse_own_inside(sess, generic, _iv(1) if x is MISSING else x)
     with mem.reserve(n * (nx + ny), "double", (4 * n * count, "double")):
         xs = list(range(1, n + 1)) if x is MISSING else _numbers(x, fn)
         ys = _numbers(y, fn)
@@ -158,9 +162,8 @@ def _matplot(sess, call, args, fn):
             def window():
                 _read_given(sess, args, _TITLE_STYLE)
                 _check_limits(args)
-                # (a title's bad colour: after limits that aren't two, before ones that aren't finite: matplot-order-stops)
-                for name in ("col.main", "col.sub", "col.lab"):
-                    _colour(_arg(args, name), fn, None, None)
+                # (after limits that aren't two, before ones that aren't finite: matplot-order-stops)
+                _title_checks(sess, args, fn, None)
                 return _plot_window(sess, args, xs, ys, log, fn)
 
             usr = _under([fn], ["plot"], lambda: _windowed(sess, window))
