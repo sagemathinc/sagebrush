@@ -1,0 +1,217 @@
+// ci: web-artifacts.1 order=22 runner=bun chrome
+// The next UI's open models in the Agents page (page/open-models.ts, om/), against a stand-in for OpenRouter on this
+// computer (its catalogue, a key's limit, and chat.completions streamed as server-sent events): no real key, no network.
+// The person chooses a model from the header's popover; the chat's messages go to it, streamed into the chat; its key
+// goes only to that endpoint, in the Authorization header, and is in no chat; OpenRouter's web search is offered and
+// its pages shown as a row; Stop ends a turn at once; a key's used-up credit is said plainly; a reload keeps the chat's
+// model and gives the next turn the conversation; the classic UI (the default) shows none of it and asks nothing.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-page.mjs
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const STORE = "sagebrush-agents-preview-v1";
+const KEY = "sk-or-v1-" + "0123456789abcdef".repeat(4);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`);
+};
+
+// ---- the stand-in: OpenRouter's API at /api/v1, answered as OpenRouter answers a browser (CORS)
+const seen = [];
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
+const CATALOGUE = { data: [
+  { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
+  { id: "tiny/agent-1b:batch", name: "Tiny: Agent 1B (batch)", context_length: 32768, pricing: { prompt: "0.00000001", completion: "0.00000002" }, supported_parameters: ["tools"], is_open_weight: true, created: 1766000001 },
+  { id: "open/coder-7b", name: "Open: Coder 7B", context_length: 65536, pricing: { prompt: "0.0000001", completion: "0.0000002" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1760000000 },
+] };
+const chunk = (delta, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`;
+const stub = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", async () => {
+    const url = req.url ?? "";
+    seen.push({ method: req.method, url, auth: req.headers.authorization ?? "", body });
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
+    if (url === "/api/v1/models") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
+    if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } })); }
+    if (url !== "/api/v1/chat/completions" || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
+    const j = JSON.parse(body || "{}");
+    const users = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
+    const last = users.at(-1) ?? "";
+    if (/CREDIT/.test(last)) { res.writeHead(402, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 1024 tokens, but can only afford 3. To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit" } })); }
+    res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
+    if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
+    if (/SEARCH/.test(last)) res.write(chunk({ role: "assistant", content: "", annotations: [{ type: "url_citation", url_citation: { url: "https://www.python.org/downloads/", title: "Python downloads", start_index: 0, end_index: 0, content: "x" } }] }));
+    // (the reply says what it was given: the message, and how many person's messages the request carried)
+    res.write(chunk({ role: "assistant", content: `hello: ${last.split("\n").at(-1).slice(0, 40)}` }));
+    res.write(chunk({ content: ` (${users.length} msgs)` }));
+    res.write(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 50, completion_tokens: 7, cost: 0.0001, ...(/SEARCH/.test(last) ? { server_tool_use_details: { web_search_requests: 1 } } : {}) } })}\n\n`);
+    res.end("data: [DONE]\n\n");
+  });
+});
+await new Promise((r) => stub.listen(0, "127.0.0.1", r));
+const STUB = `http://127.0.0.1:${stub.address().port}`;
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-om-page-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  /** The page loaded at `query`, its storage as `setup` leaves it (after a first load cleared it). */
+  const open = async (query, setup = "") => {
+    const url = `${origin}/agents/?speed=20${query}`;
+    await send("Page.navigate", { url });
+    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
+    if (setup !== null) await ev(`(() => { localStorage.clear(); ${setup} })()`);
+    exceptions = [];
+    await send("Page.navigate", { url });
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    await sleep(500);
+  };
+  const say = async (text, wait) => {
+    if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+    await until(`!!document.querySelector('#editor textarea')`);
+    await ev(`document.querySelector('#editor textarea').focus()`);
+    await send("Input.insertText", { text });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+    if (wait) await until(wait, 30000);
+    await sleep(500); // (the chats' save, 300 ms after the last change)
+  };
+  const logText = () => ev(`document.getElementById('log').innerText`);
+  const store = () => ev(`localStorage.getItem(${JSON.stringify(STORE)}) ?? ''`);
+  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
+
+  // ---- the next UI: choose an open model from the header's popover
+  await open("&ui=next", SETUP);
+  ok("OM-offer", await ev(`(document.getElementById('who').click(), !document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use'))`), "the header's popover offers an open model in this browser");
+  await ev(`(document.querySelector('#who-info .om-who-use').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-item')`);
+  const ids = await ev(`[...document.querySelectorAll('.om-dlg .om-item')].map((d) => d.dataset.id)`);
+  ok("OM-picker", ids.includes("tiny/agent-1b") && !ids.some((x) => /:batch$/.test(x)), "the picker lists OpenRouter's catalogue, no Batch-API-only entry", ids);
+  ok("OM-no-password", await ev(`!document.querySelector('.om-dlg input[type=password]')`), "the key is never in a password field");
+  await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
+  await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+  await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+  await until(`!document.querySelector('.om-dlg') && /Agent 1B · OpenRouter/.test(document.getElementById('who').textContent)`);
+  ok("OM-header", /in your browser/.test(await ev(`document.getElementById('who').textContent`)), "the header names the chat's model, in your browser");
+  await until(`!!document.querySelector('#agent-opts .om-line')`);
+  ok("OM-line", /temp 0/.test(await ev(`document.querySelector('#agent-opts .om-line').textContent`)), "the quiet line under the composer: the model's settings");
+  ok("OM-placeholder", /Message Agent 1B/.test(await ev(`[...document.querySelectorAll('#editor [data-placeholder]')].map((x) => x.dataset.placeholder).join(' ') + ' ' + (document.querySelector('#editor textarea')?.placeholder ?? '')`)) || /Message Agent 1B/.test(await ev(`document.getElementById('stop').textContent + ' ' + document.querySelector('#editor').innerHTML`)), "the composer's placeholder names it");
+
+  // ---- a turn: streamed, from the stand-in, with the key in the Authorization header only
+  const before = seen.length;
+  await say("hello there", `/hello: hello there/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const calls = seen.slice(before).filter((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
+  ok("OM-turn", calls.length === 1 && /hello: hello there \(1 msgs\)/.test(await logText()), "a message: its answer streamed into the chat", { calls: calls.length });
+  ok("OM-key-header", calls.every((c) => c.auth === `Bearer ${KEY}` && !c.body.includes(KEY)), "the key goes in the Authorization header, never in a request's body");
+  ok("OM-web-offered", calls.every((c) => /"openrouter:web_search"/.test(c.body)), "OpenRouter's web search is offered (on by default)");
+  ok("OM-privacy", calls.every((c) => /"data_collection":"deny"/.test(c.body)), "providers that may store or train on prompts are refused unless allowed");
+  const s1 = await store();
+  ok("OM-kept", /"openModel":\{[^}]*"model":"tiny\/agent-1b"/.test(s1) && !s1.includes(KEY), "the chat keeps its model, never the key");
+
+  // ---- web search: its pages shown as a row
+  await say("SEARCH the web", `/Searched the web/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("OM-web-row", /python\.org/.test(await logText()), "a search's pages shown in the chat");
+
+  // ---- Stop, mid-turn
+  await say("SLOW please", `/thinking slowly/.test(document.getElementById('log').innerText)`);
+  await ev(`(document.querySelector('#stop').click(), true)`);
+  await until(`document.querySelector('#stop').hidden`, 5000);
+  ok("OM-stop", true, "Stop ends a running turn at once");
+
+  // ---- a key out of credit: said plainly
+  await say("CREDIT check", `document.querySelector('#stop').hidden && /credit/i.test(document.getElementById('log').innerText.split('CREDIT check').at(-1))`);
+  ok("OM-credit", /credit limit is used up|out of credits/i.test((await logText()).split("CREDIT check").at(-1)), "a key whose credit is used up: said in plain words", (await logText()).slice(-300));
+
+  // ---- a reload: the chat's model kept; its next turn given the conversation
+  await open("", null);
+  await until(`/Agent 1B · OpenRouter/.test(document.getElementById('who').textContent)`);
+  ok("OM-reload", true, "after a reload, the chat's model is still its agent (the next UI remembered)");
+  const before2 = seen.length;
+  await say("and again", `/hello: and again/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const c2 = seen.slice(before2).find((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
+  ok("OM-history", !!c2 && /hello there/.test(c2.body), "the next turn carries the conversation so far");
+
+  // ---- stop using it, while a turn runs: the turn stopped at once, and its transcript never saved back
+  await say("SLOW once more", `/thinking slowly/.test(document.getElementById('log').innerText.split('SLOW once more').at(-1))`);
+  await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-stop').click(), true)`);
+  await until(`!/Agent 1B/.test(document.getElementById('who').textContent) && !document.querySelector('#agent-opts .om-line')`);
+  let stoppedAtOnce = true;
+  try { await until(`document.querySelector('#stop').hidden`, 5000); } catch { stoppedAtOnce = false; }
+  ok("OM-stop-using-running", stoppedAtOnce, "Stop using it during a turn: the turn stopped at once");
+  await sleep(1500); // (the chats' save, and any late end of the stopped turn)
+  const s3 = await store();
+  ok("OM-stop-using", !/"openModel"/.test(s3) && !/"omSession"/.test(s3), "Stop using it: the chat's model and its transcript forgotten, not written back by the stopped turn");
+
+  // ---- an endpoint's saved key: never carried to another endpoint typed after it
+  await open("&ui=next", `localStorage.setItem('sb-open-model-last-tab', 'endpoint'); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ 'http://10.0.0.1/v1': 'sk-A-SAVED' }));`);
+  const carried = await ev(`(async () => {
+    const { pickOpenModel } = await import('/agents/open-models.js');
+    const p = pickOpenModel(null);
+    await new Promise((r) => setTimeout(r, 300));
+    const url = document.querySelector('.om-dlg .om-url'), model = document.querySelector('.om-dlg .om-model'), key = document.querySelector('.om-dlg .om-key');
+    const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); };
+    const savedShown = () => !document.querySelector('.om-dlg .om-key-saved').hidden;
+    set(url, 'http://10.0.0.1/v1');
+    const shown = savedShown(), filled = key.value;
+    set(url, 'https://other.example.net/v1');
+    const shownAfter = savedShown(), after = key.value;
+    set(model, 'm1');
+    document.querySelector('.om-dlg .om-use').click();
+    await p;
+    return { shown, filled, shownAfter, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v1') ?? '{}') };
+  })()`);
+  ok("OM-key-carry", carried.shown && carried.filled === "" && !carried.shownAfter && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "an endpoint's kept key shown as kept (never put in the field) for its URL only, and never saved for another", carried);
+
+  // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
+  const before3 = seen.length;
+  await open("&ui=classic", SETUP);
+  ok("OM-classic", (await ev(`(document.getElementById('who').click(), !document.querySelector('.om-who-use') && !document.querySelector('#agent-opts .om-line'))`)) && seen.length === before3, "the classic UI: no open model offered, nothing fetched");
+
+  // ---- the key never left for anywhere else
+  ok("OM-key-only-there", seen.filter((s) => s.auth.includes(KEY)).every((s) => s.url === "/api/v1/chat/completions" || s.url === "/api/v1/key"), "the key went only to the model's endpoint and its key-limit query");
+  ok("OM-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} finally {
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  stub.close();
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+}
+process.exit(code);
