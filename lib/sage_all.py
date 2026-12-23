@@ -2396,16 +2396,17 @@ def _int_value(x=0, base=0):
     if hasattr(x, "_is_rational"):
         # (an element of a number field: K(1/2) is refused, where int() truncates it)
         return int(x._integer_())
-    if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
+    # (int() reads bytearrays, and truncates a Decimal; Sage refuses them)
+    if not isinstance(x, (bytearray, memoryview)) and not any(c.__module__ == "decimal" for c in type(x).__mro__):
         try:
             v = int(x)
         except (TypeError, OverflowError):
             v = None
-        except ValueError:  # (Decimal('NaN'))
+        except ValueError:  # (an mpmath NaN)
             if hasattr(x, "parent"):
                 raise
             v = None
-        # (a number of another library's, such as Decimal: only one that equals the integer, never truncated, #19420)
+        # (a number of another library's, such as mpmath's: only one that equals the integer, never truncated, #19420)
         if v is not None and (hasattr(x, "parent") or _equals_int(x, v)):
             return v
     raise TypeError("unable to coerce %s to an integer" % type(x))
