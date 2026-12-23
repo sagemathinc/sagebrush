@@ -1,0 +1,22 @@
+[Complex Field with 2 bits of precision, Complex Field with 2 bits of precision, Complex Field with 53 bits of precision, Complex Field with 20 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 20 bits of precision, Complex Field with 20 bits of precision]
+(1.5 + 1.0*I, 0.50 - 1.0*I, 1.0000 + 3.0000*I, 0.33333, 0.33333)
+[(0, Ring of integers modulo 2, True, 1), (0, Ring of integers modulo 2, True, 1), (0, Ring of integers modulo 6, False, 5), (1, Ring of integers modulo 5, True, 4), (0, Ring of integers modulo 4, True, 0)]
+(1, 0)
+ZeroDivisionError inverse of Mod(0, 2) does not exist
+(False, False, True)
+(0, True, False)
+ZeroDivisionError rational division by zero
+ZeroDivisionError rational division by zero
+ZeroDivisionError rational division by zero
+ZeroDivisionError rational division by zero
+[[4 0], [3]
+[0], [3], [3], [0 4]
+[3 2], [4 0], [4 0], [4]]
+((0, 1), (0, 1), (1, 0), (0, 1), (1, 0), (0, 2), (2, 0), (0, 1))
+([ 9.0 10.0], [8.0], (0, 1))
+([9.00000000000000 10.0000000000000], [8.00000000000000], (0, 1))
+([1 0], [0], (0, 1))
+[4 0]
+[-infinity, -infinity, +infinity, +infinity, 1.0000000000000000000000000000, -1.0000000000000000000000000000, +infinity, +infinity, -infinity]
+[NaN, NaN, NaN, NaN]
+NaN

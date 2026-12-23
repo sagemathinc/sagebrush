@@ -481,8 +481,9 @@ class SeriesRing_(_ParentMethods):
         (nor of a ring that coerces into it): it converts by its coefficients, not as a scalar."""
         if _poly_elt(x):
             # (a polynomial that does not coerce into the base gives its coefficients, whatever its
-            # variable: Sage's S(QQ['y'].gen()) over K['x'] is the series x)
-            return not _coerces_into(x, self._base)
+            # variable: Sage's S(QQ['y'].gen()) over K['x'] is the series x; one that coerces into
+            # SR or Frac(QQ['x']) is a constant, _coerces_base)
+            return not _coerces_base(x, self._base)
         return (hasattr(x, "list") and hasattr(x, "degree") and hasattr(x, "parent") and not isinstance(x, (int, _F))
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
@@ -514,6 +515,22 @@ def _coerces_into(x, B):
     return _coef_coerces(k, K)
 
 
+def _coerces_base(o, B):
+    """Whether the polynomial (or quotient) o coerces into the base B: _coerces_into, and into SR,
+    and into the fraction field of a ring it coerces into (QQ['x'] into Frac(QQ['x']), as Sage)."""
+    if _coerces_into(o, B):
+        return True
+    n = type(B).__name__
+    if n == "_SymbolicRing":
+        return True
+    if n == "_FractionField":
+        try:
+            return _coerces_into(o, B.ring())
+        except Exception:
+            return False
+    return False
+
+
 def _inexact_parent(o):
     """The field of o when o is an inexact real or complex number (RR, RDF, CC, CDF, RealField(p),
     ComplexField(p), a float literal), else None."""
@@ -526,6 +543,138 @@ def _inexact_parent(o):
     except Exception:
         return None
     return P if type(P).__name__ in ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_") else None
+
+
+def _is_container(o):
+    """Whether o is a vector, a matrix, a list, a tuple, a dict or a string: R([1, 2]) converts one,
+    but no arithmetic or comparison takes it for a series; a vector or matrix multiplies each of its
+    entries itself."""
+    return isinstance(o, (list, tuple, dict, str)) or type(o).__name__ in ("FFVector", "Matrix", "FFMatrix", "PadicMatrix")
+
+
+def _no_operand(o, B):
+    """Whether o takes no part in arithmetic with a series over B: a container, or a symbolic expression
+    unless B holds SR (R(x) reads the symbol x as a polynomial, so t*x was t^2; Sage has no coercion
+    between R and SR)."""
+    if _is_container(o):
+        return True
+    if type(o).__name__ != "Expression":
+        return False
+    while _poly_base(B):
+        B = B.base_ring()
+    return type(B).__name__ != "_SymbolicRing"
+
+
+def _finite_scalar_ring(o, name=None):
+    """The parent of o when o is an element of Z/nZ or of a finite field, else None.  Given the series
+    variable, the ring of coefficients of a series, or a polynomial in it, over such a ring too."""
+    if type(o).__name__.startswith("IntegerMod_") or type(o).__name__ in ("IntegerMod", "FiniteFieldElement"):
+        return o.parent()
+    if name is not None:
+        if isinstance(o, Series):
+            B = o._R._base
+        elif type(o).__name__ == "Polynomial_ff" and o.parent().variable_name() == name:
+            B = o.parent().base_ring()
+        else:
+            return None
+        if type(B).__name__ in ("IntegerModRing_", "FiniteField_ext"):
+            return B
+    return None
+
+
+def _characteristic_zero(o, name):
+    """The ring of o's numbers when it is of characteristic 0 and not ZZ, so that a series over a finite ring
+    has no common parent with o, else None: a series, a polynomial in the series variable, an inexact, algebraic
+    or p-adic number, a proper fraction."""
+    sa = _sa()
+    if isinstance(o, _F):
+        return sa.QQ if o.denominator != 1 else None
+    if isinstance(o, int) or _is_container(o) or type(o).__name__ == "Expression":
+        return None
+    if isinstance(o, Series):
+        S = o._R._base
+    else:
+        S = _inexact_parent(o) or (o.parent() if hasattr(o, "parent") and not isinstance(o, type) else None)
+        if hasattr(S, "variable_name") and hasattr(S, "base_ring") and (_poly_elt(o) or type(o).__name__ in ("PolynomialInexact", "Polynomial_padic")):
+            if S.variable_name() != name:
+                return None
+            S = S.base_ring()
+    while _poly_base(S):
+        S = S.base_ring()
+    if S is None or S is sa.ZZ or type(S).__name__ in ("IntegerModRing_", "FiniteField_ext"):
+        return None
+    try:
+        return S if S.characteristic() == 0 else None
+    except AttributeError:
+        return None
+
+
+def _finite(B):
+    return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext")
+
+
+def _series_multiple(v, s, left):
+    """s*v or v*s for a series s and a vector v over a ring: a vector over the series ring of the common ring of
+    v's base ring and the coefficients of s, which the two parents decide, never the entries.
+
+    EXAMPLES::
+
+        sage: t = ZZ[['t']].gen(); (t*vector(QQ, [1, 2])).base_ring(), (t*vector(GF(5), [])).base_ring()
+        (Power Series Ring in t over Rational Field, Power Series Ring in t over Finite Field of size 5)
+    """
+    from _sage_matrix import SeriesVector
+    sa, R, F = _sa(), s._R, v.base_ring()
+    if (F is sa.ZZ or F is sa.QQ or type(F).__name__ == "_SymbolicRing") and any(not isinstance(a, (int, _F)) for a in v):
+        # (a Vector of polynomials does not know their ring)
+        F = sa.parent(sum(v[1:], v[0]))
+    B, V = R._base, F
+    if _poly_base(F) and not _poly_base(B) and F is not B:
+        # (polynomials in the series variable are series; others have no common parent with s)
+        V = F.base_ring() if _names(F) == (R._name,) else None
+    T = None  # (undecided: by the entries)
+    if V is None:
+        T = False
+    elif V is B or V is sa.ZZ:
+        T = B
+    elif _finite(B):
+        if _finite(V):
+            T = B if B.has_coerce_map_from(V) else V if V.has_coerce_map_from(B) else False
+            if T is False:
+                try:
+                    T = (B(0) + V(0)).parent()
+                except TypeError:
+                    pass
+        elif V is sa.QQ:
+            T = B if B.is_field() else False  # (QQ acts on GF(p)'s vectors)
+        elif getattr(V, "characteristic", lambda: 1)() == 0:
+            T = False
+    elif _finite(V):
+        if B is sa.ZZ:
+            T = V
+        elif not _poly_base(B) and getattr(B, "characteristic", lambda: 1)() == 0:
+            T = False
+    elif B is sa.QQ and V is sa.QQ or B is sa.ZZ and V is sa.QQ:
+        T = sa.QQ
+    elif B is sa.ZZ or B is sa.QQ:
+        if type(V).__name__ in ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_", "_AlgebraicField"):
+            T = V
+    if type(V).__name__ == "_SymbolicRing" and type(B).__name__ != "_SymbolicRing" and all(isinstance(a, (int, _F)) or type(a).__name__ == "Expression" for a in v):
+        T = False
+    if T is False:
+        a, b = (R, v.parent()) if left else (v.parent(), R)
+        raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (a, b))
+    if T is not None:
+        P = (LaurentSeriesRing if R._laurent else PowerSeriesRing)(T, R._name, R._dp)
+        if isinstance(P, SeriesRing_):
+            s = s if P is R else P(s)
+            return SeriesVector(P, [s * P(a) for a in v])  # (a zero entry gives the exact 0, as Sage)
+    r = [s * a if left else a * s for a in v]
+    if not r:
+        return SeriesVector(R, r)
+    t = r[0]
+    for a in r[1:]:
+        t = t + a
+    return SeriesVector(t.parent(), r)
 
 
 def _names(R):
@@ -609,7 +758,7 @@ def _is_padic(B):
 
 
 def _finite_base(B):
-    return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext")
+    return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext", "ResidueField")
 
 
 def _integral_domain(B):
@@ -1364,6 +1513,8 @@ class Series:
 
     # ---- arithmetic
     def _coerce(self, o):
+        if _no_operand(o, self._R._base):
+            return None
         if isinstance(o, Series):
             if o._R is self._R:
                 return o
@@ -1388,7 +1539,7 @@ class Series:
             from _sage_series_coerce import convert, embeds
             if embeds(self._R._base):
                 return self._R(convert(o, self._R._base))
-        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base):
+        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or self._foreign_poly(o, arith=True):
             return None
         if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
             # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
@@ -1434,6 +1585,8 @@ class Series:
             return (_frac(B), self._R._laurent) if rational and (B is _sa().ZZ or _is_padic(B)) else None
         if isinstance(o, int) or (isinstance(o, Series) and o._R._base is B and o._R._laurent == self._R._laurent):
             return None
+        if not _poly_base(B) and not (isinstance(o, Series) or _poly_elt(o) or type(o).__name__ == "FractionFieldElement") and _finite_scalar_ring(o) is not None:
+            return None  # (a residue: _residue_base, which knows the operation)
         from _sage_series_coerce import Undecided, scalar_kind, target
         k = None if isinstance(o, Series) else scalar_kind(o, B)
         if k is None and not (isinstance(o, Series) or _polynomial(o) or type(o).__name__ == "FractionFieldElement"):
@@ -1455,6 +1608,18 @@ class Series:
         pushout.  ZZ: the fraction field when o needs it (ZZ[[z]] meets 1/2
         or a series over QQ in QQ[[z]]).  Otherwise the base."""
         B = self._R._base
+        if isinstance(o, Series) and o._R is self._R or _no_operand(o, B):
+            return B
+        S = _finite_scalar_ring(o, self._R._name)
+        if S is None and _finite(B):
+            S0 = _characteristic_zero(o, self._R._name)
+            if S0 is not None:
+                raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % ((op or "+").lstrip("r"), self._R, o.parent() if hasattr(o, "parent") else S0))
+        if S is not None and S is not B and not _poly_base(B):
+            # a residue: the coefficients reduce to its ring where they coerce into it (ZZ[[t]] with
+            # GF(5)(3) is over GF(5), Zmod(6)[[t]] with GF(3)(2) over GF(3)); QQ with GF(p) too, for a
+            # product or quotient only (Sage's action)
+            return self._residue_base(S, op, scalar=not isinstance(o, Series) and not _poly_elt(o))
         if _is_padic(B):
             if isinstance(o, Series):
                 P = o._R._base
@@ -1492,6 +1657,28 @@ class Series:
         except (TypeError, ValueError, ArithmeticError):
             return B
         return F
+
+    def _residue_base(self, S, op, scalar=True):
+        """The ring where the base and the finite ring S meet, or Sage's TypeError."""
+        B, sa = self._R._base, _sa()
+        if B is sa.ZZ:
+            return S
+        if B is sa.QQ:
+            # (the residue field of a prime of a number field takes nothing from QQ, in Sage too)
+            if scalar and op in ("*", "/") and S.is_field() and not hasattr(S, "_gen_lift"):
+                return S
+        elif _finite_scalar_ring(B(0)) is not None:
+            if B.has_coerce_map_from(S):
+                return B
+            if S.has_coerce_map_from(B):
+                return S
+            try:
+                return (B(0) + S(0)).parent()  # (their common field, or Z/gcd(m, n))
+            except TypeError:
+                pass
+        elif type(B).__name__ != "_SymbolicRing" and B.characteristic() != 0:
+            return B  # (a fraction field over GF(p), ...: its own conversion decides)
+        raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % ((op or "+").lstrip("r"), self._R, S))
 
     def _poly_target(self, o, op=None):
         """The base of self's parent with o when the base B is a polynomial ring k[V], as Sage
@@ -1598,6 +1785,7 @@ class Series:
         return Series(self._ring_for(o, v), v, c, p)
 
     def __radd__(self, o):
+        self._check_var(o, "+", True)
         return self.__add__(o)
 
     def __neg__(self):
@@ -1614,6 +1802,7 @@ class Series:
         return self + (-o)
 
     def __rsub__(self, o):
+        self._check_var(o, "-", True)
         lifted = self._lift_base(o, "-")
         if lifted is not self:
             return lifted.__rsub__(o)
@@ -1627,7 +1816,8 @@ class Series:
         lifted = self._lift_base(o, "*")
         if lifted is not self:
             return lifted.__mul__(o)
-        series = isinstance(o, Series)
+        # (a polynomial in the series variable is a series: 0 of ZZ['t'] is the exact zero)
+        series = isinstance(o, Series) or (not _no_operand(o, self._R._base) and self._R._var_poly(o))
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1658,15 +1848,67 @@ class Series:
         return Series(self._ring_for(o, v), v, c, p)
 
     def __rmul__(self, o):
+        self._check_var(o, "*", True)
         return self.__mul__(o)
 
-    def _check_var(self, o, op):
-        """Series in different variables do not meet (Sage refuses)."""
+    def _check_var(self, o, op, reflected=False):
+        """Series in different variables do not meet (Sage refuses), nor a series and a polynomial
+        (or a quotient of two) in other variables (_foreign_poly); reflected (x + u, x - u, x*u, x/u)
+        names the polynomial's parent first, as Sage."""
+        if isinstance(o, Series) and o._R is self._R:
+            return
         if isinstance(o, Series) and o._R._name != self._R._name:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o._R))
+        if self._foreign_poly(o, op, arith=True):
+            if op == "/" and not reflected and not _is_domain(self._R._base):
+                # (Sage's message for u / x over Zmod(4))
+                raise TypeError("self must be an integral domain")
+            a, b = (o.parent(), self._R) if reflected else (self._R, o.parent())
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, a, b))
+
+    def _foreign_poly(self, o, op="+", arith=False):
+        """_no_common_poly(o), unless _common_target finds the common ring."""
+        if not self._no_common_poly(o, op, arith):
+            return False
+        try:
+            return self._common_target(o) is None
+        except TypeError:
+            return True
+
+    def _no_common_poly(self, o, op="+", arith=False):
+        """Whether o is a polynomial, or a quotient of two, in other variables that has no common
+        parent with self: Sage's QQ[[u]] does not meet QQ['x'] (u + x and u == x are a TypeError and
+        False; R(x) still converts, as Sage's), while SR[[u]] and Frac(QQ['x'])[[u]] take it as a
+        constant (_coerces_base). Over a polynomial base, _poly_target decides (in arithmetic it is
+        asked by _lift_base, with its own refusals, so only a quotient is refused here; == asks it
+        too: QQ['x'][[u]] and QQ['t'] give False)."""
+        B = self._R._base
+        frac = type(o).__name__ in ("FractionFieldElement", "MFraction")
+        if frac:
+            if _coerces_base(o, B):
+                return False
+            try:
+                o = o.numerator()
+            except Exception:
+                return False
+        if not (_poly_elt(o) or type(o).__name__ == "Polynomial_padic"):
+            return False
+        if _poly_base(B):
+            if arith and not frac:
+                return False
+            try:
+                self._poly_target(o, op)
+            except TypeError:
+                return True
+            except Exception:
+                return False
+            return False
+        return self._R._name not in _names(o.parent()) and not _coerces_base(o, B)
 
     def __truediv__(self, o):
         self._check_var(o, "/")
+        if _no_operand(o, self._R._base):
+            return NotImplemented
         B = self._R._base
         if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
             # (1/(1 + p), p in QQ['x'], divides as a series, not as a scalar: x/(1/(1 + p)) over QQ['a'] was (a + 1)*x)
@@ -1674,6 +1916,13 @@ class Series:
             if t is not None:
                 s = self._over(t[0], laurent=t[1])
                 return s.__truediv__(s._R(o))
+        S = _finite_scalar_ring(o, self._R._name)
+        if S is None and _finite(B):
+            self._target_base(o, "/")  # (its TypeError)
+        if S is not None and S is not B and not _poly_base(B):
+            T = self._residue_base(S, "/", scalar=not isinstance(o, Series) and not _poly_elt(o))
+            if T is not B:
+                return self._over(T).__truediv__(o)
         # (a polynomial in the series variable divides as a series, not as a scalar)
         scalar = not isinstance(o, Series) and not self._R._var_poly(o)
         if scalar and _inexact_parent(o) is not None:
@@ -1832,6 +2081,7 @@ class Series:
     def __rtruediv__(self, o):
         if self._R._laurent and not isinstance(o, Series) and not _is_domain(self._R._base):
             raise ValueError("must be an integral domain")  # (Sage: 1/(1 + x) over Zmod(4))
+        self._check_var(o, "/", True)
         lifted = self._lift_base(o, "r/")
         if lifted is not self:
             return lifted.__rtruediv__(o)
@@ -2052,11 +2302,27 @@ class Series:
         """
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
-        if not isinstance(o, (int, Series)) and type(o).__name__ != "Expression" or isinstance(o, Series) and o._R != self._R:
-            from _sage_series_coerce import equal
-            eq = equal(self, o)
-            if eq is not None:
-                return eq
+        if not (isinstance(o, Series) and o._R is self._R):
+            if isinstance(o, Series) and o._R._name != self._R._name:
+                return False  # (no common parent, as Sage: the constants 1 of QQ[[t]] and QQ[[u]] too)
+            if (_poly_elt(o) or type(o).__name__ == "FractionFieldElement" or _finite_scalar_ring(o) is None) and (
+                    not isinstance(o, (int, Series)) and type(o).__name__ != "Expression" or isinstance(o, Series) and o._R != self._R):
+                from _sage_series_coerce import equal
+                eq = equal(self, o)
+                if eq is not None:
+                    return eq
+            if self._foreign_poly(o) or _finite(self._R._base) and _characteristic_zero(o, self._R._name) is not None:
+                return False
+            S = _finite_scalar_ring(o, self._R._name)
+            if S is not None and S is not self._R._base and not _poly_base(self._R._base):
+                # (in the ring where they meet, as Sage: 6 over ZZ[[t]] is GF(5)(1), t over ZZ and over
+                # Zmod(6) is t; none: unequal)
+                try:
+                    T = self._residue_base(S, "==")
+                except TypeError:
+                    return False
+                if T is not self._R._base:
+                    return self._over(T) == o
         o = self._coerce(o)
         if o is None:
             return False

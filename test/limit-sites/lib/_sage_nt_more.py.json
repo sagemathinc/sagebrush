@@ -3,5 +3,45 @@
   "class": "coverage",
   "owner": "number theory",
   "reason": "Positive definiteness is undefined over finite fields."
+ },
+ "lib/_sage_nt_more.py :: _factor_limit :: \"\"\"factor(n, limit=L): the primes up to L with their powers, and the cofactor left whole #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
+ "lib/_sage_nt_more.py :: _factor_limit :: (factor(98, limit=2) is 2 * 49).\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
+ "lib/_sage_nt_more.py :: _factor_limit :: def _factor_limit(n, limit): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
+ "lib/_sage_nt_more.py :: _factor_limit :: if limit <= 0: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
+ "lib/_sage_nt_more.py :: _factor_limit :: if limit > small and rest > small * small and not is_prime(rest): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
+ "lib/_sage_nt_more.py :: _factor_limit :: if p <= limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
+ "lib/_sage_nt_more.py :: _factor_limit :: limit = max(limit, 5) # (2, 3 and 5 are always tried, as Sage: factor(35, limit=2) is 5 * 7) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
+ },
+ "lib/_sage_nt_more.py :: _factor_limit :: small = min(limit, 1 << 20) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=L): Sage's option, the caller's own bound on the primes tried; the 2^20 only chooses between trial division and the full factorization, with the same answer; not a cap"
  }
 }

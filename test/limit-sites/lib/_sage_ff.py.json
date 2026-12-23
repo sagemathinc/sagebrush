@@ -211,6 +211,18 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _ff_extension :: Sage's), its construction bounded as GF's (the shared Conway budget). #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ff.py :: _ff_extension :: raise NotImplementedError(\"extension of a finite field by a polynomial is not supported yet\") #1": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ff.py :: _ff_extension :: raise NotImplementedError(\"extension of a finite field by a reducible polynomial is not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_ff.py :: _ff_nth_root :: raise NotImplementedError(\"all the nth roots of degree %d of an element of this finite field are not available in sagebrush yet\" % abs(k)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -220,6 +232,10 @@
   "class": "none",
   "owner": "finite fields",
   "reason": "over(F, gen=...) with a generator other than the field's: an unsupported feature refused rather than ignored (audit B1903 P1 item 2); refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: _ff_over :: raise NotImplementedError(\"%r over a field embedded by a map other than the coercion is not supported yet\" % self) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
  },
  "lib/_sage_ff.py :: _ff_over :: raise NotImplementedError(\"a generator of %r over %r other than %r is not supported yet\" % (self, F, self.gen())) #0": {
   "class": "none",
@@ -239,6 +255,10 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
+ },
+ "lib/_sage_ff.py :: _ring_contains :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
  },
  "lib/_sage_ff.py :: _sqrt_mod_all :: if count <= _SQRT_LEAST_MAX: #0": {
   "class": "none",

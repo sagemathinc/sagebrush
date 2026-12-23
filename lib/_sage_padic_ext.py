@@ -1796,6 +1796,10 @@ class Polynomial_padic:
         """(self, o) in the polynomial ring over the pushout of the bases
         (as Sage: Zp(3)[x] with 1/3 or with Qp(3) gives Qp(3)[x]), or None."""
         R = self._R
+        if type(o).__name__ == "Series":
+            # (a power series: its own reflected operation decides, as Sage's coercion; Zp[x] and
+            # Zp[[u]] have no common parent, not a series read as a scalar)
+            return None
         if isinstance(o, Polynomial_padic):
             S = o._R
             if S is R:
@@ -1875,9 +1879,11 @@ class Polynomial_padic:
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         if not _coerces_to_padic(o, self._R._name):
-            if type(o).__name__ in ("Series", "_TowerPolynomial"):
+            if type(o).__name__ in ("Series", "_TowerPolynomial", "FractionFieldElement"):
                 # (their reflected division would read self in their own ring)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
+            return NotImplemented
+        if type(o).__name__ == "Series":
             return NotImplemented
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
@@ -1909,6 +1915,8 @@ class Polynomial_padic:
         return r
 
     def __eq__(self, o):
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares, as for +)
         try:
             t = self._common(o)
         except TypeError:
@@ -1919,7 +1927,8 @@ class Polynomial_padic:
         return all(c is None or c.is_zero() for c in d._c)
 
     def __ne__(self, o):
-        return not self.__eq__(o)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # (that of the constant for degree <= 0, so R.zero(), x - x and 0
