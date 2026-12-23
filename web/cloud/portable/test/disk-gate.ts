@@ -13,8 +13,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
-import { compareSince, compareWithDisk, filesToCompare, type CompareSeams } from "../disk-compare";
-import { DiskGate, DiskPoisoned, integrityCheck, readRecord, recovery, setGate, freshSite } from "../disk-gate";
+import { compareSince, compareWithDisk, filesToCompare, tryRoots, type CompareSeams } from "../disk-compare";
+import { databasesUnder, DiskGate, DiskPoisoned, integrityCheck, readRecord, recovery, setGate, freshSite } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
 
@@ -445,7 +445,9 @@ async function killedThenCompared(root: string) {
   if (process.getuid?.() !== 0) {
     // (wrong bytes, and then the small file can't be removed either: still a lost write)
     const s = await site("probe stuck"), data = join(s.dir, "data");
-    const r = s.start({ probe: (_fd, into) => { chmodSync(data, 0o500); return into.fill(0).length; } });
+    // (the first folder's only: the next one's bytes are right)
+    let first = true;
+    const r = s.start({ probe: (fd, into) => { if (!first) return readSync(fd, into, 0, into.length, 0); first = false; chmodSync(data, 0o500); return into.fill(0).length; } });
     chmodSync(data, 0o700);
     ok(!r.ok && /to try: the disk doesn't have what was written/.test(r.message) && readRecord(s.state)?.state === "poisoned", "wrong bytes read back, and a folder that takes no change after: a lost write: " + JSON.stringify(r).slice(0, 200));
   }
@@ -456,13 +458,41 @@ async function killedThenCompared(root: string) {
     const beside = spawn("bash", ["-c", `for i in $(seq 100000); do : > ${JSON.stringify(join(d, ".disk-probe-0123abcd.tmp"))}; rm ${JSON.stringify(join(d, ".disk-probe-0123abcd.tmp"))}; done`], { stdio: "ignore" });
     let threw = "", listed = 0, seen = 0;
     try {
-      for (const end = Date.now() + 1500; Date.now() < end; ) {
-        listed += filesToCompare([], [d], 0).files.length;
+      for (const end = Date.now() + 3000; Date.now() < end; ) {
+        listed += filesToCompare([], [d], 0).files.length + databasesUnder([d]).length;
         if (existsSync(join(d, ".disk-probe-0123abcd.tmp"))) seen++;
       }
     } catch (e) { threw = (e as Error).message; }
     beside.kill("SIGKILL");
     ok(threw === "" && listed === 0 && seen > 0, `another process's small file coming and going isn't an error (there ${seen} times): ${threw}`);
+  }
+  {
+    // (what the small file says of a disk: an I/O error or bytes gone, a disk that takes no write, or nothing known)
+    const [d, e] = [join(root, "try-a"), join(root, "try-b")], real = tryRoots([root]);
+    mkdirSync(d), mkdirSync(e);
+    const err = (code: string) => { throw Object.assign(new Error(`${code}: made up`), { code }); };
+    // (as on a file system that is believed, whatever this one is)
+    const base: CompareSeams = { fsType: () => 0x58465342, probe: (_fd, into) => into.fill(0x5b).length, counted: (() => { let n = 0; return () => (n += 1 << 20); })() };
+    const kind = (seams: CompareSeams, roots = [d, e]) => { const r = tryRoots(roots, { ...base, ...seams }); return r === null ? "fine" : "lost" in r ? "lost" : r.disk ? "disk" : "cannot"; };
+    let writes = 0;
+    const got = {
+      fine: kind({}),
+      removal: kind({ remove: () => err("EIO") }),
+      ...Object.fromEntries(["EIO", "ENOSPC", "EDQUOT", "EROFS", "EACCES", "EFBIG"].map((c) => [c, kind({ write: () => err(c) })])),
+      short: kind({ write: (fd, b) => writeSync(fd, b.subarray(0, 32768)) }),
+      type: kind({ fsType: () => err("EIO") }),
+      later: kind({ fsType: (f) => (f === d ? 1 : 0x58465342), write: () => err("ENOSPC") }),
+      worst: kind({ write: () => err(++writes === 1 ? "EACCES" : "EIO") }),
+    };
+    ok(JSON.stringify(got) === JSON.stringify({ fine: "fine", removal: "lost", EIO: "lost", ENOSPC: "disk", EDQUOT: "disk", EROFS: "disk", EACCES: "cannot", EFBIG: "cannot", short: "cannot", type: "lost", later: "disk", worst: "lost" }), `what the small file says (here ${JSON.stringify(real)}): ` + JSON.stringify(got));
+    ok([d, e].every((x) => readdirSync(x).length === 0 || readdirSync(x).every((f) => f.startsWith(".disk-probe-"))) && readdirSync(e).length === 0, "…and it isn't left behind: " + readdirSync(d).join());
+    if (process.getuid?.() !== 0) {
+      chmodSync(root, 0o000);
+      let threw = "";
+      try { filesToCompare([d], [], 0); } catch (x) { threw = (x as { code?: string }).code ?? "?"; }
+      chmodSync(root, 0o700);
+      ok(threw === "EACCES", "a data directory that can't be looked at isn't one that isn't there: " + threw);
+    }
   }
   {
     // (the clock set back while the site runs, a write, and the clock right again before the start)
