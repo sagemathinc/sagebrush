@@ -11,7 +11,7 @@ import { knowOwner } from "../../workspace/account";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
-import { HOSTS_FORGOTTEN, linkEpoch, ownerAsked } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 
@@ -42,6 +42,8 @@ if (typeof location !== "undefined" && !("none" in found)) {
   try { history.replaceState(history.state, "", scrubbed(location.href)); } catch { /* (the code is single use and short-lived either way) */ }
 }
 
+const UNSURE = "This browser couldn't make sure whose hosts these are. Close this site's other tabs, then try again.";
+
 function dialog(): HTMLDialogElement {
   const d = document.createElement("dialog");
   d.className = "arts-dlg sb-hosts-dlg";
@@ -53,10 +55,16 @@ function dialog(): HTMLDialogElement {
 function hostsList(d: HTMLDialogElement) {
   const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
   if (!box) return;
-  // (whose they are comes first: the last person here may have been somebody else)
-  const known = knowOwner();
-  if (ownerAsked()) { box.textContent = "Looking…"; void known.then(() => { if (d.isConnected) hostsList(d); }); return; }
   const list = hostRecords();
+  // (whose they are comes first: the last person here may have been somebody else)
+  if (list.length) {
+    const known = knowOwner();
+    if (ownerAsked()) {
+      box.textContent = "Looking…";
+      void known.then((w) => { if (!d.isConnected) return; if (w === "unsure") box.textContent = UNSURE; else hostsList(d); });
+      return;
+    }
+  }
   box.innerHTML = list.length
     ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(h.relay ? `through ${h.relay}` : `on this computer, port ${h.port}`)}</small></span><button type="button" class="sb-forget">Forget</button></div>`).join("")
     : `<p class="muted">This browser isn't paired with any host yet.</p>`;
@@ -117,15 +125,17 @@ function askToPair(link: Pairing) {
   let dropped = false;
   const drop = () => { dropped = true; sent = false; stop.abort(); d.close(); d.remove(); toast("Sign out was chosen in this browser, so this pairing was stopped. To pair, open a new link from the host.", 5000); };
   // (the hosts of somebody who used this browser before are forgotten as the page learns who is signed in now: this link
-  //  is that person's own, and Pair waits for it)
+  //  is that person's own, and Pair waits for it. Asked as the link is shown, so it's known whose link this is)
+  void knowOwner();
   const forgotten = (e: Event) => { if ((e as CustomEvent).detail !== "other") drop(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
   d.addEventListener("close", () => { if (!d.isConnected || dropped) window.removeEventListener(HOSTS_FORGOTTEN, forgotten); });
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    await knowOwner();
+    const whose = await knowOwner(), settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
     if (dropped || stop.signal.aborted) return;
+    if (!settled) { msg.textContent = UNSURE; yes.disabled = false; yes.textContent = "Try again"; return; }
     // (as in Forget: stopped, or signed out, while the site is asked for its relays, and nothing is begun after)
     const at = linkEpoch(), relays = await relaysFor(link.relay);
     if (stop.signal.aborted || linkEpoch() !== at) return;
