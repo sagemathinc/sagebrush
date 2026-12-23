@@ -46,6 +46,8 @@ class Mask:
         self.expr = self.verb = None
         # (the columns each pick() of the running argument selects, by its arguments' identity: across.py)
         self.picks = {}
+        # (the environments of the columns made for it, column_frame())
+        self.frames = []
 
     def set(self, name, col):
         if name not in self.cols:
@@ -478,6 +480,9 @@ def _call_text(call):
     arguments, if (x) ... for an if, an operator's or an index's whole."""
     call = as_written(call)
     fn = call.fn.name if isinstance(call.fn, Sym) else None
+    if isinstance(call.fn, Lang):
+        # (a function given by an expression is no call's, but for x$f() and x[["f"]]())
+        return deparse(call.fn) + "()" if getattr(call.fn.fn, "name", None) in ("$", "[[") else ""
     if fn == "if":
         return "if (%s) ..." % deparse(call.args[0][1])
     if fn is not None and syntactic(fn):
@@ -551,6 +556,8 @@ def failing_call(sess, err, expr):
     if own:
         return ""
     where = _call_text(call)
+    if not where:
+        return ""
     # (rlang quotes a call with a backtick in it in two)
     return " in `` %s ``" % where if "`" in where else " in `%s`" % where
 
@@ -578,7 +585,27 @@ def column_frame(sess, mask):
         outer.mask = mask
         outer.bindings.update(bindings)
     sess.note_bindings(outer.parent.bindings)
+    mask.frames.append(outer.parent)
     return outer
+
+
+class _Gone(_Entry):
+    """A column in a frame whose verb, or group, isn't running: rlang's error "Obsolete data mask" after the verb, the
+    running group's column in another group."""
+    __slots__ = ()
+
+    def enter(self, sess, konts):
+        raise NotSupported("a function made in a dplyr verb's argument that reads a column after it")
+
+
+def _show(mask, there):
+    """mask's columns as they are now in the frames made for them, or, when its argument has run, gone from them."""
+    if mask.frames:
+        scope = mask.scope()
+        if not there:
+            scope = {k: _Promise(_Gone(), None) for k in scope}
+        for frame in mask.frames:
+            frame.bindings = scope
 
 
 @contextlib.contextmanager
@@ -630,6 +657,9 @@ def _calls_functions(sess, e):
         v, _ = sess._binding(e.name, sess.frame)
         while isinstance(v, _Promise) and v.value is not UNFORCED:
             v = v.value
+        if isinstance(v, RList):
+            # (a function out of a list: fs[[1]](x), fs$f(x))
+            return any(isinstance(f, RClosure) for f in v.data)
         return isinstance(v, RClosure) or isinstance(v, _Promise) and isinstance(v.expr, Lang) and \
             isinstance(v.expr.fn, Sym) and v.expr.fn.name == "function"
     return isinstance(e, Lang) and (isinstance(e.fn, Sym) and e.fn.name in ("function", "local") or _calls_functions(sess, e.fn) or
@@ -688,6 +718,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         MASKS.append((mask.scope(), len(sess.stacks)))
         SIZES.append(mask.size)
         ACTIVE.append(mask if verb is not None else None)
+        _show(mask, True)
         try:
             if verb is not None:
                 if _outer_assignment(expr, mask.cols):
@@ -701,6 +732,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         finally:
             SIZES.pop()
             ACTIVE.pop()
+            _show(mask, False)
             MASKS.pop()
     except RlangError as err:
         if verb is None or err.message == OUTSIDE:
