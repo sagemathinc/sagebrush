@@ -15,6 +15,7 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Dec 22, 2026 | Error headers of failed `do.call(strsplit, ...)`, `do.call(gsub, ...)`, `Map(strtoi, ...)` and `mapply(strrep, ...)` | Argument lists or their start, four functions, no body | Not used; the recordings and case files of both branches were checked and hold no such text |
 | Dec 22, 2026 | Error headers of two failed `regmatches<-` calls | The start of one argument list and one internal call, no body | Not used; Rill refuses both errors, no recording holds the headers, and that function's errors are not probed further |
 | Dec 22, 2026 | Error headers of a failed `do.call(data.frame, ...)` and the same call through `mapply()`; one recorded case of #22470 held the header | The start of one argument list, which the help page also shows, no body | Not used; Rill refuses that error; the recorded case was removed before landing and a test of the refusal replaces it |
+| Dec 22, 2026 | Two dplyr errors that reached top level, from probes of `group_modify()` and of `summarise()` with `across()` | An rlang backtrace, and an error header with its `Calls:` line, naming dplyr's internal functions | Not used; the saved output was deleted, the second program is not recorded, and the probe script now removes backtraces |
 
 ## Rules for probes
 
