@@ -746,7 +746,19 @@ newBuiltinModule("sys", (m) => {
   fn(m, "getrecursionlimit", () => limit);
   fn(m, "setrecursionlimit", (n: any) => ((limit = Number(n)), null));
   fn(m, "exit", (code: any = undefined) => {
-    throw markRaised(code === undefined ? T.SystemExit() : T.SystemExit(code));
+    // (as CPython's PyErr_SetObject(SystemExit, code), by code's own type and not a __class__ it claims: a SystemExit
+    // instance, or a subclass's, is raised as it is; None is no argument; a tuple, or a tuple subclass's instance, is
+    // itself the exception's args; anything else, another exception too, is its one argument. Raised as `raise`
+    // raises: its context the exception being handled, its traceback from here)
+    const mro = code === undefined || code === null ? [] : typeOf(code).$mro;
+    if (mro.includes(T.SystemExit)) throw raiseExc(code);
+    const e = code === undefined || code === null || mro.includes(T.tuple) ? T.SystemExit() : T.SystemExit(code);
+    if (mro.includes(T.tuple)) {
+      // (set, not spread into a call: a long tuple is past the JavaScript engine's argument limit)
+      e.args = code;
+      e.code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
+    }
+    throw raiseExc(e);
   });
   // (sys._getframe and _getframemodulename: index.ts)
   Object.assign(m, sysExtras);

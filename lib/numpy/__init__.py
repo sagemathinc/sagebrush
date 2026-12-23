@@ -3542,6 +3542,11 @@ def around(a, decimals=0, out=None):
 
 
 def _round_float(a, decimals):
+    if a.dtype.kind == "c":
+        result = empty_like(a)
+        result.real[...] = _round_float(a.real, decimals)
+        result.imag[...] = _round_float(a.imag, decimals)
+        return result
     if decimals == 0:
         return rint(a)
     f = _round_scale(abs(decimals))
@@ -9278,7 +9283,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
     numbers and booleans, either byte order, C or Fortran order; and arrays
     of strings ('<Un'), read only."""
     if isinstance(file, (bytes, bytearray)):
-        data = bytes(file)
+        data = bytes(memoryview(file))
     elif hasattr(file, "read"):
         data = file.read()
     else:
