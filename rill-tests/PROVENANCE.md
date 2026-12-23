@@ -40,6 +40,7 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Dec 23, 2026 | Two probes of errors inside `with()`, by a reviewer of functions that call the user's own, printed the result of `try()`, whose text includes the error's header | One call made inside `with()`, in one line of output | Not used; both outputs deleted unopened by the author, the program withdrawn; the rules below now name `try()` |
 | Dec 23, 2026 | While `as.table()` was written, a case that the probe guard had withheld was recorded all the same, by the next command of a chain | Nothing: the recording was not opened | Deleted, on no branch; the case was rewritten and recorded after the guard passed it |
 | Dec 23, 2026 | The author of an unpublished `ks.test()` noticed that three steps matched what they remembered of R's program | From memory, no text | That code is dropped; `ks.test()` is written again by another author, from the manual, published papers and outputs |
+| Dec 23, 2026 | Asked step by step, the author of the unpublished hypothesis tests recognised steps of R's program in `t.test()`, `var.test()`, `cor.test()`, `wilcox.test()` and `binom.test()`, and its arrangement in `kruskal.test()` and `oneway.test()` | From memory, no text | Those seven, and `pairwise.t.test()`, which used `t.test()`, are dropped and written again by other authors, as `ks.test()` is |
 
 ## Rules for probes
 
