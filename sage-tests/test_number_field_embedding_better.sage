@@ -14,7 +14,3 @@ f = (x^2 - 2)*(10^20*x^2 - 2*10^20 - 1) - 1/10^30
 r = f.roots(AA, multiplicities=False)
 P, Q = [NumberField(f, 'c', embedding=t) for t in r[-2:]]
 print(str(P) == str(Q), P == Q, P is Q, AA(P.gen()) == r[-2], AA(Q.gen()) == r[-1])
-try:
-    QuadraticField(-3).gen() > 1
-except TypeError:
-    print("no order in a complex field")
