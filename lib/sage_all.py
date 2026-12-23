@@ -3552,8 +3552,13 @@ def factor(n, proof=None, **kwds):
     if n > 1 << 40:
         # the Rust engine (sagebrush.nf.factor_integer)
         from _sagebrush_lib import nf as _nfmod
+        k = 1
+        if 256 < n.bit_length() <= 1 << 13:
+            # (a perfect power b^k by b: the engine looks for the root of each cofactor anew)
+            from _sage_integer import perfect_power
+            n, k = (int(v) for v in perfect_power(n))
         for p, e in _nfmod.factor_integer(n):
-            out[p] = out.get(p, 0) + e
+            out[p] = out.get(p, 0) + e * k
     else:
         _factor_into(n, out)
     # every factor prime (BPSW; proven with proof=True): a composite is never reported as a prime

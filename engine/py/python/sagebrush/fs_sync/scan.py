@@ -217,6 +217,68 @@ class ScanResult:
     case_insensitive: bool = False
     hashed: int = 0                                 # files whose contents were read (the rest kept a known hash)
     temps: list = field(default_factory=list)       # download temps met (on-disk spelling), for move.sweep_temps
+    #: NFC relative path -> the on-disk spelling, for every folder walked: a new file in one goes there, not into a second
+    #: folder that is the same name composed
+    folders: dict = field(default_factory=dict)
+
+    def raw(self, path):
+        """Where `path` is, or would be made, as spelled on disk: a file or folder here by its own spelling, else the deepest
+        of its folders that is here by its own, and the rest as `path` has it (NFC)."""
+        if path in self.files:
+            return self.files[path].raw or path
+        i = self._here(path)
+        return self.folders[path[:i]] + path[i:] if i > 0 else path
+
+    def _here(self, path):
+        """Where in `path` the deepest folder the scan walked ends: `path` itself or one above it; 0 or less if none is."""
+        i = len(path)
+        while i > 0 and path[:i] not in self.folders:
+            i = path.rfind("/", 0, i)
+        return i
+
+    def folders_here(self, path):
+        """How many of the folders above `path`, from the top, the scan walked: they were here, so one of them missing now
+        was moved, removed or respelled since, and isn't made again (that could be a second folder of the same name)."""
+        i = self._here(path.rpartition("/")[0])
+        return path.count("/", 0, i) + 1 if i > 0 else 0
+
+    def known(self, side, rows=False):
+        """`side` ({path: anything}: this computer's files, the workspace's, or with `rows` the base's) without what the scan
+        skipped and everything under it (design/fs-sync.md §2.2: skipped here means unknown, never deleted). Each of the
+        three goes through this before it is given to `plan`. On a case-insensitive filesystem a row is also left out if it
+        has a skipped name in another case: it may be from before a rename. (Such a name in the workspace is a clash, which
+        `plan` lists.)"""
+        skipped = {p.rstrip("/") for p, _ in self.skipped}
+        if not skipped:
+            return dict(side)
+        here = self._names_here() if rows and self.case_insensitive else lambda p: (p,)
+
+        def is_known(p):
+            while p not in skipped:
+                p = p.rpartition("/")[0]
+                if not p:
+                    return True
+            return False
+        return {p: v for p, v in side.items() if all(map(is_known, here(p)))}
+
+    def _names_here(self):
+        """A function from a path to those here that are the same name without case, folder by folder: only itself if it is
+        here so spelled (two such names are two files to this disk), else each of them, as the scan can't tell which one
+        the path was; a name that isn't here is as spelled, in each folder it may be in."""
+        ours, by_key, memo = set(self.files) | set(self.names), {}, {"": ("",)}
+        for p in ours:
+            folder, _, name = p.rpartition("/")
+            by_key.setdefault((folder, _name_key(name)), []).append(p)
+
+        def here(p):
+            if p not in memo:
+                folder, _, name = p.rpartition("/")
+                key, found = _name_key(name), [p] if p in ours else []
+                for up in () if found else here(folder):
+                    found += by_key.get((up, key)) or [up + "/" + name if up else name]
+                memo[p] = tuple(found)
+            return memo[p]
+        return here
 
 
 # ---------------------------------------------------------------------------- refusals before anything (§1)
@@ -319,10 +381,18 @@ class Ignore:
 
     @staticmethod
     def _class(body):
-        """`[body]` as a regex class, or None if it isn't a valid one."""
-        if body.startswith("!"):
-            body = "^" + body[1:]
-        rx = "[" + body.replace("\\", "\\\\") + "]"
+        """`[body]` as a regex class, or None if it isn't a valid one. Its single characters are taken in NFC, as the paths
+        are; the ends of a range are as written (another end would be another range)."""
+        neg, body = ("^", body[1:]) if body[:1] in ("!", "^") else ("", body)
+        out, run, i = [], [], 0
+        while i < len(body):
+            if body[i + 1:i + 2] == "-" and i + 2 < len(body):
+                out += [unicodedata.normalize("NFC", "".join(run)), body[i:i + 3]]
+                run, i = [], i + 3
+            else:
+                run.append(body[i])
+                i += 1
+        rx = "[" + neg + ("".join(out) + unicodedata.normalize("NFC", "".join(run))).replace("\\", "\\\\") + "]"
         try:
             re.compile(rx)
         except re.error:
@@ -331,40 +401,41 @@ class Ignore:
 
     @classmethod
     def _regex(cls, pat, anchored):
-        out, i = [], 0
+        """`pat` as a regex. Its literal characters are taken in NFC, as the paths it is matched against are: an accent
+        typed or copied decomposed matched nothing."""
+        out, lit, i, last = [], [], 0, pat.rfind("]")
+
+        def add(rx, n):
+            if lit:
+                out.append(re.escape(unicodedata.normalize("NFC", "".join(lit))))
+                lit.clear()
+            out.append(rx)
+            return i + n
         while i < len(pat):
             c = pat[i]
             if c == "\\" and i + 1 < len(pat):
-                out.append(re.escape(pat[i + 1]))
+                lit.append(pat[i + 1])
                 i += 2
             elif pat.startswith("**/", i):
-                out.append("(?:.*/)?")
-                i += 3
+                i = add("(?:.*/)?", 3)
             elif pat.startswith("/**", i) and i + 3 == len(pat):
-                out.append("/.*")
-                i += 3
+                i = add("/.*", 3)
             elif pat.startswith("**", i):
-                out.append(".*")
-                i += 2
+                i = add(".*", 2)
             elif c == "*":
-                out.append("[^/]*")
-                i += 1
+                i = add("[^/]*", 1)
             elif c == "?":
-                out.append("[^/]")
-                i += 1
-            elif c == "[":
-                j = pat.find("]", i + 2)
+                i = add("[^/]", 1)
+            else:
+                j = pat.find("]", i + 2) if c == "[" and i + 2 <= last else -1
                 rx = cls._class(pat[i + 1:j]) if j >= 0 else None
                 if rx is None:
-                    out.append(re.escape("["))
+                    lit.append(c)
                     i += 1
                 else:
-                    out.append(rx)
-                    i = j + 1
-            else:
-                out.append(re.escape(c))
-                i += 1
-        return ("^" if anchored else "^(?:.*/)?") + "".join(out) + "$"
+                    i = add(rx, j + 1 - i)
+        add("$", 0)
+        return ("^" if anchored else "^(?:.*/)?") + "".join(out)
 
     def ignored(self, path, is_dir):
         hit = False
@@ -583,8 +654,10 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     def clash(rel):
         """A second spelling of `rel` (as NFC): drop what the first one brought, and list both."""
         clashes.add(rel)
-        for p in [p for p in out.files if p == rel or p.startswith(rel + "/")]:
-            del out.files[p]
+        for d in (out.files, out.folders):
+            for p in [p for p in d if p == rel or p.startswith(rel + "/")]:
+                del d[p]
+        out.names.setdefault(rel, False)                # (a file that was kept left it: the name is still in use)
         out.skipped.append((rel, NFC_CLASH))
         out.skipped.append((rel, NFC_CLASH))
 
@@ -663,6 +736,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
             except OSError:
                 out.skipped.append((rel + "/", UNREADABLE))
                 return
+            out.folders[rel] = raw
             try:
                 walk(sub, rel, raw, depth + 1, ignore)
             finally:
