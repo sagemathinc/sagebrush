@@ -3748,7 +3748,7 @@ class FFMatrix:
             (1)
         """
         from _sage_matrix import Matrix
-        x = _nf()._solve_meeting(self, b, check)
+        x = _nf()._solve_meeting(self, b, check, extend)
         if x is not None:
             return x
         S = b.base_ring() if isinstance(b, (FFMatrix, Matrix)) else _vec_base(b)

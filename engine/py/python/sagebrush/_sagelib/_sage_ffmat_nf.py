@@ -120,20 +120,34 @@ def _matrix_times_vector(M, v, left):
 
 def _polynomials(b):
     """The ring of the polynomials (or fractions) in a vector over SR like
-    vector([t, 1]), of them and of rational numbers; else None."""
+    vector([t, 1]) or vector([1/t, 1/2]), of them and of rational numbers;
+    else None."""
     import _sage_matrix as sm
+    from _sage_frac import _FractionField
     sa = _sa()
     if b.base_ring() is not sa.SR:
         return None
-    P = [sa.parent(x) for x in b if not isinstance(x, (int, _F))]
-    return P[0] if P and sm._poly_base(P[0]) and all(p is P[0] for p in P) else None
+    P = {sa.parent(x) for x in b if not isinstance(x, (int, _F))}
+    if not P or not all(sm._poly_base(p) for p in P):
+        return None
+    F = [p for p in P if isinstance(p, _FractionField)]
+    T = [p for p in P if p not in F] or [F[0].ring()]
+    if len(T) > 1 or len(F) > 1 or F and F[0].ring() is not T[0]:
+        return None
+    if T[0].base_ring() is sa.ZZ and any(isinstance(x, _F) and x.denominator != 1 for x in b):
+        # (vector([z, 1/2]) for z in ZZ['z'] is over QQ['z'])
+        T = [sa.QQ[T[0].variable_name()]]
+        F = F and [T[0].fraction_field()]
+    return F[0] if F else T[0]
 
 
-def _solve_poly_side(M, b, check=True):
+def _solve_poly_side(M, b, check=True, extend=True):
     """M.solve_right(b, check) for M over a ring of numbers and a vector b of
     polynomials or fractions in one variable; None for the others.  With b
     the sum of b_j*u^j over d, the solution is the sum of x_j*u^j over d for
     M*x_j = b_j: the systems are solved where M and the coefficients meet.
+    With extend=False and polynomials in b, it is over the ring of polynomials
+    and not its fraction field; for M and b over ZZ, each x_j is integral.
 
     TESTS::
 
@@ -147,6 +161,12 @@ def _solve_poly_side(M, b, check=True):
         ((-2*t + 3/2, t - 1/2), (4))
         sage: matrix(RDF, [[1, 2], [2, 4]]).solve_right(vector(R, [t, 2*t]))
         (t, 0)
+        sage: z = ZZ['z'].gen(); x = matrix(ZZ, [[2]]).solve_right(vector([2*z]), extend=False); x, x.base_ring()
+        ((z), Univariate Polynomial Ring in z over Integer Ring)
+        sage: matrix(ZZ, [[2]]).solve_right(vector([z]), extend=False)
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
         sage: matrix(QQ, [[1], [1]]).solve_right(vector(R, [t, t + 1]))
         Traceback (most recent call last):
         ...
@@ -169,14 +189,17 @@ def _solve_poly_side(M, b, check=True):
         raise ValueError("number of rows of self must equal degree of right-hand side")
     d, nums = T(1), list(b)
     if T is not S:
+        nums = [S(x) for x in nums]
         for x in {repr(x.denominator()): x.denominator() for x in nums}.values():
             if x != 1:
                 d = d.lcm(x)
-        nums = [T((S(x) * d).numerator()) for x in nums]
+        nums = [T((x * d).numerator()) for x in nums]
     rows = [T(x).list() for x in nums]
     n = max([len(r) for r in rows] + [1])
+    whole = not extend and T is S  # (the solution in polynomials)
+    integral = whole and R is sa.ZZ and C is sa.ZZ
     try:
-        xs = [M.solve_right(sa.vector(C, [r[j] if j < len(r) else 0 for r in rows]), check) for j in range(n)]
+        xs = [M.solve_right(sa.vector(C, [r[j] if j < len(r) else 0 for r in rows]), check, **({"extend": False} if integral else {})) for j in range(n)]
     except (ValueError, NotImplementedError) as e:
         if type(e) is ValueError or n == 1 or not _num_kind(R):
             raise
@@ -199,6 +222,10 @@ def _solve_poly_side(M, b, check=True):
         u = sa.SR(T.gen())
         at = lambda cs: sum((c * u ** j for j, c in enumerate(cs)), sa.SR(0))
         return _sr_vector([at(cs) / at(map(sa.SR, d.list())) for cs in zip(*xs)])
+    if whole:
+        A = F[T.variable_name()]
+        x = [A(list(cs)) for cs in zip(*xs)]
+        return sa.vector(A, x) if sm._poly_base(A) else sa.vector(x)
     d0 = d.list()[0] if d.degree() <= 0 else None
     try:
         A = F[T.variable_name()]
@@ -218,7 +245,7 @@ def _solve_poly_side(M, b, check=True):
     return sa.vector(P, [P(A(list(cs))) / P(D) for cs in zip(*xs)])
 
 
-def _solve_meeting(M, b, check=True):
+def _solve_meeting(M, b, check=True, extend=True):
     """M.solve_right(b, check) over the ring where M and b meet, when one of
     them is over a number field, AA, QQbar or SR; None for the others, for
     two over one ring, and for rings whose meeting isn't known.
@@ -235,7 +262,7 @@ def _solve_meeting(M, b, check=True):
     is_mat = isinstance(b, (sm.Matrix, FFMatrix))
     if not is_mat and _vec_base(b) is None:
         return None
-    x = _solve_poly_side(M, b, check)
+    x = _solve_poly_side(M, b, check, extend)
     if x is not None:
         return x
     sa = _sa()

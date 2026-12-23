@@ -3055,6 +3055,10 @@ class Matrix:
             (3, 1)
             sage: x = matrix(ZZ, [[4, 6]]).solve_right(vector(ZZ, [10]), extend=False); 4*x[0] + 6*x[1], x.base_ring()
             (10, Integer Ring)
+            sage: z = ZZ['z'].gen(); matrix(ZZ, [[2]]).solve_right(vector([2*z + 4]), extend=False)
+            (z + 2)
+            sage: matrix(ZZ, [[2, 3]]).solve_right(vector([z]), extend=False)  # sagebrush only (Sage: ArithmeticError)
+            (2*z, -z)
             sage: matrix(ZZ, [[4, 6]]).solve_right(vector(ZZ, [5]), extend=False)
             Traceback (most recent call last):
             ...
@@ -3063,7 +3067,7 @@ class Matrix:
             (2)
         """
         if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
-            x = _ffmat()._nf()._solve_meeting(self, B, check)
+            x = _ffmat()._nf()._solve_meeting(self, B, check, extend)
             if x is not None:
                 return x
             import _sage_matrix_more
@@ -3072,7 +3076,7 @@ class Matrix:
             # (as Sage: a list, tuple or generator is refused, not read)
             raise TypeError("the second argument must be a vector or a matrix")
         if isinstance(B, Vector) and B.base_ring() not in (_sa().ZZ, _sa().QQ):
-            x = _ffmat()._nf()._solve_poly_side(self, B, check)
+            x = _ffmat()._nf()._solve_poly_side(self, B, check, extend)
             if x is not None:
                 return x
         if self._base is _sa().SR:
