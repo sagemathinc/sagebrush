@@ -774,15 +774,29 @@ def _one(b, out, dim):
                                         "dimnames": RList([out.attrs["names"]], b.attrs["dimnames"].attrs), "class": TABLE})
 
 
-def head_rows(x, k, tail, call, keepnums=True):
+def _keepnums(more):
+    """tail(keepnums =) of a matrix: by its name, or the first argument after n."""
+    given = [v for name, v in more if name == "keepnums"] or [v for name, v in more if name is None]
+    if any(name is not None and (name == "addrownums" or "keepnums".startswith(name)) and name != "keepnums" for name, _ in more):
+        raise NotSupported("tail() of a matrix with these arguments")
+    if not given:
+        return True
+    v = given[0]
+    if not isinstance(v, RVector) or v.type != "logical" or len(v.data) != 1 or v.data[0] is None:
+        raise NotSupported("tail(keepnums =) other than one TRUE or FALSE")
+    return v.data[0]
+
+
+def head_rows(x, k, tail, call, more=()):
     """The first (last) k rows of a matrix: under their own names, or tail()'s under their numbers, "[9,]", padded to one
-    width, unless keepnums is FALSE (R 4.5.3)."""
+    width, unless more has keepnums = FALSE (R 4.5.3)."""
+    keepnums = tail and _keepnums(more)
     nr, _ = dim_of(x)
     with mem.reserve(2 * k, "integer", (k, "character")):
         rows = range(nr - k, nr) if tail else range(k)
         out = array_part(x, [int_([i + 1 for i in rows]), MISSING], False, call)
         dn = out.attrs.get("dimnames")
-        if tail and keepnums and (dn is None or dn.data[0] is NULL):
+        if keepnums and (dn is None or dn.data[0] is NULL):
             if not k:
                 raise NotSupported("tail() of a matrix that keeps no row")
             labels = ["[%d,]" % (i + 1) for i in rows]
@@ -794,7 +808,7 @@ def head_rows(x, k, tail, call, keepnums=True):
 
 def _head(sess, f, call, args, known=()):
     x = args[0][1]
-    if not is_table(x) or any(is_table(v) for _, v in args[1:]):
+    if not is_table(x) or any(is_table(v) or name == "x" for name, v in args[1:]):
         raise NotSupported("this call of a table")
     b = bare(x)
     if is_array(b) and len(dim_of(b)) > 2:

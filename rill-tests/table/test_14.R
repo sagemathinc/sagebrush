@@ -254,3 +254,19 @@ t[1, 1] <- NA
 print(t, zero.print = ".")
 #-- zero-print-column-refused
 print(table(factor(c("a", "a"), c("a", "b")), factor(c("x", "x"), c("x", "y"))) * 10L, zero.print = ".")
+#-- apply-row-names
+m <- matrix(1:4, 2)
+apply(m, 2, table)
+apply(matrix(c(1, 2, 2, 1), 2), 2, table)
+apply(m, 2, function(v) structure(v, names = v))
+attributes(apply(m, 2, function(v) c(table(v))))
+#-- own-head-refused
+head.matrix <- function(x, ...) 42
+head(matrix(1:4, 2))
+#-- own-tail-refused
+tail.default <- function(x, ...) 42
+tail(5:9)
+#-- head-x-later-refused
+tail(2, x = 5:9)
+#-- ftable-subset-refused
+ftable(a ~ b, data.frame(a = 1:2, b = 1:2), subset = b == 1)

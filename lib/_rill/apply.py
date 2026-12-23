@@ -335,7 +335,12 @@ def _simplify(result, scalar_names=True):
                 names = _scalar_names(result, names)
             return RVector(out_type, data, _names(names))
         from .mat import _make
-        return _make(out_type, data, width, n, names_of(first), names)
+        rows = names_of(first)
+        if not scalar_names and rows is not None and any(
+                (g := names_of(v)) is None or g.data != rows.data for v in result.data):
+            # (apply() keeps the row names all the results have: rill-tests/table/test_14.R apply-row-names)
+            rows = None
+        return _make(out_type, data, width, n, rows, names)
 
 
 def _simplify_apply(result):

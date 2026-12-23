@@ -1144,9 +1144,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     attrs = getattr(v, "attrs", None)
     if attrs and "row.vars" in attrs and isinstance(v, RVector):
         from .ftables import print_ftable
-        if any(name not in ("x", None, "digits") for name, _ in args or ()):
-            raise NotSupported("print() of a flat table with these arguments")
-        print_ftable(sess, v, fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
+        print_ftable(sess, v, args, fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                                           sess.options["width"] if width is None else width))
         return
     if attrs and not attrs.keys() <= PLAIN_ATTRS and ("class" not in attrs or user_marked(v)):
@@ -2134,7 +2132,7 @@ _TABLE_FUNCTIONS = (
     ("as.data.frame.matrix", Closure("x", "row.names", "optional", "make.names", DOTS, "stringsAsFactors",
                                                 required=("x",))),
     ("append", Closure("x", "values", "after", required=("x", "values"))),
-    ("ftable", Closure(DOTS, "exclude", "row.vars", "col.vars")),
+    ("ftable", Closure(DOTS, "exclude", "row.vars", "col.vars", "subset")),
 )
 cbind_data_frame_ = _lazy("dfbind", "cbind.data.frame")
 rbind_data_frame_ = _lazy("dfbind", "rbind.data.frame")

@@ -920,6 +920,26 @@
    "reason": "print(zero.print =) of a table with a column of only zeros (R 4.5.3 gives it a width of its own): refused (A3: table methods)",
    "sha256": "59484a10be92f7b8cace7a1b1e04f49634a1aa9af0d541347b891edefe5323da"
   },
+  "rill-tests/table/test_14.R#own-head-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own head.matrix: refused (A3: table methods)",
+   "sha256": "8a1091efebdfc740ad577903a204917625d0c0714f5795233b4a38937666872a"
+  },
+  "rill-tests/table/test_14.R#own-tail-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own tail.default: refused (A3: table methods)",
+   "sha256": "fa6fb15b945d12e0c6748fc2dc208384747349518f04f9f9eafcce335ba026f8"
+  },
+  "rill-tests/table/test_14.R#head-x-later-refused": {
+   "class": "not-implemented",
+   "reason": "head() or tail() whose x is named after another argument: refused (A3: table methods)",
+   "sha256": "764b957bb96a3510864871b74c8b4d9b8309aee5a80a69121df0209261f9e982"
+  },
+  "rill-tests/table/test_14.R#ftable-subset-refused": {
+   "class": "not-implemented",
+   "reason": "ftable(subset =) of a formula: refused (A3: table methods)",
+   "sha256": "94e77b7afb244968191d9141e046b663f6cb4ad4b2cbaef4b7c5c7191a8267bf"
+  },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
    "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",

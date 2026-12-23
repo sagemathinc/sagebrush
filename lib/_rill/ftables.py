@@ -24,8 +24,8 @@ def ftable(sess, call, args):
     from .frames import is_df
     rows, cols = _arg(args, "row.vars"), _arg(args, "col.vars")
     rest = [(name, v) for name, v in args if name not in ("row.vars", "col.vars")]
-    if not rest:
-        raise NotSupported("ftable() without a table")
+    if not rest or any(name == "subset" for name, _ in args):
+        raise NotSupported("ftable() without a table or with subset =")
     x = rest[0][1]
     from .dispatch import refuse_own_default
     refuse_own_default(sess, "ftable", x)
@@ -150,10 +150,12 @@ def _flat(sess, b, by_row, by_col):
                                   "col.vars": vars_(order[k:][::-1])})
 
 
-def print_ftable(sess, v, opts):
+def print_ftable(sess, v, args, opts):
     """print() of a flat table: its columns' variables above, its rows' to the left, a label where it changes."""
     from . import fmt
     from .dispatch import refuse_own_method
+    if any(name not in ("x", None, "digits") for name, _ in args or ()):
+        raise NotSupported("print() of a flat table with these arguments")
     for g in ("print", "format"):
         refuse_own_method(sess, g, ["ftable"])
     nr, nc = v.attrs["dim"].data
