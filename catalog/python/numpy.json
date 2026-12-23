@@ -3897,5 +3897,34 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.flatiter",
+    "kind": "class",
+    "signature": "()",
+    "summary": "The iterator a.flat returns: an array's elements in C order, to iterate over, index or assign to.",
+    "doc": "Made by an array's `flat` attribute, never called. Integers, slices, index lists and masks count elements in C order whatever the array's memory layout. Assigning repeats the values given until the places are filled.",
+    "examples": [
+      {
+        "code": "a = np.array([[1, 2], [3, 4]])\nisinstance(a.flat, np.flatiter)",
+        "expected": "True\n"
+      },
+      {
+        "code": "a = np.array([[1, 2], [3, 4]])\na.T.flat[1:3]",
+        "expected": "array([3, 2])\n"
+      },
+      {
+        "code": "a = np.array([[1, 2], [3, 4]])\na.flat[::3] = 0\na",
+        "expected": "array([[0, 2],\n       [3, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its examples and by numpy-tests/test_flatiter_ops.py, not reviewed line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numpy.ndindex"
+    ],
+    "upstream_version": "NumPy 2.5.1"
   }
 ]
