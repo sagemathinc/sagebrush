@@ -324,6 +324,8 @@ export class SyncClient {
   private conn: Conn | null = null;
   private running = false;
   private fetching = false;
+  /** A start asked for while the queue ran (fetchKick). */
+  private fetchAgain = false;
   private again = false;
   private bucket: Bucket;
   /** the retry timers of `timerNs` ("-": before a namespace is known, in memory only) */
@@ -1940,10 +1942,17 @@ export class SyncClient {
 
   // ---- downloads (C5, L1, L2, D9: sync-fetch.ts)
 
-  /** The fetch queue run, if it isn't running: lanes of at most CLIENT.downloadsAtOnce, each item reserved first. */
+  /** The fetch queue run: lanes of at most CLIENT.downloadsAtOnce, each item reserved first.  Asked for while it runs, it
+   * runs once more after (#22869): the run going on may be a connection's that has ended, or end at another file's
+   * failure, and then nothing else would start the queue for the files it left. */
   private fetchKick(c: Conn) {
-    if (!this.opts.onIndex || this.fetching || this.conn !== c) return;
+    if (!this.opts.onIndex || this.conn !== c) return;
+    if (this.fetching) {
+      this.fetchAgain = true;
+      return;
+    }
     this.fetching = true;
+    this.fetchAgain = false;
     void (async () => {
       try {
         await this.fetchQueue(c);
@@ -1951,6 +1960,7 @@ export class SyncClient {
         if (!(e instanceof Fenced)) console.warn("sync: downloads:", e);
       } finally {
         this.fetching = false;
+        if (this.fetchAgain && this.conn && !this.stopped) this.fetchKick(this.conn);
       }
     })();
   }
@@ -1966,11 +1976,26 @@ export class SyncClient {
       if (left > 0) return this.wake(c, "fetch", this.clock.now() + left, () => this.fetchKick(c));
       const items = await queued(this.w, c.ns, CLIENT.downloadsAtOnce * 4);
       if (!items.length) return;
-      let at = 0, stop = false;
+      let at = 0, stop = false, fenced: Fenced | undefined;
       const lanes = Array.from({ length: Math.min(CLIENT.downloadsAtOnce, items.length) }, async () => {
-        while (!stop && at < items.length && this.conn === c) if ((await this.fetchOne(c, items[at++])) === "wait") stop = true;
+        while (!stop && at < items.length && this.conn === c) {
+          const it = items[at++];
+          try {
+            if ((await this.fetchOne(c, it)) === "wait") stop = true;
+          } catch (e) {
+            // (a file that couldn't be stored fails as one that couldn't be read does: tried again under the timer.  Kept
+            // in its lane: a run ends when every lane has, so two runs never add up to more lanes than the limit)
+            stop = true;
+            if (e instanceof Fenced) fenced = e;
+            else {
+              console.warn("sync: a download:", e);
+              await this.fetchFail(c, it, undefined, "the download couldn't be stored in this browser").catch((x) => console.warn("sync: a download:", x));
+            }
+          }
+        }
       });
       await Promise.all(lanes);
+      if (fenced) throw fenced;
       if (stop) return;
     }
   }
@@ -2042,7 +2067,10 @@ export class SyncClient {
         const ra = isNat(body.retry_after) ? body.retry_after : h && /^\d{1,7}$/.test(h) ? Number(h) * 1000 : undefined;
         // (the URL's request refused for the budget: the whole queue paused, durably (L1))
         if (fromSite && (res.status === 429 || body.error === "rate")) {
-          await this.metaPut(pauseKey(c.ns), { until: this.clock.now() + (ra ?? CLIENT.budgetPauseMs) });
+          const was = await this.metaGet<{ until: number }>(pauseKey(c.ns));
+          const until = Math.max(was?.until ?? 0, this.clock.now() + (ra ?? CLIENT.budgetPauseMs));
+          await this.metaPut(pauseKey(c.ns), { until });
+          this.wake(c, "fetchPause", until, () => this.fetchKick(c));
           return "wait";
         }
         if (fromSite && (res.status === 401 || (res.status === 409 && body.error === "conflict"))) {
@@ -2076,7 +2104,7 @@ export class SyncClient {
       const out = await install(this.w, c.ns, it, bytes);
       if (out === "installed") this.stats.installed++;
       else this.stats.stale++;
-      await this.timerOk(c.ns, "fetch");
+      await this.fetchOk(c.ns);
       return "done";
     } finally {
       token();
@@ -2105,6 +2133,17 @@ export class SyncClient {
       return null;
     }
     return n === size ? out : null;
+  }
+
+  /** A download done: the retry timer ended, unless a failure beside it set one that is still to come (nothing is asked
+   * for while one runs, so it is of this run): that wait stands, its next one starting over from the first step. */
+  private async fetchOk(ns: string) {
+    const t = ns === this.timerNs ? this.timers.get("fetch") : undefined;
+    if (!t || t.at <= this.clock.now()) return this.timerOk(ns, "fetch");
+    if (t.n === 1) return;
+    const first = { ...t, n: 1 };
+    this.timers.set("fetch", first);
+    if (ns !== "-") await this.metaPut(key(ns, "retry:fetch"), first);
   }
 
   private async fetchFail(c: Conn, it: FetchItem, ra?: number, why?: string): Promise<"wait"> {
@@ -2503,7 +2542,9 @@ export class SyncClient {
     const cap = kind === "connect" && (this.opts.net ?? browserNet).online() ? Math.min(max, onlineMax) : max;
     const base = Math.min(cap, min * 2 ** (n - 1));
     const ms = retryAfter !== undefined ? retryAfter : Math.round(base * (1 + (this.clock.random() * 2 - 1) * jitter));
-    const t: Timer = { at: this.clock.now() + ms, n, ...(retryAfter !== undefined ? { server: true as const } : {}) };
+    let t: Timer = { at: this.clock.now() + ms, n, ...(retryAfter !== undefined ? { server: true as const } : {}) };
+    // (downloads run side by side: one's failure never shortens the wait the server asked another for)
+    if (kind === "fetch" && prev?.server && prev.at > t.at) t = { at: prev.at, n, server: true };
     if (ns === this.timerNs) {
       this.timers.set(kind, t);
       if (ns !== "-") await this.metaPut(key(ns, "retry:" + kind), t);
