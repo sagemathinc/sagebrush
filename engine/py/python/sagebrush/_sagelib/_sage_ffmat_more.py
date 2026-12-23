@@ -740,6 +740,7 @@ class FFMatrixMethods:
             raise TypeError("matrix must be square, not %d x %d" % (r, c))
 
     def _eigenvectors(self, side):
+        from _sage_ffmat import _frozen
         self._square_for(side)
         ev = self._split_eigenvalues("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar")
         n = self.nrows()
@@ -748,7 +749,7 @@ class FFMatrixMethods:
             M = self - lam * identity_matrix(self._base, n)
             if side == "left":
                 M = M.transpose()
-            out.append((lam, _Sequence(FFVector(self._base, r) for r in M._kernel_basis()), _sa().Integer(e)))
+            out.append((lam, _Sequence(_frozen(FFVector(self._base, r)) for r in M._kernel_basis()), _sa().Integer(e)))
         return out
 
     def eigenvectors_right(self, *args, **kwds):
