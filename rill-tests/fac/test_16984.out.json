@@ -9,13 +9,13 @@
   {
    "id": "fac-16984-duplicated-levels-error",
    "status": 1,
-   "stderr": "Error in `levels<-`(`*tmp*`, value = as.character(levels)) : \n  factor level [3] is duplicated\nCalls: factor\nExecution halted\n",
+   "stderr": "Error: factor level [3] is duplicated\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "fac-16984-duplicated-levels-error-later",
    "status": 1,
-   "stderr": "Error in `levels<-`(`*tmp*`, value = as.character(levels)) : \n  factor level [3] is duplicated\nCalls: factor\nExecution halted\n",
+   "stderr": "Error: factor level [3] is duplicated\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -33,13 +33,13 @@
   {
    "id": "fac-16984-duplicated-levels-error-ordered",
    "status": 1,
-   "stderr": "Error in `levels<-`(`*tmp*`, value = as.character(levels)) : \n  factor level [2] is duplicated\nCalls: ordered -> factor\nExecution halted\n",
+   "stderr": "Error: factor level [2] is duplicated\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "fac-16984-duplicated-levels-error-in-function",
    "status": 1,
-   "stderr": "Error in `levels<-`(`*tmp*`, value = as.character(levels)) : \n  factor level [2] is duplicated\nCalls: g -> factor\nExecution halted\n",
+   "stderr": "Error: factor level [2] is duplicated\nExecution halted\n",
    "stdout": ""
   },
   {

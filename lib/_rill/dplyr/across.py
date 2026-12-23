@@ -1,5 +1,5 @@
 """across(), pick(), if_any(), if_all(), cur_column() and where() (dplyr 1.2.1, tidyselect 1.2.1), and group_modify(),
-group_map() and group_walk(): what they do, observed as black boxes on R 4.5.3 (rill-tests/dplyr/test_7.R).
+group_map() and group_walk(): what they do, observed as black boxes on R 4.5.3 (rill-tests/dplyr/test_9.R).
 
 - across(.cols, .fns, .names =) is a tibble of the selected columns, each through each function; the verbs put an
   unnamed data frame's columns among theirs (attach.py, groups.py), all computed before any is set:
@@ -14,7 +14,7 @@ from ..eval import Callback, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
-from .mask import MASKS, ColumnFrame, _call_text, column_frame, jumps
+from .mask import ACTIVE, ColumnFrame, _call_text, column_frame, jumps
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
 from .tidyselect import Names, SelectError, select_columns
@@ -81,9 +81,9 @@ def _apart(mask, call):
 
 
 def _current(call, fn):
-    if not MASKS or MASKS[-1] is None:
+    if not ACTIVE or ACTIVE[-1] is None:
         raise RlangError(OUTSIDE, call, "across" if fn.startswith("if_") else fn)
-    return MASKS[-1]
+    return ACTIVE[-1]
 
 
 def _calls(e, name):
@@ -333,7 +333,7 @@ def predicate(sess, f, column):
     try:
         return call_function(sess, f, (), call)
     except RError as err:
-        if not MASKS or MASKS[-1] is None:
+        if not ACTIVE or ACTIVE[-1] is None:
             raise NotSupported("an error in where()'s function outside a verb of values")
         if err.call is not None and _own(sess, err, call):
             err.call = Lang(Sym("predicate"), [])
@@ -368,7 +368,7 @@ def _computed(sess, fn, col, value, f, name, apart):
         if not own and inline:
             made = f.definition
             err.call = _with_column(err.call, made.args[1][1], [nm for nm, _ in made.args[0][1].items][:1] + [".x", "."], col)
-        if apart and fn != "across" and MASKS[-1].verb == "filter":
+        if apart and fn != "across" and ACTIVE[-1].verb == "filter":
             # (dplyr takes filter()'s if_any() apart into conditions, which keep their own errors)
             by_stop = inline and err.call is not None and not (err.message.startswith("object '") and
                                                                err.message.endswith(" not found"))
@@ -471,7 +471,7 @@ def cur_column_(sess, call, args):
         raise NotSupported("cur_column() with arguments")
     if not _COLUMN:
         text = "Must only be used inside `across()`."
-        raise RError(text, call) if MASKS else RlangError(text, call, "cur_column")
+        raise RError(text, call) if ACTIVE else RlangError(text, call, "cur_column")
     return RVector("character", [_COLUMN[-1]])
 
 

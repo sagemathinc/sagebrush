@@ -63,19 +63,19 @@
   {
    "id": "map-simplify-error",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  formal argument \"SIMPLIFY\" matched by multiple actual arguments\nCalls: Map\nExecution halted\n",
+   "stderr": "Error: formal argument \"SIMPLIFY\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-moreargs-vector",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  argument 'MoreArgs' of 'mapply' is not a list or pairlist\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: argument 'MoreArgs' of 'mapply' is not a list or pairlist\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-moreargs-vector-named",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  argument 'MoreArgs' of 'mapply' is not a list or pairlist\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: argument 'MoreArgs' of 'mapply' is not a list or pairlist\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -87,7 +87,7 @@
   {
    "id": "map-fun-named",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  formal argument \"FUN\" matched by multiple actual arguments\nCalls: Map\nExecution halted\n",
+   "stderr": "Error: formal argument \"FUN\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -117,25 +117,25 @@
   {
    "id": "map-use-names-na",
    "status": 1,
-   "stderr": "Error in if (USE.NAMES && length(dots)) { : \n  missing value where TRUE/FALSE needed\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-moreargs-twice",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  formal argument \"MoreArgs\" matched by multiple actual arguments\nCalls: Map\nExecution halted\n",
+   "stderr": "Error: formal argument \"MoreArgs\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-stop-moreargs",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : x\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-stop-usenames",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : x\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -147,7 +147,7 @@
   {
    "id": "mapply-use-names-na",
    "status": 1,
-   "stderr": "Error in if (USE.NAMES && length(dots)) { : \n  missing value where TRUE/FALSE needed\nCalls: mapply\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -159,7 +159,7 @@
   {
    "id": "map-recycle-warn",
    "status": 0,
-   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) :\n  longer argument not a multiple of length of shorter\n",
+   "stderr": "Warning message:\nlonger argument not a multiple of length of shorter \n",
    "stdout": "[1] 3\n"
   },
   {
@@ -183,19 +183,19 @@
   {
    "id": "map-alias",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  formal argument \"SIMPLIFY\" matched by multiple actual arguments\nCalls: m\nExecution halted\n",
+   "stderr": "Error: formal argument \"SIMPLIFY\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": "[[1]]\n[1] 2\n\n[[2]]\n[1] 3\n\n"
   },
   {
    "id": "map-fun-and-simplify",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  formal argument \"FUN\" matched by multiple actual arguments\nCalls: Map\nExecution halted\n",
+   "stderr": "Error: formal argument \"FUN\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-bad-f-first",
    "status": 1,
-   "stderr": "Error in match.fun(f) : '3' is not a function, character or symbol\nCalls: Map -> match.fun\nExecution halted\n",
+   "stderr": "Error: '3' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -219,13 +219,13 @@
   {
    "id": "map-usenames-string",
    "status": 1,
-   "stderr": "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: invalid 'x' type in 'x && y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-usenames-len2",
    "status": 1,
-   "stderr": "Error in USE.NAMES && length(dots) : \n  'length = 2' in coercion to 'logical(1)'\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: 'length = 2' in coercion to 'logical(1)'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -243,7 +243,7 @@
   {
    "id": "map-alias-moreargs",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  argument 'MoreArgs' of 'mapply' is not a list or pairlist\nCalls: m -> mapply\nExecution halted\n",
+   "stderr": "Error: argument 'MoreArgs' of 'mapply' is not a list or pairlist\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -285,37 +285,37 @@
   {
    "id": "map-use-names-factor",
    "status": 1,
-   "stderr": "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: invalid 'x' type in 'x && y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mapply-use-names-factor",
    "status": 1,
-   "stderr": "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'\nCalls: mapply\nExecution halted\n",
+   "stderr": "Error: invalid 'x' type in 'x && y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-use-names-empty",
    "status": 1,
-   "stderr": "Error in if (USE.NAMES && length(dots)) { : \n  missing value where TRUE/FALSE needed\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-use-names-null",
    "status": 1,
-   "stderr": "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: invalid 'x' type in 'x && y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-coercion-warning",
    "status": 0,
-   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : NAs introduced by coercion\nWarning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \nWarning message:\nNAs introduced by coercion \n",
    "stdout": "$`1`\n[1] 1\n\n$b\n[1] NA\n\n[[1]]\n[1] 1\n\n[[2]]\n[1] NA\n\n"
   },
   {
    "id": "map-base-warning",
    "status": 0,
-   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : NaNs produced\n",
+   "stderr": "Warning message:\nNaNs produced \n",
    "stdout": "[[1]]\n[1] NaN\n\n"
   },
   {
@@ -327,7 +327,7 @@
   {
    "id": "map-moreargs-function",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  argument 'MoreArgs' of 'mapply' is not a list or pairlist\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: argument 'MoreArgs' of 'mapply' is not a list or pairlist\nExecution halted\n",
    "stdout": ""
   },
   {

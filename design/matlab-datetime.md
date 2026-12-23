@@ -31,7 +31,9 @@ sub-millisecond digits, a documented divergence.
 
 ## Text in comparisons
 
-`isequal` and `isequaln` of a datetime or duration with text read the text in the value's own format, exactly:
+Comparisons (`==`, `<`, ..., `isequal`, `isequaln`) and `isbetween` of a datetime with text, and `isequal` and
+`isequaln` of a duration with text, read the text in the value's own format, exactly. (`==`, `<`, ... and `isbetween` of
+a duration with text are refused with a clear error for now.)
 
 - **datetime:** the letters `yyyy`, `uuuu`, `uu` (a four-digit year), `MM`, `MMM`, `MMMM` (English month names), `dd`,
   `HH`, `mm`, `ss`, and `S` to `SSSSSSSSS` after a literal `.`, each at its documented width, with literal text between
@@ -41,6 +43,30 @@ sub-millisecond digits, a documented divergence.
 - Any other format letter (`y`, `yy`, `d`, `h`, `a`, `eeee`, `SSS` without a `.` before it, ...) is refused with
   "Comparison of a datetime with text in the format '…' is not supported in Sagebrush yet". Text that is not a value
   in the format raises "Unable to read the text …". A comparison never guesses a true or false.
+- Datetime text that doesn't match a supported own format is then read, exactly, in the default text formats
+  `yyyy-MM-dd`, `yyyy-MM-dd HH:mm:ss`, `yyyy-MM-dd HH:mm:ss.SSS`, `dd-MMM-uuuu`, `dd-MMM-uuuu HH:mm:ss` and
+  `dd-MMM-uuuu HH:mm:ss.SSS` (`t < '2014-05-10'`, as MathWorks' Compare Dates example does). Ambiguous layouts such as
+  `05/10/2014` are never read. Several texts compared at once are all read in one format, and the ISO formats don't
+  stand in for an own format that puts the day before the month in the same layout (`yyyy-dd-MM`). An own format that is refused stays refused: the defaults don't stand in for it.
+
+## Text out
+
+`string`, `char` and `cellstr` of the three classes give each element's text in the array's `Format`, or in a format
+given as the second argument (`[]` keeps the array's own). A datetime format is checked as the `Format` property is,
+with the named formats `'default'`, `'defaultdate'` and `'preserveinput'`. `char` makes one row per element in column order, and NaT
+and NaN show as the text `NaT` and `NaN`. These cases are refused with a clear error:
+
+| case | MATLAB | Sagebrush |
+|---|---|---|
+| `string` of an array holding NaT or NaN | a `<missing>` string | refused: Sagebrush's string functions don't carry `<missing>` strings yet |
+| a third argument (locale) other than English | month and day names in that language | refused; `'en_…'` and `'system'` are accepted |
+| a calendarDuration format without `m`, `d` and `t` (`string(calmonths(15),'ym')`) | the conversion pages show `'ym'`, while the `Format` property requires `m`, `d` and `t` | refused until MATLAB's rule for the units left out is known |
+
+`split(t, units)` of a calendarDuration array returns one output per unit of `'years'`, `'quarters'`, `'months'`,
+`'weeks'`, `'days'` and `'time'`, given largest first. Months carry into the larger units asked for and days into
+weeks, truncated toward zero, and `'time'` is a duration. A remainder no unit asked for holds (15 months as `'years'`
+alone) is refused, as the page doesn't say what becomes of it. MATLAB documents `split` for calendarDuration arrays only, so
+`split` of a datetime or duration is refused.
 
 ## The core hook: value objects
 

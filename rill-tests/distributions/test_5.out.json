@@ -1,0 +1,223 @@
+{
+ "cases": [
+  {
+   "id": "d5-integer-dbinom-x",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In dbinom(x, 5, 0.5) : non-integer x = 0.000000\n2: In dbinom(x, 5, 0.5) : non-integer x = 1.000000\n3: In dbinom(x, 5, 0.5) : non-integer x = 1.000000\n",
+   "stdout": "[1] 0.03125 0.00000 0.15625 0.00000 0.15625 0.00000\n[1]  TRUE FALSE  TRUE FALSE  TRUE FALSE\n"
+  },
+  {
+   "id": "d5-integer-dbinom-large",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In dbinom(x, n, 0.5) : non-integer x = 10.000000\n2: In dbinom(x, n, 0.5) : non-integer x = 999999.999000\n3: In dbinom(x, n, 0.5) : non-integer x = 1000000.001000\n",
+   "stdout": "[1]  TRUE FALSE  TRUE FALSE  TRUE FALSE\n"
+  },
+  {
+   "id": "d5-integer-dpois-x",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In dpois(x, 1) : non-integer x = 0.000000\n2: In dpois(x, 1) : non-integer x = 2.000000\n3: In dpois(x, 1) : non-integer x = 2.000000\nWarning message:\nIn dpois(y, 1e+08) : non-integer x = 100000000.100000\n",
+   "stdout": "[1] \"0.36787944117144233\" \"0\"                   \"0.18393972058572117\"\n[4] \"0\"                   \"0.18393972058572117\" \"0\"                  \n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "d5-integer-size",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(1, n, 0.5) : NaNs produced\nWarning messages:\n1: In pbinom(1, n, 0.5) : non-integer n = 5.000000\n2: In pbinom(1, n, 0.5) : non-integer n = 5.000000\n3: In pbinom(1, n, 0.5) : NaNs produced\n",
+   "stdout": "[1] 0.15625     NaN 0.15625     NaN\n[1] 0.1875    NaN 0.1875    NaN\n"
+  },
+  {
+   "id": "d5-integer-below-zero",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(x, 5, 0.5) : non-integer x = -0.000000\nWarning message:\nIn dpois(c(-1e-10, -0.5), 3) : non-integer x = -0.500000\nWarning message:\nIn dbinom(0, c(-1e-10, 1e-10), 0.5) : NaNs produced\n",
+   "stdout": "[1] 0 0 0\n[1] 0 0\n[1] NaN   1\n[1] 1\n"
+  },
+  {
+   "id": "d5-integer-order",
+   "status": 0,
+   "stderr": "Warning message:\nIn dbinom(2.5, 5, 0) : non-integer x = 2.500000\nWarning message:\nIn dbinom(-1, 5.5, 0.5) : NaNs produced\nWarning message:\nIn dpois(2.5, Inf) : non-integer x = 2.500000\nWarning message:\nIn dpois(2.5, 0, log = TRUE) : non-integer x = 2.500000\nWarning messages:\n1: In pbinom(-1, 5.5, 0.5) : non-integer n = 5.500000\n2: In pbinom(-1, 5.5, 0.5) : NaNs produced\nWarning message:\nIn dbinom(2.5, 5.5, 0.5) : NaNs produced\n",
+   "stdout": "[1] 0\n[1] NaN\n[1] 0\n[1] -Inf\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "d5-floor-pbinom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.0002593994140625\" \"1.52587890625e-05\"  \"0.894943237304688\" \n[4] \"0.772750854492188\"  \"1.52587890625e-05\"  \"0\"                 \n[7] \"0\"                 \n"
+  },
+  {
+   "id": "d5-floor-ppois",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE  TRUE FALSE  TRUE FALSE\n"
+  },
+  {
+   "id": "d5-qbinom-size",
+   "status": 0,
+   "stderr": "Warning message:\nIn qbinom(0.5, -0.6, 0.5) : NaNs produced\n",
+   "stdout": "[1] \"1\"  \"2\"  \"2\"  \"3\"  \"3\"  \"4\"  \"0\"  \"-0\"\n[1] NaN\n"
+  },
+  {
+   "id": "d5-fuzz-lower",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0 1 1\n"
+  },
+  {
+   "id": "d5-fuzz-lower-pois",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\" \"0\" \"0\" \"0\" \"0\" \"1\" \"1\" \"1\" \"1\"\n"
+  },
+  {
+   "id": "d5-fuzz-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 1 1 1 1 1 2 2 2 2 2 2\n"
+  },
+  {
+   "id": "d5-fuzz-log-lower",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0 1 1 1 1\n"
+  },
+  {
+   "id": "d5-fuzz-log-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 2 2 2 2 2 2\n"
+  },
+  {
+   "id": "d5-fuzz-log-upper-strict",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0 0 1 1 1\n"
+  },
+  {
+   "id": "d5-top-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 0 0 0 1 1 1 1 0 0 0 1 1\n"
+  },
+  {
+   "id": "d5-top-upper-binom",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 0 0 0 1 1 1 1 0 0 0 1 1\n"
+  },
+  {
+   "id": "d5-top-lower",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 10 10 10  9  9  9  9  9\n"
+  },
+  {
+   "id": "d5-zero-sign-pois",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"  \"-0\" \"-0\" \"0\" \n"
+  },
+  {
+   "id": "d5-zero-sign-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"  \"-0\" \"-0\" \"0\" \n"
+  },
+  {
+   "id": "d5-zero-sign-binom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"  \"-0\" \"-0\" \"0\" \n"
+  },
+  {
+   "id": "d5-zero-sign-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"  \"-0\" \"0\" \n[1] \"-0\" \"-0\" \"0\" \n"
+  },
+  {
+   "id": "d5-infinite-size",
+   "status": 0,
+   "stderr": "Warning message:\nIn pbinom(-1, Inf, 0.5) : NaNs produced\nWarning message:\nIn qbinom(0, Inf, 0.5) : NaNs produced\n",
+   "stdout": "[1] 1\n[1] 0\n[1] 0\n[1] -Inf\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "d5-edges-qpois",
+   "status": 0,
+   "stderr": "Warning message:\nIn qpois(0, Inf) : NaNs produced\nWarning message:\nIn qpois(2, 0) : NaNs produced\nWarning message:\nIn ppois(-1, -1) : NaNs produced\n",
+   "stdout": "[1] 0\n[1] NaN\n[1] NaN\n[1] 0\n[1] 0\n[1] NaN\n[1] 0\n"
+  },
+  {
+   "id": "d5-edges-qbinom",
+   "status": 0,
+   "stderr": "Warning message:\nIn qbinom(0, 5, 1.5) : NaNs produced\n",
+   "stdout": "[1] 5\n[1] 0\n[1] NaN\n[1] 0\n[1] 0\n[1] 6\n"
+  },
+  {
+   "id": "d5-tiny-p",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-2.4703282292062327e-323\" \"-3722.2003596069062\"     \n[1] \"4.9406564584124654e-324\"\n[1] \"-744.44007192138122\"\n"
+  },
+  {
+   "id": "d5-large-dbinom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.752963e-08 1.257350e-18\n[1] 0.0003989422\n[1] 2.523133e-08\n"
+  },
+  {
+   "id": "d5-large-dpois",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.26156626101008e-08\" \"8.50036759422979e-11\"\n[1] 4.431835e-09 3.989423e-07 4.431862e-09\n"
+  },
+  {
+   "id": "d5-large-pbinom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.500000012615663\"\n[1] 2.588158e-12\n[1] 0.500266\n"
+  },
+  {
+   "id": "d5-large-pbinom-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-309146388187773\"\n[1] -2386.107\n"
+  },
+  {
+   "id": "d5-large-ppois",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.50000000841044\"    \"0.00078270104399761\" \"1.1907949060738e-21\"\n[1] 1.269816e-10\n[1] 0.5\n"
+  },
+  {
+   "id": "d5-large-quantiles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"999999983417000\" \"999955279156542\" \"999998828468179\"\n[1] \"299999992400715\" \"299999463136662\" \"300006480526490\"\n"
+  },
+  {
+   "id": "d5-middle-sizes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.133990383876945 0.505946700451784 0.987209279908079\n"
+  },
+  {
+   "id": "d5-long-sums",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.02280415 0.50039894 0.97730383\n[1] 9.999961e-01 4.998811e-01 3.893746e-06\n"
+  },
+  {
+   "id": "d5-deep-quantiles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"13491\"  \"105608\"\n[1] \"143\"  \"1434\"\n"
+  },
+  {
+   "id": "d5-past-2-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"99999999594737808\"      \"9.9999999959473787e+18\"\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

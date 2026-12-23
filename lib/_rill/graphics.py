@@ -25,7 +25,7 @@ import _graphics
 
 from . import fmt
 from .args import match
-from .eval import NotSupported, RError, MISSING
+from .eval import MISSING, PLAIN, NotSupported, RError
 from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
 # the page size, in pixels: R's default device is 7 inches square
@@ -37,7 +37,9 @@ _PLOT_IN = (5.76, 5.16)
 
 
 def _call(text):
-    """The call R names in an error raised inside one of its graphics functions, as R 4.5.3 writes it."""
+    """The call an error names, from its text; None, R's call is one of its own code: none is shown."""
+    if text is None:
+        return PLAIN
     from .parse import parse
     return parse(text)[0]
 
@@ -211,7 +213,7 @@ def _lim(v, what, which=None):
     if any(e is None or e != e or abs(e) == math.inf for e in xs):
         if which is None:
             raise NotSupported("%s other than two finite numbers" % what)
-        raise _error("need finite '%slim' values" % which, "plot.window(...)",
+        raise _error("need finite '%slim' values" % which, None,
                      ["plot", "plot.default", "localWindow", "plot.window"])
     return xs[0], xs[1]
 
@@ -468,11 +470,11 @@ def _coords(v, fn):
 
 # (the call R names, and the stack, when xy.coords refuses x: R 4.5.3, a black box)
 _XY_COORDS = {
-    "plot": ("xy.coords(x, y, xlabel, ylabel, log)", ["plot", "plot.default", "xy.coords"]),
-    "lines": ("xy.coords(x, y)", ["lines", "lines.default", "plot.xy", "xy.coords"]),
-    "points": ("xy.coords(x, y)", ["points", "points.default", "plot.xy", "xy.coords"]),
-    "text": ("xy.coords(x, y, recycle = TRUE, setLab = FALSE)", ["text", "text.default", "xy.coords"]),
-    "polygon": ("xy.coords(x, y, setLab = FALSE)", ["polygon", "xy.coords"]),
+    "plot": (None, ["plot", "plot.default", "xy.coords"]),
+    "lines": (None, ["lines", "lines.default", "plot.xy", "xy.coords"]),
+    "points": (None, ["points", "points.default", "plot.xy", "xy.coords"]),
+    "text": (None, ["text", "text.default", "xy.coords"]),
+    "polygon": (None, ["polygon", "xy.coords"]),
 }
 
 
@@ -483,14 +485,14 @@ def _xy_labelled(call, args, fn, call_text, frames, recycle=False):
     if x is MISSING:
         raise NotSupported("%s() without x" % fn)
     if y is MISSING or y is NULL:
-        cols = _columns(x, fn, "xy.coords(x, y, xlabel, ylabel, log)" if fn == "plot" else "xy.coords(x, y)")
+        cols = _columns(x, fn, None)
         if cols is not None:
             xs, ys, labels = cols
             if len(xs) != len(ys):
                 if recycle:
                     xs, ys = _recycled(xs, ys)
                 else:
-                    where, stack = _XY_COORDS.get(fn, ("xy.coords(x, y)", frames + ["xy.coords"]))
+                    where, stack = _XY_COORDS.get(fn, (None, frames + ["xy.coords"]))
                     raise _error("'x' and 'y' lengths differ", where, stack)
             return xs, ys, True, labels
     xs = _numbers(x, "%s(x =)" % fn)
@@ -501,9 +503,9 @@ def _xy_labelled(call, args, fn, call_text, frames, recycle=False):
         xs, ys = _recycled(xs, ys)
     if len(xs) != len(ys):
         if fn == "plot":
-            raise _error("'x' and 'y' lengths differ", "xy.coords(x, y, xlabel, ylabel, log)",
+            raise _error("'x' and 'y' lengths differ", None,
                          ["plot", "plot.default", "xy.coords"])
-        raise _error("'x' and 'y' lengths differ", "xy.coords(x, y)", frames + ["xy.coords"])
+        raise _error("'x' and 'y' lengths differ", None, frames + ["xy.coords"])
     return xs, ys, True, None
 
 
@@ -633,7 +635,7 @@ def plot(sess, call, args):
         if has_class(_arg(args, n), "Date") or has_class(_arg(args, n), "difftime"):
             # (R 4.5.3 labels a Date axis with calendar dates, and its plot method for difftime isn't fitted)
             raise NotSupported("plot() of dates or time differences")
-    xs, ys, has_y, labels = _xy_labelled(call, args, "plot", "plot.xy(xy, type, ...)", frames)
+    xs, ys, has_y, labels = _xy_labelled(call, args, "plot", None, frames)
     sig = _plot_sig()
     xlab, ylab = _string1(_arg(args, "xlab"), "plot(xlab =)"), _string1(_arg(args, "ylab"), "plot(ylab =)")
     if labels is not None:
@@ -664,8 +666,8 @@ def plot(sess, call, args):
     # (R starts the new page before plot.xy checks the type and style (R 4.5.3, a black box: an error there leaves
     #  the new page current, bare, so a later points() draws on it): an R error from those checks does the same)
     try:
-        t = _type(args, "p", "plot", "plot.xy(xy, type, ...)", frames)
-        style = _style(args, "plot", "plot.xy(xy, type, ...)", frames)
+        t = _type(args, "p", "plot", None, frames)
+        style = _style(args, "plot", None, frames)
     except RError:
         page.bare = True
         _new_page(sess, page)
@@ -684,12 +686,12 @@ def _low_level(sess, call, args, fn, default_type):
     _open(sess)
     page = _page(sess)
     _check_dots(args, ("x", "y", "type"), fn)
-    xs, ys, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
-    t = _type(args, default_type, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
-    style = _style(args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
+    xs, ys, _ = _xy(sess, call, args, fn, None, frames)
+    t = _type(args, default_type, fn, None, frames)
+    style = _style(args, fn, None, frames)
     _check_marker_lwd(style, t, fn)
     if page is None:
-        raise _error("plot.new has not been called yet", "plot.xy(xy.coords(x, y), type = type, ...)", frames)
+        raise _error("plot.new has not been called yet", None, frames)
     if t != "n":
         _add(sess, page, ("xy", list(zip(xs, ys)), t, style))
     sess.visible = False
@@ -710,7 +712,7 @@ def abline(sess, call, args):
     """abline(a, b, h, v, reg, coef, ...): straight lines on the current plot; a may be a fitted lm (its intercept
     and slope)."""
     frames = ["abline", "int_abline"]
-    where = "int_abline(a = a, b = b, h = h, v = v, untf = untf, ...)"
+    where = None
     _check_dots(args, ("a", "b", "h", "v", "reg", "coef"), "abline")
     for n in ("reg", "coef", "untf"):
         if _arg(args, n) is not MISSING:
@@ -1875,7 +1877,7 @@ def _mentions(e, name):
 
 def _seq_error(message):
     # (curve's points are seq.int(from, to, length.out = n)'s: its errors, under curve, R 4.5.3)
-    return _error(message, "seq.int(from, to, length.out = n)", ["curve"])
+    return _error(message, None, ["curve"])
 
 
 def _curve(sess, call, expr, vals, fn_value):
@@ -1947,9 +1949,9 @@ def _curve(sess, call, expr, vals, fn_value):
         raise RError("'expr' must be a function, or a call or an expression containing 'x'", call)
     ylab_text = fmt.deparse(expr) + "(x)" if fn_value is not None and isinstance(expr, Sym) else (fmt.deparse(expr) if expr is not None else "y")
     if add is True:
-        where, frames = "plot.xy(xy.coords(x, y), type = type, ...)", ["curve", "lines", "lines.default", "plot.xy"]
+        where, frames = None, ["curve", "lines", "lines.default", "plot.xy"]
     else:
-        where, frames = "plot.xy(xy, type, ...)", ["curve", "plot", "plot.default", "plot.xy"]
+        where, frames = None, ["curve", "plot", "plot.default", "plot.xy"]
 
     def run():
       # (its n points, their values and pairs reserved before anything is built (§8.5), inside the generator, so
@@ -2145,7 +2147,7 @@ def _method_call(name, call):
 
 def _flag(v, if_text, frames, call_text=None):
     """A TRUE/FALSE argument R reads with if (): its value; NA and length zero are R's errors in that if (R 4.5.3,
-    hist(1:3, plot = NA) is "Error in if (plot) { : missing value where TRUE/FALSE needed")."""
+    hist(1:3, plot = NA) is "missing value where TRUE/FALSE needed")."""
     if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and not (v.attrs and "class" in v.attrs):
         if not v.data:
             raise _error("argument is of length zero", if_text, frames)
@@ -2181,7 +2183,6 @@ _HIST_DRAWN = ("freq", "col", "border", "main", "xlim", "ylim", "xlab", "ylab")
 
 
 # (the first line of the if R names: the rest of each statement is never shown, so a stand-in body)
-_IF_PLOT = "if (plot) {\n    NULL\n}"
 
 
 def _hist_breaks(sess, call, xs, breaks):
@@ -2270,7 +2271,7 @@ def hist(sess, call, args):
                           ("mids", _dbl(mids, mid_attrs)), ("xname", RVector("character", [xname])),
                           ("equidist", RVector("logical", [equidist]))], "histogram")
     plot = _arg(args, "plot")
-    if plot is not MISSING and not _flag(plot, _IF_PLOT, ["hist", "hist.default"], "hist(plot =)"):
+    if plot is not MISSING and not _flag(plot, None, ["hist", "hist.default"], "hist(plot =)"):
         unused = [n for n in _HIST_DRAWN if _arg(args, n) is not MISSING]
         if unused:
             sess.warn("argument%s %s %s not made use of" % ("s" if len(unused) > 1 else "", ", ".join(
@@ -2281,7 +2282,7 @@ def hist(sess, call, args):
         raise NotSupported("hist() drawn with an infinite break")
     freq = _arg(args, "freq")
     use_freq = equidist if freq in (MISSING, NULL) else _flag(
-        freq, "if (freq) x$counts else x$density", ["hist", "hist.default", "plot", "plot.histogram"], "hist(freq =)")
+        freq, None, ["hist", "hist.default", "plot", "plot.histogram"], "hist(freq =)")
     if use_freq and not equidist:
         # (R draws it and warns that the areas are wrong)
         raise NotSupported("hist(freq = TRUE) with cells of unequal width")
@@ -2324,11 +2325,6 @@ def _recycle(vals, n, what):
     return [vals[i % len(vals)] for i in range(n)]
 
 
-# (barplot.default's first if: its error for plot = NA, R 4.5.3)
-_IF_BARPLOT = ("if (plot && axisnames && is.null(names.arg)) names.arg <- if (is.matrix(height)) colnames(height) "
-               "else names(height)")
-
-
 def _value_window(lim, values):
     """barplot's par("usr") along the value axis: the limits given, else the range of the bars' ends and of each
     end, and of the bar's base moved by -1% of it (the base adjusted as R adjusts it), with no 4% margin (R 4.5.3: barplot(1:3)'s is -0.03 .. 3, barplot(c(-2, 3))'s -2 .. 3)."""
@@ -2365,7 +2361,7 @@ def barplot(sess, call, args):
     beside = _yes(args, "beside", "barplot", False)
     horiz = _yes(args, "horiz", "barplot", False)
     plot = _arg(args, "plot")
-    plot = True if plot is MISSING else _flag(plot, _IF_BARPLOT, ["barplot", "barplot.default"], "barplot(plot =)")
+    plot = True if plot is MISSING else _flag(plot, None, ["barplot", "barplot.default"], "barplot(plot =)")
     if dim is not None and len(dim.data) == 1:
         dim = None
     if dim is not None and len(dim.data) != 2:
@@ -2408,9 +2404,8 @@ def barplot(sess, call, args):
         if len(sp_vals) > nbars:
             raise NotSupported("barplot(space =) of more values than bars")
         if nbars % len(sp_vals):
-            from .parse import parse
             for _ in range(2):
-                sess.warn("longer object length is not a multiple of shorter object length", parse("space + width")[0])
+                sess.warn("longer object length is not a multiple of shorter object length", PLAIN)
         spaces = _recycle(sp_vals, nbars, "barplot(space =)")
     edges = _bar_positions(widths, spaces, mean_w)
     mids = [(a + b) / 2 for a, b in edges]
@@ -2440,9 +2435,8 @@ def barplot(sess, call, args):
         if quirk:
             nrow = -(-len(mids) // nc)
             if (len(mids) > nc and len(mids) % nc) or (len(mids) < nc and nc % len(mids)):
-                from .parse import parse
                 sess.warn("data length [%d] is not a sub-multiple or multiple of the number of columns [%d]"
-                          % (len(mids), nc), parse("matrix(w.m, ncol = NC)")[0])
+                          % (len(mids), nc), PLAIN)
             result = _dbl([mids[i % len(mids)] for i in range(nrow * nc)], {"dim": RVector("integer", [nrow, nc])})
         else:
             result = _dbl(mids, {"dim": RVector("integer", [nr, nc] if kind == "beside" else [nbars, 1])})
@@ -2483,7 +2477,7 @@ def barplot(sess, call, args):
         value = _value_window(_lim(_arg(args, "ylim"), "barplot(ylim =)", "y"), ends)
         usr = tuple(along) + tuple(value)
     if not all(math.isfinite(v) for v in value):
-        raise _error("need finite '%slim' values" % ("x" if horiz else "y"), "plot.window(xlim, ylim, log = log, ...)",
+        raise _error("need finite '%slim' values" % ("x" if horiz else "y"), None,
                      ["barplot", "barplot.default", "plot.window"])
     # The renderer needs a finite span and a representable tick step.
     from .pretty import XMIN
@@ -2799,10 +2793,10 @@ def boxplot(sess, call, args):
     groups = _box_groups(sess, call, args)
     frames = ["boxplot", "boxplot.default", "boxplot.stats"]
     if coef is None or coef != coef:
-        raise _error("missing value where TRUE/FALSE needed", "if (coef < 0) stop(\"'coef' must not be negative\")",
+        raise _error("missing value where TRUE/FALSE needed", None,
                      frames)
     if coef < 0:
-        raise _error("'coef' must not be negative", "boxplot.stats(unclass(groups[[i]]), range)", frames)
+        raise _error("'coef' must not be negative", None, frames)
     names_arg = _arg(args, "names")
     m = len(groups)
     if names_arg not in (MISSING, NULL):
@@ -2810,7 +2804,7 @@ def boxplot(sess, call, args):
             raise NotSupported("boxplot(names =) of this kind of value")
         if len(names_arg.data) > m:
             raise _error("'names' attribute [%d] must be the same length as the vector [%d]" % (len(names_arg.data), m),
-                         "attr(groups, \"names\") <- names", ["boxplot", "boxplot.default"])
+                         None, ["boxplot", "boxplot.default"])
         # (the names as given, their type kept, R 4.5.3: names = 1:2 gives integers, names = "A" for two groups "A")
         result_names = RVector(names_arg.type, list(names_arg.data))
         labels = _strings(names_arg, "boxplot(names =)")
@@ -2831,7 +2825,7 @@ def boxplot(sess, call, args):
                           ("conf", _dbl(confs, {"dim": RVector("integer", [2, m])})), ("out", _dbl(outs, out_attrs)),
                           ("group", _dbl(grp)), ("names", result_names)])
     plot = _arg(args, "plot")
-    if plot is not MISSING and not _flag(plot, _IF_PLOT, ["boxplot", "boxplot.default"], "boxplot(plot =)"):
+    if plot is not MISSING and not _flag(plot, None, ["boxplot", "boxplot.default"], "boxplot(plot =)"):
         return result
     _box_drawable(args)
     if names_arg not in (MISSING, NULL) and len(labels) < m:
@@ -2841,7 +2835,6 @@ def boxplot(sess, call, args):
     value = _window(_lim(_arg(args, "ylim"), "boxplot(ylim =)", "y"), values, "y")
     if outline:
         # (an infinite outlier isn't drawn, and R says so, group by group)
-        from .parse import parse
         for k in range(m):
             # (each infinity named once, R 4.5.3)
             inf = list(dict.fromkeys(v for v, g in zip(outs, grp) if g == k + 1 and not math.isfinite(v)))
@@ -2849,7 +2842,7 @@ def boxplot(sess, call, args):
                 sess.warn("Outlier%s (%s) in boxplot %d %s not drawn" % (
                     "s" if len(inf) > 1 else "", ", ".join("Inf" if v > 0 else "-Inf" for v in inf), k + 1,
                     "are" if len(inf) > 1 else "is"),
-                    parse("bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group == i])")[0])
+                    PLAIN)
     # (the formula method labels the axes with its variables, ?boxplot's mklab)
     xlab, ylab = "", ""
     from .formula import is_formula

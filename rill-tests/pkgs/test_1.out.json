@@ -141,13 +141,13 @@
   {
    "id": "require-missing",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": ""
   },
   {
    "id": "require-missing-value",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": "[1] FALSE\n"
   },
   {
@@ -159,13 +159,13 @@
   {
    "id": "require-missing-in-function",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": ""
   },
   {
    "id": "require-missing-named",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": ""
   },
   {
@@ -177,13 +177,13 @@
   {
    "id": "require-in-if",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": "fallback\n"
   },
   {
    "id": "require-character-only",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": "[1] FALSE\n"
   },
   {

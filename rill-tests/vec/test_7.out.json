@@ -381,79 +381,79 @@
   {
    "id": "range-na-rm-error-string",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  argument is not interpretable as logical\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: argument is not interpretable as logical\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-na",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  missing value where TRUE/FALSE needed\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-nan",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  argument is not interpretable as logical\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: argument is not interpretable as logical\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-na-real",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  argument is not interpretable as logical\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: argument is not interpretable as logical\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-na-integer",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  argument is not interpretable as logical\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: argument is not interpretable as logical\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-na-string",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  argument is not interpretable as logical\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: argument is not interpretable as logical\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-two",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : the condition has length > 1\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-empty",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : argument is of length zero\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: argument is of length zero\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-null",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : argument is of length zero\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: argument is of length zero\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-list",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  argument is not interpretable as logical\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: argument is not interpretable as logical\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-chr",
    "status": 1,
-   "stderr": "Error in min(x, na.rm = na.rm) : NA in coercion to boolean\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: NA in coercion to boolean\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-chr-two",
    "status": 1,
-   "stderr": "Error in min(x, na.rm = na.rm) : 'length = 2' in coercion to 'logical(1)'\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: 'length = 2' in coercion to 'logical(1)'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "range-na-rm-error-lgl",
    "status": 1,
-   "stderr": "Error in min(x, na.rm = na.rm) : NA in coercion to boolean\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: NA in coercion to boolean\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -471,13 +471,13 @@
   {
    "id": "outer-range-na-rm",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  missing value where TRUE/FALSE needed\nCalls: outer -> FUN -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-sum-na-rm-length",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : 'length = 2' in coercion to 'logical(1)'\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: 'length = 2' in coercion to 'logical(1)'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -537,7 +537,7 @@
   {
    "id": "diff-double-factor-refused",
    "status": 1,
-   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \nError in class(y) <- oldClass(x) : \n  adding class \"factor\" to an invalid object\nCalls: diff -> diff.default -> [ -> [.factor\nExecution halted\n",
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \nError: adding class \"factor\" to an invalid object\nExecution halted\n",
    "stdout": ""
   }
  ],

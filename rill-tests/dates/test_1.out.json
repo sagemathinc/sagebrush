@@ -39,7 +39,7 @@
   {
    "id": "date-invalid-default",
    "status": 1,
-   "stderr": "Error in charToDate(x) : \n  character string is not in a standard unambiguous format\nCalls: as.Date -> as.Date.character -> charToDate\nExecution halted\n",
+   "stderr": "Error: character string is not in a standard unambiguous format\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -129,7 +129,7 @@
   {
    "id": "date-origin-invalid",
    "status": 1,
-   "stderr": "Error in charToDate(x) : \n  character string is not in a standard unambiguous format\nCalls: as.Date ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate\nExecution halted\n",
+   "stderr": "Error: character string is not in a standard unambiguous format\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -315,7 +315,7 @@
   {
    "id": "date-recycling",
    "status": 0,
-   "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  longer object length is not a multiple of shorter object length\n",
+   "stderr": "Warning message:\nlonger object length is not a multiple of shorter object length \n",
    "stdout": "[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-04\"\n"
   },
   {
@@ -417,7 +417,7 @@
   {
    "id": "date-seq-sign",
    "status": 1,
-   "stderr": "Error in seq.int(from = unclass(from), to = unclass(to), by = by) : \n  wrong sign in 'by' argument\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stderr": "Error: wrong sign in 'by' argument\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -495,7 +495,7 @@
   {
    "id": "date-range-empty",
    "status": 0,
-   "stderr": "Warning messages:\n1: In min.default(numeric(0), na.rm = FALSE) :\n  no non-missing arguments to min; returning Inf\n2: In max.default(numeric(0), na.rm = FALSE) :\n  no non-missing arguments to max; returning -Inf\n",
+   "stderr": "Warning messages:\n1: no non-missing arguments to min; returning Inf \n2: no non-missing arguments to max; returning -Inf \n",
    "stdout": "[1] \"Inf\"  \"-Inf\"\n"
   },
   {
@@ -633,7 +633,7 @@
   {
    "id": "date-parse-yearday-warning",
    "status": 0,
-   "stderr": "Warning message:\nIn strptime(x, format, tz = \"GMT\") :\n  day-of-year 366 in year 1900 is invalid\n",
+   "stderr": "Warning message:\nday-of-year 366 in year 1900 is invalid \n",
    "stdout": "[1] NA           \"2000-12-31\" NA          \n"
   },
   {
@@ -819,7 +819,7 @@
   {
    "id": "date-seq-weeks-overflow",
    "status": 1,
-   "stderr": "Error in seq.Date(as.Date(0), by = \"306783379 weeks\", length.out = 2) : \n  'by' is NA\nCalls: seq -> seq.Date\nIn addition: Warning message:\nIn by * as.integer(by2[1L]) : NAs produced by integer overflow\nExecution halted\n",
+   "stderr": "Error in seq.Date(as.Date(0), by = \"306783379 weeks\", length.out = 2) : \n  'by' is NA\nCalls: seq -> seq.Date\nIn addition: Warning message:\nNAs produced by integer overflow \nExecution halted\n",
    "stdout": ""
   },
   {
@@ -861,13 +861,13 @@
   {
    "id": "date-compare-dims-error",
    "status": 1,
-   "stderr": "Error in NextMethod(.Generic) : \n  dims [product 1] do not match the length of object [2]\nCalls: Ops.Date -> NextMethod\nExecution halted\n",
+   "stderr": "Error: dims [product 1] do not match the length of object [2]\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "date-compare-dims-error-right",
    "status": 1,
-   "stderr": "Error in NextMethod(.Generic) : \n  dims [product 1] do not match the length of object [2]\nCalls: Ops.Date -> NextMethod\nExecution halted\n",
+   "stderr": "Error: dims [product 1] do not match the length of object [2]\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -879,55 +879,55 @@
   {
    "id": "date-arith-recycling-warnings",
    "status": 0,
-   "stderr": "Warning message:\nIn unclass(as.Date(e1)) - e2 :\n  longer object length is not a multiple of shorter object length\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  longer object length is not a multiple of shorter object length\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\n",
+   "stderr": "Warning message:\nlonger object length is not a multiple of shorter object length \nWarning message:\nlonger object length is not a multiple of shorter object length \nWarning message:\nlonger object length is not a multiple of shorter object length \n",
    "stdout": "[1] \"1969-12-31\" \"1969-12-31\" \"1970-01-02\"\n[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-04\"\nTime differences in days\n[1] 0 0 2\n"
   },
   {
    "id": "date-minus-non-conformable",
    "status": 1,
-   "stderr": "Error in unclass(as.Date(e1)) - e2 : non-conformable arrays\nCalls: -.Date -> .Date\nExecution halted\n",
+   "stderr": "Error: non-conformable arrays\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "date-plus-non-conformable",
    "status": 1,
-   "stderr": "Error in unclass(e1) + unclass(e2) : non-conformable arrays\nCalls: +.Date -> .Date\nExecution halted\n",
+   "stderr": "Error: non-conformable arrays\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "date-plus-dims-error",
    "status": 1,
-   "stderr": "Error in .Date(unclass(e1) + unclass(e2)) : \n  dims [product 2] do not match the length of object [3]\nCalls: +.Date -> .Date\nIn addition: Warning message:\nIn unclass(e1) + unclass(e2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stderr": "Error: dims [product 2] do not match the length of object [3]\nIn addition: Warning message:\nlonger object length is not a multiple of shorter object length \nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "date-minus-dims-error",
    "status": 1,
-   "stderr": "Error in .Date(unclass(as.Date(e1)) - e2) : \n  dims [product 2] do not match the length of object [3]\nCalls: -.Date -> .Date\nIn addition: Warning message:\nIn unclass(as.Date(e1)) - e2 :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stderr": "Error: dims [product 2] do not match the length of object [3]\nIn addition: Warning message:\nlonger object length is not a multiple of shorter object length \nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "date-difference-non-conformable",
    "status": 1,
-   "stderr": "Error in unclass(time1) - unclass(time2) : non-conformable arrays\nCalls: -.Date -> difftime\nExecution halted\n",
+   "stderr": "Error: non-conformable arrays\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "date-difference-dims-error",
    "status": 1,
-   "stderr": "Error in difftime(e1, e2, units = \"days\") : \n  dims [product 2] do not match the length of object [3]\nCalls: -.Date -> difftime\nIn addition: Warning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stderr": "Error: dims [product 2] do not match the length of object [3]\nIn addition: Warning message:\nlonger object length is not a multiple of shorter object length \nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "difftime-non-conformable",
    "status": 1,
-   "stderr": "Error in unclass(time1) - unclass(time2) : non-conformable arrays\nCalls: difftime\nExecution halted\n",
+   "stderr": "Error: non-conformable arrays\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "difftime-dims-error",
    "status": 1,
-   "stderr": "Error in difftime(as.Date(0:2), as.Date(0) + matrix(1:2)) : \n  dims [product 2] do not match the length of object [3]\nIn addition: Warning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stderr": "Error in difftime(as.Date(0:2), as.Date(0) + matrix(1:2)) : \n  dims [product 2] do not match the length of object [3]\nIn addition: Warning message:\nlonger object length is not a multiple of shorter object length \nExecution halted\n",
    "stdout": ""
   },
   {
@@ -969,13 +969,13 @@
   {
    "id": "date-recycled-cell-no-names",
    "status": 0,
-   "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(as.Date(e1)) - e2 :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stderr": "Warning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \nWarning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \nWarning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \nWarning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \nWarning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \nWarning message:\nRecycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead. \n",
    "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\nNULL\n[1] \"a\" \"b\"\n"
   },
   {
    "id": "date-recycled-cell-complex-names",
    "status": 0,
-   "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(as.Date(e1)) - e2 :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stderr": "Warning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \nWarning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \nWarning message:\nRecycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead. \nWarning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \n",
    "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\nNULL\n[1] \"a\" \"b\"\n"
   },
   {
@@ -1017,7 +1017,7 @@
   {
    "id": "ifelse-date-test-error",
    "status": 1,
-   "stderr": "Error in Ops.Date(test) : unary ! not defined for \"Date\" objects\nCalls: ifelse -> which -> Ops.Date\nExecution halted\n",
+   "stderr": "Error: unary ! not defined for \"Date\" objects\nExecution halted\n",
    "stdout": "[1] \"unary ! not defined for \\\"Date\\\" objects\"\n"
   },
   {
@@ -1083,7 +1083,7 @@
   {
    "id": "range-difftime-date-refused",
    "status": 1,
-   "stderr": "Error in units == units[1L] : \n  comparison of these types is not implemented\nCalls: Summary.difftime\nExecution halted\n",
+   "stderr": "Error: comparison of these types is not implemented\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -1101,7 +1101,7 @@
   {
    "id": "range-use-names-twice-refused",
    "status": 1,
-   "stderr": "Error in c(..., recursive = TRUE) : repeated formal argument 'use.names'\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: repeated formal argument 'use.names'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -1113,7 +1113,7 @@
   {
    "id": "date-strings-error-window-refused",
    "status": 1,
-   "stderr": "Error in sprintf(\"%d-%02d-%02d\", 1900 + x$year, x$mon + 1L, x$mday) : \n  invalid format '%d'; use format %f, %e, %g or %a for numeric objects\nCalls: paste ... as.character.Date -> as.character -> as.character.POSIXt -> sprintf\nExecution halted\n",
+   "stderr": "Error: invalid format '%d'; use format %f, %e, %g or %a for numeric objects\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -1131,7 +1131,7 @@
   {
    "id": "as-character-date-format-warns",
    "status": 0,
-   "stderr": "Warning message:\nIn as.character.POSIXt(as.POSIXlt(x), ...) :\n  as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?\nWarning message:\nIn as.character.POSIXt(as.POSIXlt(x), ...) :\n  as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?\nWarning message:\nIn as.character.POSIXt(as.POSIXlt(x), ...) :\n  as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?\nWarning message:\nIn as.character.POSIXt(as.POSIXlt(x), ...) :\n  as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?\n",
+   "stderr": "Warning message:\nas.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ? \nWarning message:\nas.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ? \nWarning message:\nas.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ? \nWarning message:\nas.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ? \n",
    "stdout": "[1] \"1970-01-01\"\n[1] \"1970-01-01\" NA           \"2243-10-17\"\ncharacter(0)\n[1] \"1970-01-02\"\n"
   },
   {
@@ -1143,31 +1143,31 @@
   {
    "id": "as-character-date-digits-twice",
    "status": 1,
-   "stderr": "Error in as.character.POSIXt(as.POSIXlt(x), ...) : \n  formal argument \"digits\" matched by multiple actual arguments\nCalls: as.character -> as.character.Date -> as.character\nExecution halted\n",
+   "stderr": "Error: formal argument \"digits\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "as-character-date-digits-twice-dots",
    "status": 1,
-   "stderr": "Error in as.character.POSIXt(as.POSIXlt(x), ...) : \n  formal argument \"digits\" matched by multiple actual arguments\nCalls: f -> as.character -> as.character.Date -> as.character\nExecution halted\n",
+   "stderr": "Error: formal argument \"digits\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "as-character-date-outdec-twice",
    "status": 1,
-   "stderr": "Error in as.character.POSIXt(as.POSIXlt(x), ...) : \n  formal argument \"OutDec\" matched by multiple actual arguments\nCalls: as.character -> as.character.Date -> as.character\nExecution halted\n",
+   "stderr": "Error: formal argument \"OutDec\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "as-character-date-digits-partial-twice",
    "status": 1,
-   "stderr": "Error in as.character.POSIXt(as.POSIXlt(x), ...) : \n  formal argument \"digits\" matched by multiple actual arguments\nCalls: as.character -> as.character.Date -> as.character\nExecution halted\n",
+   "stderr": "Error: formal argument \"digits\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "as-character-date-digits-once",
    "status": 0,
-   "stderr": "Warning message:\nIn as.character.POSIXt(as.POSIXlt(x), ...) :\n  as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?\n",
+   "stderr": "Warning message:\nas.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ? \n",
    "stdout": "[1] \"1970-01-01\"\n[1] \"1970-01-01\"\n[1] \"1970-01-01\"\n"
   },
   {
@@ -1191,13 +1191,13 @@
   {
    "id": "subassign-date-bad-string-refused",
    "status": 1,
-   "stderr": "Error in charToDate(x) : \n  character string is not in a standard unambiguous format\nCalls: [<- ... [<-.Date -> as.Date -> as.Date.character -> charToDate\nExecution halted\n",
+   "stderr": "Error: character string is not in a standard unambiguous format\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "subassign-date-unconvertible-refused",
    "status": 1,
-   "stderr": "Error in as.Date.default(value) : \n  do not know how to convert 'value' to class “Date”\nCalls: [<- -> [<-.Date -> as.Date -> as.Date.default\nExecution halted\n",
+   "stderr": "Error: do not know how to convert 'value' to class “Date”\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -1215,7 +1215,7 @@
   {
    "id": "subassign2-date-string-refused",
    "status": 0,
-   "stderr": "Warning message:\nIn as.POSIXlt(.Internal(Date2POSIXlt(x, tz)), tz = tz) :\n  NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "[1] NA           \"1970-01-03\"\n"
   },
   {

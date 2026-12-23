@@ -205,11 +205,15 @@ test("a for loop takes its collection's value without copying it: a shared one i
 
 test("successive loops over large temporary sequences fit a 96 MiB heap", () => {
   const { spawnSync } = require("node:child_process");
+  // Sized for margin. The CLI alone needs 73 MiB of old space (the smallest --max-old-space-size at which "print 1;"
+  // runs). With 8100 and 15000 rows, one loop needed 91-93 MiB, so a loaded runner ran out at about 94. At 4000 and
+  // 7500 rows, all four or six loops run in 81 and 83 MiB, the same as one loop alone, which leaves 13 MiB. A loop
+  // that kept its temporary would need about 8 MiB more per pass (four kept temporaries are refused even at 128 MiB).
   const cases: [string, string][] = [
-    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..8100]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "81000\n162000\n243000\n324000\n"],
-    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "75000\n150000\n225000\n300000\n375000\n450000\n"],
+    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..4000]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "40000\n80000\n120000\n160000\n"],
+    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..7500]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "37500\n75000\n112500\n150000\n187500\n225000\n"],
   ];
   for (const [input, expected] of cases) {
     const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(180000) });

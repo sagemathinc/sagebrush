@@ -1,0 +1,169 @@
+{
+ "cases": [
+  {
+   "id": "null-double-bracket",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 5\n\n$a\n[1] \"b\"\n\n[1] TRUE\n"
+  },
+  {
+   "id": "null-double-bracket-gap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\nNULL\n\n[[3]]\n[1] 5\n\nNULL\n[1] \"list\"\n[1] 1\n"
+  },
+  {
+   "id": "null-double-bracket-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2 3\n\n$b\nk \n2 \n\n[[1]]\nnumeric(0)\n\n$b\nk \n2 \n\n"
+  },
+  {
+   "id": "null-double-bracket-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n$a[[1]]\n[1] 1\n\n$a[[2]]\n[1] \"b\"\n\n\nList of 1\n $ a:List of 3\n  ..$  : num 1\n  ..$  : chr \"b\"\n  ..$ c: num 2\n"
+  },
+  {
+   "id": "null-double-bracket-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "null-dollar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 5\n\n$b\n[1] 1 2\n\n$`c d`\n[1] \"z\"\n\n$a\ncharacter(0)\n\n"
+  },
+  {
+   "id": "null-loop-positions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 4\n\n[[3]]\n[1] 9\n\n[1] 1 4 9\n[[1]]\n[1] 1\n\n[[2]]\n[1] 1 2\n\n[[3]]\n[1] 1 2 3\n\n"
+  },
+  {
+   "id": "null-loop-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: int 1\n $ b: int 1\n[1] 2\n[1] TRUE\n"
+  },
+  {
+   "id": "null-loop-append",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] TRUE\n[1] 2 4 6\n"
+  },
+  {
+   "id": "null-loop-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$k1\n[1] 1\n\n$k2\n[1] 2\n\n$k\n[1] 5\n\n"
+  },
+  {
+   "id": "null-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n$a$b\n[1] 2\n\n\n[[1]]\n[[1]][[1]]\nNULL\n\n[[1]][[2]]\n[1] 2\n\n\n$a\n[1] NA  2\n\n"
+  },
+  {
+   "id": "null-bracket-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\"\n\n[[2]]\nNULL\n\n[[3]]\n[1] \"a\"\n\n$a\n[1] 1 2 3\n\nNULL\nlist()\n"
+  },
+  {
+   "id": "null-bracket-then-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n$c\n[1] 3\n\n$d\n[1] 4\n\n"
+  },
+  {
+   "id": "null-function-form",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 5\n\n$a\n[1] 5\n\n$a\n[1] 5\n\n"
+  },
+  {
+   "id": "null-zero-index",
+   "status": 1,
+   "stderr": "Error in x[[0]] <- 1:2 : \n  attempt to select less than one element in OneIndex <real>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "null-negative-index",
+   "status": 1,
+   "stderr": "Error in x[[-1]] <- numeric(0) : \n  attempt to select less than one element in OneIndex <real>\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "null-na-index",
+   "status": 1,
+   "stderr": "Error in x[[NA]] <- 1 : \n  attempt to select less than one element in integerOneIndex\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "null-empty-index",
+   "status": 1,
+   "stderr": "Error in x[[integer(0)]] <- 1 : \n  attempt to select less than one element in OneIndex\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "list-double-bracket",
+   "status": 1,
+   "stderr": "Error in x[[-1]] <- 0 : \n  attempt to select more than one element in OneIndex <real>\nExecution halted\n",
+   "stdout": "$a\n[1] 1 2\n\n[[2]]\n[1] 2\n\n[[3]]\nNULL\n\n[[4]]\n[1] \"d\"\n\n"
+  },
+  {
+   "id": "list-double-bracket-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"first\"\n\n[[2]]\n[1] \"second\"\n\n[[3]]\n[1] 3\n\n[1] \"\" \"\" \"\"\n"
+  },
+  {
+   "id": "list-double-bracket-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n$c\n[1] 3\n\nnamed list()\n"
+  },
+  {
+   "id": "list-dollar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$abc\n[1] 1\n\n$a\n[1] 9\n\n$a\n[1] 3\n\n$ab\n[1] 0\n\n[1] \"a\"  \"a\"  \"ab\"\n"
+  },
+  {
+   "id": "list-dollar-empty-name",
+   "status": 1,
+   "stderr": "Error in x$\"\" <- 2 : attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "list-bracket",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"u\"\n\n[[2]]\n[1] \"v\"\n\n[[3]]\n[1] 3\n\n[[4]]\nNULL\n\n[[5]]\n[1] 1 2\n\n[1] 6\n"
+  },
+  {
+   "id": "list-bracket-recycled",
+   "status": 0,
+   "stderr": "Warning message:\nIn x[1:2] <- 1:3 :\n  number of items to replace is not a multiple of replacement length\n",
+   "stdout": "[[1]]\n[1] \"a\"\n\n[[2]]\n[1] \"b\"\n\n[[3]]\n[1] \"c\"\n\n"
+  },
+  {
+   "id": "list-bracket-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[[3]]\nNULL\n\n$b\n[1] 2\n\nnamed list()\n"
+  },
+  {
+   "id": "list-bracket-empty-value",
+   "status": 1,
+   "stderr": "Error in x[1] <- numeric(0) : replacement has length zero\nExecution halted\n",
+   "stdout": "[1] 3\n"
+  }
+ ],
+ "file": "rill-tests/list/test_31.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -1,0 +1,241 @@
+{
+ "cases": [
+  {
+   "id": "mean-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-03\"\n[1] \"1970-01-02\"\n[1] \"Date\"\n"
+  },
+  {
+   "id": "mean-date-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] \"1970-01-03\"\n[1] \"NaN\"\n[1] \"Inf\"\n"
+  },
+  {
+   "id": "mean-date-trim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\"\n[1] \"1970-01-02\"\n[1] \"integer\"\n"
+  },
+  {
+   "id": "mean-date-used",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-10\"\nTime differences in days\n[1] -7  0  7\n[1] \"09 January\"\n[1] \"1970-01-02\" \"1970-01-05\" \"1970-01-08\"\n"
+  },
+  {
+   "id": "mean-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 8.333333 days\nTime difference of 8.333333 days\n[1] \"days\"\n[1] 8.333333\n"
+  },
+  {
+   "id": "mean-difftime-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 36 hours\nTime difference of NaN days\n"
+  },
+  {
+   "id": "sapply-date-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b \n1.5 5.5 \n[1] 1 2\n     [,1] [,2]\n[1,]    0    5\n[2,]    3    6\n a1  a2   k     \n\"0\" \"1\" \"3\" \"x\" \n"
+  },
+  {
+   "id": "difftime-as-numeric-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  86400 691200     NA\n[1]  1440 11520    NA\n[1]  24 192  NA\n[1]  1  8 NA\n[1] 0.142857142857143 1.142857142857143                NA\n[1]  1  8 NA\n"
+  },
+  {
+   "id": "difftime-as-numeric-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  24 192\n[1] 0.1428571 1.1428571\n[1]  1440 11520\n[1]  24 192\n[1]  24 192\n[1]  24 192\n[1] 1 8\n"
+  },
+  {
+   "id": "difftime-as-numeric-from-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1295.9999999999998 2736.0000000000000 4176.0000000000000\n[1] 0.90000000000000002 1.89999999999999991 2.89999999999999947\n"
+  },
+  {
+   "id": "difftime-as-numeric-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  24 192\n"
+  },
+  {
+   "id": "difftime-as-numeric-bad-unit",
+   "status": 1,
+   "stderr": "Error in `units<-.difftime`(`*tmp*`, value = units) : \n  invalid units specified\nCalls: as.numeric -> as.double.difftime -> units<- -> units<-.difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-as-numeric-null-unit",
+   "status": 1,
+   "stderr": "Error: argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-as-numeric-na-unit",
+   "status": 1,
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-as-numeric-two-units",
+   "status": 1,
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-sum-max-min-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 24 days\nTime difference of 15 days\nTime difference of 1 days\nTime differences in days\n[1]  1 15\nTime difference of 48 days\n"
+  },
+  {
+   "id": "difftime-summary-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of NA days\nTime difference of NA days\nTime difference of 16 days\nTime difference of 1 days\nTime differences in days\n[1]  1 15\n"
+  },
+  {
+   "id": "difftime-summary-mixed-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1080000 secs\nTime difference of 691200 secs\nTime differences in secs\n[1]  86400 691200\nTime difference of 0.5 weeks\n"
+  },
+  {
+   "id": "difftime-summary-of-diff",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 24 days\nTime difference of 31 days\nTime difference of 15.5 days\n[1] TRUE\nTime difference of 24 days\n"
+  },
+  {
+   "id": "difftime-max-empty",
+   "status": 0,
+   "stderr": "Warning message:\nIn max(numeric(0), na.rm = FALSE) :\n  no non-missing arguments to max; returning -Inf\n",
+   "stdout": "Time difference of -Inf days\n"
+  },
+  {
+   "id": "difftime-min-no-values",
+   "status": 0,
+   "stderr": "Warning message:\nIn min(c(NA_real_, NA_real_), na.rm = TRUE) :\n  no non-missing arguments to min; returning Inf\n",
+   "stdout": "Time difference of Inf days\n"
+  },
+  {
+   "id": "difftime-max-number",
+   "status": 1,
+   "stderr": "Error: comparison of these types is not implemented\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-sum-null",
+   "status": 1,
+   "stderr": "Error: comparison of these types is not implemented\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-prod",
+   "status": 1,
+   "stderr": "Error in Summary.difftime(c(1, 8, 15), na.rm = FALSE) : \n  'prod' not defined for \"difftime\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-any",
+   "status": 1,
+   "stderr": "Error in Summary.difftime(x = c(1, 8), 1, na.rm = TRUE) : \n  'any' not defined for \"difftime\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-all",
+   "status": 1,
+   "stderr": "Error in Summary.difftime(c(0, 1, 2, 3), na.rm = FALSE) : \n  'all' not defined for \"difftime\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-cumsum",
+   "status": 1,
+   "stderr": "Error in Math.difftime(d) : 'cumsum' not defined for \"difftime\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-cummax",
+   "status": 1,
+   "stderr": "Error in Math.difftime(x) : 'cummax' not defined for \"difftime\" objects\nCalls: f -> Math.difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-sum",
+   "status": 1,
+   "stderr": "Error in Summary.Date(c(1, 8, 15), na.rm = FALSE) : \n  sum not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-sum-integer",
+   "status": 1,
+   "stderr": "Error in Summary.Date(0:100, na.rm = FALSE) : \n  sum not defined for \"Date\" objects\nCalls: f -> Summary.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-prod-arguments",
+   "status": 1,
+   "stderr": "Error in Summary.Date(c(1.5, NA), NULL, \"a\", 1, na.rm = FALSE) : \n  prod not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-any-named",
+   "status": 1,
+   "stderr": "Error in Summary.Date(c(a = 1, b = NA), na.rm = FALSE) : \n  any not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-all-missing",
+   "status": 1,
+   "stderr": "Error in Summary.Date(c(NA_real_, NA_real_), na.rm = TRUE) : \n  all not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-cumsum",
+   "status": 1,
+   "stderr": "Error in Math.Date(as.Date(0:3)) : cumsum not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-cumprod",
+   "status": 1,
+   "stderr": "Error in Math.Date(x = as.Date(0:3)) : \n  cumprod not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-cummin",
+   "status": 1,
+   "stderr": "Error in Math.Date(as.Date(integer(0))) : \n  cummin not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-abs",
+   "status": 1,
+   "stderr": "Error in Math.Date(d) : abs not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b     c \nFALSE  TRUE    NA \n    a     b     c \n TRUE FALSE    NA \n    a     b     c \nFALSE  TRUE    NA \nlogical(0)\n"
+  },
+  {
+   "id": "as-date-empty-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA           NA           \"2024-01-02\"\n a \nNA \n[1] NA\n"
+  }
+ ],
+ "file": "rill-tests/dates/test_31.R",
+ "format": "rill-out",
+ "v": 1
+}

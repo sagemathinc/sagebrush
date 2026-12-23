@@ -21,7 +21,7 @@ from ..frames import is_df, nrow_of
 from ..values import NULL, RList, RVector, lgl
 from .across import in_groups, planned
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import SIZES, Mask, argument_text, column_name, evaluate
+from .mask import SIZES, Mask, Quosure, argument_text, column_name, evaluate, pronoun_name
 from .rlang import OUTSIDE, RlangError
 
 GROUPED_CLASS = ["grouped_df"] + TBL_CLASS
@@ -176,6 +176,10 @@ def _same_class(a, b):
     ca, cb = a.get("class"), b.get("class")
     if ca is None or cb is None or list(ca.data) != list(cb.data):
         return False
+    ua, ub = a.get("units"), b.get("units")
+    if ua is not None and ub is not None and list(ua.data) != list(ub.data):
+        # (time differences in different units)
+        return False
     la, lb = a.get("levels"), b.get("levels")
     return (la is None) == (lb is None) and (la is None or list(la.data) == list(lb.data))
 
@@ -261,8 +265,6 @@ def grouped_mutate(sess, call, data, dots):
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
         col = column_name(name, e)
-        if col in names:
-            raise NotSupported("mutate() of a grouping variable")
         parts = []
         if not groups:
             # (no groups, no rows: the value on no rows gives the column's type, as dplyr evaluates it)
@@ -327,6 +329,8 @@ def grouped_mutate(sess, call, data, dots):
         if col not in full:
             order.append(col)
         full[col] = combine(parts, [rows for _, rows in groups], n)
+    if any(k not in full for k in names):
+        raise NotSupported("mutate() removing a grouping variable")
     return regroup(like(data, [(k, full[k]) for k in order], n), names)
 
 
@@ -368,14 +372,27 @@ def _keys(sess, call, data, dots, names, verb):
     from ..values import Sym
     made, plan = [], []
     have = {k for k, _ in columns(data)}
+
+    def symbol(name, e):
+        """The name an unnamed argument is, its caller's too."""
+        e = e.expr if isinstance(e, Quosure) else e
+        return e.name if name is None and isinstance(e, Sym) else None
+    # (beside an argument to compute, a name is computed too, a column or not: group_by(d, k) looks for a column k,
+    # group_by(d, v + 1, k) takes a variable k, dplyr 1.2.1)
+    computing = any(symbol(name, e) is None and pronoun_name(name, e) is None for name, e in dots)
     for name, e in dots:
-        if name is None and isinstance(e, Sym):
-            if e.name not in have:
+        if name is None and e is NULL:
+            # (group_by(d, NULL) groups by nothing)
+            continue
+        col = symbol(name, e)
+        if col is not None and (col in have or not computing):
+            # (a column by its name, whatever the caller's variables)
+            if col not in have:
                 if verb == "count":
                     raise NotSupported("count() by a column the data lacks")
                 raise RlangError("Must group by variables found in `.data`.\n✖ Column `%s` is not found."
-                                 % e.name, call, verb)
-            plan.append(e.name)
+                                 % col, call, verb)
+            plan.append(col)
         else:
             plan.append(len(made))
             made.append((name, e))
@@ -456,7 +473,7 @@ def n_distinct_(sess, call, args):
         else:
             vecs.append(v)
     if not vecs:
-        raise RlangError("`...` must not be empty.", call, "n_distinct")
+        raise RlangError("`...` is absent, but must be supplied.", call, "n_distinct")
     # (the sizes recycle as vctrs recycles them: one, or the first other size, else vctrs' error)
     sizes = [len(v.data) if not (v.attrs and "dim" in v.attrs) else v.attrs["dim"].data[0] for v in vecs]
     common = None

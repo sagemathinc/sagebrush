@@ -123,19 +123,19 @@
   {
    "id": "reduce-call-warning",
    "status": 0,
-   "stderr": "Warning message:\nIn f(init, x[[i]]) :\n  number of columns of result is not a multiple of vector length (arg 1)\n",
+   "stderr": "Warning message:\nnumber of columns of result is not a multiple of vector length (arg 1) \n",
    "stdout": "     [,1] [,2] [,3]\ninit    1    2    1\n        1    2    3\n"
   },
   {
    "id": "error-reduce-call",
    "status": 1,
-   "stderr": "Error in f(init, x[[i]]) : x\nCalls: Reduce -> f\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "error-reduce-call-right",
    "status": 1,
-   "stderr": "Error in f(x[[i]], init) : x\nCalls: h -> Reduce -> f\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -273,7 +273,7 @@
   {
    "id": "error-reduce-bind-frames",
    "status": 1,
-   "stderr": "Error in f(init, x[[i]]) : \n  number of columns of matrices must match (see arg 2)\nCalls: Reduce -> f\nExecution halted\n",
+   "stderr": "Error: number of columns of matrices must match (see arg 2)\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -345,7 +345,7 @@
   {
    "id": "with-callback-4",
    "status": 0,
-   "stderr": "Warning messages:\n1: In eval(substitute(expr), data, enclos = parent.frame()) :\n  NAs introduced by coercion\n2: In eval(substitute(expr), data, enclos = parent.frame()) :\n  NAs introduced by coercion\n",
+   "stderr": "Warning messages:\n1: NAs introduced by coercion \n2: NAs introduced by coercion \n",
    "stdout": "[1] NA NA\n"
   },
   {
@@ -411,19 +411,19 @@
   {
    "id": "review-5",
    "status": 1,
-   "stderr": "Error in f(init, x[[i]]) : arguments imply differing number of rows: 2, 3\nCalls: Reduce -> f\nExecution halted\n",
+   "stderr": "Error: arguments imply differing number of rows: 2, 3\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "review-6",
    "status": 1,
-   "stderr": "Error in f(init, x[[i]]) : all arguments must have the same length\nCalls: Reduce -> f\nExecution halted\n",
+   "stderr": "Error: all arguments must have the same length\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "review-7",
    "status": 1,
-   "stderr": "Error in f(init, x[[i]]) : invalid 'type' (character) of argument\nCalls: Reduce\nExecution halted\n",
+   "stderr": "Error: invalid 'type' (character) of argument\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -435,7 +435,7 @@
   {
    "id": "review-9",
    "status": 1,
-   "stderr": "Error in f(init, x[[i]]) : arguments imply differing number of rows: 2, 3\nCalls: g -> Reduce -> f\nExecution halted\n",
+   "stderr": "Error: arguments imply differing number of rows: 2, 3\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -525,25 +525,25 @@
   {
    "id": "apply-error-header",
    "status": 1,
-   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: apply -> FUN\nExecution halted\n",
+   "stderr": "Error: z\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "apply-error-header-in-a-function",
    "status": 1,
-   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: g -> apply -> FUN\nExecution halted\n",
+   "stderr": "Error: z\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "apply-error-header-alias",
    "status": 1,
-   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: g -> a -> FUN\nExecution halted\n",
+   "stderr": "Error: z\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "apply-error-header-do-call",
    "status": 1,
-   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: do.call -> apply -> FUN\nExecution halted\n",
+   "stderr": "Error: z\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -555,19 +555,19 @@
   {
    "id": "apply-error-primitive-callback",
    "status": 1,
-   "stderr": "Error in FUN(newX[, i], ...) : invalid 'type' (character) of argument\nCalls: apply\nExecution halted\n",
+   "stderr": "Error: invalid 'type' (character) of argument\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "apply-error-missing-argument",
    "status": 1,
-   "stderr": "Error in FUN(newX[, i], ...) : argument \"k\" is missing, with no default\nCalls: apply -> FUN\nExecution halted\n",
+   "stderr": "Error: argument \"k\" is missing, with no default\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "apply-error-nested",
    "status": 1,
-   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: lapply -> FUN -> apply -> FUN\nExecution halted\n",
+   "stderr": "Error: z\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -579,7 +579,7 @@
   {
    "id": "apply-warning-header",
    "status": 0,
-   "stderr": "Warning messages:\n1: In FUN(newX[, i], ...) : z\n2: In FUN(newX[, i], ...) : z\n",
+   "stderr": "Warning messages:\n1: z \n2: z \n",
    "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n"
   },
   {
@@ -591,7 +591,7 @@
   {
    "id": "apply-data-frame-error",
    "status": 1,
-   "stderr": "Error in FUN(newX[, i], ...) : \n  arguments imply differing number of rows: 2, 3\nCalls: apply -> FUN\nExecution halted\n",
+   "stderr": "Error: arguments imply differing number of rows: 2, 3\nExecution halted\n",
    "stdout": ""
   },
   {

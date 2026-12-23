@@ -614,7 +614,7 @@ Reduce(sum,invisible(list()),accumulate=TRUE)
 Reduce(sum,invisible(integer()),init=invisible(3))
 #-- x-map-warning-1-warnings-1-207
 x <- Map(warning,1)
-warnings()[[1]]
+names(warnings())
 #-- mapply-median-list-1-3-4-6-morea-208
 mapply(median,list(1:3,4:6),MoreArgs=list(unused=quote(a)))
 #-- mapply-unique-1-2-moreargs-list-209

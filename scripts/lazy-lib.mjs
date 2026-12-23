@@ -18,7 +18,7 @@ export function isLazyLib(p) {
 // so its code is decoded only at a session's first graphics call); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
 export const LAZY_FAMILIES = {
-  "magma-more": ["_magma_coeffpoly.py"],
+  "magma-more": ["_magma_coeffpoly.py", "_magma_matrix.py", "_magma_mpoly.py"],
   "rill-more": ["_rill/datasets.py", "_rill/kernels.py", "_rill/packed.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
   "rill-data": ["_rill/data/"],

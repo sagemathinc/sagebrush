@@ -35,15 +35,15 @@ def _header_value(v):
     names = list(v.attrs["names"].data) if v.attrs else None
     if v.type == "integer":
         return _int_header(v.data, names)
-    if names is not None or v.type == "complex":
+    if (names is not None and v.type != "double") or v.type == "complex":
         raise NotSupported("this value in an error's call")
-    if len(v.data) == 1:
+    if len(v.data) == 1 and names is None:
         return v
     if not v.data:
         return Lang(sym(_EMPTY_CALL[v.type]), [(None, RVector("double", [0.0]))])
     every_na = all(e is None for e in v.data)
-    return Lang(sym("c"), [(None, RVector(v.type if (e is not None or every_na) else "logical", [e]))
-                           for e in (v.data[i] for i in range(_shown(len(v.data))))])
+    return Lang(sym("c"), [(names and ("NA" if names[i] is None else names[i] or None), RVector(v.type if (e is not None or every_na) else "logical", [e]))
+                           for i, e in enumerate(v.data[i] for i in range(_shown(len(v.data))))])
 
 
 def _codes_header(f, names):
@@ -277,9 +277,16 @@ def summary(sess, call, args, name, vals):
         lo = hi = None
     elif lo is None:
         raise NotSupported("%s() of an ordered factor with no values" % name)
+    out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
+    if None in levels:
+        # (the result's levels are remade without NA, and an extreme that is the level NA is NA, R 4.5.3)
+        na = levels.index(None) + 1
+        with mem.reserve(2, "integer", (len(levels), "character")):
+            return RVector("integer", [None if c is None or c == na else c - (c > na) for c in out],
+                           {"levels": RVector("character", [l for l in levels if l is not None]),
+                            "class": x.attrs["class"]})
     # (the result shares x's levels and class)
     with mem.reserve(2, "integer"):
-        out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
         return RVector("integer", out, {"levels": x.attrs["levels"], "class": x.attrs["class"]})
 
 

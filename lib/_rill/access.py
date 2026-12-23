@@ -14,8 +14,8 @@ import math
 import re
 
 from . import mem
-from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym
+from .eval import PLAIN, NotSupported, RError
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -58,7 +58,7 @@ def _shape(v, names_with_dim=True):
 def names_or_1d(v):
     """names(v): its names, or a one-dimensional array's (a table's) dimnames, R 4.5.3."""
     nm = _names(v)
-    if nm is None and isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
+    if nm is None and isinstance(v, (RVector, RList)) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
         dn = v.attrs.get("dimnames")
         if isinstance(dn, RList) and len(dn.data) == 1 and isinstance(dn.data[0], RVector):
             return dn.data[0]
@@ -108,6 +108,12 @@ def index(sess, call, args):
     from .frames import index_df, is_df
     if isinstance(args[0][1], REnv):
         raise RError("object of type 'environment' is not subsettable", call)
+    if len(args) == 2 and args[1][0] == "drop":
+        # (x[drop =] has no subscript: a matrix is itself, whatever drop is, R 4.5.3)
+        if is_df(args[0][1]):
+            raise NotSupported("`[` of a data frame with drop = alone")
+        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or ()) and "levels" not in args[0][1].attrs:
+            return args[0][1]
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
     from .mat import dims
@@ -131,6 +137,9 @@ def index(sess, call, args):
             return _matrix_index(x, args[1:], call)
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
             raise NotSupported("indexing an array")
+        if x is NULL and all(v is MISSING or isinstance(v, RVector) for _, v in args[1:]):
+            # (NULL[1, 1] is NULL, R 4.5.3)
+            return NULL
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
         from .lists import index_list
@@ -141,9 +150,21 @@ def index(sess, call, args):
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
         return x
+    if x.attrs and "dim" in x.attrs and x.attrs.keys() <= {"dim", "dimnames"} and len(x.attrs["dim"].data) > 1:
+        # (one subscript of a matrix or an array: its elements in column order, without names, R 4.5.3)
+        extents = x.attrs["dim"].data
+        x = RVector(x.type, x.data)
+        shape = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
+        if shape is not None and len(shape.data) == 2 and shape.data[1] == len(extents):
+            if i.type == "character":
+                raise NotSupported("indexing a matrix by a matrix of its dimnames")
+            if i.type in ("integer", "double"):
+                with mem.reserve(shape.data[0], "integer"):
+                    return index(sess, call, [(None, x), (None, _cells(i, extents, call))])
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
+    x = unmatched(x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
@@ -172,16 +193,13 @@ def index(sess, call, args):
 
 
 # R's `[.factor` (R 4.5.3, checked as a black box), step by step: its arguments are matched (drop = once, x = would
-# name the factor itself); NextMethod picks the codes (`[.default`'s errors); the class is put back (codes that aren't
-# integers are an invalid object); `if (drop)` is evaluated; then factor() remakes the levels (codes past them are a
-# malformed factor).  Each error has R's call and its "Calls:" frames.
-_IF_DROP = "if (drop) factor(y, exclude = if (anyNA(levels(x))) NULL else NA) else y"
+# name the factor itself); the codes are picked (`[.default`'s errors); codes that aren't integers are an invalid
+# object; drop is read; then the levels are remade (codes past them are a malformed factor).
 
 
 def _index_factor(sess, call, args):
     from .eval import _condition
-    from .factors import make
-    from .parse import parse
+    from .factors import make, used_levels
     from .values import Lang, sym
     x = args[0][1]
     rest = args[1:]
@@ -202,11 +220,10 @@ def _index_factor(sess, call, args):
         raise err
     i = subs[0] if subs else MISSING
     # (drop's condition is read now, so its reservation can be taken first, but its error raised in R's order)
-    if_drop = parse(_IF_DROP)[0]
     drop, drop_err = False, None
     if drops and drops[0] is not MISSING:
         try:
-            drop = _condition(drops[0], if_drop)
+            drop = _condition(drops[0], PLAIN)
         except RError as e:
             drop_err = e
     levels = x.attrs["levels"].data
@@ -229,7 +246,7 @@ def _index_factor(sess, call, args):
                     err.frames = ["[", "[.factor", "NextMethod"]
                 raise
         if x.type != "integer":
-            err = RError('adding class "factor" to an invalid object', parse("class(y) <- oldClass(x)")[0])
+            err = RError('adding class "factor" to an invalid object', PLAIN)
             err.frames = ["[", "[.factor"]
             raise err
         if drop_err is not None:
@@ -243,13 +260,13 @@ def _index_factor(sess, call, args):
             return make(picked.data, list(levels), ordered, picked_names)
         codes = picked.data
         if any(c is not None and not 1 <= c <= len(levels) for c in codes):
-            err = RError("malformed factor", parse("as.character.factor(x)")[0])
+            err = RError("malformed factor", PLAIN)
             err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
             raise err
-        # (only the levels the elements use, in level order; NA stays NA)
-        used = sorted({c for c in codes if c is not None})
+        # (only the levels the elements use)
+        used, na = used_levels(codes, levels)
         remap = {c: j + 1 for j, c in enumerate(used)}
-        return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
+        return make([remap.get(na if c is None else c) for c in codes], [levels[c - 1] for c in used], ordered,
                     picked_names)
 
 
@@ -312,6 +329,35 @@ def _matrix_index(x, subscripts, call):
             attrs["dimnames"] = RList([NULL if part_r is None else part_r, NULL if part_c is None else part_c],
                                       dict(dn.attrs) if dn.attrs else None)
         return RVector(x.type, data, attrs)
+
+
+def _cells(i, extents, call):
+    """The positions, from 1, that the rows of matrix i name, a subscript for each of the extents in each row.  A row's
+    subscripts are read in turn: the first that is NA makes it an NA, a zero makes it name none, a negative one or one
+    past its extent is the error, whatever the ones after it are (R 4.5.3).  A number past the integers, which R takes
+    as NA with a warning, is refused, wherever it stands."""
+    if any(e is not None and e == e and (math.isinf(e) or abs(int(e)) > _INT_MAX) for e in i.data):
+        raise NotSupported("a matrix subscript past the integer range")
+    n, out = len(i.data) // len(extents), []
+    for r in range(n):
+        at, step = 1, 1
+        for k, m in enumerate(extents):
+            e = i.data[r + k * n]
+            if e is None or e != e:
+                out.append(None)
+                break
+            e = int(e)
+            if not e:
+                break
+            if e < 0:
+                raise RError("negative values are not allowed in a matrix subscript", call)
+            if e > m:
+                raise RError("subscript out of bounds", call)
+            at += (e - 1) * step
+            step *= m
+        else:
+            out.append(at)
+    return RVector("integer", out)
 
 
 def _dim_bound(sub, extent):
@@ -691,8 +737,7 @@ def _coercion(to):
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
             from .dates import text_of
-            method = Lang(sym("as.character.POSIXt"), [(None, Lang(sym("as.POSIXlt"), [(None, sym("x"))])),
-                                                       (None, sym("..."))])
+            method = PLAIN
             _date_digits_once(args[1:], method)
             if any(name == "format" for name, _ in args[1:]):
                 # (a format argument, whatever its value and even NULL, is ignored with a warning; a partial name
@@ -700,7 +745,13 @@ def _coercion(to):
                 sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?", method)
             return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
-            raise NotSupported("as.character() of a difftime value")
+            if len(args) > 1:
+                raise NotSupported("as.character() of a time difference with more arguments")
+            v = RVector(v.type, v.data)  # (its numbers, R 4.5.3)
+        if to == "double" and len(args) > 1 and has_class(v, "difftime"):
+            from .dates import difftime_numbers
+            with mem.reserve(len(v.data), to):
+                return difftime_numbers(call, v, args[1:])
         from .factors import is_factor, labels_of
         if is_factor(v):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)

@@ -192,6 +192,27 @@ fn the_product_allocates_within_its_reservation_and_reads_no_free_memory() {
         }
     }
 
+    // GF(2) packs A directly, even for a one-word tail. Check the
+    // packed reservation independently on both kernels and a second tile.
+    for (r, k, c) in [(7usize, 65usize, 3usize), (129, 131, 65), (257, 2048, 1025)] {
+        let q = req(2, r, k, c, &random(&mut s, r * k, 2), &random(&mut s, k * c, 2));
+        let (g, first, out) = measured(&q);
+        assert!(matches!(wire::parse_reply(&out), Ok(Ok(_))));
+        assert_eq!(first, 8 * r * k.div_ceil(64));
+        let need = mat_mul_reservation(r, k, c, 2).unwrap();
+        assert!(g as u64 <= need);
+        assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
+        let bytes = held as u64 + need;
+        let exact = 4 * (sagebrush_ledger::FRAG_NUM * bytes).div_ceil(sagebrush_ledger::FRAG_DEN);
+        sagebrush_ledger::hooks::set_fake_rows(Some(vec![(exact, 0, None)]));
+        assert!(matches!(wire::parse_reply(&call_bin(&q)), Ok(Ok(_))));
+        sagebrush_ledger::hooks::set_fake_rows(Some(vec![(exact - 4, 0, None)]));
+        let (g, first, out) = measured(&q);
+        assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0)));
+        assert_eq!((g, first), (wire::ERROR_REPLY_MAX, "nmod_mat_mul".len()));
+        sagebrush_ledger::hooks::set_fake_rows(None);
+    }
+
     // the route reads no free memory: the same request under two different
     // ledger states (fake rows: plenty, and nearly full but still admitting)
     // gives the same reply and the same units, the fast route's (fewer than

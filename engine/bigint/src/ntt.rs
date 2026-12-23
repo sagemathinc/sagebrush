@@ -313,7 +313,7 @@ fn combine(a: &[u64], b: &[u64], m: &Modulus, conv: impl Fn(usize) -> Vec<u64>) 
 
 /// [`combine`] of `len` coefficients from the products modulo the first
 /// k (1 to 3) primes.
-fn combine_k(len: usize, k: usize, m: &Modulus, conv: impl Fn(usize) -> Vec<u64>) -> Vec<u64> {
+fn combine_k(len: usize, k: usize, m: &Modulus, mut conv: impl FnMut(usize) -> Vec<u64>) -> Vec<u64> {
     // (the CRT pass, counted once done: one reduction per prime per
     // coefficient)
     let crt_done = || crate::ntt_core::tally_reductions(k as u64 * len as u64);
@@ -440,6 +440,11 @@ impl LocalTables {
         let max_len = max_len.max(1);
         let log = log2_len(max_len);
         let _phase = sagebrush_interrupt::enter("ntt");
+        // The known small transform primes also have roots for these
+        // lengths. Use the field itself instead of auxiliary primes.
+        if let Some(&(p, g, k)) = PRIMES32.iter().find(|&&(p, _, k)| p as u64 == m.n && log <= k) {
+            return LocalTables { own: true, tabs: vec![Table::new(p as u64, g as u64, k, log)] };
+        }
         if is_ntt_prime(m, max_len) {
             let t = Table::new(m.n, primitive_root(m.n), (m.n - 1).trailing_zeros(), log);
             return LocalTables {
@@ -475,6 +480,34 @@ impl LocalTables {
             own: true,
             tabs: vec![Table::new(m.n, root, (m.n - 1).trailing_zeros(), log)],
         }
+    }
+
+    /// Two rows times a column, modulo (X^n - 1, m). Tables for
+    /// twice the longest input cover the term counts of both sums.
+    /// Share each column transform across the rows. At most 8n words
+    /// live: four previous residues, two accumulators, two transforms.
+    pub fn cyclic_pair(&self, rows: &[Vec<u64>; 4], col: [&[u64]; 2], n: usize, m: &Modulus) -> [Vec<u64>; 2] {
+        let log = n.trailing_zeros();
+        assert!(n.is_power_of_two() && col.iter().all(|f| f.len() <= n) && rows.iter().all(|f| f.len() <= n));
+        let conv = |i| {
+            let t = self.get(i, n);
+            let mut acc = [ntt_core::accumulator(log), ntt_core::accumulator(log)];
+            for (j, y) in col.iter().enumerate() {
+                let g = ntt_core::forward(y, t, log);
+                for (r, sum) in acc.iter_mut().enumerate() {
+                    let f = ntt_core::forward(&rows[2 * r + j], t, log);
+                    ntt_core::accumulate(sum, &f, &g, false, t);
+                }
+            }
+            acc.map(|s| ntt_core::finish(s, t, n))
+        };
+        if self.own {
+            return conv(0);
+        }
+        let terms = |i: usize| rows[i].len().min(col[0].len()) + rows[i + 1].len().min(col[1].len());
+        let k = primes_needed(m.n, terms(0).max(terms(2)));
+        let mut pairs = (0..k).map(conv).collect::<Vec<_>>();
+        [0, 1].map(|j| combine_k(n, k, m, |i| std::mem::take(&mut pairs[i][j])))
     }
 
     /// The bytes the tables hold.

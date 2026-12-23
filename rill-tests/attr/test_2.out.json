@@ -1,0 +1,175 @@
+{
+ "cases": [
+  {
+   "id": "subset-user-attrs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b c \n2 3 \na \n1 \n[1] 2\nb c \n2 3 \n"
+  },
+  {
+   "id": "c-user-attrs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c   \n1 2 3 4 \na b c a b c \n1 2 3 1 2 3 \n  a b c \n1 1 2 3 \n"
+  },
+  {
+   "id": "c-user-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "subset-user-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n$b\n[1] \"q\"\n\n[1] \"q\"\n"
+  },
+  {
+   "id": "subset-user-class-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1 2 3\n[1] 2\n"
+  },
+  {
+   "id": "subset-index-class-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "user-method-any-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "user-method-named-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo 0 \n"
+  },
+  {
+   "id": "user-method-before-its-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "empty-index-keeps-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"t\"\n"
+  },
+  {
+   "id": "c-date-then-user-class",
+   "status": 1,
+   "stderr": "Error: do not know how to convert 'e' to class “Date”\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-date-then-user-attribute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-03\"\n[1] 1 2\n"
+  },
+  {
+   "id": "c-user-class-not-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "dim-given-drops-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 1 4\n\n$dim\n[1] 2 2\n\n$k\n[1] 1\n\n$dim\n[1] 2 2\n\n$dimnames\n$dimnames[[1]]\n[1] \"a\" \"b\"\n\n$dimnames[[2]]\nNULL\n\n\n$k\n[1] 1\n\n$dim\n[1] 2 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"u\" \"v\"\n\n\n"
+  },
+  {
+   "id": "dimnames-of-no-names-are-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 1\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"k\"\n\n\n[1] TRUE\n$dim\n[1] 1 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"a\" \"b\"\n\n\n"
+  },
+  {
+   "id": "attributes-named-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA\"\n"
+  },
+  {
+   "id": "error-attributes-unnamed",
+   "status": 1,
+   "stderr": "Error in attributes(x) <- list(2) : attributes must be named\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-attributes-one-unnamed",
+   "status": 1,
+   "stderr": "Error in attributes(x) <- list(2, a = 1) : \n  attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-attributes-dim-twice",
+   "status": 1,
+   "stderr": "Error in attributes(x) <- list(dim = 3, dim = c(2, 1)) : \n  dims [product 3] do not match the length of object [2]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attr-assign-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$tag\n[1] 42\n\n$tag\n[1] 42\n\n$tag\n[1] 42\n\n"
+  },
+  {
+   "id": "attr-assign-x-not-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\nattr(,\"tag\")\n[1] 42\n"
+  },
+  {
+   "id": "class-of-r-socket",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Socket connection # 1 to on port 123 \n"
+  },
+  {
+   "id": "method-among-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "method-is-a-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "structure-dimnames-before-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n  [,1] [,2]\na    1    3\nb    2    4\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n  [,1] [,2] [,3] [,4]\nr    1    2    3    4\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n"
+  },
+  {
+   "id": "structure-own-dimnames-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 1 4\n[1] TRUE\n"
+  },
+  {
+   "id": "attr-assign-partial-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\nattr(,\"tag\")\n[1] 3\n[1] 1\nattr(,\"b\")\n[1] \"a\"\n[1] 1\nattr(,\"tag\")\n[1] 3\n"
+  },
+  {
+   "id": "attr-assign-later-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"tag\")\n[1] 1\n"
+  }
+ ],
+ "file": "rill-tests/attr/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}
