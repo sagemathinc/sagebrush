@@ -68,51 +68,103 @@ def _vec(x):
 @_bi("filter")
 def filter_(nargout, b, a, x, zi=None, dim=None):
     """[y, zf] = filter(b, a, x, zi, dim): the rational transfer function
-    b(z)/a(z), in the transposed direct form II, along the first
-    non-singleton dimension (or dim)"""
-    B, A = _vec(b), _vec(a)
-    if not B.size or not A.size:
-        raise _err("Filter coefficients must be vectors.")
-    if A[0] == 0:
-        raise _err("First denominator filter coefficient must be non-zero.")
-    B, A = B / A[0], A / A[0]
-    n = max(B.size, A.size)
-    B = np.concatenate([B, np.zeros(n - B.size, dtype=B.dtype)])
-    A = np.concatenate([A, np.zeros(n - A.size, dtype=A.dtype)])
+    b(z)/a(z), in the page's transposed direct form II, along the first
+    non-singleton dimension (or dim), in single throughout for a single x. The
+    terms past the end of the shorter of b and a are left out, not products
+    with 0 (which an Inf would make NaN)"""
+    for c in (b, a):
+        if not _m._numel(c) or not (_m._isvec(c) or _m._numel(c) == 1):
+            raise _err("Filter coefficients must be vectors.")
+    single = _m.class_(x) == "single"
     X = _md(x)
     axis = _first_dim(X.shape) if dim is None else _dim_value(dim)
     F, how = _to_front(X, axis)
     L, R = F.shape
-    cplx = F.dtype.kind == "c" or B.dtype.kind == "c" or A.dtype.kind == "c"
-    dt = np.complex128 if cplx else np.float64
-    z = np.zeros((n - 1, R), dtype=dt)
+    B, A = _vec(b), _vec(a)
+    if A[0] == 0:
+        raise _err("First denominator filter coefficient must be non-zero.")
+    n = max(B.size, A.size)
+    Z = None
     if zi is not None and _m._numel(zi):
         Z = _md(zi)
-        if Z.size != (n - 1) * R:
-            raise _err("Initial conditions must be a vector of length max(length(a),length(b))-1, or an array with the "
-                       "leading dimension of size max(length(a),length(b))-1 and with remaining dimensions matching those of x.")
-        z = np.array(Z.reshape((n - 1, R)) if Z.ndim == 2 and Z.shape[0] == n - 1 else Z.reshape(-1).reshape((n - 1, R)), dtype=dt)
-        cplx = cplx or z.dtype.kind == "c"
-    Y = np.zeros((L, R), dtype=dt)
-    if n == 1:
-        Y = B[0] * F
-    elif not np.any(A[1:]) and not np.any(z) and nargout < 2:
-        # (FIR: a sum of the shifted inputs)
-        for j in range(min(n, L)):
-            if B[j] != 0:
-                Y[j:] += B[j] * F[:L - j]
-    else:
-        b1, a1 = B[1:].reshape((-1, 1)), A[1:].reshape((-1, 1))
-        for k in range(L):
-            xk = F[k]
-            yk = B[0] * xk + z[0]
-            Y[k] = yk
-            z = np.concatenate([z[1:], np.zeros((1, R), dtype=dt)]) + b1 * xk - a1 * yk
-    y = _out(_from_front(Y, how), _cls(b, a, x))
+        if Z.size == n - 1 and _m._isvec(zi):
+            # (a vector: the same initial state for every column)
+            Z = np.tile(Z.reshape((-1, 1)), (1, R))
+        else:
+            want = [n - 1] + [int(v) for v in how[1]]
+            got = list(Z.shape)
+            while len(want) > 2 and want[-1] == 1:
+                want.pop()
+            if got + [1] * (len(want) - len(got)) != want:
+                raise _err("Initial conditions must be a vector of length max(length(a),length(b))-1, or an array with the "
+                           "leading dimension of size max(length(a),length(b))-1 and with remaining dimensions matching those of x.")
+            Z = Z.reshape((n - 1, R))
+    cplx = any(v is not None and v.dtype.kind == "c" for v in (F, B, A, Z))
+    dt = (np.complex64 if cplx else np.float32) if single else (np.complex128 if cplx else np.float64)
+    if single and A[0] != 1:
+        c = np.abs(np.concatenate([B, A]))
+        if np.any((c >= 2.0 ** 128) | (c > 0) & (c < 2.0 ** -126)):
+            # (coefficients outside single's range: divided by a(1) before they are made single)
+            with np.errstate(all="ignore"):
+                B, A = B / A[0], A / A[0]
+    B, A, F = B.astype(dt), A.astype(dt), F.astype(dt)
+    z = np.zeros((n - 1, R), dtype=dt) if Z is None else np.array(Z, dtype=dt)
+    with np.errstate(all="ignore"):
+        if A[0] != 1:
+            B, A = B / A[0], A / A[0]
+        if n == 1:
+            Y = B[0] * F
+        elif A.size == 1:
+            # (no feedback: each state's whole history at once, from the last; s holds w_j(m) for every m)
+            s, zf = None, np.zeros((n - 1, R), dtype=dt)
+            for j in range(n - 1, -1, -1):
+                t = B[j] * F
+                if s is not None:
+                    prev = np.concatenate([z[j:j + 1], s])
+                    t = t + prev[:L]
+                    zf[j] = prev[L]
+                s = t
+            Y, z = s, zf
+        elif R <= 4 and not single:
+            # (few columns: Python's numbers are faster than arrays of them, with the same operations)
+            bs, as_, nb, na = B.tolist(), A.tolist(), B.size, A.size
+            cols, ends = [], []
+            for r in range(R):
+                w, out = z[:, r].tolist() + [None], []
+                for xk in F[:, r].tolist():
+                    yk = bs[0] * xk + w[0]
+                    out.append(yk)
+                    for j in range(1, n):
+                        t = w[j]
+                        if j < nb:
+                            t = bs[j] * xk if t is None else t + bs[j] * xk
+                        if j < na:
+                            t = -(as_[j] * yk) if t is None else t - as_[j] * yk
+                        w[j - 1] = t
+                cols.append(out)
+                ends.append(w[:n - 1])
+            Y = np.array(cols, dtype=dt).reshape((R, L)).T
+            z = np.array(ends, dtype=dt).reshape((R, n - 1)).T
+        else:
+            Y = np.zeros((L, R), dtype=dt)
+            nb, na = B.size - 1, A.size - 1
+            b1, a1 = B[1:].reshape((-1, 1)), A[1:].reshape((-1, 1))
+            for k in range(L):
+                xk = F[k]
+                yk = B[0] * xk + z[0]
+                Y[k] = yk
+                w = np.zeros((n - 1, R), dtype=dt)
+                w[:n - 2] = z[1:]
+                w[:nb] += b1 * xk
+                w[:na] -= a1 * yk
+                z = w
+    cls = "single" if single else "double"
+    y = _out(_from_front(Y, how).astype(np.complex128 if cplx else np.float64), cls)
     if nargout < 2:
         return y
     zshape = (n - 1,) + tuple(how[1])
-    return [y, _out(z.reshape(zshape) if len(zshape) > 1 else z.reshape((n - 1, 1)), _cls(b, a, x))]
+    z = z.astype(np.complex128 if cplx else np.float64)
+    return [y, _out(z.reshape(zshape) if len(zshape) > 1 else z.reshape((n - 1, 1)), cls)]
 
 
 # ------------------------------------------------------------------ conv2, filter2
@@ -145,6 +197,9 @@ def _shape_arg(s, default="full"):
 
 def _conv2_shape(C, ma, na, mb, nb, shape):
     if shape == "same":
+        if not mb or not nb:
+            # (an empty kernel: every sum is empty)
+            return np.zeros((ma, na), dtype=C.dtype)
         r0, c0 = mb // 2, nb // 2
         return C[r0:r0 + ma, c0:c0 + na]
     if shape == "valid":
@@ -159,6 +214,9 @@ def conv2_(*args):
     args = list(args)
     shape = _shape_arg(args.pop()) if args and _istext(args[-1]) else "full"
     if len(args) == 3:
+        for w in args[:2]:
+            if _m._numel(w) > 1 and not _m._isvec(w):
+                raise _err("conv2: the first two of three inputs must be vectors.")
         u, v = _vec(args[0]), _vec(args[1])
         A = _m._mat(args[2])
         K = u.reshape((-1, 1)) * v.reshape((1, -1))
@@ -448,13 +506,80 @@ def _missing_admit(A, what, axis, *others, fill=True, slices=False, extra=0):
                     "%s of %d elements" % (what, _m._numel(A)))
 
 
+def _cellstr(A):
+    """whether A is a cell array of character vectors"""
+    return type(A) is _m.Cell and all(type(e) is _m.Char for e in A.a)
+
+
+def _mask(flags, A):
+    """one flag for each of A's elements, column-major, as a logical matrix of A's size (_md's layout)"""
+    return np.transpose(np.array(flags, dtype=bool).reshape(_m._stored(_m._dims(A))))
+
+
 def _standard_missing(A):
-    """where A holds MATLAB's standard missing value: NaN in double and single (a complex value with a NaN part);
-    integer, logical and char data have none"""
+    """where A holds its class's standard missing value: NaN in double and single (a complex value with a NaN part), NaT
+    and NaN in datetimes and durations, <missing> in strings and '' in a cell array of character vectors; other
+    classes have none"""
+    t = type(A)
+    if t is _m.Str or t is _m.StrArr:
+        return _mask([s is None for s in _m._strings_of(A)], A)
+    if t is _m.Cell and _cellstr(A):
+        return _mask([_m._numel(e) == 0 for e in A.a], A)
+    if isinstance(A, _m.ValueObj) and hasattr(A, "missing"):
+        return _mask(np.asarray(A.missing()).reshape(-1), A)
     if _m.class_(A) in ("double", "single"):
         M = _md(A)
         return np.isnan(M.real) | (np.isnan(M.imag) if np.iscomplexobj(M) else False)
-    return np.zeros(_md(A).shape if _m._isnumlike(A) else np.transpose(np.array(_m._arr(A))).shape, dtype=bool)
+    return _mask([False] * _m._numel(A), A)
+
+
+def _is_text(v):
+    return type(v) in (_m.Char, _m.Str, _m.StrArr) or _cellstr(v)
+
+
+def _missing_mask(A, ind, name):
+    """where A holds one of the indicators ind, which replace the standard missing values (missing among them stands for
+    these), as ismissing's page pairs them: numbers with numbers, one of the two double or both of one class, text with
+    text, other classes with their own"""
+    if _m._numel(ind) > 1 and sum(1 for k in _m._dims(ind) if k != 1) > 1:
+        raise _err("%s: the missing-value indicator must be a scalar or a vector." % name)
+    if type(ind) is _m.Missing:
+        return _standard_missing(A)
+    if type(ind) is _m.Cell and not _cellstr(ind):
+        raise _err("%s: a cell array of indicators of several classes applies to tables, which Sagebrush does not have; "
+                   "give an array." % name)
+    t, ci, ca = type(A), _m.class_(ind), _m.class_(A)
+    out = None
+    if t is _m.Str or t is _m.StrArr or (t is _m.Cell and _cellstr(A) and A.a):
+        if _is_text(ind):
+            keys = set(_m._text(e) for e in ind.a) if type(ind) is _m.Cell else set(_m._strings_of(ind))
+            own = [_m._text(e) for e in A.a] if t is _m.Cell else _m._strings_of(A)
+            out = [s in keys for s in own]
+    elif t is _m.Char:
+        if type(ind) is _m.Char:
+            keys = set(ind.text())
+            out = [c in keys for c in A.text()]
+    elif isinstance(A, _m.ValueObj):
+        if type(ind) is type(A) and A.a.ndim == 1:
+            out = np.isin(A.a, ind.a) | (np.isnan(A.a) & bool(np.any(np.isnan(ind.a))))
+        elif type(ind) is type(A):
+            # (calendar durations: rows of months, days and milliseconds, equal in all three; a missing one is NaN)
+            gone = A.missing()
+            out = gone & bool(np.any(ind.missing()))
+            for k in ind.a[~ind.missing()]:
+                out = out | (A.a == k).all(axis=1)
+    elif _m._isnumlike(A) and not _is_text(ind) and _m._isnumlike(ind):
+        if ca == ci or ci == "double" and ca != "logical" or ca == "double":
+            M, K = _md(A), _m._arr(ind).reshape(-1)
+            out = np.zeros(M.shape, dtype=bool)
+            for k in K:
+                out |= np.isnan(M) if k != k else M == k
+            return out
+    elif not _m._numel(A):
+        out = []
+    if out is None:
+        raise _err("%s: indicators of class %s cannot be compared with data of class %s." % (name, ci, ca))
+    return _mask(out, A)
 
 
 def _missing_locations(A, loc):
@@ -473,12 +598,66 @@ def _take_slices(A, keep, axis):
     return _m.index(A, idx)
 
 
+@_bi("missing")
+def missing_(nargout, *args):
+    """missing: a missing value, which becomes NaN, NaT or <missing> where it is assigned or joined"""
+    if args:
+        raise _err("Too many input arguments.", "MATLAB:maxrhs")
+    return _m.Missing((1, 1))
+
+
+@_bi("ismissing")
+def ismissing_(nargout, *args):
+    """TF = ismissing(A), ismissing(A, indicator): where A holds its class's missing value, or an indicator"""
+    if not 1 <= len(args) <= 2:
+        raise _err("Not enough input arguments." if not args else
+                   "ismissing: the arguments are the data and the indicators; options apply to tables, which Sagebrush does not have.")
+    mask = _standard_missing(args[0]) if len(args) == 1 else _missing_mask(args[0], args[1], "ismissing")
+    return _m._box(np.transpose(mask))
+
+
+@_bi("anymissing")
+def anymissing_(nargout, *args):
+    """anymissing(A): whether A holds a missing value of its class"""
+    if len(args) != 1:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    return bool(np.any(_standard_missing(args[0])))
+
+
+@_bi("standardizeMissing")
+def standardizeMissing_(nargout, *args):
+    """B = standardizeMissing(A, indicator): A with the elements equal to an indicator replaced by its class's missing
+    value; char data, whose class has none, unchanged"""
+    if len(args) != 2:
+        raise _err("Not enough input arguments." if len(args) < 2 else
+                   "standardizeMissing: options apply to tables, which Sagebrush does not have.")
+    A = args[0]
+    cls = _m.class_(A)
+    if not (cls in ("double", "single", "char", "string") or _cellstr(A) or isinstance(A, _m.ValueObj)):
+        raise _err("standardizeMissing: data of class %s has no missing value." % cls)
+    at = np.transpose(_missing_mask(A, args[1], "standardizeMissing")).reshape(-1)
+    if cls == "char" or not at.any():
+        return _m.cp(A)
+    if cls == "string":
+        return _m._strarr([None if g else s for s, g in zip(_m._strings_of(A), at.tolist())], _m._dims(A))
+    if cls == "cell":
+        return _m.Cell([_m.Char("") if g else _m.cp(e) for e, g in zip(A.a, at.tolist())], A.shape)
+    if isinstance(A, _m.ValueObj):
+        B = A.copy()
+        B.a[at] = A.fill
+        return B
+    B = np.array(_m._arr(A))
+    B[at.reshape(B.shape)] = np.nan
+    return _m._box(B)
+
+
 @_bi("rmmissing")
 def rmmissing_(nargout, A, *args):
     """[R, TF] = rmmissing(A, dim, 'MinNumMissing', n, 'MissingLocations', L): A without the entries (a vector) or the
     slices along dim (the first dimension not 1 by default: a matrix's rows) that hold at least n missing values (1
     by default), as MATLAB's rmmissing page describes; missing is NaN in double and single data (a complex value with
-    a NaN part), or MissingLocations' true entries; TF marks the slices removed"""
+    a NaN part), NaT, a missing string and '' in a cell array of character vectors, or MissingLocations' true entries;
+    TF marks the slices removed"""
     args = list(args)
     dim = None
     if args and not _istext(args[0]):
@@ -500,8 +679,8 @@ def rmmissing_(nargout, A, *args):
                 raise _err("MinNumMissing must be a nonnegative integer scalar.")
         else:
             loc = val
-    if not (_m._isnumlike(A) or _m.class_(A) == "char"):
-        raise _err("rmmissing: the data must be numeric, logical or char in Sagebrush.")
+    if not (_m._isnumlike(A) or _m.class_(A) in ("char", "string", "cell") or isinstance(A, _m.ValueObj)):
+        raise _err("rmmissing: data of class %s is not supported in Sagebrush." % _m.class_(A))
     if dim is not None:
         # (a dimension past A's last is 1, as every one after it is: the first of them stands for all, so that a huge
         # dim costs nothing)
@@ -1011,7 +1190,8 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                         ss = ss + float(kf - cf) * dv
                 den = np.where((w == 0) & (count > 1), count - 1, count)
                 with np.errstate(invalid="ignore", divide="ignore"):
-                    res = np.where((count == 1) | same, 0.0, ss / den)
+                    # (one value, or equal ones: 0 when they are finite, NaN for infinite ones)
+                    res = np.where(same, 0.0, ss / den)
                     res = np.where(count == 0, _math.nan, res)
                 if stat == "std":
                     res = np.sqrt(res)

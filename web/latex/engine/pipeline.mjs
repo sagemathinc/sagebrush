@@ -2,7 +2,7 @@
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
 import { render, installStale, algorithms } from "./render.mjs";
-import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead } from "./demo-machine.mjs";
+import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
 const LIMITS = { B0: 1e8, B1: 5e7, k: 1e6, ku: 1e6, safetyWork: 3e8 };   // bounded: a runaway document stops with a bound error
@@ -174,6 +174,11 @@ export class Engine {
     //  the next update, from the start (the edit may have removed the package, or made another fail))
     setLocalSty(true);
     if (this.fellBack) cold = true;
+    // (one clock for a whole result: a minute or a day later, a document that prints it is expanded again)
+    if (this.clock && clockMoved(this.clock)) cold = true;
+    if (!this.clock || cold) this.clock = newClock();
+    else this.clock.at = new Date();   // (what was read of it is the same now: a first \today or \time in an edit reads the present)
+    setClock(this.clock);
     this.fellBack = null;
     const edit = this.prev && this.text !== null ? diffEdit(this.text, text) : null;
     if (!cold && this.prev && this.prev.outcome === "ok" && edit) {
@@ -204,12 +209,13 @@ export class Engine {
     const t1 = now();
     const events = [], inputRefs = new Set();
     // (source positions in events reused from the last run, from units the edit didn't re-expand: those past the edit
-    //  move by its length change; markers made in this run are already right)
+    //  move by its length change; markers made in this run are already right; an \begin's line, "bpos", too,
+    //  which an environment's error refers to)
     const shift = edit && mode !== "cold" ? { end: edit.end, d: edit.text.length - (edit.end - edit.start) } : null;
     for (const u of res.units) if (u.ev) for (let k = 0; k < u.ev.length; k++) {
       const e = u.ev[k];
       // (and a code item's id, H: demo-machine.mjs item)
-      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
+      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
       events.push(e);
     }

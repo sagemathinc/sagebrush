@@ -22,13 +22,14 @@ test("generator indices are variables and R<[t]> binds a sequence of indexed nam
   ), "w\nt[1]\n[\n    t[1]\n]\nt[1]\n(1, 2)\n");
 });
 
-test("bracketed and ordinary generator names keep the multivariate ring refusal", () => {
-  const out = run(
-    "P<x,y> := PolynomialRing(Rationals(), 2);",
+test("R<[t]> names every variable of a multivariate ring", () => {
+  assert.equal(run(
     "R<[t]> := PolynomialRing(Rationals(), 3);",
-  );
-  const refusal = "Runtime error in 'PolynomialRing': PolynomialRing in more than one variable (or \nwith weights) is not supported yet\n";
-  assert.equal(out.split(refusal).length, 3, out);
+    "t; t[1]*t[2]-1; R; #t; Universe(t) eq R;",
+    "S<[u]> := PolynomialRing(GF(5), 1); u; S;",
+    "P<x,y> := PolynomialRing(Rationals(), 2); x*y;",
+  ), "[\n    t[1],\n    t[2],\n    t[3]\n]\nt[1]*t[2] - 1\nPolynomial ring of rank 3 over Rational Field\nOrder: Lexicographical\n" +
+    "Variables: t[1], t[2], t[3]\n3\ntrue\n[\n    u[1]\n]\nPolynomial ring of rank 1 over GF(5)\nOrder: Lexicographical\nVariables: u[1]\nx*y\n");
 });
 
 test("for x, y in S visits all pairs with y varying fastest, and Explode returns separate values", () => {
