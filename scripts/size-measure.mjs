@@ -368,7 +368,10 @@ export const CONTENT_ALLOWANCE = 256_000; // decimal KB, not KiB
 // the general 50,000 B would never stop one). Their long-term ceilings are LATEX_LAZY_CAPS, beside the group's.
 export const LATEX_BUNDLES = ["latex/group", "latex/group.gzip"];
 export const latexLimit = (base) => Math.floor(base / 100);
-export const isLatexChunk = (bundle) => /^latex\/sagebrush-latex-[a-z0-9-]+(\.gzip)?$/.test(bundle);
+// (every latex/ row that isn't the group's, whatever the file is called: a pattern for the names would leave a chunk it
+// doesn't match, such as sagebrush-latex-a.meta.js or …-tikz_plot.js, on the general 50,000 B. A chunk whose own name ends
+// in .gzip can't be told from another's gzip row; the pair rule below fails it.)
+export const isLatexChunk = (bundle) => bundle.startsWith("latex/") && !LATEX_BUNDLES.includes(bundle);
 export const LATEX_CHUNK_FLOOR = { raw: 1024, gzip: 400 };
 export const latexChunkLimit = (bundle, base) => Math.max(Math.floor(base / 50), bundle.endsWith(".gzip") ? LATEX_CHUNK_FLOOR.gzip : LATEX_CHUNK_FLOOR.raw);
 export const limitOf = (bundle, base) => (CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : LATEX_BUNDLES.includes(bundle) ? latexLimit(base) : isLatexChunk(bundle) ? latexChunkLimit(bundle, base) : growthLimit(base));

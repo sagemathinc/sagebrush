@@ -59,11 +59,12 @@ for (const b of LATEX_BUNDLES) for (const [base, delta, ok] of [[348352, 3483, t
   if (!ok) assert.match(r.problems[0], /the LaTeX group's limit, 1% of its base/);
 }
 assert.equal(compare({}, { "latex/group": 348352, "latex/group.gzip": 119569 }).ok, true, "a first LaTeX row is new, not a failure");
-assert.equal(limitOf("latex/groupx", 1000), 50000);
 // (each lazy LaTeX chunk: 2% of its base, at least 1,024 B raw and 400 B gzip; the exact boundary passes)
 const BIB = "latex/sagebrush-latex-bib", NAMES = "latex/sagebrush-latex-names", DOC = "latex/sagebrush-latex-comments-doc";
-for (const b of [BIB, BIB + ".gzip", DOC, DOC + ".gzip"]) assert.equal(isLatexChunk(b), true, b);
-for (const b of ["latex/group", "latex/group.gzip", "latex/sagebrush-latex", "engine/sagebrush-latex-bib", "latex/sagebrush-latex-bib.gzip.gzip", "cli/sagebrush-latex.cjs"]) assert.equal(isLatexChunk(b), false, b);
+// (whatever the file is called: a name outside [a-z0-9-] is no way out of the limit or the pair rule)
+const ODD = ["arrows.meta", "tikz_plot", "tikzPlot"].map((n) => "latex/sagebrush-latex-" + n);
+for (const b of [BIB, DOC, ...ODD, "latex/groupx"]) for (const row of [b, b + ".gzip"]) assert.equal(isLatexChunk(row), true, row);
+for (const b of ["latex/group", "latex/group.gzip", "engine/sagebrush-latex-bib", "cli/sagebrush-latex.cjs", "site/latex/x"]) assert.equal(isLatexChunk(b), false, b);
 assert.deepEqual([latexChunkLimit(BIB, 14094), latexChunkLimit(BIB + ".gzip", 5701), latexChunkLimit(NAMES, 96727), latexChunkLimit(NAMES + ".gzip", 35963)], [1024, 400, 1934, 719]);
 const chunkPair = (b, n) => { const raw = b.replace(/\.gzip$/, ""); return { [raw]: 90000, [raw + ".gzip"]: 30000, [b]: n }; };
 for (const [b, base, delta, ok] of [[BIB, 14094, 1024, true], [BIB, 14094, 1025, false], [BIB + ".gzip", 5701, 400, true], [BIB + ".gzip", 5701, 401, false],
@@ -73,6 +74,16 @@ for (const [b, base, delta, ok] of [[BIB, 14094, 1024, true], [BIB, 14094, 1025,
   if (!ok) { assert.equal(r.problems.length, 1); assert.match(r.problems[0], /a lazy LaTeX chunk's limit, 2% of its base and at least 1,024 B raw or 400 B gzip/); }
   // (every row is in the table, below the limit too)
   assert.deepEqual(r.rows.map((x) => x.bundle), Object.keys(chunkPair(b, base)).sort());
+}
+for (const b of ODD) {
+  // (the figures chunk's growth from 3650e391b5, +1,530 raw and +567 gzip, under another name)
+  const was = { [b]: 56726, [b + ".gzip"]: 21430 }, r = compare(was, { [b]: 58256, [b + ".gzip"]: 21997 });
+  assert.deepEqual(r.problems.map((p) => p.replace(/ \(.*/, "")), [b + ": growth +1530 exceeds 1134 bytes", b + ".gzip: growth +567 exceeds 428 bytes"]);
+  assert.match(compare(was, { [b]: 56726 }).problems.join("; "), /^merge: a lazy LaTeX chunk is measured incompletely/);
+}
+{
+  const b = "latex/sagebrush-latex-a.gzip";
+  assert.match(compare({}, { [b]: 9, [b + ".gzip"]: 9 }).problems.join("; "), /measured incompletely/, "a chunk whose own name ends in .gzip fails, not measured as another's gzip");
 }
 assert.equal(compare({}, { [BIB]: 14094, [BIB + ".gzip"]: 5701 }).ok, true, "a new chunk is reported as new (its ceiling is latex-group.mjs's)");
 for (const [who, r] of [["merge", compare({ [BIB]: 9, [BIB + ".gzip"]: 9 }, { [BIB]: 9 })], ["merge", compare({}, { [BIB + ".gzip"]: 9 })], ["base", compare({ [BIB]: 9 }, { [BIB]: 9, [BIB + ".gzip"]: 9 })]]) {
@@ -129,6 +140,7 @@ for (const [who, r] of [["merge", compare({ [BIB]: 9, [BIB + ".gzip"]: 9 }, { [B
     assert.equal(m.sizes["latex/sagebrush-latex-bib"], 70);
     assert.equal(m.sizes["latex/sagebrush-latex-bib.gzip"], gz(Buffer.from("d".repeat(70))), "the chunk's gzip, its own row");
     assert.equal(Object.hasOwn(m.sizes, "latex/sagebrush-latex-run.gzip"), false, "a chunk not in the build has no row");
+    assert.deepEqual(Object.keys(m.sizes).filter(isLatexChunk).sort(), ["latex/sagebrush-latex-bib", "latex/sagebrush-latex-bib.gzip"], "the rows latexFiles makes are the ones the chunk limit is for");
     // (each build with its own tree's lazy list: a base whose latex-group.mjs still lists a chunk the merge removed
     //  counts that chunk as lazy, not in its eager group, so the removal can't hide the merge's growth; Codex's HOLD
     //  on 70968cc2, the examples chunk removed between a3f1e30b and 3655725a)
