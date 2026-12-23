@@ -4,6 +4,7 @@
 PRELUDE = """
 import numpy as np
 import matplotlib
+import matplotlib.gridspec
 import matplotlib.pyplot as plt
 def layout(fig):
     out = []
@@ -277,3 +278,36 @@ fig.tight_layout()
 out = layout(fig)
 """),
 ]
+
+# grids: ratios, a GridSpec's own parameters, cells spanned, grids inside a cell, and what moves them after
+GRID_CASES = [
+    ("ratio_%s" % n, "\n" + c + "\nout = layout(fig)\n") for n, c in [
+    ("height", "fig, axs = plt.subplots(2, 1, height_ratios=[3, 1])\naxs[0].plot([0, 5], [0, 70])"),
+    ("width_kw", "fig, axs = plt.subplots(1, 3, gridspec_kw={'width_ratios': [1, 2, 4], 'wspace': 0})\naxs[1].plot([0, 5], [0, 70])"),
+    ("both_row", "fig, axs = plt.subplots(2, 2, sharey='row', height_ratios=(1, 4), width_ratios=np.array([2, 1]))\naxs[0, 1].plot([0, 5], [0, 70])"),
+    ("own_params", "fig, axs = plt.subplots(2, 2, gridspec_kw=dict(left=0.3, right=0.7, hspace=0.5))\nfig.subplots_adjust(left=0.05, top=0.95, wspace=0.6)"),
+    ("adjust", "fig, axs = plt.subplots(2, 2, height_ratios=[1, 2])\naxs[1, 0].plot([0, 5], [0, 70])\nfig.subplots_adjust(left=0.05, hspace=0.05, wspace=0.6)"),
+    ("tight", "fig, axs = plt.subplots(2, 2, height_ratios=[1, 2], width_ratios=[3, 1])\nfor k, ax in enumerate(axs.flat):\n    ax.plot([0, 5], [0, 7000 * k + 1])\n    ax.set_title('Title %d' % k)\n    ax.set_xlabel('x')\nfig.tight_layout()"),
+    ("tight_own", "fig, axs = plt.subplots(1, 2, gridspec_kw=dict(wspace=0.5))\nfig.tight_layout()"),
+    ("tight_zero", "fig, axs = plt.subplots(2, 1, gridspec_kw=dict(hspace=0, height_ratios=[2, 1]))\naxs[0].set_ylabel('y')\nfig.tight_layout()"),
+    ("spans_tight", "fig = plt.figure()\ngs = fig.add_gridspec(3, 3)\na = fig.add_subplot(gs[0, :]); b = fig.add_subplot(gs[1:, 0]); c = fig.add_subplot(gs[1:, 1:])\na.set_title('wide'); c.set_xlabel('x'); b.set_ylabel('y')\nfig.tight_layout()"),
+    ("spans_adjust", "fig = plt.figure()\ngs = fig.add_gridspec(3, 3, wspace=0.1)\na = fig.add_subplot(gs[0, :]); b = fig.add_subplot(gs[1:, 0]); c = fig.add_subplot(gs[-1, -2])\nfig.subplots_adjust(left=0.2, wspace=0.7, hspace=0.6)"),
+    ("nested", "fig = plt.figure()\ngs = fig.add_gridspec(1, 2, width_ratios=[1, 2])\nsub = gs[1].subgridspec(3, 1, hspace=0, height_ratios=[1, 1, 3])\nfig.add_subplot(gs[0])\nfor k in range(3):\n    fig.add_subplot(sub[k]).plot([0, 1], [0, k + 1])\nfig.subplots_adjust(left=0.2, wspace=0.7)"),
+    ("nested_tight", "fig = plt.figure()\ngs = fig.add_gridspec(1, 2, width_ratios=[1, 2])\nsub = gs[1].subgridspec(3, 1, hspace=0, height_ratios=[1, 1, 3])\nfig.add_subplot(gs[0])\nfor k in range(3):\n    fig.add_subplot(sub[k]).plot([0, 1], [0, 1000 * k + 1])\nfig.tight_layout()"),
+    ("pair_index", "fig = plt.figure()\nfig.add_subplot(2, 2, (1, 2)); fig.add_subplot(2, 2, 3); fig.add_subplot(2, 2, 4)\nplt.subplot(3, 1, (2, 3))\nfig.subplots_adjust(left=0.2, hspace=0.6)"),
+    ("pair_tight", "fig = plt.figure()\nfig.add_subplot(2, 2, (1, 2)).set_title('t'); fig.add_subplot(2, 2, 3); fig.add_subplot(2, 2, 4)\nfig.tight_layout()"),
+    ("later_index", "fig = plt.figure()\ngs = fig.add_gridspec(2, 2, height_ratios=[3, 1])\nfig.add_subplot(gs[0, 0]); fig.add_subplot(2, 2, 4); plt.subplot(221); plt.subplot(223)"),
+    ("update", "fig = plt.figure()\ngs = fig.add_gridspec(2, 2)\na = fig.add_subplot(gs[0, 0]); b = fig.add_subplot(gs[1, :])\nb.set_position([0.4, 0.1, 0.2, 0.2])\ngs.update(left=0.3, hspace=0.9)"),
+    ("moved_back", "fig, axs = plt.subplots(2, 1, height_ratios=[2, 1])\naxs[0].set_position([0.4, 0.1, 0.2, 0.2])\nfig.subplots_adjust(right=0.8)"),
+    ("moved", "fig, axs = plt.subplots(2, 1, height_ratios=[2, 1])\naxs[0].set_position([0.4, 0.1, 0.2, 0.2])"),
+    ("twin", "fig, axs = plt.subplots(1, 2, width_ratios=[2, 1])\nt = axs[0].twinx()\nt.plot([0, 1], [0, 500])\nfig.subplots_adjust(right=0.8, wspace=0.4)"),
+    ("image", "fig, axs = plt.subplots(1, 2, width_ratios=[1, 2])\naxs[0].imshow([[1, 2], [3, 4], [5, 6]])\nfig.canvas.draw()"),
+    ("colorbar", "fig, axs = plt.subplots(2, 2, width_ratios=[1, 2])\nfig.colorbar(axs[0, 1].imshow([[1, 2], [3, 4]]), ax=axs[0, 1])\nfig.canvas.draw()"),
+    ("colorbar_adjust", "fig, axs = plt.subplots(2, 2, width_ratios=[1, 2])\nfig.colorbar(axs[0, 1].scatter([0, 1], [0, 1], c=[0, 1]), ax=axs[0, 1], location='bottom')\nfig.subplots_adjust(left=0.3, hspace=0.5)\nfig.canvas.draw()"),
+    ("rc", "with plt.rc_context({'figure.subplot.left': 0.3, 'figure.subplot.wspace': 0.8}):\n    fig = plt.figure()\ngs = matplotlib.gridspec.GridSpec(1, 2)\nfig.add_subplot(gs[0]); fig.add_subplot(gs[1])"),
+    ("gs_subplots", "fig = plt.figure()\ngs = fig.add_gridspec(2, 2, hspace=0, height_ratios=[1, 3])\naxs = gs.subplots(sharex='col', sharey='row')\naxs[1, 1].plot([0, 3], [0, 9])\naxs[0, 0].plot([0, 30], [0, 90])"),
+    ("threed", "fig, axs = plt.subplots(1, 2, width_ratios=[1, 2], subplot_kw={'projection': '3d'})\nfig.subplots_adjust(left=0)\nfig.canvas.draw()"),
+    ("small", "fig, axs = plt.subplots(5, 1, height_ratios=[1, 1, 1, 1, 12], figsize=(3, 4))\nfor ax in axs:\n    ax.plot([0, 1], [0, 100])"),
+    ("saved", "fig, axs = plt.subplots(2, 1, height_ratios=[1, 5])\nfor ax in axs:\n    ax.plot([0, 1], [0, 100])\nimport io\nfig.savefig(io.BytesIO())"),
+]]
+CASES += GRID_CASES

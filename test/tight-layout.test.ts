@@ -121,3 +121,80 @@ print([t.get_text() for t in ax.get_xticklabels()], [t.get_text() for t in ax.ge
     "['', '', ''] ['', '']",
   ]);
 });
+
+// (the expected lines are what CPython 3.14.10's Matplotlib 3.11.1 prints for the same program)
+test("a grid's errors, cells and Axes chosen again are matplotlib's: ratios of a wrong length or given twice, unknown keywords, indices out of the grid", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
+def t(f):
+    try:
+        r = f()
+        print("ok", type(r).__name__)
+    except Exception as e:
+        print(type(e).__name__, e)
+fig = plt.figure()
+g = fig.add_gridspec(2, 3)
+t(lambda: plt.subplots(2, 1, height_ratios=[1, 2, 3]))
+t(lambda: plt.subplots(2, 1, width_ratios=[1, 2, 3]))
+t(lambda: plt.subplots(2, 1, height_ratios=[1, 2], gridspec_kw={"height_ratios": [1, 2]}))
+t(lambda: plt.subplots(2, 1, gridspec_kw={"left": 0.9, "right": 0.5}))
+t(lambda: plt.subplots(2, 1, gridspec_kw={"nope": 1}))
+t(lambda: GridSpec(0, 2))
+t(lambda: GridSpec(2, 1.5))
+t(lambda: g[2, 0]); t(lambda: g[0, -4]); t(lambda: g[6]); t(lambda: g[1:1]); t(lambda: g[0, 0, 0])
+t(lambda: g.update(nope=1))
+t(lambda: GridSpecFromSubplotSpec(1, 1, g))
+t(lambda: GridSpec(1, 1).subplots())
+t(lambda: g.subplots(sharex="x"))
+t(lambda: g[0, 1:].get_position(fig))
+print(g[0, 1:] == g[0, 1:], g[0, 1:] == g[0, 1], g[1, 1:].rowspan, g[1, 1:].colspan, g.get_geometry())
+print([[float(v) for v in x] for x in g.get_grid_positions(fig)])
+a = fig.add_subplot(2, 3, (1, 2))
+print(plt.subplot(2, 3, (1, 2)) is a, len(fig.axes), plt.subplot(g[0, :2]) is a, len(fig.axes))
+print(g.subplots(squeeze=False).shape, GridSpec(1, 3, figure=fig).subplots().shape, type(GridSpec(1, 1, figure=fig).subplots()).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "ValueError Expected the given number of height ratios to match the number of rows of the grid",
+    "ValueError Expected the given number of width ratios to match the number of columns of the grid",
+    "ValueError 'height_ratios' must not be defined both as parameter and as key in 'gridspec_kw'",
+    "ValueError left cannot be >= right",
+    "TypeError GridSpec.__init__() got an unexpected keyword argument 'nope'",
+    "ValueError Number of rows must be a positive integer, not 0",
+    "ValueError Number of columns must be a positive integer, not 1.5",
+    "IndexError index 2 is out of bounds for axis 0 with size 2",
+    "IndexError index -4 is out of bounds for axis 1 with size 3",
+    "IndexError index 6 is out of bounds for GridSpec with size 6",
+    "IndexError GridSpec slice would result in no space allocated for subplot",
+    "ValueError Unrecognized subplot spec",
+    "TypeError GridSpec.update() got an unexpected keyword argument 'nope'",
+    "TypeError subplot_spec must be type SubplotSpec, usually from GridSpec, or axes.get_subplotspec.",
+    "ValueError GridSpec.subplots() only works for GridSpecs created with a parent figure",
+    "ValueError 'x' is not a valid value for sharex. Supported values are 'all', 'row', 'col', 'none', False, True",
+    "ok Bbox",
+    "True False range(1, 2) range(1, 3) (2, 3)",
+    "[[0.53, 0.10999999999999999], [0.88, 0.46], [0.125, 0.3985294117647059, 0.6720588235294118], [0.3529411764705882, 0.6264705882352941, 0.9]]",
+    "False 1 False 1",
+    "(2, 3) (3,) Axes",
+  ]);
+});
+
+test("subplots with ratios is drawn in the boxes matplotlib gives it, not in equal cells", () => {
+  const out = run(`
+import io, re
+import matplotlib.pyplot as plt
+fig, axs = plt.subplots(2, 2, height_ratios=[3, 1], gridspec_kw={"width_ratios": [1, 2], "hspace": 0})
+for ax in axs.flat:
+    ax.plot([0, 1], [0, 1])
+f = io.StringIO()
+fig.savefig(f, format="svg")
+svg = f.getvalue()
+W, H = (float(v) for v in re.search(r'viewBox="0 0 ([0-9.]+) ([0-9.]+)"', svg).groups())
+for ax, box in zip(axs.flat, re.findall(r'data-box="([^"]+)"', svg)):
+    l, t, w, h = (float(v) for v in box.split())
+    b = ax.get_position()
+    print([abs(p - q) < 1e-4 for p, q in zip((b.x0, b.y0, b.width, b.height), (l / W, 1 - (t + h) / H, w / W, h / H))], round(b.width, 3), round(b.height, 4))
+`);
+  assert.equal(out, "[True, True, True, True] 0.235 0.5775\n[True, True, True, True] 0.47 0.5775\n" +
+    "[True, True, True, True] 0.235 0.1925\n[True, True, True, True] 0.47 0.1925\n");
+});

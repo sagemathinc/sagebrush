@@ -46,8 +46,23 @@ def _uses_grid(ax, bounds=True):
     set_position gave it a box (its grid cell kept)"""
     if not bounds and getattr(ax, "_bounds", None) is not None:
         kept = getattr(ax, "_grid_cell", None)
-        return getattr(ax, "_grid", None) is not None and kept is not None and not kept[1]
-    return getattr(ax, "_grid", None) is not None and not ax._opts.get("exact") and getattr(ax, "_bounds", None) is None
+        return getattr(ax, "_grid", None) is not None and kept is not None and (not kept[1] or "_ss" in ax.__dict__)
+    # (one on a GridSpec's cells, _ss its SubplotSpec, is drawn in its exact box, which those cells give it)
+    return getattr(ax, "_grid", None) is not None and ("_ss" in ax.__dict__ or not ax._opts.get("exact")) \
+        and getattr(ax, "_bounds", None) is None
+
+
+def back_to_cell(ax):
+    """An Axes on a grid put back where its cell is now, a position set on it before gone."""
+    cell = getattr(ax, "_grid_cell", None)
+    if cell is not None:
+        ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
+        if cell[1]:
+            ax._opts["exact"] = cell[1]
+        else:
+            ax._opts.pop("exact", None)
+    if "_ss" in ax.__dict__ and not getattr(ax, "_cbs", None):
+        ax._rect = ax._ss._top_down(ax.figure)
 
 
 def _cell(ax, bounds=True):
@@ -66,6 +81,8 @@ def _cell(ax, bounds=True):
     if not grid:
         l, t, w, h = rect
         return Bbox.from_bounds(l, 1 - t - h, w, h)
+    if "_ss" in ax.__dict__:
+        return ax._ss.get_position(ax.figure)
     nrows, ncols = ax._grid
     x, y = rect[0], rect[1]
     fig = ax.figure

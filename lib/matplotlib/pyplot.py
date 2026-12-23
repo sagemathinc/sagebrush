@@ -7333,7 +7333,7 @@ class Axes:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
         tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
-        for a in ("_grid", "_bounds"):
+        for a in ("_grid", "_bounds", "_ss"):
             if getattr(self, a, None) is not None:
                 setattr(tw, a, getattr(self, a))
         if self._opts.get("exact"):
@@ -7997,7 +7997,8 @@ class Axes:
             w, h = b.width, b.height
         grid = getattr(self, "_grid", None)
         fig = self.figure
-        if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
+        if "_ss" in self.__dict__ or getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) \
+                and getattr(self, "_cb_of", None) is None:
             # (once subplots_adjust set the figure's subplot parameters: these axes' own size there, as _placed puts them)
             from matplotlib._axes_geometry import position, _uses_grid
             if _uses_grid(self):
@@ -8769,6 +8770,7 @@ class Figure:
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
         from matplotlib.gridspec import GridSpec
+        kw.pop("figure", None)  # (this one, as matplotlib's)
         return GridSpec(nrows, ncols, figure=self, **kw)
 
     def colorbar(self, mappable=None, cax=None, ax=None, **kw):
@@ -8783,16 +8785,22 @@ class Figure:
         grid = (nrows, ncols)
         for ax in self.axes:
             g = ax.__dict__.get("_spec", (None,))[0]
+            if "_ss" in ax.__dict__ and type(g) is not tuple:
+                g = ax._ss.get_topmost_subplotspec().get_gridspec()
             if g == grid or (type(g) is GridSpec and g.get_geometry() == grid):
                 grid = g
                 break
+        if isinstance(index, tuple) and len(index) == 2:  # (first, last): the subplots from one to the other
+            ss = GridSpec(nrows, ncols)[index[0] - 1:index[1]]
+            return (grid, ss.rowspan[0], ss.rowspan[-1], ss.colspan[0], ss.colspan[-1])
         if isinstance(index, int) and not 1 <= index <= nrows * ncols:
             raise ValueError("num must be an integer with 1 <= num <= %d, not %r" % (nrows * ncols, index))
         r, c = (index - 1) // ncols, (index - 1) % ncols
         return (grid, r, r, c, c)
 
     def add_subplot(self, nrows=1, ncols=1, index=1, **kw):
-        """A new Axes at a place of a grid: add_subplot(nrows, ncols, index), add_subplot(211) or add_subplot(gs[i, j]);
+        """A new Axes at a place of a grid: add_subplot(nrows, ncols, index), index a (first, last) pair for one over
+        several cells, add_subplot(211) or add_subplot(gs[i, j]);
         projection='3d' a 3-D Axes.  Keywords are the Axes' properties (title=, xlim=, facecolor=, ...); sharex= and
         sharey= an Axes to share an axis with.  An Axes of the figure given alone is made current."""
         if "figure" in kw:
@@ -8804,14 +8812,18 @@ class Figure:
         nrows, ncols, index = _subplot_args(nrows, ncols, index)
         cls = _projection_class(kw, "add_subplot")
         spec = self._subplot_spec(nrows, ncols, index)
-        if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
-            rect = nrows.get_position(self)
-        else:
-            rect = (spec[3] / ncols, spec[1] / nrows, 1 / ncols, 1 / nrows)
+        # (a SubplotSpec, gs[i, j]; or a place in a grid the figure has as a GridSpec; or one over several cells)
+        ss = nrows if hasattr(nrows, "rowspan") else None
+        if ss is None and (type(spec[0]) is not tuple or isinstance(index, tuple)):
+            from matplotlib.gridspec import GridSpec
+            gs = GridSpec(nrows, ncols, figure=self) if type(spec[0]) is tuple else spec[0]
+            ss = gs[index[0] - 1:index[1]] if isinstance(index, tuple) else gs[index - 1]
+        rect = ss._top_down(self) if ss is not None else (spec[3] / ncols, spec[1] / nrows, 1 / ncols, 1 / nrows)
 
         def place(ax):
             ax._spec = spec
-            if hasattr(nrows, "get_position"):
+            if ss is not None:
+                ax._ss, ax._grid = ss, ss.get_gridspec().get_geometry()
                 ax._opts["exact"] = True
             else:
                 ax._grid = (nrows, ncols)
@@ -8913,7 +8925,7 @@ class Figure:
         # (each subplot goes back to its grid cell, as matplotlib's subplots_adjust puts every subplot where its
         # subplot spec says, a position set on it before included; spacing that leaves no room raises here, the
         # parameters and positions as they were)
-        from matplotlib._axes_geometry import position, _uses_grid
+        from matplotlib._axes_geometry import position, back_to_cell, _uses_grid
         old = self._subplotpars
         kept = [(ax, ax._rect, getattr(ax, "_bounds", None), ax._opts.get("exact"), getattr(ax, "_grid_cell", None)) for ax in self.axes]
         self._subplotpars = pars
@@ -8924,13 +8936,7 @@ class Figure:
                 for g in getattr(ax, "_cbs", None) or []:
                     if g.get("frozen") is not None:
                         g["released"] = True
-                cell = getattr(ax, "_grid_cell", None)
-                if cell is not None:
-                    ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
-                    if cell[1]:
-                        ax._opts["exact"] = cell[1]
-                    else:
-                        ax._opts.pop("exact", None)
+                back_to_cell(ax)
                 if _uses_grid(ax) and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
                     position(ax, original=True)
         except BaseException:
@@ -9124,7 +9130,9 @@ class Figure:
         # (a figure with a colorbar placed by matplotlib's geometry: its other grid Axes placed by it too, aligned with
         # its parent as matplotlib's subplots are)
         # (and one with a box aspect or an anchor set, which places its box in matplotlib's)
-        geometry = self._subplotpars is not None or any(getattr(a, "_cbs", None) or a._anchor_xy() is not None or
+        # (and one with an Axes on a GridSpec's cells)
+        geometry = self._subplotpars is not None or any(getattr(a, "_cbs", None) or "_ss" in a.__dict__ or
+                                                        a._anchor_xy() is not None or
                                                         a.__dict__.get("_box_aspect") is not None for a in self.axes)
         if geometry and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
                 and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
@@ -10135,8 +10143,22 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
     sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
     fig = figure(num, figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "clear", "label")
                                                   if k in kw and (kw[k] is not None or k == "label")})
+    grid = dict(kw.get("gridspec_kw") or {})
+    for k in ("height_ratios", "width_ratios"):
+        if kw.get(k) is not None:
+            if k in grid:
+                raise ValueError("%r must not be defined both as parameter and as key in 'gridspec_kw'" % k)
+            grid[k] = kw[k]
+    # (ratios or parameters of the grid's own: on a GridSpec's cells)
+    gs = fig.add_gridspec(nrows, ncols, **grid) if grid else None
+    return fig, _subplots_on(fig, nrows, ncols, sharex, sharey, squeeze, kw.get("subplot_kw"), gs)
+
+
+def _subplots_on(fig, nrows, ncols, sharex, sharey, squeeze, subplot_kw, gs):
+    """An Axes on every cell of fig's nrows x ncols grid, or of the GridSpec gs: one Axes, or an array of them"""
+    sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
     # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
-    proj = dict(kw.get("subplot_kw") or {})
+    proj = dict(subplot_kw or {})
     # (shared as matplotlib's: each Axes made sharing with the first of its row, column or grid (None for that one);
     # and the tick labels a shared axis repeats are left to the bottom row and the first column, its label_outer)
     rows = [[] for _ in builtin_range(nrows)]
@@ -10145,7 +10167,8 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
     for r in builtin_range(nrows):
         for c in builtin_range(ncols):
             proj["sharex"], proj["sharey"] = lead[sharex](r, c), lead[sharey](r, c)
-            rows[r].append(fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj))
+            rows[r].append((fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) if gs is None
+                            else fig.add_subplot(gs[r, c], **proj)))
     for r in builtin_range(nrows):
         for c in builtin_range(ncols):
             ax = rows[r][c]
@@ -10158,10 +10181,10 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
                 if ax.get_ylabel():
                     ax.set_ylabel("")
     if squeeze and nrows == 1 and ncols == 1:
-        return fig, rows[0][0]
+        return rows[0][0]
     if squeeze and (nrows == 1 or ncols == 1):
-        return fig, _AxesArray(rows if nrows > 1 else rows, True)
-    return fig, _AxesArray(rows, False)
+        return _AxesArray(rows if nrows > 1 else rows, True)
+    return _AxesArray(rows, False)
 
 
 def _subplot_args(nrows, ncols, index):

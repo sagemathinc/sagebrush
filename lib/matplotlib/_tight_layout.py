@@ -416,8 +416,8 @@ def _layout_input(ax, dpi):
 def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     """matplotlib's Figure.tight_layout (get_tight_layout_figure, then subplots_adjust): for the Axes on the
     figure's grid of subplots. Axes added at a position of their own (add_axes) aren't laid out, with matplotlib's
-    warning. A figure whose Axes come from a GridSpec, or with colorbars, keeps its subplot parameters (tight_layout
-    isn't computed for those here)."""
+    warning, nor those of a GridSpec with parameters of its own (left=, wspace=, ...). A figure with colorbars keeps its
+    subplot parameters (tight_layout isn't computed for those here)."""
     import warnings
     from matplotlib import rcParams
     from matplotlib._axes_geometry import _uses_grid, _cell
@@ -426,10 +426,11 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
         return
     # (a subplot given a position is still one: the room it and its labels take past its cell is
     # measured, as matplotlib's, and then it is put back in the cell)
-    grid = [ax for ax in axes if _uses_grid(ax, bounds=False)]
-    others = [ax for ax in axes if not _uses_grid(ax, bounds=False)]
-    if any(getattr(ax, "_bounds", None) is None for ax in others):
-        return  # (a GridSpec's Axes)
+    # (an Axes of a grid inside a subplot's place counts for that place, its topmost subplot spec)
+    place = {ax: ax._ss.get_topmost_subplotspec() for ax in axes if "_ss" in ax.__dict__}
+    own = {ax for ax, ss in place.items() if ss.get_gridspec()._own()}
+    grid = [ax for ax in axes if _uses_grid(ax, bounds=False) and ax not in own]
+    others = [ax for ax in axes if ax not in grid]
     if others:
         warnings.warn("This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.",
                       UserWarning, stacklevel=3)
@@ -438,23 +439,27 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     for ax in fig.axes:
         ax._apply_aspect()
     dpi = fig.dpi
-    shapes = {ax._grid for ax in grid}
+    shapes = {place[ax].get_gridspec().get_geometry() if ax in place else ax._grid for ax in grid}
     rows = max(r for r, _ in shapes)
     cols = max(c for _, c in shapes)
     cells = {}
     for ax in grid:
-        nr, nc = ax._grid
+        ss = place.get(ax)
+        nr, nc = ax._grid if ss is None else ss.get_gridspec().get_geometry()
         if rows % nr or cols % nc:
             warnings.warn("tight_layout not applied: number of %s in subplot specifications must be multiples of one "
                           "another." % ("rows" if rows % nr else "columns"), UserWarning, stacklevel=3)
             return
-        x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
-        r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
-        key = (nr, nc, r0, c0)
+        if ss is None:
+            x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
+            r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
+            r1, c1, key = r0, c0, (nr, nc, r0, c0)
+        else:
+            r0, r1, c0, c1, key = ss.rowspan[0], ss.rowspan[-1], ss.colspan[0], ss.colspan[-1], ss
         dr, dc = rows // nr, cols // nc
         if key not in cells:
-            cb = _cell(ax, bounds=False)
-            cells[key] = [(r0 * dr, (r0 + 1) * dr), (c0 * dc, (c0 + 1) * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
+            cb = _cell(ax, bounds=False) if ss is None else ss.get_position(fig)
+            cells[key] = [(r0 * dr, (r1 + 1) * dr), (c0 * dc, (c1 + 1) * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
         if ax.get_visible():  # (an Axes not visible takes no room, as matplotlib's)
             cells[key][3].append(axes_tight_bbox(_layout_input(ax, dpi), dpi))
     cells = [(rs, cs, ab, _union(tbs)) for rs, cs, ab, tbs in cells.values() if tbs]
