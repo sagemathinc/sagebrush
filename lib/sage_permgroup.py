@@ -77,7 +77,19 @@ def _named_degree(n):
     """n as Integer(n) converts it (2.5 and 3/2 are refused, '3' and 3.0 are
     3), as Sage's named groups take it."""
     import sage_all
-    return sage_all._int_value(n)
+    value = sage_all._int_value(n)
+    if n is not None and not isinstance(n, (str, bytes)) and not bool(n == value):
+        # (the symbolic 1/2 is 0 to int())
+        raise TypeError("%s is not an integer" % (n,))
+    return value
+
+
+def _transitive_index(x):
+    """A degree or a number of a transitive group: 0.5 is Sage's TypeError
+    (NumPy's booleans are 0 and 1 here)."""
+    if type(x).__module__ == "numpy" and type(x).__name__.startswith("bool"):
+        return int(x)
+    return _named_degree(x)
 
 
 def _parse_cycles(s, projective=False):
@@ -501,18 +513,20 @@ class PermutationGroup:
         8
     """
 
+    # (whether gens() are the caller's own: see _bare in _sage_permgroup_more)
+    _given = True
+
     def __init__(self, gens=None, gap_group=None, domain=None, canonicalize=True, category=None):
         if gens is None:
             gens = []
         if isinstance(gens, PermutationGroup):
             gens = gens.gens()
         from _sage_permgroup_more import admit_generators
-        gens = admit_generators(gens, domain)
+        gens, dom = admit_generators(gens, domain)
         if domain is None:
             ims = [_images(g) for g in gens]
             n = max(1, max(map(len, ims), default=0))
         else:
-            dom = list(domain)
             n = len(dom)
             if dom != list(range(1, n + 1)):
                 raise NotImplementedError("only the domain 1..n is supported")
@@ -535,7 +549,9 @@ class PermutationGroup:
         return PermutationGroupElement._make(im, self)
 
     def _sub(self, gens):
-        return PermutationGroup([self._elt(g) for g in gens], domain=range(1, self._n + 1))
+        H = PermutationGroup([self._elt(g) for g in gens], domain=range(1, self._n + 1))
+        H._given = False
+        return H
 
     def _contains_images(self, im):
         if all(x == i for i, x in enumerate(im)):
@@ -904,6 +920,7 @@ class PermutationGroup:
             4
         """
         H = PermutationGroup([PermutationGroupElement(g, self) for g in gens], domain=range(1, self._n + 1))
+        H._given = False
         return H
 
     def random_element(self):
@@ -1300,7 +1317,8 @@ class SymmetricGroup(_Named):
             if any(x != i for i, x in enumerate(n, 1)):
                 raise NotImplementedError("only the domain 1..n is supported")
             n = len(n)
-        return _standard("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % int(n))
+        n = _named_degree(n)
+        return _standard("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % n)
 
     def __init__(self, n):
         pass
@@ -1372,7 +1390,8 @@ class AlternatingGroup(_Named):
         (Alternating group of order 5!/2 as a permutation group, 60)
     """
     def __new__(cls, n):
-        return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % int(n))
+        n = _named_degree(n)
+        return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % n)
 
     def __init__(self, n):
         pass
@@ -1447,13 +1466,15 @@ class MathieuGroup(_Named):
         [72, 720, 7920, 95040, 20160, 443520, 10200960, 244823040]
     """
     def __new__(cls, n):
+        # (the degree first: '22' is 22, with its generators)
+        n = _named_degree(n)
         if n in _MATHIEU_GENERATORS:
             G = object.__new__(cls)
-            PermutationGroup.__init__(G, _MATHIEU_GENERATORS[int(n)], domain=range(1, int(n) + 1), canonicalize=False)
+            PermutationGroup.__init__(G, _MATHIEU_GENERATORS[n], domain=range(1, n + 1), canonicalize=False)
         else:
             G = _named("mathieu", n, cls, "")
-        G._text = "Mathieu group of degree %d and order %d as a permutation group" % (int(n), int(G.order()))
-        G._simple = int(n) in (11, 12, 21, 22, 23, 24)
+        G._text = "Mathieu group of degree %d and order %d as a permutation group" % (n, int(G.order()))
+        G._simple = n in (11, 12, 21, 22, 23, 24)
         return G
 
     def __init__(self, n):
@@ -2025,6 +2046,7 @@ def AGL1(p):
         sage: AGL1(5).order()  # sagebrush only
         20
     """
+    p = _named_degree(p)
     return _named("agl1", p, _Named, "The affine group AGL(1, %d) as a permutation group" % int(p))
 
 
@@ -2069,19 +2091,20 @@ class TransitiveGroup(_Named):
     """
 
     def __new__(cls, n, k):
-        if int(n) == 0:
-            if int(k) != 1:
+        n, k = _transitive_index(n), _transitive_index(k)
+        if n == 0:
+            if k != 1:
                 raise ValueError("the only transitive group of degree 0 is number 1")
             r = {"gens": [], "name": "1", "order": "1"}
         else:
-            r = _call("transitive_group", n=int(n), k=int(k))
+            r = _call("transitive_group", n=n, k=k)
         # (Sage's copies of C4 and D4, whose blocks are {1,3} and {2,4})
-        gens = {(4, 1): ["(1,2,3,4)"], (4, 3): ["(1,2,3,4)", "(1,3)"]}.get((int(n), int(k))) or [
+        gens = {(4, 1): ["(1,2,3,4)"], (4, 3): ["(1,2,3,4)", "(1,3)"]}.get((n, k)) or [
             PermutationGroupElement._make(g) for g in r["gens"]]
         G = object.__new__(cls)
-        PermutationGroup.__init__(G, gens, domain=range(1, int(n) + 1), canonicalize=False)
-        G._text = "Transitive group number %d of degree %d" % (int(k), int(n))
-        G._n, G._k, G._name = int(n), int(k), r["name"]
+        PermutationGroup.__init__(G, gens, domain=range(1, n + 1), canonicalize=False)
+        G._text = "Transitive group number %d of degree %d" % (k, n)
+        G._n, G._k, G._name = n, k, r["name"]
         G._order_str = r["order"]
         return G
 
@@ -2131,7 +2154,9 @@ class TransitiveGroups:
     """
 
     def __init__(self, n):
-        self._n = int(n)
+        if n is None:
+            raise TypeError("a degree is needed")
+        self._n = _transitive_index(n)
         self._count = 1 if self._n == 0 else _call("transitive_group", n=self._n)
 
     def __repr__(self):

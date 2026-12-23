@@ -6,6 +6,8 @@ Permutations are tuples of 0-based images here, and x*y applies x first:
 (x*y)[i] = y[x[i]].
 """
 
+import re
+
 
 def admission(what):
     """admit(need) for one operation: it raises the memory guard's error when
@@ -21,6 +23,23 @@ def admission(what):
                                unmeasured="no memory figure" if allowance is None else None)
 
     return admit
+
+
+# (reading the memory available costs more than making a small group)
+_FLOOR = 65536
+
+
+class _Admission:
+    """admission(what) without reading the memory available below the floor,
+    so that every entry can be admitted before it is stored."""
+
+    def __init__(self, what):
+        self.what, self.admit = what, None
+
+    def __call__(self, need):
+        if need > _FLOOR:
+            self.admit = self.admit or admission(self.what)
+            self.admit(need)
 
 
 def _mul(x, y):
@@ -122,8 +141,25 @@ def _positions(G, points):
     return out
 
 
-def orbit(G, seed, action):
+def _bare(G):
+    """Is G a trivial group that Sage gives no generators? There a repeated
+    point in a set is no error."""
+    from sage_permgroup import AlternatingGroup, SymmetricGroup
+    if type(G) in (SymmetricGroup, AlternatingGroup):
+        return _group_order(G) == 1
+    return not (G._gens or G._given)
+
+
+def _point_set(G, points):
+    """The positions, sorted; Sage's error for a repeated one."""
     from sage_all import GAPError
+    out = sorted(set(points))
+    if len(out) != len(points) and not _bare(G):
+        raise GAPError("OnSets: a point is repeated in the set")
+    return out
+
+
+def orbit(G, seed, action):
     if action not in ("OnTuples", "OnSets"):
         raise NotImplementedError("the orbit for the action %r is not supported in Sagebrush" % (action,))
     hash(seed)
@@ -131,11 +167,10 @@ def orbit(G, seed, action):
     gens = _gens(G)
     labels = list(G.domain())
     if action == "OnSets":
-        if len(set(seed)) != len(seed):
-            raise GAPError("OnSets: a point is repeated in the set")
-        seed = tuple(sorted(seed))
-    admit = admission("An orbit on %s of points" % ("tuples" if action == "OnTuples" else "sets"))
+        seed = tuple(_point_set(G, seed))
+    admit = _Admission("An orbit on %s of points" % ("tuples" if action == "OnTuples" else "sets"))
     each = 512 + 128 * len(seed)
+    admit(each)
     seen, out = {seed}, [seed]
     for x in out:
         for g in gens:
@@ -143,8 +178,7 @@ def orbit(G, seed, action):
             if action == "OnSets":
                 y = tuple(sorted(y))
             if y not in seen:
-                if not len(out) % 1024:
-                    admit((len(out) + 1024) * each)
+                admit((len(out) + 1) * each)
                 seen.add(y)
                 out.append(y)
     if action == "OnTuples":
@@ -154,12 +188,9 @@ def orbit(G, seed, action):
 
 
 def set_stabilizer(G, points, action):
-    from sage_all import GAPError
     if action != "OnSets":
         raise ValueError("the action must be 'OnPoints' or 'OnSets', not %r" % (action,))
-    points = _positions(G, points)
-    if len(set(points)) != len(points):
-        raise GAPError("OnSets: a point is repeated in the set")
+    points = _point_set(G, _positions(G, points))
     cell = [0] * G._n
     for x in points:
         cell[x] = 1
@@ -553,8 +584,10 @@ def intersection(G, K):
         gens = _search(n, [a, b])[0]
     # (the domain ends at the last point moved, as Sage's)
     degree = max((i + 1 for g in gens for i, x in enumerate(g) if i != x), default=1)
-    return PermutationGroup([list(range(1, degree + 1)) if not any(i != x for i, x in enumerate(g))
-                             else [x + 1 for x in g[:degree]] for g in gens], canonicalize=False)
+    H = PermutationGroup([list(range(1, degree + 1)) if not any(i != x for i, x in enumerate(g))
+                          else [x + 1 for x in g[:degree]] for g in gens], canonicalize=False)
+    H._given = False
+    return H
 
 
 # --------------------------------------------------------------- subgroups
@@ -750,43 +783,59 @@ def normal_subgroups(G):
 
 # ------------------------------------------------- a group's own admission
 
-# (reading the memory available costs more than making a small group)
-_FLOOR = 65536
+def _point_bound(x):
+    """The point x as an int; 0 for what is no point (refused later)."""
+    try:
+        return 0 if isinstance(x, (str, bytes)) else int(x)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def _measure(g):
+    """(the entries of a generator, the last point it can move)."""
+    if hasattr(g, "_im"):
+        return len(g._im), len(g._im)
+    if isinstance(g, str):
+        # (int() reads 1_0 as 10)
+        words = (w.group().replace("_", "") for w in re.finditer(r"[\d_]+", g))
+        return len(g), max((int(w) if len(w) < 18 else 10 ** 18 for w in words if w), default=0)
+    if not isinstance(g, (list, tuple)):
+        return 0, 0
+    if not (g and isinstance(g[0], (list, tuple))):
+        # (a list is the images of 1, ..., n)
+        return len(g), len(g) if isinstance(g, list) else max(map(_point_bound, g), default=0)
+    size = top = 0
+    for c in g:
+        if not isinstance(c, (str, bytes)):
+            size += len(c)
+            top = max(top, max(c[0], c[-1]) if isinstance(c, range) and c else max(map(_point_bound, c), default=0))
+    return size, top
 
 
 def admit_generators(gens, domain):
-    """The generators as a list, after admitting the memory their images need
-    (one tuple of the domain's length for each), before any is made."""
-    admit = None
-
-    def check(need):
-        nonlocal admit
-        if need > _FLOOR:
-            admit = admit or admission("The generators of a permutation group")
-            admit(need)
-
+    """The generators as a list or tuple, and the domain as a list or None.
+    The memory for the images (a tuple of the degree for each generator) is
+    admitted before any is made, and a domain's points as they are read."""
+    admit = _Admission("The generators of a permutation group")
     if not isinstance(gens, (list, tuple)):
         out = []
         for g in gens:
             out.append(g)
             if not len(out) % 1024:
-                check(64 * len(out))
+                admit(64 * len(out))
         gens = out
-    largest, scratch = 0, 0
+    points = None
+    if domain is not None:
+        points = []
+        for x in domain:
+            points.append(x)
+            admit(96 * len(points))
+    fixed = 96 * len(points or ())
+    degree, scratch = max(1, len(points or ())), 0
     for g in gens:
-        if hasattr(g, "_im"):
-            size = top = len(g._im)
-        elif isinstance(g, str):
-            size, top = len(g), 0
-        elif isinstance(g, (list, tuple)):
-            cycles = [c for c in g if isinstance(c, (list, tuple))]
-            size = sum(map(len, cycles)) if cycles else len(g)
-            top = max((x for c in cycles or [g] for x in c if isinstance(x, int)), default=0)
-        else:
-            size = top = 0
-        largest, scratch = max(largest, int(top)), max(scratch, size)
-    degree = largest
-    if domain is not None and hasattr(domain, "__len__"):
-        degree = len(domain)
-    check(48 * degree * (len(gens) + 1) + 128 * scratch)
-    return gens
+        size, top = _measure(g)
+        scratch = max(scratch, size)
+        if points is None:
+            degree = max(degree, top)
+        admit(fixed + 48 * degree + len(gens) * (128 + 48 * degree) + 128 * scratch)
+    return gens, points

@@ -49,3 +49,31 @@ print(at(10^8, lambda: len(S.cosets(S.stabilizer(1)))))
 `);
   assert.equal(out, "SagebrushMemoryError\n".repeat(5) + "6\n");
 });
+
+test("every form of a permutation group's generators and domain is admitted", () => {
+  const out = sage(ALLOW + `
+points = range(1, 100001)
+forms = [
+    lambda: PermutationGroup(['(1,100000)']).degree(),
+    lambda: PermutationGroup(['(1,100_000)']).degree(),
+    lambda: PermutationGroup([((1, 2), range(3, 100001))]).degree(),
+    lambda: PermutationGroup([(1, 2)], domain=iter(points)).degree(),
+    lambda: PermutationGroup([()] * 20000).degree(),
+]
+for form in forms:
+    print(at(400000, form), at(10^8, form))
+print(at(400000, lambda: PermutationGroup(['(1,1000)', (1, 2)], domain=iter(range(1, 1001))).degree()))
+`);
+  const refused = "SagebrushMemoryError ";
+  assert.equal(out, (refused + "100000\n").repeat(4) + refused + "1\n1000\n");
+});
+
+test("an orbit's entries are admitted from the first one", () => {
+  const out = sage(ALLOW + `
+S = SymmetricGroup(6); long = (1, 2, 3, 4, 5, 6) * 50
+print(at(400000, lambda: len(S.orbit(long, action='OnTuples'))), at(10^8, lambda: len(S.orbit(long, action='OnTuples'))))
+print(at(400000, lambda: len(S.orbit(tuple([1] * 4000), action='OnTuples'))))
+print(at(400000, lambda: len(S.orbit((1, 2), action='OnTuples'))))
+`);
+  assert.equal(out, "SagebrushMemoryError 720\nSagebrushMemoryError\n30\n");
+});

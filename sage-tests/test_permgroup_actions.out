@@ -41,3 +41,14 @@ stabilizer under an unknown action: ValueError
 stabilizer of thirty points in S60 and A60: (70359079638545882374689246780656119576032161719910400000000000000, 35179539819272941187344623390328059788016080859955200000000000000)
 stabilizer of thirty points in S2 wr S30: 1836111675302430858465509376000000
 stabilizer in S30 acting twice: 189621927936000000
+a repeated point under S1: (({1},), 1)
+a repeated point under A2: (({1, 2},), 1)
+a repeated point under a trivial subgroup: (({1, 3},), 1)
+a repeated point under a trivial stabilizer: ({1},)
+a repeated point under a trivial intersection: ({1},)
+a repeated point under C1: GAPError
+a repeated point under a group made from no generators: GAPError
+a repeated point under a group made from the identity: GAPError
+a repeated point in S2: GAPError
+a repeated point in M11: GAPError
+a repeated point outside: ValueError
