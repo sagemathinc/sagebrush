@@ -10,7 +10,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 """
 
 from . import mem
-from .eval import NotSupported, RError, plain_error
+from .eval import NotSupported, RError
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, unmatched
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -104,7 +104,7 @@ def double_bracket(sess, call, args):
         else:
             rest.append(v)
     if rest[1:] in ([], [MISSING]) and "class" not in (getattr(rest[0], "attrs", None) or ()) and not isinstance(rest[0], REnv):
-        raise plain_error("missing subscript")
+        raise RError("missing subscript", call)
     if len(rest) != 2 or rest[1] is MISSING:
         raise NotSupported("[[ with %s" % ("no subscript" if len(rest) < 2 else "several dimensions"))
     x, i = rest

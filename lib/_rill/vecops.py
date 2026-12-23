@@ -309,16 +309,8 @@ def _cumulative(sess, call, args, op):
         from .sumfactor import math_error
         raise math_error(op, call)
     if has_class(x, "Date") or has_class(x, "difftime"):
-        # (Math.Date's and Math.difftime's errors, the argument as written, whatever its name: R 4.5.3,
-        # cumsum(z = as.Date(0)) is 'cumsum not defined for "Date" objects' in Math.Date(z = as.Date(0)); #16668)
-        from .values import Lang, sym
-        if has_class(x, "Date"):
-            err = RError('%s not defined for "Date" objects' % op, Lang(sym("Math.Date"), call.args))
-            err.frames = ["Math.Date"]
-        else:
-            err = RError("'%s' not defined for \"difftime\" objects" % op, Lang(sym("Math.difftime"), call.args))
-            err.frames = ["Math.difftime"]
-        raise err
+        from .dates import math_error
+        raise math_error(op, call, x)
     if x.attrs and "class" in x.attrs:
         raise NotSupported("%s() of a classed value" % op)
     if x.type in ("character", "complex"):

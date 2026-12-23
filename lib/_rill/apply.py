@@ -5,7 +5,7 @@ import math
 
 from . import fmt, mem
 from .args import Closure, match
-from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call, plain_error
+from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call
 from .lists import RANK, _element, names_of, plain
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
 
@@ -775,7 +775,7 @@ def _filter(sess, call, vals, callback):
         results = []
         for i in range(len(values)):
             results.append((yield _invoke(target, [(None, _element(values, i))], written=FUN_ARGS)))
-        flags = _flags(sess, results)
+        flags = _flags(sess, results, call)
         # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
         # one past the end is NULL or NA, R 4.5.3)
         n, m = len(values), sum(map(len, flags))
@@ -786,7 +786,7 @@ def _filter(sess, call, vals, callback):
             return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
 
 
-def _flags(sess, results):
+def _flags(sess, results, call):
     """Filter()'s logical vector, in parts, of what its function returned, as as.logical(unlist(results)) gives it
     (R 4.5.3): values of several types take their common type first (1 beside "TRUE" is "1", so NA), factors alone
     are their labels, else their codes."""
@@ -794,7 +794,7 @@ def _flags(sess, results):
     if all(isinstance(v, RVector) and v.type == "logical" for v in results):
         return [v.data for v in results]
     if any(isinstance(v, (Lang, Sym, RClosure, RBuiltin, REnv)) for v in results):
-        raise plain_error("'list' object cannot be coerced to type 'logical'")
+        raise RError("'list' object cannot be coerced to type 'logical'", call)
     from .access import as_logical
     from .factors import is_factor, labels_of
     from .lists import unlist_
