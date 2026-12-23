@@ -116,7 +116,9 @@ export function upgradeV3Output(o) {
 // A cell's text is read with "\n" for each line end, as an editor has it, and everything reads that.  A file's own text, when
 // it has others ("\r\n", "\r"), is noted beside it, in metadata.sagebrush.source: [the text] (or [the text, the file's own
 // `sagebrush`], when that is {} or no object, so can't hold a note), and is written back by sourceOf while the cell's text
-// is still the one it was read as (#2891).  Never in a written file; one that came with it isn't a note.
+// is still the one it was read as (#2891).  Never in a written file; one that came with it isn't a note.  A note of another
+// text than the cell's is an old text of it, which the person may have meant to be gone: fitSource drops it, at the edit
+// (notebook.js) and in whatever is stored (stores.js, workspace/api.ts nbDoc).
 const LF = (t) => t.replace(/\r\n?/g, "\n");
 const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 function noteSource(md, src) {
@@ -135,9 +137,31 @@ function noteSource(md, src) {
 export function sourceOf(c) {
   const metadata = c.metadata ?? {}, note = metadata.sagebrush?.source;
   if (!Array.isArray(note)) return { source: c.code, metadata };
-  const { source: _s, ...sb } = metadata.sagebrush, md = { ...metadata, sagebrush: note.length > 1 ? note[1] : sb };
-  if (note.length < 2 && !Object.keys(sb).length) delete md.sagebrush;
+  const { source: _s, ...sb } = metadata.sagebrush, bare = !Object.keys(sb).length;
+  // (the file's own, unless something was set beside the note since)
+  const md = { ...metadata, sagebrush: bare && note.length > 1 ? note[1] : sb };
+  if (bare && note.length < 2) delete md.sagebrush;
   return { source: typeof note[0] === "string" && LF(note[0]) === c.code ? note[0] : c.code, metadata: md };
+}
+
+/** The metadata of a cell whose text is `code`: without a note of another text; the same object when there is none. */
+export function fitSource(metadata, code) {
+  const note = metadata?.sagebrush?.source;
+  if (!Array.isArray(note) || (typeof note[0] === "string" && LF(note[0]) === code)) return metadata;
+  const md = sourceOf({ code, metadata }).metadata;
+  return Object.keys(md).length ? md : null;
+}
+/** A notebook document's cells, each with fitSource's metadata; the same array when none has another. */
+export function fitCells(cells) {
+  let out = cells;
+  if (Array.isArray(cells)) cells.forEach((c, i) => {
+    const md = c && typeof c === "object" ? fitSource(c.metadata, c.code) : c?.metadata;
+    if (md === c?.metadata) return;
+    if (out === cells) out = [...cells];
+    const { metadata: _md, ...rest } = c;
+    out[i] = md ? { ...rest, metadata: md } : rest;
+  });
+  return out;
 }
 
 /** One nbformat cell (4, or 3's input/prompt_number/heading, its outputs upgraded when `v3`) as Sagebrush's; an Error for

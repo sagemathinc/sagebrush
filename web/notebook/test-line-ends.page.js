@@ -63,18 +63,18 @@ window.run = async () => {
     t.type("md", "a\n\nbc");
     put("a cell edited: its line ends the page's, only its", change({ plain: "y\nz2", md: "a\n\nbc" }), await t.saved());
     t.type("md", "a\n\nb");
-    put("the edit taken back: its text as it was", change({ plain: "y\nz2" }), await t.saved());
+    put("the edit taken back: the file's text was forgotten with the edit, so \\n", change({ plain: "y\nz2", md: "a\n\nb" }), await t.saved());
     // (another copy's changes, each in the stored record before and after this page saves again)
     await t.there(set("raw", { code: "p\nQ\n" }));
     t.type("plain", "y\nz3");
-    put("changed in another copy: its text, the others as they were", change({ plain: "y\nz3", raw: "p\nQ\n" }), await t.saved());
+    put("changed in another copy: its text, the others as they were", change({ plain: "y\nz3", md: "a\n\nb", raw: "p\nQ\n" }), await t.saved());
     const [other] = IP.fromFile("b.ipynb", J({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "raw", cell_type: "raw", metadata: {}, source: ["P\rQ\r\n"] }] })).cells;
     await t.there(set("raw", other));
     t.type("plain", "y\nz4");
-    put("...from a file with line ends of its own: those", change({ plain: "y\nz4", raw: "P\rQ\r\n" }), await t.saved());
+    put("...from a file with line ends of its own: those", change({ plain: "y\nz4", md: "a\n\nb", raw: "P\rQ\r\n" }), await t.saved());
     await t.there((cells) => cells.filter((c) => c.id !== "cr"));
     t.type("plain", "y\nz5");
-    put("a cell deleted in another copy, not changed here: deleted", change({ plain: "y\nz5", raw: "P\rQ\r\n" }, ["cr"]), await t.saved());
+    put("a cell deleted in another copy, not changed here: deleted", change({ plain: "y\nz5", md: "a\n\nb", raw: "P\rQ\r\n" }, ["cr"]), await t.saved());
     t.type("md", "a\n\nb here");
     await t.there(set("md", { code: "there a\n\nb" }));
     put("changed in both: merged, nothing doubled or lost, saved", change({ plain: "y\nz5", raw: "P\rQ\r\n", md: "there a\n\nb here" }, ["cr"]), await t.saved());
@@ -102,10 +102,61 @@ window.run = async () => {
     document.execCommand("insertText", false, "z");
     put("...typed there", "az\n\nb", c.ta.value);
     document.execCommand("undo");
-    put("...and undone: its text as it was", ["a\n\nb", given], [c.ta.value, file(t.nb.snapshot())]);
+    put("...and undone: its text as it was, with \\n", ["a\n\nb", change({ md: "a\n\nb" })], [c.ta.value, file(t.nb.snapshot())]);
     await t.there((cells) => cells.filter((x) => x.id !== "md"));
     put("deleted in another copy: it stays deleted", change({}, ["md"]), await t.saved());
     t.close();
+  }
+  // a text replaced is nowhere in what is stored or shared, its file's own line ends or not
+  const SECRET = "DRAFT ONLY", has = (v) => J(v).includes(SECRET);
+  const secret = () => IP.fromFile("s.ipynb", J({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [
+    { id: "s", cell_type: "code", metadata: { tags: ["t"] }, execution_count: null, outputs: [], source: [`# ${SECRET}\r\n`, "x = 1"] },
+    { id: "o", cell_type: "code", metadata: {}, execution_count: null, outputs: [], source: ["y"] },
+  ] })).cells;
+  // (every row of a database, as text)
+  const rows = async (db) => J(await Promise.all([...db.objectStoreNames].map((s) => new Promise((ok, no) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }))));
+  {
+    const t = await page(secret());
+    t.type("o", "y1");
+    await t.saved();
+    put("(stored with the text it has)", true, has(await rows(w.main)));
+    t.type("s", "x = 2");
+    put("replaced: gone from the notebook at once, the cell's other metadata kept", [false, { tags: ["t"] }], [has(t.nb.snapshot()), t.nb.snapshot().cells[0].metadata]);
+    await t.saved();
+    put("...and from the stored record", false, has(await t.stored()));
+    t.close();
+    // (an older page's: the text changed, the note left; opened here, and arriving from there)
+    const stale = [{ id: "s", type: "code", code: "x = 3", metadata: { tags: ["t"], sagebrush: { source: [`# ${SECRET}\r\nx = 1`] } } }, { id: "o", type: "code", code: "y" }];
+    const raw = (rec) => new Promise((ok, no) => { const tx = w.main.transaction("notebooks", "readwrite"); tx.objectStore("notebooks").put(rec); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    const old = crypto.randomUUID(), theirs = new W.IdbStore(w.main, old);
+    await theirs.save({ name: "a", mode: "python", cells: [{ id: "s", type: "code", code: "x = 3" }] });
+    await raw({ ...(await theirs.loadRecord()), cells: stale });
+    const nb = createNotebook(host.appendChild(document.createElement("div")), { kernel: k, reactive: false });
+    await nb.attach(new W.IdbStore(w.main, old, null));
+    put("an older page's record opened: not shown", false, has(nb.snapshot()));
+    put("...and not left stored", true, await until(async () => !has(await theirs.loadRecord())));
+    await nb.saved();
+    const rec = await theirs.loadRecord(), next = { ...rec, rev: rec.rev + 1, cells: stale.map((c) => (c.id === "s" ? { ...c, code: "x = 4" } : c)) };
+    await raw(next);
+    nb.applyRemote(next);
+    put("an older page's change arriving: taken, without it", ["x = 4", false], [nb.snapshot().cells[0].code, has(nb.snapshot())]);
+    put("...nor left stored then", true, await until(async () => !has(await theirs.loadRecord())));
+    await nb.saved();
+    const same = await theirs.loadRecord();
+    same.rev++;
+    same.cells = same.cells.map((c) => (c.id === "s" ? { ...c, metadata: stale[0].metadata } : c));
+    same.cells.push({ ...stale[0], id: "new" });
+    await raw(same);
+    nb.applyRemote(same);
+    put("...nor when only the note arrives, the text the same, and a new cell with one", [false, true], [has(nb.snapshot()), await until(async () => !has(await theirs.loadRecord()))]);
+    nb.destroy();
+    // (written with it by anyone: a store's save, the workspace's)
+    const by = new W.IdbStore(w.main, crypto.randomUUID());
+    await by.save({ name: "a", mode: "python", cells: stale });
+    put("a save given one: stored without it, the rest kept", [false, "x = 3", { tags: ["t"] }], [has(await by.loadRecord()), (await by.loadRecord()).cells[0].code, (await by.loadRecord()).cells[0].metadata]);
+    await w.create("/s.ipynb", { content: { mode: "python", cells: stale } });
+    await w.write("/s.ipynb", { mode: "python", cells: stale.map((c) => (c.id === "o" ? { ...c, code: "y2" } : c)) });
+    put("the workspace's write given one: the same", [false, true], [has((await w.read("/s.ipynb")).content), J((await w.read("/s.ipynb")).content).includes("y2")]);
   }
   // the journal's store: saved, and opened again from it
   W.registerJournalWriter("notebooks");
@@ -129,6 +180,41 @@ window.run = async () => {
   put("...its history's texts with \\n", [], again.history.versions().flatMap((_, i) => again.history.docAt(again.history.versions()[i].time)?.cells ?? []).filter((c) => /\r/.test(c.code)));
   nb2.destroy();
   await again.release();
+  {
+    // (the workspace's write under the journal compares what it asked for with what is stored: so asked for without it)
+    const cells = (y) => [{ id: "s", type: "code", code: "x = 3", metadata: { sagebrush: { source: [`# ${SECRET}\r\nx = 1`] } } }, { id: "o", type: "code", code: y }];
+    await w.create("/j.ipynb", { content: { mode: "python", cells: cells("y") } });
+    const r = await w.write("/j.ipynb", { mode: "python", cells: cells("y2") }).then((x) => typeof x.rev, String), c = J((await w.read("/j.ipynb")).content);
+    put("...and with the journal: written, without it", ["number", false, true], [r, has(c), c.includes("y2")]);
+  }
+  // the whole of it: replaced, saved, the history cleared, another cell edited, shared with its history; and opened again
+  {
+    const hdb = await W.openHistoryDb(), id = crypto.randomUUID(), type = (nb, cell, s) => { const c = nb.cells().find((x) => x.id === cell); c.ta.value = s; c.ta.dispatchEvent(new Event("input")); };
+    const open = async (doc) => {
+      const st = new Kit.JournalStore(w.main, hdb, id, doc, H), nb = createNotebook(host.appendChild(document.createElement("div")), { kernel: k, reactive: false });
+      await nb.attach(st);
+      return { st, nb, save: async () => { await nb.flush(); await nb.saved(); }, bundle: async () => { const { cells, mode } = nb.snapshot(); return (await H.publishedBundle(st.history, { name: "a", mode, cells })).json; }, close: async () => { nb.destroy(); await st.release(); } };
+    };
+    const record = () => new W.IdbStore(w.main, id).loadRecord(), mine = async () => J(await record());
+    const a = await open({ name: "a", mode: "python", cells: secret() });
+    type(a.nb, "o", "y1");
+    await a.save();
+    put("(in the history while it is kept)", true, has(await a.bundle()));
+    type(a.nb, "s", "x = 2");
+    await a.save();
+    await a.st.history.clear(a.nb.snapshot(), null);
+    type(a.nb, "o", "y2");
+    await a.save();
+    const shared = await a.bundle();
+    put("replaced, the history cleared, shared with it: nowhere in the bundle, the texts since in it", [false, true, true], [has(shared), shared.includes("x = 2"), shared.includes("y2")]);
+    put("...nor stored", [false, false], [has(await mine()), has(await rows(hdb))]);
+    await a.close();
+    const b = await open(null);
+    type(b.nb, "o", "y3");
+    await b.save();
+    put("...nor after closing and opening it again", [false, false, false], [has(await b.bundle()), has(await mine()), has(await rows(hdb))]);
+    await b.close();
+  }
   return out;
 };
 window.ready = true;

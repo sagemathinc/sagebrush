@@ -27,7 +27,7 @@ import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
-import { FALLBACK_BASE, withCellIds } from "./nbformat.js";
+import { FALLBACK_BASE, fitCells, fitSource, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
@@ -2173,7 +2173,12 @@ export function createNotebook(root, opts = {}) {
   // object replaced with the text; the input listener replaces it for typing and execCommand).
   function setText(cell, text) {
     cell.ta.value = text;
+    newText(cell);
+  }
+  // (its file's text, noted when that has other line ends (nbformat.js), goes with the text it was of)
+  function newText(cell) {
     cell.version = Object.freeze({ text: cell.ta.value });
+    cell.metadata = fitSource(cell.metadata, cell.ta.value);
   }
   function addCell(code = "", where = null, focus = false, type = "code", id = null) {
     const el = h("div", "cell");
@@ -2190,7 +2195,7 @@ export function createNotebook(root, opts = {}) {
     setText(cell, code);
     cell.ta.readOnly = locked();
     // (typing and execCommand edits: a new text version first)
-    cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
+    cell.ta.addEventListener("input", () => { newText(cell); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
     // (an image pasted or dropped into a Markdown cell: before the editor's own paste, which takes text only)
     el.addEventListener("paste", (e) => takeImages(cell, e), true);
     el.addEventListener("drop", (e) => takeImages(cell, e), true);
@@ -3281,14 +3286,14 @@ export function createNotebook(root, opts = {}) {
   function snapshot() {
     return {
       ...meta, mode,
-      cells: cells().map((c) => ({
+      cells: fitCells(cells().map((c) => ({
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
-      })),
+      }))),
     };
   }
   // Changes (edits, cells added, moved or removed, new output) are reported
@@ -3524,7 +3529,7 @@ export function createNotebook(root, opts = {}) {
   }
 
   function fill(cell, c) {
-    cell.metadata = c.metadata ?? null;
+    cell.metadata = fitSource(c.metadata, cell.ta.value) ?? null;
     // (a raw cell isn't rendered, but its attachments are its content as a Markdown cell's are: kept, so a save keeps
     //  them, #21909)
     if (cell.type === "raw") { cell.attachments = c.attachments ?? null; return; }
@@ -3578,7 +3583,8 @@ export function createNotebook(root, opts = {}) {
       const renumber = source === store && source?.loadRecord && !source.journaled && reactive() && !opts.readOnly &&
         given.some((c, i) => cellType(c) === "code" && (String(c.n) !== snap.cells[i].n ||
           c.outputs?.some((o) => o.output_type === "execute_result" && o.execution_count !== Number(snap.cells[i].n))));
-      if ((idsGiven || renumber) && store && !store.readOnly) { lastJson = null; schedule(); }
+      // (and a cell's file text that its text no longer is, which an older page kept: out of the stored record too)
+      if ((idsGiven || renumber || fitCells(given) !== given) && store && !store.readOnly) { lastJson = null; schedule(); }
     }); // after the observer's records for this
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
@@ -3683,6 +3689,7 @@ export function createNotebook(root, opts = {}) {
         if (b && b.code === (rc.code ?? "") && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
         c = addCell(rc.code ?? "", prev ? { after: prev } : { first: true }, false, rc.type, rc.id);
         fill(c, rc);
+        if (c.metadata !== (rc.metadata ?? null)) dirty = true; // (an older page's file text, as below)
         prev = c.el;
         continue;
       }
@@ -3777,6 +3784,8 @@ export function createNotebook(root, opts = {}) {
         }
         if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && "metadata" in rc) dirty = true;
       } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
+      const fit = fitSource(c.metadata, c.ta.value); // (an older page's edit, which kept the file's text: not kept here)
+      if (fit !== c.metadata) { c.metadata = fit; dirty = true; }
       if (c.el.previousElementSibling !== prev) {
         if (sameOrder) dirty = true;
         else prev ? prev.after(c.el) : cellsEl.prepend(c.el);
@@ -3784,7 +3793,7 @@ export function createNotebook(root, opts = {}) {
       prev = c.el;
       if (conflictText !== null) {
         const k = addCell(conflictText, { after: c.el }, false, c.type);
-        k.metadata = { ...(c.metadata ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
+        k.metadata = { ...(fitSource(c.metadata, conflictText) ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
         emit("conflict", { id: c.id, copy: k.id });
         prev = k.el;
       }

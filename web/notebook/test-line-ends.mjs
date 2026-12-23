@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHROME_START_MS, devtoolsPort } from "../test-port.mjs";
 import { fromFile, toIpynb } from "./ipynb.js";
-import { fromNbformat } from "./nbformat.js";
+import { fitCells, fromNbformat } from "./nbformat.js";
 import { notebookSlices } from "../workspace/export/stream";
 import { ipynbObject } from "../workspace/file-bytes";
 
@@ -35,6 +35,12 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
     check(J(write(open(write(d)))) === J(want), `metadata ${J(md)}: ...twice`);
     d.cells[0].code = "a\nb\nc2";
     check(J(write(d).cells[0]) === J({ ...want.cells[0], source: ["a\n", "b\n", "c2"] }), `metadata ${J(md)}: changed: \\n, and no note`, write(d).cells[0]);
+    const kept = fitCells(d.cells);
+    check(!/a\\r/.test(J(kept)) && J(write({ ...d, cells: kept }).cells[0]) === J(write(d).cells[0]), `metadata ${J(md)}: ...and what is stored has no note, the rest as it was`, kept);
+    // (something set beside the note since, "Run only by hand" say: kept, whatever the file had there)
+    const e = open(o), c = e.cells[0];
+    if (c.metadata.sagebrush) c.metadata = { ...c.metadata, sagebrush: { ...c.metadata.sagebrush, manual: true } };
+    check(write(e).cells[0].metadata.sagebrush?.manual === true && !("source" in write(e).cells[0].metadata.sagebrush), `metadata ${J(md)}: a setting made since is written`, write(e).cells[0]);
   }
   check(!/sagebrush/.test(J(open(nb({}, ["a\n", "b"])))), "a file with \\n only: no note");
   const own = write(open(nb({ sagebrush: { source: ["a\r\nb"] } }, ["a\n", "b"]))).cells[0];
@@ -87,7 +93,7 @@ try {
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const r = await ev("window.run()", 60000);
   for (const [name, { want, got }] of Object.entries(r ?? {})) check(J(got) === J(want), name, { got, want });
-  check(Object.keys(r ?? {}).length === 22, "every case run", Object.keys(r ?? {}));
+  check(Object.keys(r ?? {}).length === 37, "every case run", Object.keys(r ?? {}));
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

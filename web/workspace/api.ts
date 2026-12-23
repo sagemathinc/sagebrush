@@ -35,7 +35,7 @@ import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
 import { isBoard } from "../board/doc";
 import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep } from "./board-pictures";
-import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
+import { fitCells, fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
 import { lowestWatermark } from "./sync-outbox";
 import { syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
@@ -582,7 +582,10 @@ class ToJournal { constructor(readonly ref: string) {} }
 /** The whole writes of notebooks a page may have under way at once (each holds its document until it ends). */
 export const NB_WRITES_MAX = 64;
 function nbDoc(content: unknown): unknown {
-  try { return fromNbformat(content); } catch (err) { throw new WorkspaceError("invalid", (err as Error)?.message ?? String(err)); }
+  try {
+    const doc = fromNbformat(content) as any, cells = fitCells(doc?.cells);
+    return cells === doc?.cells ? doc : { ...doc, cells };
+  } catch (err) { throw new WorkspaceError("invalid", (err as Error)?.message ?? String(err)); }
 }
 
 export class Workspace {
