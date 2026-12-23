@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, unmatched, user_marked
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -35,6 +35,11 @@ def _only_names(v, what, simple_list=False):
             return
         if simple_list and cls is not None and list(cls.data) == ["warnings"]:
             return
+        if simple_list:
+            # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's
+            # too, R 4.5.3; a method of the user's for its class is refused before this, eval._user_attrs_checked)
+            if user_marked(v):
+                return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
 
@@ -110,6 +115,7 @@ def double_bracket(sess, call, args):
         raise NotSupported("[[ on this kind of value")
     if isinstance(i, RList):
         raise RError("invalid subscript type 'list'", call)
+    x = unmatched(x)
     is_list = isinstance(x, RList)
     from .frames import double_bracket_df, is_df
     if is_df(x):
@@ -277,6 +283,7 @@ def _leaves(x):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
+        v = unmatched(v)
         if v.attrs and set(v.attrs) != {"names"}:
             raise NotSupported("unlist() of a vector with attributes other than names")
         if v.attrs:

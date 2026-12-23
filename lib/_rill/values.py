@@ -50,6 +50,17 @@ def has_class(v, name):
     return cls is not None and name in cls.data
 
 
+# the attributes of regexpr()'s and gregexpr()'s match vectors (textfns.py)
+MATCH_ATTRS = frozenset(("match.length", "index.type", "useBytes"))
+
+
+def unmatched(v):
+    """v without its match attributes, where R drops them ([, c, unlist, as.vector); any other value is itself."""
+    if isinstance(v, RVector) and v.attrs and "match.length" in v.attrs and MATCH_ATTRS.issuperset(v.attrs):
+        return RVector(v.type, v.data)
+    return v
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic
@@ -167,6 +178,12 @@ class SpecialFrame:
         self.name = name
 
 
+class PathFrame(SpecialFrame):
+    """The frame of a package's environment on the search path, "package:stats", or of Autoloads (envs.py): a marker
+    too, one for each name."""
+    __slots__ = ()
+
+
 BASE_ENV = REnv(SpecialFrame("base"))
 EMPTY_ENV = REnv(SpecialFrame("R_EmptyEnv"))
 
@@ -256,3 +273,15 @@ def cplx_of(x, y):
 def cplx_na(z):
     """A complex element R prints, formats and coerces as NA: NA_complex_ or a part that is NA."""
     return z is None or type(z) is PartNA
+
+
+PLAIN_ATTRS = frozenset(("names", "dim", "dimnames"))
+
+
+def user_marked(v):
+    """Whether v carries an attribute or a class only the user can have made (marks.py has the ones Rill makes)."""
+    attrs = getattr(v, "attrs", None)
+    if not attrs or attrs.keys() <= PLAIN_ATTRS or not isinstance(v, (RVector, RList)):
+        return False
+    from .marks import marked
+    return marked(attrs)

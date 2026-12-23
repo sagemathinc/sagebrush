@@ -6,7 +6,7 @@ from . import fmt, mem
 from .args import Closure, match
 from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -242,10 +242,13 @@ def _target(sess, value, call, expr=MISSING, callback=None):
                 target = yield target
             if isinstance(target, (RClosure, RBuiltin)):
                 return target
-            if owner is None:
+            if owner is None or target is None:
                 break
             frame = owner.parent
         target = sess.attached_function(name)
+        while isinstance(target, _Promise):
+            yield target
+            target = sess.attached_function(name)
         if target is not None:
             return target
         if name != "ifelse" and name not in sess.builtins:
@@ -285,7 +288,7 @@ def _simplify(result, scalar_names=True):
     if any(v.attrs and ("dim" in v.attrs or "class" in v.attrs) for v in result.data):
         result = RList([_bare(v) for v in result.data], result.attrs)
         first = result.data[0]
-    if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
+    if any(unmatched(v).attrs and set(v.attrs) != {"names"} for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
     if any(isinstance(v, RList) for v in result.data):
@@ -445,10 +448,14 @@ def _na_tag_target(sess, target, frame, what):
             if isinstance(bound, (RClosure, RBuiltin)):
                 resolved = bound
                 break
-            if owner is None:
+            if owner is None or bound is None:
                 break
             frame = owner.parent
-        target = resolved or sess.attached_function(name) or RBuiltin(name)
+        attached = None if resolved else sess.attached_function(name)
+        while isinstance(attached, _Promise):
+            yield attached
+            attached = sess.attached_function(name)
+        target = resolved or attached or RBuiltin(name)
     if isinstance(target, RBuiltin) and target.name not in _NA_TAG_BUILTINS:
         raise NotSupported("%s with an argument named NA to %s()" % (what, target.name))
     return True
@@ -770,7 +777,7 @@ def _reduce(sess, call, vals, callback):
 def Reduce(sess, call, args):
     # (an error forcing an argument is under Reduce's call, R 4.5.3: Reduce(sum, stop("x")) is "Error in
     # Reduce(sum, stop("x")) : x")
-    callback = Callback(None, frame_call=call)
+    callback = Callback(None, frame_call=call, depth=1)
     callback.steps = _reduce(sess, call, dict(args), callback)
     return callback
 
@@ -803,7 +810,8 @@ def _filter(sess, call, vals, callback):
 
 
 def Filter(sess, call, args):
-    callback = Callback(None)
+    # (Filter, unlist and lapply, R 4.5.3)
+    callback = Callback(None, depth=3)
     callback.steps = _filter(sess, call, dict(args), callback)
     return callback
 
@@ -876,9 +884,10 @@ def apply(sess, call, args):
 
 def ifelse(sess, call):
     from .base import coerce_elt
+    from .callfns import supplied
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
-    plan = match(Lang(call.fn, args), sig, "ifelse")
+    args, plan = supplied(args, match(Lang(call.fn, args), sig, "ifelse"))
     vals = {formal: value for (_, value), formal in zip(args, plan)}
     if vals.get("test", MISSING) is MISSING:
         raise RError('argument "test" is missing, with no default', call)

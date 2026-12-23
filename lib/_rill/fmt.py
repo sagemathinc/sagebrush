@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts
+from .values import MATCH_ATTRS, MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -276,6 +276,13 @@ def print_value(v, write, opts=DEFAULT, quote=True, right=False):
             from .arrays import print_array
             return print_array(v, write, opts, quote)
         return None
+    if isinstance(v, RVector) and v.attrs and "match.length" in v.attrs and set(v.attrs) <= MATCH_ATTRS:
+        # (regexpr()'s result: the positions, then each attribute under its header, R 4.5.3)
+        print_value(RVector(v.type, v.data), write, opts)
+        for k, a in v.attrs.items():
+            write('attr(,"%s")\n' % k)
+            print_value(a, write, opts)
+        return True
     if not isinstance(v, RVector) or (v.attrs and set(v.attrs) != {"names"}):
         return None
     if not v.data:

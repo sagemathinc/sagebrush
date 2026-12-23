@@ -142,9 +142,6 @@ def _length_of(sess, call, v):
 def array(sess, call, args):
     """array(data = NA, dim = length(data), dimnames = NULL); an empty argument is its default."""
     from .values import MISSING
-    if any(v is MISSING and any(t and k.startswith(t) for t, _ in call.args) for k, v in args):
-        # (a named empty argument, array(data =, 3): R then binds the other arguments by position afresh, not modelled)
-        raise NotSupported("array() with an empty named argument")
     a = {k: v for k, v in args if v is not MISSING}
     if a.get("data") is NULL:
         raise RError("'data' must be of a vector type, was 'NULL'", call)

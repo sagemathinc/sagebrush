@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "seq-by-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid '(to - from)/by'\"\n"
+  },
+  {
+   "id": "seq-by-factor-other-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid '(to - from)/by' \nerror: invalid '(to - from)/by' \nerror: invalid '(to - from)/by' \nerror: invalid '(to - from)/by' \nerror: invalid '(to - from)/by' \nerror: invalid '(to - from)/by' \nerror: invalid '(to - from)/by' \nerror: invalid '(to - from)/by' \n"
+  },
+  {
+   "id": "seq-by-factor-in-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid '(to - from)/by'\"\n"
+  },
+  {
+   "id": "seq-by-factor-forwarded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid '(to - from)/by'\"\n"
+  },
+  {
+   "id": "seq-by-factor-zero-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "seq-by-factor-length",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 2, by = factor(1:2)) : 'by' must be of length 1\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-from-factor-length",
+   "status": 1,
+   "stderr": "Error in seq.default(factor(1:2), 3, by = 1) : 'from' must be of length 1\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-by-factor-length-out-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n"
+  },
+  {
+   "id": "seq-factor-end-without-by",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 3 2 1\n[1] 1 2 3\n"
+  },
+  {
+   "id": "seq-along-with-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 5 6 7\n[1] 1 5 9\n"
+  },
+  {
+   "id": "seq-date-by-factor",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(\"2024-01-01\"), by = factor(\"day\"), length.out = 3) : \n  invalid mode for 'by'\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-date-by-date",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(\"2024-01-01\"), by = as.Date(\"2024-01-02\"), length.out = 2) : \n  invalid mode for 'by'\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-date-by-factor-number",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(\"2024-01-01\"), as.Date(\"2024-01-03\"), by = factor(1)) : \n  invalid mode for 'by'\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/vec/test_81.R",
+ "format": "rill-out",
+ "v": 1
+}
