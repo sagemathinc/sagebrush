@@ -588,6 +588,18 @@ try {
       const after = text(); click("Finish adding it"); for (let i = 0; i < 100 && !text().includes(Panel.LAPSED_LINE); i++) await new Promise((r) => setTimeout(r, 25));
       return { none, calls, after, lapsed: text().includes(Panel.LAPSED_LINE) }; })()`);
     ok(drop.none.length === 0 && J(drop.calls) === J(["drop s2", "finish s1"]) && drop.after.includes("“one”") && !drop.after.includes("“two”") && drop.lapsed, "two waiting: Don't add it drops that one alone; one that lapsed says so", drop);
+    const told = await P.ev(`(async () => { const out = []; for (const r of ["done", "pending"]) {
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [{ session: "s1", name: "one" }], dropEnrollment: async () => r };
+      await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
+      const want = r === "done" ? Panel.TOO_LATE_LINE : Panel.UNTOLD_LINE; click("Don't add it"); for (let i = 0; i < 100 && !text().includes(want); i++) await new Promise((r) => setTimeout(r, 25)); out.push(text().includes(want)); }
+      return out; })()`);
+    ok(J(told) === "[true,true]", "Don't add it for a device that was added already, or when that can't be checked: said so", told);
+    const settled = await P.ev(`(async () => { let left = [{ session: "s1", name: "one" }], drawn = 0;
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => { await new Promise((r) => setTimeout(r, 100)); left = []; return []; }, heldEnrollments: async () => (drawn++, left) };
+      await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
+      const first = buttons().includes("Finish adding it"); for (let i = 0; i < 100 && buttons().includes("Finish adding it"); i++) await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 400)); return { first, after: buttons().includes("Finish adding it"), drawn }; })()`);
+    ok(settled.first && !settled.after && settled.drawn === 4, "one asked about that turns out to be settled: the section is drawn again without it, once", settled);
   }
 
   // ---- Cancel while waiting for the other device: no device, nothing pending, nothing said
