@@ -588,13 +588,13 @@ t("clip_path", lambda: a.set_clip_path(1, transform=2)); t("sketch_params", lamb
     "twins, anchors NotImplementedError twinned Axes with different box aspects or anchors are not in Sagebrush's matplotlib yet: set them once twinx has made the twin, on each",
     "shared xmargin NotImplementedError Axes.set_xmargin on a shared axis is not in Sagebrush's matplotlib yet: set the margin before the axis is shared",
     "shared ymargin None",
-    "['xmargin'] NotImplementedError Axes3D.set_xmargin: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far",
-    "['zmargin'] NotImplementedError Axes3D.set_zmargin: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far",
-    "['autoscalez_on'] NotImplementedError Axes3D.set_autoscalez_on: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far",
-    "['zbound'] NotImplementedError Axes3D.set_zbound: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far",
-    "['xinverted'] NotImplementedError Axes3D.set_xinverted: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far",
-    "['anchor'] NotImplementedError Axes3D.set_anchor: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far",
-    "['axisbelow'] NotImplementedError Axes3D.set_axisbelow: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far",
+    "['xmargin'] NotImplementedError Axes3D.set_xmargin: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
+    "['zmargin'] NotImplementedError Axes3D.set_zmargin: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
+    "['autoscalez_on'] NotImplementedError Axes3D.set_autoscalez_on: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
+    "['zbound'] NotImplementedError Axes3D.set_zbound: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
+    "['xinverted'] NotImplementedError Axes3D.set_xinverted: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
+    "['anchor'] NotImplementedError Axes3D.set_anchor: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
+    "['axisbelow'] NotImplementedError Axes3D.set_axisbelow: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
     "agg_filter NotImplementedError Axes.set_agg_filter(1) is not in Sagebrush's matplotlib yet",
     "axes_locator NotImplementedError Axes.set_axes_locator(1) is not in Sagebrush's matplotlib yet",
     "clip_box NotImplementedError Axes.set_clip_box(1) is not in Sagebrush's matplotlib yet",
@@ -603,4 +603,55 @@ t("clip_path", lambda: a.set_clip_path(1, transform=2)); t("sketch_params", lamb
     "clip_path NotImplementedError Axes.set_clip_path(1) is not in Sagebrush's matplotlib yet",
     "sketch_params None",
   ]);
+});
+
+test("autoscale_view on one axis takes the autoscale pending on the other, so autoscale(False) after it keeps both, as Matplotlib's", () => {
+  const out = run(PRELUDE + `def view(*steps, **k):
+    a = plt.subplots(**k)[1]; a = a if hasattr(a, "plot") else a.flat[0]
+    a.plot([2, 10], [3, 9], color="red")
+    for s in steps:
+        s(a)
+    return R(a.get_xlim()), R(a.get_ylim()), a.get_autoscalex_on(), a.get_autoscaley_on()
+av = lambda x, y: lambda a: a.autoscale_view(scalex=x, scaley=y)
+off = lambda axis="both": lambda a: a.autoscale(False, axis=axis)
+for x, y in ((True, False), (False, True), (True, True), (False, False)):
+    t((x, y, "off"), lambda: view(av(x, y), off()))
+t("offx", lambda: view(av(False, True), off("x")))
+t("offy", lambda: view(av(True, False), lambda a: a.set_autoscaley_on(False)))
+t("shared", lambda: view(av(True, False), off(), nrows=2, sharex=True))
+t("bound", lambda: view(lambda a: a.set_xbound(1, 4), av(True, False), off()))
+t("empty", lambda: (lambda a: (a.autoscale_view(scaley=False), R(a.get_xlim()), R(a.get_ylim())))(ax()))
+t("empty margin", lambda: (lambda a: (a.autoscale_view(), a.set_ymargin(0.3), R(a.get_ylim())))(ax()))
+def red():
+    f = plt.figure(figsize=(2, 2)); a = f.add_axes([0, 0, 1, 1]); a.set_axis_off(); a.plot([2, 10], [3, 9], color="red", linewidth=9)
+    a.autoscale_view(scaley=False); a.autoscale(False)
+    return px(f, (100, 100))
+t("drawn", red)
+`);
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "(True, False, 'off') ([1.6, 10.4], [2.7, 9.3], False, False)",
+    "(False, True, 'off') ([1.6, 10.4], [2.7, 9.3], False, False)",
+    "(True, True, 'off') ([1.6, 10.4], [2.7, 9.3], False, False)",
+    "(False, False, 'off') ([0.0, 1.0], [0.0, 1.0], False, False)",
+    "offx ([1.6, 10.4], [2.7, 9.3], False, True)",
+    "offy ([1.6, 10.4], [2.7, 9.3], True, False)",
+    "shared ([1.6, 10.4], [2.7, 9.3], False, False)",
+    "bound ([1.6, 10.4], [2.7, 9.3], False, False)",
+    "empty (None, [-0.055, 0.055], [0.0, 1.0])",
+    "empty margin (None, None, [-0.055, 0.055])",
+    "drawn [[1.0, 0.0, 0.0, 1.0]]",
+  ]);
+});
+
+test("a plain plot loads none of the modules quiver, errorbar, fill_between and the Axes properties load when first used", () => {
+  const out = run(`import sys, io, matplotlib.pyplot as plt
+f, a = plt.subplots(2, 2)
+a[0, 0].plot([1, 2]); a[0, 1].bar([1, 2], [3, 4]); a[1, 0].scatter([1, 2], [3, 4]); a[1, 1].hist([1, 2, 2])
+a[0, 0].set(title="t", xlabel="x", xlim=(0, 1)); a[0, 0].legend(["q"]); a[0, 0].grid(True); f.tight_layout(); f.savefig(io.BytesIO()); plt.show()
+late = ("_axes_props", "_errorbar", "_fill_between", "_quiver")
+seen = lambda: [m for m in late if "matplotlib." + m in sys.modules]
+print(seen())
+a[0, 0].errorbar([1, 2], [1, 2], yerr=1); a[0, 0].fill_between([1, 2], [1, 2]); a[0, 0].quiver([1, 2], [1, 2]); a[0, 0].set_xmargin(0.1)
+print(seen())`);
+  assert.deepEqual(out.trimEnd().split("\n").slice(-2), ["[]", "['_axes_props', '_errorbar', '_fill_between', '_quiver']"]);
 });

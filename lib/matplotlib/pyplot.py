@@ -2168,200 +2168,13 @@ def _claim(artist, ax):
     artist.axes = ax
 
 
-def _fill_between_given(v):
-    """v as NumPy reads it: an array as it is, a buffer (array.array, memoryview) or any other sequence (a deque, a
-    bytearray) as its items, a single value as it is"""
-    import numpy as np
-    if isinstance(v, np.ndarray) or isinstance(v, (str, bytes)):
-        return v
-    # (a buffer keeps its item type, as NumPy reads its buffer: array('B') is uint8, a bytearray uint8)
-    code = getattr(v, "typecode", None) or getattr(v, "format", None) or ("B" if isinstance(v, bytearray) else None)
-    if code is not None and code.lstrip("@=<>!") in _BUFFER_DTYPES:
-        return np.array(list(v.tolist() if hasattr(v, "tolist") else v), dtype=_BUFFER_DTYPES[code.lstrip("@=<>!")])
-    if hasattr(v, "tolist") and not isinstance(v, np.generic):
-        return v.tolist()
-    if np.iterable(v):
-        return list(v)
-    return v
-
-
 _BUFFER_DTYPES = {"b": "int8", "B": "uint8", "h": "int16", "H": "uint16", "i": "int32", "I": "uint32", "l": "int64",
                   "L": "uint64", "q": "int64", "Q": "uint64", "f": "float32", "d": "float64", "?": "bool"}
 
 
-def _fill_between_sub(a, b, dtype):
-    """a - b as NumPy subtracts two items of an array's type: integers wrap around its width, booleans refused"""
-    import numpy as np
-    k = dtype.kind
-    if k == "b":
-        raise TypeError("numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` "
-                        "operator, or the logical_xor function instead.")
-    if k in "iu":
-        return _fill_between_wrap(int(a) - int(b), dtype)
-    # (a float or complex kind in its own type: float32 rounds, and overflows to inf, as NumPy's float32 does)
-    with np.errstate(all="ignore"):
-        return dtype.type(a) - dtype.type(b)
-
-
-def _fill_between_add(a, b, dtype):
-    """a + b as NumPy adds two items of an array's type: integers wrap around its width, booleans or'ed"""
-    import numpy as np
-    k = dtype.kind
-    if k == "b":
-        return bool(a) or bool(b)
-    if k in "iu":
-        return _fill_between_wrap(int(a) + int(b), dtype)
-    with np.errstate(all="ignore"):
-        return dtype.type(a) + dtype.type(b)
-
-
-def _fill_between_wrap(v, dtype):
-    bits = dtype.itemsize * 8
-    v %= 1 << bits
-    return v - (1 << bits) if dtype.kind == "i" and v >= 1 << (bits - 1) else v
-
-
-def _fill_between_array(v, name):
-    """one of fill_between's x, y1, y2 as a 1-D array of its own type (a single value a 0-d one), matplotlib's
-    errors; strings and dates refused (matplotlib's unit conversion, categories and dates, isn't in Sagebrush yet:
-    drawn as numbers they would be in the wrong place)"""
-    import datetime
-    import numpy as np
-    a = np.asarray(_fill_between_given(v))
-    if a.dtype.kind in "USM" or (a.dtype.kind == "O" and any(isinstance(e, (str, bytes, datetime.date))
-                                                               for e in a.reshape(-1).tolist())):
-        raise NotImplementedError("fill_between of strings or dates (matplotlib's unit conversion: categories, "
-                                  "dates) is not in Sagebrush yet")
-    if a.ndim > 1:
-        raise ValueError("%r is not 1-dimensional" % name)
-    if a.dtype.kind == "O":
-        # (as matplotlib's masked_invalid: NumPy's isfinite refuses an object array)
-        raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced "
-                        "to any supported types according to the casting rule ''safe''")
-    return a
-
-
-def _fill_between_float(a):
-    """an array's values as doubles, a complex one's real parts (as matplotlib draws them)"""
-    import numpy as np
-    return (a.real if a.dtype.kind == "c" else a).astype(float)
-
-
 def _fill_between_rings(x, y1, y2, where, interpolate, step):
-    """The polygons of fill_between(x, y1, y2, where=, interpolate=, step=), each a list of (x, y) vertices, the
-    data limits (x min, x max, y min, y max) of the points filled (None when there are none), and those points' x
-    and y values (each (x, y1) and (x, y2), for a log axis's limits). Ported from matplotlib 3.11.1
-    (FillBetweenPolyCollection._make_verts, _get_data_mask, _validate_shapes, _make_verts_for_region,
-    _get_interpolating_points and cbook's contiguous_regions and pts_to_*step), matplotlib License (PSF-based),
-    NOTICE.md: a point is left out when any of its values is not finite, as matplotlib's masked_invalid leaves it
-    out; the curves' difference and the steps' midpoints in the arrays' own types, as NumPy computes them."""
-    import numpy as np
-    tn, f1n, f2n = (_fill_between_array(v, k) for v, k in ((x, "x"), (y1, "y1"), (y2, "y2")))
-    for name, a in (("y1", f1n), ("y2", f2n)):
-        if tn.size > 1 and a.size > 1 and tn.size != a.size:
-            raise ValueError("'x' has size %d, but %r has an unequal size of %d" % (tn.size, name, a.size))
-    if where is None:
-        keep = True
-    else:
-        keep = np.asarray(_fill_between_given(where), dtype=bool)
-        if keep.size != tn.size:
-            raise ValueError("where size (%d) does not match 'x' size (%d)" % (keep.size, tn.size))
-        if keep.ndim > 1:
-            # (as matplotlib's indexing of x by it)
-            raise IndexError("too many indices for array: array is 1-dimensional, but %d were indexed" % keep.ndim)
-    # (a curve's value not finite masks its difference too, as matplotlib's: badf; any of the three, the point; a
-    # complex value not finite in either part)
-    badf = ~np.isfinite(f1n) | ~np.isfinite(f2n)
-    bad = ~np.isfinite(tn) | badf
-    tn, f1n, f2n, bad, badf = np.broadcast_arrays(np.atleast_1d(tn), f1n, f2n, bad, badf)
-    mask = keep & ~bad
-    tn, f1n, f2n, badf, mask = (np.asarray(a).reshape(-1) for a in (tn, f1n, f2n, badf, mask))
-    t, f1, f2 = (_fill_between_float(a) for a in (tn, f1n, f2n))
-    tl, f1l, f2l, badl, maskl = t.tolist(), f1.tolist(), f2.tolist(), badf.tolist(), mask.tolist()
-    kept = [i for i, m in enumerate(maskl) if m]
-    data_bbox, points = None, ([], [])
-    if kept:
-        xsk = [tl[i] for i in kept]
-        ysk = [f1l[i] for i in kept] + [f2l[i] for i in kept]
-        data_bbox = (min(xsk), max(xsk), min(ysk), max(ysk))
-        points = (xsk + xsk, ysk)
-    regions, i, n = [], 0, len(maskl)
-    while i < n:
-        if maskl[i]:
-            j = i
-            while j < n and maskl[j]:
-                j += 1
-            regions.append((i, j))
-            i = j
-        else:
-            i += 1
-    def root(x0, xp, fp, masked):
-        # (np.interp over xp sorted, as matplotlib's _get_diff_root: a masked value (not finite) sorted last, as a
-        # masked array's argsort puts it)
-        order = sorted(range(len(xp)), key=lambda k: (1, k) if masked[k] else (0, xp[k]))
-        return float(np.interp(x0, [xp[k] for k in order], [fp[k] for k in order]))
-
-    def crossing(idx):
-        im1 = max(idx - 1, 0)
-        ts, f1s = tl[im1:idx + 1], f1l[im1:idx + 1]
-        if len(ts) == 2:
-            # (a neighbour not finite: the region's own end point, as matplotlib's masked difference)
-            if badl[idx]:
-                return tl[im1], f1l[im1]
-            if badl[im1]:
-                return tl[idx], f1l[idx]
-        # (a complex curve or x reaching np.interp: matplotlib's TypeError, the curves' difference's type named
-        # first; a region's end next to a value not finite never gets there)
-        dd = np.result_type(f1n.dtype, f2n.dtype)
-        cd = dd if dd.kind == "c" else tn.dtype if tn.dtype.kind == "c" else None
-        if cd is not None:
-            raise TypeError("Cannot cast array data from dtype('%s') to dtype('float64') according to the rule "
-                            "'safe'" % cd)
-        # (the difference in the curves' own type, as NumPy subtracts them: an unsigned one wraps around, a boolean
-        # one is refused)
-        dt = np.result_type(f1n.dtype, f2n.dtype)
-        diff = [float(_fill_between_sub(a, b, dt))
-                for a, b in zip(f1n[im1:idx + 1].astype(dt).tolist(), f2n[im1:idx + 1].astype(dt).tolist())]
-        rt = root(0, diff, ts, badl[im1:idx + 1])
-        return rt, root(rt, ts, f1s, [not math.isfinite(v) for v in ts])
-
-    def stepped(ts, a, b):
-        m = len(ts)
-        if step == "pre":
-            xs = [v for k in range(m) for v in ((ts[k],) if k == 0 else (ts[k - 1], ts[k]))]
-            ya = [v for k in range(m) for v in ((a[k],) if k == 0 else (a[k], a[k]))]
-            yb = [v for k in range(m) for v in ((b[k],) if k == 0 else (b[k], b[k]))]
-        elif step == "post":
-            xs = [v for k in range(m) for v in ((ts[k],) if k == 0 else (ts[k], ts[k]))]
-            ya = [v for k in range(m) for v in ((a[k],) if k == 0 else (a[k - 1], a[k]))]
-            yb = [v for k in range(m) for v in ((b[k],) if k == 0 else (b[k - 1], b[k]))]
-        elif step == "mid":
-            # (the midpoints in x's own type, as NumPy adds them: an unsigned one wraps around, booleans or'ed; a
-            # complex sum halved as NumPy multiplies it by 0.5, 0.5 * re - 0 * im, an infinite imaginary part NaN)
-            items = tn_r.tolist()
-            sums = [_fill_between_add(items[k], items[k + 1], tn_r.dtype) for k in range(m - 1)]
-            mids = [0.5 * complex(v).real - 0.0 * complex(v).imag if tn_r.dtype.kind == "c" else float(v) / 2
-                    for v in sums]
-            xs = [ts[0]] + [v for k in range(m - 1) for v in (mids[k],) * 2] + [ts[-1]]
-            ya = [v for k in range(m) for v in (a[k], a[k])]
-            yb = [v for k in range(m) for v in (b[k], b[k])]
-        else:
-            raise KeyError("steps-%s" % step)
-        return xs, ya, yb
-
-    rings = []
-    for i0, i1 in regions:
-        ts, a, b = tl[i0:i1], f1l[i0:i1], f2l[i0:i1]
-        tn_r = tn[i0:i1]
-        if step is not None:
-            ts, a, b = stepped(ts, a, b)
-        if interpolate:
-            first, last = crossing(i0), crossing(i1)
-        else:
-            # (down to y2 at both ends, a single y2 too)
-            first, last = (ts[0], b[0]), (ts[-1], b[-1])
-        rings.append([first] + list(zip(ts, a)) + [last] + list(zip(ts[::-1], b[::-1])))
-    return rings, data_bbox, points
+    from matplotlib._fill_between import _fill_between_rings
+    return _fill_between_rings(x, y1, y2, where, interpolate, step)
 
 
 def _rc_font(key):
@@ -2676,55 +2489,6 @@ def _eb_flat(v):
     if isinstance(v, (str, bytes)) or not np.iterable(v):
         return [v]
     return [x for e in v for x in _eb_flat(e)]
-
-
-def _eb_errors(err, n, axis):
-    """errorbar's xerr or yerr broadcast to (2, n), as NumPy broadcasts it, and checked as matplotlib checks it (the
-    errors as given, before broadcasting): (whether an object array, the lower errors, the upper errors), a NumPy
-    array's values as NumPy scalars (so its arithmetic is NumPy's), a list's as given; matplotlib's errors"""
-    import numpy as np
-    if isinstance(err, np.ndarray):
-        if err.dtype.kind in "USMm":
-            _eb_refuse_units("")
-        obj, shape = err.dtype.kind == "O", tuple(err.shape)
-    else:
-        # (a list of NumPy arrays becomes an object array of their items as Python numbers, as NumPy converts them)
-        if np.iterable(err) and not isinstance(err, (str, bytes)):
-            err = [e.tolist() if isinstance(e, np.ndarray) else e for e in err]
-        obj, shape = True, _eb_shape(err)
-
-    def fail():
-        raise ValueError("'%serr' (shape: %s) must be a scalar or a 1D or (2, n) array-like whose shape matches "
-                         "'%s' (shape: (%d,))" % (axis, shape, axis, n)) from None
-    ok = (len(shape) == 0 or (len(shape) == 1 and shape[0] in (1, n)) or
-          (len(shape) == 2 and shape[0] in (1, 2) and shape[1] in (1, n)))
-    if not ok:
-        fail()
-    if isinstance(err, np.ndarray) and not obj:
-        # (NumPy's own check, in the array's type: an unsigned array's negation wraps, a boolean one is refused)
-        c = err[err == err]
-        if np.any(c < -c):
-            raise ValueError("'%serr' must not contain negative values" % axis)
-        pair = np.broadcast_to(err, (2, n))
-        return False, [pair[0][i] for i in range(n)], [pair[1][i] for i in range(n)]
-    flat = err.reshape(-1).tolist() if isinstance(err, np.ndarray) else _eb_flat(err)
-    for e in flat:
-        _eb_refuse_units(e)
-    if any(e is None for e in flat):
-        raise ValueError("'%serr' must not contain None. Use NaN if you want to skip a value." % axis)
-    if any(e == e and e < -e for e in flat):
-        raise ValueError("'%serr' must not contain negative values" % axis)
-    rows = err.tolist() if isinstance(err, np.ndarray) else err
-    if len(shape) == 0:
-        lo = hi = [rows] * n
-    elif len(shape) == 1:
-        lo = hi = list(rows) * n if shape[0] == 1 and n != 1 else list(rows)
-    else:
-        r = [list(row) * n if shape[1] == 1 and n != 1 else list(row) for row in rows]
-        lo, hi = (r[0], r[0]) if shape[0] == 1 else (r[0], r[1])
-    if n == 0:
-        lo = hi = []
-    return True, list(lo), list(hi)
 
 
 def _errorevery_mask(n, errorevery):
@@ -3251,39 +3015,6 @@ class ErrorbarContainer(tuple):
         return "<ErrorbarContainer object of %d artists>" % len(self)
 
 
-def _prop_cycle(args, kwargs):
-    """set_prop_cycle's colors, read and checked as matplotlib's rcsetup.cycler: a Cycler, (property, values) or
-    property=values"""
-    from matplotlib import Cycler, _v_cycle
-    if not args and not kwargs:
-        raise TypeError("cycler() must have positional OR keyword arguments")
-    if len(args) > 2:
-        raise TypeError("cycler() takes 0-2 positional arguments but %d were given" % len(args))
-    if len(args) == 1:
-        cyc = args[0]
-        if not isinstance(cyc, Cycler):
-            raise TypeError("If only one positional argument given, it must be a Cycler instance.")
-    else:
-        colors = None
-        for prop, vals in ([args] if args else kwargs.items()):
-            if prop not in ("color", "c"):
-                if prop in _CYCLED:
-                    raise NotImplementedError("set_prop_cycle(%s=...): Sagebrush cycles colors only" % prop)
-                raise TypeError("Unknown artist property: %s" % (prop,))
-            colors = vals
-        cyc = Cycler("color", colors)
-    try:
-        return list(_v_cycle("axes.prop_cycle", cyc).by_key()["color"])
-    except ValueError as e:
-        raise ValueError(str(e).removeprefix("Key axes.prop_cycle: ")) from None
-
-
-# (the other properties matplotlib cycles)
-_CYCLED = ("linewidth", "linestyle", "facecolor", "edgecolor", "joinstyle", "capstyle", "fillstyle", "markerfacecolor",
-           "markersize", "markeredgewidth", "markeredgecolor", "markevery", "alpha", "marker", "hatch", "hatchcolor",
-           "dashes", "lw", "ls", "fc", "ec", "mfc", "mec", "mew", "ms")
-
-
 def _axes_style():
     """The rc settings an Axes takes when it is made, as matplotlib's do
     (so a style in a with-block stays with the plots made in it): its
@@ -3390,21 +3121,7 @@ def _patch_lw():
         return float(rcParams["patch.linewidth"])
     except (KeyError, TypeError, ValueError, NameError):
         return 1.0
-
-
-# matplotlib's Quiver.set properties (its PolyCollection's): those that change nothing drawn here, and the rest,
-# which quiver refuses when they are not among its own keywords; any other keyword is matplotlib's AttributeError
-_QUIVER_PROPS = {"UVC", "aa", "agg_filter", "alpha", "animated", "antialiased", "antialiaseds", "array", "capstyle", "clim",
-                 "clip_box", "clip_on", "clip_path", "cmap", "color", "dashes", "ec", "edgecolor", "edgecolors", "facecolor",
-                 "facecolors", "fc", "figure", "gid", "hatch", "hatch_linewidth", "hatchcolor", "in_layout", "joinstyle",
-                 "label", "linestyle", "linestyles", "linewidth", "linewidths", "ls", "lw", "mouseover", "norm",
-                 "offset_transform", "offsets", "path_effects", "paths", "picker", "pickradius", "rasterized", "sizes",
-                 "sketch_params", "snap", "transOffset", "transform", "url", "urls", "verts", "verts_and_codes", "visible",
-                 "zorder"}
-_QUIVER_NOOP = {"aa", "animated", "antialiased", "antialiaseds", "gid", "in_layout", "mouseover", "picker", "pickradius",
-                "rasterized", "snap"}
 _UNITS = ("width", "height", "dots", "inches", "x", "y", "xy")
-_NORM_SCALES = ("asinh", "function", "functionlog", "linear", "log", "logit", "symlog")
 _K = object()  # (quiver's color not given: matplotlib's 'k')
 # (numpy.ma's MaskError, which matplotlib's set_UVC raises for one C with a masked arrow among several)
 _MaskError = type("MaskError", (Exception,), {"__module__": "numpy.ma.core"})
@@ -4237,243 +3954,11 @@ class Axes:
             sage: q.N, round(q.scale, 6)
             (2, 18.0)
         """
-        import numpy as np
-        from matplotlib.colors import Normalize
-        if len(args) not in (2, 3, 4, 5):
-            raise TypeError("quiver() takes from 2 to 5 positional arguments but %d were given" % len(args))
-        if kw.get("data", 0) is None:
-            del kw["data"]
-        if "data" in kw:
-            raise NotImplementedError("quiver(..., data=...): arguments looked up by name in data are not supported by "
-                                      "Sagebrush's matplotlib yet")
-        # (matplotlib's _parse_args: each argument at least 1-d)
-        A = [np.atleast_1d(np.asarray(a)) for a in args]
-        X = Y = C = None
-        if len(A) in (2, 3):
-            U, V = A[0], A[1]
-            C = A[2] if len(A) == 3 else None
-        else:
-            X, Y, U, V = A[:4]
-            C = A[4] if len(A) == 5 else None
-        for name, a in (("X", X), ("Y", Y)):
-            if a is not None and a.dtype.kind not in "biuf":
-                raise NotImplementedError("quiver: %s of %s values (matplotlib's unit conversion: categories, dates) is "
-                                          "not supported by Sagebrush's matplotlib" % (name, a.dtype))
-        if U.ndim > 2:
-            raise ValueError("too many values to unpack (expected 2, got %d)" % U.ndim)
-        nr, nc = (1, U.shape[0]) if U.ndim == 1 else U.shape
-        if X is not None:
-            X, Y = X.ravel(), Y.ravel()
-            if len(X) == nc and len(Y) == nr:
-                X, Y = (g.ravel() for g in np.meshgrid(X, Y))
-            elif len(X) != len(Y):
-                raise ValueError("X and Y must be the same size, but X.size is %d and Y.size is %d." % (X.size, Y.size))
-        else:
-            X, Y = (g.ravel() for g in np.meshgrid(np.arange(nc), np.arange(nr)))
-        n = len(X)
-        if not isinstance(pivot, str):
-            raise AttributeError("'%s' object has no attribute 'lower'" % type(pivot).__name__)
-        pivot = "middle" if pivot.lower() == "mid" else pivot.lower()
-        if pivot not in ("tail", "middle", "tip"):
-            raise ValueError("%r is not a valid value for pivot. Supported values are 'tail', 'middle', 'tip'" % (pivot,))
-        # (the arrows' colors, matplotlib's facecolors: color, 'k' unless given, None the patch default)
-        if color is _K:
-            color = "k"
-        elif color is None:
-            color = rcParams["patch.facecolor"]
-        fc = _rgba_array(color)
-        alpha = _alpha_checked(alpha)
-        if alpha is not None:
-            fc = _rgba_array(color, alpha)
-        cmap = _cmap(cmap)
-        if norm is not None and not isinstance(norm, Normalize):
-            if not isinstance(norm, str):
-                raise TypeError("'norm' must be an instance of matplotlib.colors.Norm, str or None, not a %s" % type(norm).__name__)
-            if norm not in _NORM_SCALES:
-                raise ValueError("%r is not a valid value for norm." % (norm,))
-            if norm != "linear":
-                raise NotImplementedError("quiver(norm=%r): only a linear norm (Normalize) is supported by Sagebrush's "
-                                          "matplotlib yet" % (norm,))
-            norm = Normalize()
-        for k in kw:
-            if k not in _QUIVER_PROPS:
-                raise AttributeError("Quiver.set() got an unexpected keyword argument %r" % (k,))
-            if k not in _QUIVER_NOOP:
-                raise NotImplementedError("quiver(%s=...): the Quiver property %r is not supported by Sagebrush's "
-                                          "matplotlib yet" % (k, k))
-        for name, u in (("units", units), ("scale_units", scale_units)):
-            if not (u is None and name == "scale_units") and (not isinstance(u, str) or u not in _UNITS):
-                raise ValueError("%r is not a valid value for units." % (u,))
-        if units != "width":
-            raise NotImplementedError("quiver(units=%r): Sagebrush's matplotlib measures arrows in axes widths (units='width')" % (units,))
-        if scale_units not in (None, "width", "xy"):
-            raise NotImplementedError("quiver(scale_units=%r): Sagebrush's matplotlib has 'width' and 'xy'" % (scale_units,))
-        deg2rad = ("ufunc 'deg2rad' not supported for the input types, and the inputs could not be safely coerced to any "
-                   "supported types according to the casting rule ''safe''")
-        thetas = None
-        if isinstance(angles, str):
-            if angles not in ("uv", "xy"):
-                raise TypeError(deg2rad)
-        else:
-            T = np.atleast_1d(np.asarray(angles))
-            if T.dtype.kind not in "biuf":
-                raise TypeError(deg2rad)
-            # (degrees, counterclockwise from the x axis on the screen; one not finite is 0, as matplotlib's)
-            thetas = [math.radians(t) if math.isfinite(t) else 0.0 for t in T.astype(float).ravel().tolist()]
-        for name, v in (("scale", scale), ("width", width)):
-            if isinstance(v, str):
-                raise TypeError("can't multiply sequence by non-int of type 'numpy.float64'")
-        head = [float(v) for v in (headwidth, headlength, headaxislength, minshaft, minlength)]
-        # (matplotlib's set_UVC: U, V and C flattened, each not finite value masking its arrow; each as many as the
-        # arrows or one)
-        vals, bad = {}, {}
-        cplx = any(a is not None and a.dtype.kind == "c" for a in (U, V))
-        for name, a in (("U", U), ("V", V), ("C", C)):
-            if a is None:
-                continue
-            if a.dtype.kind == "c":
-                if name == "C":
-                    raise NotImplementedError("quiver: complex %s is not supported by Sagebrush's matplotlib" % name)
-                # (complex U or V: kept as complex here, an arrow not finite in either part masked, as matplotlib's
-                # masked_invalid; combined into the arrows below)
-                vals[name] = [complex(v) for v in a.ravel().tolist()]
-                bad[name] = [not (math.isfinite(v.real) and math.isfinite(v.imag)) for v in vals[name]]
-                continue
-            if a.dtype.kind not in "biuf":
-                raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
-                                "coerced to any supported types according to the casting rule ''safe''")
-            vals[name] = [float(v) for v in a.ravel().tolist()]
-            bad[name] = [not math.isfinite(v) for v in vals[name]]
-        for name in ("U", "V", "C"):
-            if name in vals and len(vals[name]) not in (n, 1):
-                raise ValueError("Argument %s has a size %d which does not match %d, the number of arrow positions"
-                                 % (name, len(vals[name]), n))
-        sizes = [len(v) for v in vals.values()]
-        m = 0 if 0 in sizes else max(sizes)  # (the mask's length: U's, V's and C's broadcast)
-        mask = [any(b[i % len(b)] for b in bad.values()) for i in range(m)]
-        if C is not None and any(mask) and len(vals["C"]) != m:
-            raise _MaskError("Mask and data not compatible: data size is %d, mask size is %d." % (len(vals["C"]), m))
-        Uf = [1.0 if b else v for v, b in zip(vals["U"], bad["U"])]
-        Vf = [1.0 if b else v for v, b in zip(vals["V"], bad["V"])]
-        k = 0 if 0 in (len(Uf), len(Vf)) else max(len(Uf), len(Vf))  # (the vectors: U's and V's broadcast)
-        # (matplotlib's arrows are U + V*1j in NumPy's dtype for it: complex64 when V is float16, float32 or complex64
-        # and U is too, or bool or an integer of at most 16 bits; then their lengths and the autoscale's mean are
-        # float32, and with scale_units None and angles not 'xy' the arrows' lengths and what they are compared with)
-        single = _quiver_single(U.dtype, V.dtype)
-        if cplx:
-            # (complex U or V, as matplotlib 3.11.1 draws them: its arrows are U + V*1j, computed in their dtype, so
-            # (Re U - Im V, Im U + Re V), no warning. With angles or scale_units 'xy' it casts them to real (a
-            # ComplexWarning per cast: two with angles 'xy' alone and no scale, else one) and what it draws then depends on the axes'
-            # scales: modelled for imaginary parts of 0 only (the real parts, every way); with another one refused. A
-            # combination that overflows (finite parts, a sum that isn't) isn't modelled either: refused)
-            xy = (angles == "xy", scale_units == "xy")
-            imag = any(isinstance(v, complex) and v.imag != 0 for v in Uf + Vf)
-            if any(xy) and imag:
-                raise NotImplementedError("quiver: complex U or V with a nonzero imaginary part and angles or scale_units "
-                                          "'xy' is not supported by Sagebrush's matplotlib")
-            if any(xy):
-                import warnings as _warnings
-                for _ in range(2 if xy == (True, False) and scale is None else 1):
-                    _warnings.warn("Casting complex values to real discards the imaginary part",
-                                   np.exceptions.ComplexWarning, stacklevel=2)
-                Uf, Vf = [complex(v).real for v in Uf], [complex(v).real for v in Vf]
-            else:
-                # (in single precision when complex64, as matplotlib's arithmetic in that dtype)
-                Ux, Vx = [], []
-                for i in range(k):
-                    a, b = complex(Uf[i % len(Uf)]), complex(Vf[i % len(Vf)])
-                    re, im = a.real - b.imag, a.imag + b.real
-                    if single:
-                        re, im = _f32(re), _f32(im)
-                    if not (math.isfinite(re) and math.isfinite(im)):
-                        raise NotImplementedError("quiver: complex U and V whose arrows U + V*1j overflow are not "
-                                                  "supported by Sagebrush's matplotlib")
-                    Ux.append(re)
-                    Vx.append(im)
-                Uf, Vf = Ux, Vx
-        if thetas is not None and not (len(thetas) in (1, k) or k == 1):
-            raise ValueError("operands could not be broadcast together with shapes (%d,8) (%d,1) " % (k, len(thetas)))
-        # (NumPy's abs of U + V*1j: float32 for complex64)
-        from _graphics import _np_abs
-        mags = [_np_abs(Uf[i % len(Uf)], Vf[i % len(Vf)], single) for i in range(k)]
-        if scale is None:
-            if scale_units == "xy":
-                raise NotImplementedError("quiver(scale_units='xy') needs scale= in Sagebrush's matplotlib")
-            # (matplotlib's autoscaling: the mean of the drawn arrows' lengths about a 1.8 * max(10, sqrt(N))-th
-            # of the axes' width; NaN with none drawn)
-            drawn = [a for i, a in enumerate(mags) if not (m and mask[i % m])]
-            # (over matplotlib's span: the Axes' width in pixels mapped back to widths, 1 give or take its rounding)
-            try:
-                fw = self.figure._size[0] * self.figure.dpi
-                pos = self.get_position()
-                x0, x1 = pos.x0 * fw, pos.x1 * fw
-                span = x1 * (1.0 / (x1 - x0)) - x0 * (1.0 / (x1 - x0))
-            except Exception:
-                span = 1.0
-            if not (math.isfinite(span) and span > 0):
-                span = 1.0
-            if single:
-                # (float32 as NumPy's mean and matplotlib's products with Python floats)
-                amean = _f32(_pairwise_sum(drawn, _f32) / len(drawn)) if drawn else math.nan
-                # (each Python float cast to float32 first, as NumPy's weak scalars are)
-                scale_v = _f32(_f32(_f32(1.8) * amean) * _f32(max(10.0, math.sqrt(n)))) / span
-            else:
-                amean = _pairwise_sum(drawn, float) / len(drawn) if drawn else math.nan
-                scale_v = 1.8 * amean * max(10.0, math.sqrt(n)) / span
-        else:
-            scale_v = float(scale)
-        width_v = 0.06 / min(max(math.sqrt(n), 8.0), 25.0) if width is None else float(width)
-        if C is not None:
-            # (mapped: norm (autoscaled from the drawn arrows' values, as matplotlib's) then cmap; alpha one for
-            # all or one per value)
-            if isinstance(alpha, np.ndarray) and alpha.size != len(vals["C"]):
-                raise ValueError('Data array shape, (%d,) is incompatible with alpha array shape, %s. This can occur with '
-                                 'the deprecated behavior of the "flat" shading option, in which a row and/or column of '
-                                 'the data array is dropped.' % (len(vals["C"]), tuple(alpha.shape)))
-            good = C.ravel()[np.array([i for i in range(len(vals["C"])) if not (mask[i % m] if m else False)], dtype=int)]
-            norm = norm if norm is not None else Normalize()
-            if good.size and norm.vmin is None:
-                norm.vmin = good.min()
-            if good.size and norm.vmax is None:
-                norm.vmax = good.max()
-            name = cmap or rcParams["image.cmap"]
-            al = None if alpha is None else [float(a) for a in alpha.ravel().tolist()] if isinstance(alpha, np.ndarray) else [float(alpha)]
-
-            def fills():
-                # (at draw time, as matplotlib maps them: the norm and cmap as they are then; a colormap's own alpha
-                # each arrow's, an explicit alpha replacing it; the legend's next swatch the first arrow's color)
-                out, it = [], iter(norm(good).tolist() if good.size else [])
-                for i in range(len(vals["C"])):
-                    if m and mask[i % m]:
-                        out.append(None)
-                        continue
-                    t, ai = float(next(it)), al[i % len(al)] if al else None
-                    # (a colormap's: alpha as its __call__ applies it, a "bad" (NaN) value's zeros kept)
-                    css, a = (colormap(t, name), 1.0 if ai is None else ai) if isinstance(name, str) else _rgba_css(name(t, alpha=ai))
-                    out.append((css, a))
-                p.swatch = _swatch(out[0] if out else None)
-                return out
-        else:
-            fills = lambda: [_rgba_css(r) for r in fc]  # (at draw time: SVG or PNG rounding)
-        # (each arrow: its tail, and its vector or None where masked)
-        us = [None if (m and mask[i % m]) or not k else Uf[i % len(Uf)] for i in range(n)]
-        vs = [None if (m and mask[i % m]) or not k else Vf[i % len(Vf)] for i in range(n)]
-        # (the legend's swatch: the first of the colors given until the arrows are drawn, as matplotlib's)
-        swatch = _swatch(_rgba_css(fc[0]) if fc else None)
-        p = Quiver(X.tolist(), Y.tolist(), us, vs, scale_v, width_v, color=swatch, fills=fills, label=label,
-                   angles=angles if thetas is None else None, thetas=thetas, scale_units=scale_units, pivot=pivot,
-                   headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4],
-                   single=single and scale_units is None and angles != "xy")
-        p.swatch = swatch
-        art = _Artist(self._add(p), "quiver.Quiver")
-        art.N, art.scale, art.width = n, scale_v if scale is None else scale, width_v if width is None else width
-        art.X, art.Y, art.XY = X, Y, np.column_stack((X, Y))
-        # (U and V flattened, copies, a masked value 1, as matplotlib's)
-        # (an entry not finite filled with 1, as matplotlib's masked U and V: a complex one when either part isn't)
-        art.U, art.V = [np.where(np.isfinite(a), a, 1) if a.dtype.kind in "fc" and not np.all(np.isfinite(a)) else a
-                        for a in (U.flatten(), V.flatten())]
-        art.pivot, art.angles, art.scale_units, art.units = pivot, angles, scale_units, units
-        return art
+        from matplotlib._quiver import quiver
+        return quiver(self, *args, color=color, cmap=cmap, norm=norm, label=label, alpha=alpha, scale=scale,
+                      scale_units=scale_units, units=units, angles=angles, width=width, headwidth=headwidth,
+                      headlength=headlength, headaxislength=headaxislength, minshaft=minshaft, minlength=minlength,
+                      pivot=pivot, **kw)
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
@@ -5495,11 +4980,17 @@ class Axes:
         figure is drawn); limits set stay; tight= changes nothing here, as matplotlib's autoscaled view keeps its
         margins."""
         self._flush_datalim(scalex, scaley)
-        for a, scale in (("x", scalex), ("y", scaley)):
-            if scale and self._autoscale_on(a):
+        axes = [a for a, scale in (("x", scalex), ("y", scaley)) if scale and self._autoscale_on(a)]
+        if axes:
+            # (setting an axis' new limits reads the view, so an autoscale pending on the other axis is taken too, as
+            # matplotlib's set_xbound: autoscale(False) next keeps both)
+            asked = {a: self._pending(a) for a in axes}
+            self._xlim()
+            for a in axes:
                 # (now, whether or not data asked, so that autoscaling turned off next keeps it)
-                if not self._pending(a) and len(self._group(a)) > 1 and self._has_data(a):
+                if not asked[a]:
                     self.autoscale(True, axis=a)
+                self._opts.pop("_" + a + "view_auto", None)  # (a view set, not one still to be made)
                 self._stale(a)
                 self._settle(a)
         stale = self.__dict__.get("_stale_view", set())
@@ -5787,122 +5278,9 @@ class Axes:
 
     def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims, every, ecol,
                        elinewidth, capsize):
-        """errorbar's bars and caps, each direction's added as matplotlib adds them (the x ones first): (caplines,
-        bar collections)"""
-        import numpy as np
-        n = len(xv)
-        if capsize is None:
-            capsize = rcParams["errorbar.capsize"]
-        thick = (float(elinewidth) if elinewidth is not None else rcParams["lines.linewidth"]) * PT
-        caplines, barlines = {"x": [], "y": []}, []
-        carets = {8: "caretleftbase", 9: "caretrightbase", 10: "caretupbase", 11: "caretdownbase"}
-
-        # (a cap's marker size 2 * capsize, else the lines' default, as matplotlib's; drawn after all the bars, as
-        # matplotlib adds the caplines only once every direction's errors are accepted)
-        ms = 2.0 * float(capsize) if capsize > 0 else float(rcParams["lines.markersize"])
-
-        def cap(axis, cx, cy, m):
-            # (a capline: its points drawn as the marker (a caret open, its base at the point, as matplotlib's),
-            # its data as matplotlib's Line2D of them)
-            pt = Points([float(v) for v in cx], [float(v) for v in cy], color=ecol, marker=carets.get(m, m),
-                        size=ms / 2 * PT, legend_role="none")
-            pt._xgiven, pt._ygiven = list(cx), list(cy)
-            pt._style_spec = {"marker": m, "linestyle": "None", "markersize": ms}
-            caplines[axis].append(pt)
-
-        for axis, dep, err, lo, up, indep, m, lom, him in (
-                ("x", xv, xerr, xlolims, xuplims, yv, "|", 9, 8),
-                ("y", yv, yerr, lolims, uplims, xv, "_", 10, 11)):
-            if err is None:
-                continue
-            lo = [bool(v) for v in np.broadcast_to(np.asarray(lo, dtype=bool), (n,)).tolist()]
-            up = [bool(v) for v in np.broadcast_to(np.asarray(up, dtype=bool), (n,)).tolist()]
-            eobj, elo, ehi = _eb_errors(err, n, axis)
-            # (each end dep - err and dep + err in the values' own arithmetic, as NumPy's arrays do it: an object
-            # array (anything but a NumPy array) item by item in Python, a numeric array's items then Python's
-            # numbers; two numeric arrays in NumPy, its type promotion and wrap-around included)
-            dobj = xobj if axis == "x" else yobj
-
-            def end(d, sgn, e):
-                if eobj:
-                    return _eb_item(d) if not dobj else d, sgn * e
-                return d, np.int64(sgn) * e
-
-            def add(d, sgn, e):
-                dv, p = end(d, sgn, e)
-                if dobj and not eobj:
-                    p = _eb_item(p)
-                return dv + p
-            given = self._eb_given[0 if axis == "x" else 1]
-            if any(isinstance(g, np.ndarray) and g.ndim > 1 for g in self._eb_given):
-                # (a coordinate of more than one dimension: matplotlib's dep + signs * err broadcast as NumPy
-                # broadcasts it (a column against the (2, n) signs), the two rows its lower and upper ends, each
-                # coordinate raveled)
-                # (in the values' own arithmetic, item by item as above: the broadcast found on index arrays)
-                if isinstance(given, np.ndarray):
-                    gshape = np.atleast_1d(given).shape
-                    gvals = [np.atleast_1d(given).reshape(-1)[k] for k in range(int(np.prod(gshape)))]
-                    if given.dtype.kind == "O":
-                        gvals = [_eb_item(v) if not isinstance(v, np.generic) else v for v in gvals]
-                else:
-                    gshape = _eb_shape(given) or (1,)
-                    gvals = _eb_flat(given)
-                try:
-                    gi, pi = np.broadcast_arrays(np.arange(len(gvals)).reshape(gshape), np.arange(2 * n).reshape(2, n))
-                except ValueError:
-                    raise ValueError("operands could not be broadcast together with shapes %s (2,%d) "
-                                     % (str(tuple(gshape)).replace(" ", ""), n)) from None
-                rows = [(-(1 - int(l)), a) for l, a in zip(lo, elo)] + [(1 - int(u), b) for u, b in zip(up, ehi)]
-                res = [add(gvals[g], *rows[q]) for g, q in zip(gi.reshape(-1).tolist(), pi.reshape(-1).tolist())]
-                half = len(res) // 2
-                low, high = res[:half], res[half:]
-                other = self._eb_given[1 if axis == "x" else 0]
-                indep = np.atleast_1d(np.asarray(other, dtype=float)).reshape(-1).tolist()
-                if len(low) != n or len(indep) != n:
-                    raise ValueError("operands could not be broadcast together: %r with %d bars"
-                                     % (tuple(np.shape(given)), n))
-            else:
-                low = [add(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
-                high = [add(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
-            idx = [i for i in range(n) if every[i]]
-            segs = [((_elem_float(indep[i]), _elem_float(low[i])), (_elem_float(indep[i]), _elem_float(high[i])))
-                    if axis == "y" else
-                    ((_elem_float(low[i]), _elem_float(indep[i])), (_elem_float(high[i]), _elem_float(indep[i])))
-                    for i in idx]
-            # (an end not finite is left out of its bar, as matplotlib's masked vertex: one end left, or none)
-            segs = [tuple(q for q in s if all(math.isfinite(v) for v in q)) for s in segs]
-            sx, sy = [], []
-            for sg in segs:
-                for q in sg:
-                    sx.append(q[0])
-                    sy.append(q[1])
-                sx.append(None)
-                sy.append(None)
-            bars = _ErrorbarLines(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none")),
-                                  "collections.LineCollection")
-            bars._segs = segs
-            barlines.append(bars)
-            # (the plain caps whenever any point has no limit, as matplotlib's nolims.any(): empty caplines when
-            # errorevery selects none of those points)
-            plain = [i for i in idx if not (lo[i] or up[i])]
-            if any(not (lo[i] or up[i]) for i in range(n)) and capsize > 0:
-                for ends in (low, high):
-                    pts = [ends[i] for i in plain]
-                    ind = [indep[i] for i in plain]
-                    cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), m)
-            for k, (lims, ends) in enumerate(((lo, high), (up, low))):
-                sel = [i for i in idx if lims[i]]
-                if not any(lims):
-                    continue
-                # (the axis's direction read only for limits given, as matplotlib's: a read of the view, Axes._settle)
-                inverted = (self.yaxis_inverted() if axis == "y" else self.xaxis_inverted())
-                mk = him if inverted ^ bool(k) else lom
-                ind = [indep[i] for i in sel]
-                pts = [ends[i] for i in sel]
-                cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), mk)
-                if capsize > 0:
-                    cap(axis, [xv[i] for i in sel], [yv[i] for i in sel], m)
-        return [Line2D(self._add(pt)) for pt in caplines["x"] + caplines["y"]], barlines
+        from matplotlib._errorbar import _errorbar_bars
+        return _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims, every, ecol,
+                              elinewidth, capsize)
 
     def step(self, x, y, *args, where="pre", **kw):
         # (the arguments read as plot reads them, every group checked before any line is drawn, as matplotlib's step
@@ -7729,13 +7107,8 @@ class Axes:
 
     def set_alpha(self, alpha):
         """The Axes' alpha, from 0 to 1, or None; nothing is drawn with it."""
-        # (kept, and nothing drawn with it, as matplotlib's: neither the Axes' patch nor what is plotted reads it)
-        from numbers import Real
-        if alpha is not None and not isinstance(alpha, Real):
-            raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
-        if alpha is not None and not 0 <= alpha <= 1:
-            raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
-        self._artist_alpha = alpha
+        from matplotlib._axes_props import set_alpha
+        return set_alpha(self, alpha)
 
     def get_mouseover(self):
         """Whether the Axes answers the mouse over it, where a figure is interactive."""
@@ -7764,11 +7137,8 @@ class Axes:
 
     def set_anchor(self, anchor, share=False):
         """Where an Axes with a fixed aspect is in its place: 'C', 'SW', ... or an (x, y) of fractions."""
-        if anchor not in _ANCHORS and not (isinstance(anchor, (tuple, list)) and len(anchor) == 2):
-            raise ValueError("argument must be among %s" % ", ".join(_ANCHORS))
-        axes = {id(ax): ax for a in ("x", "y") for ax in self._group(a)} if share else {0: self}
-        for ax in axes.values():
-            ax._anchor = anchor
+        from matplotlib._axes_props import set_anchor
+        return set_anchor(self, anchor, share)
 
     def _anchor_xy(self):
         # (None: centered, as an Axes given no anchor is)
@@ -7781,15 +7151,8 @@ class Axes:
 
     def set_box_aspect(self, aspect=None):
         """The Axes' box as high as aspect times its width, whatever its limits are; None: the box it is given."""
-        if aspect is not None:
-            aspect = float(aspect)
-            if not (math.isfinite(aspect) and aspect > 0):
-                raise NotImplementedError("Axes.set_box_aspect(%r): Sagebrush's matplotlib takes a positive number"
-                                          % (aspect,))
-            for ax in self._twins():
-                ax.set_adjustable("datalim")  # (as matplotlib's: an aspect of the data moves the limits)
-        for ax in self._twins():
-            ax._box_aspect = aspect
+        from matplotlib._axes_props import set_box_aspect
+        return set_box_aspect(self, aspect)
 
     def _twins(self):
         """this Axes and those twinx put in its box, in the order made (matplotlib's _twinned_axes)"""
@@ -7817,14 +7180,8 @@ class Axes:
 
     def set_frame_on(self, b):
         """Whether the Axes' background and frame are drawn; its ticks and labels are either way."""
-        self._frameon = b
-        if b and self._opts.pop("_frame_off", False):
-            # (a pie's frame drawn again, without ticks, as matplotlib's pie takes them away)
-            if not self._opts.get("_axis_off"):
-                self._opts.pop("axes", None)
-            for a in ("x", "y"):
-                if self._opts.get(a + "ticks") is None:
-                    self._opts[a + "ticks"] = []
+        from matplotlib._axes_props import set_frame_on
+        return set_frame_on(self, b)
 
     def get_axisbelow(self):
         """Whether the ticks and grid are drawn below what is plotted: True, False, or 'line' (below the lines)."""
@@ -7832,23 +7189,16 @@ class Axes:
 
     def set_axisbelow(self, b):
         """Whether the ticks and grid are drawn below what is plotted: True, False, or 'line' (below the lines)."""
-        if not isinstance(b, str) and b in (True, False):
-            b = bool(b)
-        elif b != "line":
-            v = {"t": True, "y": True, "yes": True, "on": True, "true": True, "1": True, "f": False, "n": False,
-                 "no": False, "off": False, "false": False, "0": False}.get(b.lower()) if isinstance(b, str) else None
-            if v is None:
-                raise ValueError("%r cannot be interpreted as True, False, or \"line\"" % (b,))
-            b = v
-        self._axisbelow = b
-        self._style["grid_above"], self._style["grid_z"] = b is False, 1.5 if b == "line" else None
+        from matplotlib._axes_props import set_axisbelow
+        return set_axisbelow(self, b)
 
     def set_prop_cycle(self, *args, **kwargs):
         """The colors the next plots take: a cycler (cycler(color=[...])), ('color', [...]) or color=[...]; None
         rcParams' again."""
         if args and kwargs:
             raise TypeError("Cannot supply both positional and keyword arguments to this method.")
-        self._put_cycle(None if len(args) == 1 and args[0] is None else _prop_cycle(args, kwargs))
+        from matplotlib._axes_props import _prop_cycle as cycle
+        self._put_cycle(None if len(args) == 1 and args[0] is None else cycle(args, kwargs))
 
     def _put_cycle(self, colors):
         # (None: rcParams' now)
@@ -7888,19 +7238,8 @@ class Axes:
                 g.__dict__["_viewat_" + a] = g._view_now(a)
 
     def _set_autoscale(self, a, on):
-        if on is None or bool(on) == self._autoscale_on(a):
-            return  # (None: as it is, as matplotlib's)
-        pending = self._pending(a)
-        if on and pending:
-            self.autoscale(True, axis=a)
-        elif on:
-            self._set_lim(a, *self._view_now(a), auto=True, emit=False)
-        else:
-            lo, hi = self.__dict__.get("_viewat_" + a, (0.0, 1.0)) if pending else self._view_now(a)
-            o = self._opts
-            for k in ("_%sview", "_%sview_auto", "_%sview_rev", "_%sauto_kept", "_%sstale", "%sinvert"):
-                o.pop(k % a, None)
-            o[a + "min"], o[a + "max"], o["_" + a + "fixed"], o["_" + a + "off"] = lo, hi, True, True
+        from matplotlib._axes_props import _set_autoscale
+        return _set_autoscale(self, a, on)
 
     def set_autoscalex_on(self, b):
         """Whether the x axis autoscales, its limits left as they are."""
@@ -7916,24 +7255,8 @@ class Axes:
             self._set_autoscale(a, b)
 
     def _set_margin(self, a, m):
-        if m <= -0.5:
-            raise ValueError("margin must be greater than -0.5")
-        if len(self._group(a)) > 1:
-            # (which of the Axes sharing the axis reads it first decides whose margin it is)
-            raise NotImplementedError("Axes.set_%smargin on a shared axis is not in Sagebrush's matplotlib yet: set the "
-                                      "margin before the axis is shared" % a)
-        self._keep_view(a)
-        self._request(a)
-        self._opts[a + "margin"] = m
-        if not self._autoscale_on(a):
-            return
-        if self._has_data(a) or self._opts.get("_" + a + "view_auto") or \
-                tuple(self.__dict__["_viewat_" + a]) == (0.0, 1.0):
-            self.autoscale(True, axis=a)
-        else:
-            # (no data: a view set, or a log axis' own, stays, as matplotlib's mutated viewLim)
-            lo, hi = self.__dict__["_viewat_" + a]
-            self._opts["_" + a + "view"], self._opts[a + "invert"] = (min(lo, hi), max(lo, hi)), bool(hi < lo)
+        from matplotlib._axes_props import _set_margin
+        return _set_margin(self, a, m)
 
     def set_xmargin(self, m):
         """The room autoscaling leaves on each side of the data, as a fraction of its width."""
@@ -7964,11 +7287,8 @@ class Axes:
         return tuple(sorted(self.get_ylim()))
 
     def _set_bound(self, a, lower, upper):
-        if upper is None and hasattr(lower, "__iter__"):
-            lower, upper = lower
-        lo, hi = getattr(self, "get_%sbound" % a)()
-        lower, upper = lo if lower is None else lower, hi if upper is None else upper
-        getattr(self, "set_%slim" % a)(*sorted((lower, upper), reverse=self._is_inverted(a)), auto=None)
+        from matplotlib._axes_props import _set_bound
+        return _set_bound(self, a, lower, upper)
 
     def set_xbound(self, lower=None, upper=None):
         """The x limits by their lower and upper values, the axis' direction and autoscaling kept."""
@@ -9934,15 +9254,6 @@ def _color_like(c):
         return len(c) in (3, 4) and all(isinstance(v, (int, float)) for v in c)
     except TypeError:
         return False
-
-
-def _quiver_single(du, dv):
-    """Whether NumPy's U + V*1j is complex64 for U and V of these dtypes (NumPy 2.5.1's promotion, V*1j a Python
-    complex scalar's: complex64 from float16, float32 or complex64, else complex128)"""
-    def fits(d, ints):
-        return d.kind == "b" or (d.kind in "iu" and d.itemsize <= ints) or (d.kind == "f" and d.itemsize <= 4) or \
-            (d.kind == "c" and d.itemsize <= 8)
-    return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
 
 
 _hist_warned = {}  # (the registry of the warnings issued as np.histogram's)
