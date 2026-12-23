@@ -1,0 +1,7 @@
+{
+ "lib/_magma_coeffpoly.py :: square_root :: engine = _m._ffp_engine(f.p, _m._sff._ENGINE_POLY_MUL_MAX, len(c)) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "an engine choice, not a refusal: past the product table the square root is computed by the Python method, which the work budget (_ffp_admit) bounds"
+ }
+}
