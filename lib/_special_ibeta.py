@@ -12,7 +12,9 @@ incomplete gamma functions and the continued fraction in lambda, each
 derived here from the mathematics (the integral, DLMF 8.17.22 and its even
 contraction) in Sagebrush's own form.  The inverses are Sagebrush's; their
 starting values are from formulas of Abramowitz and Stegun and the DLMF and
-from derivations given beside them (_gamma_start, _beta_start).  The accuracy each
+from derivations given beside them (_gamma_start, _beta_start), and for a shape
+parameter up to 1 and a root in reach of the power series they solve that
+series' equation in log x (_series_root).  The accuracy each
 docstring states is measured against mpmath in test/special.test.ts.
 (Under CPython, use SciPy itself.)"""
 
@@ -372,6 +374,94 @@ def _beta_start(a, b, p, q):
     return min(max(x, _LEAST), 0.5)
 
 
+# (below it a tail proportional to a, and the limits as a -> 0 of quotients by a, are the same to the last digit)
+_TINY_SHAPE = 2.0 ** -70
+
+
+def _log_quotient_over(n, d, a):
+    """(j, l), j an integer, with log(n/d)/a = j log 2 + l for integers n, d > 0 and a double 0 < a <= 1: j takes the power
+    of two in (n/d)^(1/a), for the root's last digits, and n/d - 1 is formed exactly where it is small"""
+    an, ad = a.as_integer_ratio()
+    if d < 2 * n and n < 2 * d:
+        num, den = (n - d) * ad, d * an
+        if abs(num) > den << 1000:
+            return 0, _math.inf if num > 0 else -_math.inf
+        return 0, _log1p_over(a, num / den)
+    k = n.bit_length() - d.bit_length()
+    l = _math.log(n / (d << k) if k > 0 else (n << -k) / d)
+    if abs(k) > 3000 * a:
+        return 0, (l + k * _math.log(2)) / a
+    j = round(k / a)
+    return j, l / a + (k * ad - j * an) / an * _math.log(2)
+
+
+def _log1p_over(a, t):
+    """log(1 + a t)/a; for a t below 1e-20 that is t to the last digit, and a t could be subnormal, with few digits"""
+    u = a * t
+    return _math.log1p(u) / a if abs(u) > 1e-20 else t
+
+
+def _log_gamma_step_over(b, d):
+    """(log Gamma(1 + b + d) - log Gamma(1 + b))/d for b >= 0, 0 < d <= 1, with no cancellation for small d: the
+    recurrence (DLMF 5.5.1) up to v >= 15 and Stirling's series (DLMF 5.11.1), its differences by expm1"""
+    m = max(1, _math.ceil(_STIRLING_R - b))
+    v = b + m
+    l = _math.log1p(d / v)
+    mu = _math.fsum(_B2K[k - 1] / (2 * k * (2 * k - 1)) * v ** (1 - 2 * k) * _math.expm1((1 - 2 * k) * l) for k in range(1, 9))
+    return ((v - 0.5) * l - d + mu) / d + _math.log(v + d) - _math.fsum(_math.log1p(d / (b + j)) for j in range(1, m)) / d
+
+
+def _series_root(a, b, quotient):
+    """x with log x + log(S(x))/a = target + g/a, S = 1 + a w(x) the power series of _beta_small_shape, or for b None the
+    one of the incomplete gamma function with g = log Gamma(1 + a); None where the root is past min(1/2, 1/b) (gamma: 1).
+    0 < a <= 1, target = j log 2 + l as _log_quotient_over gives it.  By Newton's method in l = log(x/2^j): the left
+    side's derivative is (1 - x)^(b - 1)/S, or e^-x/S, which is monotone and between 1/3 and 2.  x is rounded once, from
+    l, so it doesn't decrease as l grows, among the subnormals too"""
+    j, c = quotient
+    e = max(a, _TINY_SHAPE)
+    if b is None:
+        c += _lgamma1p(e) / e
+        xm = 1.0
+    else:
+        c += _lgamma1p(e) / e - _log_gamma_step_over(b, e)
+        xm = min(0.5, 1.0 / b) if b > 1 else 0.5
+    total = j * _math.log(2) + c
+    if total < -746:
+        return 0.0
+    if total > 1e-14:
+        # (log(S)/a is at most log 2 for b <= 1, where xm = 1/2, and negative for the others)
+        return None
+    # (the rest of the power of two, so that e^l is near 1)
+    s = round(c / _math.log(2))
+    j += s
+    c -= s * _math.log(2)
+
+    def f(l, x):
+        w = 0.0
+        t = 1.0
+        for k in range(1, 200):
+            t *= (-x if b is None else (k - b) * x) / k
+            term = t / (a + k)
+            w += term
+            if abs(term) <= 1e-17 * abs(w):
+                break
+        return l - c + _log1p_over(a, w), _math.exp(-x if b is None else (b - 1) * _math.log1p(-x)) / (1 + a * w)
+
+    # (for b <= 1, 0 <= log(S)/a <= log 2 on x <= 1/2, so the target often tells on which side of 1/2 the root is; the
+    # start there is x/(1 - k x) = e^total with k = (1 - b)/(1 + a), exact as a and b -> 0)
+    lm = _math.log(xm)
+    near = b is not None and b <= 1
+    if not (near and total <= lm or f(lm - j * _math.log(2), xm)[0] >= -1e-14):
+        return None
+    l = min(lm - j * _math.log(2), c - _math.log1p((1 - b) / (1 + a) * _math.exp(total)) if near else c)
+    for _ in range(60):
+        v, dv = f(l, _math.ldexp(_math.exp(l), j))
+        l -= v / dv
+        if abs(v) <= 1e-9 * dv:
+            break
+    return _math.ldexp(_math.exp(l), j)
+
+
 def _gamma_polish(a, x, p, q):
     """_power_root on P(a, x) = x^a e^-x S/Gamma(a + 1) (_gammainc_series), where x is not large and P not
     so near 1 that the upper tail's own residual says more"""
@@ -420,11 +510,15 @@ def _gammaincinv_outer(a, y, upper):
         # (the quantile's spread about a, z sqrt(a), is below a's rounding: Wilson and Hilferty's cube, whose error is
         # O(1/a), is the root; at most the largest double, as scipy's)
         return _gamma_huge(a, p, q)
-    # (where the root underflows: P(a, x) ~ x^a / Gamma(a + 1) for small x, so x = (p Gamma(a + 1))^(1/a))
-    if a < 1 and p < 0.5:
-        lx = (_math.log(p) + _math.lgamma(a + 1)) / a
-        if lx < -745:
-            return 0.0
+    if a <= 1:
+        # (a log x + log S = log P + log Gamma(1 + a), S = 1 + a sum_{k >= 1} (-x)^k/(k! (a + k)) (DLMF 8.7.1))
+        yn, yd = float(y).as_integer_ratio()
+        x = _series_root(float(a), None, _log_quotient_over(yd - yn if upper else yn, yd, float(a)))
+        if x is not None:
+            return x
+        if a < _TINY_SHAPE:
+            # (Q(a, x) = a E_1(x) to first order in a: a and q scaled up to normal doubles)
+            a, q = _TINY_SHAPE, q * (_TINY_SHAPE / a)
     return _gammaincinv1(a, p, q)
 
 
@@ -433,7 +527,7 @@ def gammaincinv(a, y):
     0 <= y <= 1 (scipy's conventions: 0 at y = 0, inf at y = 1, nan outside
     or at a <= 0).  Newton's method on the log of the smaller of P and Q in
     log x (_tail_root), from _gamma_start, safeguarded
-    by bisection; 0 where the root underflows; for a above 1e30, Wilson and
+    by bisection; for a <= 1 and a root up to 1, _series_root; 0 where the root underflows; for a above 1e30, Wilson and
     Hilferty's cube (the root rounds to it), at most the largest double.  Largest error found against mpmath (a from 1e-3 to 1e8,
     y from 1e-300 to 1 - 1e-12): see test/special.test.ts's tolerance"""
     return _elementwise(lambda a, y: _gammaincinv_outer(a, y, False), a, y)
@@ -833,23 +927,24 @@ def _betaincinv1(a, b, p, q, side=None):
         raise NotCovered("betaincinv: no convergence at a = %r, b = %r, p = %r" % (a, b, p)) from None
 
 
-def _betaincinv_tiny(a, b, y, upper):
-    """the x with I_x(a, b) = y, or (upper) 1 - I_x(a, b) = y, for a + b < 1e-15: there I_x(a, b) = x^a b/(a + b) for
-    small x and 1 - (1 - x)^b a/(a + b) for x near 1, up to a factor 1 + O(a b) (DLMF 8.17.7 and 8.17.4), and
-    b/(a + b) + a b/(a + b) log(x/(1 - x)) between.  With t = (y (a + b) - b)/(a b), or (a - y (a + b))/(a b), that is
-    log(x/(1 - x)) = log(1 + a t)/a for t < 0 and -log(1 - b t)/b for t > 0.  I_x rounds to y on a wide stretch of x, so
-    that no residual finds it; t is a quotient of integers, as a, b and y are integers over powers of two"""
+def _beta_small_shape(a, b, y, upper):
+    """the x with I_x(a, b) = y, or (upper) 1 - I_x(a, b) = y, by _series_root: x itself where a <= 1 and x is at most
+    1/2 and 1/b, or 1 - x, the root for (b, a) (DLMF 8.17.4), where b <= 1 and that is; else None.  The equation is
+    a log x + log S = log(y (a + b)/b) + g, S = 1 + a sum_{k >= 1} (1 - b)_k x^k/(k! (a + k)) (DLMF 8.17.7),
+    g = log(Gamma(1 + a) Gamma(1 + b)/Gamma(1 + a + b)), its first quotient formed in integers: for small a or b,
+    I_x(a, b) rounds to one value on a wide stretch of x, and no residual y - I_x(a, b) finds the root there"""
     (an, ad), (bn, bd), (yn, yd) = a.as_integer_ratio(), b.as_integer_ratio(), y.as_integer_ratio()
-    s = yn * (an * bd + bn * ad)
-    n = an * bd * yd - s if upper else s - bn * ad * yd
-    d = yd * an * bn
-    if abs(n) > 800 * d:
-        return 1.0 if n > 0 else 0.0
-    t = n / d
-    if t < 0:
-        e = _math.exp(_math.log1p(a * t) / a)
-        return e / (1 + e)
-    return 1 / (1 + _math.exp(_math.log1p(-b * t) / b))
+    s = an * bd + bn * ad
+    lower, rest = (yd - yn, yn) if upper else (yn, yd - yn)
+    if a <= 1:
+        x = _series_root(a, b, _log_quotient_over(lower * s, yd * bn * ad, a))
+        if x is not None:
+            return x
+    if b <= 1:
+        x = _series_root(b, a, _log_quotient_over(rest * s, yd * an * bd, b))
+        if x is not None:
+            return 1 - x
+    return None
 
 
 def _betaincinv_outer(a, b, y, upper):
@@ -874,12 +969,19 @@ def _betaincinv_outer(a, b, y, upper):
     if a == b and p == q:
         # (the symmetric distribution's median, exactly: I_(1/2)(a, a) = 1/2, DLMF 8.17.4)
         return 0.5
-    if a + b < 1e-15:
-        return _betaincinv_tiny(float(a), float(b), float(y), upper)
+    if a <= 1 or b <= 1:
+        x = _beta_small_shape(float(a), float(b), float(y), upper)
+        if x is not None:
+            return x
+        # (what is left is a tail proportional to the tiny shape parameter; both are scaled up to normal doubles)
+        if a < _TINY_SHAPE:
+            a, q = _TINY_SHAPE, q * (_TINY_SHAPE / a)
+        elif b < _TINY_SHAPE:
+            b, p = _TINY_SHAPE, p * (_TINY_SHAPE / b)
     # (where the root underflows: I_x(a, b) ~ x^a / (a B(a, b)) for small x)
     if p < 0.5:
         lx = (_math.log(p) + _math.log(a) + _betaln_pos(a, b)) / a
-        if lx < -745:
+        if lx < -745.2:
             return 0.0
     return _betaincinv1(a, b, p, q)
 
@@ -889,8 +991,8 @@ def betaincinv(a, b, y):
     a, b > 0, 0 <= y <= 1 (scipy's conventions: 0 at y = 0, 1 at y = 1, nan
     outside or at a, b <= 0 or infinite).  Newton's method on the log of the
     smaller tail in log x (_tail_root), on the side of 1/2 the root is on,
-    from _beta_start, safeguarded by bisection; 0
-    where the root underflows.  NotCovered above a or b = 1e8.
+    from _beta_start, safeguarded by bisection; for a or b up to 1,
+    _series_root where the root is in its reach; 0 where the root underflows.  NotCovered above a or b = 1e8.
     Largest error found against mpmath: see test/special.test.ts's tolerance"""
     return _elementwise(lambda a, b, y: _betaincinv_outer(a, b, y, False), a, b, y)
 

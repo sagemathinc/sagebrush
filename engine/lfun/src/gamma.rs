@@ -171,7 +171,7 @@ fn use_series(a: C64, z: C64) -> bool {
 }
 
 /// Continued-fraction iterations allowed before giving up.
-pub const CF_MAX_ITER: usize = 25_000;
+pub const CF_MAX_ITER: usize = 40_000;
 
 /// Gamma(a, z) for Re z >= 0, z != 0, as a scaled value; an error for z
 /// outside that half-plane, non-finite input, Re a < RE_MIN, or a
@@ -650,20 +650,31 @@ fn late_convergence(ha: C64, hz: C64, h: f64, ln_g: f64) -> Option<C64> {
             (tail.abs() <= 3e-17 * inv && loss <= 3e16 * inv).then_some(m)
         }
         None => {
-            // G; an error of |a| 2^-52 or so is left in the exponent
+            // G = Gamma(a) z^(-a) e^z: its exponent is a (d - ln(1 + d)) but for Stirling's small terms, d = (z - a)/a,
+            // by the series d^2/2 - d^3/3 + ... for small d; else it is a ln(a/z) + z - a, with an error of |a| 2^-52 or so
             let a = ha * (1.0 / h);
             let size = a.abs();
-            if !(20.0..1e5).contains(&size) {
+            let (r, d) = (a.recip(), round(w) * ha.recip());
+            let near = d.abs() < 0.1;
+            if size < 20.0 || (size > 1e5 && !near) {
                 return None;
             }
-            let (r, x) = (a.recip(), a * hz.recip() * h);
+            let main = if near {
+                let mut sum = C64::ZERO;
+                for k in (2..=19).rev() {
+                    sum = sum * (-d) + C64::real(1.0 / k as f64);
+                }
+                a * d * d * sum
+            } else {
+                a * (ha * hz.recip()).ln() + (hz - ha) * (1.0 / h)
+            };
             let r2 = r * r;
             let mut series = C64::real(-691.0 / 360360.0);
             for coeff in [1.0 / 1188.0, -1.0 / 1680.0, 1.0 / 1260.0, -1.0 / 360.0, 1.0 / 12.0] {
                 series = series * r2 + C64::real(coeff);
             }
             let half_ln_2pi = 0.918_938_533_204_672_7;
-            let ln_g = a * x.ln() + (hz - ha) * (1.0 / h) - a.ln() * 0.5 + series * r + C64::real(half_ln_2pi);
+            let ln_g = main - a.ln() * 0.5 + series * r + C64::real(half_ln_2pi);
             Some(m + ln_g.exp())
         }
     }

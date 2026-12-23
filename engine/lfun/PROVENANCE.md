@@ -28,7 +28,7 @@ mpmath were only ever run, as oracles, to produce the reference values in `tests
   arithmetic (sums and products of pairs by the steps of Algorithms 6 and 10 of Joldes, Muller and Popescu, ACM TOMS
   44(2), 2017; written without the paper open, compared with it afterwards, and checked against exact rational
   arithmetic on 150,000 random pairs, near-cancelling sums among them); where the first fall goes below a double's rounding, $\Gamma(a)z^{-a}e^z$ is added by Stirling's series
-  (DLMF 5.11.1).
+  (DLMF 5.11.1), its exponent for small $d = (z - a)/a$ as $a(d - \ln(1 + d))$ by the power series.
 - Where the series hands over to the continued fraction ($|z| = |a|$) was measured against mpmath on
   the rays the L-series uses. The measurements are recorded in the module.
 
