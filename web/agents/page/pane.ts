@@ -344,7 +344,8 @@ export function renderArtifacts() {
     //  new tab, so this page and its agent stay; found by the file's id when the head is drawn, and none for a file
     //  with no page of its own, #1614)
     const open = $<HTMLAnchorElement>("#open-main", head);
-    if (a.path && workspace)
+    // (a file of another place (a.location) has no page of its own here: no Open, never the workspace file at that path)
+    if (a.path && !a.location && workspace)
       void workspace.stat(a.path).then((e) => {
         const url = e && entryUrl(e);
         // (a .tex opens in the LaTeX editor, which is on in every build that has it: in one without, no Open, as the

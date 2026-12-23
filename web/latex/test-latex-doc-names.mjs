@@ -4,7 +4,7 @@
 //   bun web/latex/test-latex-doc-names.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installDocNames, installBeamer } from "./engine/render.mjs";
+import { setKatex, installDocNames, installBeamer, installAlgorithms, installNatbib, installFrontmatter } from "./engine/render.mjs";
 import * as names from "./engine/docnames.mjs";
 import * as beamer from "./engine/beamer.mjs";
 import { installRefNames, installSageShow } from "./engine/render.mjs";
@@ -152,6 +152,76 @@ for (const [what, cls, pre, body, want] of [
   check(bad === 0, "edited step by step: as rendered from nothing", [bad, n]);
   }
 }
+
+// ---- one name printed runs one name's commands; names as macros; \autoref's names; the caption package; titles; proofs;
+// pseudocode's line numbers: whole documents, what pdfLaTeX prints with its spaces taken out
+installAlgorithms(await import("./engine/algorithms.mjs")); installNatbib(await import("./engine/natbib.mjs")); installFrontmatter(await import("./engine/frontmatter.mjs"));
+for (const [k, pre, body, want, cls] of [
+  ["f2", "\\newcounter{q}\\renewcommand{\\tablename}{\\stepcounter{q}Tab}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\begin{figure}[h]\\caption{x}\\end{figure}Count \\arabic{q}", "Figure1:xFigure2:xCount0"],
+  ["f2b", "\\newcounter{q}\\renewcommand{\\figurename}{\\stepcounter{q}Fig}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\begin{figure}[h]\\caption{x}\\end{figure}Count \\arabic{q}", "Fig1:xFig2:xCount2"],
+  ["f3", "\\renewcommand{\\figurename}{Plate \\today}", "\\begin{figure}[h]\\caption{x}\\end{figure}DONE", "PlateDecember23,20261:xDONE"],
+  ["f4", "", "\\ifdefined\\captionsetup Yes\\else No\\fi", "No"],
+  ["f4b", "\\newcommand{\\captionsetup}[1]{Mine}", "\\captionsetup{x} \\figurename", "MineFigure"],
+  ["f5", "\\let\\xspace\\relax{\\usepackage{xspace}}", "\\ifx\\xspace\\relax REL\\else DEF\\fi", "REL"],
+  ["f8", "\\usepackage{hyperref}\\newtheorem{lem}{Lemma}\\newcommand{\\lemname}{Lemma}", "\\begin{lem}x\\label{x}\\end{lem}See \\autoref{x}", "Lemma1xSeeLemma1"],
+  ["f8b", "\\usepackage{hyperref}\\newtheorem{lem}{Lemma}", "\\begin{lem}x\\label{x}\\end{lem}See \\autoref{x}", "Lemma1xSee1"],
+  ["f9", "\\usepackage{hyperref}\\usepackage[ngerman]{babel}", "\\begin{figure}[h]\\caption{x}\\label{x}\\end{figure}\\autoref{x}", "Abbildung1:xFigure1"],
+  ["f10", "\\usepackage{algpseudocode}\\ifdefined\\State\\usepackage[ngerman]{babel}\\fi", "\\begin{figure}[h]\\caption{x}\\end{figure}", "Abbildung1:x"],
+  ["f11", "\\usepackage{hyperref}\\renewcommand{\\sectionautorefname}{Sec.}", "\\section{X}\\label{a}See $\\autoref{a}$ and \\autoref{a}", "1XSeeSec.1andSec.1"],
+  ["f12", "\\usepackage{hyperref}\\def\\sectionautorefname~#1\\null{Section #1 (#1)\\null}", "\\section{X}\\label{a}\\autoref{a}", "1XSection1(1)"],
+  ["f13", "\\usepackage{hyperref}\\renewcommand{\\sectionautorefname}{Sec.~\\ref{a}}", "\\section{A}\\label{a}See \\autoref{a}", "1ASeeSec.11"],
+  ["f14", "\\usepackage{caption}\\captionsetup[figure]{name=Plate}", "\\begin{figure}[h]\\caption{\\figurename}\\end{figure}", "Plate1:Plate"],
+  ["f14b", "\\usepackage{caption}\\captionsetup[figure]{name=Plate}", "\\begin{figure}[h]\\renewcommand{\\figurename}{Local}\\caption{\\figurename}\\end{figure}", "Local1:Local"],
+  ["f15", "\\usepackage[english]{babel}\\usepackage{caption}\\captionsetup{figurename=Plate}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\figurename", "Plate1:xPlate"],
+  ["f16", "\\usepackage[ngerman,english]{babel}", "\\let\\en\\figurename\\selectlanguage{ngerman}\\en, \\figurename", "Figure,Abbildung"],
+  ["f18", "\\usepackage[ngerman]{babel}\\title{\\figurename}\\author{A}\\date{}", "\\maketitle", "AbbildungA"],
+  ["f18b", "\\usepackage[ngerman]{babel}\\title{T \\figurename}\\author{A \\tablename}\\date{\\today}", "\\maketitle \\figurename", "TAbbildungATabelle23.Dezember2026Abbildung"],
+  ["f18c", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}", "\\maketitle", "TA23.Dezember2026"],
+  ["f19", "\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\setcounter{ALG@line}{9}\\label{l}\\State x\\end{algorithmic}Label \\ref{l}", "1:a10:xLabel9"],
+  ["f19b", "\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\refstepcounter{ALG@line}\\label{l}\\State x\\end{algorithmic}Label \\ref{l}", "1:a3:xLabel2"],
+  ["f19c", "\\usepackage{algorithmic}", "\\begin{algorithmic}[1]\\STATE a\\setcounter{ALC@line}{9}\\label{l}\\STATE x\\end{algorithmic}Label \\ref{l}", "1:a10:xLabel9"],
+  ["f21", "\\usepackage{algpseudocode}\\let\\algorithmicrequire\\algorithmicensure", "\\begin{algorithmic}[1]\\Require X\\State Y\\end{algorithmic}", "Ensure:X1:Y"],
+  ["f22", "", "\\begin{frontmatter}\\title{\\citet{a}}\\author{A}\\address{\\citet{a}}\\end{frontmatter}\\begin{thebibliography}{9}\\bibitem[Ann(2000)Ann and Al]{a} A.\\end{thebibliography}", "AnnandAl(2000)AAnn(2000)ReferencesA.", "authoryear,longnamesfirst]{elsarticle"],
+  ["g1", "\\renewcommand{\\figurename}{\\textbf{Fig}}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\figurename", "Fig1:xFig"],
+  ["g3", "\\renewcommand{\\abstractname}{Summary}", "\\begin{abstract}x\\end{abstract}", "Summaryx"],
+  ["g5", "\\renewcommand{\\appendixname}{Extra}", "\\section{A}\\appendix\\section{B}", "1.AExtraA.B", "amsart"],
+  ["g6", "\\renewcommand{\\refname}{Sources}", "\\begin{thebibliography}{9}\\bibitem{a} A.\\end{thebibliography}", "Sources[1]A."],
+  ["g7", "\\renewcommand{\\bibname}{Sources}", "\\begin{thebibliography}{9}\\bibitem{a} A.\\end{thebibliography}", "Sources[1]A.", "book"],
+  ["g8", "\\usepackage[ngerman]{babel}\\addto\\captionsngerman{\\renewcommand{\\figurename}{Abb.}}", "\\begin{figure}[h]\\caption{x}\\end{figure}", "Abb.1:x"],
+  ["g9", "\\usepackage[ngerman,english]{babel}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\selectlanguage{ngerman}\\begin{figure}[h]\\caption{x}\\end{figure}{\\selectlanguage{english}\\begin{figure}[h]\\caption{x}\\end{figure}}\\begin{figure}[h]\\caption{x}\\end{figure}", "Figure1:xAbbildung2:xFigure3:xAbbildung4:x"],
+  ["g10", "\\usepackage[french]{babel}", "\\begin{figure}[h]\\caption{x}\\end{figure}", "Figure1–x"],
+  ["g11", "\\usepackage[ngerman,french]{babel}", "\\selectlanguage{ngerman}\\begin{figure}[h]\\caption{x}\\end{figure}", "Abbildung1–x"],
+  ["g12", "\\newif\\ifs\\renewcommand{\\figurename}{\\ifs Supp \\fi Figure}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\strue\\begin{figure}[h]\\caption{x}\\end{figure}", "Figure1:xSuppFigure2:x"],
+  ["g14", "\\usepackage{hyperref}\\def\\equationautorefname~#1\\null{(#1)\\null}", "\\begin{equation}x\\label{a}\\end{equation}\\autoref{a}", "x(1)(1)"],
+  ["g15", "\\usepackage[ngerman]{babel}\\usepackage{hyperref}", "\\section{A}\\label{a}\\autoref{a} \\figureautorefname", "1AAbschnitt1Abbildung"],
+  ["g16", "\\edef\\x{\\figurename}\\renewcommand{\\figurename}{Plate}", "\\x, \\figurename", "Figure,Plate"],
+  ["g17", "\\renewcommand{\\proofname}{Solution}\\usepackage{amsthm}", "\\begin{proof}x\\end{proof}", "Solution.x"],
+  ["g18", "\\usepackage{amsthm}\\renewcommand{\\proofname}{\\textit{Solution}}", "\\begin{proof}x\\end{proof}", "Solution.x"],
+  ["g19", "\\renewcommand{\\figurename}{}", "\\begin{figure}[h]\\caption{x}\\end{figure}", "1:x"],
+  ["f12b", "\\usepackage{hyperref}\\def\\sectionautorefname~#1\\null{\\ifnum#1=1 First\\else Other\\fi\\null}", "\\section{X}\\section{Y}\\label{a}\\autoref{a}", "1X2Ysection2"],
+  ["g2", "\\renewcommand{\\contentsname}{\\emph{Inside}}", "\\tableofcontents\\section{A}", "Inside1A1A"],
+  ["g4", "\\renewcommand{\\chaptername}{Lecture}\\renewcommand{\\appendixname}{Extra}", "\\chapter{A}\\chapter*{S}\\appendix\\chapter{B}", "Lecture1ASExtraAB", "report"],
+  ["g13", "\\usepackage{hyperref}\\renewcommand{\\equationautorefname}{Eq.}", "\\begin{equation}x\\label{a}\\end{equation}\\autoref{a}\\renewcommand{\\equationautorefname}{Eqn}\\autoref{a}", "x(1)Eq.1Eqn1"],
+  ["toc2", "", "\\tableofcontents\\renewcommand{\\contentsname}{Other}\\tableofcontents\\section{A}", "Contents1AOther1A1A"],
+  ["setin", "\\usepackage{caption}\\captionsetup[figure]{name=P}", "\\begin{figure}[h]\\captionsetup[figure]{name=Q}\\figurename\\caption{x}\\end{figure}\\begin{figure}[h]\\caption{x}\\end{figure}", "PP1:xP2:x"],
+  ["setin2", "\\usepackage{caption}", "\\begin{figure}[h]\\captionsetup{name=Q}\\figurename\\caption{x}\\end{figure}\\begin{figure}[h]\\caption{x}\\end{figure}", "QQ1:xFigure2:x"],
+  ["setintype", "\\usepackage{caption}", "\\begin{figure}[h]\\captionsetup[figure]{name=Q}\\figurename\\caption{x}\\end{figure}\\begin{figure}[h]\\caption{x}\\end{figure}", "FigureFigure1:xFigure2:x"],
+  ["setboth", "\\usepackage{caption}\\captionsetup[figure]{name=P}", "\\begin{figure}[h]\\renewcommand{\\figurename}{L}\\caption{\\figurename}\\end{figure}\\begin{figure}[h]\\caption{x}\\end{figure}", "L1:LP2:x"],
+  ["babsel", "\\usepackage[ngerman,english]{babel}\\usepackage{caption}\\captionsetup{figurename=Plate}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\figurename\\selectlanguage{ngerman}\\figurename\\selectlanguage{english}\\figurename", "Plate1:xPlateAbbildungPlate"],
+  ["babselopt", "\\usepackage[ngerman,english]{babel}\\usepackage[figurename=Plate]{caption}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\figurename\\selectlanguage{ngerman}\\figurename\\selectlanguage{english}\\figurename", "Plate1:xPlateAbbildungPlate"],
+  ["babbody", "\\usepackage[english]{babel}\\usepackage{caption}", "\\captionsetup{figurename=Plate}\\figurename\\selectlanguage{english}\\figurename", "FigureFigure"],
+  ["babrenew", "\\usepackage[english]{babel}\\usepackage{caption}\\captionsetup{figurename=Plate}\\renewcommand{\\figurename}{Zed}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\figurename", "Plate1:xPlate"],
+  ["babtwo", "\\usepackage[english]{babel}\\usepackage[figurename=A]{caption}\\captionsetup{figurename=B,tablename=T}", "\\figurename\\tablename", "BT"],
+  ["babbefore", "\\usepackage{caption}\\captionsetup{figurename=Plate}\\usepackage[english]{babel}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\figurename", "Figure1:xFigure"],
+  ["prov", "\\usepackage{amsthm}\\providecommand{\\proofname}{Mine}", "\\begin{proof}q\\end{proof}", "Proof.q"],
+  ["prov2", "\\providecommand{\\proofname}{Mine}\\usepackage{amsthm}", "\\begin{proof}q\\end{proof}", "Mine.q"],
+  ["en2", "\\usepackage[ngerman,english]{babel}\\usepackage{hyperref}", "\\section{A}\\label{a}\\autoref{a}\\selectlanguage{ngerman}\\autoref{a}\\selectlanguage{english}\\autoref{a}", "1Asection1Abschnitt1section1"],
+  ["nest", "\\usepackage{hyperref}\\renewcommand{\\sectionautorefname}{Sec.~\\ref{a}}", "\\section{A}\\label{a}See \\autoref{a}", "1ASeeSec.11"],
+  ["proof-stops", "\\usepackage{amsthm}", "\\begin{proof}[ab:]x\\end{proof} \\begin{proof}[ab,]x\\end{proof} \\begin{proof}[ab.]x\\end{proof} \\begin{proof}[ab;]x\\end{proof} \\begin{proof}[ab?]x\\end{proof} \\begin{proof}[ab!]x\\end{proof} \\begin{proof}[ab)]x\\end{proof} \\begin{proof}[ab.)]x\\end{proof} \\begin{proof}[ab'']x\\end{proof} \\begin{proof}[ab.'']x\\end{proof} \\begin{proof}[A.B.]x\\end{proof} \\begin{proof}[AB..]x\\end{proof} \\begin{proof}[a1.]x\\end{proof} \\begin{proof}[\\textbf{ab:}]x\\end{proof} \\begin{proof}[$x$.]x\\end{proof} \\begin{proof}[ab.\\,]x\\end{proof} \\begin{proof}[ab:~]x\\end{proof} \\begin{proof}[\\'E.]x\\end{proof}", "ab:xab,xab.xab;xab?xab!xab).xab.)xab”.xab.”xA.B..xAB..xa1.xab:xx.xab.xab:xÉ..x"],
+]) { const m = /^(.*)\]\{(.*)$/.exec(cls ?? ""), r = new Engine().update("\\documentclass" + (m ? "[" + m[1] + "]" : "") + "{" + (m ? m[2] : cls ?? "article") + "}" + pre + "\\begin{document}" + body + "\\end{document}", { cold: true }), t = plain({ chunks: r.chunks.map((c) => c.replace(/<math[^]*?<\/math>/g, "")) }).replace(/[\s\u200b\u220e]+/g, "").replaceAll("\u2019", "'").normalize("NFKC"); check(t === want.replaceAll("\u2019", "'").normalize("NFKC"), "as pdfLaTeX: " + k, [t, want]); }
+// (a name that isn't printed runs nothing: no code to run, no counter stepped)
+{ const r = new Engine().update(doc("\\renewcommand{\\tablename}{\\sage{1+1}Tab}", FIG + FIG), { cold: true }); check(r.sageItems.length === 0, "an unused name's code isn't an item", r.sageItems.length); }
+{ const r = new Engine().update(doc("\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\addtocounter{ALG@line}{\\value{ALG@line}}\\State b\\end{algorithmic}"), { cold: true }); check(r.problems.some((p) => p.name === "value"), "a line number's \\value is said", r.problems); }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the names a document prints, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

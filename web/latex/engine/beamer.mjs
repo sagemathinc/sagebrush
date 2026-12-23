@@ -197,7 +197,7 @@ export function install(proto, CMDS, deps) {
         title = esc(th.title) + number + (title ? " (" + title + ")" : "") + (ams ? "." : "");
         ctx.st.i = th.style === "plain";
       } else if (th?.proof) {
-        if (!t) title = this.name("proof", "Proof");
+        if (!t) title = this.name(n, "proof", "Proof");
         // TeX's space factor after a capital suppresses the punctuation's usual increase.
         if (!/(?<![A-Z])[.!?:;,]$/.test(title.replace(/<[^>]*>/g, ""))) title += ".";
       }

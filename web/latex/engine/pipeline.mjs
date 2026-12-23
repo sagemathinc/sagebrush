@@ -124,9 +124,9 @@ async function withChunk(r, what, kind, load, again) {
  *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text
  *  again (again()); a failed one's notice stays on what follows. */
 // (whether the document needs the names chunk, docnames.mjs: it uses \figurename or its like or \sectionautorefname, loads
-//  babel, or gives the caption package a name=)
+//  babel, gives the caption package a name=, or has \autoref and a name of its own, hyperref's next choice: \lemmaname)
 const DOC_NAME = /^(?:(?:contents|ref|bib|figure|table|part|chapter|appendix|abstract|proof|listfigure|listtable|index)name|.+autorefname)$/;
-const wantsNames = (I, events, texts) => !docNames && (I.names.some((x) => DOC_NAME.test(x)) || events.some((e) => e.k === "pkg" && (e.names.includes("babel") || (e.names.some((x) => /^(sub)?caption$/.test(x)) && texts.some((t) => /name\s*=/.test(t))))));
+const wantsNames = (I, events, texts) => !docNames && (I.names.some((x) => DOC_NAME.test(x)) || events.some((e) => e.k === "pkg" && (e.names.includes("babel") || (e.names.some((x) => /^(sub)?caption$/.test(x)) && texts.some((t) => /name\s*=/.test(t)))) || (e.k === "ref" && e.cmd === "autoref" && texts.some((t) => /\\(?:(?:new|renew|provide)command\*?\s*\{?|[gx]?def\s*)\\[A-Za-z@]+name(?![A-Za-z@])/.test(t)))));
 export async function withChunks(r, {
   beamer,
   frontmatter,
@@ -141,9 +141,12 @@ export async function withChunks(r, {
   refnames,
 }, again) {
   r = await withBeamer(r, beamer, again);
-  if (r && r.needDocNames && docnames) r = await withChunk(r, "The names of figures, tables and sections", "docnames", docnames, again);
+  // (again after the pseudocode, whose commands can decide what the document loads)
+  const names = async () => { if (r && r.needDocNames && docnames) r = await withChunk(r, "The names of figures, tables and sections", "docnames", docnames, again); };
+  await names();
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
+  await names();
   // (before PythonTeX's pass, which reads the results' states)
   if (r && r.needSageShow && sageshow) r = await withChunk(r, "The code's results", "sageshow", sageshow, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);

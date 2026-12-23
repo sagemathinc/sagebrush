@@ -246,12 +246,12 @@ export const LATEX_LAZY_CAPS = {
   JOURNALS: { label: "the LaTeX journal abbreviations chunk", raw: 2064, gzip: 858 },
   // (the names a document prints, redefined or in babel's languages: engine/docnames.mjs, the worker's, fetched when a
   //  document uses one, loads babel, or gives caption a name=; 13,598 raw / 5,908 gzip measured + 64)
-  DOCNAMES: { label: "the LaTeX document names chunk", raw: 13662, gzip: 5972 },
+  DOCNAMES: { label: "the LaTeX document names chunk", raw: 15595, gzip: 6705 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
   //  level 9) measured + 64)
   // (Dec 22 2026: 7,391 / 3,362 measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 7455, gzip: 3426 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 7523, gzip: 3467 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },

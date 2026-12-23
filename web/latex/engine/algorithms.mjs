@@ -13,8 +13,8 @@ const WORDS = { Require: ["require"], Ensure: ["ensure"], If: ["if", "then"], El
 const CLASSIC = { ElsIf: ["elsif", "then"], EndIf: ["endif"], EndFor: ["endfor"], EndWhile: ["endwhile"], Return: ["return"] };
 const COMPOUND = { elsif: ["else", "if"], endif: ["end", "if"], endfor: ["end", "for"], endwhile: ["end", "while"] };
 const TEXT = { require: "Require:", ensure: "Ensure:", if: "", then: "", else: "", for: "", do: "", while: "", end: "", return: "", elsif: "", endif: "", endfor: "", endwhile: "" };
-// (a word the document has given a meaning of its own, or one made of such words)
-const ownWord = (m, w) => { const d = m.getS("m:algorithmic" + w); return !d?.pkg || (COMPOUND[w] || []).some((x) => ownWord(m, x)); };
+// (a word the document has given a meaning of its own, another word's with \let too, or one made of such words)
+const ownWord = (m, w) => { const d = m.getS("m:algorithmic" + w); return !d?.pkg || !d.name.endsWith(":algorithmic" + w) || (COMPOUND[w] || []).some((x) => ownWord(m, x)); };
 // (what a document may define that this layout doesn't follow: a number's form, the indent)
 const UNFOLLOWED = { algorithm: ["thealgorithm"], algorithmic: ["alglinenumber", "algorithmicindent", "theALG@line", "theALC@line"] };
 // (a setting the preview doesn't follow: shown as an unsupported command, and the package's layout declined)

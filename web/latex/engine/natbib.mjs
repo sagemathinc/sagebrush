@@ -11,7 +11,7 @@ const SQ = { br: "[]", sep: ", " }, NUM = { ...SQ, numbers: true }, AGU = { br: 
 const STYLES = { __proto__: null, plainnat: SQ, abbrvnat: SQ, unsrtnat: SQ, plain: NUM, abbrv: NUM, unsrt: NUM, alpha: NUM, agu: AGU, named: AGU, aa: { aysep: " " }, agsm: AGSM, kluwer: AGSM,
   dcu: { aysep: "; " }, cospar: { numbers: true, br: "//", sep: ", ", dot: true }, esa: { numbers: true, br: ["(Ref. ", ")"], sep: ", ", dot: true }, nature: { numbers: true, sup: true, supSep: ",", dot: true } };
 // (the title's fields: set where \maketitle prints them, in its order)
-const FIELDS = ["title", "subtitle", "author", "institute", "date"];
+const FIELDS = ["title", "subtitle", "author", "institute", "date"], ELS = [...FIELDS, "address", "affiliation"];   // (elsarticle prints the addresses after the authors)
 
 export function install(R, { esc, htmlPlain, TAG_MARK }) {
 class Natbib {
@@ -21,14 +21,14 @@ class Natbib {
   //  it, or nowhere): longnamesfirst names every author there)
   natScan() {
     if (this.natDoc) return this.natDoc;
-    const d = { style: null, ay: true }, seen = new Set(), title = new Map();
+    const F = this.cls === "elsarticle" ? ELS : FIELDS, d = { style: null, ay: true }, seen = new Set(), title = new Map();
     // (a citation, its keys' first ones marked)
     const cite = (n) => { const first = n.key.split(",").map((k) => k.trim()).filter((k) => k && !seen.has(k)); for (const k of first) seen.add(k); if (first.length) n.first = first; };
     // (late: null where text is set; a title's field when it is given, false, read for its lists and style only; when it
     //  is printed, a list, of the \thanks notes met, set after the whole title)
     // (the title block: its fields' citations, then their notes')
     const block = () => {
-      const fields = FIELDS.flatMap((f) => title.get(f) || []), notes = []; title.clear();
+      const fields = F.flatMap((f) => title.get(f) || []), notes = []; title.clear();
       for (const a of fields) walk(a, notes);
       for (const k of notes) walk(k, []);
     };
@@ -36,10 +36,10 @@ class Natbib {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
         if (cs === "bibliographystyle") d.style ??= this.str(this.arg(nodes, i)[0]).trim();
-        else if (late === null && FIELDS.includes(cs)) {
+        else if (late === null && F.includes(cs)) {
           const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]);
           walk(a, false);
-          if (cs === "author" && title.has(cs)) title.get(cs).push(a); else title.set(cs, [a]);
+          if (/^a[udf]/.test(cs) && title.has(cs)) title.get(cs).push(a); else title.set(cs, [a]);
           i = Math.max(i, j);
         } else if (late === null && (cs === "maketitle" || cs === "titlepage")) block(); else if (n.t === "R" && late !== false && /^cite/.test(n.cmd)) cite(n);
         if (n.t === "e" && n.env === "thebibliography") n.kids.forEach((k, m) => { if (d.ay && this.csName(k) === "bibitem") { const o = this.opt(n.kids, m)[0]; d.ay = !!o && !!this.ayLabel(o); } });
