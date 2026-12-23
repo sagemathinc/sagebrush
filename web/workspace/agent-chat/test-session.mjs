@@ -4,6 +4,7 @@
 // that couldn't go, and the turns a closed page or a lost pairing leave running.
 //   bun web/workspace/agent-chat/test-session.mjs
 const { ChatSession } = await import("./session.ts");
+const { readerItems } = await import("./reader-model.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 500)); };
@@ -61,7 +62,7 @@ const pairing = (answer = "ok", link = null) => {
   const s = new ChatSession(hs);
   check(s.submit("first", "sent") && h.demos.length === 1 && s.isRunning(s.current()), "a message starts the scripted turn", h.demos.length);
   check(s.submit("second", "queued") && s.queues.get(s.current().id)?.length === 1, "queued while the turn runs: it waits");
-  check(s.submit("third", "sent") && s.queues.get(s.current().id)?.[0]?.text === "third" && h.demos[0].interrupted === 1, "sent while the turn runs: the turn is interrupted, and this goes first");
+  check(s.submit("third", "sent") && s.queues.get(s.current().id)?.[0]?.text === "third" && s.current().entries.at(-1).mode === "queued" && h.demos[0].interrupted === 1, "sent while the turn runs: the turn is interrupted, and this goes first");
   h.demos[0].finish();
   await tick();
   check(h.demos.length === 2 && h.demos[1].prompt === "third" && s.current().entries.find((e) => e.text === "third")?.mode === "sent", "when the turn ends, the next message goes", h.demos.map((d) => d.prompt));
@@ -78,6 +79,23 @@ const pairing = (answer = "ok", link = null) => {
   s.answer(s.current(), "a1", true, "t", "i");
   check(h.demos[4].answers.length === 1 && h.demos[4].answers[0][0] === "a1", "an answer in a scripted turn goes to the turn");
   check(h.changed.includes(true) && h.changed.includes(false), "the host hears what changed: the composer, and the whole thread");
+}
+
+// the files open beside the chat: as each message was sent, given to its turn, however long it waited
+{
+  const { host: hs } = host();
+  const got = [], ends = [];
+  let shown = "browser:/old.md";
+  hs.opened = () => [{ address: shown, shown: true }];
+  hs.demo = (_p, emit, _chat, opened) => { got.push(opened); let end; const done = new Promise((r) => (end = r)); ends.push(() => { emit({ type: "turn_finished", outcome: "completed" }); end(); }); return { interrupt() {}, answer() {}, done }; };
+  const s = new ChatSession(hs);
+  s.submit("one", "sent");
+  s.submit("two", "queued");
+  shown = "browser:/next.md";
+  ends[0]();
+  await tick();
+  check(got.length === 2 && got.every((x) => x?.[0]?.address === "browser:/old.md"), "a message's turn is given the files open as it was sent, a queued one's too", got);
+  check(!JSON.stringify(s.current().entries).includes("old.md"), "…never kept with the chat", s.current().entries);
 }
 
 // the paired agent
@@ -807,6 +825,231 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   await tick();
   const keptA = JSON.parse(JSON.stringify(h.stored)).threads.find((t) => t.id === A.id);
   check(keptA.entries.find((e) => e.text === "follow-up")?.agent === "Codex in browser" && keptA.entries.filter((e) => e.kind === "turn").map((t) => t.agent).join() === "Claude in browser,Codex in browser", "as stored (and so after a reload and in Copy chat): the follow-up and its turn are Codex's", keptA.entries.map((e) => [e.kind, e.agent]));
+}
+
+// a chat whose agent now runs in this page (an open model, chosen while a paired agent's turn ran): its next message
+// is that agent's, never a steer to the paired one, and runs here once the paired turn has ended
+{
+  const { h, host: hs } = host();
+  let inPage = false;
+  hs.inPage = () => inPage;
+  hs.localAgent = () => (inPage ? "Model · OpenRouter in browser" : null);
+  const p = pairing();
+  p.hello.features = ["chat.steer"];
+  h.pairing = p;
+  const s = new ChatSession(hs);
+  const t = s.current();
+  s.submit("to the paired agent", "sent");
+  s.onAgent("turn.event", { conversation: t.id, turn_id: "P1", event: { type: "turn_started" } });
+  inPage = true;
+  s.interrupt(t);
+  check(s.submit("to the open model", "steer") === true, "in-page agent chosen mid paired turn: the message is taken");
+  check(!p.sent.some(([m, q]) => m === "chat.message" && q.text === "to the open model"), "…and never sent to the paired agent, as a steer or otherwise", p.sent);
+  s.onAgent("turn.event", { conversation: t.id, turn_id: "P1", event: { type: "turn_finished", outcome: "interrupted" } });
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "to the open model", "…it runs in the page once the paired turn has ended", h.demos.map((d) => d.prompt));
+}
+
+// a chat away (its paired agent's turn, the pairing gone) switched to an agent in this page: its message is answered
+// here (the away turn ends interrupted: no one is left to say how it went), never left queued behind it
+{
+  const { h, host: hs } = host();
+  let inPage = false;
+  hs.inPage = () => inPage;
+  hs.localAgent = () => (inPage ? "Model · OpenRouter in browser" : null);
+  const s = new ChatSession(hs);
+  h.pairing = resumable();
+  const t = s.current();
+  s.submit("long job", "sent");
+  s.onAgent(...ev(t, 2, "T1", { type: "turn_started" }));
+  s.endLive(true);
+  h.pairing = null;
+  check(s.isAway(t), "the paired turn is away");
+  inPage = true;
+  check(s.submit("to the open model", "sent") === true, "switched to an in-page agent: the message is taken");
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "to the open model" && !s.isAway(t) && !(s.queues.get(t.id)?.length) && turnOf(t, "T1").outcome === "interrupted", "…answered in the page, the away turn ended, nothing left queued", { demos: h.demos.length, away: s.isAway(t), queued: s.queues.get(t.id)?.length });
+}
+
+// the page reloaded while an in-page agent's turn ran, in a chat a resumable paired agent was once in: that turn ends
+// interrupted (it can't go on, and no log will say), so the chat's next message is answered
+{
+  const { h, host: hs } = host();
+  hs.inPage = (t) => t.id === "om";
+  hs.localAgent = (id) => (id === "om" ? "Model · OpenRouter in browser" : null);
+  h.kept = { threads: [{ id: "om", title: "OM", entries: [{ kind: "turn", turn_id: "L1", state: "running", parts: [], tools: {}, attention: {}, started: 1, agent: "Model · OpenRouter in browser" }], artifacts: [], applied_seq: 1, agent_seq: 7, agent_instance: "aaaaaaaaaaaaaaaa", agent: true }], current: "om" };
+  const s = new ChatSession(hs);
+  s.endInterrupted();
+  const turn = s.state.threads[0].entries[0];
+  check(turn.outcome === "interrupted" && !turn.away, "reload: the in-page agent's turn ends interrupted, not away", turn);
+  check(s.submit("again", "sent") === true, "…the next message is taken");
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "again", "…and answered in the page", h.demos.map((d) => d.prompt));
+}
+
+// Retry (the next UI, N6a): a failed or interrupted turn's message sent again as a new turn, to the chat's agent in this
+// page as it is now; never while a turn runs, never to the paired agent, never a second copy of the message
+{
+  let agentNow = "Model A · OpenRouter in browser";
+  const { h, host: hs } = host();
+  hs.inPage = (x) => x.id === "om";
+  hs.localAgent = (id) => (id === "om" ? agentNow : null);
+  h.kept = { threads: [{ id: "om", title: "OM", entries: [{ kind: "user", id: "m1", text: "factor 2^64+1", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", state: "error", outcome: "error", parts: [], tools: {}, attention: {}, started: 1, finished: 2, agent: "Model A · OpenRouter in browser" }], artifacts: [], applied_seq: 2 }], current: "om" };
+  const s = new ChatSession(hs);
+  const t = s.state.threads[0];
+  agentNow = "Model B · OpenRouter in browser";
+  check(s.canRetry(t) && s.retry(t, t.entries[0]) === true, "retry: a failed turn's message is sent again");
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "factor 2^64+1" && t.entries.filter((e) => e.kind === "user").length === 1, "…to the page's agent, the same words, never a second copy of the message", { demos: h.demos.map((d) => d.prompt), entries: t.entries.length });
+  h.demos[0].emit({ type: "turn_started" });
+  const nt = t.entries.at(-1);
+  check(nt.kind === "turn" && nt.turn_id !== "T1" && nt.agent === "Model B · OpenRouter in browser", "…a new turn below, its agent the chat's as it is now (another model chosen)", nt);
+  check(!s.canRetry(t) && s.retry(t, t.entries[0]) === false && h.demos.length === 1, "…and not while that one runs");
+  h.demos[0].finish();
+  await tick();
+  check(s.canRetry(t), "…once it has ended, it could be again");
+  // (the paired agent's chat, connected: no Retry; it keeps its own log of the conversation)
+  const p = host();
+  p.h.kept = { threads: [{ id: "pc", title: "P", entries: [{ kind: "user", id: "m1", text: "hi", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", state: "interrupted", outcome: "interrupted", parts: [], tools: {}, attention: {}, started: 1, agent: "Claude" }], artifacts: [], applied_seq: 2, agent: true }], current: "pc" };
+  p.h.pairing = { state: "granted", hello: { features: [] }, notifyWhy: () => "ok", notify() {} };
+  p.h.mayDemo = () => false;
+  const sp = new ChatSession(p.host);
+  const tp = sp.state.threads[0];
+  check(!sp.canRetry(tp) && sp.retry(tp, tp.entries[0]) === false && p.h.demos.length === 0, "retry: never the paired agent's chat");
+}
+
+// a turn run in the page says which message it answers: messages queued while another ran come before their turns
+{
+  const { h, host: hs } = host();
+  const s = new ChatSession(hs), t = s.current();
+  s.submit("first", "sent"); h.demos[0].emit({ type: "turn_started" });
+  s.submit("second", "queued"); s.submit("third", "queued");
+  h.demos[0].finish(); await tick();
+  h.demos[1].emit({ type: "turn_started" }); h.demos[1].finish(); await tick();
+  h.demos[2].emit({ type: "turn_started" }); h.demos[2].finish(); await tick();
+  const said = t.entries.filter((e) => e.kind === "turn").map((e) => t.entries.find((x) => x.id === e.answers)?.text);
+  check(said.join() === "first,second,third", "each turn names the message it answers", said);
+  s.retry(t, t.entries.find((e) => e.text === "second")); h.demos[3].emit({ type: "turn_started" });
+  check(t.entries.at(-1).answers === t.entries.find((e) => e.text === "second").id, "…a retried one too");
+}
+
+// stopThen (Stop and clear): done as the running turn ends, before a queued message starts; at once with nothing running;
+// not at all, then or later, if the turn doesn't end in time
+{
+  const { h, host: hs } = host();
+  const s = new ChatSession(hs), t = s.current(), order = [];
+  s.submit("first", "sent"); s.submit("waiting", "queued");
+  const p = s.stopThen(t, () => order.push(`then, ${h.demos.length} started, ${s.isRunning(t) ? "running" : "idle"}`));
+  check(h.demos[0].interrupted === 1 && !order.length, "stopThen stops the turn, and waits for its end");
+  h.demos[0].finish();
+  check((await p) === true && order.join() === "then, 1 started, idle" && h.demos[1]?.prompt === "waiting", "…done before the queued message starts, which then does", { order, demos: h.demos.map((d) => d.prompt) });
+  let late = 0;
+  check((await s.stopThen(t, () => late++, 20)) === false && late === 0, "a turn that doesn't end in time: false, nothing done");
+  h.demos[1].finish(); await tick();
+  check(late === 0 && !s.isRunning(t), "…nor when it ends later");
+  check((await s.stopThen(t, () => late++)) === true && late === 1, "nothing running: done at once");
+}
+
+// each turn says the message it answers: a turn of the page's own, the one it was started for (B queued, then C sent now
+// while A runs, run as A, C, B); a paired agent's, the one the agent says (in_reply_to, on each of its events)
+{
+  const answers = (t) => t.entries.filter((e) => e.kind === "turn").map((e) => t.entries.find((u) => u.kind === "user" && u.id === e.answers)?.text ?? null).join();
+  {
+    const { h, host: hs } = host();
+    const s = new ChatSession(hs), t = s.current();
+    s.submit("A", "sent"); h.demos[0].emit({ type: "turn_started" });
+    s.submit("B", "queued"); s.submit("C", "sent");
+    for (const i of [0, 1, 2]) { h.demos[i].emit({ type: "turn_started" }); h.demos[i].finish(); await tick(); }
+    check(h.demos.map((d) => d.prompt).join() === "A,C,B" && answers(t) === "A,C,B", "Send now before one queued: each turn says its own message (a turn in the page)", answers(t));
+  }
+  const RUN = "aaaaaaaaaaaaaaaa";
+  /** A page and an agent that keeps a log, as sagebrush-agent does: a steer its turn ended without goes to the front of
+   *  its queue; each turn event says the message it answers. What it says waits (`down`) till the page is given it;
+   *  `reload`: the page loaded again from what it kept (or only connected again), then the agent's log. */
+  const pair = () => {
+    const { h, host: hs } = host({ demo: undefined, mayDemo: () => false });
+    const A = { log: [], down: [], queue: [], running: null, stopped: false, steers: [], n: 0 };
+    const link = () => { const p = pairing(); p.sent = []; p.hello = { agent: { name: "Claude" }, features: ["chat.resume", "chat.steer"], log: { instance: RUN } }; return p; };
+    h.pairing = link();
+    const x = { h, A, s: new ChatSession(hs) };
+    x.t = () => x.s.current();
+    x.id = (text) => x.t().entries.find((e) => e.kind === "user" && e.text === text)?.id;
+    const say = (method, params) => { const e = { seq: A.log.length + 1, method, params: { conversation: x.t().id, ...params } }; A.log.push(e); A.down.push(e); };
+    const event = (turn, e) => say("turn.event", { turn_id: turn.id, in_reply_to: turn.of, event: e });
+    /** the agent takes what the page sent */
+    x.took = () => { for (const [m, p] of h.pairing.sent.splice(0)) if (m === "chat.message") {
+      A.log.push({ seq: A.log.length + 1, method: "chat.message", params: { conversation: x.t().id, id: p.id, author: "person", text: p.text, ...(p.steer ? { steer: true } : {}) } });
+      if (p.steer && A.running) { A.steers.push(p.id); say("chat.receipt", { id: p.id, state: "steering" }); }
+      else { if (p.steer) say("chat.receipt", { id: p.id, state: "queued", reason: "idle" }); A.queue.push(p.id); }
+    } else if (m === "chat.interrupt") A.stopped = !!A.running; };
+    x.begins = () => { A.running = { id: `T${++A.n}`, of: A.queue.shift() }; event(A.running, { type: "turn_started" }); };
+    x.ends = (first = 0) => { const left = A.steers.splice(0), r = A.running; A.running = null; A.queue.unshift(...left); event(r, { type: "turn_finished", outcome: A.stopped ? "interrupted" : "completed" }); A.stopped = false; for (const id of first ? [...left].reverse() : left) say("chat.receipt", { id, state: "queued", reason: "ended" }); };
+    /** the page is given `n` of what the agent said (all, by default) */
+    x.gets = (n = Infinity) => { for (const e of A.down.splice(0, n)) x.s.onAgent(e.method, { ...structuredClone(e.params), seq: e.seq }); };
+    x.reload = (page = true) => {
+      x.s.endLive(true);
+      if (page) { h.kept = JSON.parse(JSON.stringify(h.stored)); x.s = new ChatSession(hs); x.s.endInterrupted(); }
+      h.pairing = link(); x.s.resume(); h.pairing.sent.length = 0; A.down.length = 0;
+      const after = x.t().agent_seq ?? 0;
+      x.s.onAgent("chat.replay", { conversation: x.t().id, instance: RUN, last: A.log.length, done: true, running: A.running ? [A.running.id] : [], events: A.log.filter((e) => e.seq > after).map((e) => structuredClone(e)) });
+    };
+    return x;
+  };
+  const items = (t) => readerItems(t).map((it) => [it.start?.text, it.turns.map((x) => x.turn_id).join()].join(":")).join();
+  {
+    const x = pair();
+    x.s.submit("A", "sent"); x.took(); x.begins(); x.gets(); x.s.submit("B", "queued"); x.s.submit("C", "sent"); x.ends(); x.gets(); x.took();
+    x.begins(); x.ends(); x.gets(); x.took(); x.begins(); x.ends(); x.gets();
+    check(answers(x.t()) === "A,C,B", "…with a connected agent too", answers(x.t()));
+    // (a turn it begins on its own, or that names no message of this chat: none, and by itself, never the one waiting)
+    x.s.submit("D", "sent");
+    const ev = (turn_id, more) => x.s.onAgent("turn.event", { conversation: x.t().id, turn_id, seq: x.A.log.push({}) , event: { type: "turn_started" }, ...more });
+    ev("own", {}); ev("other", { in_reply_to: "no-such-message" }); ev("odd", { in_reply_to: 7 });
+    check(answers(x.t()) === "A,C,B,,,", "…a turn it begins on its own, or for a message that isn't here, answers none", answers(x.t()));
+    check(items(x.t()) === "A:T1,B:T3,C:T2,D:,:own,:other,:odd", "…and each is by itself in the Turns view, the message waiting still waiting", items(x.t()));
+    x.s.onAgent("turn.event", { conversation: x.t().id, turn_id: "own2", seq: x.A.log.push({}), in_reply_to: x.id("D"), event: { type: "turn_started" } });
+    check(items(x.t()).includes("D:own2"), "…its own turn, when it comes, with it", items(x.t()));
+  }
+  {
+    // (a chat kept before turns said it, its turn matched to another message: the agent's word, on its next event)
+    const x = pair();
+    x.s.submit("A", "sent"); x.took(); x.begins(); x.gets();
+    x.t().entries.find((e) => e.kind === "turn").answers = "wrong";
+    x.ends(); x.gets();
+    check(answers(x.t()) === "A", "a turn matched wrongly before: put right by the agent's next event", answers(x.t()));
+  }
+  {
+    // (the same, the agent naming no message: its own turn, never the message waiting, whatever was guessed)
+    const x = pair();
+    x.s.submit("A", "sent"); x.took(); x.begins(); x.ends(); x.gets(); x.s.submit("D", "sent");
+    const ev = (event) => x.s.onAgent("turn.event", { conversation: x.t().id, turn_id: "own", seq: x.A.log.push({}), event });
+    ev({ type: "turn_started" });
+    x.t().entries.find((e) => e.turn_id === "own").answers = x.id("D");
+    ev({ type: "turn_finished", outcome: "completed" });
+    check(items(x.t()) === "A:T1,D:,:own", "…a turn that names none, matched before to the message waiting: by itself again", items(x.t()));
+  }
+  // Two steers sent while A runs, neither with its receipt as A's turn ends or is stopped (first: 2), then a message queued and a third steer; the
+  // page loaded again, or the connection lost, before each step in turn, and between any two things the agent said.
+  // Each turn with the message the agent ran it for, in the chat as kept
+  // and in the Turns view.
+  const script = (first) => [
+    (x) => { x.s.submit("A", "sent"); x.took(); }, (x) => x.begins(),
+    (x) => { x.s.submit("What is 2+2?", "steer"); x.took(); }, (x) => { x.s.submit("What is 3+3?", "steer"); x.took(); },
+    (x) => { if (first === 2) { x.s.interrupt(x.t()); x.took(); stops += x.A.stopped; } x.ends(first === 1); }, (x) => x.begins(), (x) => { x.s.submit("What is 4+4?", "steer"); x.took(); }, (x) => x.ends(), (x) => x.begins(), (x) => x.ends(), (x) => x.begins(), (x) => x.ends(),
+  ];
+  const wrong = [];
+  let played = 0, stops = 0;
+  for (const first of [0, 1, 2]) for (const page of [true, false]) for (let at = 0; at <= 12; at++) for (const got of [0, 1, 2, 9]) {
+    const x = pair();
+    script(first).forEach((step, i) => { if (i === at) { x.gets(got); x.reload(page); } else x.gets(); step(x); });
+    x.gets(at === 12 ? got : Infinity);
+    if (at === 12) x.reload(page);
+    played++;
+    const kept = JSON.parse(JSON.stringify(x.h.stored)).threads[0], truth = new Map(x.A.log.filter((e) => e.method === "turn.event").map((e) => [e.params.turn_id, e.params.in_reply_to]));
+    const turns = kept.entries.filter((e) => e.kind === "turn"), seen = new Map(readerItems(kept).flatMap((it) => it.turns.map((t) => [t.turn_id, it.start?.id])));
+    if (truth.size !== 4 || turns.length !== 4 || new Set(truth.values()).size !== 4 || turns.some((t) => t.answers !== truth.get(t.turn_id) || seen.get(t.turn_id) !== truth.get(t.turn_id))) wrong.push({ first, page, at, got, truth: [...truth], turns: turns.map((t) => [t.turn_id, t.answers]), seen: [...seen] });
+  }
+  check(wrong.length === 0 && played === 312 && stops === 104, `steers the agent queued as its turn ended or was stopped, the page loaded again or its connection lost at every step (${played} runs): each turn with its own message`, wrong.length ? wrong.slice(0, 2) : [played, stops]);
 }
 
 const failed = results.filter(([ok]) => !ok).length;
