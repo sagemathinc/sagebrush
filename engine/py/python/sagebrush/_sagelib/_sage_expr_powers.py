@@ -1,8 +1,8 @@
-"""Powers and signs in symbolic expressions, loaded on first use: Taylor
-polynomials, the coefficients of expressions that are no polynomials, the
+"""Powers and signs in symbolic expressions, loaded on first use:
+the coefficients of expressions that are no polynomials, the
 ordered substitution, and the signs that canonicalize_radical keeps."""
 
-from _sage_expr import (Expression, _Fraction, _SeriesExpr, _call, _expr, _inexact, _one, _py_number, _sym_s,
+from _sage_expr import (Expression, _Fraction, _call, _expr, _inexact, _one, _py_number, _sym_s,
                         _var_name, e, log, pi)
 
 
@@ -44,10 +44,6 @@ def temporaries(n, *exprs):
     return out
 
 
-def temporary(*exprs):
-    return temporaries(1, *exprs)[0]
-
-
 def subs_inner_first(s, rules):
     """The substitution of rules (serializations) in s, the operands before
     the whole: {x + 1: y, x: 1} takes x + 1 to 1 + 1 = 2, where x + 1 no
@@ -75,57 +71,6 @@ def subs_inner_first(s, rules):
         done[t] = r
         return r
     return Expression(go(s))
-
-
-def taylor_polynomial(self, *args):
-    if len(args) == 3 and not isinstance(args[0], (tuple, list)):
-        points, n = [args[:2]], args[2]
-    elif len(args) >= 2 and all(isinstance(t, (tuple, list)) and len(t) == 2 for t in args[:-1]):
-        points, n = args[:-1], args[-1]
-    else:
-        raise ValueError("taylor(x, a, n): expected a variable, a point and an order")
-    q = exponent_number(n if _inexact(n) else _py_number(_expr(n)._s))
-    if _inexact(q) or q is None or q != int(q):
-        raise NotImplementedError("Wrong arguments passed to taylor. See taylor? for more details.")
-    n = int(q)
-    points = [(_var_name(v), _expr(a)) for v, a in points]
-    if len(points) > 1:
-        return taylor_several(self, points, n)
-    (v, a), = points
-    x = Expression(_sym_s(v))
-    if repr(a) in ("+Infinity", "-Infinity"):
-        # in 1/x, at 0
-        t = temporary(self)
-        return self.subs({x: 1 / t}).taylor(t, 0, n).subs({t: 1 / x})
-    t = _one("taylor", self._s, v, a._s, str(n))
-    # (the engine keeps the first nonzero term even past the order:
-    # taylor(x, x, 0, 0) is 0)
-    try:
-        N, cs = _SeriesExpr(t, x, a, n + 1)._laurent()
-    except ValueError:
-        return t
-    keep = [(i - N, c) for i, c in enumerate(cs) if not c.is_trivial_zero()]
-    if all(i <= n for i, c in keep):
-        return t
-    return sum((c * (x - a) ** i for i, c in keep if i <= n), _expr(0))
-
-
-def taylor_several(self, points, n):
-    """The terms of total degree at most n in the x - a, for the
-    (x, a) of points: the Taylor polynomial in t of the expression at
-    a + t*(x - a), at t = 1."""
-    if len({v for v, a in points}) < len(points):
-        raise TypeError("a Taylor polynomial in several variables needs different variables")
-    for v, a in points:
-        if repr(a) in ("+Infinity", "-Infinity"):
-            # (in 1/x, at 0)
-            s, x = temporary(self, *[a for v, a in points]), Expression(_sym_s(v))
-            ps = [(_var_name(s), _expr(0)) if w == v else (w, b) for w, b in points]
-            return taylor_several(self.subs({x: 1 / s}), ps, n).subs({s: 1 / x})
-    t, *us = temporaries(1 + len(points), self, *[a for v, a in points])
-    us = [(Expression(_sym_s(v)), a, u) for (v, a), u in zip(points, us)]
-    f = self.subs({x: a + t * u for x, a, u in us}).taylor(t, 0, n)
-    return f.subs({t: 1}).expand().subs({u: x - a for x, a, u in us})
 
 
 def coefficient(self, x, n):

@@ -113,4 +113,4 @@ residue [5]
 diff (1, Symbolic Ring, 1, 0, Symbolic Ring, Rational Field, Symbolic Ring)
 rational [False, False, False, False, False, False, False, True, True]
 irrational [False, False, True, True]
-subnormal True
+subnormal NotCovered

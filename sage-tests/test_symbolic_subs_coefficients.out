@@ -40,4 +40,4 @@ sqrt(-sqrt(x))
 1/sqrt(-x)
 sqrt(-x)
 x*y y + 1/x
-TypeError
+ValueError

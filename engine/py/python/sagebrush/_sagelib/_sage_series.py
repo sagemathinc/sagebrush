@@ -1438,24 +1438,28 @@ class Series:
             return B is not _sa().SR and (q == 0 or o.parent().characteristic() % q != 0)
         if isinstance(o, (list, tuple, dict, str)) or type(o).__name__ in ("Matrix", "FFVector") or getattr(o, "_is_ffmatrix", False):
             return True
+        # (QQ meets the fractions of GF(5)['a'], as it does GF(5)['a'] itself)
+        over_p = lambda k: k is _sa().QQ and type(B).__name__ == "_FractionField"
         if type(o).__name__ == "FractionFieldElement" and o.parent() != B:
             # (a fraction in the series variable expands; one in another
             # variable has no map: R(o) composes, renaming the variable)
             P = o.parent()
             k = P.base_ring()
             return _names(P.ring()) != (self._R._name,) or (
-                k is not _sa().ZZ and _characteristic(k) != _characteristic(B))
+                k is not _sa().ZZ and _characteristic(k) != _characteristic(B) and not over_p(k))
         if hasattr(o, "_s") and type(o).__name__ == "Expression":
             return B is not _sa().SR
         if B is _sa().SR or not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
             return False
         P = o.parent()
+        if type(B).__name__ == "PolynomialRingInexact" and _names(P) == _names(B):
+            return False
         if _names(P) != (self._R._name,):
             return True
         # (in the series variable: GF(5)[t] has no map to QQ[[t]], nor QQ[t]
         # to GF(5)[[t]], while ZZ[t] maps to both)
         k = P.base_ring()
-        return k is not _sa().ZZ and _characteristic(k) != _characteristic(B)
+        return k is not _sa().ZZ and _characteristic(k) != _characteristic(B) and not over_p(k)
 
     def _lift_base(self, o, op=None):
         """self, moved to the common parent Sage uses with o when that
@@ -1464,7 +1468,7 @@ class Series:
         Laurent series over ZZ in QQ((z)), whichever comes first; the
         review's CORR-078-1)."""
         R = self._R
-        t = self._common_target(o)
+        t = self._common_target(o, op)
         base, laurent = (self._target_base(o, op), R._laurent) if t is None else t
         laurent = laurent or (isinstance(o, Series) and o._R._laurent)
         if base is R._base and laurent == R._laurent:
@@ -1479,7 +1483,7 @@ class Series:
             dp = S._dp if (base is S._base and laurent == S._laurent) else max(R._dp, S._dp)
         return self._over(base, laurent=laurent, dp=dp)
 
-    def _common_target(self, o):
+    def _common_target(self, o, op=None):
         """(base, laurent) of the common parent with a series over another ring, a polynomial, or a
         number of another field (_sage_series_coerce, which may raise a TypeError); None when
         _target_base decides."""
@@ -1495,6 +1499,8 @@ class Series:
             return None
         from _sage_series_coerce import Undecided, scalar_kind, target
         k = None if isinstance(o, Series) else scalar_kind(o, B)
+        if k == "finite" and B is _sa().QQ and op in ("*", "/", "r/") and o.parent().is_field():
+            return o.parent(), self._R._laurent  # (a product of QQ and GF(p) is in GF(p), but no sum, as Sage)
         if k is None and not (isinstance(o, Series) or _polynomial(o) or type(o).__name__ == "FractionFieldElement"):
             return None
         if _is_padic(B) and (k in ("padic", "nf") or isinstance(o, Series) and _is_padic(o._R._base)):
@@ -1541,10 +1547,10 @@ class Series:
             return self._poly_target(o, op)
         if not isinstance(o, Series):
             if type(o).__name__ in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement") and o.parent() != B:
-                # (a product of QQ and GF(p) is in GF(p), but no sum, and Z/6 and GF(3) meet in GF(3), as Sage)
+                # (Z/6 and GF(3) meet in GF(3), as Sage)
                 k = o.parent()
                 q = _characteristic(B)
-                if B is _sa().QQ and k.is_field() and op not in ("+", "-") or type(B).__name__ == "IntegerModRing_" and q % k.characteristic() == 0:
+                if type(B).__name__ == "IntegerModRing_" and q % k.characteristic() == 0:
                     return k
             if self._unrelated(o) and B is not _sa().ZZ:
                 return B

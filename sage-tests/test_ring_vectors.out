@@ -307,8 +307,8 @@ GF(5)[["t"]].gen()==ZZ[["t"]].gen() | True
 ZZ[["t"]].gen()-GF(5)[["t"]].gen() | 0
 vector(GF(5),[1,2])/2 | TypeError
 QQ[["t"]].gen()*vector(GF(5),[1,2]) | TypeError
-vector(QQ,[1,2])*GF(5)[["t"]].gen() | (t, 2*t)
-GF(5)[["t"]].gen()*vector(QQ,[1,2]) | (t, 2*t)
+vector(QQ,[1,2])*GF(5)[["t"]].gen() | TypeError
+GF(5)[["t"]].gen()*vector(QQ,[1,2]) | TypeError
 vector(LaurentSeriesRing(QQ,"t"),[1,2]).parent() | Vector space of dimension 2 over Laurent Series Ring in t over Rational Field
 vector(LaurentSeriesRing(ZZ,"t"),[1,2]).parent() | Ambient free module of rank 2 over the integral domain Laurent Series Ring in t over Integer Ring
 ZZ[["t"]].gen()*vector(QuadraticField(2,"a"),[1,2]) | (t, 2*t)
