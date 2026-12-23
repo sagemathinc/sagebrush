@@ -31,7 +31,7 @@ import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
 import { admitHeap } from "./heap";
-import { decodeSource, sourceCoding } from "./source-coding";
+import { readSource } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -713,19 +713,14 @@ const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T
 Ty.getset(codeType, "co_filename", (c) => c.filenameObj ?? c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
-function bytesSource(b: Uint8Array, utf8: () => string): string {
-  const codec = sourceCoding(b);
-  return codec === null ? utf8() : decodeSource(b, codec);
-}
-function sourceOf(src: any, fn: string): [string, string] {
+function sourceOf(src: any, fn: string, filename = "<string>"): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
   // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
-  if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
-  const buf = O.bufferOf(src);
-  if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
+  const buf = typeof src === "string" ? undefined : O.bufferOf(src);
+  if (buf !== undefined) return [readSource(buf, filename, "string"), filename];
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
-  return [src, "<string>"];
+  return [src, filename];
 }
 
 export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any): any {
@@ -800,7 +795,7 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean): Co
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
-  const [text] = sourceOf(src, "compile");
+  const [text] = sourceOf(src, "compile", filename);
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage });
   const code = new CodeObject(text, filename, mode, sage);
   if (filenameObj !== filename) code.filenameObj = filenameObj;
@@ -1129,13 +1124,13 @@ function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
       }
       // (text only: printed, as before; none (its __repr__ raised, said): nothing)
       if ("text/plain" in b) {
-        if (result && host.result) host.result(() => B.stdout.write(b["text/plain"] + "\n"));
-        else B.stdout.write(b["text/plain"] + "\n");
+        if (result && host.result) host.result(() => B.stdout.show(b["text/plain"] + "\n"));
+        else B.stdout.show(b["text/plain"] + "\n");
       }
       return false;
     }
   }
-  B.stdout.write(displayText(v) + "\n");
+  B.stdout.show(displayText(v) + "\n");
   return false;
 }
 B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");

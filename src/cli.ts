@@ -7,7 +7,7 @@
 //   pyjs -i program.py        run, then stay interactive
 //   pyjs --emit program.py    print the generated JavaScript
 
-import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, statSync, opendirSync, type Dirent } from "fs";
+import { readFileSync, readSync, writeSync, fstatSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, statSync, opendirSync, type Dirent } from "fs";
 import { basename, dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
@@ -38,7 +38,8 @@ import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
 import { PressGate, PRESS_GRACE } from "./prompt-press";
 import { hostLiveData } from "./live-data-node";
-import { sourceText } from "./runtime/source-coding";
+import { readSource } from "./runtime/source-coding";
+import { setStdioEncoding } from "./runtime/stdio-encoding";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -131,7 +132,7 @@ Examples: https://sagebrush.space/examples/ (in the page: File > Examples…)
 const STDIN_SOURCE_MAX = 8 << 20;
 
 /** The program on stdin, or null after refusing one past STDIN_SOURCE_MAX bytes. */
-function readStdin(): string | null {
+function readStdin(): Buffer | null {
   const chunks: Buffer[] = [];
   let total = 0;
   const buf = Buffer.alloc(1 << 16);
@@ -157,8 +158,22 @@ function readStdin(): string | null {
     total += n;
     chunks.push(Buffer.from(buf.subarray(0, n)));
   }
-  return Buffer.concat(chunks, total).toString("utf8");
+  return Buffer.concat(chunks, total);
 }
+// Whether a descriptor is at the beginning of its file, or null for a pipe or a terminal, which have no position
+function atFileStart(fd: number): boolean | null {
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return null;
+    if (st.size === 0) return true;
+    // (Node has no lseek: Linux tells a descriptor's position here; elsewhere a file with contents is appended to)
+    return /^pos:\s*0$/m.test(readFileSync(`/proc/self/fdinfo/${fd}`, "utf8"));
+  } catch {
+    return false;
+  }
+}
+// (one in another language, which is UTF-8)
+const readStdinText = (): string | null => readStdin()?.toString("utf8") ?? null;
 
 function exitCode(c: any): number {
   if (c === null || c === undefined) return 0;
@@ -1184,7 +1199,19 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
       if (py !== null) process.stdout.write(py);
       return;
     }
-    process.stdout.write(compile(readFileSync(file, "utf8"), file, "__main__", false, false, { sage: sage || file.endsWith(".sage") }).code + "\n");
+    let source = "";
+    const failed = guarded(() => void (source = readSource(readFileSync(file!), file!, "file")));
+    R.stderr.flush();
+    if (failed !== null) process.exitCode = failed;
+    else process.stdout.write(compile(source, file, "__main__", false, false, { sage: sage || file.endsWith(".sage") }).code + "\n");
+    return;
+  }
+  // (the program's standard streams, before anything is written to them; the servers' and kernels', which commands above
+  // run, stay UTF-8, as Jupyter's are)
+  const badStdio = setStdioEncoding(process.env.PYTHONIOENCODING, atFileStart);
+  if (badStdio !== null) {
+    process.stderr.write(`sagebrush: PYTHONIOENCODING: ${oneLine(badStdio)}\n`);
+    process.exitCode = 1;
     return;
   }
   // (in the prompt's worker the prompt is always interactive: its stdin is no terminal of its own)
@@ -1285,29 +1312,29 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     code = guarded(() => {
       // (made: the module as soon as it exists, so that -i after a program that raised has what it defined)
       // (in the codec a coding declaration names, PEP 263, else UTF-8: its errors are the program's SyntaxError)
-      const source = sourceText(bytes);
+      const source = readSource(bytes, filename, "file");
       main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m));
     });
   } else if (!interactive && isRill(null)) {
     // R on stdin (or `--r -`): a program, as `Rscript -` runs one
-    const src = readStdin();
+    const src = readStdinText();
     code = src === null ? 1 : guarded(() => R.loader.exec(rillSource(src), main, "exec", "<stdin>", opts()));
   } else if (!interactive && isMatlab(null)) {
     // MATLAB on stdin (or `--matlab -`): a program, run as a file of it is, up to its first
     // error, which gives exit status 1, as `matlab -batch` does
-    const src = readStdin();
+    const src = readStdinText();
     const py = src === null ? null : matlabSource(src, "<stdin>");
     code = py === null ? 1 : guarded(() => R.loader.exec(py, main, "exec", "<stdin>", opts()));
   } else if (!interactive && isMagma(null)) {
     // Magma on stdin: a session, as `magma < file` is
-    const src = readStdin();
+    const src = readStdinText();
     const py = src === null ? null : magmaSource(src, "<stdin>", "session");
     if (src === null) code = 1;
     else if (py !== null) code = guarded(() => R.loader.exec(py, main, "exec", "<stdin>", opts()));
   } else if (!interactive) {
     // program on stdin
     const source = readStdin();
-    code = source === null ? 1 : guarded(() => R.loader.exec(source, main, "exec", "<stdin>", opts()));
+    code = source === null ? 1 : guarded(() => R.loader.exec(readSource(source, "<stdin>", "file"), main, "exec", "<stdin>", opts()));
   }
   flushFiles();
   R.stdout.flush();
