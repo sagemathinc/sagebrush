@@ -19,3 +19,5 @@ Every line of test_mpoly_mixed_rules.out is Sage 10.10's output. The cases below
 **Division with remainder by a real or complex constant (refused).** `x.quo_rem(RDF(2))` and `x % RDF(2)` are a `TypeError` in Sage too. Sagebrush raises it also for `divides` (a `NotImplementedError` in Sage), and `lcm` (an `AttributeError` in Sage). `x // RDF(2)` is `0.5*x` in both, and Sagebrush gives `x // RR(2)` as well.
 
 **Normalization of a gcd over a number field.** Sagebrush's is monic. Sage's depends on the operands: over `QuadraticField(2)`, `2*x + 1` with itself gives `2*x + 1`, and with `(2*x + 1)*(y + 2)` gives `4*x + 2`. In both, gcd times lcm is the product.
+
+**Order: a number beside a polynomial keeps the polynomial's term order.** In `PolynomialRing(ZZ,'x,y',order='neglex')`, where `1 > x`, `x < 1` is `True`, and so is `x < 1/2` in Sagebrush. Sage moves both to a `degrevlex` ring over QQ, so there `x < 1/2` is `False`. Two coefficients outside the prime field, such as those of `z*x` and `(z+1)*x` over GF(9), have no order and raise a `TypeError`; Sage says `z*x < (z+1)*x` and also `(z+1)*x < z*x`.

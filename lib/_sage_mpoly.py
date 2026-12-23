@@ -2000,27 +2000,30 @@ class MPolynomial:
         dom = self._ring._dom
         return [(k(e), dom._out(c)) for e, c in self._terms()]
 
-    def _cmp_keys(self, o):
-        """The keys of self and o in their common ring, None without one."""
+    def _compared(self, o):
+        """-1, 0 or 1 for self below, equal to or above o in their common ring; None without one."""
         o2 = self._coerce(o)
         p = (self, o2) if o2 is not None else self._over(o)
-        return None if p is None else (p[0]._cmp_key(), p[1]._cmp_key())
+        if p is None:
+            return None
+        import _sage_mpoly_more
+        return _sage_mpoly_more.compare(*p)
 
     def __lt__(self, o):
-        k = self._cmp_keys(o)
-        return NotImplemented if k is None else k[0] < k[1]
+        k = self._compared(o)
+        return NotImplemented if k is None else k < 0
 
     def __le__(self, o):
-        k = self._cmp_keys(o)
-        return NotImplemented if k is None else k[0] <= k[1]
+        k = self._compared(o)
+        return NotImplemented if k is None else k <= 0
 
     def __gt__(self, o):
-        k = self._cmp_keys(o)
-        return NotImplemented if k is None else k[0] > k[1]
+        k = self._compared(o)
+        return NotImplemented if k is None else k > 0
 
     def __ge__(self, o):
-        k = self._cmp_keys(o)
-        return NotImplemented if k is None else k[0] >= k[1]
+        k = self._compared(o)
+        return NotImplemented if k is None else k >= 0
 
     # ---- evaluation
     def __call__(self, *args, **kwds):

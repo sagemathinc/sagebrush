@@ -393,3 +393,81 @@ def int_normal_form(f, G):
         T.append((e, int(c), {k: int(v) for k, v in g._d.items()}))
     d = _int_reduce({e: int(c) for e, c in f._d.items()}, T, R._key)
     return _m.MPolynomial(R, {e: R._dom._conv(c) for e, c in d.items()})
+
+
+def compare(p, q):
+    """-1, 0 or 1 for the order of two polynomials of one ring, as Sage's: by the first term, from the
+    leading one, in which they differ.
+
+    Over ZZ and QQ that is the sign of the leading coefficient of p - q.  Elsewhere, when both have the
+    monomial, its coefficients are compared (residues by their representatives); when one has not, the
+    coefficient's sign decides, a residue of a prime field GF(p), p < 2^29, or of Z/2^k being negative
+    above half the modulus.  An irrational coefficient (or one outside the prime field) counts as positive.
+    TypeError for two of those: they have no order here (Sage's depends on their representation).
+
+    EXAMPLES::
+
+        sage: R.<x,y> = ZZ[]; x - 1 < x, -x < R(1/1), min(x, x - 1), sorted([x, -x, x - y, R(-2), x + 1])
+        (True, True, x - 1, [-x, -2, x - y, x, x + 1])
+        sage: S.<x,y> = GF(5)[]; 4*x < S(1), 2*x > S(1), 2*x < 4*x, x - 1 < x
+        (True, True, True, True)
+    """
+    R = p._ring
+    k, a, b = R._key, p._terms(), q._terms()
+    for (e, c), (g, d) in zip(a, b):
+        if e != g:
+            return _sign(R, c) if k(e) > k(g) else -_sign(R, d)
+        if c != d:
+            return _coefficient_order(R, c, d)
+    if len(a) == len(b):
+        return 0
+    return _sign(R, a[len(b)][1]) if len(a) > len(b) else -_sign(R, b[len(a)][1])
+
+
+def _prime_part(R, c):
+    """c as a Fraction (a number field's) or an int (GF(p^k)'s) when it is in the prime field; None when it
+    is not, and for another ring."""
+    import _sage_ff
+    c = R._dom._out(c)
+    if type(c).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        return c._rational_() if c._is_rational() else None
+    if type(c).__name__ == "FiniteFieldElement" and c.is_in_prime_field():
+        return int(c._c[0]) if c._c else 0
+    return None
+
+
+def _sign(R, c):
+    """The sign of the coefficient c of a term the other polynomial has not."""
+    from sage_all import QQ, ZZ
+    B = R._base
+    if B is ZZ or B is QQ:
+        return 1 if c > 0 else -1
+    if _is_extension(B):
+        c = _prime_part(R, c)
+        if c is None:
+            return 1
+        n = int(B.characteristic())
+        return (1 if c > 0 else -1) if not n else 1 if n >= 2 ** 29 or 2 * c <= n else -1
+    n = int(B.characteristic()) if hasattr(B, "characteristic") else 0
+    if n and (getattr(B, "_is_gf", False) and n < 2 ** 29 or n & (n - 1) == 0):
+        return 1 if 2 * int(c) <= n else -1
+    return 1
+
+
+def _is_extension(B):
+    return type(B).__name__ in ("NumberField_absolute", "NumberField_relative", "FiniteField_ext")
+
+
+def _coefficient_order(R, c, d):
+    B = R._base
+    if _is_extension(B):
+        u, v = _prime_part(R, c), _prime_part(R, d)
+        if B.characteristic() and (u is None) != (v is None):
+            return 1 if u is None else -1
+        if u is None or v is None:
+            raise TypeError("the elements %s and %s of %s have no order" % (R._dom._out(c), R._dom._out(d), B))
+        return 1 if u > v else -1
+    c, d = R._dom._out(c), R._dom._out(d)
+    if hasattr(B, "_is_gf") or type(B).__name__ == "IntegerModRing_":
+        c, d = int(c), int(d)
+    return -1 if c < d else 1
