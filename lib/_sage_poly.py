@@ -303,6 +303,8 @@ class _Ring:
             sage: QQ^3
             Vector space of dimension 3 over Rational Field
         """
+        if self is ZZ:
+            return _sa().FreeModule(self, n)
         return _sa().VectorSpace(self, n)
 
     def random_element(self, x=None, y=None, distribution=None):

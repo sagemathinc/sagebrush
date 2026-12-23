@@ -1,0 +1,38 @@
+{
+ "lib/_sage_free_module.py :: CombinatorialFreeModule.__new__ :: raise NotImplementedError(\"CombinatorialFreeModule requires distinct basis keys\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: CombinatorialFreeModule.__new__ :: raise NotImplementedError(\"CombinatorialFreeModule supports finite bases over QQ with default options\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: CombinatorialFreeModule._hom :: raise NotImplementedError(\"Hom requires finite combinatorial free modules over QQ with basis\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: CombinatorialFreeModule.module_morphism :: raise NotImplementedError(\"diagonal module_morphism requires the same basis and no triangular option\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: CombinatorialFreeModule.module_morphism :: raise NotImplementedError(\"module_morphism requires on_basis or diagonal and a codomain\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: FreeModule :: raise NotImplementedError(\"FreeModule over %r with options %s is not available in sagebrush yet\" % (base, sorted(kwds))) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: VectorSpace :: raise NotImplementedError(\"VectorSpace over %r is not available in sagebrush yet\" % (base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: _ModuleMorphism.__call__ :: raise NotImplementedError(\"module_morphism requires an element of its domain\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: _symbolic_entries :: raise NotImplementedError(\"symbolic submodule membership requires exact rational entries\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ }
+}

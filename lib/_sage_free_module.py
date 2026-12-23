@@ -1,0 +1,1106 @@
+"""Free modules, vector spaces and their elements, loaded on first use."""
+
+from fractions import Fraction as _F
+from _sage_matrix import (
+    Matrix, Vector, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
+    _allocation_allowance, _bounded_list, _bounded_rows, _dim, _ffmat,
+    _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim,
+)
+
+
+def VectorSpace(base, n):
+    """The vector space base^n (over a finite field, so far).
+
+    EXAMPLES::
+
+        sage: VectorSpace(GF(2), 8)
+        Vector space of dimension 8 over Finite Field of size 2
+    """
+    import _sage_ffmat
+    if _sage_ffmat._is_ff(base):
+        return _sage_ffmat.VectorSpace(base, n)
+    if base is _sa().QQ:
+        return VectorSpace_QQ(n)
+    raise NotImplementedError("VectorSpace over %r is not available in sagebrush yet" % (base,))
+
+
+class _ModuleVector(Vector):
+    """A fixed-length vector with an explicit parent, possibly a submodule."""
+
+    def __init__(self, module, entries, immutable=False):
+        super().__init__(entries)
+        self._module, self._ring = module, module.base_ring()
+        self._entry_ring = getattr(module, "_entry_ring", self._ring)
+        self._immutable = immutable
+
+    def parent(self):
+        return self._module
+
+    def is_immutable(self):
+        return self._immutable
+
+    def __copy__(self):
+        return _ModuleVector(self._module, self)
+
+    def _check_mutable(self):
+        if self._immutable:
+            raise ValueError("vector is immutable; please change a copy instead (use copy())")
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            entries = list.__getitem__(self, i)
+            R = self._entry_ring
+            if R is _sa().ZZ or R is _sa().QQ:
+                return _ModuleVector(FreeModule(R, len(entries)), entries)
+            return vector(R, entries)
+        return super().__getitem__(i)
+
+    def __setitem__(self, i, value):
+        self._check_mutable()
+        R = self._entry_ring
+        if isinstance(i, slice):
+            n = len(range(*i.indices(len(self))))
+            try:
+                value = _bounded_list(_module_entries(value), n)
+            except ValueError:
+                raise IndexError("slice assignment would change dimension")
+            if len(value) != n:
+                raise IndexError("slice assignment would change dimension")
+            value = [R(x) for x in value]
+        else:
+            value = R(value)
+        list.__setitem__(self, i, value)
+
+    def _fixed_length(self, *args, **kwds):
+        self._check_mutable()
+        raise TypeError("a vector has a fixed length")
+
+    append = extend = insert = pop = remove = clear = __delitem__ = _fixed_length
+    sort = reverse = _fixed_length
+
+    def _linear_result(self, v, other=None):
+        if type(v) is not Vector:
+            return v
+        P = self._module
+        if isinstance(other, Vector):
+            if other.base_ring() is not self._ring:
+                return v
+            Q = other.parent()
+            if P != Q:
+                if self._ring not in (_sa().ZZ, _sa().QQ):
+                    return v
+                P = _sum_parent(P, Q)
+        elif v.base_ring() is not self._ring:
+            # The entries of a fractional lattice live in QQ even when
+            # negation or an integer multiple preserves the ZZ-module.
+            if self._entry_ring is self._ring or not isinstance(other, int):
+                return v
+        return _ModuleVector(P, v)
+
+    def __add__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self.__copy__()
+        return self._linear_result(super().__add__(other), other)
+
+    def __radd__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self.__copy__()
+        if type(other) is Vector and other.base_ring() is self._ring and self._ring in (_sa().ZZ, _sa().QQ):
+            return _ModuleVector(FreeModule(self._ring, len(other)), other) + self
+        return NotImplemented
+
+    def __sub__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self.__copy__()
+        if isinstance(other, Vector):
+            return self + (-other)
+        return super().__sub__(other)
+
+    def __rsub__(self, other):
+        if isinstance(other, int) and other == 0:
+            return -self
+        if type(other) is Vector:
+            return (-self).__radd__(other)
+        return NotImplemented
+
+    def __neg__(self):
+        return _ModuleVector(self._module, super().__neg__())
+
+    def __mul__(self, other):
+        v = super().__mul__(other)
+        if isinstance(other, (int, _F)):
+            return self._linear_result(v, other)
+        return v
+
+    def __rmul__(self, other):
+        return self._linear_result(super().__rmul__(other), other)
+
+    def __truediv__(self, other):
+        v = super().__truediv__(other)
+        if isinstance(other, (int, _F)):
+            return self._linear_result(v)
+        return v
+
+    # Augmented assignments rebind, even for an immutable generator.
+    __iadd__ = __add__
+    __isub__ = __sub__
+    __imul__ = __mul__
+
+
+def _matrix_args(v, kwds):
+    """Normalize matrix(v, ...) for a module element before matrix dispatch."""
+    ring = kwds.pop("ring", None)
+    if ring is None:
+        ring = v._entry_ring if v else _sa().ZZ
+    nr, nc = kwds.pop("nrows", None), kwds.pop("ncols", None)
+    if nr is None and nc is None:
+        return (ring, [v] if v else [])
+    else:
+        if nr is not None:
+            nr = _dim(nr)
+        if nc is not None:
+            nc = _dim(nc, "columns")
+        if nr is None:
+            nr = len(v) // nc if nc else 0
+        if nc is None:
+            nc = len(v) // nr if nr else 0
+        if nr * nc != len(v):
+            raise ValueError("entries do not fill a matrix with the specified dimensions")
+        return (ring, nr, nc, list(v))
+
+
+# Sage 10.10 makes ambient SR conversion available to subspaces when
+# symbolic linear algebra first constructs a space. Each target remembers
+# the result of its first coercion lookup, including a failed lookup.
+_symbolic_space_ready = False
+
+
+class FreeModule_:
+    """A kernel: a subspace of QQ^n or a saturated sublattice of ZZ^n,
+    printed as Sage prints it.
+
+    EXAMPLES::
+
+        sage: V = matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel(); V
+        Vector space of degree 3 and dimension 2 over Rational Field
+        Basis matrix:
+        [   1    0 -1/3]
+        [   0    1 -2/3]
+        sage: V.dimension(), V.basis()
+        (2, [(1, 0, -1/3), (0, 1, -2/3)])
+    """
+
+    def __init__(self, base, degree, basis):
+        global _symbolic_space_ready
+        self._base, self._degree, self._basis = base, degree, basis
+        if base is _sa().SR:
+            _symbolic_space_ready = True
+
+    def __repr__(self):
+        ZZ = _sa().ZZ
+        if self._base is ZZ:
+            head = "Free module of degree %d and rank %d over Integer Ring\nEchelon basis matrix:" % (self._degree, len(self._basis))
+        else:
+            head = "Vector space of degree %d and dimension %d over %s\nBasis matrix:" % (self._degree, len(self._basis), "Symbolic Ring" if self._base is _sa().SR else "Rational Field")
+        return head + "\n" + repr(self.basis_matrix())
+
+    def basis_matrix(self):
+        """The matrix whose rows are the basis.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis_matrix()
+            [   1    0 -1/3]
+            [   0    1 -2/3]
+        """
+        return Matrix(self._base, self._basis, self._degree)
+
+    def basis(self):
+        """The echelonized basis.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
+            [(1, 0, -1/3), (0, 1, -2/3)]
+        """
+        return [Vector(_norm(x) for x in r) for r in self._basis]
+
+    gens = basis
+
+    def dimension(self):
+        """The dimension (rank).
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().dimension()
+            2
+        """
+        return len(self._basis)
+
+    rank = dimension
+
+    def degree(self):
+        """The dimension of the ambient space.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().degree()
+            3
+        """
+        return self._degree
+
+    def base_ring(self):
+        """The base ring.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().base_ring()
+            Rational Field
+        """
+        return self._base
+
+    def coordinate_vector(self, v):
+        """The coordinates of v in the echelon basis.
+
+        EXAMPLES::
+
+            sage: V = matrix(QQ, 2, 3, [[1, 2, 3], [2, 4, 6]]).right_kernel()
+            sage: V.coordinate_vector([1, 4, -3])
+            (1, 4)
+        """
+        v = _module_entries(v)
+        if not self._basis:
+            return Vector([])
+        m = Matrix(_sa().QQ, self._basis)
+        try:
+            return m.solve_left(Vector(_norm(x) for x in _bounded_list(v, self._degree)))
+        except ValueError:
+            raise ArithmeticError("vector is not in free module")
+
+    def coordinates(self, v):
+        return list(self.coordinate_vector(v))
+
+    def gen(self, i=0):
+        """The i-th generator, also written V.i."""
+        from operator import index
+        return _generator(self, index(i))
+
+    def subspace(self, gens):
+        """The subspace spanned by gens (over QQ).
+
+        EXAMPLES::
+
+            sage: VectorSpace(QQ, 3).subspace([[1, 2, 3], [2, 4, 7]])
+            Vector space of degree 3 and dimension 2 over Rational Field
+            Basis matrix:
+            [1 2 0]
+            [0 0 1]
+        """
+        from _sagebrush_lib import linalg
+        rows = [[_F(x) for x in g] for g in _bounded_rows(_module_rows(gens, self._degree))]
+        if not rows:
+            return FreeModule_(self._base, self._degree, [])
+        R, _ = linalg.rref(rows)
+        return FreeModule_(self._base, self._degree, [r for r in R if any(x != 0 for x in r)])
+
+    def span(self, gens):
+        if self._base is _sa().ZZ:
+            return FreeModule(self._base, self._degree).span(gens)
+        return self.subspace(gens)
+
+    def __eq__(self, other):
+        if isinstance(other, _BasedModule):
+            return other == self
+        return isinstance(other, FreeModule_) and (self._base, self._degree, self._basis) == (other._base, other._degree, other._basis)
+
+    def __contains__(self, v):
+        if isinstance(v, dict):
+            return False
+        if isinstance(v, _ModuleVector) and self._base is _sa().SR:
+            # A change of scalars into a symbolic kernel requires
+            # containment of the source module, not just this vector.
+            source = v.parent()
+            if source is self:
+                return True
+            if source.degree() != self._degree:
+                return False
+            if source._basis is None:
+                return self.dimension() == self._degree
+            try:
+                self.basis_matrix().solve_left(source.basis_matrix())
+                return True
+            except ValueError:
+                return False
+        if self._base in (_sa().ZZ, _sa().QQ) and isinstance(v, Vector) and v.base_ring() is _sa().SR:
+            if not _symbolic_conversion(self, v):
+                return False
+            v = _symbolic_entries(v)
+        try:
+            v = _bounded_list(v, self._degree)
+        except ValueError:
+            return False
+        if len(v) != self._degree:
+            return False
+        if not self._basis:
+            return all(x == 0 for x in v)
+        from _sagebrush_lib import linalg
+        if linalg.rank(self._basis + [v]) != len(self._basis):
+            return False
+        if self._base is _sa().ZZ:
+            # (in the lattice: the coordinates on the basis, unique as the basis is independent, all integers; an
+            # integral vector of the span need not be in it, (1, 0) in the span of (2, 0), (0, 1))
+            c = Matrix(_sa().QQ, self._basis, self._degree).solve_left(Vector(_F(x) for x in v))
+            return all(_F(x).denominator == 1 for x in c)
+        return True
+
+
+_integer_modules = {}
+
+
+def FreeModule(base, rank, **kwds):
+    """The ambient free module of the given rank over ZZ or QQ.
+
+    EXAMPLES::
+
+        sage: FreeModule(ZZ, 2).gens()
+        ((1, 0), (0, 1))
+    """
+    if not kwds:
+        if base is _sa().ZZ:
+            from weakref import ref
+            n = _vector_dim(rank)
+            saved = _integer_modules.get(n)
+            module = saved() if saved is not None else None
+            if module is None:
+                def forget(dead):
+                    if _integer_modules.get(n) is dead:
+                        del _integer_modules[n]
+
+                module = _BasedModule(base, n, None)
+                _integer_modules[n] = ref(module, forget)
+            return module
+        if base is _sa().QQ:
+            return VectorSpace_QQ(rank)
+    raise NotImplementedError("FreeModule over %r with options %s is not available in sagebrush yet" % (base, sorted(kwds)))
+
+
+def _generator(module, i):
+    if not 0 <= i < module.dimension():
+        raise ValueError("Generator %s not defined." % i)
+    if module._basis is None:
+        # A single generator needs only one row of the identity.
+        _admit_plain_vector(module._degree)
+        entries = (int(i == j) for j in range(module._degree))
+    else:
+        entries = (_norm(x) for x in module._basis[i])
+    return _ModuleVector(module, entries, immutable=True)
+
+
+def _module_entries(v):
+    if isinstance(v, dict):
+        raise TypeError("can't initialize vector from nonzero non-list")
+    return v
+
+
+def _module_rows(gens, degree):
+    from itertools import repeat
+    if isinstance(gens, (_BasedModule, FreeModule_)):
+        gens = gens.basis()
+    for row in _module_entries(gens):
+        if isinstance(row, int) and row == 0:
+            yield repeat(0, degree)
+        else:
+            yield _module_entries(row)
+
+
+def _generators(module, gens, check=False, user_basis=False):
+    rows = _read_rows(_module_rows(gens, module.degree()))
+    if any(len(r) != module.degree() for r in rows):
+        raise TypeError("each element of basis must be in the ambient vector space")
+    # A span reads rational entries (including strings) over QQ. Require
+    # integral ZZ generators before testing containment in a submodule.
+    m = None
+    if module.base_ring() is _sa().ZZ and not user_basis:
+        m = Matrix(_sa().QQ, rows, module.degree())
+        m = Matrix(_sa().ZZ, m._rows, module.degree())
+    if check and any(not module._contains_entries(r) for r in rows):
+        raise ArithmeticError("argument gens (= %s) does not generate a submodule of self" % gens)
+    return m if m is not None else Matrix(module.base_ring(), rows, module.degree())
+
+
+def _span_of_basis(module, basis):
+    """Span with the specified ordered basis, without echelonizing it."""
+    m = _generators(module, basis, user_basis=True)
+    if m.rank() != m.nrows():
+        raise ValueError("the given basis vectors must be linearly independent")
+    cls = _BasedSpace if module.base_ring() is _sa().QQ else _BasedModule
+    return cls(module.base_ring(), module.degree(), m._rows, user_basis=True)
+
+
+def _sum_parent(P, Q):
+    """Sum of two distinct submodules over the same ring."""
+    R, n = P.base_ring(), P.degree()
+    if isinstance(P, _AmbientZZ) or isinstance(Q, _AmbientZZ) or P._basis is None or Q._basis is None:
+        for T in (P, Q):
+            if getattr(T, "_entry_ring", R) is not R:
+                if T._contains_ambient():
+                    return T
+                raise TypeError("cannot add a fractional lattice element to an ambient integer vector")
+        return FreeModule(R, n)
+    # A containing user basis takes precedence over a new echelon basis.
+    for T, S in ((P, Q), (Q, P)):
+        if getattr(T, "_user_basis", False) and all(T._contains_entries(r) for r in S._basis):
+            return T
+    from itertools import chain
+    cls = _BasedSpace if R is _sa().QQ else _BasedModule
+    return cls(R, n, []).span(chain(P._basis, Q._basis))
+
+
+class _BasedModule:
+    """An ambient integer module (basis None), lattice or ordered span.
+
+    Keep these parents separate from ordinary vector spaces and kernels.
+    A lattice tests integrality of coordinates, not just linear dependence.
+    """
+
+    def __init__(self, base, degree, basis, user_basis=False):
+        self._base, self._degree, self._basis = base, degree, basis
+        self._user_basis = user_basis
+        self._entry_ring = base
+        if base is _sa().ZZ and basis and any(not isinstance(x, int) for r in basis for x in r):
+            self._entry_ring = _sa().QQ
+        self._gens = {}
+        self._family = self._zero = None
+
+    def __repr__(self):
+        if self._basis is None:
+            return "Ambient free module of rank %d over the principal ideal domain Integer Ring" % self._degree
+        if self._base is _sa().ZZ:
+            head = "Free module of degree %d and rank %d over Integer Ring" % (self._degree, len(self._basis))
+            label = "Echelon basis matrix:"
+        else:
+            head = "Vector space of degree %d and dimension %d over %s" % (self._degree, len(self._basis), self._base)
+            label = "Basis matrix:"
+        if self._user_basis:
+            label = "User basis matrix:"
+        return head + "\n" + label + "\n" + repr(self.basis_matrix())
+
+    def degree(self):
+        return self._degree
+
+    def base_ring(self):
+        return self._base
+
+    def dimension(self):
+        return self._degree if self._basis is None else len(self._basis)
+
+    rank = dimension
+
+    def basis_matrix(self):
+        if self._basis is None:
+            return identity_matrix(self._base, self._degree)
+        return Matrix(self._entry_ring, self._basis, self._degree)
+
+    def gen(self, i=0):
+        from operator import index
+        i = index(i)
+        if i not in self._gens:
+            self._gens[i] = _generator(self, i)
+        return self._gens[i]
+
+    def basis(self):
+        if self._family is None:
+            _shape(self.dimension(), self._degree)
+            self._family = _ffmat()._Basis([self.gen(i) for i in range(self.dimension())])
+        return self._family
+
+    def gens(self):
+        return tuple(self.basis())
+
+    def zero(self):
+        if self._zero is None:
+            _admit_plain_vector(self._degree)
+            self._zero = _ModuleVector(self, [0] * self._degree, immutable=True)
+        return self._zero
+
+    def _entries(self, v):
+        _admit_plain_vector(self._degree)
+        if isinstance(v, (int, _F)) and v == 0:
+            return [0] * self._degree
+        try:
+            entries = _bounded_list(_module_entries(v), self._degree)
+        except ValueError:
+            entries = None
+        if entries is None or len(entries) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        return entries
+
+    def coordinate_vector(self, v):
+        """Coordinates over the fraction field, even for an integer lattice."""
+        w = VectorSpace_QQ(self._degree)(self._entries(v))
+        if self._basis is None:
+            if not all(x in self._base for x in w):
+                raise ArithmeticError("The given vector does not belong to this free module")
+            return w
+        if not self._basis:
+            if any(w):
+                raise ArithmeticError("vector is not in free module")
+            return vector(_sa().QQ, [])
+        try:
+            return Matrix(_sa().QQ, self._basis).solve_left(w)
+        except ValueError:
+            raise ArithmeticError("vector is not in free module")
+
+    def coordinates(self, v):
+        return list(self.coordinate_vector(v))
+
+    def __call__(self, v=0):
+        if isinstance(v, _ModuleVector) and v.parent() is self:
+            return v
+        entries = self._entries(v)
+        if self._basis is not None and not self._contains_entries(entries):
+            raise TypeError("element %s is not in free module" % entries)
+        return _ModuleVector(self, (self._entry_ring(x) for x in entries))
+
+    def _contains_ambient(self):
+        # For a fractional lattice these are the coordinates of the
+        # standard generators. Each must have integral coordinates.
+        return self.dimension() == self._degree and all(
+            x in self._base for x in self.basis_matrix().inverse().list())
+
+    def _contains_entries(self, v):
+        try:
+            if self._basis is None:
+                return all(self._base(x) == x for x in v)
+            c = self.coordinate_vector(v)
+        except (ArithmeticError, TypeError, ValueError):
+            return False
+        return self._base is not _sa().ZZ or all(x in self._base for x in c)
+
+    def __contains__(self, v):
+        if isinstance(v, int):
+            return v == 0
+        if isinstance(v, _ModuleVector) and v.parent() is self:
+            return True
+        if not isinstance(v, (Vector, _ffmat().FFVector)) or len(v) != self._degree:
+            return False
+        if self._base is _sa().ZZ and v.base_ring() is self._base:
+            # Comparison with an ambient ZZ-vector requires a common
+            # parent, even when this one vector has integral coordinates.
+            if self._entry_ring is not self._base and (not isinstance(v, _ModuleVector) or v.parent()._basis is None):
+                if not self._contains_ambient():
+                    return False
+            if self._basis is None and getattr(v, "_entry_ring", self._base) is not self._base:
+                if not v.parent()._contains_ambient():
+                    return False
+        if v.base_ring() is _sa().SR:
+            if not _symbolic_conversion(self, v):
+                return False
+            v = _symbolic_entries(v)
+        if _is_ffvector(v) and v.base_ring().characteristic() != 0:
+            if self._base is not _sa().ZZ:
+                return False
+            v = vector(self._base, v)
+        return self._contains_entries(v)
+
+    span_of_basis = _span_of_basis
+
+    def submodule(self, gens):
+        """The span of generators in this module."""
+        return self._span(gens, check=True)
+
+    def span(self, gens):
+        """Span in the ambient module, even for generators outside self."""
+        return self._span(gens, check=False)
+
+    def _span(self, gens, check):
+        m = _generators(self, gens, check)
+        rows = m.row_space()._basis if m.nrows() and m.ncols() else []
+        return type(self)(self._base, self._degree, rows)
+
+    def _echelon_basis(self):
+        return self.basis_matrix().row_space()._basis if self._user_basis and self._basis else self._basis
+
+    def __eq__(self, other):
+        if not isinstance(other, (_BasedModule, FreeModule_)) or self._base is not other._base or self._degree != other._degree:
+            return False
+        if self is other:
+            return True
+        if self._base is _sa().QQ and isinstance(other, VectorSpace_QQ):
+            return self.dimension() == other.dimension()
+        if isinstance(other, _AmbientZZ):
+            rows = None
+        else:
+            rows = other._echelon_basis() if isinstance(other, _BasedModule) else other._basis
+        if self._basis is None or rows is None:
+            basis = rows if self._basis is None else self._echelon_basis()
+            return basis is None or (len(basis) == self._degree and all(
+                x == int(i == j) for i, r in enumerate(basis) for j, x in enumerate(r)))
+        return self._echelon_basis() == rows
+
+
+def _symbolic_conversion(target, v):
+    if not isinstance(v, _ModuleVector):
+        if isinstance(target, _AmbientZZ) or target._basis is None:
+            return True
+        if not hasattr(target, "_ambient_sr"):
+            target._ambient_sr = _symbolic_space_ready
+        return target._ambient_sr
+    source = v.parent()
+    # Conversion out of a symbolic kernel requires the target space
+    # (extended to SR) to lie in that kernel, even for a shared vector.
+    if source.degree() != target.degree():
+        return False
+    if source.dimension() == source.degree():
+        return True
+    if isinstance(target, _AmbientZZ) or target.dimension() > source.dimension():
+        return False
+    if not target.dimension():
+        return True
+    basis = Matrix(_sa().QQ, (_symbolic_entries(r) for r in source._basis))
+    try:
+        basis.solve_left(target.basis_matrix())
+        return True
+    except ValueError:
+        return False
+
+
+def _symbolic_entries(v):
+    entries = [_sr_rational(x) for x in v]
+    if not all(isinstance(x, (int, _F)) or type(x).__name__ == "Rational" for x in entries):
+        raise NotImplementedError("symbolic submodule membership requires exact rational entries")
+    return entries
+
+
+class _BasedSpace(_BasedModule):
+    subspace = _BasedModule.submodule
+
+
+class VectorSpace_QQ(FreeModule_):
+    """QQ^n.
+
+    EXAMPLES::
+
+        sage: V = VectorSpace(QQ, 3); V
+        Vector space of dimension 3 over Rational Field
+        sage: V([1, 2, 3]), V.dimension(), V.zero()
+        ((1, 2, 3), 3, (0, 0, 0))
+    """
+
+    def __init__(self, n):
+        self._base, self._degree = _sa().QQ, _vector_dim(n)
+        self._basis = None
+
+    def __repr__(self):
+        return "Vector space of dimension %d over Rational Field" % self._degree
+
+    def __call__(self, x=0):
+        """The vector with entries x (0: the zero vector).
+
+        EXAMPLES::
+
+            sage: VectorSpace(QQ, 3)([1, 2, 3/4])
+            (1, 2, 3/4)
+        """
+        if isinstance(x, int) and x == 0:
+            return self.zero()
+        _admit_plain_vector(self._degree)
+        v = _bounded_list(_module_entries(x), self._degree)
+        if len(v) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        w = Vector(_norm(_F(t)) for t in v)
+        w._ring = _sa().QQ
+        return w
+
+    def basis(self):
+        """The standard basis.
+
+        EXAMPLES::
+
+            sage: VectorSpace(QQ, 2).basis()
+            [(1, 0), (0, 1)]
+        """
+        import _sage_ffmat
+        n, _ = _shape(self._degree, self._degree)
+        return _sage_ffmat._Basis([self._qq_vector(int(i == j) for j in range(n)) for i in range(n)])
+
+    @staticmethod
+    def _qq_vector(entries):
+        w = Vector(entries)
+        w._ring = _sa().QQ
+        return w
+
+    gens = basis
+
+    def dimension(self):
+        """The dimension.
+
+        EXAMPLES::
+
+            sage: VectorSpace(QQ, 4).dimension()
+            4
+        """
+        return _sa().Integer(self._degree)
+
+    rank = dimension
+
+    def zero(self):
+        """The zero vector.
+
+        EXAMPLES::
+
+            sage: VectorSpace(QQ, 2).zero()
+            (0, 0)
+        """
+        _admit_plain_vector(self._degree)
+        w = Vector([0] * self._degree)
+        w._ring = _sa().QQ
+        return w
+
+    def basis_matrix(self):
+        """The identity matrix.
+
+        EXAMPLES::
+
+            sage: VectorSpace(QQ, 2).basis_matrix()
+            [1 0]
+            [0 1]
+        """
+        return identity_matrix(_sa().QQ, self._degree)
+
+    def coordinate_vector(self, v):
+        """The coordinates of v: v itself.
+
+        EXAMPLES::
+
+            sage: VectorSpace(QQ, 2).coordinate_vector([1, 2])
+            (1, 2)
+        """
+        return self(v)
+
+    span_of_basis = _span_of_basis
+
+    def coordinates(self, v):
+        return list(self.coordinate_vector(v))
+
+    def random_element(self):
+        """A random vector.
+
+        EXAMPLES::
+
+            sage: len(VectorSpace(QQ, 3).random_element())
+            3
+        """
+        import random as _r
+        _admit_plain_vector(self._degree)
+        return Vector(_norm(_F(_r.randint(-2, 2), _r.randint(1, 2))) for _ in range(self._degree))
+
+    def __contains__(self, v):
+        if isinstance(v, dict):
+            return False
+        if isinstance(v, _ModuleVector) and v.base_ring() is _sa().SR:
+            if not _symbolic_conversion(self, v):
+                return False
+            v = _symbolic_entries(v)
+        try:
+            v = _bounded_list(v, min(self._degree, _allocation_allowance() // _SLOT_BYTES))
+            return len(v) == self._degree and all(_F(x) is not None for x in v)
+        except (TypeError, ValueError):
+            return False
+
+    def __eq__(self, o):
+        return (isinstance(o, (_BasedSpace, FreeModule_)) and o._base is self._base
+                and o._degree == self._degree and o.dimension() == self._degree)
+
+    def __hash__(self):
+        return hash(("QQ^n", self._degree))
+
+
+class _AmbientZZ(FreeModule_):
+    """ZZ^n."""
+
+    def __init__(self, n):
+        self._base, self._degree = _sa().ZZ, n
+
+    @property
+    def _basis(self):
+        # (built when asked for: vector(range(10^6)).parent() would build
+        # a 10^6 x 10^6 identity)
+        n, _ = _shape(self._degree, self._degree)
+        return [[int(i == j) for j in range(n)] for i in range(n)]
+
+    def __repr__(self):
+        return "Ambient free module of rank %d over the principal ideal domain Integer Ring" % self._degree
+
+    def __call__(self, x):
+        """The vector with entries x.
+
+        EXAMPLES::
+
+            sage: vector([1, 2]).parent()([3, 4])
+            (3, 4)
+        """
+        return Vector(_norm(t) for t in _bounded_list(_module_entries(x), self._degree))
+
+
+class _AmbientOther:
+    def __init__(self, R, n):
+        self._R, self._n = R, n
+
+    def __repr__(self):
+        if repr(self._R) == "Symbolic Ring":
+            return "Vector space of dimension %d over Symbolic Ring" % self._n
+        return "Vector space of dimension %d over %r" % (self._n, self._R)
+
+    def base_ring(self):
+        """The base ring.
+
+        EXAMPLES::
+
+            sage: vector([QQbar(2).sqrt(), 1]).parent().base_ring()
+            Algebraic Field
+        """
+        return self._R
+
+
+class _VectorSpacesWithBasis:
+    def __init__(self, finite):
+        self._finite = finite
+
+    def __repr__(self):
+        dim = "finite dimensional " if self._finite else ""
+        return "Category of %svector spaces with basis over Rational Field" % dim
+
+
+_qq_with_basis = _VectorSpacesWithBasis(True)
+_qq_with_basis_general = _VectorSpacesWithBasis(False)
+
+
+class CombinatorialFreeModule:
+    """A finite free module over QQ with basis indexed by a finite set.
+
+    EXAMPLES::
+
+        sage: E = CombinatorialFreeModule(QQ, [1, 2, 3])
+        sage: E.term(1) + 2*E.basis()[3]
+        B[1] + 2*B[3]
+    """
+
+    _modules = {}
+
+    def __new__(cls, base, basis_keys, **kwds):
+        # Equal presentations share their parent and hence named Hom sets.
+        from weakref import ref
+        if base is not _sa().QQ or kwds:
+            raise NotImplementedError("CombinatorialFreeModule supports finite bases over QQ with default options")
+        keys = tuple(_bounded_list(iter(basis_keys)))
+        saved = cls._modules.get(keys)
+        self = saved() if saved is not None else None
+        if self is not None:
+            return self
+        self = object.__new__(cls)
+        self._keys = keys
+        self._indices = set(keys)
+        if len(self._indices) != len(self._keys):
+            raise NotImplementedError("CombinatorialFreeModule requires distinct basis keys")
+        self._homs = {}
+        self._basis = _ModuleBasis(self)
+        self._zero = _ModuleElement(self, {})
+
+        def forget(dead):
+            if cls._modules.get(keys) is dead:
+                del cls._modules[keys]
+
+        cls._modules[keys] = ref(self, forget)
+        return self
+
+    def dimension(self):
+        return _sa().Integer(len(self._keys))
+
+    def base_ring(self):
+        return _sa().QQ
+
+    def __repr__(self):
+        return "Free module generated by {%s} over Rational Field" % ", ".join(map(repr, self._keys))
+
+    def __eq__(self, other):
+        return isinstance(other, CombinatorialFreeModule) and self._keys == other._keys
+
+    def category(self):
+        return _qq_with_basis
+
+    def basis(self):
+        return self._basis
+
+    def term(self, index, coeff=1):
+        c = _sa().QQ(1 if coeff is None else coeff)
+        return _ModuleElement(self, {index: c} if c else {})
+
+    def zero(self):
+        return self._zero
+
+    def __contains__(self, v):
+        return isinstance(v, _ModuleElement) and v.parent() is self
+
+    def _hom(self, target, category):
+        if category is None:
+            category = self.category()
+        if not isinstance(target, CombinatorialFreeModule) or category not in (self.category(), _qq_with_basis_general):
+            raise NotImplementedError("Hom requires finite combinatorial free modules over QQ with basis")
+        key = (target._keys, category)
+        if key not in self._homs:
+            self._homs[key] = _ModuleHomset(self, target, category)
+        return self._homs[key]
+
+    def module_morphism(self, on_basis=None, *args, codomain=None, triangular=None, diagonal=None, category=None, **kwds):
+        """Extend the images of basis vectors, or diagonal coefficients, linearly."""
+        if args and (len(args) != 1 or args[0] is not None):
+            if len(args) == 1 and on_basis is not None:
+                raise ValueError("module_morphism() takes exactly one option out of `matrix`, `on_basis`, `function`, `diagonal`")
+            raise TypeError("specify the codomain by keyword")
+        if (kwds or triangular not in (None, "lower", "upper")
+                or (on_basis is None) == (diagonal is None) or codomain is None):
+            raise NotImplementedError("module_morphism requires on_basis or diagonal and a codomain")
+        if diagonal is not None and category is None:
+            category = _qq_with_basis_general
+        parent = self._hom(codomain, category)
+        if diagonal is not None:
+            if triangular is not None or codomain != self:
+                raise NotImplementedError("diagonal module_morphism requires the same basis and no triangular option")
+        # Triangularity describes the basis images. Forward application
+        # uses the same linear extension for either orientation.
+        return _ModuleMorphism(parent, on_basis, diagonal, triangular)
+
+
+class _ModuleBasis:
+    def __init__(self, module):
+        self._module = module
+        self._elements = {}
+
+    def __len__(self):
+        return len(self._module._keys)
+
+    def __getitem__(self, key):
+        if key not in self._module._indices:
+            raise KeyError(key)
+        if key not in self._elements:
+            self._elements[key] = self._module.term(key)
+        return self._elements[key]
+
+    def __iter__(self):
+        return (self[k] for k in self._module._keys)
+
+    def __repr__(self):
+        return "Finite family {%s}" % ", ".join("%r: %r" % (k, self[k]) for k in self._module._keys)
+
+
+class _ModuleElement:
+    """Sparse coefficients, omitting zeros."""
+
+    def __init__(self, module, terms):
+        self._module, self._terms = module, terms
+
+    def parent(self):
+        return self._module
+
+    def __repr__(self):
+        from _sage_combinat import _key
+        parts = []
+        for k in sorted(self._terms, key=_key):
+            c = self._terms[k]
+            sign = (" - " if c < 0 else " + ") if parts else ("-" if c < 0 else "")
+            parts.append(sign + ("" if abs(c) == 1 else "%s*" % abs(c)) + "B[%r]" % (k,))
+        return "".join(parts) or "0"
+
+    def __bool__(self):
+        return bool(self._terms)
+
+    def __eq__(self, other):
+        if isinstance(other, _ModuleElement):
+            return self._module == other._module and self._terms == other._terms
+        return isinstance(other, int) and other == 0 and not self._terms
+
+    def __add__(self, other):
+        if not isinstance(other, _ModuleElement):
+            return self if isinstance(other, int) and other == 0 else NotImplemented
+        if self._module != other._module:
+            return NotImplemented
+        terms = self._terms.copy()
+        for k, c in other._terms.items():
+            terms[k] = terms.get(k, 0) + c
+            if not terms[k]:
+                del terms[k]
+        return _ModuleElement(self._module, terms)
+
+    __radd__ = __add__
+
+    def __neg__(self):
+        return self * -1
+
+    def __sub__(self, other):
+        return self + (-other)
+
+    def __rsub__(self, other):
+        return -self if isinstance(other, int) and other == 0 else NotImplemented
+
+    def __truediv__(self, scalar):
+        return self * (_sa().QQ(1) / _sa().QQ(scalar))
+
+    def __mul__(self, scalar):
+        c = _sa().QQ(scalar)
+        return _ModuleElement(self._module, {k: c*v for k, v in self._terms.items()} if c else {})
+
+    __rmul__ = __mul__
+
+
+class _ModuleHomset:
+    def __init__(self, domain, codomain, category):
+        self._domain, self._codomain = domain, codomain
+        self._category = category
+        self._name = None
+
+    def rename(self, name):
+        self._name = name
+
+    def __eq__(self, other):
+        return (isinstance(other, _ModuleHomset) and self._domain == other._domain
+                and self._codomain == other._codomain and self._category is other._category)
+
+    def __contains__(self, f):
+        return isinstance(f, _ModuleMorphism) and f.parent() == self
+
+    def __repr__(self):
+        if self._name is not None:
+            return self._name
+        return "Set of Morphisms from %r to %r in %s" % (self._domain, self._codomain, self._category)
+
+
+class _ModuleMorphism:
+    def __init__(self, parent, on_basis, diagonal, triangular):
+        self._parent, self._on_basis = parent, on_basis
+        self._diagonal, self._triangular = diagonal, triangular
+
+    def __eq__(self, other):
+        return (isinstance(other, _ModuleMorphism) and self._parent == other._parent
+                and self._on_basis == other._on_basis and self._diagonal == other._diagonal
+                and self._triangular == other._triangular)
+
+    def parent(self):
+        return self._parent
+
+    def __repr__(self):
+        source, target = self._parent._domain, self._parent._codomain
+        if source == target:
+            return "Generic endomorphism of %r" % source
+        return "Generic morphism:\n  From: %r\n  To:   %r" % (source, target)
+
+    def __call__(self, v):
+        if not isinstance(v, _ModuleElement) or v.parent() != self._parent._domain:
+            raise NotImplementedError("module_morphism requires an element of its domain")
+        out = self._parent._codomain.zero()
+        for i, c in v._terms.items():
+            if self._diagonal is None:
+                out += self._on_basis(i) * c
+            else:
+                out += self._parent._codomain.term(i, self._diagonal(i)) * c
+        return out

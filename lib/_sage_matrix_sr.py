@@ -22,7 +22,7 @@ symbolic workspace), and the total size of the working expressions is
 checked after each row operation (_SR_MAX_CHARS).
 """
 
-from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list
+from _sage_matrix import Matrix, Vector, _shape, _sa, _norm, _bounded_list
 
 # the most rows or columns of a workspace the symbolic paths admit (the
 # augmented width included: inverse admits n <= 8, its n x 2n workspace)
@@ -295,6 +295,7 @@ def right_kernel(a):
         [   1 -1/x]
     """
     m, n = a.nrows(), a.ncols()
+    from _sage_free_module import FreeModule_
     SR = _sa().SR
     if n == 0:
         return FreeModule_(SR, 0, [])
@@ -449,6 +450,7 @@ def left_kernel(a):
     """{v : v a = 0} (kernel() is this, as in Sage)."""
     m, n = a.nrows(), a.ncols()
     if m == 0:
+        from _sage_free_module import FreeModule_
         return FreeModule_(_sa().SR, 0, [])
     _shape(m, m)
     return right_kernel(Matrix(_sa().SR, a._raw_columns(), m))
