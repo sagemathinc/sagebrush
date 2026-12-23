@@ -147,6 +147,8 @@ t(lambda: g.update(nope=1))
 t(lambda: GridSpecFromSubplotSpec(1, 1, g))
 t(lambda: GridSpec(1, 1).subplots())
 t(lambda: g.subplots(sharex="x"))
+t(lambda: g.subplots(bogus=1))
+t(lambda: g[0].subgridspec(1, 2).update(wspace=0))
 t(lambda: g[0, 1:].get_position(fig))
 print(g[0, 1:] == g[0, 1:], g[0, 1:] == g[0, 1], g[1, 1:].rowspan, g[1, 1:].colspan, g.get_geometry())
 print([[float(v) for v in x] for x in g.get_grid_positions(fig)])
@@ -171,6 +173,8 @@ print(g.subplots(squeeze=False).shape, GridSpec(1, 3, figure=fig).subplots().sha
     "TypeError subplot_spec must be type SubplotSpec, usually from GridSpec, or axes.get_subplotspec.",
     "ValueError GridSpec.subplots() only works for GridSpecs created with a parent figure",
     "ValueError 'x' is not a valid value for sharex. Supported values are 'all', 'row', 'col', 'none', False, True",
+    "TypeError GridSpecBase.subplots() got an unexpected keyword argument 'bogus'",
+    "AttributeError 'GridSpecFromSubplotSpec' object has no attribute 'update'",
     "ok Bbox",
     "True False range(1, 2) range(1, 3) (2, 3)",
     "[[0.53, 0.10999999999999999], [0.88, 0.46], [0.125, 0.3985294117647059, 0.6720588235294118], [0.3529411764705882, 0.6264705882352941, 0.9]]",

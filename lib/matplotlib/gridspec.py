@@ -41,7 +41,7 @@ class _Grid:
     def get_geometry(self):
         return self.nrows, self.ncols
 
-    def get_grid_positions(self, fig):
+    def get_grid_positions(self, fig=None):
         """(bottoms, tops, lefts, rights) of the cells, in fractions of the figure fig (None: rcParams' subplot
         parameters), by matplotlib's sums."""
         from matplotlib._axes_geometry import _cumsum
@@ -70,13 +70,17 @@ class _Grid:
         # (a flat index, row by row)
         return SubplotSpec(self, *span(key, self.nrows * self.ncols, "GridSpec"))
 
-    def subplots(self, *, sharex=False, sharey=False, squeeze=True, subplot_kw=None):
+    def subplots(self, **kw):
         """An Axes on every cell of the grid, added to its figure: as Figure.subplots returns them (sharex=, sharey=,
         squeeze= and subplot_kw= too)."""
+        for k in kw:
+            if k not in ("sharex", "sharey", "squeeze", "subplot_kw"):
+                raise TypeError("GridSpecBase.subplots() got an unexpected keyword argument %r" % k)
         if self.figure is None:
             raise ValueError("GridSpec.subplots() only works for GridSpecs created with a parent figure")
         from matplotlib.pyplot import _subplots_on
-        return _subplots_on(self.figure, self.nrows, self.ncols, sharex, sharey, squeeze, subplot_kw, self)
+        return _subplots_on(self.figure, self.nrows, self.ncols, kw.get("sharex", False), kw.get("sharey", False),
+                            kw.get("squeeze", True), kw.get("subplot_kw"), self)
 
 
 class GridSpec(_Grid):
@@ -148,10 +152,10 @@ class SubplotSpec:
         inside = getattr(self._gs, "_subplot_spec", None)
         return self if inside is None else inside.get_topmost_subplotspec()
 
-    def get_position(self, figure):
+    def get_position(self, fig=None):
         """Its box in the figure, a Bbox in figure coordinates."""
         from matplotlib._axes_geometry import Bbox
-        bottoms, tops, lefts, rights = self._gs.get_grid_positions(figure)
+        bottoms, tops, lefts, rights = self._gs.get_grid_positions(fig)
         n = self._gs.ncols
         rows, cols = (self.num1 // n, self.num2 // n), (self.num1 % n, self.num2 % n)
         return Bbox.from_extents(min(lefts[c] for c in cols), min(bottoms[r] for r in rows),
@@ -176,6 +180,10 @@ class GridSpecFromSubplotSpec(_Grid):
         self._wspace, self._hspace, self._subplot_spec = wspace, hspace, subplot_spec
         self.figure = subplot_spec.get_gridspec().figure
         self._shape(nrows, ncols, width_ratios, height_ratios)
+
+    def update(self, **kw):
+        # (matplotlib's has no update: its error)
+        raise AttributeError("'GridSpecFromSubplotSpec' object has no attribute 'update'")
 
     def get_topmost_subplotspec(self):
         return self._subplot_spec.get_topmost_subplotspec()
