@@ -112,3 +112,52 @@ Z T^2 + (-x - 2)*T + 2*x - 1 | Univariate Polynomial Ring in x over Integer Ring
 XY T^2 - 2*x*T + x^2 - y | Multivariate Polynomial Ring in x, y over Rational Field
 pq T^2 + (-x - y)*T + x*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
 3 T^3 + 2*x*T^2 + (2*x^2 + 4)*T + 3*x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 5
+numbers beside polynomials over a finite ring are in the ring, and is_invertible is over the ring
+GF5[x,y] put 7 ([2 x], x + 2)
+GF5[x,y] put 7 ([1 2], x + 2)
+GF5[x,y] put -1 ([-1  x], x - 1)
+GF5[x,y] put -1 ([ 1 -1], x - 1)
+GF5[x,y] ([2 x], (2, x), [ -1 2*x], [2 1]/[x 1], True, True, [ 2  x]/[-2  x], [ -1 2*x]/[2*x x^2], [   -2 x + 1], 0)
+GF5[x,y] invertible [False, True, True, False, True, True, False]
+GF5[x] put 7 ([2 x], x + 2)
+GF5[x] put 7 ([1 2], x + 2)
+GF5[x] put -1 ([4 x], x + 4)
+GF5[x] put -1 ([1 4], x + 4)
+GF5[x] ([2 x], (2, x), [  4 2*x], [2 1]/[x 1], True, True, [2 x]/[3 x], [  4 2*x]/[2*x x^2], [    3 x + 1], 0)
+GF5[x] invertible [False, True, True, False, True, True, False]
+its fractions put 7 ([  2 1/x], (2*x + 1)/x)
+its fractions put 7 ([1 2], (2*x + 1)/x)
+its fractions put -1 ([ -1 1/x], (-x + 1)/x)
+its fractions put -1 ([ 1 -1], (-x + 1)/x)
+its fractions ([  2 1/x], (2, 1/x), [ -1 2/x], [  2   1]/[1/x   1], True, True, [  2 1/x]/[ -2 1/x], [   -1   2/x]/[  2/x 1/x^2], [       -2 (x + 1)/x], 0)
+its fractions invertible [True, True, True, False, True, True, False]
+GF25[x] put 7 ([2 x], x + 2)
+GF25[x] put 7 ([1 2], x + 2)
+GF25[x] put -1 ([4 x], x + 4)
+GF25[x] put -1 ([1 4], x + 4)
+GF25[x] ([2 x], (2, x), [  4 2*x], [2 1]/[x 1], True, True, [2 x]/[3 x], [  4 2*x]/[2*x x^2], [    3 x + 1], 0)
+GF25[x] invertible [False, True, True, False, True, True, False]
+Z/6[x] put 7 ([1 x], x + 1)
+Z/6[x] put 7 ([1 1], x + 1)
+Z/6[x] put -1 ([5 x], x + 5)
+Z/6[x] put -1 ([1 5], x + 5)
+Z/6[x] ([1 x], (1, x), [1 x], [1 0]/[x 0], False, False, [1 x]/[2 x], [  1   x]/[  x x^2], [1 x], 3*x)
+Z/6[x] invertible [False, True, False, False, False, True, False]
+QQ[x] put 7 ([7 x], x + 7)
+QQ[x] put 7 ([1 7], x + 7)
+QQ[x] put -1 ([-1  x], x - 1)
+QQ[x] put -1 ([ 1 -1], x - 1)
+QQ[x] ([7 x], (7, x), [ 49 7*x], [7 6]/[x 6], False, False, [7 x]/[8 x], [ 49 7*x]/[7*x x^2], [   13 x + 6], 15*x)
+QQ[x] invertible [False, True, True, False, True, True, False]
+K[x] put 7 ([7 x], x + 7)
+K[x] put 7 ([1 7], x + 7)
+K[x] put -1 ([-1  x], x - 1)
+K[x] put -1 ([ 1 -1], x - 1)
+K[x] ([7 x], (7, x), [ 49 7*x], [7 6]/[x 6], False, False, [7 x]/[8 x], [ 49 7*x]/[7*x x^2], [   13 x + 6], 15*x)
+K[x] invertible [False, True, True, False, True, True, False]
+QQ[x,y] put 7 ([7 x], x + 7)
+QQ[x,y] put 7 ([1 7], x + 7)
+QQ[x,y] put -1 ([-1  x], x - 1)
+QQ[x,y] put -1 ([ 1 -1], x - 1)
+QQ[x,y] ([7 x], (7, x), [ 49 7*x], [7 6]/[x 6], False, False, [7 x]/[8 x], [ 49 7*x]/[7*x x^2], [   13 x + 6], 15*x)
+QQ[x,y] invertible [False, True, True, False, True, True, False]

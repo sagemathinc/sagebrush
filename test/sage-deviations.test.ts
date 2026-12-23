@@ -38,6 +38,18 @@ test("a literal after a comment inside an f-string field is preparsed (Sage 10.1
   assert.notEqual(preparse(src), sage);
 });
 
+test("an injective matrix over QQ[x, y] has the zero kernel (Sage 10.10 raises ArithmeticError)", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "sb-dev-")), "t.sage");
+  writeFileSync(file, `x, y = QQ['x,y'].gens()
+print(matrix([[x, 1], [y, 1]]).right_kernel_matrix().dimensions(), matrix([[x, 1], [1, y]]).right_kernel().dimension())
+try: print(matrix([[x, y]]).right_kernel_matrix())
+except Exception as e: print(type(e).__name__)
+`);
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--sage", file], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "(0, 2) 0\nNotImplementedError\n");
+});
+
 test("a polynomial over GF(p) times a matrix or a vector over QQ[x, y] is refused (Sage 10.10 reduces the rationals mod p)", () => {
   // [the row, Sage 10.10's answer]
   const rows: [string, string][] = [
@@ -46,12 +58,14 @@ test("a polynomial over GF(p) times a matrix or a vector over QQ[x, y] is refuse
     ["(1/u)*M", "[ -2 1/x]"],
     ["u*v", "(-2*x^2, x)"],
     ["v*u", "(-2*x^2, x)"],
+    ["matrix([[1/2]])*w", "[3*x]"],
+    ["vector([1/2])/w", "(3/x)"],
     // Sage refuses these two itself
     ["matrix([[u, 1]]) + M", "TypeError"],
     ["matrix([[u]])*M", "TypeError"],
   ];
   const file = join(mkdtempSync(join(tmpdir(), "sb-dev-")), "t.sage");
-  writeFileSync(file, `u = GF(5)['x,y'].gen(0); p = QQ['x,y'].gen(0); M = matrix([[p/2, 1]]); v = vector([p/2, 1])
+  writeFileSync(file, `u = GF(5)['x,y'].gen(0); w = GF(5)['x'].gen(); p = QQ['x,y'].gen(0); M = matrix([[p/2, 1]]); v = vector([p/2, 1])
 for s in ${JSON.stringify(rows.map((r) => r[0]))}:
     try: print(eval(s))
     except Exception as e: print(type(e).__name__)

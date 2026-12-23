@@ -1554,6 +1554,10 @@ class Matrix:
             # (entries in QQ: SR(2) is 2 there, as Sage converts it; kept
             # as SR it reached sagebrush.linalg, whose Fraction() refused it)
             self._rows = [[_sr_rational(x) for x in r] for r in self._rows]
+        elif base is _sa().SR:
+            P = _finite_ring_of_entries(self._rows)
+            if P is not None:
+                self._rows = [_reduced_numbers(P, r) for r in self._rows]
         self._immutable = False
         # the number of columns, kept when there are no rows (a 0 x 3
         # matrix was 0 x 0: the systematic review's LIN-F4)
@@ -1839,6 +1843,10 @@ class Matrix:
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 from _sage_expr import _ObjectExpression
                 return _ObjectExpression(x)
+            if type(x) is not bool and isinstance(x, (int, _F)):
+                P = _finite_ring_of_entries(self._rows)
+                if P is not None:
+                    return P(x)
             return sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
             if isinstance(x, str):
@@ -2892,16 +2900,22 @@ class Matrix:
             (True, False)
             sage: matrix(QQ, 2, [2, 0, 0, 1]).is_invertible(), matrix(QQ, 2, 3, range(6)).is_invertible()
             (True, False)
+            sage: x = QQ['x'].gen(); matrix([[x]]).is_invertible(), matrix([[x, 1], [-1, 0]]).is_invertible()
+            (False, True)
         """
         if not self.is_square():
             return False
         d = self.det()
         if self._base is _sa().ZZ:
             return d in (1, -1)
-        if type(d).__name__ == "MPolynomial":
-            # (over K[x, y, ...] or ZZ[x, y, ...]: the constants that are units)
+        P = _ring_of_entries(self) if self._base is _sa().SR else None
+        if P is not None:
+            # (over K[x], ZZ[x, y], ...: the constants that are units)
+            R, d = P.base_ring(), P(d)
             c = d.constant_coefficient()
-            return d.is_constant() and (c in (1, -1) if d.parent().base_ring() is _sa().ZZ else c != 0)
+            return bool(d == c and (c in (1, -1) if R is _sa().ZZ else c != 0 if R.is_field() else c.is_unit()))
+        if type(d).__name__ == "Polynomial_nf":
+            return bool(d.degree() == 0)
         return d != 0
 
     def is_symmetric(self):
@@ -4848,6 +4862,9 @@ def vector(*args):
             v = Vector(sa.SR(x) for x in entries)
             v._ring = ring
             return v
+        P = _finite_ring_of_entries([entries])
+        if P is not None:
+            entries = _reduced_numbers(P, entries)
     if ring is sa.SR:
         entries = [_symbolic_entry(x) for x in entries]
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
@@ -5857,6 +5874,25 @@ Matrix_ = matrix
 def _is_polynomial(e):
     """Whether e is an element of a polynomial ring (or of its fractions) kept as a matrix's entry."""
     return bool(getattr(e, "_sb_ring_element", False))
+
+
+def _reduced_numbers(P, r):
+    """The list r with its numbers converted to P, a ring of polynomials or their fractions of positive characteristic."""
+    if any(isinstance(x, _F) for x in r) and type(P).__name__ != "_FractionField":
+        raise TypeError("no common canonical parent for objects with parents: 'Rational Field' and '%r'" % (P,))
+    return [P(x) if isinstance(x, int) or isinstance(x, _F) else x for x in r]
+
+
+def _finite_ring_of_entries(rows):
+    """The parent of the polynomials or fractions among the entries when 1 + ... + 1 = 0 in it, or None."""
+    for r in rows:
+        for x in r:
+            if _is_polynomial(x):
+                P = x.parent()
+                return P if getattr(P, "characteristic", int)() else None
+            if not isinstance(x, (int, _F)):
+                return None  # (expressions)
+    return None
 
 
 def _ring_of_entries(M):

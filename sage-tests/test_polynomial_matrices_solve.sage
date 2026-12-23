@@ -18,3 +18,15 @@ for n, M in (('X', matrix([[1/X, Y]])), ('XY', matrix([[X, Y]])), ('v', vector([
 r('X 0', lambda: matrix([[1/X, Y]]).subs(x=0)); r('scalar', lambda: ((1/x).subs(x=2), (1/U).subs(x=2), (X/Y).subs(x=2), (1/x).subs(y=2))); r('scalar 0', lambda: (1/x).subs(x=0))
 for n, A in (('x', [[x, 1], [1, 2*x]]), ('t', [[t, 1], [1, t]]), ('U', [[U, 1], [1, U]]), ('Z', [[Z, 1], [1, 2]]), ('XY', [[X, Y], [1, X]]), ('pq', [[p, 1], [1, q]]), ('3', [[x, 1, 2], [x^2, x, 1], [0, 1, x]])):
     f = matrix(A).charpoly('T'); print(n, f, '|', f.base_ring())
+print("numbers beside polynomials over a finite ring are in the ring, and is_invertible is over the ring")
+k = GF(25, 'a')['x'].gen(); m = Zmod(6)['x'].gen(); y = QuadraticField(2, 'd')['x'].gen(); u = p
+def put(e, i, c):
+    A = matrix([[1, e]]); A[0, i] = c
+    return A, A[0, i] + e
+def block(e):
+    A = matrix([[1, e], [e, 1]]); A[0] = [7, 8]; A[:, 1] = 6
+    return A
+for n, e in (('GF5[x,y]', u), ('GF5[x]', x), ('its fractions', 1/u), ('GF25[x]', k), ('Z/6[x]', m), ('QQ[x]', U), ('K[x]', y), ('QQ[x,y]', X)):
+    for c in (7, -1): r('%s put %s' % (n, c), lambda: put(e, 0, c)); r('%s put %s' % (n, c), lambda: put(e, 1, c))
+    A = matrix([[7, e]]); r(n, lambda: (A, vector([7, e]), A*7, block(e), A[0, 0] == 2, A == matrix([[2, e]]), A.stack(vector([8, e])), A.transpose()*A, A + matrix([[6, 6]]), vector([7, e])*vector([e, 8])))
+    r(n + ' invertible', lambda: [matrix(R).is_invertible() for R in ([[e]], [[e, 1], [-1, 0]], [[2, 2], [e, e + 1]], [[e, e], [1, 1]], [[3, e], [0, 1]], [[1, e], [0, 1]], [[e, 1]])])
