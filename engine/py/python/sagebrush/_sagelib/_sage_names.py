@@ -312,7 +312,7 @@ DEPS = {
     '_sage_crystals': ('_sage_lie',),
     '_sage_enumerated': ('_sage_combinat',),
     '_sage_ff': ('_sage_frac',),
-    '_sage_ffmat': ('_sage_ff',),
+    '_sage_ffmat': ('_sage_ff', '_sage_matrix'),
     '_sage_graph': ('sage_plot',),
     '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),

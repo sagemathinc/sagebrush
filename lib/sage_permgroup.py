@@ -289,7 +289,8 @@ class PermutationGroupElement:
         return a == b
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def __lt__(self, other):
         a, b = self._common(other)
