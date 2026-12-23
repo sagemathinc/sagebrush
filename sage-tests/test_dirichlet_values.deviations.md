@@ -4,7 +4,7 @@ Every line of test_dirichlet_values.out is Sage 10.10's output. The inputs below
 
 ## Refused now, as in Sage: values over Q(zeta_2) with other kinds of numbers
 
-Until #19824 the values of a character of order at most 2 were plain integers here. They lie in the group's field, Q(zeta_2), as in Sage, and arithmetic of such a value with a decimal, an element of RDF, GF(p), Zmod(n) or Qp, or a Python float is a TypeError, as in Sage. These worked before #19824 and are refused since:
+Until #19824 the values of a character of order at most 2 were plain integers here. They lie in the group's field, as in Sage. When that is Q(zeta_2), so for the default field at every modulus dividing 24, arithmetic of a value with a decimal, an element of RDF, GF(p), Zmod(n) or Qp, or a Python float is a TypeError, as in Sage. (Over a larger field decimals, RDF and floats work: `(p^2)(2)*2.0` is -2.00000000000000; over QQ too, such as the values of `kronecker_character(5)`.) These worked before #19824 and are refused since:
 
 - `c(2)*2.0`, `c(2) + RDF(2)`, `c(2)*GF(5)(2)`, `c(2)*Zmod(6)(5)`, `c(2)*Qp(5)(2)`
 - `sum(c(n)*1.0/n for n in range(1, 50))`, `sum(c(n)*GF(5)(n) for n in range(5))`
@@ -18,7 +18,7 @@ What to write instead (each gives the same in Sage):
 
 ## Refused here, computed by Sage
 
-- `.real()`, `.imag()` and `.numerator()` of a value. Sage refuses them only over Q(zeta_2), where they are an AttributeError in both. Over larger fields Sage computes: `p(2).real()` is 0, `p(2).imag()` is 1, `DirichletGroup(7)[0](2).numerator()` is 1. Here they are an AttributeError over every cyclotomic field. The functions `real(p(2))` and `imag(p(2))` work.
+- `.real()`, `.imag()` and `.numerator()` of a value. Sage refuses them only over Q(zeta_2), where they are an AttributeError in both. Over larger fields Sage computes: `p(2).real()` is 0, `p(2).imag()` is 1, `DirichletGroup(7)[0](2).numerator()` is 1. Here they are an AttributeError over every cyclotomic field. For `DirichletGroup(3, QQ)` and `DirichletGroup(3, ZZ)`, `.real()` is a TypeError here and -1 in Sage. The functions `real(p(2))` and `imag(p(2))` work.
 - Modular symbols with a character whose values lie in a finite field (Sage refuses modular forms and cusp forms with one, as we do).
 - `DirichletGroup(5, RR)`.
 - A polynomial or power series over Q(zeta_6) times an element of Q(zeta_12): no common field is made for the coefficients.
