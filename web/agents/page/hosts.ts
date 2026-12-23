@@ -43,6 +43,7 @@ if (typeof location !== "undefined" && !("none" in found)) {
 }
 
 const UNSURE = "This browser couldn't make sure whose hosts these are. Close this site's other tabs, then try again.";
+const CHANGED = "Another tab of this site changed this browser's hosts just now, so nothing was paired. Try again.";
 
 function dialog(): HTMLDialogElement {
   const d = document.createElement("dialog");
@@ -138,7 +139,9 @@ function askToPair(link: Pairing) {
     if (!settled) { msg.textContent = UNSURE; yes.disabled = false; yes.textContent = "Try again"; return; }
     // (as in Forget: stopped, or signed out, while the site is asked for its relays, and nothing is begun after)
     const at = linkEpoch(), relays = await relaysFor(link.relay);
-    if (stop.signal.aborted || linkEpoch() !== at) return;
+    if (dropped || stop.signal.aborted) return;
+    // (another tab let the last account's hosts go meanwhile (ownerLeft), no sign-out: whose they are is asked again)
+    if (linkEpoch() !== at) { msg.textContent = CHANGED; yes.disabled = false; yes.textContent = "Try again"; return; }
     try { r = await pairFromLink(link, { relays, token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
