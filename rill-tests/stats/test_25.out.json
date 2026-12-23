@@ -65,6 +65,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0.003398147\n[1] 121716\n"
+  },
+  {
+   "id": "kendall-constant-diagonal",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(cbind(k = c(3, 3, 3), a = c(1, 5, 2)), method = \"kendall\") :\n  the standard deviation is zero\n",
+   "stdout": "   k  a\nk  1 NA\na NA  1\n"
+  },
+  {
+   "id": "pairwise-constant-ranks-whole",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In cor(cbind(k = c(3, 3, 3), a = c(1, 5, 2)), use = \"pairwise\",  :\n  the standard deviation is zero\n2: In cor(cbind(k = c(3, 3, 3), a = c(1, 5, 2)), use = \"pairwise\",  :\n  the standard deviation is zero\n",
+   "stdout": "   k  a\nk NA NA\na NA  1\n"
+  },
+  {
+   "id": "one-row-missing-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing observations in cov/cor \n"
   }
  ],
  "file": "rill-tests/stats/test_25.R",

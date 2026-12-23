@@ -1221,7 +1221,8 @@ def _matrix(sess, call, x, use, method, cor):
     nr, nc = _shape(x)
     if use == PAIRWISE and nr * nc:
         if method != "pearson" and nc == 1:
-            # (R 4.5.3 gives 1 or one of two errors about its own matrix)
+            # (R 4.5.3 gives 1 for 1:3 and the error "non-conformable arrays" for 1:2, by the last bit of its
+            # quotient, it seems; a constant column or fewer than two numbers are always an error)
             raise NotSupported('cor() of one column with use = "pairwise.complete.obs" and method = "%s"' % method)
         return _pairwise_matrix(sess, call, x, method, cor)
     if not nr * nc or missing and not complete and use == "na.or.complete":

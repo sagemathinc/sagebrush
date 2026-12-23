@@ -32,3 +32,9 @@ cor(cbind(NA, 1)); cor(cbind(c(1, NA, 3), c(NA, 2, 4), c(5, 5, 5)))
 cor(cbind(c(1, NA, 3), c(5, 5, 5), c(NA, 2, 4)))
 #-- kendall-many
 x <- (1:6000 * 7919) %% 6007; y <- (1:6000 * 104729) %% 101; cor(x, y, method = "kendall"); cov(x, y, method = "kendall")
+#-- kendall-constant-diagonal
+cor(cbind(k = c(3, 3, 3), a = c(1, 5, 2)), method = "kendall")
+#-- pairwise-constant-ranks-whole
+cor(cbind(k = c(3, 3, 3), a = c(1, 5, 2)), use = "pairwise", method = "spearman")
+#-- one-row-missing-vector
+cat(tryCatch(cor(cbind(1, 2), NA, use = "all.obs", method = "kendall"), error = function(e) conditionMessage(e)), "\n")
