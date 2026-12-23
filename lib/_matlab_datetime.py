@@ -331,6 +331,10 @@ def _days_in_month_one(y, m):
         np.array([y]), np.array([m]), np.array([1]))[0]
 
 
+_TEXT_DEFAULTS = ("yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.SSS", "dd-MMM-uuuu",
+                  "dd-MMM-uuuu HH:mm:ss", "dd-MMM-uuuu HH:mm:ss.SSS")
+
+
 def _from_text(t, v):
     """text compared with datetime t, read in t's format exactly: a datetime; text that isn't a date in that format
     raises (never a guessed true or false)"""
@@ -347,6 +351,13 @@ def _from_text(t, v):
     fmt = t.format_()
     for x in texts:
         ms = _parse(fmt, x) if x is not None else None
+        if ms is None and x is not None:
+            # (text not in the value's own format, a format read exactly: MATLAB also reads the default text
+            # formats, ISO 'yyyy-MM-dd' among them ('2014-05-10' in a comparison), each exactly too)
+            for f in _TEXT_DEFAULTS:
+                ms = _parse(f, x)
+                if ms is not None:
+                    break
         if ms is None:
             raise _err("Unable to read the text '%s' as a datetime in the format '%s'." % (x, fmt),
                        "MATLAB:datetime:ParseErr")
@@ -447,6 +458,24 @@ class Datetime(_m.ValueObj):
     def elem_text(self):
         return _texts(self)[0]
 
+    def texts(self, fmt=None):
+        """the elements as text (string, char, cellstr), in fmt or the array's format; fmt is checked as the Format
+        property is, and the named formats ('default', 'defaultdate', 'preserveinput') are the array's"""
+        if fmt is not None:
+            low = fmt.lower()
+            if low == "defaultdate":
+                fmt = DEFAULT_DATE
+            elif low == "default":
+                fmt = Datetime(self.a, self.shape, None, self.dateonly).format_()
+            elif low == "preserveinput":
+                fmt = self.format_()
+            else:
+                _check_format(fmt)
+        return _texts(self, fmt)
+
+    def missing(self):
+        return np.isnan(self.a)
+
     def getprop(self, name):
         if name == "Format":
             return Char(self.format_())
@@ -521,6 +550,15 @@ class Duration(_m.ValueObj):
 
     def elem_text(self):
         return _dur_text(float(self.a[0]), self.format_())
+
+    def texts(self, fmt=None):
+        if fmt is not None:
+            _check_dur_format(fmt)
+        f = fmt or self.format_()
+        return [_dur_text(x, f) for x in self.a.tolist()]
+
+    def missing(self):
+        return np.isnan(self.a)
 
     def getprop(self, name):
         if name == "Format":
@@ -618,6 +656,28 @@ class CalDuration(_m.ValueObj):
     def elem_text(self):
         r = self.a[0].tolist()
         return _cal_text(r, self.format_(), "0mo" if r[0] and not r[1] and not r[2] else "0d")
+
+    def texts(self, fmt=None):
+        if fmt is not None:
+            order = "yqmwdt"
+            ks = [order.find(c) for c in fmt]
+            if fmt and -1 not in ks and ks == sorted(set(ks)) and not all(c in fmt for c in "mdt"):
+                # (the conversion pages show 'ym'; the Format property requires m, d and t: a format that leaves
+                # units out, whose values would be dropped from the text, is refused until MATLAB's rule is known)
+                raise _err("A calendarDuration format without m, d and t ('%s') is not supported in Sagebrush yet."
+                           % fmt)
+            _check_cal_format(fmt)
+        f = fmt or self.format_()
+        # (a zero shows the unit the array's other values use, as the display does: 0mo among months alone)
+        return [_cal_text(r, f, self._zero()) for r in self.a.tolist()]
+
+    def _zero(self):
+        a = self.a
+        fin = np.isfinite(a).all(axis=1)
+        return "0mo" if bool(np.any(a[fin, 0] != 0)) and not np.any(a[fin, 1:] != 0) else "0d"
+
+    def missing(self):
+        return np.isnan(self.a).any(axis=1)
 
     def getprop(self, name):
         if name == "Format":
@@ -1827,3 +1887,63 @@ def dateshift_(nargout, t, where, unit, *rule):
 
 # (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
 _m._lazy_loaded(__name__)
+
+
+_CAL_UNITS = ("years", "quarters", "months", "weeks", "days", "time")
+
+
+def split_(nargout, t, units=None, *rest):
+    """[X1, X2, ...] = split(t, units): a calendarDuration array's parts, one output per unit of 'years', 'quarters',
+    'months', 'weeks', 'days' and 'time', given largest first; months carry into the larger units asked for (15 months
+    is 1 year 3 months with 'years', 15 months without), days into weeks, and 'time' is a duration (MathWorks'
+    calendarDuration split page)"""
+    if type(t) is not CalDuration:
+        raise _err("split of a %s array is not supported: split takes a calendarDuration array, or text." % t.mclass)
+    if units is None:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+    if rest:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    if type(units) is Char and _m._dims(units)[0] > 1:
+        raise _err("The units must be a character vector, a cell array of character vectors or a string array.")
+    if type(units) is Cell:
+        names = [_m._text(u) for u in units.a]
+    elif type(units) is StrArr:
+        names = list(units.a)
+    elif _m._istext(units):
+        names = [_m._text(units)]
+    else:
+        raise _err("The units must be a character vector, a cell array of character vectors or a string array.")
+    ks = []
+    for n in names:
+        if n is None or n.lower() not in _CAL_UNITS:
+            raise _err("Invalid date or time unit '%s': use 'years', 'quarters', 'months', 'weeks', 'days' or 'time'."
+                       % n)
+        ks.append(_CAL_UNITS.index(n.lower()))
+    if ks != sorted(set(ks)):
+        raise _err("Specify the date and time units from largest to smallest, each once.")
+    if max(nargout, 1) > len(ks):
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+    a = t.a
+    bad = np.isnan(a).any(axis=1)
+    mo, d, ms = a[:, 0].copy(), a[:, 1].copy(), a[:, 2].copy()
+    out = {}
+    # (the month parts: each asked-for unit takes the whole ones of the months left, truncated toward zero)
+    for k, size in ((0, 12.0), (1, 3.0), (2, 1.0)):
+        if k in ks:
+            q = np.trunc(mo / size)
+            out[k] = q
+            mo = mo - q * size
+    for k, size in ((3, 7.0), (4, 1.0)):
+        if k in ks:
+            q = np.trunc(d / size)
+            out[k] = q
+            d = d - q * size
+    res = []
+    for k in ks:
+        if k == 5:
+            v = np.where(bad, np.nan, ms)
+            res.append(Duration(v, t.shape))
+        else:
+            v = np.where(bad, np.nan, out[k])
+            res.append(_num_out(t, v))
+    return res[0] if nargout <= 1 else res[:nargout]
