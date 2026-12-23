@@ -82,3 +82,19 @@ series -> TypeError
 cross -> (1, 2*t0 - 3/x, -t0 + 1/x) | Vector space of dimension 3 over Symbolic Ring
 cross -> (-1, -2*t0 + 3/x, t0 - 1/x) | Vector space of dimension 3 over Symbolic Ring
 dot, sizes -> ArithmeticError
+t (t + 1, 1) t + 1 1 4
+t (t + 1, 1) t + 1 1 4
+t (t^3 - t^2 - t + 1, t^2 - 2*t + 1) t^3 - t^2 - t + 1 1 16
+t (t + 1, 1) t + 1 1 4
+z (z + 1, 1) z + 1 1 4
+z (z + 1, 1) z + 1 1 4
+z (z^3 - z^2 - z + 1, z^2 - 2*z + 1) z^3 - z^2 - z + 1 1 16
+z (z + 1, 1) z + 1 1 4
+u TypeError
+u TypeError
+u TypeError
+u TypeError
+0 (1, 0) 1 1 1
+0 (1, 0) 1 1 1
+0 (t^2, 0) t^2 1 9
+0 (1, 0) 1 1 1
