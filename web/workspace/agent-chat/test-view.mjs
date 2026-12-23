@@ -219,6 +219,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     return m ? m[1] : null;
   };
   const unesc = (s) => s?.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  // (a turn ended in error with no turn_error before it; one that went well, or was stopped, says nothing of the kind)
+  const ended = (outcome) => { const th = newThread("e", "E"); apply(th, { seq: 1, turn_id: "e1", type: "turn_started" }, 1000); apply(th, { seq: 2, turn_id: "e1", type: "turn_finished", outcome }, 1000); return turnNode(th, th.entries.find((e) => e.kind === "turn"), hooks).innerHTML; };
+  check(/<div class="turn-error">This turn ended with an error\. The agent didn't say why\.<\/div>/.test(ended("error")) && !/turn-error/.test(ended("completed") + ended("interrupted")), "a turn ended in error without a reason says so, and only that one", ended("error"));
   const expired = unesc(drawn("claude_login_expired", RAW));
   check(expired === EXPIRED && !/setup-token|CLAUDE_CODE_OAUTH_TOKEN|Failed to authenticate/.test(expired), "SI-1: claude_login_expired is drawn in the page's words alone, even with Claude Code's own text beside it", expired);
   const notIn = unesc(drawn("claude_not_signed_in", "Not logged in · Please run /login"));
