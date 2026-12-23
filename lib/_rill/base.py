@@ -598,6 +598,9 @@ def unary(sess, call, op, x):
         return _match_op(sess, call, [(None, x)], arith)
     if x.type == "character":
         raise RError("invalid argument to unary operator", call)
+    if x.type == "logical" and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+        # (R 4.5.3 gives it names beside its dimnames, a value Rill has no form for)
+        raise NotSupported("the sign of a logical array of one dimension")
     rtype = "complex" if x.type == "complex" else ("integer" if x.type in ("logical", "integer") else "double")
     with mem.reserve(len(x.data), rtype, (len(x.data), rtype)):
         data = coerce(x, rtype)

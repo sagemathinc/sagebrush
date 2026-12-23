@@ -225,35 +225,15 @@
    "reason": "R joins several keys with a carriage return, so one inside a key can match across keys: Rill refuses such keys",
    "sha256": "2895225944cb2f3f20f7360349b7881a3fba25b9e27453ce674083799f6f38b5"
   },
-  "rill-tests/distributions/test_3.R#dist3-33": {
-   "class": "not-implemented",
-   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
-   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
-  },
   "rill-tests/distributions/test_3.R#dist3-42": {
-   "class": "not-implemented",
-   "reason": "dpois's last bits at 15 digits: Loader's published method, within about 1e-15 of R's own refinement, which its documentation doesn't give (A3)",
-   "sha256": "2d43e4a8b2fcb83a8aa1af9aee2b09ce844ad0467963e7549afba12fff522554"
-  },
-  "rill-tests/distributions/test_3.R#dist3-54": {
-   "class": "not-implemented",
-   "reason": "a binomial or Poisson tail of more than 200,000 terms (a size or lambda with a standard deviation past about 2e4) needs the incomplete beta or gamma function (A3)",
-   "sha256": "33345d77c574ac942b5615ce4661050d963d3218ed6f5e73de9cde536d6b9dfc"
+   "class": "r-inexact",
+   "reason": "R's dpois(3:7, 2.5) are 1, 1, 1, 0 and 1 ulps from the exact values rounded (mpmath, R's doubles by %a); Rill's are 0, 0, 0, 1 and 1 (0:2 are exact in both)",
+   "sha256": "adb90b73eb2035d8d8b07e2a86f8ae2a3bbabaff570b43ad44307b213b7963d3"
   },
   "rill-tests/distributions/test_3.R#dist3-61": {
-   "class": "not-implemented",
-   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
-   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
-  },
-  "rill-tests/distributions/test_3.R#dist3-68": {
    "class": "r-inexact",
-   "reason": "R's pbinom(902335, 1e6, .9) is 0x1.fffffffffffe6p-1, 1 ulp below exact ...fe7 (Rill's), R's quantile one step up",
-   "sha256": "89665abb92518d7b29e6a17b646b1a1f540ae1dbdeabc8d648a1d51ae0e4df12"
-  },
-  "rill-tests/distributions/test_3.R#dist3-69": {
-   "class": "r-inexact",
-   "reason": "R's upper pbinom(496031, 1e6, .5) is 0x1.ffffffffffff6p-1, 1 ulp below exact ...ff7 (Rill's, equal to p), R stops two steps lower",
-   "sha256": "f3f2214ed74bf6f519b9ef0a9f5d23542eb59c6d151d4494c1f047bf32f88652"
+   "reason": "R's upper binomial tail underflows, with warnings: log P(X > 9989) is -998.57 and log P(X > 9990) -1003.28 (mpmath), so the quantile of -1000 is 9990 (Rill's), not 9980",
+   "sha256": "e65ef12003a5ba6653ce2fc4d1f600aa1850132a1872c4e6dc28a5c891f01b6d"
   },
   "rill-tests/distributions/test_3.R#dist3-70": {
    "class": "r-inexact",
@@ -269,11 +249,6 @@
    "class": "r-inexact",
    "reason": "R's log ppois(0, 1e-300) is -0x1.56e1fc2f8f3e8p-997, 143 ulps below exact ...359 (Rill's), R's quantile one step up",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
-  },
-  "rill-tests/distributions/test_3.R#dist3-73": {
-   "class": "not-implemented",
-   "reason": "a binomial quantile past 2^53, where counts have no integer neighbours and R's own search lands on 9999999999999998 (A3)",
-   "sha256": "25f2a85c26a5811a7dca4f7dd441d4c40d22cf7e6cdb74f963fbc7fd8faec510"
   },
   "rill-tests/distributions/test_4.R#f-inexact-tail-precision": {
    "class": "r-inexact",
