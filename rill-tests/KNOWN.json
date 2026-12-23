@@ -1555,10 +1555,70 @@
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
    "sha256": "c31feca09b0582c150d42e0de7592194add1f3f0fc443b20cb4ca6e3c0f1a2d3"
   },
+  "rill-tests/arith/test_10.R#hex-literal": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "0ccb8acb65c4d75b8a5c0dba77a1fa21bcb8efe559914677e682707b103e9341"
+  },
+  "rill-tests/arith/test_10.R#hex-string": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "0ccb8acb65c4d75b8a5c0dba77a1fa21bcb8efe559914677e682707b103e9341"
+  },
+  "rill-tests/arith/test_10.R#hex-ties-literal": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "cb1fe6b2134db4bba79e1feabc4267d0986f634b018e4e9373e9093a5cbc03a2"
+  },
+  "rill-tests/arith/test_10.R#hex-ties-string": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "cb1fe6b2134db4bba79e1feabc4267d0986f634b018e4e9373e9093a5cbc03a2"
+  },
+  "rill-tests/arith/test_10.R#hex-integers": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "58d450704caf6ff386f0ae371bc432d1c754bd3261194b3101170a62e098ff16"
+  },
+  "rill-tests/arith/test_10.R#hex-integer-literals": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "58d450704caf6ff386f0ae371bc432d1c754bd3261194b3101170a62e098ff16"
+  },
+  "rill-tests/arith/test_10.R#hex-smallest": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "8596e81f6ca835a8e830193cce9c528e6035d0d6910fc368888f341496450cec"
+  },
+  "rill-tests/arith/test_10.R#hex-many-digits": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "2a951dd991e3e1d64374dbbe4782d6a60031a961851a04e6cbd11e5c515f8d6e"
+  },
+  "rill-tests/print/test_2.R#number-hex-range": {
+   "class": "r-inexact",
+   "reason": "R gives another double for some hexadecimal numbers, 0 for some written with many digits or a large negative exponent; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "36c6a91ea5ff4c56a4dbb5515f8871d9dc48b21dee722c71b064c91f0d6c6910"
+  },
+  "rill-tests/print/test_2.R#number-hex-fraction-large-exponent": {
+   "class": "r-inexact",
+   "reason": "R gives another double for some hexadecimal numbers, 0 for some written with many digits or a large negative exponent; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "d53379222a538aaaccd5aa49a622e5cce5998656733b2db67c799e0f937e0c09"
+  },
   "rill-tests/env/test_10.R#order-attached-made-again": {
    "class": "layout-undocumented",
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
    "sha256": "1209d7334e372923ff4aac79876a9a00042df7d6136a1f6dc94cc6c9e4891451"
+  },
+  "rill-tests/arith/test_10.R#decimal-many-digits": {
+   "class": "r-inexact",
+   "reason": "R gives another double for a decimal of many digits; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "53332bdc134d93d8e450a846bb27cdfa1187beaba4cbe5d4df9472c726a423f6"
+  },
+  "rill-tests/str/test_14.R#format-scientific-penalty-wraps": {
+   "class": "r-inexact",
+   "reason": "R's comparison of the two widths fails for a penalty near the largest integer; Rill's is in whole numbers (documented deviation, design/rill.md section 14)",
+   "sha256": "c8bc58fa017ff308284d6614664b75958d8185fc0b273dc724fc2cd43d39b168"
   }
  },
  "format": 1

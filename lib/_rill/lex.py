@@ -41,7 +41,8 @@ DESCRIBE = {"NUM_CONST": "numeric constant", "STR_CONST": "string constant", "SY
             "NEWLINE": "end of line"}
 
 INT_MAX = 2147483647
-# R's lexer holds 50 open brackets; the 51st is "contextstack overflow" (rill-tests/parse/test_4.R)
+# 50 open brackets are read and a 51st is the error "contextstack overflow" (rill-tests/parse/test_4.R,
+# nest-parens-50 and -51, nest-braces-50 and -51)
 CONTEXT_DEPTH = 50
 HEX = "0123456789abcdefABCDEF"
 
@@ -297,7 +298,7 @@ def number(src, i):
             frac = src[k:j]
         if not mant and not frac:
             return j, None
-        exp = 0
+        exp = ""
         if j < n and src[j] in "pP":
             k = j + 1
             if k < n and src[k] in "+-":
@@ -308,8 +309,10 @@ def number(src, i):
             j = k
             while j < n and src[j].isdigit():
                 j += 1
-            exp = int(src[e0:j])
-        val = (int(mant or "0", 16) + (int(frac, 16) / 16 ** len(frac) if frac else 0)) * 2.0 ** exp
+            exp = src[e0:j]
+        # (as as.numeric() reads it: rill-tests/arith/test_10.R)
+        from .access import _hex_exponent, _hex_value
+        val = _hex_value(mant, frac, _hex_exponent(exp))
         has_dot = False
     else:
         while j < n and src[j].isdigit():
@@ -327,6 +330,7 @@ def number(src, i):
             j = k
             while j < n and src[j].isdigit():
                 j += 1
+        # (as access._parse_number reads a decimal string: the nearest double)
         val = float(src[i:j])
         has_dot = "." in src[i:j]
     if j < n and src[j] == "L":

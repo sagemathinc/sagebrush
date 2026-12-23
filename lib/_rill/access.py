@@ -597,6 +597,8 @@ def _parse_number(s):
     if body.lower() in _NAMED:
         x = _NAMED[body.lower()]
     elif _DECIMAL.match(body):
+        # (the double nearest the decimal, ties to even: IEEE 754-2019, section 5.12.2.  R 4.5.3 gives another
+        # double for a few decimals: design/rill.md section 14, rill-tests/arith/test_10.R)
         x = float(body)
     else:
         m = _HEX.match(body)
@@ -607,61 +609,31 @@ def _parse_number(s):
 
 
 def _hex_exponent(t):
-    """A hex number's binary exponent from its digits, clamped to +-10**6 (any exponent that large gives Inf or 0
-    already) so a long run of digits, "0x2p" then 4,301 zeros, is never a huge integer conversion."""
+    """A hex number's binary exponent from its digits; one of more than 18, which no length of digits before it makes
+    up for, as 10**18 or its negative."""
     if not t:
         return 0
     neg = t[0] == "-"
     d = t.lstrip("+-").lstrip("0") or "0"
-    p = 10 ** 6 if len(d) > 7 else int(d)
+    p = 10 ** 18 if len(d) > 18 else int(d)
     return -p if neg else p
 
 
-def _ld(m, e):
-    """m * 2**e rounded to a 64-bit significand, ties to even (R reads hex digits in 80-bit extended precision)."""
-    b = m.bit_length()
-    if b <= 64:
-        return m, e
-    sh = b - 64
-    q, r = m >> sh, m & ((1 << sh) - 1)
-    half = 1 << (sh - 1)
-    if r > half or (r == half and q & 1):
-        q += 1
-    return q, e + sh
-
-
-def _ld_add(m, e, d, de):
-    """(m * 2**e) + (d * 2**de), rounded as _ld."""
-    if e > de:
-        m, e = m << (e - de), de
-    elif de > e:
-        d <<= de - e
-    return _ld(m + d, e)
-
-
 def _hex_value(ip, fp, p):
-    """A hex number's value, as R 4.5.3 gives it: the digits read one at a time in extended precision, each
-    fraction digit added as d / 16**k; then scaled by 2**p, exactly for p >= 0 (as.numeric("0x.8p1024") is 2^1023)
-    and as a division by the double 2**-p otherwise, which is infinite past 1023 (as.numeric("0x1p-1074") is 0, as R
-    gives it); rounded to a double once."""
-    m, e = 0, 0
-    for c in ip:
-        m, e = _ld_add(m, e + 4, int(c, 16), 0)
-    for k, c in enumerate(fp, 1):
-        m, e = _ld_add(m, e, int(c, 16), -4 * k)
-    if m == 0:
+    """The double nearest the hex number ip.fp times 2**p, ties to even (IEEE 754-2019, section 5.12.3): its digits
+    are a whole number, scaled by a power of two and rounded once.  R 4.5.3 gives some another value, 0 for
+    as.numeric("0x1p-1074") (design/rill.md section 14, rill-tests/arith/test_10.R)."""
+    m, e = int(ip + fp or "0", 16), p - 4 * len(fp)
+    top = e + m.bit_length()  # (m * 2**e is less than 2**top, and at least half of that)
+    if not m or top < -1074:
         return 0.0
-    if p <= -1024:
-        return 0.0
-    e += p
-    if e + m.bit_length() > 1025:
-        return math.inf  # (past the double range, decided before any shift: "0x1p2147483647" is Inf)
-    if e >= 0:
-        try:
-            return float(m << e)
-        except OverflowError:
-            return math.inf
-    return m / (1 << -e)
+    if top > 1024:
+        return math.inf
+    try:
+        # (Python's quotient of two whole numbers, and a whole number as a float, are rounded to nearest, ties to even)
+        return float(m << e) if e >= 0 else m / (1 << -e)
+    except OverflowError:
+        return math.inf
 
 
 def _to(v, to, call, sess, warn_call=None):
@@ -934,6 +906,8 @@ def options(sess, call, args):
                 raise RError("setting scipen=%g is out of range" % e, call)
             else:
                 k = int(e)
+            # (?options: from -9 to 9999.  R 4.5.3: options(scipen = 9999) is kept and 10000
+            # becomes 9999, -9 is kept and -10 becomes -9: rill-tests/access/test_7.R)
             used = 0 if k is None else max(-9, min(9999, k))
             if used != k:
                 sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used), call)

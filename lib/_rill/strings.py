@@ -473,12 +473,14 @@ def _int_pieces(k, flags, width, prec, conv):
 
 
 def _float_pieces(x, flags, width, prec, conv):
-    """C's %f, %e, %E, %g or %G of the finite double x."""
+    """C's %f, %e, %E, %g or %G of the finite double x (fprintf in ISO C: 7.21.6.1 in C17, 7.19.6.1 in C99, which
+    ?sprintf names).  Python's conversions of the same names give R 4.5.3's digits, "2" for "%.0f" of 2.5
+    (rill-tests/str/test_21.R, c-conversions)."""
     p = 6 if prec is None else prec
     q = min(p, _EXACT[conv])
     core = ("%" + "".join(c for c in "+ #" if c in flags) + "." + str(q) + conv) % x
-    # In alternate %g, a rounded exponent can move a fixed-format number
-    # into scientific notation. The carry leaves the decimal point alone.
+    # (where the rounding of %#g itself moves the exponent up to the precision, R 4.5.3 writes no zeros after
+    # the point: sprintf("%#g", 999999.5) is "1.e+06", where 1e6 is "1.00000e+06", rill-tests/str/test_21.R)
     if conv in "gG" and "#" in flags and q > 1:
         head, sep, exp = core.lower().partition("e")
         if sep and int(exp) == q and abs(x) < float("1e%d" % q):
@@ -499,7 +501,8 @@ def _float_pieces(x, flags, width, prec, conv):
 
 
 def _hex_pieces(x, flags, width, prec, conv):
-    """A finite double in C hexadecimal floating-point notation."""
+    """A finite double in C hexadecimal floating-point notation (ISO C17, 7.21.6.1, %a), rounded to nearest, ties to
+    even (rill-tests/str/test_21.R: sprintf("%.1a", 1 + 1/32) is "0x1.0p+0", 1 + 3/32 "0x1.2p+0")."""
     mantissa, exponent = abs(x).hex()[2:].split("p")
     whole, fraction = mantissa.split(".")
     tail = 0
@@ -889,10 +892,10 @@ _FIXED = _INT_MAX - 1000
 
 
 def _scipen(v, sess, call):
-    """format(scientific =) as the penalty fmt._layout takes, and whether it is the user's integer (which R adds
-    to the scientific width in 32 bits): TRUE always scientific, FALSE never, a number the penalty itself as an
-    integer (out of range: NA, with R's warning), NA the session's (R 4.5.3: format(1e5, scientific = 2) is
-    "100000", scientific = -2 "1e+05")."""
+    """format(scientific =) as the penalty fmt._layout takes, and whether it is FALSE: TRUE always scientific, FALSE
+    never, a number the penalty itself as an integer (out of range: NA, with R's warning), NA the session's (R 4.5.3:
+    format(1e5, scientific = 2) is "100000", scientific = -2 "1e+05").  Fixed when no wider than
+    the scientific text and the penalty together (?options, scipen), in whole numbers, whatever the penalty."""
     from .factors import is_factor
     if v is MISSING:
         return sess.options["scipen"], False
@@ -906,8 +909,8 @@ def _scipen(v, sess, call):
     if e is None or e != e:
         return sess.options["scipen"], False
     if v.type == "logical":
-        return (-_INT_MAX if e else _FIXED), "fixed" if not e else False
-    return int(e), True
+        return (-_INT_MAX if e else _FIXED), not e
+    return int(e), False
 
 
 def format_(sess, call, args):
@@ -1015,7 +1018,7 @@ def _format(sess, call, args):
         width = k
     # (scientific = is read after nsmall and width: R 4.5.3, format(1, nsmall = 21, scientific = -Inf) is the nsmall
     # error alone)
-    scipen, wraps = _scipen(_arg(args, "scientific"), sess, call)
+    scipen, fixed = _scipen(_arg(args, "scientific"), sess, call)
     trim = False if trim is MISSING else trim
     if not isinstance(x, RVector):
         raise NotSupported("format() of this kind of value")
@@ -1028,12 +1031,7 @@ def _format(sess, call, args):
     if x.type == "double":
         (kind, d), width_e, _ = fmt._layout_widths(x.data, digits, scipen)
         field_width = width_e
-        if wraps is True and width_e + scipen > _INT_MAX:
-            # (R adds the penalty to the scientific width in 32 bits, and a sum past 2^31 - 1 wraps negative:
-            # R 4.5.3, format(1, scientific = 2147483643L) is "1e+00", 2147483642L "1")
-            scipen = -_INT_MAX
-            (kind, d), width_e, _ = fmt._layout_widths(x.data, digits, scipen)
-        if kind == "f" and wraps == "fixed" \
+        if kind == "f" and fixed \
                 and any(e and abs(e) < 2.2250738585072014e-308 for e in x.data):
             # (R's fixed layout of a subnormal under scientific = FALSE depends on the value: 1.5e-315 is fixed,
             # 1e-315 scientific)
@@ -1061,6 +1059,8 @@ def _format(sess, call, args):
     else:
         raise NotSupported("format() of %s" % x.type)
     if x.type != "character":
+        # (R 4.5.3: a number's or a logical's field has at most 999 characters, a string's has no such limit,
+        # rill-tests/print/test_6.R and test_7.R, width = 998, 999 and 1000)
         width = min(width, 999)
     mark = _big_mark(args, "format", call)
     if mark and x.type not in ("double", "integer"):

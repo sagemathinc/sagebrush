@@ -1,0 +1,163 @@
+{
+ "cases": [
+  {
+   "id": "hex-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"0x1.000070077007p+4\"   \"0x1.28000000708p+68\"   \"0x1.3803844078786p+37\"\n [4] \"0x1.7c00007800803p+65\" \"0x1.800003806b802p+1\"  \"0x1.00001c2000023p+2\" \n [7] \"0x1.0000085c3c21cp+6\"  \"0x1.8001febc3fc81p+70\" \"0x1.2801000110161p+3\" \n[10] \"0x1.8001e01f20ep+75\"   \"0x1.a1de00000f1ffp+63\" \"0x1.c400e01000f81p+7\" \n[13] \"0x1.e0e00413ff1ep+3\"  \n"
+  },
+  {
+   "id": "hex-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"0x1.000070077007p+4\"   \"0x1.28000000708p+68\"   \"0x1.3803844078786p+37\"\n [4] \"0x1.7c00007800803p+65\" \"0x1.800003806b802p+1\"  \"0x1.00001c2000023p+2\" \n [7] \"0x1.0000085c3c21cp+6\"  \"0x1.8001febc3fc81p+70\" \"0x1.2801000110161p+3\" \n[10] \"0x1.8001e01f20ep+75\"   \"0x1.a1de00000f1ffp+63\" \"0x1.c400e01000f81p+7\" \n[13] \"0x1.e0e00413ff1ep+3\"  \n"
+  },
+  {
+   "id": "hex-ties-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1p+0\"                \"0x1.0000000000002p+0\"  \"0x1p+0\"               \n[4] \"0x1.ffffffffffffep+1\"  \"0x1.23456789abcdfp+56\" \"0x1p+53\"              \n[7] \"0x1.0000000000002p+53\"\n"
+  },
+  {
+   "id": "hex-ties-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1p+0\"                \"0x1.0000000000002p+0\"  \"0x1p+0\"               \n[4] \"0x1.ffffffffffffep+1\"  \"0x1.23456789abcdfp+56\" \"0x1p+53\"              \n[7] \"0x1.0000000000002p+53\"\n"
+  },
+  {
+   "id": "hex-same",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "hex-one-bit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1p+1\"\n[1] \"0x1.fffffffffffffp+0\"\n[1] \"0x1p+1\"\n[1] \"0x1.fffffffffffffp+0\"\n"
+  },
+  {
+   "id": "hex-integers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1p+64\"               \"0x1p+64\"               \"0x1.0000000000002p+64\"\n[4] \"0x1p+68\"               \"0x1p+72\"               \"0x1p+67\"              \n[7] \"0x1p+71\"              \n"
+  },
+  {
+   "id": "hex-integer-literals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1p+64\"               \"0x1p+64\"               \"0x1.0000000000002p+64\"\n[4] \"0x1p+68\"               \"0x1p+72\"               \"0x1p+67\"              \n[7] \"0x1p+71\"              \n"
+  },
+  {
+   "id": "hex-exponents",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.225074e-308 1.112537e-308 8.988466e+307 8.988466e+307           Inf\n[6]           Inf  0.000000e+00  0.000000e+00\n"
+  },
+  {
+   "id": "hex-literal-exponents",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 1\n[1] 10.6875\n[1] 2.225074e-308\n[1] 1.112537e-308\n[1] Inf\n[1] 8.988466e+307\n[1] 1\n"
+  },
+  {
+   "id": "hex-smallest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] 0 0 0 0 0 0\n"
+  },
+  {
+   "id": "hex-many-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 0\n[1]  1.099512e+12 2.582250e+120           Inf           Inf\n[1] 1\n"
+  },
+  {
+   "id": "hex-no-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0 0 0\n"
+  },
+  {
+   "id": "decimal",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"0x1.999999999999ap-4\"    \"0x1.fffffffffffffp+1023\"\n [3] \"0x0.0000000000001p-1022\" \"0x0.fffffffffffffp-1022\"\n [5] \"0x1p+53\"                 \"0x1p+53\"                \n [7] \"0x1.52d02c7e14af6p+76\"   \"0x1.1ffdbf6b2b2ebp+76\"  \n [9] \"0x0.0000000000001p-1022\" \"0x0.0000000000001p-1022\"\n[11] \"0x1.8ee90ff6c373ep+96\"   \"0x1.921fb54442d18p+1\"   \n"
+  },
+  {
+   "id": "decimal-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"0x1.999999999999ap-4\"    \"0x1.fffffffffffffp+1023\"\n [3] \"0x0.0000000000001p-1022\" \"0x0.fffffffffffffp-1022\"\n [5] \"0x1p+53\"                 \"0x1p+53\"                \n [7] \"0x1.52d02c7e14af6p+76\"   \"0x1.1ffdbf6b2b2ebp+76\"  \n [9] \"0x0.0000000000001p-1022\" \"0x0.0000000000001p-1022\"\n[11] \"0x1.8ee90ff6c373ep+96\"   \"0x1.921fb54442d18p+1\"   \n"
+  },
+  {
+   "id": "mod-loss",
+   "status": 0,
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nprobable complete loss of accuracy in modulus \n",
+   "stdout": "[1] 0\n[1] 2\n[1] 1\n[1] 1\n[1] 0\n[1] 1\n[1] 1\n[1] 0\n[1] 0.2335937\n[1] 0.1\n[1] 0.2\n"
+  },
+  {
+   "id": "mod-loss-2",
+   "status": 0,
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \n",
+   "stdout": "[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "decimal-many-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1.81b540eecc416p+79\" \"0x1.81b540eecc416p+79\" \"0x1.999999999999ap-4\" \n[4] \"0x1.b69b4ba630f35p+56\"\n"
+  },
+  {
+   "id": "power-loss",
+   "status": 0,
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nprobable complete loss of accuracy in modulus \n",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n[1] -Inf\n[1] Inf\n[1] 0\n[1] Inf\n[1] NaN\n"
+  },
+  {
+   "id": "mod-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1.cccccccccccccp+0\" \"0x1.1999999999998p+0\" \"0x1p-51\"             \n[4] \"0x1.9999999999996p-4\" \"0x1.9999999999998p-4\" \"0x1.da9p-2\"          \n[7] \"0x1.2p-51\"            \"0x1p-51\"             \n[1] \"0x1.8p+1\"             \"0x1p+2\"               \"-0x1.4p+2\"           \n[4] \"0x1.2p+3\"             \"0x1p+1\"               \"0x1.44d1cd225249p+50\"\n[7] \"0x1.e24p+16\"          \"0x1.4p+3\"            \n[1] \"0x1p+0\"                \"0x1p-51\"               \"0x1.1999999999998p+0\" \n[4] \"0x1p-54\"               \"0x1p-55\"               \"0x1.e48p-3\"           \n[7] \"0x1.0624dd2f1a0fcp-10\" \"0x1.6666666666662p-1\" \n[1] \"-0x1p+2\"                \"-0x1.4p+2\"              \"0x1p+2\"                \n[4] \"-0x1.4p+3\"              \"-0x1.8p+1\"              \"-0x1.44d1cd2252494p+50\"\n[7] \"-0x1.e241p+16\"          \"-0x1.6p+3\"             \n"
+  },
+  {
+   "id": "colon-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"double\"\n[1] \"integer\"\n[1] \"double\"\n[1] \"double\"\n[1] \"integer\"\n[1] \"double\"\n[1] \"integer\"\n"
+  },
+  {
+   "id": "colon-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.10000000000000001\" \"1.1000000000000001\"  \"2.1000000000000001\" \n[4] \"3.1000000000000001\"  \"4.0999999999999996\" \n[1] \"0.10000000000000001\" \"1.1000000000000001\"  \"2.1000000000000001\" \n[4] \"3.1000000000000001\"  \"4.0999999999999996\" \n[1] \"4503599627370495.5\" \"4503599627370496\"   \"4503599627370498\"  \n[4] \"4503599627370498\"  \n"
+  },
+  {
+   "id": "colon-down",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"10.300000000000001\" \"9.3000000000000007\" \"8.3000000000000007\"\n[4] \"7.3000000000000007\" \"6.3000000000000007\" \"5.3000000000000007\"\n[1] \"0.33333333333333331\" \"0.25\"               \n"
+  },
+  {
+   "id": "colon-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4503599627370490\" \"4503599627370491\" \"4503599627370492\" \"4503599627370493\"\n[5] \"4503599627370494\" \"4503599627370495\" \"4503599627370496\"\n"
+  },
+  {
+   "id": "colon-fuzz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0 1\n[1] 0 1\n[1] 0 1\n"
+  },
+  {
+   "id": "colon-running-sum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1.0028f5c28f5c3p+4\" \"0x1.0028f5c28f5c2p+4\"\n[1] \"0x1.03d70a3d70a3dp+1\" \"0x1.03d70a3d70a3ep+1\"\n[1] \"0x1.c25999999999ap+9\" \"0x1.c25999999999ap+9\"\n"
+  }
+ ],
+ "file": "rill-tests/arith/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

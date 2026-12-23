@@ -581,11 +581,12 @@ def arith(sess, call, args):
                     if op == "%%" and b != 0 and abs(a / b) > _TWO63 and not math.isinf(a / b):
                         lost += 1
                     elif op == "^" and a == -math.inf and 2 * _TWO63 < b < math.inf:
-                        # (-Inf to a power past 2^64: R decides its sign by y %% 2, with that warning)
+                        # (-Inf to a power past 2^64 gives that warning too, as the power %% 2 does: (-Inf)^2^64 comes
+                        # without it and (-Inf)^(2^64 + 4096) with it, rill-tests/arith/test_10.R)
                         lost += 1
             for _ in range(lost):
                 # (R 4.5.3 warns, with no call, once for each element whose |a/b| passes 2^63: 1 %% 1e-300 is 0 with
-                # this warning)
+                # this warning, 2^63 %% 1 comes without it and (2^63 + 2048) %% 1 with it, rill-tests/arith/test_10.R)
                 sess.warn("probable complete loss of accuracy in modulus")
         return RVector(rtype, out, _recycled_attrs(recycle1, n, x, y, rtype, call))
 
@@ -820,6 +821,8 @@ def colon(sess, call, args):
     n = int(count)
     step = 1 if b >= a else -1
     last = a + step * (n - 1)
+    # (integer where from is whole and the values fit an integer, else double, ?Colon; the i-th element is from + step *
+    # i in one operation, not a running sum: 0.1:5 at 17 digits, rill-tests/arith/test_10.R)
     as_int = a == int(a) and -INT_MAX <= a <= INT_MAX and -INT_MAX <= last <= INT_MAX
     rtype = "integer" if as_int else "double"
     with mem.reserve(n, rtype):

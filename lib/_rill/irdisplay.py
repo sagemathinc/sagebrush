@@ -322,7 +322,9 @@ def _atoms(x):
         return ["NA" if e is None else "'%s'" % fmt.escape_string(e, "'") for e in x.data], names
     own = ["<NA>" if e is None else fmt.format_elements(RVector(x.type, [e]), False)[0] for e in x.data]
     if x.type == "double":
-        # (IRkernel's rich forms show a number to 15 digits: one whose 7-digit text isn't that is shown as text only)
+        # (IRkernel 1.3.2 shows a number of a list to 15 digits in its rich forms, whatever options(digits =) says: the
+        # html of list(a = pi) has 3.14159265358979, of list(a = 0.1 + 0.2) 0.3, seen with digits 3, 7 and 15.  Rill shows
+        # a number whose text has other digits as text only, test/rill-irdisplay.test.ts)
         full = fmt.Options(15, 0, 80)
         for e, t in zip(x.data, own):
             if e is not None and fmt.format_elements(RVector("double", [e]), False, full)[0] != t:

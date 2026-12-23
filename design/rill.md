@@ -615,6 +615,8 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Area | Example | R 4.5.3 | Rill |
 |---|---|---|---|
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
+| Hexadecimal constants and `as.numeric` of them (IEEE 754-2019, 5.12.3) | `c(0x1p-1074, 0x10000000000000801)` | `0` and `2^64` | the double nearest each: `4.940656e-324`, `2^64 + 4096` |
+| `format(x, scientific = p)` with a penalty near the largest integer: fixed when no wider than the scientific text plus `p` (`?options`, scipen), in whole numbers | `format(1, scientific = 2147483643L)` | `"1e+00"` | `"1"` |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)` | `1` | `0` |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
