@@ -147,10 +147,7 @@ export class Editor {
     const l = this.comp && (this.later ??= { v, T: this.m.T, ops: [] }), T0 = l ? l.T : this.m.T, T = l ? v.replace(/\r\n?/g, "\n") : this.ends(v);
     if (l) { l.v = v; l.T = T; }
     if (T === T0) return;
-    let s = 0, x = T0.length, y = T.length;
-    while (s < x && s < y && T0[s] === T[s]) s++;
-    while (x > s && y > s && T0[x - 1] === T[y - 1]) { x--; y--; }
-    if (l) l.ops.push([s, x, T.slice(s, y)]); else this.outside(s, x, T.slice(s, y));
+    for (const op of changes(T0, T)) if (l) l.ops.push(op); else this.outside(...op);
   }
   outside(from: number, to: number, text: string) {
     const m = this.m;
@@ -1051,6 +1048,35 @@ export class Editor {
     const v = { map: [{ k: "t", d: hl.firstChild }], hl: hl._hl };
     colours(v, "\0source", m.T.length < 2e5); hl._hl = v.hl;
   }
+}
+
+// What makes `b` of `a`, from the last change to the first: [from, to, text] of `a`. Changes in several lines are several.
+export function changes(a: string, b: string): [number, number, string][] {
+  const trim = (s, x, t, y): [number, number, string] | null => { // (a[s, x) to be b[t, y): what both begin and end with left out)
+    while (s < x && t < y && a[s] === b[t]) { s++; t++; }
+    while (x > s && y > t && a[x - 1] === b[y - 1]) { x--; y--; }
+    return s < x || t < y ? [s, x, b.slice(t, y)] : null;
+  };
+  const one = trim(0, a.length, 0, b.length);
+  if (!one) return [];
+  const s = a.lastIndexOf("\n", one[0] - 1) + 1, xs = a.slice(s, one[1]).split("\n"), ys = b.slice(s, one[0] + one[2].length).split("\n"), n = xs.length, m = ys.length, w = m + 1;
+  if (n < 2 || m < 2 || n * m > 4e5) return [one];
+  // (the lines that stay: a longest common subsequence)
+  const most = new Uint32Array((n + 1) * w), o: ([number, number, string] | null)[] = [];
+  for (let i = n; i--;) for (let j = m; j--;) most[i * w + j] = xs[i] === ys[j] ? most[(i + 1) * w + j + 1] + 1 : Math.max(most[(i + 1) * w + j], most[i * w + j + 1]);
+  let p = s, q = s, p0 = s, q0 = s;
+  for (let i = 0, j = 0; i < n || j < m;) {
+    if (i < n && j < m && xs[i] === ys[j]) { if (p > p0 || q > q0) o.push(trim(p0, p, q0, q)); p += xs[i++].length + 1; q += ys[j++].length + 1; p0 = p; q0 = q; }
+    else if (j === m || (i < n && most[(i + 1) * w + j] >= most[i * w + j + 1])) p += xs[i++].length + 1; else q += ys[j++].length + 1;
+  }
+  // (the last lines end where the change does, with no line end of their own)
+  const x = one[1], y = one[0] + one[2].length;
+  if (p0 > x || q0 > y) { p0--; q0--; }
+  o.push(trim(p0, x, q0, y));
+  const ops = o.filter((c) => c !== null).reverse();
+  let t = a;
+  for (const [s, e, r] of ops) t = t.slice(0, s) + r + t.slice(e);
+  return t === b && ops.length < 50 ? ops : [one];
 }
 
 // A copied piece of a screen with small pixels has two of them (or so) for each of the page's: its width here is what it
