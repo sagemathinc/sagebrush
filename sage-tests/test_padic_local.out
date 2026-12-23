@@ -1,0 +1,50 @@
+series 4*pi^2 + 4*pi^3 + 4*pi^4 + 4*pi^5 + O(pi^6) 2*pi^-2 + 4*pi^-1 + 4 + 4*pi + O(pi^2) O(pi^2) 4 + 4*5 + 4*5^2 + 4*5^3 0
+pi + O(pi^5) 5^-1
+dots ValueError
+terms 4 + 4*5 + ... + O(5^4)
+4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)
+val-unit pi^2 * 624 + O(pi^6) pi^-2 * 622 + O(pi^2) O(pi^2) 624 0
+pi * 1 + O(pi^5) 5^-1 * 1
+dots ValueError
+terms 624 + O(5^4)
+624 + O(5^4)
+terse 15600 + O(pi^6) 622/pi^2 + O(pi^2) O(pi^2) 624 0
+5 + O(pi^5) 1/5
+dots ValueError
+terms 624 + O(5^4)
+624 + O(5^4)
+digits 444400 + O(pi^6) 44.42 + O(pi^2) O(pi^2) 4444 0
+10 + O(pi^5) .1
+dots ...0001
+terms ValueError
+...4444
+bars 4|4|4|4|0|0 + O(pi^6) 4|4|.|4|2 + O(pi^2) O(pi^2) 4|4|4|4 0
+1|0 + O(pi^5) |.|1
+dots ...0|0|0|1
+terms ValueError
+...4|4|4|4
+15 + O(2^4) 2 * 15 + O(2^5)
+...0:0:0:-1:0:0 ...0:0:.:-1:2 ...-2:-2:-2:-2 ...:.:?:?:0:0:0:1
+[...:.:?:?:0, ...:.:0, ...0, ...0:0:0] [...?.??0, ...?.0, ...0, ...000]
+4|4|0|0
+2 \cdot \pi + O(\pi^{4}) 2*5 + O(5^4)
+3-adic Field with capped relative precision 6 624 + O(5^4)
+Real Field with 53 bits of precision
+1 1 1 1 1
+5 + O(5^5) 5^3 + O(5^7) 0
+negative 5^-1 + O(5^3)
+1 1 1 1 1
+5 + O(5^5) 5^3 + O(5^7) 0
+negative ValueError
+completion NotImplementedError
+2 1 1 0
+completion NotImplementedError
+3 1 1 0
+completion NotImplementedError
+7 1 -1 0
+split ValueError
+1
+[-1, 1]
+001 00.1 0.001 .1
+0|0|1 0|0|.|1 |.|0|0|1 |.|0|1
+O(5^5)
