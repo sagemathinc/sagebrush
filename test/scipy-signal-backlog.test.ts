@@ -76,6 +76,21 @@ attempt()
   }
 });
 
+// (SciPy itself loses the state matrix here from a gain of about 1e150)
+test("cont2discrete: the input gain never changes the state transition, and the response is linear in it", () => {
+  assert.equal(py("-c", `
+import numpy as np
+from scipy import signal as s
+for a in ([[-1., 2.], [.5, -3.]], [[-1., 2j], [.5, -3.]]):
+    for method in ("zoh", "foh"):
+        def at(gain): return s.cont2discrete((np.array(a), np.full((2, 1), gain), np.eye(2), np.zeros((2, 1))), 1., method)
+        one = at(1.)
+        for gain in (1e4, 1e18, 1e150, 1e300):
+            got = at(gain)
+            print(np.allclose(got[0], one[0], 1e-12, 0), np.allclose(got[1] / gain, one[1], 1e-12, 0), np.allclose(got[3] / gain, one[3], 1e-12, 0))
+`), "True True True\n".repeat(16));
+});
+
 test("each backlog fix has a row that fails without it", () => {
   const dir = mkdtempSync(join(tmpdir(), "signal-backlog-"));
   const mutants: [string, string, string, string][] = [
@@ -89,13 +104,24 @@ test("each backlog fix has a row that fails without it", () => {
     ["20759 s.gauss", "scipy/signal/_waveforms.py", "yQ = _scalar(yenv * sin(2 * pi * fc * t))", "yQ = yenv * sin(2 * pi * fc * t)"],
     ["20759 s.conv", "scipy/signal/_filter.py", "_scalar(volume * kernel)", "volume * kernel"],
     ["21051 ", "scipy/linalg.py", "[[a.real, -a.imag], [a.imag, a.real]]", "[[a.real, a.imag], [a.imag, a.real]]"],
-    ["21052 s.conv", "scipy/signal/_filter.py", "fill = _discard_imag(fill)", "bad = True"],
-    ["21052 s.conv", "scipy/signal/_filter.py", "not info.min <= int(value) <= info.max", "False"],
-    ["21052 s.conv", "scipy/signal/_filter.py", "info.min <= int(value) <= info.max", "info.min <= value <= info.max"],
-    ["21052 s.conv", "scipy/signal/_filter.py", "bad = not np.can_cast(fill.dtype, dtype)", "bad = False"],
-    ["21052 s.conv", "scipy/signal/_filter.py", 'if dtype.kind != "c":\n            _discard_imag', "if True:\n            _discard_imag"],
+    ["21052 s.conv", "scipy/signal/_filter.py", "fill = _discard_imag(fill)", "_refuse_fill(dtype)"],
+    ["21052 s.conv", "scipy/signal/_filter.py", "not info.min <= int(fill) <= info.max", "False"],
+    ["21052 s.conv", "scipy/signal/_filter.py", "info.min <= int(fill) <= info.max", "info.min <= fill <= info.max"],
+    ["21052 s.conv", "scipy/signal/_filter.py", "if not np.can_cast(fill.dtype, dtype):", "if False:"],
+    ["21052 s.conv", "scipy/signal/_filter.py", 'if dtype.kind != "c":\n        _discard_imag(np.complex128(0))', "if True:\n        _discard_imag(np.complex128(0))"],
     ["21052 s.upf", "scipy/signal/_filter.py", "cval = _discard_imag(cval)", "raise TypeError"],
     ["21053 ", "scipy/signal/_design.py", "np.argsort(-(1 / roots).imag)", "np.argsort(roots.imag)"],
+    ["2 ", "scipy/signal/_filter.py", "return np.asarray(fill).astype(dtype)", "return _fill_item(fill.item(), dtype)"],
+    ["2 ", "scipy/signal/_filter.py", 'if dtype.kind == "u" and isinstance(fill, np.generic)', "if False and isinstance(fill, np.generic)"],
+    ["2 ", "scipy/signal/_filter.py", "(int if dtype.kind in", "(float if dtype.kind in"],
+    ["2 ", "scipy/signal/_filter.py", "    if isinstance(fill, np.ndarray):\n", "    if len(np.atleast_1d(fill)) > 1:\n        raise ValueError(\"`fillvalue` must be scalar or an array with one element.\")\n    if isinstance(fill, np.ndarray):\n"],
+    ["3 (e", "scipy/linalg.py", "s = _expm_squarings(A, nrm)", "s = max(0, int(_math.ceil(_math.log2(nrm / _THETA13))))"],
+    ["3 (e", "scipy/linalg.py", "_expm_diagonals(R, A *", "abs(A *"],
+    ["4 s.symiirorder1", "scipy/signal/_splines.py", "abs(weight) ** 2 <= precision * precision", "abs(weight) <= precision"],
+    ["4 s.symiirorder2", "scipy/signal/_splines.py", "if r <= -1:", "if False:"],
+    ["4 s.symiirorder2", "scipy/signal/_splines.py", "if c0 else math.inf * cssq", "if c0 else 0.0"],
+    ["5 s.upf", "scipy/signal/_filter.py", "cval = float(cval.item())", "pass"],
+    ["5 s.lfi", "scipy/signal/_filter.py", "if len(a) > 1 and not -x.ndim <= axis < x.ndim:", "if len(a) > 1 and x.ndim == 0:"],
     ["0 ", "scipy/signal/_design.py", "np.zeros(0, b.dtype)", "np.roots(b)"],
     ["0 ", "scipy/signal/_design.py", "np.zeros(0, a.dtype)", "np.roots(a)"],
   ];

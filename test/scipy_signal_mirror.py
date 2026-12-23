@@ -5,38 +5,42 @@ Run with "record" (CPython with SciPy 1.18.1 and mpmath), it writes scipy_signal
   at the caller's precision as always. SciPy's values for the strided signal itself depend on
   memory outside it.
 - symiirorder2 and cspline2d rows are the definition: the filter run over the signal mirrored at
-  both ends, in 40-digit arithmetic.
+  both ends, in 70-digit arithmetic.
 Without an argument, it prints the library's values for the signals as written."""
 import sys
 import numpy as np
 
 
-def cascade(x, c, a2, a3, r):
-    """c / (1 - a2 z^-1 - a3 z^-2) forward, then backward, over the mirrored signal."""
-    from mpmath import mp, mpf
-    e = [mpf(float(v)) for v in x]
-    e = e + e[::-1]
-    m = len(e)
-    warm = m * ((int(100 / -mp.log(mpf(r)) / m) if r else 0) + 2)
-    for _ in range(2):
-        p = q = mpf(0)
-        out = [None] * m
-        for t in range(-warm, m):
-            p, q = c * e[t % m] + a2 * p + a3 * q, p
-            if t >= 0:
-                out[t] = p
-        e = out[::-1]
-    return np.array([float(v) for v in e[: len(x)]])
-
-
 def exact2(x, r, omega):
+    """The filter forward, then backward, from the periodic state of the mirrored signal."""
     from mpmath import mp, mpf
-    mp.dps = 40
+    mp.dps = 70
     r = mpf(float(r))
     # (the double nearest pi stands for pi: the C code compares with it)
     w = mp.pi if float(omega) == np.pi else mpf(float(omega))
     a2, a3 = 2 * r * mp.cos(w), -r * r
-    return cascade(x, 1 - a2 - a3, a2, a3, abs(r))
+    c = 1 - a2 - a3
+    e = [mpf(float(v)) for v in x]
+    e = e + e[::-1]
+
+    def run(e, p, q, c):
+        out = []
+        for v in e:
+            p, q = c * v + a2 * p + a3 * q, p
+            out.append(p)
+        return p, q, out
+
+    for _ in range(2):
+        if any(mp.isnan(v) for v in e):
+            return np.full(len(x), np.nan)
+        # state -> A state + b over one period; its fixed point
+        b0, b1, _ = run(e, mpf(0), mpf(0), c)
+        p0, p1, _ = run(e, mpf(1), mpf(0), mpf(0))
+        q0, q1, _ = run(e, mpf(0), mpf(1), mpf(0))
+        det = (1 - p0) * (1 - q1) - q0 * p1
+        p, q = ((1 - q1) * b0 + q0 * b1) / det, ((1 - p0) * b1 + p1 * b0) / det
+        e = run(e, p, q, c)[2][::-1]
+    return np.array([float(v) for v in e[: len(x)]])
 
 
 if sys.argv[1:] == ["record"]:
@@ -77,6 +81,17 @@ rows = [
     "order2(noise, .95, 1e6, 1e-6)[[0, 1, 200, -2, -1]]",
     "order2(noise, .99, 1., 1.)[[0, 1, 200, -2, -1]]",
     "order2(noise[:60].reshape(2, 30), -.3, .7)[:, [0, 1, -2, -1]]",
+    # Poles next to 1 and -1, where 1 - 2 r cos(omega) + r**2 cancels
+    "order2(np.ones(5, 'f4'), .9999999925, 0.)",
+    "order2(np.ones(5), 1 - 1e-12, 0., 1.)",
+    "order2(np.ones(5), -1 + 1e-12, np.pi, 1.)",
+    "order2(np.ones(40), 1 - 1e-7, 1e-7, 1.)[[0, 20, -1]]",
+    "order2(np.arange(300.), .9999999925, 0., 1.)[[0, 1, 150, -2, -1]]",
+    "order2(noise, 1 - 1e-6, 1e-6, 1.)[[0, 1, 200, -2, -1]]",
+    "order2(noise, 1 - 1e-6, 1e-3, 1.)[[0, 1, 200, -2, -1]]",
+    "order2(noise, .95, 3.1, 1.)[[0, 1, 200, -2, -1]]",
+    "order2(noise, -.95, 1e-6, 1.)[[0, 1, 200, -2, -1]]",
+    "order2(noise, -1 + 1e-6, np.pi - 1e-6, 1.)[[0, 1, 200, -2, -1]]",
     "spline2(np.arange(400.).reshape(20, 20), 1.)[:2, :3]",
     "spline2(np.arange(1024.).reshape(32, 32), 1.)[-2:, -3:]",
 ]
