@@ -3,7 +3,7 @@
 // requests the handler's unit suite makes on the disk backend, here through the R2 backend:
 //   a volume is made; tokens minted with the owner key (rw, ro, prune); a create-only PUT, and the second one refused
 //   (412); HEAD moved by compare-and-swap, a stale If-Match refused; a Range GET; ListObjectsV2; rw and ro can't
-//   delete; prune deletes a pack but not HEAD; a wrong secret and an unsigned request are refused.
+//   delete; prune keeps a fresh pack and can't delete HEAD; cleanup deletes the pack; a wrong secret and an unsigned request are refused.
 //   bun web/cloud/store/test/test-store-worker.mjs      (Miniflare from web/cloud/site: `cd web/cloud/site && npm ci`;
 //                                                        or SB_MINIFLARE_DIR=<a miniflare package directory>)
 import { createRequire } from "node:module";
@@ -110,7 +110,13 @@ try {
   r = await s3(prune, "DELETE", "HEAD");
   ok(r.status === 403, "prune can't delete HEAD");
   r = await s3(prune, "DELETE", "repo/data/ab/pack1");
-  ok(r.status === 204, "prune deletes a pack", r.status);
+  ok(r.status === 403 && /younger than 48 h/.test(r.text), "prune doesn't delete a pack younger than 48 h", r.status);
+  {
+    const t = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ volume: vol.volume, mode: "cleanup" });
+    const cl = JSON.parse((await call(B + "/v1/tokens", { method: "POST", body, headers: { "x-sb-time": t, authorization: "SBAdmin " + createHmac("sha256", Buffer.from(ADMIN, "base64url")).update(`sb-admin\n${t}\n${body}`).digest("base64url") } })).text);
+    r = await s3(cl, "DELETE", "repo/data/ab/pack1");
+    ok(r.status === 204, "a cleanup token (the admin's, for a volume being deleted) deletes it", r.status);
+  }
   r = await s3(ro, "HEAD", "repo/data/ab/pack1");
   ok(r.status === 404, "…and it's gone");
 
