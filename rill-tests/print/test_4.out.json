@@ -159,7 +159,7 @@
   {
    "id": "pval-digit-error",
    "status": 1,
-   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid value 0 for 'digits' argument\nCalls: format.pval -> format -> format.default -> prettyNum\nExecution halted\n",
+   "stderr": "Error: invalid value 0 for 'digits' argument\nExecution halted\n",
    "stdout": ""
   },
   {

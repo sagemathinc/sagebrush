@@ -12,12 +12,9 @@ tryCatch(message =) aren't Rill's yet."""
 import contextlib
 
 from . import mem
-from .eval import Callback, LazyArg, NotSupported
+from .eval import PLAIN, Callback, LazyArg, NotSupported
 from .strings import CHAR_BYTES, _as_chars
-from .values import NULL, RVector, call, sym
-
-# The call under which multiple message arguments are forced (also in warning()).
-TEXT_CALL = call("lapply", call("list", sym("...")), sym("as.character"))
+from .values import NULL, RVector
 
 
 def _steps(sess, callback, args):
@@ -28,7 +25,7 @@ def _steps(sess, callback, args):
     pieces = []
     own_call = callback.frame_call
     if sum(name != "appendLF" for name, _ in args) > 1:
-        callback.frame_call = TEXT_CALL
+        callback.frame_call = PLAIN
         callback.frame_names = ("message", ".makeMessage", "lapply")
     with contextlib.ExitStack() as held:
         for name, a in args:
