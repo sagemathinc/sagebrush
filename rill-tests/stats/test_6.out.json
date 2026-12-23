@@ -299,6 +299,54 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"invalid value -2147483648 for 'digits' argument\"\n"
+  },
+  {
+   "id": "stats-sum-digits-large-and-small",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      Min.    1st Qu.     Median       Mean    3rd Qu.       Max. \n\" 0.0e+00\" \"2.5e+299\" \"5.0e+299\" \"5.0e+299\" \"7.5e+299\" \"1.0e+300\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n 0.0e+00 2.5e+299 5.0e+299 5.0e+299 7.5e+299 1.0e+300 \n"
+  },
+  {
+   "id": "stats-sum-digits-large-and-small-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n1.0e-250 2.5e+199 5.0e+199 5.0e+199 7.5e+199 1.0e+200 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n"
+  },
+  {
+   "id": "stats-sum-print-digits-missing-zeros",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      0               0               0         \n"
+  },
+  {
+   "id": "stats-sum-print-digits-missing-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   -Inf                                     Inf \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    Inf     Inf     Inf     Inf     Inf     Inf \n"
+  },
+  {
+   "id": "stats-sum-print-digits-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.0     1.2     1.5     1.5     1.8     2.0       1 \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max.      NA's \n     1.00      1.25      1.50      1.50      1.75      2.00 0.1234568 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-count-changed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       Min.     1st Qu.      Median        Mean     3rd Qu.        Max. \n        1.0         1.2         1.5         1.5         1.8         2.0 \n       NA's \n0.123456789 \n"
+  },
+  {
+   "id": "stats-sum-frame-digits-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x         \n Min.   :0.0012  \n 1st Qu.:0.5009  \n Median :1.0006  \n Mean   :1.0006  \n 3rd Qu.:1.5003  \n Max.   :2.0000  \n NA's   :1       \n"
   }
  ],
  "file": "rill-tests/stats/test_6.R",

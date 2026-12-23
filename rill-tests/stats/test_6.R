@@ -231,3 +231,27 @@ format(summary(1:3), digits = c(2L, 2147483643L))
 suppressWarnings(format(summary(c(0, Inf)), digits = c(2, 4)))
 #-- stats-sum-digits-named-huge
 tryCatch(suppressWarnings(format(summary(1:3), digits = c(a = 1e10))), error = function(e) conditionMessage(e))
+#-- stats-sum-digits-large-and-small
+s <- summary(c(1e300, 1e-200))
+format(s, digits = c(3, 400))
+print(s, digits = c(3, 400))
+#-- stats-sum-digits-large-and-small-kept
+print(summary(c(1e200, 1e-250)), digits = c(3, 1e7))
+#-- stats-sum-print-digits-missing
+print(summary(c(1, 2)), digits = c(3, NA))
+#-- stats-sum-print-digits-missing-zeros
+print(summary(c(0, 0)), digits = c(3, NA))
+#-- stats-sum-print-digits-missing-inf
+print(summary(c(-Inf, Inf)), digits = c(3, NA))
+print(summary(Inf), digits = 3+0i)
+#-- stats-sum-print-digits-count
+s <- summary(c(1, NA, 2))
+print(s, digits = c(2, 8))
+s["NA's"] <- 0.123456789
+print(s, digits = 3)
+#-- stats-sum-print-digits-count-changed
+s <- summary(c(1, NA, 2))
+s["NA's"] <- 0.123456789
+print(s, digits = c(2, 8))
+#-- stats-sum-frame-digits-count
+summary(data.frame(x = c(0.001234, NA, 2)), digits = 2.5)

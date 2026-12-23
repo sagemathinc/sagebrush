@@ -1228,8 +1228,8 @@ def _summary_digits(v):
 
 def _zapped(vals, places):
     """A summary's values as format() and print() zap them for digits = places, which may have a fraction."""
-    if not places < 400:
-        # (10^-400 is below the smallest double: nothing is rounded)
+    if not places < 10 ** 6:
+        # (the largest value takes at most 309 places off: what is left is far below the smallest double)
         return list(vals)
     if places != int(places):
         # (digits with a fraction are rounded with the largest value's logarithm: R 4.5.3, digits = 2.4 keeps 3.6e-03
@@ -1240,22 +1240,30 @@ def _zapped(vals, places):
     return zapsmall(vals, int(places) + 4)
 
 
-def digits_read(sess, vals, v):
-    """Refuses the digits = v of a printed summary of the numbers vals, the NA count included, where R shows them
-    otherwise than at v's first number cut to a whole one, which is all Rill's printing reads."""
+def digits_read(sess, vals, count, v):
+    """Refuses the digits = v of a printed summary of the numbers vals, the last one an NA count if count, where R shows
+    them otherwise than at v's first number cut to a whole one, which is all Rill's printing reads."""
+    finite = [e for e in vals if not _missing(e) and math.isfinite(e)]
+    if not finite and isinstance(v, RVector) and v.type == "complex" and v.data and v.data[0] is not None \
+            and 1 <= v.data[0].real < 23:
+        return
     if isinstance(v, RVector) and not _is_factor(v) and v.type in ("logical", "integer", "double") and v.data \
             and not _missing(v.data[0]) and 1 <= v.data[0] < 23:
-        first, finite = int(v.data[0]), [e for e in vals if not _missing(e) and math.isfinite(e)]
+        first = int(v.data[0])
         if len(v.data) == 1 and first == v.data[0] or not finite:
             return
         if any(_missing(e) for e in v.data):
             # (a missing number makes every finite value missing; of zeros, those at its place:
-            # stats-sum-print-digits-several in rill-tests/stats/test_6.R)
+            # stats-sum-print-digits-missing* in rill-tests/stats/test_6.R)
             if not any(finite) and not any(_missing(e) for e in v.data[:len(finite)]):
                 return
         else:
             from . import fmt
-            shown = [fmt.format_real(_zapped(vals, k), first, sess.options["scipen"]) for k in (max(v.data), first)]
+            shown = []
+            for k in (max(v.data), first):
+                z = _zapped(vals, k)
+                n = len(z) - 1 if count else len(z)
+                shown.append([fmt.format_real(part, d, sess.options["scipen"]) for part, d in ((z[:n], first), (z[n:], 15))])
             if shown[0] == shown[1]:
                 return
     raise NotSupported("digits = of a summary, this value")
@@ -1270,7 +1278,8 @@ def print_digits(sess, x, v):
     refuse_own_method(sess, "print", ["summaryDefault"])
     if v is NULL:
         raise RError("invalid 'digits'", PLAIN)
-    digits_read(sess, x.data, v)
+    names, vals = _count_last(x)
+    digits_read(sess, vals, names is not NULL and names.data[-1:] == ["NA's"], v)
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -1348,7 +1357,7 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads, digits):
             # stats-sum-own-table-factor in rill-tests/stats/test_6.R)
             refuse_own_method(sess, "format", ["table"], True)
         if digits is not MISSING and digits is not NULL and not 1 <= d <= 22 and not has_class(col, "Date"):
-            # (R's error; a Date column doesn't read digits: stats-sum-frame-digits-* in rill-tests/stats/test_6.R)
+            # (R's error; a Date column is shown whatever the one number is: stats-sum-frame-digits-* in rill-tests/stats/test_6.R)
             raise NotSupported("summary(digits =) outside 1 to 22")
         if _is_factor(col):
             names, counts = _factor_counts(col, m if isinstance(m, (int, float)) else _number(m, "summary(maxsum =)"))
@@ -1386,7 +1395,7 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads, digits):
             # 1.234567890123457 shows as 1.2345678901199999)
             six = [e if e is None else _signif12(e) for e in (q[0], q[1], q[2], mean, q[3], q[4])]
             if digits is not MISSING and digits is not NULL:
-                digits_read(sess, six + [float(nas)] * (nas > 0), digits)
+                digits_read(sess, six + [float(nas)] * (nas > 0), nas > 0, digits)
             vals = _numeric_strings(six, nas, d, sess.options["scipen"])
         else:
             names, vals = ["Length", "Class", "Mode"], [str(len(col.data)), col.type, col.type]
