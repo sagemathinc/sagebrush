@@ -237,9 +237,9 @@ export const LATEX_LAZY_CAPS = {
   //  shipped build, the budget script under Node); was a provisional 2,048 / 1,024)
   JOURNALS: { label: "the LaTeX journal abbreviations chunk", raw: 1847, gzip: 778 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 23 2026: 8,093 B / 3,596 B (Node v26's zlib,
+  //  moved out of the main group). Dec 23 2026: 8,181 B / 3,645 B (Node v24's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 8157, gzip: 3660 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 8245, gzip: 3709 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

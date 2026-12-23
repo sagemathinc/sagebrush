@@ -38,6 +38,10 @@ const NATCHUNK = [];
   let loads = 0; const failed = await withChunks(new Engine().update(N, { cold: true }), { natbib: () => Promise.reject(new Error("offline")) }, () => null);
   NATCHUNK.push(["natbib-chunk-asked-for", before.needNatbib === true && /A: \[/.test(text(before)) && !new Engine().update(doc(""), { cold: true }).needNatbib && new Engine().update(doc("", "aastex631"), { cold: true }).needNatbib, text(before).slice(0, 200)],
     ["natbib-chunk-that-fails-is-said", failed.problems.some((p) => p.kind === "natbib") && /natbib's citations could not be loaded/.test(text(failed)), text(failed).slice(0, 200)]);
+  // (the chunk not to be had: an author or a year isn't known, so "?", never the number of a section with that \label)
+  const FA = "\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\section{One}\\label{a}By \\citeauthor{a} in \\citeyear{a} \\citeyearpar{a}, \\citealt{a}.\n\\begin{thebibliography}{1}\n\\bibitem[Ann(2000)]{a} A.\n\\end{thebibliography}\n\\end{document}\n";
+  const fa = await withChunks(new Engine().update(FA, { cold: true }), { natbib: () => Promise.reject(new Error("offline")) }, () => null);
+  NATCHUNK.push(["natbib-chunk-that-fails-no-section-number", /By \[\?\] in \[\?\] \[\?\], \[/.test(text(fa)) && fa.problems.some((p) => p.kind === "natbib"), text(fa).slice(0, 200)]);
   const after = await withChunks(before, { natbib: async () => { loads++; installNatbib(await import("./engine/natbib.mjs")); } }, () => eng.update(N));
   NATCHUNK.push(["natbib-chunk-loaded-and-rendered-again", loads === 1 && !after.needNatbib && /A: \(see Ann, 2000, p\.\s2\)/.test(text(after)), text(after).slice(0, 200)]);
   const pre = [[N, true], [doc("\\usepackage[round,\n sort]{amsmath, natbib}"), true], [doc("", "aastex701"), true], [doc("", "elsarticle"), true], [doc("%\\usepackage{natbib}"), false], [doc("\\usepackage{natbibx}"), false], [doc(""), false]].filter(([t, w]) => declaresNatbib(t) !== w);
@@ -1801,6 +1805,27 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check("natbib-author-with-math-in-math", (mt.match(/Wey-Co/g) || []).length === 1 && !/WeyWey|W-in/.test(mt.replace(/<li[\s\S]*$/, "")), mt.slice(0, 900));
       setKatex((src) => src);
     }
+    // (text and links as pdflatex's with hyperref: by author and year both parts are linked, \citet's and \citep's too, by
+    //  number the number, and \citeauthor's author always; an entry without an author, [(2000)], nothing for it, or
+    //  "(author?)" by number; \citeyear and \citeyearpar have no starred form, so their key is the "*". [x] is a link)
+    {
+      const L = ["\\citeauthor{a}", "\\citeauthor*{l}", "\\citeyear{a}", "\\citet{a}", "\\citep{a}", "\\citealt{a,b}", "\\citealp{a}", "L\\citeauthor{e}R", "L\\citeauthor*{e}R", "\\citealt{e}", "\\citeauthor{y}", "Y \\citeyear*{a}", "P \\citeyearpar*{a}", "Q \\citeyearpar*[p]{a}"];
+      const BIB = "\\begin{thebibliography}{9}\n\\bibitem[Ann(2000)]{a} X.\n\\bibitem[Ann(2001)]{b} X.\n\\bibitem[(2000)]{e} X.\n\\bibitem[Ann()]{y} X.\n\\bibitem[Lee et~al.(2003)Lee, Moe, and Poe]{l} X.\n\\end{thebibliography}\n";
+      for (const [opt, want] of [
+        ["", "[Ann]|[Lee, Moe, and Poe]|[2000]|[Ann] ([2000])|([Ann], [2000])|[Ann] [2000], [2001]|[Ann], [2000]|LR|LR|[2000]|[Ann]|Y a|P ()a|Q ()[p]a"],
+        ["numbers", "[Ann]|[Lee, Moe, and Poe]|[2000]|Ann [[1]]|[[1]]|Ann [1], [2]|[1]|L[(author?)]R|L[(author?)]R|(author?) [3]|[Ann]|Y (year?)a|P [(year?)]a|Q [(year?)][p]a"],
+      ]) {
+        const h = new Engine().update("\\documentclass{article}\n\\usepackage[" + opt + "]{natbib}\n\\usepackage{hyperref}\n\\begin{document}\n" + L.map((x, n) => n + ": " + x + ";").join("\n\n") + "\n" + BIB + "\\end{document}\n", { cold: true }).chunks.join("\n");
+        const got = [...h.replace(/<a [^>]*>/g, "[").replace(/<\/a>/g, "]").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").matchAll(/^\s*\d+: (.*);\s*$/gm)].map((m) => m[1].trim()).join("|");
+        check("natbib-links-and-empty-parts-" + (opt || "author-year"), got === want, got);
+      }
+      // (a label's own \\href gives way to the citation's link: none inside another)
+      const nest = new Engine().update("\\documentclass{article}\n\\usepackage{natbib,hyperref}\n\\begin{document}\nA: \\citet{h}, \\citeauthor{h}.\n\\begin{thebibliography}{1}\n\\bibitem[{\\href{http://y.org}{Web}(2015)}]{h} X.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("").split("<h2")[0];
+      check("natbib-links-not-nested", (nest.match(/<a /g) || []).length === 3 && !/<a [^>]*>(?:(?!<\/a>).)*<a /.test(nest) && /A: Web \(2015\), Web\./.test(nest.replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ")), nest);
+      // (natbib loaded again defines nothing: the document's own \citeauthor stays, as in LaTeX)
+      const again = ["\\usepackage{natbib}", "\\RequirePackage{natbib}"].map((x) => new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\renewcommand{\\citeauthor}[1]{Local-#1}\n" + x + "\n\\begin{document}\nA: \\citeauthor{a}, \\citeyear{a}.\n" + BIB + "\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, ""));
+      check("natbib-loaded-again-keeps-the-documents", again.every((x) => x.includes("A: Local-a, 2000.")), again.map((x) => x.slice(0, 80)));
+    }
     // (without natbib they are undefined, as in LaTeX: left as they were, not drawn as citations)
     const noNat = new Engine().update("\\documentclass{article}\n\\begin{document}\nA: \\citealt{jon90}.\n" + ALTBIB + "\\end{document}\n", { cold: true });
     check("natbib-citealt-family-only-under-natbib", /class="unk"[^>]*>\\citealt/.test(noNat.chunks.join("")) && !/Jones et al\. 1990/.test(noNat.chunks.join("")), noNat.chunks.join("").slice(0, 300));
@@ -2288,7 +2313,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const rows = [["", "\\citep{a}", LONG, "hidden"], ["", "\\citep*{a}", LONG, "shown"], ["", "\\citep{a} \\citet*{a}", LONG, "shown"], ["[longnamesfirst]", "\\citep{a}", LONG, "shown"], ["", "\\citet{a}", SHORT, "shown"], ["", "x", SHORT, "hidden"],
     ["", "\\citep{a}", YEAR, "shown"], ["", "$\\citep{a}$", SHORT, "shown"], ["", "\\title{\\citet{a}}x", SHORT, "hidden"], ["", "\\title{\\citet{a}}\\maketitle x", SHORT, "shown"],
     ["[numbers]", "\\citep{a}", SHORT, "hidden"], ["[numbers]", "\\citet{a}", SHORT, "shown"], ["[numbers]", "\\citet{a}", LONG, "hidden"], ["[numbers]", "\\citet*{a}", LONG, "shown"], ["[numbers]", "\\citet{a}", YEAR, "hidden"], ["[numbers]", "\\cite{a}", "A\\sage{1}", "shown"],
-    ["[super]", "\\citep{a}", SHORT, "hidden"], ["[super]", "\\citet{a}", SHORT, "shown"]];
+    ["[super]", "\\citep{a}", SHORT, "hidden"], ["[super]", "\\citet{a}", SHORT, "shown"],
+    ...["", "[numbers]", "[super]"].flatMap((o) => [["\\citeauthor{a}", SHORT, "shown"], ["\\citeauthor{a}", LONG, "hidden"], ["\\citeauthor{a}", YEAR, "hidden"], ["\\citeauthor*{a}", LONG, "shown"], ["\\citeyear{a}", YEAR, "shown"], ["\\citeyear{a}", SHORT, "hidden"], ["\\citeyearpar{a}", YEAR, "shown"], ["\\citeyear*{a}", YEAR, "hidden"]].map((r) => [o, ...r])),
+    ["", "\\citealt{a}", SHORT, "shown"], ["", "\\citealp{a}", YEAR, "shown"], ["[numbers]", "\\citealp{a}", SHORT, "hidden"]];
   const bad = rows.filter(([o, b, l, want]) => seen(o, b, l) !== want);
   check("natbib-label-code-shown-or-hidden", bad.length === 0, bad.map((r) => [...r, seen(...r)]));
 }
