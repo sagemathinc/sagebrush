@@ -82,6 +82,10 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
         if method is not None:
             yield method
             return
+    if list(getattr(v.attrs.get("class"), "data", ())) == ["noquote"] and isinstance(v, RVector):
+        from .noquote import show
+        show(sess, v, digits, width, max_print, given)
+        return
     if max_print is not None:
         raise NotSupported("print(max =) of a value with attributes")
     extra = [k for k in v.attrs if k not in PLAIN_ATTRS]
