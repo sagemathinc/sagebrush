@@ -231,9 +231,10 @@ def _unknown(props, what):
 
 def _paint(props, what):
     from matplotlib.pyplot import rcParams
-    color = props.pop("color", None)
+    color, edge = props.pop("color", None), rcParams.get("patch.edgecolor", "k")
+    edge = "k" if edge == "black" else edge  # (the default, written as #000000)
     fc = props.pop("facecolor", props.pop("fc", color if color is not None else rcParams.get("patch.facecolor", "C0")))
-    ec = props.pop("edgecolor", props.pop("ec", color if color is not None else rcParams.get("patch.edgecolor", "k")))
+    ec = props.pop("edgecolor", props.pop("ec", color if color is not None else edge))
     if props.pop("fill", True) is False:
         fc = "none"
     lw = props.pop("linewidth", props.pop("lw", None))
