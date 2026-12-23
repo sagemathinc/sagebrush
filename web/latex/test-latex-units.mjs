@@ -1768,8 +1768,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["beamer-href-options-in-a-frame", "beamer", "", "\\begin{frame}{T}\nA \\href[page=2]{guide.pdf}{Read} B.\nNext line.\n\\end{frame}", "T A Read B. Next line."],
       ["beamer-href-percent-in-a-fragile-frame", "beamer", "", "\\begin{frame}[fragile]{U}\nC \\href{my%20guide.pdf}{Read} D.\nNext line.\n\\end{frame}", "U C Read D. Next line."],
       ["achemso-url-percent", "achemso", "", "See \\url{a%2Fb} after.", "See a%2Fb after."],
+      ["revtex4-url-percent", "revtex4", "", "See \\url{my%20guide.pdf} for details.", "See my%20guide.pdf for details."],
       ["doi-package-href-percent", "article", "\\usepackage{doi}", "A \\href{my%20guide.pdf}{Read} B.", "A Read B."],
     ];
+    // (revtex4's own \\href reads % as a comment, as pdflatex does)
+    // (and it is no unknown class)
+    { const known = (c) => !new Engine().update("\\documentclass{" + c + "}\n\\begin{document}\nA\n\\end{document}\n", { cold: true }).problems.some((p) => p.kind === "class"); check("revtex4-is-a-known-class", known("revtex4") && !known("revtex5"), null); }
+    check("revtex4-href-comment", new Engine().update("\\documentclass{revtex4}\n\\begin{document}\nA \\href{http://x.org/%\ny}{Read} B.\n\\end{document}\n", { cold: true }).chunks.join("").includes('href="http://x.org/y"'), null);
     for (const [name, cls, pre, body, want] of rows) {
       const r = new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true });
       const t = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
