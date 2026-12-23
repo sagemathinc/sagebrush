@@ -3476,14 +3476,19 @@ export function createNotebook(root, opts = {}) {
       for (const m of new Set([...busy.keys(), ...failed.keys()])) {
         let f = failed.get(m);
         if (!f || m === shown) continue;
-        // (a file has no revision to check. Its saves still under way first; then, if it was written since, is shown again
-        // (or being read to be) from what it holds, or a later text of it failed too, this one is kept as a copy, never written over that)
+        // (a file has no revision to check. Its saves still under way first; then, if it was written since, here or by
+        // anything else (its store reads it again: `replaced`; one it can't read counts so), is shown again (or being read to be) from what it holds,
+        // or a later text of it failed too, this one is kept as a copy, never written over that)
         if (f.st.id === undefined && f.st.saveKey !== undefined) {
           const key = f.st.saveKey;
-          while (unsettled.has(key)) await unsettled.get(key);
+          let other;
+          do {
+            while (unsettled.has(key)) await unsettled.get(key);
+            other = await Promise.resolve(f.st.replaced?.()).catch(() => true);
+          } while (unsettled.has(key));
           f = failed.get(m);
           if (!f || m === shown) continue;
-          if ((landed.get(key) ?? 0) > f.landed || [store, attaching?.store].some((s) => s && saveKey(s) === key) || [...failed.values()].some((x) => x.n > f.n && saveKey(x.st) === key)) {
+          if (other || (landed.get(key) ?? 0) > f.landed || [store, attaching?.store].some((s) => s && saveKey(s) === key) || [...failed.values()].some((x) => x.n > f.n && saveKey(x.st) === key)) {
             failed.delete(m);
             busy.delete(m);
             // (counted as a save, in their chain: another saved() waits for the copy too)
@@ -4290,8 +4295,24 @@ export function createNotebook(root, opts = {}) {
     /** Replace what `st` holds with `write()`, in its turn: after the saves of that notebook still under way (else one
      *  of them, older, would land over it), and before any later save or opening of it. Resolves as `write` does. */
     replaceStored(st, write) {
-      const key = saveKey(st), before = unsettled.get(key), done = (before ? before.then(write) : Promise.resolve().then(write)).then((r) => { landedNow(st); return r; });
+      const key = saveKey(st), before = unsettled.get(key);
+      // (the shown file written again by Save As: a save of it that failed before this is answered, said and counted so)
+      const mine = store && saveKey(store) === key ? shown : null, seq = mine?.saveSeq ?? 0;
+      const done = (before ? before.then(write) : Promise.resolve().then(write)).then((r) => {
+        landedNow(st);
+        if (mine) {
+          const said = failed.has(mine);
+          saveSucceeded(mine, seq);
+          if ((busy.get(mine) ?? Infinity) <= seq) busy.delete(mine);
+          leftSettled(mine);
+          if (said && mine === shown && !failed.has(mine)) emit("saved", "saved");
+        }
+        return r;
+      });
       settles(key, done);
+      // (saved() waits for it, as for any save)
+      savesPending++;
+      saveChain = Promise.all([saveChain, done.catch(() => {}).finally(() => { savesPending--; guard(); })]);
       return done;
     },
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
