@@ -702,12 +702,17 @@ class Gamma0:
         """
         from sage_all import QQ, ZZ
         p = int(ZZ(p))
+        # (Sage: the integer 0 where there are no forms for the weight, else
+        # a rational.  h.coefficients(d) reads 2 as a count, QQ(2) as an index)
+        zero = int(ZZ(k)) < 2 or int(ZZ(k)) % 2
         if p:
             if self._N % p:
                 raise ValueError("p must divide the level")
             from _sage_modforms import _p_new_dimension
+            if zero:
+                return ZZ(_p_new_dimension(self._N, int(ZZ(k)), p))
             return QQ(_p_new_dimension(self._N, int(ZZ(k)), p))
-        return QQ(self._dims(k)["new"])  # (a rational, as in Sage)
+        return ZZ(self._dims(k)["new"]) if zero else QQ(self._dims(k)["new"])
 
 
 # Gamma0's and ModularSymbols' methods that load on first use, from
@@ -2181,9 +2186,8 @@ def _qbasis(N, k, which, prec, new_at=1):
     key = (N, k, which, new_at)
     have = _QBASIS.get(key)
     if have is not None and have[0] >= prec:
-        if which in ("cusp", "cusp_new"):
-            import _sage_modsym as ms
-            ms._charge().take(len(have[1]) * (prec+1) * ms._SLOT)
+        import _sage_modsym as ms
+        ms._charge().take(len(have[1]) * (prec+1) * ms._SLOT)
         return [r[:prec] for r in have[1]]
     work = max(prec, _sturm_bound(N, k) + 2)
     d = _mf_engine_dims(N, k)
@@ -2207,10 +2211,12 @@ def _qbasis(N, k, which, prec, new_at=1):
                 if new_at != 1:
                     want = len(rows)
                 basis = _cusp_echelon(rows)
-    elif which == "eis":
-        basis, want = _rref_exact(_eis_rows(N, k, work)), d["eisenstein"]
-    elif which == "eis_new":
-        basis, want = _rref_exact(_eis_rows(N, k, work, new=True)), _part_dim(N, k, "eis_new")
+    elif which in ("eis", "eis_new"):
+        import _sage_modsym as ms
+        want = d["eisenstein"] if which == "eis" else _part_dim(N, k, which)
+        # (the series, and the echelon form of all of them)
+        ms._reserve(ms._Charge("The Eisenstein q-expansion basis"), 2 * want * (work+1), k * work.bit_length())
+        basis = _rref_exact(_eis_rows(N, k, work, new=which == "eis_new"))
     else:
         raise ValueError(which)
     if want is not None and len(basis) != want:
@@ -2312,6 +2318,8 @@ class EtaGroup:
     def __call__(self, data):
         from _sage_modforms import _EtaProduct
         if isinstance(data, _EtaProduct):
+            if data._N == self._N:
+                return data
             data = data._r  # of any level; the divisors are checked again
         elif not isinstance(data, dict):
             if data == 1:
