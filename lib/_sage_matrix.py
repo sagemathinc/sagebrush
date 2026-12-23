@@ -497,8 +497,12 @@ class Vector(list):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
-        if type(other).__name__ in ("Series", "FractionFieldElement"):
+        if type(other).__name__ == "Series":
             return other * self
+        if type(other).__name__ == "FractionFieldElement":
+            w = other.__mul__(self)
+            if w is not NotImplemented:
+                return w
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
@@ -565,7 +569,7 @@ class Vector(list):
             from _sage_ffmat_more import _matrix_divide
             return _matrix_divide(self, other)
         _refuse_exact_zero(other)
-        if _poly_scalar(other) and type(other).__name__ != "FractionFieldElement":
+        if _poly_scalar(other) and (_is_ffvector(self) or type(other).__name__ != "FractionFieldElement"):
             if self.base_ring() is _sa().SR:
                 return self * (1 / other)
             scalar = _poly_action(self, other, divide=True)

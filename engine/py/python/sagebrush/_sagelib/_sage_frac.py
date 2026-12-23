@@ -522,7 +522,7 @@ def _foreign_nf_operand(o, R):
         return True
     if isinstance(o, _sage_nf.NumberFieldElement):
         return o._K is not k and o._K is not _relative_base(k)
-    if type(o).__name__ == "_RelativeElement":
+    if type(o).__name__ in ("_RelativeElement", "_TowerElement"):
         return o.parent() is not k
     try:
         kb = o.parent().base_ring()
@@ -812,7 +812,7 @@ class FractionFieldElement:
             return NotImplemented  # (the series compares)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
-        if isinstance(o, QuotientElement) and type(o).__name__ != "_RelativeElement":
+        if isinstance(o, QuotientElement) and type(o).__name__ not in ("_RelativeElement", "_TowerElement"):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
@@ -1871,7 +1871,7 @@ class QuotientElement:
         return self._divide(o, True)
 
     def __eq__(self, o):
-        if isinstance(o, FractionFieldElement) and type(self).__name__ == "_RelativeElement":
+        if isinstance(o, FractionFieldElement) and type(self).__name__ in ("_RelativeElement", "_TowerElement"):
             return o == self  # (an element r of a relative extension L is one of Frac(L[t]): r/1 == r)
         self, o = _pair(self, o, "==")
         if o is None:
