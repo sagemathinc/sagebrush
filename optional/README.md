@@ -58,6 +58,7 @@ A reviewed exception is one entry in `contract-declarations.json`: `{file, line,
 
 ```
 node scripts/optional-packages.mjs check [NAME...]
+node scripts/optional-packages.mjs pin NAME...
 node scripts/optional-packages.mjs build --out DIR [--pre] [--costs FILE] [NAME...]   # prints the set id
 node scripts/optional-packages.mjs test --pkgset DIR/pkgset/<id>.json [NAME...]
 node build/cli/pyjs.cjs --pkgset DIR/pkgset/<id>.json -c "import hello; print(hello.greet())"

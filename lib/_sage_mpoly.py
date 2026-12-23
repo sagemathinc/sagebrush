@@ -379,6 +379,7 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
+from _parents import FactorizationOrder as _FactorizationOrder
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
@@ -4064,7 +4065,7 @@ def _squarefree_decomposition(f):
     return MPolyFactorization(items, R(unit), R)
 
 
-class MPolyFactorization(list):
+class MPolyFactorization(_FactorizationOrder, list):
     """[(factor, exponent)] with a unit, printed as Sage prints the
     factorization of a multivariate polynomial.
 
@@ -4195,12 +4196,13 @@ def _factor(f):
         return _factor_nf(f)
     if dom.p is not None or dom.generic:
         return _factor_ff(f)
+    if f.is_constant():
+        # (a number's factorization, as Sage: 2^2 * 3, whose unit is 1 or -1)
+        from _sage_poly import PolyFactorization
+        c = dom._out(next(iter(f._d.values())))
+        F = sa.factor(abs(c))
+        return PolyFactorization(F, -1 if c < 0 else 1, constant=F, constant_value=1)
     S = R if R._base is sa.QQ else R.change_ring(sa.QQ)
-    if S is R and f.is_constant():
-        # (a rational constant factors in QQ, as Sage's)
-        F = f._scalar(f._leading()[1]).factor()
-        # (a sign: F.unit is an int here; the primes are integers)
-        return MPolyFactorization([(sa.Integer(int(q)), int(k)) for q, k in F], sa.Integer(int(F.unit)), R)
     g = MPolynomial(S, f._d)
     # integral primitive part
     den = 1

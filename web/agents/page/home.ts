@@ -8,18 +8,15 @@
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
-import { spaceOffered } from "../../workspace/space-gate";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { artifactBrowser, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, save, state } from "./session";
+import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
 import { delegateUi, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-
-// (the 3D view, in builds that have it: web/build.ts's define)
-declare const __SB_SPACE__: boolean | undefined;
 
 // (B0: Home is where the app opens: a chat only when the address names one (?chat, the current one if empty), asks for
 //  a new one (?new), or pairs (a pair link: pair-link.ts has taken it out of the address already, and keeps it on its
@@ -41,7 +38,7 @@ let placeReady = false; // (the address is the page's own once the start has rea
 
 export function saveHome() {
   const open = fileMode && FILES.artifacts.some((a) => a.id === openArtifact) ? openArtifact : homeOpen;
-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs: FILES.artifacts.map((x) => { const { id, kind, title, path, lang, location } = x; return { id, kind, title, path, lang, location }; }), open })); } catch {}
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs: FILES.artifacts.map((x) => { const { id, kind, title, path, lang, location } = x, preview = (x as { preview?: boolean }).preview; return { id, kind, title, path, lang, location, ...(preview ? { preview } : {}) }; }), open })); } catch {}
 }
 if (uiNext()) {
   try {
@@ -49,7 +46,7 @@ if (uiNext()) {
     if (v && Array.isArray(v.tabs)) {
       // (a file of another place (a Cloud volume, a machine: location-file.ts) keeps its place's id)
       FILES.artifacts = v.tabs.filter((x: any) => x && typeof x.id === "string" && typeof x.path === "string" && ["notebook", "board", "markdown", "code"].includes(x.kind))
-        .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}) }));
+        .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}), ...(x.preview === true ? { preview: true } : {}) }));
       // (null: Home was left with no file shown, and opens so)
       homeOpen = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
     }
@@ -85,14 +82,17 @@ export async function goHome(push = true, file?: string | null) {
   renderAll();
   document.body.classList.remove("nav-open");
 }
-/** A file of this browser's beside a chat, opened in Home (A9): at full width, among Home's tabs. */
-export const toHomeable = (a: Artifact) => !!(a.path && workspace && !a.location && (a.kind === "notebook" || a.kind === "board" || a.kind === "markdown" || a.kind === "code"));
+/** A file of this browser's beside a chat, opened in Home (A9): at full width, among Home's tabs. Another place's file
+ *  keeps full screen beside the chat (⤢), as the prototype's place files do; in Home, the Files tree opens it there. */
+export const toHomeable = (a: Artifact) => !!(a.path && workspace && (!a.location || a.location === "browser") && (a.kind === "notebook" || a.kind === "board" || a.kind === "markdown" || a.kind === "code"));
 export async function openInHome(a: Artifact) {
-  if (!FILES.artifacts.some((x) => x.id === a.path)) FILES.artifacts.push({ id: a.path!, kind: a.kind, title: a.path!.split("/").pop()!, path: a.path!, body: a.kind === "notebook" ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}) });
-  homeOpen = a.path!;
+  // (Home's tab for it: a place's file by its own id (its place and path), this browser's by its path)
+  const id = a.location ? a.id : a.path!;
+  if (!FILES.artifacts.some((x) => x.id === id)) FILES.artifacts.push({ id, kind: a.kind, title: a.path!.split("/").pop()!, path: a.path!, body: a.kind === "notebook" && !a.location ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}), ...(a.location ? { location: a.location } : {}) });
+  homeOpen = id;
   saveHome();
   await goHome();
-  if (fileMode) { setOpenArtifact(a.path!); renderArtifacts(); }
+  if (fileMode) { setOpenArtifact(id); renderArtifacts(); }
 }
 
 // (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>; other parameters (a test's) kept.
@@ -177,10 +177,8 @@ async function homeNew(k: string | undefined) {
   // (B7: the examples gallery: the one chosen is copied into this browser's files and opened in Home)
   if (k === "examples") { void openGallery(await filesOpen(), (e) => void openFromSide(e, "here")).then((shown) => { if (!shown) toast("The examples aren't available here.", 4000); }); return; }
   if (k === "explore3d") {
-    const ws = await filesOpen();
-    if (!ws) { toast("Your files aren't open yet in this browser.", 4000); return; }
-    try { await ((await import(/* @vite-ignore */ new URL("/sagebrush-space3d.js", location.href).href)) as typeof import("../../workspace/space3d")).openIn3D(ws, "/"); }
-    catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
+    if (!(await filesOpen())) { toast("Your files aren't open yet in this browser.", 4000); return; }
+    await open3d("/", "folder");
     return;
   }
   const n = k ? NEW_KINDS[k] : undefined;
@@ -209,7 +207,7 @@ export function mountHome() {
   hooks.threadRender.push((t) => artsTop(t));
   // (the whitespace and Explore in 3D only where the 3D view is)
   for (const b of document.querySelectorAll<HTMLButtonElement>("#home [data-home]")) {
-    if (b.dataset.home === "space" || b.dataset.home === "explore3d") b.hidden = !(__SB_SPACE__ && spaceOffered());
+    if (b.dataset.home === "space" || b.dataset.home === "explore3d") b.hidden = !space3dHere();
     b.onclick = () => void homeNew(b.dataset.home);
   }
   addEventListener("popstate", onPopState);

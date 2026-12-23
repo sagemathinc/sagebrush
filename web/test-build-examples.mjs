@@ -11,6 +11,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { buildExamplesInto, datesFromLog, latexPreview, notebookHtml, outputHtml, zip, esc, handlerIn, SITE_CAPS, ALPHA_NOTICE } from "./build-examples.ts";
+import { renderTopic } from "./build-docs.ts";
+import { renderer as articles } from "./build-articles.ts";
 import { sitemapXml, buildSitemap, ROBOTS, docsIndexJson, DOCS_INDEX_PATH, DOCS_PAGES_FILE } from "./build-sitemap.ts";
 import { sha256, fontsMark, filesJson } from "../scripts/examples-lib.mjs";
 
@@ -154,6 +156,17 @@ const tl = outputHtml({ output_type: "display_data", data: { "text/latex": "$$\\
 check(!/javascript:/i.test(tl.replace(/\\href\{javascript:alert\(1\)\}/g, "")) && !/<a /.test(tl), "text/latex by KaTeX, trust: false: no link: " + tl.slice(0, 160));
 const md = notebookHtml({ cells: [{ cell_type: "markdown", source: `# T\n\n${evil}\n\n[a](javascript:alert(4)) ![p](https://example.com/x.png) $x^2$` }] });
 check(!/<script|onerror|javascript:|example\.com/i.test(md) && md.includes("<h1>T</h1>") && md.includes('class="katex"'), "Markdown: its HTML sanitized, a javascript: link and a remote picture dropped, math typeset: " + md.slice(0, 200));
+// (text after inline code goes through the same path as other text, in the examples, the docs and the articles alike:
+//  web/markdown-text.ts, as in the page's own Markdown, test/safe-html.test.ts)
+for (const [src, want] of [
+  ['<code><b "">x', '<p><code>&lt;b &quot;&quot;&gt;x</p>\n'],
+  ["<kbd>a < b &lt; c &amp; d & e", "<p><kbd>a &lt; b &lt; c &amp; d &amp; e</p>\n"],
+  ["<code>a **b** \"c\"</code> 'd'", "<p><code>a <strong>b</strong> &quot;c&quot;</code> &#39;d&#39;</p>\n"],
+  ["- a < b &lt; c\n- **d** & e", "<ul>\n<li>a &lt; b &lt; c</li>\n<li><strong>d</strong> &amp; e</li>\n</ul>\n"],
+]) {
+  const got = { examples: outputHtml({ output_type: "display_data", data: { "text/markdown": src } }).replace(/^<div class="out-md">|<\/div>$/g, ""), docs: renderTopic("x", src).html, articles: articles().parse(src) };
+  check(Object.values(got).every((h) => h === want), `Markdown's text, the same way on the examples', the docs' and the articles' pages: ${JSON.stringify(src)} ` + JSON.stringify(got));
+}
 const code = notebookHtml({ cells: [{ cell_type: "code", source: evil, outputs: [] }] });
 check(code.includes(esc(evil)) && !code.includes("<script>"), "code is text, escaped");
 
