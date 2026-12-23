@@ -346,6 +346,11 @@
   "owner": "Sage kernel",
   "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
  },
+ "lib/sage_all.py :: _factor_limited :: if isinstance(limit, str): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=) refuses a string, as Sage does (TypeError); the limit is the caller's bound on the trial primes, not a cap"
+ },
  "lib/sage_all.py :: _factor_limited :: if limit <= 0: #0": {
   "class": "none",
   "owner": "Sage kernel",

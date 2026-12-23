@@ -6343,6 +6343,12 @@ def log(v, b=None, base=None):
         b = base
     if b is None:
         return _log1(v)
+    if type(v) is int and type(b) is int and v > 0 and b > 1:
+        k, t = 0, 1
+        while t < v:
+            t, k = t * b, k + 1
+        if t == v:
+            return k
     ff = _sys.modules.get("_sage_ff")
     if ff is not None:
         # (the discrete logarithm, an Integer: it was the quotient of the two

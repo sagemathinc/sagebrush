@@ -377,10 +377,21 @@ def eigh(a, UPLO="L"):
     return _single_out(_eigh(a, UPLO), a)
 
 
+def _eigh1(m, upper):
+    # (scaled as _svd1 scales: subnormal entries beside ordinary ones gave NaN, entries near 1e308 overflowed)
+    m, k = _graded(m)
+    if k:
+        # (an entry off the diagonal whose square underflows, 2^-900 of the largest or less, is far below the
+        # rounding of every eigenvalue, but the reduction to tridiagonal form divides by its square)
+        m = _np.where((_np.abs(m) < 2.0 ** -500) & ~_np.eye(m.shape[0], dtype=bool), 0.0, m)
+    w, v = _L.eigh(m, upper)
+    return (_ldexp(w, -k) if k else w), v
+
+
 def _eigh(a, UPLO="L"):
     a = _float(a)
     _square(a)
-    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
+    w, v = _stacked(lambda m: _eigh1(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
     return EighResult(w, v)
 
 
@@ -388,7 +399,9 @@ def eigvalsh(a, UPLO="L"):
     return eigh(a, UPLO)[0]
 
 
-def _svd1(m, full, uv):
+def _graded(m):
+    """_scaled(m), or m * 2^k with its subnormal entries at full precision
+    where it has some beside ordinary ones."""
     m, k = _scaled(m)
     if m.size and not k:
         a = _np.abs(m)
@@ -399,6 +412,11 @@ def _svd1(m, full, uv):
             # sqrt(2).  2^400 / big brings them back to full precision, exactly, and no square overflows)
             k = 400 - _math.frexp(big)[1]
             m = _ldexp(m, k)
+    return m, k
+
+
+def _svd1(m, full, uv):
+    m, k = _graded(m)
     if not uv:
         return _ldexp(_L.svd(m, False, False), -k)
     u, s, vh = _L.svd(m, full, True)

@@ -176,7 +176,7 @@ r=matrix(QQ,[[8]]).stack(matrix(GF(7),[[9]])); (r,r.parent()) -> TypeError: no c
 r=matrix(GF(7),[[8]]).stack(matrix(ZZ,[[9]])); (r,r.parent()) -> ([1]
 [2], Full MatrixSpace of 2 by 1 dense matrices over Finite Field of size 7)
 r=matrix(GF(7),[[8]]).augment(matrix(ZZ,[[9]])); (r,r.parent()) -> ([1 2], Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 7)
-r=matrix(GF(7),[[8]]).augment(matrix(QQ,[[1/2]])); (r,r.parent()) -> ([1 4], Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 7)
+r=matrix(GF(7),[[8]]).augment(matrix(QQ,[[1/2]])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
 r=matrix(GF(4),[[1]]).stack(matrix(GF(2),[[1]])); (r,r.parent()) -> ([1]
 [1], Full MatrixSpace of 2 by 1 dense matrices over Finite Field in z2 of size 2^2)
 r=matrix(GF(2),[[1]]).augment(matrix(GF(4),[[1]])); (r,r.parent()) -> ([1 1], Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 2)
@@ -189,13 +189,13 @@ r=matrix(GF(2),[[1]]).augment(vector(GF(3),[2])); (r,r.parent()) -> ([1 0], Full
 r=matrix(GF(2),[[1]]).stack(vector(GF(3),[2])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 2' and 'Finite Field of size 3'
 r=matrix(QQ,[[1]]).stack(matrix(RR,[[0.1]])); (r,r.parent()) -> ([ 1.00000000000000]
 [0.100000000000000], Full MatrixSpace of 2 by 1 dense matrices over Real Field with 53 bits of precision)
-r=matrix(QQ,[[1]]).augment(matrix(RR,[[0.1]])); (r,r.parent()) -> ([   1 1/10], Full MatrixSpace of 1 by 2 dense matrices over Rational Field)
-r=matrix(QQ,[[1]]).augment(vector(RR,[0.1])); (r,r.parent()) -> ([   1 1/10], Full MatrixSpace of 1 by 2 dense matrices over Rational Field)
+r=matrix(QQ,[[1]]).augment(matrix(RR,[[0.1]])); (r,r.parent()) -> ([ 1.00000000000000 0.100000000000000], Full MatrixSpace of 1 by 2 dense matrices over Real Field with 53 bits of precision)
+r=matrix(QQ,[[1]]).augment(vector(RR,[0.1])); (r,r.parent()) -> ([ 1.00000000000000 0.100000000000000], Full MatrixSpace of 1 by 2 dense matrices over Real Field with 53 bits of precision)
 r=matrix(QQ,[[1]]).stack(vector(RR,[0.1])); (r,r.parent()) -> ([ 1.00000000000000]
 [0.100000000000000], Full MatrixSpace of 2 by 1 dense matrices over Real Field with 53 bits of precision)
 r=matrix(QQ,[[1]]).stack(vector(SR,[SR.var('x')])); (r,r.parent()) -> ([1]
 [x], Full MatrixSpace of 2 by 1 dense matrices over Symbolic Ring)
-r=matrix(QQ,[[1]]).augment(vector(SR,[SR.var('x')])); (r,r.parent()) -> TypeError: unable to convert x to a rational
+r=matrix(QQ,[[1]]).augment(vector(SR,[SR.var('x')])); (r,r.parent()) -> ([1 x], Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring)
 matrix(QQ,[[1]]).stack([2]) -> TypeError: a matrix must be stacked with another matrix or a vector
 matrix(QQ,[[1]]).augment([2]) -> TypeError: a matrix must be augmented with another matrix, or a vector
 r=matrix(ZZ,[[1]]).stack(vector([1/2])); r -> [  1]
@@ -272,3 +272,29 @@ matrix(GF(4),[[1,GF(4).gen(),1]]).right_kernel_matrix(basis='pivot') -> [z2  1  
 [ 1  0  1]
 matrix(GF(7),[[1,2]]).left_kernel_matrix(basis='pivot').dimensions() -> (0, 1)
 matrix(QQ,[[1,2,3],[2,4,7]]).right_kernel_matrix(basis='bad') -> ValueError: matrix kernel basis format 'bad' not recognized
+vector([1,2,3], 3) -> TypeError: first argument must be base ring of zero vector, not [1, 2, 3]
+vector((1,2), 2) -> TypeError: first argument must be base ring of zero vector, not (1, 2)
+vector([1,2,3], QQ) -> (1, 2, 3)
+matrix(QQ,[[1,2,3],[4,5,6]]).right_kernel_matrix(basis='computed') -> [-1  2 -1]
+matrix(QQ,[[1,2,3,1],[4,5,6,0]]).right_kernel_matrix(basis='computed') -> [-3  6 -3  0]
+[-5  4  0 -3]
+matrix(QQ,[[0,0,1/2]]).right_kernel_matrix(basis='computed') -> [ 0 -1  0]
+[-1  0  0]
+matrix(QQ,2,2).right_kernel_matrix(basis='computed') -> [1 0]
+[0 1]
+matrix(RR,[[0.1,0.2],[0.3,0.6]]).solve_right(vector(RR,[0.3,0.9])) -> (3.00000000000000, 0.000000000000000)
+matrix(RR,[[0.1,0.2],[0.3,0.6],[0.7,1.4]]).solve_right(vector(RR,[0.3,0.9,2.1])) -> (3.00000000000000, 0.000000000000000)
+[QQ(t) for t in [0.1, 1/3.0, 2.5, 3.14159, -0.7]] == [QQ(RDF(t)) for t in [0.1, 1/3.0, 2.5, 3.14159, -0.7]] -> True
+matrix(GF(7),[[1]]).augment(matrix(QQ,[[1/2]])) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+matrix(GF(7),[[1]]).augment(vector(QQ,[1/2])) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+matrix(GF(7),[[1]]).augment(matrix(GF(5),[[1]])) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+matrix(GF(2),[[1]]).augment(matrix(QQ,[[1/3]])) -> [1 1]
+matrix(QQ,[[1]]).augment(matrix(GF(7),[[3]])).base_ring() -> TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
+matrix(QQ,[[1/3]]).augment(matrix(RDF,[[1]]),subdivide=True) -> [0.3333333333333333|               1.0]
+matrix(RDF,[[0.5]]).augment(vector(CC,[CC(0,1)])).base_ring() -> Complex Field with 53 bits of precision
+matrix(Zmod(6),[[2]]).augment(vector(GF(2),[1])).base_ring() -> Finite Field of size 2
+matrix(GF(5),[[1]]).augment(matrix(SR,[[x]])) -> TypeError: positive characteristic not allowed in symbolic computations
+matrix(SR,[[x]]).stack(matrix(GF(5),[[1]])) -> TypeError: positive characteristic not allowed in symbolic computations
+matrix(SR,[[x]]).augment(vector(GF(5),[1])) -> TypeError: positive characteristic not allowed in symbolic computations
+matrix(QQ,0,2).augment(matrix(RDF,0,3)).dimensions() -> (0, 5)
+matrix(ZZ,[[1]]).augment(matrix(RDF,[[2.0]])).base_ring() -> Integer Ring

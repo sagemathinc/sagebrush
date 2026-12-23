@@ -96,3 +96,15 @@ show("singular values, eps", lambda: [matrix(RDF, [[1, 0], [0, 1e-20]]).singular
 show("norm fro", lambda: B.norm("fro"))
 show("norm 3", lambda: B.norm(3))
 show("norm 1/2", lambda: B.norm(1/2))
+
+# symmetric matrices with entries near the ends of the doubles' range; a NaN on the right-hand side
+for t in [1e-310, 5e-324, 1e-200]:
+    show("symmetric, beside 1", lambda: close(matrix(RDF, [[0, t], [t, 1]]).eigenvalues(algorithm="symmetric"), [0, 1]))
+    show("hermitian, beside 1", lambda: close(matrix(CDF, [[0, CDF(0, t)], [CDF(0, -t), 1]]).eigenvalues(algorithm="hermitian"), [0, 1]))
+show("past the range", lambda: matrix(RDF, [[1.5e308, 1.5e308], [1.5e308, 1.5e308]]).eigenvalues(algorithm="symmetric"))
+show("past the range, hermitian", lambda: matrix(CDF, [[1.5e308, 1.5e308], [1.5e308, 1.5e308]]).eigenvalues(algorithm="hermitian"))
+nan = float("nan")
+for K in [RDF, CDF]:
+    show("nan, square", lambda: matrix(K, [[1, 0], [0, 1]]).solve_right(vector(K, [1, nan])))
+    show("nan, tall", lambda: matrix(K, [[1], [1]]).solve_right(vector(K, [1, nan])))
+    show("nan, matrix", lambda: matrix(K, [[1, 0], [0, 1]]).solve_right(matrix(K, 2, 1, [1, nan])))

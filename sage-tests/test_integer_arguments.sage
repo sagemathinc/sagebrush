@@ -1,5 +1,5 @@
 # Functions of an integer read 7/2 and 2.5 as Sage does, a TypeError and not the truncated value; prime_range's bounds;
-# factor(limit=); gcd and xgcd of real numbers and of one number.  The expected output is Sage 10.9's.
+# factor(limit=); gcd and xgcd of real numbers and of one number.  The expected output is Sage 10.10's.
 # Part of #2858, #2860, #2929 and #3095.
 
 
@@ -85,3 +85,15 @@ show('prime_range(-5)', lambda: prime_range(-5))
 show('primes_first_n(5/2)', lambda: primes_first_n(5/2))
 show('number_of_partitions(5/2)', lambda: number_of_partitions(5/2))
 show('catalan_number(5/2)', lambda: catalan_number(5/2))
+show('[gcd([a]) for a in [-14.0, 0.5, 0.0, RR(-3), RDF(-14), RDF(1/2), -14, -1/2]]', lambda: [gcd([a]) for a in [-14.0, 0.5, 0.0, RR(-3), RDF(-14), RDF(1/2), -14, -1/2]])
+show('[lcm([a]) for a in [-14.0, 0.5, 0.0, RDF(-3), RDF(1/2), -14, -1/2, 2/3]]', lambda: [lcm([a]) for a in [-14.0, 0.5, 0.0, RDF(-3), RDF(1/2), -14, -1/2, 2/3]])
+show('gcd([]), lcm([])', lambda: (gcd([]), lcm([])))
+show('[prime_range(a) for a in [2.5, 5/2, 11/4, 3.5, 7/2]]', lambda: [prime_range(a) for a in [2.5, 5/2, 11/4, 3.5, 7/2]])
+show('[prime_range(a, b) for a, b in [(5/2, 8), (2.5, 8), (2.9, 8), (2, 7.5), (2, 15/2), (3, 3.5), (-5/2, 8), (7.5, 12.5), (None, 8)]]', lambda: [prime_range(a, b) for a, b in [(5/2, 8), (2.5, 8), (2.9, 8), (2, 7.5), (2, 15/2), (3, 3.5), (-5/2, 8), (7.5, 12.5), (None, 8)]])
+show('factor(12, limit=1/2)', lambda: factor(12, limit=1/2))
+show('factor(12, limit=0)', lambda: factor(12, limit=0))
+show('factor(12, limit=-3)', lambda: factor(12, limit=-3))
+show("factor(12, limit='3')", lambda: factor(12, limit='3'))
+show('factor(12, limit=5/2)', lambda: factor(12, limit=5/2))
+show('power_mod(2, -1, 4)', lambda: power_mod(2, -1, 4))
+show('(power_mod(3, -1, 101), power_mod(-3, 5, 7), log(8, 2), log(1, 2))', lambda: (power_mod(3, -1, 101), power_mod(-3, 5, 7), log(8, 2), log(1, 2)))

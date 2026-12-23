@@ -569,14 +569,14 @@ class IntegerModRing_(_ParentMethods):
         return _elt(self, self._gen_value % self._n)
 
     def gens(self):
-        """(1,).
+        """(gen(),).
 
         EXAMPLES::
 
-            sage: GF(7).gens()
-            (1,)
+            sage: GF(7).gens(), GF(5, modulus=[1, 1]).gens()
+            ((1,), (4,))
         """
-        return (self.one(),)
+        return (self.gen(),)
 
     def _first_ngens(self, k):
         return self.gens()[:k]
@@ -2358,6 +2358,10 @@ def _conway_search(p, n, budget, stage):
     subs = [m_ for m_ in range(1, n) if n % m_ == 0]
     sub_polys = [(m_, _conway_search(p, m_, budget, stage)) for m_ in subs]
     q1 = p ** n - 1
+    # (the norm of x to GF(p), (-1)^n times the constant term, is the root of
+    # C_{p,1}: only one in p - 1 constant terms is worth a power)
+    c0 = sub_polys[0][1][0]
+    c0 = c0 if n % 2 else (-c0) % p
     mn = 2 * n * n * w                  # one product mod the candidate, M(n)
     expo = 2 * q1.bit_length() * mn     # one power x^e, e < p^n
     # enumerate (c_{n-1}, ..., c_0) lexicographically; the coefficient of
@@ -2375,7 +2379,7 @@ def _conway_search(p, n, budget, stage):
             c = digits[i - 1]
             coeffs[n - i] = c if i % 2 == 0 else (-c) % p
         _conway_charge(budget, n, p, n)  # (the candidate itself)
-        if coeffs[0] == 0:
+        if coeffs[0] != c0:
             continue
         # x primitive mod the candidate (as _is_primitive_poly), each power
         # charged before it is taken: most candidates fail the first
@@ -3533,6 +3537,24 @@ def _monic_modulus(modulus, p, n):
     return [c * inv % p for c in f]
 
 
+def _named_linear_modulus(name, p):
+    """The generator g of GF(p, modulus=name), whose modulus is x - g: the
+    least primitive root for the primitive ones, 0 for the first monic
+    linear polynomial, any element for 'random'."""
+    if name in ("primitive", "conway", "ffprimroot"):
+        return 1 if p == 2 else int(primitive_root(p))
+    if name in ("first_lexicographic", "adleman-lenstra"):
+        return 0
+    if name == "random":
+        import random
+        return random.randrange(p)
+    if name == "minimal_weight":
+        if p == 2:
+            return 0
+        raise NotImplementedError("'minimal_weight' option only implemented for p = 2")
+    raise ValueError("no such algorithm for finding an irreducible polynomial: %s" % name)
+
+
 def _is_conway_modulus(f, p, n):
     """Whether the monic irreducible f is the Conway polynomial of GF(p^n),
     so that GF(q, name, modulus=f) is GF(q, name).  A Conway polynomial is
@@ -3612,9 +3634,7 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         if modulus is not None:
             # (x - g: the field whose generator is g, another parent)
             if isinstance(modulus, str):
-                if modulus != "primitive":
-                    raise NotImplementedError("named moduli (%r)" % modulus)
-                g = int(primitive_root(p))
+                g = _named_linear_modulus(modulus, p)
             else:
                 g = -_monic_modulus(modulus, p, 1)[0] % p
         key = ("GF", p) if g == 1 else ("GF", p, g)

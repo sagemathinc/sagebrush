@@ -650,6 +650,19 @@ def _real_numeric_kind(R):
     return None
 
 
+def _solves_to_rounding(A, x, b):
+    """Whether A x = b up to rounding over a numerical field: each equation's
+    residual is within 4 (n + 1) units of rounding of the sum of its terms'
+    absolute values ([[0.1, 0.2], [0.3, 0.6]] x = (0.3, 0.9) has a solution
+    in decimals, not one in doubles)."""
+    unit = 8 * (len(x) + 1) * _sa().QQ(2) ** -int(A._base.prec())
+    for r, bi in zip(A._rows, b):
+        terms = [a * t for a, t in zip(r, x) if a and t]
+        if not abs(sum(terms, -bi)) <= unit * sum([abs(t) for t in terms], abs(bi)):
+            return False
+    return True
+
+
 def _exactly_consistent(aug, base, n):
     """Whether [A | b] (rows aug, A's n columns) over a real numerical field
     is a consistent system of its entries' exact values: Sage returns a
@@ -830,10 +843,8 @@ def _extension_pushout(R, S):
 
 def _in_common_ring(R, S):
     """_extension_pushout, or Sage's TypeError where there is none."""
-    P = _extension_pushout(R, S)
-    if P is None:
-        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, S))
-    return P
+    import _sage_matrix
+    return _sage_matrix._in_common_ring(R, S)
 
 
 def _matrix_divide(A, B):
@@ -3090,8 +3101,10 @@ class FFMatrix:
             return FFVector(self._base, x)
         aug = [r + [bi] for r, bi in zip(self._rows, b)]
         m, piv, d = _echelon(aug, self._base, self._ncols + 1)
+        exact = True
         if self._ncols in piv:
-            if not _exactly_consistent(aug, self._base, self._ncols):
+            exact = _exactly_consistent(aug, self._base, self._ncols)
+            if not exact and not _num_kind(self._base):
                 raise ValueError("matrix equation has no solutions")
             # (a consistent system over a numerical field whose rounding
             # left a residue against b, as RealField(53, rnd='RNDU')'s
@@ -3101,6 +3114,8 @@ class FFMatrix:
         x = [self._base.zero()] * self._ncols
         for i, p in enumerate(piv):
             x[p] = m[i][self._ncols]
+        if not exact and not _solves_to_rounding(self, x, b):
+            raise ValueError("matrix equation has no solutions")
         return FFVector(self._base, x)
 
     def _solve_right_complex(self, b, P):
@@ -3360,28 +3375,37 @@ class FFMatrix:
         return not any(any(r) for r in self._rows)
 
     def augment(self, other):
-        """[self | other], over the ring of self.
+        """[self | other], over the common ring of the two; a matrix over
+        GF(2) keeps its ring, as in Sage.
 
         EXAMPLES::
 
             sage: matrix(GF(2), [[1, 0]]).augment(matrix(GF(2), [[1]]))
             [1 0 1]
+            sage: matrix(GF(7), [[1]]).augment(matrix(ZZ, [[9]]))
+            [1 2]
             sage: matrix(GF(7), [[1]]).augment(matrix(QQ, [[1/2]]))
-            [1 4]
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
         """
-        from _sage_matrix import Vector, _plain_base
+        from _sage_matrix import Vector, _over, _plain_base
         if type(other) in (list, tuple, range, int):
             raise TypeError("a matrix must be augmented with another matrix, or a vector")
+        S = other.base_ring()
+        if S is not self._base and not (_ring_class(self._base) == "mod" and int(self._base.characteristic()) == 2):
+            P = _in_common_ring(self._base, S)
+            if P is not self._base:
+                return self.change_ring(P).augment(_over(other, P))
         if isinstance(other, (FFVector, Vector)):
             # (one column, also of no rows: a vector of length 0 adds one)
             other = FFMatrix(self._base, [[x] for x in other], 1)
         if other.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), other.nrows()))
         if other._base is not self._base:
-            # (over this matrix's ring, as Sage's augment: the right one's
-            # entries converted into it, or the conversion's error; but a
-            # matrix over GF(5) has no image over GF(7), where Sage 10.9
-            # takes the residues' lifts)
+            # (the right one's entries converted into this ring; but a
+            # matrix over GF(5) has no image over GF(2), where Sage takes
+            # the residues' lifts)
             if isinstance(other, FFMatrix) and not _plain_base(other._base) and _extension_pushout(self._base, other._base) is None:
                 self._join_field(other, "augmenting")
             _admit_size(self._base, self.nrows(), self._ncols + other.ncols())

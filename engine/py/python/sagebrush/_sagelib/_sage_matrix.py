@@ -102,10 +102,18 @@ def _in_common_ring(R, S):
     """The ring where a matrix over R and a matrix or vector over S meet
     (_sage_ffmat._vector_pushout), or Sage's TypeError where there is none."""
     ff = _ffmat()
+    sr = _sa().SR
+    if (R is sr or S is sr) and R is not S and int((S if R is sr else R).characteristic()):
+        raise TypeError("positive characteristic not allowed in symbolic computations")
     P = ff._extension_pushout(R, S)
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, S))
     return P
+
+
+def _over(x, R):
+    """The matrix or vector x over R."""
+    return x.change_ring(R) if hasattr(x, "nrows") else _sa().vector(R, list(x))
 
 
 def _sr_rational(x):
@@ -1737,7 +1745,7 @@ class Matrix:
 
     def augment(self, right, subdivide=False):
         """[self | right] (right a matrix or a vector, as a column), over the
-        ring of self.
+        common ring of the two; a matrix over ZZ keeps its ring, as in Sage.
 
         EXAMPLES::
 
@@ -1755,6 +1763,13 @@ class Matrix:
         """
         if type(right) in (list, tuple, range, int):
             raise TypeError("a matrix must be augmented with another matrix, or a vector")
+        if self._base is not _sa().ZZ and callable(getattr(right, "base_ring", None)) and right.base_ring() is not self._base:
+            P = _in_common_ring(self._base, right.base_ring())
+            if P is not self._base:
+                m = self.change_ring(P).augment(_over(right, P))
+                if subdivide:
+                    m._subdiv = ([], [self.ncols()])
+                return m
         if not isinstance(right, (Matrix, _ffmat().FFMatrix)):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
@@ -1792,16 +1807,17 @@ class Matrix:
         if type(bottom) in (list, tuple, range, int):
             raise TypeError("a matrix must be stacked with another matrix or a vector")
         base = self._base
-        if base is not _sa().SR:
-            S = bottom.base_ring()
-            base = _in_common_ring(base, S) if S is not base else base
+        S = getattr(bottom, "base_ring", lambda: base)()
+        if S is not base:
+            base = _in_common_ring(base, S)
         if not isinstance(bottom, (Matrix, ff.FFMatrix)):
             if not isinstance(bottom, ff.FFVector):
                 try:
                     bottom = _bounded_list(bottom, self.ncols())
                 except ValueError:
                     raise TypeError("number of columns must be the same: more than %d entries" % self.ncols())
-            bottom = matrix(base, 1, len(bottom), [list(bottom)])
+            exact = base is _sa().QQ or base is _sa().ZZ
+            bottom = Matrix(base, [list(bottom)], len(bottom)) if exact else matrix(base, 1, len(bottom), [list(bottom)])
         if bottom.ncols() != self.ncols():
             raise TypeError("number of columns must be the same, %d != %d" % (self.ncols(), bottom.ncols()))
         _shape(self.nrows() + bottom.nrows(), self.ncols())
@@ -2513,8 +2529,20 @@ class Matrix:
             m, piv = self._rref()
             n, at = self.ncols(), {p: i for i, p in enumerate(piv)}
             _shape(n - len(at), n)
-            return Matrix(self._base, [[-m[at[j]][f] if j in at else int(j == f) for j in range(n)]
-                                       for f in range(n) if f not in at], n)
+            free = [f for f in range(n) if f not in at]
+            c = 1
+            if basis == "computed" and at:
+                # (Sage's: minus the least common denominator times the pivot
+                # basis, in the order the columns without a pivot have once
+                # each pivot column is swapped to the front)
+                import math
+                free = list(range(n))
+                for i, p in enumerate(piv):
+                    j = free.index(p)
+                    free[i], free[j] = free[j], free[i]
+                free = free[len(piv):]
+                c = -math.lcm(*(_F(m[i][f]).denominator for i in at.values() for f in free))
+            return Matrix(self._base, [[-c * m[at[j]][f] if j in at else c * int(j == f) for j in range(n)] for f in free], n)
         return Matrix(self._base, [list(v) for v in _kernel(self, self._base).basis_matrix()._rows], self.ncols())
 
     def is_invertible(self):
@@ -4315,6 +4343,8 @@ def _vector_data(args):
     ring, rest = (None, args) if len(args) == 1 else (args[0], args[1:])
     if len(rest) == 1 and isinstance(ring, (list, tuple, range, dict)) and _is_parent(rest[0]):
         ring, rest = rest[0], (ring,)
+    elif isinstance(ring, (list, tuple, range, dict)):
+        raise TypeError("first argument must be base ring of zero vector, not %s" % _sa()._str_preview(repr(ring), quote=False))
     data = rest[-1]
     if isinstance(ring, int) or ring is None and isinstance(data, int):
         raise TypeError("'sage.rings.integer.Integer' object is not iterable")

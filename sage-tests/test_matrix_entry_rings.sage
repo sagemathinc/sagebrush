@@ -1,6 +1,6 @@
 # Matrices and vectors over ZZ, QQ and GF(q): the conversion of their entries (0.1 is 1/10 in QQ), the ring
 # found from the entries, solving, stacking and augmenting over two rings, and subspaces.
-# The expected output is Sage 10.9's.  Part of #2895, #2969 and #3081.
+# The expected output is Sage 10.10's.  Part of #2895, #2969 and #3081.
 
 
 def show(text, f):
@@ -450,3 +450,26 @@ show("matrix(GF(7),[[1,0],[0,1]]).right_kernel_matrix(basis='pivot').dimensions(
 show("matrix(GF(4),[[1,GF(4).gen(),1]]).right_kernel_matrix(basis='pivot')", lambda: matrix(GF(4),[[1,GF(4).gen(),1]]).right_kernel_matrix(basis='pivot'))
 show("matrix(GF(7),[[1,2]]).left_kernel_matrix(basis='pivot').dimensions()", lambda: matrix(GF(7),[[1,2]]).left_kernel_matrix(basis='pivot').dimensions())
 show("matrix(QQ,[[1,2,3],[2,4,7]]).right_kernel_matrix(basis='bad')", lambda: matrix(QQ,[[1,2,3],[2,4,7]]).right_kernel_matrix(basis='bad'))
+show('vector([1,2,3], 3)', lambda: vector([1,2,3], 3))
+show('vector((1,2), 2)', lambda: vector((1,2), 2))
+show('vector([1,2,3], QQ)', lambda: vector([1,2,3], QQ))
+show("matrix(QQ,[[1,2,3],[4,5,6]]).right_kernel_matrix(basis='computed')", lambda: matrix(QQ,[[1,2,3],[4,5,6]]).right_kernel_matrix(basis='computed'))
+show("matrix(QQ,[[1,2,3,1],[4,5,6,0]]).right_kernel_matrix(basis='computed')", lambda: matrix(QQ,[[1,2,3,1],[4,5,6,0]]).right_kernel_matrix(basis='computed'))
+show("matrix(QQ,[[0,0,1/2]]).right_kernel_matrix(basis='computed')", lambda: matrix(QQ,[[0,0,1/2]]).right_kernel_matrix(basis='computed'))
+show("matrix(QQ,2,2).right_kernel_matrix(basis='computed')", lambda: matrix(QQ,2,2).right_kernel_matrix(basis='computed'))
+show('matrix(RR,[[0.1,0.2],[0.3,0.6]]).solve_right(vector(RR,[0.3,0.9]))', lambda: matrix(RR,[[0.1,0.2],[0.3,0.6]]).solve_right(vector(RR,[0.3,0.9])))
+show('matrix(RR,[[0.1,0.2],[0.3,0.6],[0.7,1.4]]).solve_right(vector(RR,[0.3,0.9,2.1]))', lambda: matrix(RR,[[0.1,0.2],[0.3,0.6],[0.7,1.4]]).solve_right(vector(RR,[0.3,0.9,2.1])))
+show('[QQ(t) for t in [0.1, 1/3.0, 2.5, 3.14159, -0.7]] == [QQ(RDF(t)) for t in [0.1, 1/3.0, 2.5, 3.14159, -0.7]]', lambda: [QQ(t) for t in [0.1, 1/3.0, 2.5, 3.14159, -0.7]] == [QQ(RDF(t)) for t in [0.1, 1/3.0, 2.5, 3.14159, -0.7]])
+show('matrix(GF(7),[[1]]).augment(matrix(QQ,[[1/2]]))', lambda: matrix(GF(7),[[1]]).augment(matrix(QQ,[[1/2]])))
+show('matrix(GF(7),[[1]]).augment(vector(QQ,[1/2]))', lambda: matrix(GF(7),[[1]]).augment(vector(QQ,[1/2])))
+show('matrix(GF(7),[[1]]).augment(matrix(GF(5),[[1]]))', lambda: matrix(GF(7),[[1]]).augment(matrix(GF(5),[[1]])))
+show('matrix(GF(2),[[1]]).augment(matrix(QQ,[[1/3]]))', lambda: matrix(GF(2),[[1]]).augment(matrix(QQ,[[1/3]])))
+show('matrix(QQ,[[1]]).augment(matrix(GF(7),[[3]])).base_ring()', lambda: matrix(QQ,[[1]]).augment(matrix(GF(7),[[3]])).base_ring())
+show('matrix(QQ,[[1/3]]).augment(matrix(RDF,[[1]]),subdivide=True)', lambda: matrix(QQ,[[1/3]]).augment(matrix(RDF,[[1]]),subdivide=True))
+show('matrix(RDF,[[0.5]]).augment(vector(CC,[CC(0,1)])).base_ring()', lambda: matrix(RDF,[[0.5]]).augment(vector(CC,[CC(0,1)])).base_ring())
+show('matrix(Zmod(6),[[2]]).augment(vector(GF(2),[1])).base_ring()', lambda: matrix(Zmod(6),[[2]]).augment(vector(GF(2),[1])).base_ring())
+show('matrix(GF(5),[[1]]).augment(matrix(SR,[[x]]))', lambda: matrix(GF(5),[[1]]).augment(matrix(SR,[[x]])))
+show('matrix(SR,[[x]]).stack(matrix(GF(5),[[1]]))', lambda: matrix(SR,[[x]]).stack(matrix(GF(5),[[1]])))
+show('matrix(SR,[[x]]).augment(vector(GF(5),[1]))', lambda: matrix(SR,[[x]]).augment(vector(GF(5),[1])))
+show('matrix(QQ,0,2).augment(matrix(RDF,0,3)).dimensions()', lambda: matrix(QQ,0,2).augment(matrix(RDF,0,3)).dimensions())
+show('matrix(ZZ,[[1]]).augment(matrix(RDF,[[2.0]])).base_ring()', lambda: matrix(ZZ,[[1]]).augment(matrix(RDF,[[2.0]])).base_ring())

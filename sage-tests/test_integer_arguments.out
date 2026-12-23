@@ -72,3 +72,15 @@ prime_range(-5) -> []
 primes_first_n(5/2) -> [2, 3]
 number_of_partitions(5/2) -> TypeError: no conversion of this rational to integer
 catalan_number(5/2) -> TypeError: no conversion of this rational to integer
+[gcd([a]) for a in [-14.0, 0.5, 0.0, RR(-3), RDF(-14), RDF(1/2), -14, -1/2]] -> [14.0000000000000, 1.00000000000000, 0.000000000000000, 3.00000000000000, 14.0, 1.0, 14, 1/2]
+[lcm([a]) for a in [-14.0, 0.5, 0.0, RDF(-3), RDF(1/2), -14, -1/2, 2/3]] -> [14.0000000000000, 1.00000000000000, 0.000000000000000, 3.0, 1.0, 14, 1, 2]
+gcd([]), lcm([]) -> (0, 1)
+[prime_range(a) for a in [2.5, 5/2, 11/4, 3.5, 7/2]] -> [[], [], [2], [2, 3], [2, 3]]
+[prime_range(a, b) for a, b in [(5/2, 8), (2.5, 8), (2.9, 8), (2, 7.5), (2, 15/2), (3, 3.5), (-5/2, 8), (7.5, 12.5), (None, 8)]] -> [[2, 3, 5, 7], [2, 3, 5, 7], [3, 5, 7], [2, 3, 5, 7], [2, 3, 5, 7], [3], [2, 3, 5, 7], [11], [2, 3, 5, 7]]
+factor(12, limit=1/2) -> ValueError: bound must be positive
+factor(12, limit=0) -> ValueError: bound must be positive
+factor(12, limit=-3) -> ValueError: bound must be positive
+factor(12, limit='3') -> TypeError: an integer is required
+factor(12, limit=5/2) -> 2^2 * 3
+power_mod(2, -1, 4) -> ZeroDivisionError: inverse of Mod(2, 4) does not exist
+(power_mod(3, -1, 101), power_mod(-3, 5, 7), log(8, 2), log(1, 2)) -> (34, 2, 3, 0)

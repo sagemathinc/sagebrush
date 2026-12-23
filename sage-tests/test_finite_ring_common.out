@@ -97,3 +97,13 @@ R.<x>=GF(2)[]; GF(4,'a')(x^2) -> a + 1
 GF(4,'a')([]) -> 0
 GF(4,'a')([1]) -> 1
 GF(4)([0,1])*1 -> z2
+GF(5, modulus=[1,1]).gens(), GF(5, modulus='primitive').gens(), GF(7).gens() -> ((4,), (2,), (1,))
+[GF(p, modulus='conway').gen() for p in [2, 3, 5, 71, 191, 409]] -> [1, 2, 2, 7, 19, 21]
+[GF(5, modulus=m).gen() for m in ['ffprimroot', 'first_lexicographic', 'adleman-lenstra']] -> [2, 0, 0]
+GF(5, modulus='conway').modulus(), GF(3, modulus='first_lexicographic').modulus() -> (x + 3, x)
+GF(5, modulus='random').modulus().degree() -> 1
+GF(2, modulus='minimal_weight').gen() -> 0
+GF(5, modulus='minimal_weight') -> NotImplementedError: 'minimal_weight' option only implemented for p = 2
+GF(5, modulus='foo') -> ValueError: no such algorithm for finding an irreducible polynomial: foo
+GF(5, modulus='conway') == GF(5), GF(5, modulus='first_lexicographic') == GF(5) -> (False, False)
+GF(1009^2, 'a', modulus=[11, 1008, 1]) == GF(1009^2, 'a') -> True

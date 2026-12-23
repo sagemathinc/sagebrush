@@ -33,3 +33,12 @@ as pairs | (2, (2, 2), (3, 1), True, {2: 2, 3: 1}, [(2, 2), (3, 1)])
 rational power | ERR TypeError
 copy | -1 * 2^2 * 3
 latex | -1 \cdot 2^{2} \cdot 3
+Factorization([(2,1),(3,1),(2,2)]), list(Factorization([(2,1),(3,1),(2,2)])) | (2^3 * 3, [(2, 3), (3, 1)])
+(Factorization([(2,1),(3,1),(2,2)])*Factorization([(5,1)])).value() | 120
+Factorization([(2,1),(3,1),(2,2)]).gcd(Factorization([(2,2)])) | 2^2
+Factorization([(2,1),(3,1),(2,2)]) == factor(24) | True
+Factorization([(5,1),(2,1)]), Factorization([(2,1),(2,-1)]), Factorization([(2,0),(3,1)]) | (2 * 5, 1, 3)
+Factorization([(5,1),(2,1),(5,3)], sort=False), Factorization([(5,1),(5,3)], sort=False) | (5 * 2 * 5^3, 5^4)
+Factorization([(5,1),(2,1),(5,3)], simplify=False) | 2 * 5 * 5^3
+Factorization([(2,1/2)]) | ERR TypeError
+Factorization([(2,)]) | ERR ValueError

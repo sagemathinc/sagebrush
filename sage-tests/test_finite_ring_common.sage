@@ -1,5 +1,5 @@
 # Elements of Z/m and Z/n meet in Z/gcd(m, n); discrete logarithms through log(x, b); power_mod and inverse_mod;
-# GF(q) with a given modulus; membership.  The expected output is Sage 10.9's.
+# GF(q) with a given modulus; membership.  The expected output is Sage 10.10's.
 # Part of #2858, #2863, #2929, #2990 and #3071.
 
 
@@ -167,3 +167,13 @@ show("R.<x>=GF(2)[]; GF(4,'a')(x^2)", f19)
 show("GF(4,'a')([])", lambda: GF(4,'a')([]))
 show("GF(4,'a')([1])", lambda: GF(4,'a')([1]))
 show('GF(4)([0,1])*1', lambda: GF(4)([0,1])*1)
+show("GF(5, modulus=[1,1]).gens(), GF(5, modulus='primitive').gens(), GF(7).gens()", lambda: (GF(5, modulus=[1,1]).gens(), GF(5, modulus='primitive').gens(), GF(7).gens()))
+show("[GF(p, modulus='conway').gen() for p in [2, 3, 5, 71, 191, 409]]", lambda: [GF(p, modulus='conway').gen() for p in [2, 3, 5, 71, 191, 409]])
+show("[GF(5, modulus=m).gen() for m in ['ffprimroot', 'first_lexicographic', 'adleman-lenstra']]", lambda: [GF(5, modulus=m).gen() for m in ['ffprimroot', 'first_lexicographic', 'adleman-lenstra']])
+show("GF(5, modulus='conway').modulus(), GF(3, modulus='first_lexicographic').modulus()", lambda: (GF(5, modulus='conway').modulus(), GF(3, modulus='first_lexicographic').modulus()))
+show("GF(5, modulus='random').modulus().degree()", lambda: GF(5, modulus='random').modulus().degree())
+show("GF(2, modulus='minimal_weight').gen()", lambda: GF(2, modulus='minimal_weight').gen())
+show("GF(5, modulus='minimal_weight')", lambda: GF(5, modulus='minimal_weight'))
+show("GF(5, modulus='foo')", lambda: GF(5, modulus='foo'))
+show("GF(5, modulus='conway') == GF(5), GF(5, modulus='first_lexicographic') == GF(5)", lambda: (GF(5, modulus='conway') == GF(5), GF(5, modulus='first_lexicographic') == GF(5)))
+show("GF(1009^2, 'a', modulus=[11, 1008, 1]) == GF(1009^2, 'a')", lambda: GF(1009^2, 'a', modulus=[11, 1008, 1]) == GF(1009^2, 'a'))

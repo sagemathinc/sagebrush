@@ -84,3 +84,17 @@ singular values, eps | [[1.0, 1e-20], [1.0, 0.0], [1.0, 0.0], [1.0, 1e-20]]
 norm fro | ERR ValueError matrix norm 'p' must be +/- infinity, 'frob' or an integer, not fro
 norm 3 | ERR ValueError matrix norm integer values of 'p' must be -2, -1, 1 or 2, not 3
 norm 1/2 | ERR ValueError matrix norm 'p' must be +/- infinity, 'frob' or an integer, not 1/2
+symmetric, beside 1 | True
+hermitian, beside 1 | True
+symmetric, beside 1 | True
+hermitian, beside 1 | True
+symmetric, beside 1 | True
+hermitian, beside 1 | True
+past the range | [0.0, +infinity]
+past the range, hermitian | [0.0, +infinity]
+nan, square | ERR ValueError array must not contain infs or NaNs
+nan, tall | ERR ValueError array must not contain infs or NaNs
+nan, matrix | ERR ValueError array must not contain infs or NaNs
+nan, square | ERR ValueError array must not contain infs or NaNs
+nan, tall | ERR ValueError array must not contain infs or NaNs
+nan, matrix | ERR ValueError array must not contain infs or NaNs

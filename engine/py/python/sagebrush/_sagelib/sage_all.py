@@ -1719,23 +1719,33 @@ def _simplest_in(lo, hi, lo_closed, hi_closed):
     interval from lo to hi, 0 < lo <= hi (hi None for infinity), each end
     included or not: by continued fractions, iteratively (at most about
     1.5 terms per bit of the ends)."""
+    c, d = (1, 0) if hi is None else (int(hi.numerator), int(hi.denominator))
+    return _simplest_ints(int(lo.numerator), int(lo.denominator), c, d, lo_closed, hi_closed)
+
+
+def _simplest_ints(a, b, c, d, lo_closed, hi_closed):
+    """_simplest_in from a/b to c/d, not necessarily in lowest terms (d = 0
+    for infinity), on integers: a rational object per step made
+    matrix(QQ, floats) a hundred times slower."""
     terms = []
     while True:
-        f = lo.numerator // lo.denominator
-        if f == lo and lo_closed:
+        f, s = divmod(a, b)
+        if not s and lo_closed:
             terms.append(f)
             break
-        if hi is None or f + 1 < hi or (f + 1 == hi and hi_closed):
+        t = c - (f + 1) * d
+        if t > 0 or (t == 0 and hi_closed):
             terms.append(f + 1)
             break
         # lo and hi lie in [f, f + 1]: x = f + 1/y with y between
         # 1/(hi - f) and 1/(lo - f) (infinity when lo = f), ends exchanged
         terms.append(f)
-        lo, hi, lo_closed, hi_closed = 1 / (hi - f), (None if lo == f else 1 / (lo - f)), hi_closed, lo_closed
-    r = QQ(terms[-1])
+        a, b, c, d = d, c - f * d, b, s
+        lo_closed, hi_closed = hi_closed, lo_closed
+    n, m = terms[-1], 1
     for t in reversed(terms[:-1]):
-        r = t + 1 / r
-    return r
+        n, m = t * n + m, n
+    return Rational._from_coprime_ints(n, m)
 
 
 _SIMPLEST_MAX_PREC = 1 << 14
@@ -1815,6 +1825,14 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
                                       "(Sage gives it %d): use QQ('%s') for its exact value, or QQ(float(x)) for its double"
                                       % (_literal_digits(lit), p, (10 ** _literal_digits(lit)).bit_length(), lit.lstrip("+")))
     mp = getattr(x, "_mp", x)
+    if p == 53 and rnd == "RNDN" and lit is None and (mp is x or mp is None) and isinstance(x, float):
+        # (a double: its rounding interval in units of a quarter of its last bit)
+        f = float.__float__(x)
+        if _math.isfinite(f) and f != _math.floor(f):
+            m, e = _math.frexp(abs(f))
+            m, e = int(_math.ldexp(m, 53)), 55 - e
+            r = _simplest_ints(4 * m - (1 if m == 1 << 52 else 2), 1 << e, 4 * m + 2, 1 << e, m % 2 == 0, m % 2 == 0)
+            return -r if f < 0 else r
     if admit is not None and hasattr(mp, "_m") and hasattr(mp, "_e"):
         if mp._special:
             raise ValueError("cannot convert NaN or infinity to rational number")
@@ -2124,13 +2142,14 @@ def _int_arg(x):
     return _int_value(x)
 
 
-def _ceil_arg(x):
-    """The least integer >= x, for a bound of a range of integers."""
+def _nearest_arg(x):
+    """The integer nearest x, a tie to the even one: how Sage reads a bound
+    of prime_range that is not an integer."""
     if isinstance(x, _Fraction):
-        return int(-(-x.numerator // x.denominator))
+        return int(round(_Fraction(x.numerator, x.denominator)))
     if _real_kind(x) is not None:
         q = _real_qq(x)
-        return int(-(-q.numerator // q.denominator))
+        return int(round(_Fraction(q.numerator, q.denominator)))
     return _int_arg(x)
 
 
@@ -2663,11 +2682,11 @@ def prime_range(start, stop=None):
         sage: prime_range(100, 130)
         [101, 103, 107, 109, 113, 127]
         sage: prime_range(11/4), prime_range(5/2, 7.5)
-        ([2], [3, 5, 7])
+        ([2], [2, 3, 5, 7])
     """
     if stop is None:
         start, stop = 2, start
-    start, stop = 2 if start is None else max(_ceil_arg(start), 2), _ceil_arg(stop)
+    start, stop = 2 if start is None else max(_nearest_arg(start), 2), _nearest_arg(stop)
     if stop <= start:
         return []
     _admit_prime_sieve(start, stop, "prime_range")
@@ -3074,8 +3093,25 @@ class Factorization(list):
         [(2, 3), (3, 2), (5, 1)]
         sage: F.value()
         360
+
+    Integer primes are sorted and a repeated one is one factor (sort=False,
+    simplify=False: as given)::
+
+        sage: Factorization([(3, 1), (2, 1), (2, 2)])
+        2^3 * 3
     """
-    def __init__(self, pairs, unit=1):
+    def __init__(self, pairs, unit=1, sort=True, simplify=True):
+        pairs = [(p, e if type(e) is int else _int_arg(e)) for p, e in pairs]
+        if sort and all(isinstance(p, int) for p, _ in pairs):
+            pairs.sort(key=lambda t: t[0])
+        if simplify:
+            out = []
+            for p, e in pairs:
+                if out and out[-1][0] == p:
+                    out[-1] = (p, out[-1][1] + e)
+                else:
+                    out.append((p, e))
+            pairs = [(p, e) for p, e in out if e]
         super().__init__(pairs)
         self._unit = unit
 
@@ -3338,11 +3374,13 @@ def factor(n, proof=None, **kwds):
 def _factor_limited(n, limit):
     """factor(n, limit=limit): trial division by the primes <= limit, and
     the cofactor as a last factor."""
+    if isinstance(limit, str):
+        raise TypeError("an integer is required")
+    limit = int(limit)
     if limit <= 0:
         raise ValueError("bound must be positive")
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")
-    limit = int(limit)
     out, m, d = [], abs(n), 2
     prime = is_prime(m)
     while d <= limit and d * d <= m and not prime:
@@ -3675,7 +3713,7 @@ def gcd(*args):
         return r
     if any(_real_kind(a) is not None for a in args):
         r = args[0]
-        for a in args[1:]:
+        for a in args[1:] or (0,):
             r = _real_bezout(r, a)[0]
         return r
     if any(isinstance(a, _Fraction) for a in args):
@@ -3708,7 +3746,7 @@ def lcm(*args):
         return r
     if any(_real_kind(a) is not None for a in args):
         r = args[0]
-        for a in args[1:]:
+        for a in args[1:] or (1,):
             g = _real_bezout(r, a)[0]
             u, v = r / g if g else r, a
             try:
@@ -3718,7 +3756,7 @@ def lcm(*args):
         return r
     if any(isinstance(a, _Fraction) for a in args):
         r = QQ(args[0])
-        for a in args[1:]:
+        for a in args[1:] or (1,):
             r = QQ(r).lcm(a)
         return r
     return _math.lcm(*args)
@@ -4179,6 +4217,11 @@ def power_mod(a, k, m):
         ...
         ArithmeticError: reduction modulo 5 not defined
     """
+    if type(a) is int and type(k) is int and type(m) is int and m > 1 and (k > 0 or k and m.bit_length() < 512):
+        try:
+            return pow(a, k, m)
+        except ValueError:
+            pass  # (no inverse: inverse_mod's error)
     ff = _sage_ff_mod()
     if isinstance(k, (ff.IntegerMod, ff.FiniteFieldElement)):
         raise ff._ring_exponent_error(k)
