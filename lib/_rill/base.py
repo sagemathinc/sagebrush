@@ -1776,6 +1776,9 @@ PREFLIGHT["file.remove"] = _preflight_connection
 PREFLIGHT["unlink"] = _preflight_connection
 PREFLIGHT["readLines"] = _preflight_connection
 PREFLIGHT["writeLines"] = _preflight_connection
+PREFLIGHT["write.table"] = _preflight_connection
+PREFLIGHT["write.csv"] = _preflight_connection
+PREFLIGHT["write.csv2"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
@@ -1896,6 +1899,8 @@ def _lazy(module, name):
             from .combn import ENTRIES
         elif module == "everyday":
             from .everyday import ENTRIES
+        elif module == "writetab":
+            from .writetab import ENTRIES
         elif module == "runs":
             from .runs import ENTRIES
         elif module == "setops":
@@ -2027,6 +2032,10 @@ combn_ = _lazy("combn", "combn")
 make_names_ = _lazy("everyday", "make.names")
 file_path_ = _lazy("everyday", "file.path")
 modify_list_ = _lazy("everyday", "modifyList")
+# (writetab.py, loaded at the first call)
+write_table_ = _lazy("writetab", "write.table")
+write_csv_ = _lazy("writetab", "write.csv")
+write_csv2_ = _lazy("writetab", "write.csv2")
 # (runs.py, loaded at the first call)
 rle_ = _lazy("runs", "rle")
 inverse_rle_ = _lazy("runs", "inverse.rle")
@@ -2457,6 +2466,9 @@ FORMALS = {
     "setNames": Closure("object", "nm", required=("nm",)),
     "file.path": Closure(DOTS, "fsep"),
     "rle": Closure("x", required=("x",)),
+    **dict.fromkeys(("write.table", "write.csv", "write.csv2"), Closure(
+        "x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod", "fileEncoding",
+        required=("x",))),
     "inverse.rle": Closure("x", DOTS, required=("x",)),
     # (a missing one is an error only where it is read, after those before it: onneed.py)
     "row": Closure("x", "as.factor"),
@@ -2742,6 +2754,9 @@ BUILTINS["make.names"] = make_names_
 BUILTINS["file.path"] = file_path_
 BUILTINS["modifyList"] = modify_list_
 BUILTINS["rle"] = rle_
+BUILTINS["write.table"] = write_table_
+BUILTINS["write.csv"] = write_csv_
+BUILTINS["write.csv2"] = write_csv2_
 BUILTINS["inverse.rle"] = inverse_rle_
 BUILTINS["union"] = union_
 BUILTINS["setdiff"] = setdiff_

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // Large inputs R 4.5.3 has no comparable answer for (it runs out of memory, or stops on a missing size): Rill refuses
 // them in words, soon, and before it builds anything (lib/_rill/combn.py, tri.py, everyday.py).
@@ -49,4 +52,34 @@ test("combn of nothing from many, and modifyList removing many, are immediate", 
   assert.equal(r.status, 0, r.stderr);
   for (const [i, got] of (JSON.parse(r.stdout) as [string, string, number][]).entries())
     assert.deepEqual(got, [forms[i][1], "", 0], forms[i][0]);
+});
+
+// A long separator, line end or missing-value text multiplies with the rows: the text is reserved before it is built
+// (lib/_rill/writetab.py), so the refusal is soon and a file that would have been written is not there.
+test("write.table and write.csv refuse text beyond the memory budget, leaving no file", { timeout: 300000 }, () => {
+  const long = 's <- paste(rep("x", 1e6), collapse = "")\n';
+  const forms = [
+    'write.csv(data.frame(a = 1:1e5, b = 2), "big.csv", eol = s)',
+    'write.table(data.frame(a = 1:1e5), sep = s)',
+    'write.csv(data.frame(a = rep(NA, 1e5)), na = s)',
+    'write.table(matrix(0, 0, 1e5), sep = s)',
+  ];
+  const dir = mkdtempSync(join(tmpdir(), "rill-writetab-"));
+  try {
+    const src = "import json, os, _rill\nprogs = json.loads(" + JSON.stringify(JSON.stringify(forms.map((f) => long + f + "\n"))) + ")\n" +
+      "out = [[r['stdout'], r['stderr'], r['status']] for r in _rill.run_cases([(str(i), p) for i, p in enumerate(progs)])]\n" +
+      "print(json.dumps([out, os.path.exists('big.csv')]))\n";
+    const r = spawnSync(process.execPath, [CLI, "-c", src], { cwd: dir, encoding: "utf8", timeout: 240000, maxBuffer: 16 << 20 });
+    assert.equal(r.status, 0, r.stderr);
+    const [cases, left] = JSON.parse(r.stdout) as [[string, string, number][], boolean];
+    for (const [i, [out, err, status]] of cases.entries()) {
+      // the header is written before `na` is looked at, as in R
+      assert.equal(out, i === 2 ? '"","a"\n' : "", forms[i]);
+      assert.equal(status, 1, forms[i]);
+      assert.ok(err.includes("Not enough memory for this computation."), forms[i] + ": " + err);
+    }
+    assert.equal(left, false, "big.csv");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

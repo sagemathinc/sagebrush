@@ -1,0 +1,835 @@
+{
+ "cases": [
+  {
+   "id": "writetab-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c d e\n1 1 x TRUE u 1\n2 2.5 NA NA v NA\n3 NA a\"b FALSE NA 3\n"
+  },
+  {
+   "id": "writetab-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'col.names' specification \n"
+  },
+  {
+   "id": "writetab-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\" \"c\" \"d\" \"e\"\n\"1\" 1 \"x\" TRUE \"u\" 1\n\"2\" 2.5 - - \"v\" -\n\"3\" - \"a\\\"b\" FALSE - 3\n"
+  },
+  {
+   "id": "writetab-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “escape”, “double” \n"
+  },
+  {
+   "id": "writetab-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid numbers in 'quote' \n"
+  },
+  {
+   "id": "writetab-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"a\",\"b\",\"c\",\"d\",\"e\"\n\"1\",1,\"x\",TRUE,\"u\",1\n\"2\",2.5,NA,NA,\"v\",NA\n\"3\",NA,\"a\"\"b\",FALSE,NA,3\n"
+  },
+  {
+   "id": "writetab-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": ",a,b,c,d,e\n1,1,x,TRUE,u,1\n2,2.5,NA,NA,v,NA\n3,NA,a\"b,FALSE,NA,3\n"
+  },
+  {
+   "id": "writetab-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"\n\"1\",1\n\"2\",2\n\"3\",3\n"
+  },
+  {
+   "id": "writetab-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"V1\",\"V2\",\"V3\"\n\"1\",1,3,5\n\"2\",2,4,6\n"
+  },
+  {
+   "id": "writetab-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\" \"V2\"\n\"1\" 1.5 NA\n\"2\" NA Inf\n"
+  },
+  {
+   "id": "writetab-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\" \"c\" \"d\" \"e\"\n"
+  },
+  {
+   "id": "writetab-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 3.14159265358979\n\"2\" 0.333333333333333\n\"3\" 1e-20\n\"4\" 1e+20\n\"5\" 123456789\n\"6\" 0.3\n\"7\" 1e+05\n\"8\" 1e+15\n\"9\" 1e+05\n\"10\" 1e-05\n\"11\" 123456.789\n"
+  },
+  {
+   "id": "writetab-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"\n\"1\",\"a\\b\"\n\"2\",\"c\nd\"\n\"3\",\"e\tf\"\n\"4\",\"\"\n"
+  },
+  {
+   "id": "writetab-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"Var1\",\"Freq\"\n\"1\",\"a\",2\n\"2\",\"b\",1\n"
+  },
+  {
+   "id": "writetab-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Sepal.Length,Sepal.Width,Petal.Length,Petal.Width,Species\n5.1,3.5,1.4,0.2,setosa\n4.9,3,1.4,0.2,setosa\n4.7,3.2,1.3,0.2,setosa\n"
+  },
+  {
+   "id": "writetab-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\" \"c\" \"d\" \"e\"\ninvalid 'na' argument \n"
+  },
+  {
+   "id": "writetab-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'quote' must be 'TRUE', 'FALSE' or numeric \n"
+  },
+  {
+   "id": "writetab-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\" \"y\"\n\"1\" \"é\" \"日本\"\n"
+  },
+  {
+   "id": "writetab-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 2024-01-01\n"
+  },
+  {
+   "id": "writetab-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "writetab-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n\"p\" 1\n\"q\\\"r\" 2\n"
+  },
+  {
+   "id": "writetab-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'col.names = NA' makes no sense when 'row.names = FALSE' \n"
+  },
+  {
+   "id": "writetab-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"a\",\"b\"\n\"u\",1,\"x\"\n\"v\",2.5,NA\n\"w\",NA,\"a\"\"b\"\n"
+  },
+  {
+   "id": "writetab-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"a\";\"b\"\n\"1\";1;\"x\"\n\"2\";2,5;NA\n\"3\";NA;\"a\"\"b\"\n"
+  },
+  {
+   "id": "writetab-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 100000\n\"2\" 0.0000001\n\"3\" 123456\n"
+  },
+  {
+   "id": "writetab-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n\"1\" u\n"
+  },
+  {
+   "id": "writetab-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid numbers in 'quote' \n"
+  },
+  {
+   "id": "writetab-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n\"7\" \"u\"\n"
+  },
+  {
+   "id": "writetab-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n\"p\" \"u\"\n\"NA\" \"v\"\n"
+  },
+  {
+   "id": "writetab-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n\"1\" \"p\"\n\"2\" \"q\\\"r\"\n"
+  },
+  {
+   "id": "writetab-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n\"1\" \n"
+  },
+  {
+   "id": "writetab-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\n\"1\" 1 \"x\"\n\"2\" 2.5 NA\n\"3\" NA \"a\\\"b\"\n"
+  },
+  {
+   "id": "writetab-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"a\",\"b\"\n\"1\",1,\"x\"\n\"2\",2.5,NA\n\"3\",NA,\"a\"\"b\"\n"
+  },
+  {
+   "id": "writetab-136",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no\nold\n"
+  },
+  {
+   "id": "writetab-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"a\",\"b\"\n\"1\",1,\"x\"\n\"2\",2.5,NA\n\"3\",NA,\"a\"\"b\"\n"
+  },
+  {
+   "id": "writetab-144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "writetab-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\" \"V2\"\n\"a\" 1 3\n\"b\" 2 4\n"
+  },
+  {
+   "id": "writetab-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\" \"NA\"\n\"a\" 1 3\n\"b\" 2 4\n"
+  },
+  {
+   "id": "writetab-156",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\"\n\"1\" 1\n"
+  },
+  {
+   "id": "writetab-160",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"u\",\"v\"\n\"x\",1,0\n\"y\",0,1\n"
+  },
+  {
+   "id": "writetab-164",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" TRUE\n\"2\" NA\n"
+  },
+  {
+   "id": "writetab-168",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\"\n"
+  },
+  {
+   "id": "writetab-172",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 1.5\n\"2\" 2\n"
+  },
+  {
+   "id": "writetab-176",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\" \"y\" \"z\" \"w\"\n\"1\" 0.3 0.1 14285.7142857143 110\n"
+  },
+  {
+   "id": "writetab-180",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" -1.5\n\"2\" -1e-10\n\"3\" -1e+05\n"
+  },
+  {
+   "id": "writetab-184",
+   "status": 0,
+   "stderr": "",
+   "stdout": "qm\n'arg' should be one of “escape”, “double” \n"
+  },
+  {
+   "id": "writetab-188",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be NULL or a character vector \n"
+  },
+  {
+   "id": "writetab-192",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\ninvalid 'dec' argument \n"
+  },
+  {
+   "id": "writetab-196",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'col.names' specification \n"
+  },
+  {
+   "id": "writetab-200",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' specification \n"
+  },
+  {
+   "id": "writetab-204",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"len\" \"supp\" \"dose\"\n\"1\" 4.2 \"VC\" 0.5\n\"2\" 11.5 \"VC\" 0.5\n"
+  },
+  {
+   "id": "writetab-208",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"a\",\"b\"\n\"1\",1,\"x\"\n\"2\",2.5,NA\n\"3\",NA,\"a\"\"b\"\n"
+  },
+  {
+   "id": "writetab-212",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\n\"1\" 1 \"x\"\n\"2\" 2.5 NA\n\"3\" NA \"a\\\"b\"\n"
+  },
+  {
+   "id": "writetab-216",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "writetab-220",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid connection \n"
+  },
+  {
+   "id": "writetab-224",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x sep eol \"a\" \"b\"\n"
+  },
+  {
+   "id": "writetab-228",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\"\n\n\n\n"
+  },
+  {
+   "id": "writetab-232",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\"\n\"1\",\n\"2\",\n\"3\",\n"
+  },
+  {
+   "id": "writetab-236",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"1\" \n\"2\" \n"
+  },
+  {
+   "id": "writetab-240",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 1\n\"2\" 2\n"
+  },
+  {
+   "id": "writetab-244",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" \"x\"\n\"2\" \"y\"\n"
+  },
+  {
+   "id": "writetab-248",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n\"x\" 1\n\"y\" 2\n"
+  },
+  {
+   "id": "writetab-252",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n"
+  },
+  {
+   "id": "writetab-256",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\n\"1\" miss\n\"2\" miss\n\"3\" 1\n"
+  },
+  {
+   "id": "writetab-260",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" \"a\"\n\"2\" \"b\"\n"
+  },
+  {
+   "id": "writetab-264",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 a 1\n2 b 1\n"
+  },
+  {
+   "id": "writetab-268",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"Var1\" \"Freq\"\n\"1\" \"a\" 0.333333333333333\n\"2\" \"b\" 0.666666666666667\n"
+  },
+  {
+   "id": "writetab-272",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"\n\"Sepal.Length\",5.84333333333333\n\"Sepal.Width\",3.05733333333333\n\"Petal.Length\",3.758\n\"Petal.Width\",1.19933333333333\n"
+  },
+  {
+   "id": "writetab-276",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"\n\"1\",1\n\"2\",2\n"
+  },
+  {
+   "id": "writetab-280",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\";\"b\"\n1;\"x\"\n2,5;NA\nNA;\"a\"\"b\"\n"
+  },
+  {
+   "id": "writetab-284",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a,b\n1,1,x\n2,2.5,NA\n3,NA,a\"b\n"
+  },
+  {
+   "id": "writetab-288",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\n\"1.5\" 1 \"x\"\n\"2\" 2.5 NA\n\"1e+05\" NA \"a\\\"b\"\n"
+  },
+  {
+   "id": "writetab-292",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\n\"1\" 1 \"x\"\n\"2\" 2.5 NA\n\"3\" NA \"a\\\"b\"\n"
+  },
+  {
+   "id": "writetab-296",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\"\n"
+  },
+  {
+   "id": "writetab-300",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\n\"2\" 2 4\n"
+  },
+  {
+   "id": "writetab-304",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 3 "
+  },
+  {
+   "id": "writetab-308",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" -1e-05\n"
+  },
+  {
+   "id": "writetab-312",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"a\",\"b\"\n\"1\",1,\"x\"\n\"2\",2.5,NA\n\"3\",NA,\"a\"\"b\"\n"
+  },
+  {
+   "id": "writetab-316",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\",\"b\"\n1,\"x\"\n2.5,NA\nNA,\"a\"\"b\"\n"
+  },
+  {
+   "id": "writetab-320",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\",\"b\"\n1,\"x\"\n2.5,NA\nNA,\"a\"\"b\"\n[1] 1\n"
+  },
+  {
+   "id": "writetab-324",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"\n\"1\",\"2024-01-01\"\n\"2\",NA\n"
+  },
+  {
+   "id": "writetab-328",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"height\",\"weight\",\"bmi\"\n58,115,0.0341854934601665\n59,117,0.0336110313128411\n60,120,0.0333333333333333\n61,123,0.0330556302069336\n62,126,0.0327783558792924\n63,129,0.0325018896447468\n"
+  },
+  {
+   "id": "writetab-332",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"n\",\"s\"\n10,\"a,b\"\n200,\"c;d\"\n"
+  },
+  {
+   "id": "writetab-336",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"a\",\"b\"\n\"1\",1,\"x\"\n\"2\",2.5,NA\n\"3\",NA,\"a\"\"b\"\n\"1\",1,\"x\"\n\"2\",2.5,NA\n\"3\",NA,\"a\\\"b\"\n"
+  },
+  {
+   "id": "writetab-340",
+   "status": 0,
+   "stderr": "",
+   "stdout": "na\n\"a\" \"b\"\n\"1\" 1 \"x\"\n\"2\" 2.5 -\n\"3\" - \"a\\\"b\"\n"
+  },
+  {
+   "id": "writetab-344",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 1e-05\n\"x\"\n\"1\" 100000\n\"x\"\n\"1\" 100000\n"
+  },
+  {
+   "id": "writetab-348",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 1e-15\n\"2\" 1e+15\n\"3\" 1e+16\n\"4\" 123456789.123457\n"
+  },
+  {
+   "id": "writetab-352",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nb\nc\n"
+  },
+  {
+   "id": "writetab-356",
+   "status": 0,
+   "stderr": "",
+   "stdout": "q\nrn\ninvalid numbers in 'quote' \n"
+  },
+  {
+   "id": "writetab-360",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “escape”, “double” \n"
+  },
+  {
+   "id": "writetab-364",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\n\"1\" 1 \"x\"\n\"2\" 2,5 NA\n\"3\" NA \"a\\\"b\"\n"
+  },
+  {
+   "id": "writetab-368",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"p\" 1\n\"q\" 2\n"
+  },
+  {
+   "id": "writetab-372",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"breaks\",\"wool\",\"tension\"\n\"1\",26,\"A\",\"L\"\n\"2\",30,\"A\",\"L\"\n\"3\",54,\"A\",\"L\"\n"
+  },
+  {
+   "id": "writetab-376",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"height\",\"weight\"\n"
+  },
+  {
+   "id": "writetab-380",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"\n\"1\",\"\"\n"
+  },
+  {
+   "id": "writetab-384",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" \"a\"\n\"2\" \"b\"\n"
+  },
+  {
+   "id": "writetab-388",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\" \"V2\" \"V3\"\n\"1\" 1 2 3\n\"2\" 2 4 6\n"
+  },
+  {
+   "id": "writetab-392",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 4\n\"2\" 6\n"
+  },
+  {
+   "id": "writetab-396",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"\n\"1\",\"https://example.com\"\n"
+  },
+  {
+   "id": "writetab-400",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" \"a\\\"b\"\n"
+  },
+  {
+   "id": "writetab-404",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"x\"\n\"1\";-2025938540\n\"2\";1715577041\n\"3\";1267952987\n\"4\";1638327304\n\"5\";435319772\n\"6\";-66750132\n"
+  },
+  {
+   "id": "writetab-408",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x.y\n1 FALSE\n2 TRUE\n3 é\n4 FALSE\n5 TRUE\n6 FALSE\n"
+  },
+  {
+   "id": "writetab-412",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"c0\"\n\"m0\";165,81804\n"
+  },
+  {
+   "id": "writetab-416",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"1\"\tNA\t-478807\n\"2\"\t-469266625753419264\t-817540\n\"3\"\t251466\t2e+09\n"
+  },
+  {
+   "id": "writetab-420",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"q.r\";\"b\";\"q.r.1\"\n\"r0\";\"NAb\\,é\";\"a\";6,67304647724688e-16\n\"r1 \";\"\t;\nb\";\"\\a,';\";0,797262373438726\n\"r2\";\"b\";\"\\'bNA;\";-870764\n\"r3\";\"日NA\n\";\"\";-44,50401\n"
+  },
+  {
+   "id": "writetab-424",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\"\n\"1\" 4.47555915598484e-30\n\"2\" 390.139\n\"3\" NA\n\"4\" 5.1e-09\n"
+  },
+  {
+   "id": "writetab-428",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\"\t-212603675\n\"2\"\t951243721\n"
+  },
+  {
+   "id": "writetab-432",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"V1\";\"V2\"\n\"1\";0,734925601790311;6,25e+15\n"
+  },
+  {
+   "id": "writetab-436",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"q.r\",\"a\",\"x.y\"\n\"3\",0.091,TRUE,0.636798184948151\n\"4\",-2.38327354777617e-26,TRUE,10000\n"
+  },
+  {
+   "id": "writetab-440",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\";\"3\" TRUE;\"4\" NA;\"5\" FALSE;"
+  },
+  {
+   "id": "writetab-444",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE 464478758;NA 2026035576;TRUE -216174540;"
+  },
+  {
+   "id": "writetab-448",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"q.r\"\n\"1\",571428571428.571\n\"2\",-797.5\n\"3\",5.9e-11\n"
+  },
+  {
+   "id": "writetab-452",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\nNA \".\"\nFALSE \"\"\"\"\nTRUE \"\"\nTRUE \"'\nb\"\"\n\"\nTRUE \" \"\nTRUE \"\"\n"
+  },
+  {
+   "id": "writetab-456",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"V\",\"x.y\",\"q r\",\"a\",\"b\";\"r0\"\"\",2010245148,TRUE,\"NA\",-255.519468,NA;\"r1 \",-162220356,NA,\"éé.;\",0.921164265025748,FALSE;\"r2\"\"\",2115773901,TRUE,\"\",706.086,FALSE;\"r3\",-1190136870,TRUE,\"';.\",546,NA;\"r4\",-1371590777,TRUE,\"1NA'\",NA,FALSE;\"r5\",1601520799,FALSE,\"',\n\\\",-8767811.72447795,FALSE;"
+  },
+  {
+   "id": "writetab-460",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"3\" \"NA\\\" \",'\"\n\"4\" \"\" \"\\a'\n\"\n"
+  },
+  {
+   "id": "writetab-464",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"V\";\"q.r\";\"b\";\"x.y\";\"a\"\n\"r0\";624105315;-1873517219;-498834;NA\t\\\"\\;日b\"\n\"r1 \";-1365952023;1303832926;-391;;. ab\n\n\"r2\";-1420361352;1663998594;0,555321929213831;NA;NA\n\"r3 \";-2019228751;-1269878544;110,5698;;\n\"r4\"\"\";-276316048;-1042550072;688942;\n'.NANA;,,1,\n\"r5\"\"\";NA;-2080493142;NA;é1bb;NA\n"
+  },
+  {
+   "id": "writetab-468",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"|\n\"1\",FALSE|\n"
+  },
+  {
+   "id": "writetab-472",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x.y\"\t\"x.y\"\t\"a\"\t\"x.y\"|\n\"3\"\tFALSE\tFALSE\t\" 'NA\"\tFALSE|\n\"4\"\tFALSE\tNA\t\"\"\tFALSE|\n\"5\"\tNA\tFALSE\t\"1;\n\"\tTRUE|\n\"6\"\tNA\tFALSE\t\"'\t\\\"\tNA|\n\"7\"\tNA\tFALSE\t\",a\t,,\"\tNA|\n\"8\"\tFALSE\tNA\tNA\tFALSE|\n"
+  },
+  {
+   "id": "writetab-476",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"x.y\" \"q.r\" \"V\"\n\"1\" 0-698472828367409 \"\\\" -736-784 . \"\".\n\"2\" 789 \"\" 0-177869761344607 éb\n\"3\" NA \"11\n'\" 3-75e+09 \\NA;;\n"
+  },
+  {
+   "id": "writetab-480",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"q.r\"\nTRUE\nFALSE\n"
+  },
+  {
+   "id": "writetab-484",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V\" \"x.y\"\n\"é\" -1374266552\n"
+  },
+  {
+   "id": "writetab-488",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x.y\"\t\"b\"\nb\"\tNA\nNA\t1705741948\n"
+  },
+  {
+   "id": "writetab-492",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"3\" 0.219704148069971 6.2705482675388e+20 -452462;\"4\" 7e+09 -6.916825654844e+28 600858;"
+  },
+  {
+   "id": "writetab-496",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\" \"V2\" \"V3\" \"V4\" \"V5\"\n\"1\" \"\né;\" \"\" \";\\NAé\" \"\" \"a\"\n\"2\" \";\t\t\\\" \"\" \"\" \",.\" \".\"\n\"3\" \"日NAéa\" \"\" \"\\\"',\" \"1éa \" \"éé\ta\"\n"
+  },
+  {
+   "id": "writetab-500",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x.y\" | \"x.y\" | \"a\" | \"a\"\n\"r0\\\"\" | NA | FALSE | NA | 236\n\"r1 \" | FALSE | FALSE | TRUE | -1.65667330001224e-30\n\"r2\" | NA | FALSE | NA | -913.641\n\"r3 \" | TRUE | FALSE | TRUE | -316466\n\"r4\" | NA | TRUE | FALSE | 927162\n"
+  },
+  {
+   "id": "writetab-504",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\"\t\"b\"\t\"b\"\t\"a\"\n\"1\"\tNA\t\"1日\\1 \"\t-55379\tTRUE\n"
+  },
+  {
+   "id": "writetab-508",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V\" | \"a\" | \"b\" | \"x.y\"\n\"3\" | TRUE | \"abNAé\" | \".\" | -8,54971149087494e-31\n\"4\" | NA | NA | \"NAb\\\" | NA\n"
+  },
+  {
+   "id": "writetab-512",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"x\"\n\"3\";\"NA;1\"\"1\"\n"
+  },
+  {
+   "id": "writetab-516",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"|\n\"1\",\"1\\\t\"|\n\"2\",\";a\tNA\"|\n\"3\",\"\"\"NA\"|\n"
+  },
+  {
+   "id": "writetab-520",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V\" \"V.1\" \"x.y\" \"q.r\"\n\"r0\\\"\" TRUE -462.52 TRUE \"b \"\n\"r1 \" TRUE -760.6268 é \"b;;\"\n\"r2 \" FALSE 9e+09 FALSE \"\nNA\"\n\"r3 \" TRUE 0.714798030076383 FALSE \"\\\"bé1\"\n\"r4\" FALSE 0.520203691395432 FALSE \"NA,\n\"\n\"r5\" é 9e-13 TRUE \"NA'é\\\"'\"\n"
+  },
+  {
+   "id": "writetab-524",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"c0\";\"c1\";\"c2\";\"c3\";\"c4\"\n\"m0\";\";ba,,\";NA;\"NA1;\";\"\t;,é日\";\"b;\n\"\n\"m1\";\"\";\"1\t\\NAb\";NA;\"\"\"\";\"\\\"\"\"\n\"m2\";\"b,\";\"NA '.'\";\"\";\"\n\";\"a,1\t\"\n\"m3\";\"NA日NA\";\"\"\" é.\";\"\";\"NANA\n\";\".;'\"\n\"m4\";\"aa\";\"\na1\";\";,\";\",,.\\\n\";\"\"\"\n'\"\n"
+  },
+  {
+   "id": "writetab-528",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"x.y\";\"q.r\";\"x.y.1\";\"x.y.2\";\"r0\"\"\";0;FALSE;1333333333,33333;8,1e+15;\"r1\"\"\";-165;-;-350,3979;-667030699,6424;"
+  },
+  {
+   "id": "writetab-532",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"q.r\"|\n1965210133|\n-1268114480|\n-1322588304|\n-788213286|\n-1387723616|\n-157730913|\n"
+  },
+  {
+   "id": "writetab-536",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid numbers in 'quote' \n"
+  },
+  {
+   "id": "writetab-540",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"1\"\t\"1\\日\"|\n\"2\"\t\"\"|\n\"3\"\t\"\"|\n\"4\"\t\"日.\"|\n\"5\"\t\".\t\"|\n"
+  },
+  {
+   "id": "writetab-544",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x.y\" \"x.y\"\n\"r0\" 1667020170 \\\n\"r1 \" -35619010 NA\n\"r2\" 1021401064  ,,,\\\n\"r3\\\"\" NA \n"
+  },
+  {
+   "id": "writetab-548",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\" \"V2\" \"V3\" \"V4\"\n\"m0\" 100 0.757598378643083 -864.8 2333333333.33333\n\"m1\" 739.409 -5.17731636808499e-23 -9.92191230980665e-08 0.52608568045491\n\"m2\" -8.58665195666035e+26 844513 - 8.01646825482192e-11\n\"m3\" 246 0.0660904023054627 0.510616565778026 9e+13\n\"m4\" -579.8 -7.06446908436913e-13 153.84064 -869\n"
+  },
+  {
+   "id": "writetab-552",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\"\n283\n-5,4826501504211e-05\n544,1677\n-642\n"
+  }
+ ],
+ "file": "rill-tests/writetab/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

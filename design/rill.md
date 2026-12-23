@@ -265,7 +265,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
   | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
   | lists as operands and as data frame columns: `_rill/listops.py`, `_rill/framecol.py`, `_rill/listassign.py` | `rill-lists` |
-  | everyday functions, each at its first call (`union`, `noquote`, `combn`, `rle`, `row`): `_rill/combn.py`, `_rill/everyday.py`, `_rill/noquote.py`, `_rill/onneed.py`, `_rill/runs.py`, `_rill/setops.py`, `_rill/tri.py` | `rill-everyday` |
+  | everyday functions, each at its first call (`union`, `noquote`, `combn`, `rle`, `row`, `write.csv`): `_rill/combn.py`, `_rill/everyday.py`, `_rill/noquote.py`, `_rill/onneed.py`, `_rill/runs.py`, `_rill/setops.py`, `_rill/tri.py`, `_rill/writetab.py` | `rill-everyday` |
   | any other `_rill/**` | `rill-more` |
 
 - **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
@@ -485,6 +485,7 @@ Rill reaches files only through Sagebrush's Python file layer, so the existing p
   - reads: `read.csv`, `read.table`, `readLines`, `scan`, `file.exists`, `list.files`, `readRDS`;
   - writes: `write.csv`, `writeLines`, `cat(file =)`, `sink`, `saveRDS`, `file.remove`, `file.rename`, `dir.create`, `png()`/`svg()`/`pdf()` devices.
 - Every notebook starts with file changes off, including the person's own (#822). Rill's first write raises the page's "wants to change your files" bar exactly as Python's does. Until the person allows changes, the R call fails with R's own write error.
+- `write.table`, `write.csv` and `write.csv2` write through the same connection layer as `cat(file =)`, in one or two parts, as R does: the header line, then the rows. An error found after the header (a bad `na` or `dec`) leaves a file holding the header alone, as in R; so does a size Rill refuses at that point. The rows are built in full first, so they are never written in part because of an error in the values.
 - `file.rename` is a true rename through workspace ops, as Python's is.
 - `setwd` is limited to the document's workspace.
 
