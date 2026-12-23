@@ -1243,8 +1243,9 @@ function holdsObjectItem(x: any, depth: number): boolean {
     if (typeof v === "number" || typeof v === "boolean" || v instanceof Obj.FloatBox) continue;
     if (isSeq(v) && !strLike(v) && !protocolSeq(v)) {
       if (holdsObjectItem(v, depth + 1)) return true;
-    } else if (typeof v === "object" && pyScalar(v, true) === null && userSeq(v) !== null) {
-      if (holdsObjectItem(readSeqs(v), depth + 1)) return true;
+    } else if (typeof v === "object" && pyScalar(v, true) === null && seqLike(v)) {
+      const items = readSeqs(v);
+      if (items === v || holdsObjectItem(items, depth + 1)) return true;
     } else if (!anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && pyScalar(v, true) === null && !hasArrayProtocol(v)) return true;
   }
   return false;
@@ -1326,25 +1327,27 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
   if (buf !== null) return discover(buf, depth, shape, kinds, shapeOnly);
   if (shape.length > depth) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
+    if (typeof x === "object" && seqLike(x)) throw SEQS;
     inhomogeneous(depth, shape);
   }
   shape.leaf ??= depth;
   if (shape.leaf !== depth) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
+    if (typeof x === "object" && seqLike(x)) throw SEQS;
     inhomogeneous(Math.min(depth, shape.leaf), shape);
   }
   // With an explicit numeric dtype, convert the original Python value in fill.
   // A detour through Unicode would stringify numbers and strip trailing NULs.
   if (shapeOnly && (strings || !strLike(x))) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
-    if (typeof x === "object" && userSeq(x) !== null) throw SEQS;
+    if (typeof x === "object" && seqLike(x)) throw SEQS;
     return;
   }
   const w = pyScalar(x);
   if (w === null) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
     if (strLike(x)) throw STRS;
-    if (typeof x === "object" && userSeq(x) !== null) throw SEQS;
+    if (typeof x === "object" && seqLike(x)) throw SEQS;
     // A later Unicode element promotes bytes to Unicode in either order.
     if (strings && x instanceof Obj.PyBytes) {
       kinds.bytes = true;
@@ -1396,7 +1399,80 @@ const OBJ_MAXDIMS = 64;
 function tooDeep(): never {
   return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${OBJ_MAXDIMS}.`);
 }
+// (the errors a walk raised at the first misfit: fromPy names the shape NumPy's walk of all the data finds)
+const RAGGED = new WeakSet<object>();
 function inhomogeneous(d: number, shape: number[]): never {
+  try {
+    return raggedError(d, shape);
+  } catch (e) {
+    RAGGED.add(e as object);
+    throw e;
+  }
+}
+// NumPy's PyArray_DiscoverDTypeAndShape_Recursive and update_shape (numpy/_core/src/multiarray/array_coercion.c), the
+// shape alone: a scalar or an array ends the dimensions where it lies, a sequence of another length the ones before it.
+function raggedAgain(x: any, e: any): never {
+  const shape: number[] = [];
+  let rank = MAX_DIMS, ended = false, ragged = false;
+  const update = (at: number, dims: number[], seq: boolean): boolean => {
+    let ok = true, n = dims.length;
+    if (at + n > rank) {
+      ok = false;
+      n = rank - at;
+    } else if (!seq && rank !== at + n) {
+      rank = at + n;
+      if (ended) ok = false;
+    }
+    for (let i = 0; i < n; i++) {
+      if (!ended) shape[at + i] = dims[i];
+      else if (shape[at + i] !== dims[i]) {
+        rank = at + i;
+        ok = false;
+        break;
+      }
+    }
+    if (!seq) ended = true;
+    if (!ok) ragged = true;
+    return ok;
+  };
+  const walk = (v: any, at: number) => {
+    if (anyArray(v)) return void update(at, v.shape, false);
+    const b = bufferItems(v);
+    if (b !== null) return void update(at, [b.n], false);
+    const read = isSeq(v) || strLike(v) || v === null || typeof v !== "object" ? null : userSeq(v);
+    if (read === null && (!isSeq(v) || strLike(v))) {
+      // (an object's own array, not asked for again; a NumPy integer no double holds is a scalar here)
+      let own = false;
+      try {
+        own = typeof v === "object" && hasArrayProtocol(v);
+      } catch (e2) {
+        if (!Obj.isinstance(e2, T.NotImplementedError)) throw e2;
+      }
+      if (own) throw e;
+      return void update(at, [], false);
+    }
+    if (read === null && protocolSeq(v)) throw e;
+    const items = read ?? seqItems(v);
+    if (!update(at, [items.length], true)) return;
+    if (items.length === 0) {
+      ended = true;
+      rank = at + 1;
+    }
+    for (const it of items) walk(it, at + 1);
+  };
+  walk(x, 0);
+  if (!ragged) throw e;
+  return raggedError(rank, shape);
+}
+function wholeShape<A>(x: any, make: () => A): A {
+  try {
+    return make();
+  } catch (e) {
+    if (RAGGED.has(e as object)) raggedAgain(x, e);
+    throw e;
+  }
+}
+function raggedError(d: number, shape: number[]): never {
   const dims = shape.slice(0, d);
   const shown = `(${dims.join(", ")}${dims.length === 1 ? "," : ""})`;
   return raise(T.ValueError, `setting an array element with a sequence. The requested array has an inhomogeneous shape after ${d} dimensions. The detected shape was ${shown} + inhomogeneous part.`);
@@ -1719,6 +1795,11 @@ function hasNone(v: any): boolean {
 // (a NumPy complex scalar: an instance of numpy.complexfloating, a subclass's too, whatever its name; the library's
 // own class found along the value's MRO, so rebinding np.complexfloating changes nothing)
 const isNpComplex = (v: any): boolean => Obj.typeOf(v).$mro.some((c: any) => c.$name === "complexfloating" && c.$dict.get("__module__") === "numpy");
+// (an object that is no number, no sequence and no array: read once, by int(), float() or complex(), into the dtype)
+function otherObject(v: any): boolean {
+  return v !== null && typeof v === "object" && !isSeq(v) && !anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && !(v instanceof PyComplex)
+    && pyScalar(v, true) === null && sageArray(v) === null && !hasArrayProtocol(v) && bufferItems(v) === null;
+}
 function fillValue(dt: DType, v: any): NDArray {
   if (v instanceof NDArray && v.ndim > 0) {
     if (dt.cplx) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
@@ -1737,10 +1818,7 @@ function fillValue(dt: DType, v: any): NDArray {
   }
   if (dt.kind === "f" || dt.cplx) pastDouble(v);
   else if (isWide(dt) && (typeof v === "bigint" || v instanceof Obj.PrimBox)) return itemInto(dt, v);
-  // (an object that is no number and no array: read by int(), float() or complex() into the dtype)
-  const other = v !== null && typeof v === "object" && !anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && !(v instanceof PyComplex)
-    && pyScalar(v, true) === null && !hasArrayProtocol(v) && bufferItems(v) === null;
-  return other || v === null ? fromPy(v, dt) : operand(v).arr;
+  return v === null || otherObject(v) ? fromPy(v, dt) : operand(v).arr;
 }
 function toC(v: any): [number, number] {
   // (None into a complex dtype is NaN in both parts, as NumPy converts it)
@@ -1748,8 +1826,8 @@ function toC(v: any): [number, number] {
   if (v instanceof PyComplex) return [v.re, v.im];
   if (v !== null && typeof v === "object" && v.$npscalar instanceof PyComplex) return [v.$npscalar.re, v.$npscalar.im];
   pastDouble(v);
-  if (typeof v !== "number" && pyScalar(v, true) === null && Ty.floatCallSafe(v) === undefined) notNumber(D.complex128, v);
-  return [toNum(v), 0];
+  if (typeof v === "number" || pyScalar(v, true) !== null) return [toNum(v), 0];
+  return [Ty.floatCallSafe(v) ?? notNumber(D.complex128, v), 0];
 }
 
 function dtypeView(a: NDArray, dt: DType): NDArray {
@@ -1784,24 +1862,46 @@ const SEQS = { mark: "sequences" };
 const NOT_SEQS = new Set(["mappingproxy", "GenericAlias", "ctypes"]);
 // (a polynomial of Sage's, which has a parent, is a ring element, never its coefficients)
 const noSeq = (t: any): boolean => t.$mro.includes(T.dict) || NOT_SEQS.has(t.$name) || (t.$name === "Polynomial" && Obj.lookupType(t, "parent") !== undefined);
-function userSeq(x: any): any[] | null {
-  if (x === null || typeof x !== "object" || isSeq(x) || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox || x instanceof PyComplex
-    || x instanceof Obj.PyBytes || x instanceof DType || x instanceof StrDType || x instanceof ObjDType || anyArray(x) || Obj.isType(x) || strLike(x)) return null;
+// (the sequences a fromPy call has read, each once: null one that turned out to be one object)
+let seqsRead: Map<any, any[] | null> | null = null;
+// (whether x's class makes it such a sequence, none of its methods called)
+function seqLike(x: any): boolean {
+  if (x === null || typeof x !== "object" || Array.isArray(x) || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox) return false;
   const t = Obj.typeOf(x);
-  if (Obj.lookupType(t, "__getitem__") === undefined || Obj.lookupType(t, "__len__") === undefined || noSeq(t)) return null;
-  if (bufferItems(x) !== null || hasArrayProtocol(x)) return null;
-  try {
-    O.len(x);
-  } catch (e) {
-    if (!Obj.isinstance(e, T.Exception)) throw e;
-    return null;
+  if (Obj.lookupType(t, "__getitem__") === undefined || Obj.lookupType(t, "__len__") === undefined || noSeq(t)) return false;
+  if (isSeq(x) || x instanceof PyComplex || x instanceof Obj.PyBytes || x instanceof DType || x instanceof StrDType || x instanceof ObjDType || anyArray(x) || Obj.isType(x) || strLike(x)) return false;
+  return seqsRead?.get(x) !== null && bufferItems(x) === null && !hasArrayProtocol(x);
+}
+function userSeq(x: any): any[] | null {
+  const read = seqsRead, known = read?.get(x);
+  if (known !== undefined) return known;
+  if (!seqLike(x)) return null;
+  // (a deque's items as one list: its iterator, Python code here, ends with an exception)
+  const t = Obj.typeOf(x);
+  if (t.$name === "deque" && t.$dict.get("__module__") === "collections") {
+    const items = O.toArray(Obj.callObj(Obj.getattr(x, "_items"), []));
+    read?.set(x, items);
+    return items;
   }
+  // (its methods may make arrays of their own)
+  seqsRead = null;
+  let r: any[] | null = null;
   try {
-    return O.toArray(x);
+    try {
+      O.len(x);
+    } catch (e) {
+      if (!Obj.isinstance(e, T.Exception)) throw e;
+      read?.set(x, null);
+      return null;
+    }
+    r = O.toArray(x);
   } catch (e) {
-    if (Obj.isinstance(e, T.KeyError)) return null;
-    throw e;
+    if (!Obj.isinstance(e, T.KeyError)) throw e;
+  } finally {
+    seqsRead = read;
   }
+  read?.set(x, r);
+  return r;
 }
 // (x with each such sequence in it as the list of its items)
 function readSeqs(x: any, depth = 0): any {
@@ -2179,7 +2279,10 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     const b = bufferItems(x);
     return (b !== null ? toObj(bufferArray(b, null)) : objFromPy(x)) as any;
   }
-  if (strOK && given && strSpec(dtype) !== null) return strFromPy(x instanceof PyArray && x.tc === "u" ? O.toArray(x) : x, dtype) as any;
+  if (strOK && given && strSpec(dtype) !== null) {
+    const data = x instanceof PyArray && x.tc === "u" ? O.toArray(x) : x;
+    return wholeShape(data, () => strFromPy(data, dtype)) as any;
+  }
   // (a bytearray or memoryview: its buffer's items, as NumPy's buffer protocol reads them: a bytearray's as uint8, a
   // memoryview's as its format's dtype; then cast to a given dtype. A copy, where NumPy's shares the memory)
   if (copyKw === false) bufferNoCopy(x, dtype);
@@ -2190,7 +2293,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
   // error for a number expected)
   const objs = (): NDArray => {
-    if (strOK && !given) return objFromPy(x, true) as any;
+    if (strOK && !given) return wholeShape(x, () => objFromPy(x, true)) as any;
     // (only numbers, one of them an int too large for int64: the error a numeric caller had before)
     const big = (kinds as { big?: bigint }).big;
     if (big !== undefined && firstNonNumber(x) === undefined) raise(T.OverflowError, `Python integer ${big} out of bounds for int64`);
@@ -2199,7 +2302,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   const strs = (): NDArray => {
     if (!strOK) strRefuse();
     try {
-      return strFromPy(x, dtype, true) as any;
+      return wholeShape(x, () => strFromPy(x, dtype, true)) as any;
     } catch (e) {
       if (e === OBJS) return objs();
       throw e;
@@ -2213,7 +2316,17 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     if (e === OBJS) return objs();
     // (an empty array of characters is text)
     if (e === SEQS && !given && strOK && x instanceof PyArray && x.n === 0) return strEmpty([0], strDtype(1)) as any;
-    if (e === SEQS) return fromPy(readSeqs(x), dtype, copyKw, strOK);
+    if (e === SEQS) {
+      if (given) toDtype(dtype);
+      const read = seqsRead;
+      seqsRead ??= new Map();
+      try {
+        return fromPy(readSeqs(x), dtype, copyKw, strOK);
+      } finally {
+        seqsRead = read;
+      }
+    }
+    if (RAGGED.has(e as any)) raggedAgain(x, e);
     if (e !== PROTOCOL) throw e;
     let y: any;
     try {
@@ -3233,7 +3346,7 @@ function setitem(a: NDArray, key: any, value: any) {
     // (a Python value into int64/uint64 through the admission, its original; a list or a tuple into a smaller
     // integer array refused by admitSmallInt above as np.array(value, dtype) refuses it (a NaN, an out-of-range
     // Python int; a NumPy scalar in it cast, wrapping into an unsigned dtype), then cast as an array)
-    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) ? itemInto(a.dt, value) : operand(value).arr);
+    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) || otherObject(value) ? itemInto(a.dt, value) : operand(value).arr);
   };
   const r = resolveIndex(a, key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, () => conv(false)))));
   // (one element, the index's integers taking every axis (no Ellipsis): the value packed as one, never broadcast down;
@@ -8741,6 +8854,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
       }
       return;
     }
+    if (v !== null && typeof v === "object" && seqLike(v)) v = userSeq(v) ?? v;
     if (isSeq(v)) {
       if (d >= MAX_DIMS) nestedTooDeep();
       const items = seqItems(v);
@@ -9396,7 +9510,7 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     }
     return false;
   };
-  const nested = (v: any, k: number) => inArr[k] !== 2 && (anyArray(v) ? v.ndim > 0 : isSeq(v) && !strLike(v));
+  const nested = (v: any, k: number) => inArr[k] !== 2 && (anyArray(v) ? v.ndim > 0 : isSeq(v) ? !strLike(v) : v !== null && typeof v === "object" && (bufferItems(v) !== null || userSeq(v) !== null));
   const cutArray = () => {
     if (some((v, k) => inArr[k] === 1 && anyArray(v) && v.ndim > 0))
       raise(T.NotImplementedError, "this operation on object arrays is not supported by sagebrush's numpy yet (an array inside the data whose dimensions don't all fit the result's: NumPy assigns it whole, broadcasting)");
