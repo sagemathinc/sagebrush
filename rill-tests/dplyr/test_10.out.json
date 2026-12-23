@@ -431,6 +431,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2 3 4\n[1] 1 2 3\n  g x y x_a x_b\n1 a 1 4   6   2\n2 b 2 5   8   3\n3 a 3 6  10   4\n[1] 11 12 13\n[1] 2 3 4\n[1] 15  8\n"
+  },
+  {
+   "id": "selection-in-a-function-of-two-parameters",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y ref\n1 6 4   x\n2 6 5   x\n3 6 6   x\n           x y\n1 0.06666667 4\n2 0.13333333 5\n3 0.20000000 6\n   x y\n1 15 4\n2 15 5\n3 15 6\n   x y\n1 15 4\n2 15 5\n3 15 6\n"
+  },
+  {
+   "id": "selection-in-local-in-an-across-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x y\n1 15 4\n2 15 5\n3 15 6\n  x y\n1 6 4\n2 6 5\n3 6 6\n"
   }
  ],
  "file": "rill-tests/dplyr/test_10.R",

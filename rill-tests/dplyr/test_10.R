@@ -414,3 +414,18 @@ f <- function(k) { h <- function(k) { k; function(v) v + k }; mutate(d, across(x
 f(1)
 f <- function(k) summarise(group_by(d, g), across(x, if (TRUE) function(v) sum(v) + sum(y) + k))$x
 f(1)
+#-- selection-in-a-function-of-two-parameters
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6)
+ref <- "y"
+u <- "x"
+mutate(d, ref = "x") |> mutate(across(x, function(v, ...) sum(pick(all_of(ref)))))
+mutate(d, across(x, function(v, u = "y") v / sum(pick(all_of(u)))))
+mutate(d, across(x, function(v, m = 1) { u <- "y"; sum(pick(all_of(u))) }))
+mutate(d, across(x, function(...) sum(pick(all_of(ref)))))
+#-- selection-in-local-in-an-across-function
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6)
+r <- "x"
+mutate(d, across(x, ~ local({ r <- "y"; sum(pick(all_of(r))) })))
+mutate(d, across(x, ~ sum(pick(all_of(r)))))

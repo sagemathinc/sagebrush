@@ -53,6 +53,9 @@ class _Written:
         self.definition = definition
 
 
+_GROUP_READERS = {"n", "row_number", "cur_group", "cur_group_id", "cur_group_rows", "cur_column", "pick"}
+
+
 def _detached(sess, e):
     """.fns' value.  What its call leaves unevaluated sees only the global environment once .fns has been read, neither
     the caller's variables nor the columns (dplyr 1.2.1: with h <- function(k) function(v) v + k, w <- function(d, k)
@@ -61,6 +64,9 @@ def _detached(sess, e):
     v + k else identity) adds w's k, or the column k."""
     if not isinstance(e, Lang):
         return sess.evaluate(e)
+    if _mentions(e, _GROUP_READERS):
+        # (dplyr 1.2.1 computes .fns before the groups: n() is 1 there, with groups or without)
+        raise NotSupported("across() of a function that depends on the group")
     held = sess.frame
     sess.frame = frame = EnvFrame(held, None)
     try:
@@ -115,11 +121,11 @@ def _mark(sess, body, mask):
     what it is read with: what the across() was written with, neither the columns nor the function's own variables
     (dplyr 1.2.1: with ref <- "y", mutate(d, ref = "x") then across(x, ~ sum(pick(all_of(ref)))) sums y, but z =
     across(x, ~ sum(pick(all_of(ref))))$x sums x; in across(x, function(v) { u <- "y"; pick(all_of(u)) }) there is no
-    u).  A selection in a function inside body is an ordinary one."""
+    u).  A selection in local() or in a function inside body is an ordinary one."""
     around = sess.frame, sess.scopes
 
     def look(e, within):
-        if not isinstance(e, Lang) or isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote"):
+        if not isinstance(e, Lang) or isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote", "local"):
             return
         name = e.fn.name if isinstance(e.fn, Sym) else None
         if name in _SELECTING:
@@ -131,6 +137,19 @@ def _mark(sess, body, mask):
         for a in [e.fn] + [a for _, a in e.args]:
             look(a, within or name in _VERBS)
     look(body, False)
+
+
+def _own_selection(e, params):
+    """Whether a selection in e, a function of .fns with the one parameter params, names it: dplyr puts the current
+    column in its place there (1.2.1: across(c(x, y), ~ sum(pick(.x))) sums each, across(y, function(x) sum(pick(x)))
+    y)."""
+    if not isinstance(e, Lang):
+        return False
+    if isinstance(e.fn, Sym) and e.fn.name in _SELECTING:
+        cols = [a for n, a in e.args if n == ".cols"] or [a for _, a in e.args[:1]]
+        if any(_mentions(a, params) for a in (cols if e.fn.name != "pick" else [a for _, a in e.args])):
+            return True
+    return any(_own_selection(a, params) for a in [e.fn] + [a for _, a in e.args])
 
 
 def _reads(e):
@@ -210,9 +229,18 @@ def _inline(e, mask):
     params = {nm for nm, _ in e.args[0][1].items[:1]} if _calls(e, "function") else {".x", ".", "..1"}
     if _mixes(body, params, mask):
         raise NotSupported("across() of a function that assigns its argument and reads a column by its name")
+    if _single(e) and _own_selection(body, params):
+        raise NotSupported("a selection by the function's own argument in across()")
     for name in _assigned(body, params):
         if name in mask.cols and name not in params:
             raise NotSupported("assigning a column's name in across()'s function")
+
+
+def _single(e):
+    """Whether e, written in the call, is one that dplyr computes as part of the verb's argument: a formula, or a
+    function of one parameter (1.2.1: with u <- "x", in across(x, function(v, u = "y") sum(pick(all_of(u)))) and in
+    across(x, function(v, ...) { u <- "y"; sum(pick(all_of(u))) }) the selection reads the function's u)."""
+    return not _calls(e, "function") or len(e.args[0][1].items) == 1
 
 
 def _lambda(sess, body, frame, form="function(..., .x = ..1, .y = ..2, . = ..1) NULL"):
@@ -238,7 +266,7 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
         e = e.args[0][1]
     if mask is not None and (_calls(e, "~") or _calls(e, "function")):
         _inline(e, mask)
-        if e.args and call is not None and _apart(mask, call):
+        if e.args and call is not None and _apart(mask, call) and _single(e):
             _mark(sess, e.args[1][1] if _calls(e, "function") else e.args[-1][1], mask)
     if _calls(e, "~") and "~" not in sess.shadowed:
         if len(e.args) != 1:
