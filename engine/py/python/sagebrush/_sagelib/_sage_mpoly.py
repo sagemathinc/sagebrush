@@ -2691,8 +2691,10 @@ class MPolynomial:
             I = self._ring.ideal(I)
         if I.ring() == self._ring and self._ring._base is _sa().ZZ:
             return _lift(self, list(I.gens()), remainder=True)
-        # (converted, not coerced, into the ideal's ring, as Sage)
-        return self._ring(I.reduce(I.ring()(self)))
+        if I.ring() != self._ring:
+            # (its generators are converted, not coerced, into this ring, as Sage)
+            I = self._ring.ideal([self._ring(g) for g in I.gens()])
+        return I.reduce(self)
 
     def lift(self, I):
         """Return cofactors in the original generator order.
