@@ -234,7 +234,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d array viewed as one element, as NumPy's cumsum"
  },
- "src/runtime/numpy.ts :: cutArray :: for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]); #0": {
+ "src/runtime/numpy.ts :: cutArray :: for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) { #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: OBJ_MAXDIMS, NumPy's NPY_MAXDIMS (64) for object data, bounds the trailing dimensions an empty array among object data keeps; NumPy's semantics, not a Sagebrush limit"
@@ -243,11 +243,6 @@
   "class": "none",
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
- },
- "src/runtime/numpy.ts :: cutArray :: raise(T.NotImplementedError, \"this operation on object arrays is not supported by sagebrush's numpy yet (an array inside the data whose dimensions don't all fit the result's: NumPy assigns it whole, broadcasting)\"); #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "object arrays: operations not in sagebrush's numpy yet (arithmetic, ufuncs, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
  },
  "src/runtime/numpy.ts :: discover :: if (depth + s.length > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
@@ -335,11 +330,6 @@
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
  "src/runtime/numpy.ts :: makeDtype :: if (O.truth(copy) || metadata !== undefined) raise(T.NotImplementedError, \"dtype with copy=True or metadata is not supported yet\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "A valid NumPy dtype or constructor option that Sagebrush cannot represent raises NotImplementedError."
- },
- "src/runtime/numpy.ts :: makeDtype :: if (aligned) raise(T.NotImplementedError, \"dtype with align=True is not supported yet\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "A valid NumPy dtype or constructor option that Sagebrush cannot represent raises NotImplementedError."

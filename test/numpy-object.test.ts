@@ -42,8 +42,7 @@ test("object arrays: a function that needs numbers refuses an object array, neve
   out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
 });
 
-test("object arrays: an array inside the data that the result's shape cuts off refuses, never stores its parts", () => {
-  // (NumPy assigns such an array whole into its place, broadcasting, or raises; not here yet)
+test("object arrays: arrays cut off by shape discovery broadcast as in NumPy 2.5.1", () => {
   const cases = [
     "np.array([np.zeros((2, 2)), np.zeros((2, 3))], dtype=object)",
     "np.array([[deep(63, 1)]], dtype=object)",
@@ -57,11 +56,65 @@ test("object arrays: an array inside the data that the result's shape cuts off r
     "    a[...] = 'e'",
     "    return a",
   ]
-    .concat(cases.map((c) => `try:\n    ${c}\n    print("computed")\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
+    .concat(cases.map((c) => `try:\n    a = ${c}\n    print(a.ndim, a.size, a.item())\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
     .join("\n");
   const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
-  assert.equal(out.length, cases.length);
-  out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
+  // Two outer lists leave 62 axes for the array. NumPy drops the first unit axis.
+  const prefix = "1,".repeat(61);
+  assert.deepEqual(out, [
+    "ValueError: could not broadcast input array from shape (2,2) into shape (2,)",
+    "64 1 e",
+    `ValueError: could not broadcast input array from shape (${prefix}2) into shape (${prefix}1)`,
+    "64 1 e",
+  ]);
+});
+
+// (a .flat into one element is stored whole by an integer index, a tuple of them or (); only an Ellipsis, a 0-d
+// view, broadcasts it: NumPy 2.5.1's answers)
+test("object arrays: one element set to a .flat", () => {
+  const code = `import numpy as np
+for key in [0, (0,), (np.array(0),), (0, ...)]:
+    a = np.empty(1, object); x = np.array([[9]]); a[key] = x.flat; print(type(a[0]).__name__)
+for key in [(), ...]:
+    for x in [np.array([9]), np.array([1, 2]), np.array(['w'])]:
+        a = np.empty((), object)
+        try: a[key] = x.flat; print(type(a.item()).__name__)
+        except ValueError as e: print(e)`;
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, [
+    "flatiter", "flatiter", "flatiter", "int",
+    "flatiter", "flatiter", "flatiter",
+    "int", "could not broadcast input array from shape (2,) into shape ()", "str",
+  ]);
+});
+
+// (a .flat inside the data is a one-dimensional array where the shape goes into it, and stays the element itself
+// where the shape stops: NumPy 2.5.1's answers)
+test("object arrays: a .flat inside the data", () => {
+  const code = `import numpy as np
+def show(s, *dt):
+    try:
+        r = np.array(s, *dt)
+        print(r.shape, [type(x).__name__ if type(x).__name__ in ("flatiter", "ndarray") else x for x in r.ravel().tolist()])
+    except ValueError as e: print(e)
+a, b, e = np.zeros((2, 2)), np.array([[5, 6]]), np.zeros((0, 2))
+show([a, b[0:1, 0:1].flat], object)
+show([b.flat, [1, 2, 3]], object)
+show([a, e.flat], object)
+show([e.flat, 7], object)
+show([[b.flat], [1]], object)
+show([b.flat, ["x", None]], object)
+show([b.flat, a.flat])`;
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, [
+    "(2,) ['ndarray', 'flatiter']",
+    "(2,) ['flatiter', [1, 2, 3]]",
+    "(2,) ['ndarray', 'flatiter']",
+    "(2,) ['flatiter', 7]",
+    "(2, 1) ['flatiter', 1]",
+    "(2, 2) [5, 6, 'x', None]",
+    "setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.",
+  ]);
 });
 
 // (shared sublists make the walk's levels grow as 2**depth from a few bytes: each level is admitted, as the

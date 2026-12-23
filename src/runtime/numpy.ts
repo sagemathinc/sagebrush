@@ -1300,7 +1300,12 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     const items = seqItems(x);
     setDim(shape, depth, items.length);
     for (const it of items) discover(it, depth + 1, shape, kinds, shapeOnly, strings);
-    if (items.length === 0 && shape.length === depth + 1) return;
+    // Empty sequences end here too. A sibling array with more dimensions
+    // must not supply a trailing shape for the empty sequence.
+    if (!items.length) {
+      if (shape.length > depth + 1) inhomogeneous(depth + 1, shape);
+      shape.leaf = depth + 1;
+    }
     return;
   }
   // (a Sage rational: a scalar at this depth, as a float there is (ragged data refused with NumPy's ValueError), of
@@ -8617,6 +8622,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
       if (d >= MAX_DIMS) nestedTooDeep();
       const items = seqItems(v);
       setDim(shape, d, items.length);
+      if (!items.length) leafAt(d + 1);
       for (const it of items) walk(it, d + 1);
       return;
     }
@@ -9258,7 +9264,7 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
   };
   // (what each of level's items is: 0 an item of the data; 1 a part of an array the walk went into, a view;
   // 2 an element of an array, its value, which the walk never goes into. One left with dimensions of its own
-  // where the walk stops, NumPy assigns whole into its place, broadcasting, which isn't here yet)
+  // where the walk stops, NumPy assigns whole into its place, broadcasting)
   let inArr = new Uint8Array(1);
   inArr[0] = anyArray(x) ? 1 : 0;
   const some = (f: (v: any, k: number) => boolean): boolean => {
@@ -9269,9 +9275,20 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     return false;
   };
   const nested = (v: any, k: number) => inArr[k] !== 2 && (anyArray(v) ? v.ndim > 0 : isSeq(v) && !strLike(v));
+  // When discovery stops partway through an array, assignment must
+  // broadcast the original array into the common prefix, even if empty.
+  // Revisit only the sequence levels already admitted by the walk.
+  const checkArrays = (v: any, depth: number) => {
+    poll();
+    if (depth === shape.length) return; // a whole object in one slot
+    if (anyArray(v)) {
+      if (depth + v.ndim > shape.length) objectBroadcast(v.shape, shape.slice(depth));
+    } else if (Array.isArray(v)) {
+      for (const item of v) checkArrays(item, depth + 1);
+    }
+  };
   const cutArray = () => {
-    if (some((v, k) => inArr[k] === 1 && anyArray(v) && v.ndim > 0))
-      raise(T.NotImplementedError, "this operation on object arrays is not supported by sagebrush's numpy yet (an array inside the data whose dimensions don't all fit the result's: NumPy assigns it whole, broadcasting)");
+    if (some((v, k) => inArr[k] === 1 && anyArray(v) && v.ndim > 0)) checkArrays(x, 0);
   };
   // (at most NumPy's NPY_MAXDIMS = 64 dimensions: with an object dtype given, what lies deeper stays an
   // element, so a list that contains itself ends; Stop is polled once a level)
@@ -9289,9 +9306,11 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     // (the views the next level makes, of arrays with two dimensions or more, and the values it takes from
     // one-dimensional arrays: counted before it is built)
     let views = 0, values = 0, rangeBytes = 0;
+    const flats: [number, FlatIter][] = [];
     for (let k = 0; k < level.length; k++) {
       poll();
       if (level[k] instanceof FlatIter && inArr[k] !== 2) {
+        flats.push([k, level[k]]);
         level[k] = flatArray(level[k]);
         inArr[k] = 1;
       }
@@ -9316,6 +9335,11 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
       // (a discovered dtype: ragged data is NumPy's inhomogeneous-shape error; a given object dtype keeps its
       // differing sequences as elements)
       if (discovered && some(nested)) inhomogeneous(shape.length, shape);
+      // (a .flat the walk doesn't go into stays the element itself)
+      for (const [k, f] of flats) {
+        level[k] = f;
+        inArr[k] = 0;
+      }
       cutArray();
       break;
     }
@@ -9353,12 +9377,17 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
         }
       else at = rangeInto(v, next, at, poll);
     }
-    // (no items left, every one of this level an array the walk went into, all of one shape: their further
-    // dimensions kept, as NumPy's np.asarray([t[:0]]) of a (0, 2) object table is (1, 0, 2))
+    // An empty axis leaves no items to walk. Keep all subsequent axes
+    // shared by the arrays before broadcasting into that common prefix.
     if (n === 0) {
-      const f = level[0];
-      if (anyArray(f) && f.ndim > 1 && !some((v, k) => inArr[k] === 2 || !anyArray(v) || v.ndim !== f.ndim || v.shape.some((d: number, i: number) => d !== f.shape[i])))
-        for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]);
+      const f = level[0], start = shape.length - 1;
+      if (anyArray(f)) {
+        for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) {
+          if (some((v) => !anyArray(v) || v.shape[i] !== f.shape[i])) break;
+          shape.push(f.shape[i]);
+        }
+      }
+      if (some((v) => anyArray(v) && start + v.ndim > shape.length)) checkArrays(x, 0);
       break;
     }
     level = next;
@@ -9367,11 +9396,12 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
   const out = objEmpty(shape);
   if (out.size > 0) {
     // (an element of an array the walk went into: its value; any other item itself, a 0-d array among the
-    // data's items too, which NumPy keeps as an array)
+    // data's items too, which NumPy keeps as an array). An array cut
+    // above can broadcast to its own shorter prefix only for all ones.
     for (let k = 0; k < level.length; k++) {
       poll();
       const v = level[k];
-      out.data[k] = inArr[k] === 1 && anyArray(v) && v.ndim === 0 ? elemObj(v, v.offset) : v;
+      out.data[k] = inArr[k] === 1 && anyArray(v) ? elemObj(v, v.offset) : v;
     }
   } else if (shape.length === 0) out.data[0] = x;
   return out;
@@ -9525,17 +9555,11 @@ function objSetitem(a: ObjArray, key: any, value: any) {
     return (src = v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v));
   };
   const r = resolveIndex(NO(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
-  // (one element set to a value: the value itself, a list or an array too, as NumPy's; through an Ellipsis, a view's
-  // assignment, a 0-d array's element)
-  if ("view" in r && r.view.ndim === 0) {
-    if (value instanceof FlatIter && Array.isArray(key)) value = unflat(value);
-    if ((value instanceof NDArray || value instanceof StrArray) && value.shape.every((n: number) => n === 1)
-        && (key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t === true && key.includes(Obj.Ellipsis)))) {
-      src = toObj(value as any);
-      a.data[r.view.offset] = src.data[src.offset];
-      return;
-    }
-    a.data[r.view.offset] = value instanceof ObjArray && value.ndim === 0 ? value.data[value.offset] : value;
+  // A single slot keeps the object itself. Ellipsis selects a 0-d view:
+  // an ndarray (or a .flat) still broadcasts into it, but a Python sequence stays whole.
+  if ("view" in r && r.view.ndim === 0 && value instanceof FlatIter && hasEllipsis(key)) value = unflat(value);
+  if ("view" in r && r.view.ndim === 0 && (!hasEllipsis(key) || !anyArray(value))) {
+    a.data[r.view.offset] = value;
     return;
   }
   if (skip) return;
@@ -9743,16 +9767,16 @@ function objConcat(arrs: any[], axis: number): ObjArray {
 // (an object array of a shape, every element v)
 // (src made ready to broadcast into shape, as NumPy's copyto and setitem: its leading length-1 axes beyond
 // the target's dropped, and NumPy's error when the rest doesn't broadcast)
+function objectBroadcast(src: number[], shape: number[]): number {
+  let skip = 0;
+  while (src.length - skip > shape.length && src[skip] === 1) skip++;
+  const ss = skip ? src.slice(skip) : src, off = shape.length - ss.length;
+  if (off < 0 || ss.some((n, i) => n !== 1 && n !== shape[off + i])) raise(T.ValueError, `could not broadcast input array from shape ${shapeStr(ss)} into shape ${shapeStr(shape)}`);
+  return skip;
+}
 function objInto(src: ObjArray, shape: number[]): ObjArray {
-  let ss = src.shape, st = src.strides;
-  while (ss.length > shape.length && ss[0] === 1) {
-    ss = ss.slice(1);
-    st = st.slice(1);
-  }
-  const off = shape.length - ss.length;
-  const tup = (s: number[]) => `(${s.join(", ")}${s.length === 1 ? "," : ""})`;
-  if (off < 0 || ss.some((n, i) => n !== 1 && n !== shape[off + i])) raise(T.ValueError, `could not broadcast input array from shape ${tup(src.shape)} into shape ${tup(shape)}`);
-  return ss === src.shape ? src : objView(new NDArray(src.dt as unknown as DType, src.data as any, ss, st, src.offset, (src.base ?? src) as unknown as NDArray));
+  const skip = objectBroadcast(src.shape, shape);
+  return !skip ? src : objView(new NDArray(src.dt as unknown as DType, src.data as any, src.shape.slice(skip), src.strides.slice(skip), src.offset, (src.base ?? src) as unknown as NDArray));
 }
 // (np.full with an object dtype: a sequence or array fill is converted as np.asarray converts it, then
 // broadcast into the shape, NumPy's copyto; any other fill is every element)
@@ -10048,12 +10072,18 @@ newBuiltinModule("_numpy", (m) => {
   const makeDtype = (pos: any[], names: string[] = [], values: any[] = []) => dtypeScope(() => {
     const [spec, align = false, copy = false, metadata] = pos.length === 1 && !names.length ? pos :
       constructorArgs("dtype", ["dtype", "align", "copy", "metadata"], pos, names, values);
-    const x = dtypeSpelling(spec);
+    // (even a scalar dtype validates align before interpreting the spec)
+    if (typeof align !== "boolean" && typeDtypes.get(Obj.typeOf(align)) !== D.bool) {
+      const category = Obj.getattr(Obj.hooks.importModule("numpy.exceptions"), "VisibleDeprecationWarning");
+      const msg = "dtype(): align should be passed as Python or NumPy boolean but got `align=" + F.repr(align) +
+        "`. Did you mean to pass a tuple to create a subarray type? (Deprecated NumPy 2.4)";
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, category, 1]);
+    }
     const aligned = O.truth(align);
+    const x = dtypeSpelling(spec);
     if (metadata !== undefined && !(metadata instanceof Obj.PyDict)) raise(T.TypeError, `dtype() argument 4 must be dict, not ${metadata === null ? "None" : typeName(metadata)}`);
     if (aligned && compoundSpec(x)) refuseCompound(x, true);
     const dt = anySpec(x);
-    if (aligned) raise(T.NotImplementedError, "dtype with align=True is not supported yet");
     if (O.truth(copy) || metadata !== undefined) raise(T.NotImplementedError, "dtype with copy=True or metadata is not supported yet");
     return dt;
   });
