@@ -1,0 +1,22 @@
+{
+ "lib/base64.py ::  :: MAXBINSIZE = (MAXLINESIZE//4)*3 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own constants: the length of a line base64.encode writes, not a limit on its input"
+ },
+ "lib/base64.py ::  :: MAXLINESIZE = 76 # Excluding the CRLF #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own constants: the length of a line base64.encode writes, not a limit on its input"
+ },
+ "lib/base64.py :: encode :: while len(s) < MAXBINSIZE and (ns := input.read(MAXBINSIZE-len(s))): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own constants: the length of a line base64.encode writes, not a limit on its input"
+ },
+ "lib/base64.py :: encode :: while s := input.read(MAXBINSIZE): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own constants: the length of a line base64.encode writes, not a limit on its input"
+ }
+}
