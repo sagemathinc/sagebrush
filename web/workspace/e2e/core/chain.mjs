@@ -55,7 +55,7 @@
 import { isId, sha256b64, unb64 } from "../../fleet/core/bytes.mjs";
 import { canonText } from "../../fleet/core/canonical.mjs";
 import { checkPublicKey, keyId, verifyStrict } from "../../fleet/core/ed25519.mjs";
-import { exactKeys, fail, knownSuite } from "./base.mjs";
+import { exactKeys, fail, knownSuite, SUITES } from "./base.mjs";
 import { parse, seal } from "./envelope.mjs";
 import { checkKemPublic } from "./x25519.mjs";
 
@@ -66,6 +66,14 @@ export const DEVICE_KINDS = Object.freeze(["browser", "app", "cli", "vm", "compu
 export const PROVISIONED = "provisioned";
 /** The delegated removal policy a provisioned add may carry. */
 export const RETIRE_ON = "reservation-retired";
+// What a newer client may add. An older client can't be fixed once it's installed, so it must be able to tell "written by
+// a newer Sagebrush" (unsupported_op: update) from a damaged chain (bad_form). It never skips such an entry: any entry may
+// change who holds the keys, so the chain is refused from there on. The rule for adding one:
+//   - no client writes a new op, field, device kind or suite until the server and the oldest client still supported
+//     verify it (the server checks every entry before it stores it, so it learns it first, and isn't rolled back past it);
+//   - it is a new op here, a new field (a name no op uses yet) beside an op's own, a new device kind, or a higher suite.
+//     Anything else (a new envelope version, type, signer kind or countersigner role, a field inside a device or an
+//     epoch, a field of a reset a chain is loaded from) still reads as bad_form to the clients before it.
 const FIELDS = Object.freeze({
   genesis: ["device", "recovery", "epoch"],
   add: ["device", "pop"],
@@ -82,10 +90,16 @@ const CO = Object.freeze({ genesis: ["recovery"], add: ["device"], recover: ["de
 const BY_RECOVERY = new Set(["recover", "reset"]);
 const NAME = /^[^\p{Cc}\p{Cf}]{1,64}$/u;
 const LABEL = /^[A-Za-z0-9._:-]{1,128}$/;
+/** A name a newer client's op or device kind could have. */
+const WORD = /^[a-z][a-z0-9-]{0,31}$/;
+const COMMON = Object.freeze(["aud", "account", "seq", "prev", "op"]);
+const KNOWN = new Set([...COMMON, ...Object.values(FIELDS).flat(), "provisioned"]);
+const MAX_SUITE = Math.max(...Object.keys(SUITES).map(Number));
+const newer = (what) => fail("unsupported_op", `${what} this version doesn't know: update Sagebrush`);
 
 /** A device record's form; only an add (`viaAdd`) may enroll a provisioned one. */
 function checkDevice(d, viaAdd = false) {
-  if (!exactKeys(d, ["id", "name", "kind", "sign", "kem"]) || !isId(d.id) || typeof d.name !== "string" || !NAME.test(d.name) || !DEVICE_KINDS.includes(d.kind))
+  if (!exactKeys(d, ["id", "name", "kind", "sign", "kem"]) || !isId(d.id) || typeof d.name !== "string" || !NAME.test(d.name) || typeof d.kind !== "string" || !WORD.test(d.kind))
     fail("bad_form", "a bad device");
   if (d.kind === PROVISIONED && !viaAdd) fail("bad_form", "a provisioned device joins only by an add");
   return { sign: checkPublicKey(unb64(d.sign, 32)), kem: checkKemPublic(unb64(d.kem, 32)) };
@@ -113,6 +127,7 @@ function checkPop(p) {
 function checkEpoch(ep, n, minSuite, prev, seq) {
   if (!exactKeys(ep, ["n", "suite", "commit", "keyring"])) fail("bad_form", "a bad epoch");
   if (n === null ? !(Number.isSafeInteger(ep.n) && ep.n >= 1) : ep.n !== n) fail("bad_epoch", "not the next epoch");
+  if (Number.isSafeInteger(ep.suite) && ep.suite > MAX_SUITE) newer("a suite");
   if (!knownSuite(ep.suite)) fail("bad_suite", "an unknown suite");
   if (ep.suite < minSuite) fail("bad_suite", "below the account's minimum suite");
   unb64(ep.commit, 32);
@@ -139,7 +154,10 @@ export function ringMeta(state, body) {
  * Verify one entry's bytes against `state` (null before genesis). `ctx`: { aud, account }. Returns { state, entry }.
  * Refusals: bad_form, bad_audience, bad_signature, chain_fork (not the next entry), device_unknown (a signer that
  * isn't a current device), provisioned_signer (a signer of the provisioned tier), bad_epoch, bad_suite, bad_keyring,
- * key_reused.
+ * key_reused, unsupported_op (something a newer client writes; see FIELDS). unsupported_op comes only after the entry's
+ * place in the chain and its signer's signature are checked, so only a key this chain names can cause it. It doesn't mean
+ * the entry is valid: an unknown op's countersignatures, and what it does, can't be checked here. Nor that the chain is
+ * the account's: whoever makes a whole chain of their own names its keys. Only a pin says that (replayFrom).
  */
 export async function apply(state, bytes, ctx) {
   if (state && (state.aud !== ctx.aud || state.account !== ctx.account)) fail("bad_form", "not this chain");
@@ -148,7 +166,13 @@ export async function apply(state, bytes, ctx) {
   const { body, signer } = p;
   const op = body.op;
   const extra = op === "add" && body.device?.kind === PROVISIONED ? ["provisioned"] : [];
-  if (typeof op !== "string" || !Object.hasOwn(FIELDS, op) || !exactKeys(body, ["aud", "account", "seq", "prev", "op", ...FIELDS[op], ...extra])) fail("bad_form", "a bad entry");
+  if (typeof op !== "string" || !WORD.test(op)) fail("bad_form", "a bad entry");
+  const known = Object.hasOwn(FIELDS, op);
+  const own = known ? [...COMMON, ...FIELDS[op], ...extra] : COMMON;
+  if (own.some((k) => !Object.hasOwn(body, k))) fail("bad_form", "a bad entry");
+  // (fields beside a known op's own: a newer client's if this version knows none of them, else a malformed entry)
+  const beside = known ? Object.keys(body).filter((k) => !own.includes(k)) : [];
+  if (beside.some((k) => KNOWN.has(k))) fail("bad_form", "a bad entry");
   const seq = state ? state.seq + 1 : 0;
   if (!state && op !== "genesis") fail("bad_form", "a chain starts with genesis");
   if (state && op === "genesis") fail("bad_form", "one genesis");
@@ -160,7 +184,7 @@ export async function apply(state, bytes, ctx) {
     if (signer.kind !== "device" || signer.id !== body.device?.id) fail("bad_form", "genesis is signed by its device");
     raw = checkDevice(body.device).sign;
   } else if (signer.kind === "recovery") {
-    if (!BY_RECOVERY.has(op)) fail("bad_signature", "the recovery key signs only a recovery or a reset");
+    if (known && !BY_RECOVERY.has(op)) fail("bad_signature", "the recovery key signs only a recovery or a reset");
     if (signer.id !== state.account || signer.key !== state.recovery.signKey) fail("bad_signature", "not the current recovery key");
     raw = state.recovery.sign;
   } else {
@@ -173,6 +197,7 @@ export async function apply(state, bytes, ctx) {
   }
   if (signer.key !== (await keyId("ed25519", raw))) fail("bad_signature", "the signer's key id");
   if (!(await verifyStrict(raw, p.signed, p.sig))) fail("bad_signature", "the signature");
+  if (!known) newer("an entry");
 
   // (the countersignatures: exactly the roles this op needs, each by the key the entry introduces)
   const roles = CO[op] ?? [];
@@ -181,6 +206,8 @@ export async function apply(state, bytes, ctx) {
     const k = r === "device" ? checkDevice(body.device, op === "add").sign : checkRecovery(body.recovery).sign;
     if (!(await verifyStrict(k, p.signed, p.co.get(r)))) fail("bad_signature", "a countersignature");
   }
+  if (beside.length) newer("a field");
+  if (body.device && !DEVICE_KINDS.includes(body.device.kind)) newer("a kind of device");
 
   const empty = () => ({
     aud: ctx.aud, account: ctx.account, seq: -1, head: "", devices: new Map(), recovery: null, epoch: null, epochs: [],
@@ -286,6 +313,8 @@ export async function loadAnchored(bytes, ctx, anchor) {
     const k = r === "device" ? checkDevice(body.device).sign : checkRecovery(body.recovery).sign;
     if (!p.co.has(r) || p.co.size !== 2 || !(await verifyStrict(k, p.signed, p.co.get(r)))) fail("bad_signature", "a countersignature");
   }
+  if (!DEVICE_KINDS.includes(body.device.kind)) newer("a kind of device");
+  if (Number.isSafeInteger(body.min_suite) && body.min_suite > MAX_SUITE) newer("a suite");
   if (!knownSuite(body.min_suite)) fail("bad_suite", "an unknown suite");
   const seq = body.seq;
   const next = { aud: ctx.aud, account: ctx.account, seq, head, devices: new Map(), recovery: null, epoch: null, epochs: [], minSuite: body.min_suite, used: new Set(), hashes: [head], base: seq, generation: body.generation };
@@ -319,13 +348,21 @@ export async function checkpointOf(state) {
 
 /**
  * Verify a chain: from genesis, or from a reset under `anchor` (see loadAnchored). A `pin` ({ seq, hash, generation })
- * must be on it: another generation, another hash at the pin's position, or a chain shorter than the pin refuses.
+ * must be on it: another generation, another hash at the pin's position, or a chain shorter than the pin refuses. That
+ * holds for a chain with an entry a newer client wrote too: it is unsupported_op only if the pin is on it, else the fork or
+ * rollback it is. With no pin (a new device), a server can show a chain of its own making that ends in such an entry.
  */
 export async function replayFrom(entries, ctx, { anchor = null, pin = null } = {}) {
   if (!entries.length) fail("bad_form", "an empty chain");
   const first = parse(entries[0], ctx).body;
-  let state = first.op === "reset" ? await loadAnchored(entries[0], ctx, anchor) : (await apply(null, entries[0], ctx)).state;
-  for (const bytes of entries.slice(1)) state = (await apply(state, bytes, ctx)).state;
+  let state = null;
+  try {
+    state = first.op === "reset" ? await loadAnchored(entries[0], ctx, anchor) : (await apply(null, entries[0], ctx)).state;
+    for (const bytes of entries.slice(1)) state = (await apply(state, bytes, ctx)).state;
+  } catch (e) {
+    if (e?.code === "unsupported_op" && pin) await pinBeyond(state, entries, ctx, pin, first.seq);
+    throw e;
+  }
   if (anchor?.code && (anchor.code.sign.key !== state.recovery.signKey || (await keyId("x25519", anchor.code.kem.publicRaw)) !== state.recovery.kemKey))
     fail("chain_unanchored", "the recovery code isn't this chain's");
   checkPin(state, pin);
@@ -341,11 +378,32 @@ const PIN_HASH = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
  * chain was reset since: chain_reset (the device enrolls again). */
 export function checkPin(state, pin) {
   if (pin === null || pin === undefined) return;
-  if (!exactKeys(pin, ["seq", "hash", "generation"]) || !Number.isSafeInteger(pin.seq) || pin.seq < 0 || typeof pin.hash !== "string" || !PIN_HASH.test(pin.hash) || typeof pin.generation !== "string")
-    fail("bad_form", "not a chain position");
+  checkPinForm(pin);
   if (pin.generation !== state.generation) fail("chain_reset", "the chain was reset since this pin");
   if (pin.seq > state.seq) fail("chain_fork", "a rollback");
   if (pin.seq < state.base || state.hashes[pin.seq - state.base] !== pin.hash) fail("chain_fork", "a fork");
+}
+function checkPinForm(pin) {
+  if (!exactKeys(pin, ["seq", "hash", "generation"]) || !Number.isSafeInteger(pin.seq) || pin.seq < 0 || typeof pin.hash !== "string" || !PIN_HASH.test(pin.hash) || typeof pin.generation !== "string")
+    fail("bad_form", "not a chain position");
+}
+
+/** Refuse, as checkPin would, a chain whose entry after `state` (null: its first) a newer client wrote, unless `pin` is on
+ * it. The pin may be past `state`: a newer page of this browser shares it and may have verified further. Then the entries
+ * up to it must be the ones it stands for: each names the hash of the one before, and the pin's position has its hash. */
+async function pinBeyond(state, entries, ctx, pin, first) {
+  if (state && pin.seq <= state.seq) return checkPin(state, pin);
+  checkPinForm(pin);
+  if (!Number.isSafeInteger(first)) fail("bad_form", "a bad entry");
+  if (pin.seq < first) fail("chain_reset", "a chain that starts at a reset after this pin");
+  let hash = state ? state.head : null;
+  for (let i = state ? state.seq + 1 - first : 0; i <= pin.seq - first; i++) {
+    if (i >= entries.length) fail("chain_fork", "a rollback");
+    const p = parse(entries[i], ctx);
+    if (hash !== null && p.body.prev !== hash) fail("chain_fork", "not the next entry");
+    hash = await sha256b64(p.signed);
+  }
+  if (hash !== pin.hash) fail("chain_fork", "a fork");
 }
 
 /** The pin for a state's head. */

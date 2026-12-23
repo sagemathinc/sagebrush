@@ -5105,6 +5105,43 @@ async function sealedBusy() {
   await stop(c);
 }
 
+// The key chain, read again, has something this version doesn't know (a newer client wrote it): the client ends, saying to
+// update, whether it met the new head while sending or while reading. It doesn't connect again and again, and it lets the
+// lock go: an updated tab of the same browser, waiting for it, syncs.
+async function sealedNewer() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const w = await fresh();
+  let reads = 0, newer = false;
+  const older = { ...f.provider, chain: async (refresh) => { if (refresh && newer) { reads++; throw Object.assign(new Error("newer"), { code: "unsupported_op" }); } return f.provider.chain(refresh); } };
+  const c = client(w, { e2e: { keys: older, kit: f.kit } });
+  check(await until(() => settled(w, c)), "sealed newer: synced");
+  // (the updated tab, waiting for the lock)
+  const c2 = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+  await sleep(300);
+  check(c2.stats.connects === 0, "sealed newer: the other tab waits for the lock");
+  const said = (x) => x.status.state === "paused" && /update Sagebrush/.test(x.status.reason ?? "");
+  // (sending: the server is past the head this device seals under)
+  newer = true;
+  await f.move();
+  await w.mkdir("/newer");
+  check(await until(() => said(c), 15_000), "sealed newer: sending, ended, saying to update: " + J(c.status));
+  check(await until(() => settled(w, c2), 15_000), "sealed newer: the updated tab takes the lock and sends the kept record: " + J(c2.status));
+  const n = c.stats.connects;
+  await sleep(1500);
+  check(reads === 1 && c.stats.connects === n && c.stats.ends.outdated === 1 && said(c), "sealed newer: it doesn't connect again, and still says why: " + J({ reads, n, now: c.stats.connects, ends: c.stats.ends, s: c.status }));
+  await stop(c); await stop(c2);
+  // (reading: another device's op, under a head this one hasn't read yet)
+  const w3 = await fresh(), other = client(w3, { e2e: { keys: await f.device(), kit: f.kit } });
+  check(await until(() => settled(w3, other), 15_000), "sealed newer: another device synced: " + J(other.status));
+  await ctl("log", { reset: true });
+  await w3.mkdir("/theirs");
+  check(await until(async () => sealedSends(await ctl("log")).length > 0 && settled(w3, other), 15_000), "sealed newer: its op in the log: " + J(other.status));
+  const c4 = viewClient(w, { e2e: { keys: older, kit: f.kit } });
+  check(await until(() => said(c4), 15_000) && !(await w.stat("/theirs")), "sealed newer: reading, ended, saying to update, nothing of the op applied: " + J({ s: c4.status, reads }));
+  await stop(c4); await stop(other);
+}
+
 async function sealedLogFull() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -6259,7 +6296,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedNewer, sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 
