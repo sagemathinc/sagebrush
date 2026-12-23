@@ -106,7 +106,7 @@ Without the bytes, the server refuses the op with `missing`. `limit`, `storage_f
 - an edit after a delete brings the file back out of Trash;
 - a second new file at a path becomes `name (2)`;
 - a write whose `base` isn't the current `sha256` becomes `name (conflict, <device>).ext`.
-  - Where that name doesn't fit (the path's length, or an extension that fills the name), the write is skipped on the server and on every device (#22928). The device that wrote it keeps the text, with its bytes, in the page's own transaction, before the page's view can replace or drop them. It then makes a new file of it, under a shorter name that fits, or in a folder above. The file is made, and what was kept is deleted, in one transaction, so it is made once. If there is no room yet, it is tried again at the next connection, after the next page, and by a timer.
+  - Where that name doesn't fit (the path's length, or an extension that fills the name), the write is skipped on the server and on every device (#22928). The device that wrote it keeps the text, with its bytes, in the page's own transaction, before the page's view can replace or drop them. It then makes a new file of it, under a shorter name that fits, or in a folder above. The file is made, and what was kept is deleted, in one transaction, so it is made once. If the workspace has no room yet, it is tried again at the next connection, after the next page, and by a timer. Until the page with its verdict, the write is an intent here as any op of this device's in the read, so an earlier page of the read can't replace or drop its bytes. If the browser's storage is so full that not even the text can be kept, the page isn't applied: the panel goes on saying "syncing", nothing here is replaced, and it goes on by itself once there is room.
 
 Its test vectors are JSON, so the server's adoption of it (the auth agent, later) runs the same ones.
 
@@ -122,7 +122,8 @@ Its test vectors are JSON, so the server's adoption of it (the auth agent, later
   - Nothing is made again before the log is read to its end. A write that comes in it later, made from the text here, came back as a copy of its own, so the older text goes, whichever page of the log each is in.
   - A folder another device made again and then deleted is made again only with something in it that no device had: under its own identity, so it is there once.
   - A device whose bytes are older than the text deleted doesn't make it again. The file stays deleted until a device that has the text connects.
-  - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since.
+  - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since. But what the person here has brought back by a `restore` the server hasn't had yet, or had only after the deletion, counts as in place: it stays, and is made again. So does what was in Trash with it, wherever it has been moved here since. A rename alone brings nothing back: what is only renamed goes, once that rename is echoed. An unchanged save says nothing either way, since it is never sent. What was to be made again but was put in Trash here first goes too, once that removal is echoed.
+  - One read of the log may hold the deletion and this device's own ops around it. Their records leave the outbox as the read comes, but it is applied in pages, so until its own page each such op still counts as an intent here, in the view and in a large move's or deletion's replay (kept beside its marker).
 
 **The connection:**
 - one same-origin WebSocket to `/api/sync/v1/account`, authenticated by sharing's session cookie (`__Host-sb_session`);

@@ -15,8 +15,6 @@ import { MAX_NAME, MAX_PATH, TRASH, join, nameOf, parentOf, splitExt, within } f
 
 type Kept = { at: string; bytes: Uint8Array };
 const KEPT = "conflictText:";
-/** The text of a write whose verdict comes later in the same pull. */
-const MAYBE = "conflictMaybe:";
 /** A namespace's first dseq whose writes count: those before it were this device's before its first sync there (after a
  * reset, which reads the log again from its start), and what came of them was settled then. */
 export const noCopyFrom = (ns: string) => `sync:${ns}:nocopyFrom`;
@@ -25,29 +23,20 @@ const TRIES = 50;
 /** An extension longer than this is a part of the name, cut as the rest is. */
 const EXT = 20;
 
-/** This device's writes in a page that did nothing, their text not the file's: kept.  Before the page's view is applied.
- * `rest`: the pull's ops after this page.  Its records are confirmed by now, all of them, so nothing else keeps their texts
- * from this page's view: those of this device's writes are set aside until the page with their verdict. */
-export async function noteNoCopy(tx: IDBTransaction, ns: string, store: { byId(id: string): Promise<SyncEntry | undefined>; gone(id: string): Promise<string | undefined> }, device: string, taken: SyncOp[], outcomes: Outcome[], rest: SyncOp[]) {
-  const meta = tx.objectStore("meta"), mine = (o: SyncOp) => o.device === device && o.op === "write" && o.kind === "file" && !!o.fid && !!o.sha256;
+/** This device's writes in a page that did nothing, their text not the file's: kept.  Before the page's view is applied.  (Until
+ * the page with its verdict, a write is an intent here, and its bytes stay: sync-confirmed.ts comingAfter.) */
+export async function noteNoCopy(tx: IDBTransaction, ns: string, store: { byId(id: string): Promise<SyncEntry | undefined>; gone(id: string): Promise<string | undefined> }, device: string, taken: SyncOp[], outcomes: Outcome[]) {
+  const meta = tx.objectStore("meta");
   let from: number | undefined;
   for (const [i, o] of taken.entries()) {
-    if (!mine(o) || !o.fid || !o.sha256) continue;
-    const id = `${o.fid}:${o.sha256}`, aside = (await req(meta.get(MAYBE + id))) as Uint8Array | undefined;
-    if (aside && !rest.some((x) => x.fid === o.fid && x.sha256 === o.sha256)) meta.delete(MAYBE + id);
-    if (outcomes[i]?.skipped === undefined) continue;
+    if (outcomes[i]?.skipped === undefined || o.device !== device || o.op !== "write" || o.kind !== "file" || !o.fid || !o.sha256) continue;
     from ??= ((await req(meta.get(noCopyFrom(ns)))) as number | undefined) ?? 0;
     if (o.dseq < from) continue;
     const there = await store.byId(o.fid);
     if (there?.sha256 === o.sha256) continue;
-    const at = there?.path ?? (await store.gone(o.fid)) ?? o.path, bytes = aside ?? (await bytesOf(tx, o.fid, o.sha256));
-    if (bytes) meta.put({ at, bytes } satisfies Kept, KEPT + id);
+    const at = there?.path ?? (await store.gone(o.fid)) ?? o.path, bytes = await bytesOf(tx, o.fid, o.sha256);
+    if (bytes) meta.put({ at, bytes } satisfies Kept, `${KEPT}${o.fid}:${o.sha256}`);
     else console.warn("sync: a conflict's text is no longer here:", at);
-  }
-  for (const o of rest) {
-    if (!mine(o) || (await req(meta.getKey(`${MAYBE}${o.fid}:${o.sha256}`))) !== undefined) continue;
-    const bytes = await bytesOf(tx, o.fid!, o.sha256!);
-    if (bytes) meta.put(bytes, `${MAYBE}${o.fid}:${o.sha256}`);
   }
 }
 /** The text: the file's present bytes, or one of its versions. */

@@ -123,10 +123,11 @@ async function prefetchIds(tx: IDBTransaction, ns: string, prefix: string, journ
 }
 
 /** One identity's local intents (C3's layers, by key): its outbox records, its journal record, its pending state. */
-async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number) {
+async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number, coming?: SyncOp[]) {
   const here = inRange(pre, id);
   const out0 = here ? (pre!.out.get(id) ?? []) : ((await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[]);
-  const out = replacedBelow === undefined ? out0 : out0.filter((r) => r.dseq >= replacedBelow);
+  const out: Pick<OutboxRecord, "dseq" | "op">[] = replacedBelow === undefined ? [...out0] : out0.filter((r) => r.dseq >= replacedBelow);
+  if (coming) for (const op of coming) if (!out.some((r) => r.dseq === op.dseq)) out.push({ dseq: op.dseq, op: op as unknown as OutboxRecord["op"] });
   const j = here ? pre!.j.get(id) : ((await req(tx.objectStore("adoptJournal").get([journalNs, id]))) as JournalRecord | undefined);
   const p = here ? pre!.pend.get(id) : ((await req(tx.objectStore("pending").get(id))) as Pending | undefined);
   const st = p?.byNs?.[ns];
@@ -150,6 +151,9 @@ export type ViewContext = {
   /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's), if not the one
    * draining now */
   journalNs?: string;
+  /** this device's own ops still to come in the read this page is of (sync-confirmed.ts): their records left the outbox as
+   * the read came, and until their own page they are what they were there, intents */
+  coming?: SyncOp[];
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
   /** a rebuild's view (D6 r4): nothing is deleted, an entry the view names gone is kept and listed too */
@@ -192,9 +196,10 @@ export async function viewer(c: ViewContext) {
   let synthSeq = 2 ** 52;
   const pre = c.range ? await prefetch(tx, ns, c.range.prefix, journalNs, c.range.lo, c.range.hi, ev) : c.prefetch ? await prefetchIds(tx, ns, c.prefetch.prefix, journalNs, c.prefetch.ids, ev, c.prefetch.rows) : undefined;
   // (an identity's intents read once a page: a folder's are asked for by each of its entries' reductions)
-  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>();
+  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>(), coming = new Map<string, SyncOp[]>();
+  for (const o of c.coming ?? []) { const id = o.fid ?? o.ref; if (id) coming.set(id, [...(coming.get(id) ?? []), o]); }
   const intents = async (tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, below?: number) => {
-    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below));
+    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below, coming.get(id)));
     return seen.get(id)!;
   };
   // (the confirmed index doesn't change while a view is applied (the view writes entries): what it answers is kept
@@ -447,8 +452,10 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       // (the entry in the way: recomputed (its view may move it on); one that stays makes this one a copy beside it)
       const oid = occ.ident;
       let moved = false;
-      if (oid && !items.has(oid)) {
-        const it: Item = { id: oid, e: occ, ...(await viewOf(oid, occ)) };
+      // (one recomputed in this page already: only if it has no place on the server, for the same)
+      const known = oid ? items.get(oid) : undefined;
+      if (oid && (!known || (known.v.kind !== "entry" && known.intent))) {
+        const it: Item = known ?? { id: oid, e: occ, ...(await viewOf(oid, occ)) };
         items.set(oid, it);
         // (one to be made again (#22856) isn't on the server, where this one has the place: it steps aside, as it would there)
         if (it.v.kind !== "entry" && it.intent && !within(occ.path, TRASH) && stateOf(await pendingOf(tx, oid), ns).again) {
@@ -587,7 +594,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       st.delete(cur.path);
       if (cur.kind === "file" && cur.fid) {
         meta.put(1, GONE + cur.fid);
-        if (cur.migrated && !cur.remote) {
+        // (another device's version listed, its bytes not down yet: this device's own may still be here (#23025))
+        if (cur.migrated) {
           const pin = lease ? await pinOfCurrent(tx, cur.fid, cur.sha256) : undefined;
           if (!pin || !(await charge(tx, pin, { orphan: true }, c.cap))) tx.objectStore("fileBytes").delete(cur.fid);
         }
@@ -605,6 +613,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
  * fetch queued (L1: `fetch`, the index byFetch).  Returns whether it changed. */
 function contentOf(n: Entry, v: SyncEntry): boolean {
   if (n.kind !== "file" || !v.sha256 || v.sha256 === n.sha256) return false;
+  // (the size of what is here until then, for the download's reservation: a value's length isn't known without reading it)
+  if (!n.remote) n.had = n.size ?? 0;
   n.sha256 = v.sha256;
   n.size = v.size ?? 0;
   n.rev = (n.rev ?? 0) + 1;
