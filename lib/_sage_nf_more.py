@@ -3,6 +3,7 @@
 of other rings (inexact numbers, SR, AA, QQbar, polynomials, other cyclotomic fields), and the maps between
 cyclotomic fields.  Values, errors and printing are the same whenever this loads."""
 from fractions import Fraction as _F
+import math as _math
 
 from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
                       _cyclotomic, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial, _nf_embedded,
@@ -12,21 +13,55 @@ _RATIONAL_KINDS = ("FractionFieldElement", "MFraction")
 
 
 def _with_inexact(a, b, op, rev=False):
-    """a op b (b op a when rev) of an element a and an inexact number b.  A rational
-    a of a field with an embedding is that number in b's field, complex when a's field is, as Sage; other
-    elements are refused (_refuse_inexact)."""
-    if not (_nf_embedded(a._K) and a._is_rational()):
+    """a op b (b op a when rev) of an element a and an inexact number b.  In a field with an embedding
+    a is its number in b's field, complex when a's field is, as Sage; elements of other fields are refused
+    (_refuse_inexact)."""
+    if not _nf_embedded(a._K):
         return _refuse_inexact(a, b, op, rev)
     import operator
-    q = _sa().QQ(a._c[0])
-    if type(b) not in (float, complex) and not _nf_real(a._K):
-        import _sage_ffmat
-        b = _sage_ffmat._complexified(b.parent())(b)
-    if op == "==" and type(b) not in (float, complex):
-        # (in b's field, as Sage: RealField(100)(1/3) == K(1/3))
-        return bool(b.parent()(q) == b)
+    q, real = _value(a), _nf_real(a._K)
+    if type(b) is float and real or type(b) is complex:
+        q = _python_number(type(b), q)  # (Python's own numbers stay Python's, as in Sage; a float beside a complex field is in CDF)
+    else:
+        b = b if real else _complexified(_sa().RDF(b) if type(b) is float else b)
+        # (in b's field, == too, as Sage: RealField(100)(1/3) == K(1/3))
+        q = _in_field(b.parent(), q)
     f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "==": operator.eq}[op]
     return f(b, q) if rev else f(q, b)
+
+
+def _python_number(kind, v):
+    """float(v) or complex(v), infinite past the doubles, as Sage's."""
+    try:
+        return kind(v)
+    except OverflowError:
+        if kind is complex:
+            return complex(_python_number(float, v.real()), _python_number(float, v.imag()))
+        return -_math.inf if v < 0 else _math.inf
+
+
+def _in_field(P, v):
+    """v in the field P of real or complex numbers; past the range of RDF and CDF its infinity, as Sage."""
+    try:
+        return P(v)
+    except OverflowError:
+        return P(_python_number(float if P is _sa().RDF else complex, v))
+
+
+def _complexified(b):
+    """The inexact number b in the complex field of its precision."""
+    import _sage_ffmat
+    return _sage_ffmat._complexified(b.parent())(b)
+
+
+def _value(x):
+    """The number an element x of a field with an embedding is: an element of QQ, AA or QQbar, whose conversion
+    to a field of real or complex numbers is correctly rounded."""
+    if x._is_rational():
+        return _sa().QQ(x._c[0])
+    import _sage_qqbar
+    v = _sage_qqbar._convert(x)
+    return _sage_qqbar.AA(v) if v._is_real() else v
 
 
 def _common_pair(a, b):
@@ -74,10 +109,28 @@ def _power(x, e):
     None where neither applies."""
     if _is_expression(e):
         return _sa().SR(x) ** e if _nf_embedded(x._K) else None
+    if _inexact_number(e):
+        # (an integral one is an exact power, a^2.0)
+        if e == int(e.real if type(e) is complex else e.real() if hasattr(e, "parent") and hasattr(e, "imag") else e) or not _nf_embedded(x._K):
+            return None
+        b = _with_inexact(x, type(e)(0) if type(e) in (float, complex) else e.parent()(0), "+")
+        return b ** e
     if x._is_rational():
         r = _sa().QQ(x._c[0]) ** _sa().QQ(e)
         return x._K(r) if isinstance(r, (int, _F)) else r
     return _sa().SR(x) ** e if _nf_embedded(x._K) else None
+
+
+def _power_of(b, x):
+    """b^x for a number b and an element x, by the field's embedding: in b's field when b is inexact, else in SR
+    (2^sqrt(2)); an integral x is an exact power."""
+    if x._is_rational() and x._c[0].denominator == 1:
+        return b ** int(x._c[0])
+    if not _nf_embedded(x._K):
+        return NotImplemented
+    if _inexact_number(b):
+        return b ** _with_inexact(x, type(b)(0) if type(b) in (float, complex) else b.parent()(0), "+")
+    return _sa().SR(b) ** _sa().SR(x) if isinstance(b, (int, _F)) else NotImplemented
 
 
 def _nf_real(K):
@@ -416,7 +469,7 @@ class RationalValueMethods:
         return self._number(float, "float() argument must be a string or a real number,")
 
     def __complex__(self):
-        return self._number(lambda q: complex(float(q)), "complex() argument must be a string or a number,")
+        return self._number(complex, "complex() argument must be a string or a number,")
 
     def __int__(self):
         # (truncated, as Sage's int() of a rational element; ZZ and Integer refuse K(1/2))
@@ -498,7 +551,7 @@ class RationalValueMethods:
             0.333333333333333
         """
         if not self._is_rational():
-            raise NotImplementedError("a numerical approximation of %r in %r is not available in sagebrush yet" % (self, self.parent()))
+            raise TypeError("%r has no numerical value: %r has no embedding here" % (self, self.parent()))
         return _sa().n(_sa().QQ(self._rational_()), prec=prec, digits=digits)
 
     numerical_approx = n
@@ -515,7 +568,8 @@ class RationalValueMethods:
         K = self.parent()
         if isinstance(self, NumberFieldElement) and K._n == 2 and _nf_embedded(K) and _nf_real(K):
             return abs(self)
-        return abs(self).n()
+        v = abs(self).n()
+        return v.real() if v.parent() is _sa().CC else v
 
     def is_one(self):
         """EXAMPLES::
@@ -779,6 +833,45 @@ class ElementMethods:
             return 1 if q > 0 else -1
         return 1 if (p * p > q * q * D) == (p > 0) else -1
 
+    def _number(self, f, what):
+        """f of the number the element is, by its field's embedding; without one only of a rational element."""
+        if self._is_rational() or type(self._K) is not NumberField_absolute or not _nf_embedded(self._K) or f is int:
+            if self._is_rational() and f in (float, complex):
+                return _python_number(f, _sa().QQ(self._rational_()))
+            return _RationalValue._number(self, f, what)
+        return _python_number(f, _value(self)) if f in (float, complex) else f(_value(self))
+
+    def n(self, prec=None, digits=None, algorithm=None):
+        """The numerical value, by the field's embedding (without one, of a rational element), correctly rounded.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); a.n(), (a/3).n(100), CyclotomicField(5).gen().n(digits=5)
+            (1.41421356237310, 0.47140452079103168293389624140, 0.30902 + 0.95106*I)
+        """
+        if not _nf_embedded(self._K):
+            return _RationalValue.n(self, prec, digits, algorithm)
+        v = _value(self)
+        # (RR holds what a double doesn't)
+        v = (_sa().RR if _nf_real(self._K) or self._is_rational() else _sa().CC)(v) if prec is digits is None else _sa().n(v, prec=prec, digits=digits)
+        # (complex in a complex field, whatever the element, as Sage)
+        return v if _nf_real(self._K) else _complexified(v)
+
+    numerical_approx = n
+
+    def __abs__(self):
+        """The absolute value: exact in a real field, in RR for an element of a complex field of degree over 2.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); abs(1 - a), abs(CyclotomicField(5).gen() + 1)
+            (a - 1, 1.61803398874989)
+        """
+        K = self._K
+        if type(K) is not NumberField_absolute or self._is_rational() or K._n == 2 or not _nf_embedded(K) or _nf_real(K):
+            return _RationalValue.__abs__(self)
+        return _sa().RR(abs(_value(self)))
+
     def _order(self, other, op):
         """self op other for "<", "<=", ">", ">=": the order of the real numbers they are.  (Sage orders
         the elements of other fields arbitrarily: refused, unless both are rational.)"""
@@ -786,10 +879,16 @@ class ElementMethods:
         if type(self._K) is not NumberField_absolute:
             return NotImplemented
         f = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}[op]
+        if type(other) is complex:
+            return NotImplemented
         if _inexact_number(other):
-            if not (_nf_embedded(self._K) and self._is_rational()):
+            if not _nf_embedded(self._K):
                 return NotImplemented
-            return f(_sa().QQ(self._c[0]), other)
+            v = _value(self)
+            if not self._is_rational():
+                # (in other's field, as ==)
+                v = _in_field(other.parent(), v) if type(other) is not float else _python_number(float, v)
+            return f(v, other)
         if _nf_embedded(self._K):
             if _is_expression(other):
                 return f(_sa().SR(self), other)

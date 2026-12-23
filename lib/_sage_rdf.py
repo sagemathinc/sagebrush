@@ -65,7 +65,7 @@ def _ipow(x, n):
 
 # ------------------------------------------------------------------ RDF
 
-from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
+from _parents import ComplexOrder as _ComplexOrder, ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
 class RealDoubleField_(_ParentMethods):
     """RDF: real numbers as machine doubles.
 
@@ -911,7 +911,7 @@ def _cinv(b):
     return complex((b.real * s) * s, (-b.imag * s) * s)
 
 
-class ComplexDoubleElement:
+class ComplexDoubleElement(_ComplexOrder):
     """An element of CDF.
 
     EXAMPLES::

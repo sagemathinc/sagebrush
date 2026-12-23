@@ -10,6 +10,8 @@ import math as _math
 import sys as _sys
 from fractions import Fraction as _F
 
+from _parents import ComplexOrder as _ComplexOrder
+
 
 
 def _is_symbolic_function(v):
@@ -6126,7 +6128,7 @@ def _cc_sqrt(z):
     return ComplexNumber(re, im)
 
 
-class ComplexNumber(complex):
+class ComplexNumber(_ComplexOrder, complex):
     """A 53-bit complex number, printed as Sage prints elements of CC.
 
     EXAMPLES::
@@ -6853,7 +6855,7 @@ _cc_predicates()
 
 
 
-from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member  # Sage's generic parent methods (defaults)
+from _parents import matrix_member as _matrix_member, ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 

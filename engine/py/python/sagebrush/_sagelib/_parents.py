@@ -1631,3 +1631,29 @@ def pushout(R, S):
         if not isinstance(P, Parent):
             raise NotImplementedError("pushout with %r is not available in sagebrush yet" % (P,))
     return coercion_model.pushout(R, S)
+
+
+def _complex_order(op):
+    """The comparison op of complex numbers, as Sage's: by the real part, then the imaginary part."""
+    def compare(self, o):
+        if type(o).__name__ in ("Expression", "NumberFieldElement") or not (
+                isinstance(o, (int, float, complex, _Fraction)) or getattr(o, "parent", None) is not None):
+            return NotImplemented
+        try:
+            b = self.parent()(o)
+        except (TypeError, ValueError, NotImplementedError):
+            return NotImplemented
+        return op((self.real(), self.imag()), (b.real(), b.imag()))
+    return compare
+
+
+class ComplexOrder:
+    """<, <=, > and >= of an element of CC, CDF or ComplexField(p).
+
+    EXAMPLES::
+
+        sage: CC(2) < 3, CDF(1, 2) < CDF(1, 3), ComplexField(100)(1, 1) > 1, max(CC(1), CC(3)), sorted([CC(1, 2), CC(1, 1), CC(0, 5)])
+        (True, True, True, 3.00000000000000, [5.00000000000000*I, 1.00000000000000 + 1.00000000000000*I, 1.00000000000000 + 2.00000000000000*I])
+    """
+    __slots__ = ()
+    __lt__, __le__, __gt__, __ge__ = map(_complex_order, (_op.lt, _op.le, _op.gt, _op.ge))
