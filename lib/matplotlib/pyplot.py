@@ -10719,7 +10719,8 @@ class Colorbar:
         steps = False  # (whether the axis goes by equal steps between the boundaries)
         if contours:
             self._bounds, colors = [float(v) for v in getattr(mappable, "_L", mappable.levels)], list(mappable._band)
-            steps = not log
+            # (MATLAB mode's bar, bands of a colormap over its range: a linear scale with its own ticks)
+            steps = not log and not getattr(mappable, "_linear", False)
         else:
             self._bounds, colors = self._boundary_bands(boundaries, values)
             steps = self._bounds is not None and (values is None or boundaries is not None or isinstance(norm, BoundaryNorm))
@@ -11149,7 +11150,7 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     ticks = kw.get("ticks")
     from matplotlib.colors import BoundaryNorm
     contours, norm = hasattr(mappable, "levels") and hasattr(mappable, "_band"), getattr(mappable, "norm", None)
-    if ticks is None and cb._bounds is not None and (
+    if ticks is None and cb._bounds is not None and not getattr(mappable, "_linear", False) and (
             kw.get("values") is None or kw.get("boundaries") is not None or isinstance(norm, BoundaryNorm) or contours):
         # (its boundaries, a contour set's levels, every k-th so that there are at most ten, those with the value nearest
         # 0, as matplotlib's FixedLocator(boundaries, nbins=10))
