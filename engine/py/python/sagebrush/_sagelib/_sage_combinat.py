@@ -1039,6 +1039,9 @@ class Poset:
         if isinstance(data, Poset):
             data = data._graph
         if isinstance(data, (DiGraph, dict)) or data is None:
+            if isinstance(data, dict):
+                # (a relation given twice is one relation)
+                data = {v: list(dict.fromkeys(nb)) for v, nb in data.items()}
             graph = DiGraph(data)
         elif isinstance(data, (list, tuple)) and len(data) == 2:
             vertices, relations = data
