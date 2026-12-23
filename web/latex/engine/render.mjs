@@ -204,7 +204,7 @@ export function buildTree(events, items = []) {
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
-      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
+      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add, inc: e.inc }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
@@ -721,6 +721,15 @@ class Renderer {
     const t0 = this.target; this.inMathStr = true;
     try { return this.mathStr1(nodes, row); } finally { this.inMathStr = false; this.groupTarget(t0); }
   }
+  // (a counter the renderer numbers itself, stepped, added to or set by the document)
+  setCtr(n) { const c = this.ctr, k = n.name; if (Object.hasOwn(c, k)) c[k] = n.t === "C+" ? step(c[k]) : n.inc !== undefined ? c[k] + n.inc : n.v; }
+  // (a \footnote in a formula: its mark there, its text at the foot, rendered as text, apart from the formula's own state)
+  mathNote(n) {
+    const own = { inMathStr: this.inMathStr, mCur: this.mCur, mCs: this.mCs, mathFails: this.mathFails, mathStale: this.mathStale };
+    Object.assign(this, { inMathStr: false, mCur: null, mCs: null, mathFails: [], mathStale: "" });
+    try { this.footnote(n, { st: {} }, new Flow(false)); } finally { Object.assign(this, own); }
+    return this.fnotes[this.fnotes.length - 1].k;
+  }
   mathStr1(nodes, row) {
     let s = "";
     for (let i = 0; i < nodes.length; i++) {
@@ -761,9 +770,11 @@ class Renderer {
           if (n.env === "minipage") { let j = -1; for (let q = 0; q < 3; q++) [, j] = this.opt(kids, j); [, j] = this.arg(kids, j); kids = kids.slice(j + 1); }
           s += "\\text{" + this.mathStr(kids, row).replace(/\\par\b/g, " ") + "}"; break;
         }
-        case "s": s += this.mathStr(n.kids, row); break;
+        case "s": s += n.cmd === "footnote" ? "\\text{$^{" + this.mathNote(n) + "}$}" : this.mathStr(n.kids, row); break;
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "K": this.counterTarget(n); break;
+        // (\numberthis's \addtocounter{equation}{1}\tag{\theequation}, stepped before the tag is filled in)
+        case "C": case "C+": this.setCtr(n); break;
         case "L": this.label(n.key); break;
         // (a reference's text as text; a \tag's own TeX, which mathRef marks, kept as written (\tag{$H_0$}: H with its subscript))
         case "R": { this.cited(n); s += "\\text{" + this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join("") + "}"; break; }
@@ -844,7 +855,7 @@ class Renderer {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
         case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
         case "K": this.counterTarget(n); break;
-        case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
+        case "C+": this.setCtr(n); break;
         case "e": {
           const t0e = this.target;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
@@ -856,7 +867,7 @@ class Renderer {
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
         case "C": {
-          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.v;
+          this.setCtr(n);
           if (n.add !== undefined && this.thms.theorem) this.thmCtr.theorem = (n.add ? this.thmCtr.theorem || 0 : 0) + n.v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
           if (n.name === "secnumdepth") this.secnumdepth = n.v;
@@ -984,8 +995,8 @@ class Renderer {
   // LaTeX stops at it and a label is the section's
   displayMath(m, flow, tags) {
     const row = {}, before = this.target, had = this.labelKeys.length;
-    const src = this.mathStr(m, row), id = tags && row.tag ? this.nid("eq") : "";
-    if (id) this.tagLabels(src, had, id, before);
+    let src = this.mathStr(m, row); const id = tags && row.tag ? this.nid("eq") : "";
+    if (id) { src = this.tagSrc(src); this.tagLabels(src, had, id, before); }
     flow.par();
     flow.block('<div class="dmath"' + (id && ' id="' + id + '"') + ">" + this.math(src, true) + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
@@ -1243,22 +1254,32 @@ class Renderer {
     let t = ""; for (let q = j + 1; q < k; q++) if (nodes[q].t === "x" && !isCs(nodes[q].v)) t += String.fromCodePoint(codeOf(nodes[q].v));
     return this.ov ? this.overlaySpec(k, t) : [k, null];
   }
-  // (a tagged row's labels made since `had` (how many there were): their text is the \tag's, its argument in the row's source made (braced, or
-  //  one token: \tag Z), kept as TeX for the reference to typeset as the tag is (math, \&, \textbf), and they are
-  //  equations' (\autoref, \cref), even in a starred display; the target goes back to `before`, so a \label after the
-  //  display is the section's, as LaTeX's group gives)
-  tagLabels(src, had, id, before) {
-    const m = /(?<!\\)(?:\\\\)*\\tag\s*\*?\s*(?:(\{)|(\\[A-Za-z]+|\\.|[^\s\\{}]))/.exec(src);
+  // (a tagged row's labels made since `had` (how many there were), those of the display's own target, not a footnote's in
+  //  it: their text is the \tag's, its argument in the row's source made, kept as TeX for the reference to typeset as the
+  //  tag is (math, \&, \textbf, its spaces), and they are equations' (\autoref, \cref), even in a starred display; the
+  //  target goes back to `before`, so a \label after the display is the section's, as LaTeX's group gives. An unbraced one
+  //  (\tag Z) is its one token where amsmath reads the rows first (one: align, gather, multline); elsewhere the label isn't made)
+  tagLabels(src, had, id, before, one) {
+    const m = /(?<!\\)(?:\\\\)*\\tag(?![A-Za-z@])\s*\*?\s*(?:(\{)|(\\[A-Za-z]+|\\.|[^\s\\{}]))/.exec(src), T = this.target;
     if (m) {
       let tex = m[2] ?? "";
       if (m[1]) {
         let d = 1, k = m.index + m[0].length;
         for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
-        tex = src.slice(m.index + m[0].length, k - 1).trim();
+        tex = src.slice(m.index + m[0].length, k - 1);
       }
-      for (const key of this.labelKeys.slice(had)) this.labels.set(key, Object.assign({}, this.labels.get(key), { text: tex, tex, id, kind: "equation", ckind: "equation" }));
+      for (const key of this.labelKeys.slice(had)) {
+        const L = this.labels.get(key);
+        if (!L || L.id !== T.id || L.kind !== T.kind || L.text !== T.text) continue;
+        if (m[1] || one) this.labels.set(key, Object.assign({}, L, { text: tex, tex, id, kind: "equation", ckind: "equation" })); else this.labels.delete(key);
+      }
     }
     this.target = before;
+  }
+  // (a tagged row's source with the equation's number in its tag, \theequation's, filled in: the one before this row's)
+  tagSrc(src, num) {
+    const n = (this.ctr.equation ?? 0) - (num ? 1 : 0);
+    return src.replace(/\\(arabic|alph|Alph|roman|Roman)\s*(?:\{equation\}|equation(?![A-Za-z]))/g, (_, f) => (n <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", n)));
   }
   // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
   tagRef(L, plain) {
@@ -1279,7 +1300,7 @@ class Renderer {
       let src = this.mathStr(n.kids, row);
       // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
       //  display's own citations keep their order; and the label target after the display is the one before it)
-      if (row.tag) this.tagLabels(src, had, id, before);
+      if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, base === "multline"); }
       if (base === "multline") src = "\\begin{gathered}" + src + "\\end{gathered}";
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
       flow.par();
@@ -1299,7 +1320,7 @@ class Renderer {
       const before = this.target, had = this.labelKeys.length;
       if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(r, row);
-      if (row.tag) this.tagLabels(src, had, id, before);
+      if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, true); }
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
@@ -1667,7 +1688,7 @@ class Renderer {
     }
     if (r.cmd === "cref" || r.cmd === "Cref") return this.cref(r, plain);
     const L = this.labels.get(r.key);
-    if (!L) return plain ? "??" : '<span class="missing" title="' + esc(r.key) + '">??</span>';
+    if (!L) { const [a, b] = r.cmd === "eqref" ? "()" : ["", ""]; return plain ? a + "??" + b : a + '<span class="missing" title="' + esc(r.key) + '">??</span>' + b; }
     // (\nameref: the title the label was under, a section's or a caption's; one that names itself, "??", as hyperref ends)
     if (r.cmd === "nameref") {
       const nm = this.nameText(r.key, plain);
@@ -2407,8 +2428,13 @@ export function render(events, intern, opts) {
   let chunks = R.run(events, intern);
   // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
   //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
-  //  runs)
-  if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); R = R2; }
+  //  runs, three with a \tag that holds one)
+  if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) {
+    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); return R2; }, was = R;
+    R = again();
+    // (a \tag whose own \ref or \cite was ahead is right in the second run's labels: a third, as LaTeX's)
+    for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = again(); break; }
+  }
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));

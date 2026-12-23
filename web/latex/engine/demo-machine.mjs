@@ -930,6 +930,7 @@ export class Machine extends CoreMachine {
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
         const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (name === "equation" && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
         if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
@@ -944,8 +945,11 @@ export class Machine extends CoreMachine {
           this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
           return;
         }
+        // (an equation's, a figure's: added to the renderer's own count, inc, which its value here doesn't follow)
+        const r0 = this.counterReg(name), was = r0 >= 0 ? this.regGet(r0) : 0;
         this.pushArg(name); f.call(this, t);
-        const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });
+        const r = this.counterReg(name);
+        if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r), ...(nm === "addtocounter" && STEP_FOLLOWED.has(name) ? { inc: this.regGet(r) - was } : {}) });
       });
     }
     // inline verbatim: the text is kept
