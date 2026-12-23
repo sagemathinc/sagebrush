@@ -663,9 +663,11 @@ test("#5555 round 2, 3: targets carried through a Markdown cell of nothing else"
   assert.ok(idx.ambiguous.has("t"));
   assert.equal(idx.labels.get("s")?.number, "1");
   assert.match(render(idx.texts.get("c")!, { myst: hook(idx, "c") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
-  // (a cell of blank lines or comments only, between: the same; another kind of cell after it: not)
+  // (a cell of blank lines or comments only, between: the same; another kind of cell after it: the target names nothing,
+  // so another name than the table's stays its own, and the table's own is still a duplicate)
   assert.ok(md("(t)=\n", "\n<!-- x -->\n", TABLE(":name: t")).ambiguous.has("t"));
-  assert.equal(md("(t)=\n", "\n", TABLE(":name: t"), true).labels.get("t")?.kind, "label");
+  assert.equal(md("(s)=\n", "\n", TABLE(":name: t"), true).labels.get("s")?.kind, "label");
+  assert.ok(md("(t)=\n", "\n", TABLE(":name: t"), true).ambiguous.has("t"));
 });
 
 test("#5555 round 2, 4: a code cell moved between Markdown cells: the live notebook's index is built again", () => {
@@ -674,14 +676,14 @@ test("#5555 round 2, 4: a code cell moved between Markdown cells: the live noteb
   try {
     const el = () => ({ classList: { contains: () => false } }) as any;
     const md = (id: string, value: string) => ({ id, type: "markdown", el: el(), md: el(), ta: { value } as any });
-    const a = md("a", "Text.\n\n(t)=\n"), b = md("b", TABLE(":name: t") + "\n{numref}`t`\n"), code = { id: "x", type: "code", el: el(), md: el(), ta: { value: "x = 1" } as any };
+    const a = md("a", "Text.\n\n(t)=\n"), b = md("b", "## Head\n\n{ref}`t`\n"), code = { id: "x", type: "code", el: el(), md: el(), ta: { value: "x = 1" } as any };
     let order = [a, code, b];
     const nb = { root: { append() {}, prepend() {}, querySelector: () => null, addEventListener() {}, contains: () => false } as any, cells: () => order, renderMd() {}, h: () => ({ setAttribute() {} }) as any };
     const ui = attach(nb);
     const draw = () => render(b.ta.value, { myst: ui.hookFor(b, false, 0) });
-    assert.doesNotMatch(draw(), /duplicate label/, "apart: the table's own name, the first cell's target kept");
+    assert.doesNotMatch(draw(), /data-myst-ref="t"/, "apart: the target names nothing");
     order = [a, b, code];
-    assert.match(draw(), /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/, "together: a duplicate");
+    assert.match(draw(), /data-myst-ref="t">Head<\/a>/, "together: the heading");
   } finally { g.document = had; }
 });
 
