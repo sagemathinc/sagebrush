@@ -1534,8 +1534,9 @@ class NumberFieldElement(_RationalValue):
         return o._c == self._c
 
     def __ne__(self, other):
-        if _is_expression(other) and _nf_embedded(self._K):
-            # (a relation of SR, as ==: K(-1) != y was the bool True)
+        if _is_expression(other) and other._s[:1] not in "nzfgdhmw" and _nf_embedded(self._K):
+            # (a relation of SR, as Sage: K(-1) != y was the bool True.  Not with a number, exact or a decimal:
+            # I, 2*I + 1 and I^2 are elements of QQ[I] in Sage, and 1.0*I one of CC, so != I is True or False)
             return _more()._sa().SR(self) != other
         return not self == other
 

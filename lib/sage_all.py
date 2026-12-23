@@ -3653,6 +3653,10 @@ def sigma(n, k=1):
                         t = q ** e
                         r *= t + (t - 1) // (q - 1)
                 return r
+    q = n._rational_() if type(n).__name__ == "NumberFieldElement" and n._is_rational() else n
+    if isinstance(q, _Fraction) and type(n) is not _Fraction and q.denominator != 1:
+        # (divisors are those of the numerator, as in Sage, which refuses sigma)
+        raise TypeError("no conversion of this rational to integer")
     return sum(d ** k for d in divisors(n))
 
 

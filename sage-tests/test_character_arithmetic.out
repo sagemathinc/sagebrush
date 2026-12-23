@@ -194,3 +194,34 @@ CyclotomicField(10)(CyclotomicField(15).gen()) => TypeError
 CyclotomicField(3)(CyclotomicField(9).gen()) => ValueError
 CyclotomicField(1)(CyclotomicField(3).gen()) => ValueError
 CyclotomicField(3)(CyclotomicField(6).gen()) => zeta3 + 1
+[psi(n)!=I for n in range(5)] => [True, True, False, True, True]
+[psi(n)!=I for n in range(5)].count(True) => 4
+sum(psi(n)!=I for n in range(5)) => 4
+{True:"a",False:"b"}[psi(3)!=I] => a
+[k!=I,i4!=I,a!=I,z5!=I,c2!=I,CyclotomicField(12).gen()^3!=I] => [False, False, True, True, True, False]
+[2*p2!=2*I,p2!=2*I,p2+1!=I+1,p2!=I+1,psi(3)!=-I,p2!=-I,p2/2!=I/2,p2!=I/2] => [False, True, False, True, False, True, False, True]
+[p2!=I^2,psi(4)!=I^2,p2!=I^5,p2!=I*0,c1!=-I^2] => [True, False, False, True, False]
+[psi(3)!=1.0*I,psi(3)!=I*RDF(1),psi(3)!=I*RealField(100)(1)] => [True, True, True]
+[p2!=y,p2!=pi,p2!=I*y,p2!=pi*I] => [I != y, I != pi, I != I*y, I != I*pi]
+[bool(I!=psi(n)) for n in range(5)] => [True, True, False, True, True]
+[bool(psi(n)==I) for n in range(5)] => [False, False, True, False, False]
+[bool(I==psi(n)) for n in range(5)] => [False, False, True, False, False]
+[bool(2*I!=2*p2),bool(I+1!=p2+1),bool(-I!=psi(3)),bool(2*I!=p2),bool(I!=k)] => [False, False, False, True, False]
+[n for n in range(5) if I!=psi(n)] => [0, 1, 3, 4]
+DirichletGroup(Qp(5)(7)) => Group of Dirichlet characters modulo 7 with values in Cyclotomic Field of order 6 and degree 2
+DirichletGroup(Qp(5)(7)).order() => 6
+DirichletGroup(Qp(5)(1/5)) => ValueError
+DirichletGroup(7/2) => TypeError
+DirichletGroup(oo) => TypeError
+sigma(3/2) => TypeError
+sigma(-3/2,2) => TypeError
+sigma(1/2,0) => TypeError
+sigma(K5(3/2)) => TypeError
+sigma(K5(-3/2),2) => TypeError
+sigma(QuadraticField(2)(3/2)) => TypeError
+sigma(QQ(6)) => 12
+sigma(K5(6),2) => 50
+sigma(K5(0)) => ArithmeticError
+divisors(3/2) => [1, 3]
+divisors(K5(3/2)) => [1, 3]
+divisors(QuadraticField(2)(3/2)) => [1, 3]

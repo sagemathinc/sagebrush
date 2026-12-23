@@ -498,7 +498,7 @@ class DirichletGroup:
 
     def __init__(self, N, base_ring=None, zeta=None, zeta_order=None):
         from sage_all import Integer, QQ, ZZ
-        N = int(Integer(N))
+        N = int(ZZ(N))
         if N <= 0:
             raise ValueError("modulus should be positive")
         self._N = N
