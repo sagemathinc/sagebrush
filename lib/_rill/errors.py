@@ -97,7 +97,8 @@ def _shown_message(e):
     m = e.message
     if len(m) > 240:
         limit = 993 if e.call is None or is_plain(e.call) else 991
-        b = m.encode("utf-8", "surrogatepass")
+        # (a character is a byte at least)
+        b = m[:limit + 1].encode("utf-8", "surrogatepass")
         if len(b) > limit:
             return b[:limit].decode("utf-8", "ignore")
     return m.removesuffix("\n")

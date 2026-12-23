@@ -44,7 +44,7 @@ def _raised(sess, condition, ignored):
         sess.write_message("additional arguments ignored in warning()\n")
     message, call = asked(sess, condition)
     message = text(message)
-    if len(message.encode("utf-8")) > 1000:
+    if len(message) > 1000 or len(message.encode("utf-8")) > 1000:
         raise NotSupported("a warning's condition with a message this long")
     if not (call is NULL or isinstance(call, (Lang, HiddenCall))):
         raise NotSupported("a warning whose condition's call isn't a call")

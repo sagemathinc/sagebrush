@@ -10,6 +10,7 @@ start doesn't carry it (base._lazy).
   ("In addition:"). The value is that text and a newline, of class "try-error", with the condition as its
   "condition" attribute, invisible.
 Refused: outFile, and a silent that is not TRUE or FALSE."""
+from . import mem
 from .conditions import ONE, Handler, as_error, ask_call, ask_message, error_condition, established, own_method
 from .eval import PLAIN, Callback, Catching, Caught, LazyArg, NotSupported, RError, is_plain
 from .values import ANONYMOUS, INNER, MISSING, NULL, HiddenCall, RVector
@@ -83,8 +84,10 @@ def _steps(sess, callback, args):
     # (a call Rill doesn't show: refused where it would be read, below or from the value)
     hidden = isinstance(getattr(err.call, "shown", None) or err.call, HiddenCall) or \
         is_plain(err.call) and any(a is ANONYMOUS for _, a in err.call.args)
-    text = None if hidden else _text(sess, err)
-    sess.error_message = None if hidden else text + "\n"
+    # (the text, with its newline, and what measures its first line: four copies of the message)
+    with mem.hold(4 * mem.text_bytes(err.message)):
+        text = None if hidden else _text(sess, err) + "\n"
+    sess.error_message = text
     quiet = False
     if silent is not None:
         callback.frame_call = PLAIN
@@ -92,17 +95,18 @@ def _steps(sess, callback, args):
         quiet = _flag((yield silent.expr) if isinstance(silent, LazyArg) else silent)
     if not quiet:
         if hidden:
-            text = _text(sess, err)
+            text = _text(sess, err) + "\n"
         # (warnings already pending are reported after the error, R 4.5.3: "In addition: Warning message:")
         if sess.warnings:
             from .errors import _warning_lines
             extra = "In addition: " + _warning_lines(sess)
             sess.warnings = []
-            sess.write_err(text + "\n" + extra)
+            sess.write_err(text)
+            sess.write_err(extra)
         else:
-            sess.write_err(text + "\n")
+            sess.write_err(text)
     sess.visible = False
-    return RVector("character", HiddenText() if hidden else [text + "\n"],
+    return RVector("character", HiddenText() if hidden else [text],
                    {"class": RVector("character", ["try-error"]), "condition": condition})
 
 

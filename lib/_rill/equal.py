@@ -379,7 +379,7 @@ def _identical(x, y):
             todo.extend(zip(x.data, y.data))
         elif type(x) in _CALLS and type(y) in _CALLS:
             # (calls, formulas and terms: the same function and arguments, each under the same name, R 4.5.3)
-            if [k for k, _ in x.args] != [k for k, _ in y.args] or \
+            if len(x.args) != len(y.args) or any(a[0] != b[0] for a, b in zip(x.args, y.args)) or \
                     getattr(x, "fn_tag", None) != getattr(y, "fn_tag", None):
                 return False
             todo.append((x.fn, y.fn))

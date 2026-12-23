@@ -141,7 +141,7 @@ NAME_BYTES = 10000
 
 
 def check_name(name, call):
-    if len(name) > NAME_BYTES // 4 and len(name.encode("utf-8", "surrogatepass")) > NAME_BYTES:
+    if len(name) > NAME_BYTES // 4 and (len(name) > NAME_BYTES or len(name.encode("utf-8", "surrogatepass")) > NAME_BYTES):
         from .eval import RError
         raise RError("variable names are limited to %d bytes" % NAME_BYTES, call)
 

@@ -30,6 +30,7 @@ names<- nargs next nzchar oldClass oldClass<- on.exit pos.to.env proc.time prod 
 round seq.int seq_along seq_len sign signif sin sinh sinpi sqrt standardGeneric storage.mode<- substitute sum switch
 tan tanh tanpi tcrossprod tracemem trigamma trunc unCfillPOSIXlt unclass untracemem xtfrm | || ~""".split())
 
+SLOT = mem.ELEMENT_BYTES["list"]
 CONTAINERS = (Lang, RExpr, RPairlist)
 DOTS, FUNCTION = sym("..."), sym("function")
 
@@ -68,18 +69,42 @@ def _named_list(parts, make=RList):
 
 def pairlist(formals):
     """A function's formals as R's pairlist, NULL for none."""
-    return RPairlist([d for _, d in formals.items], {"names": chr_([n for n, _ in formals.items])}) if formals.items else NULL
+    if not formals.items:
+        return NULL
+    with mem.hold(2 * SLOT * len(formals.items), len(formals.items)):
+        return RPairlist([d for _, d in formals.items], {"names": chr_([n for n, _ in formals.items])})
+
+
+def _literal(v):
+    """Whether call v is a function literal, with formals: its fourth part is its source reference, which Rscript
+    leaves NULL."""
+    return len(v.args) == 2 and isinstance(v.args[0][1], Formals)
+
+
+def _count(v):
+    """The number of items(v)."""
+    return len(v.args) + (2 if _literal(v) else 1) if isinstance(v, Lang) else len(v.data)
+
+
+def _pairs(n, lists=4):
+    """A reservation for n parts as (name, value) pairs, and the lists of them, of their values and of their names
+    made on the way."""
+    return mem.hold((mem.PAIR_BYTES + (1 + lists) * SLOT) * n, n)
 
 
 def items(v):
     """A call's parts, or an expression's or pairlist's elements, as a list."""
     if not isinstance(v, Lang):
         return RList(v.data, v.attrs)
-    parts = [(getattr(v, "fn_tag", None), v.fn)] + [(n, pairlist(a) if isinstance(a, Formals) else a) for n, a in v.args]
-    if len(parts) == 3 and isinstance(v.args[0][1], Formals):
-        # (a function literal's fourth part is its source reference, which Rscript leaves NULL)
-        parts.append((None, NULL))
-    return _named_list(parts)
+    n = _count(v)
+    # (the values, their names, and a copy of either as it is made or taken)
+    with mem.hold(4 * n * SLOT, n):
+        data = [v.fn] + [pairlist(a) if isinstance(a, Formals) else a for _, a in v.args]
+        names = [getattr(v, "fn_tag", None) or ""] + [tag or "" for tag, _ in v.args]
+        if _literal(v):
+            data.append(NULL)
+            names.append("")
+        return RList(data, {"names": chr_(names)} if any(names) else None)
 
 
 def call_of(lst, attrs=None):
@@ -155,7 +180,12 @@ def _children(node):
 
 def _size(e):
     """The parts of e, counted before a rewrite builds as many."""
-    n, stack = 0, [e]
+    return _sizes(e)[0]
+
+
+def _sizes(e):
+    """The parts of e, and how many of them are ..., which substitute() splices arguments for."""
+    n, places, stack = 0, 0, [e]
     while stack:
         v = stack.pop()
         n += 1
@@ -165,7 +195,9 @@ def _size(e):
                 pass
         if isinstance(v, (Lang, Formals)):
             stack.extend(a for _, a in _children(v))
-    return n
+        elif v is DOTS:
+            places += 1
+    return n, places
 
 
 # ---------------------------------------------------------------- substitute and bquote
@@ -243,6 +275,8 @@ def _substitute(sess, call, expr, env):
             return written(b) if isinstance(b, _Promise) else b
         return v
 
+    spliced = []
+
     def splice(v):
         if v is DOTS:
             if "..." in bindings:
@@ -252,11 +286,19 @@ def _substitute(sess, call, expr, env):
                     raise RError("'...' used in an incorrect context")
                 return []
             if dots is not None:
-                return [(tag, written(a)) for tag, a in dots]
+                # (each place takes the same pairs)
+                if not spliced:
+                    spliced.append([(tag, written(a)) for tag, a in dots])
+                return spliced[0]
         return None
     if isinstance(expr, Sym) or not isinstance(expr, Lang):
         return leaf(expr)
-    with mem.reserve(_size(expr), "character"):
+    size, places = _sizes(expr)
+    more = len(dots) if places and dots else 0
+    # (the arguments' pairs once, and at each place of ... a slot for every one in the new call's parts, which grow by
+    # an eighth at a time, and in its arguments)
+    slots = 3 * places * more
+    with mem.hold(mem.ELEMENT_BYTES["character"] * size + SLOT * slots + mem.PAIR_BYTES * more, size + places * more):
         return rewrite(expr, leaf, splice)
 
 
@@ -362,6 +404,7 @@ def _bquote(sess, call, args):
     else:
         env, frames = _bquote_env(sess, (yield where.expr), call)
     splice = splice is not None and _flag((yield splice.expr), "bquote(splice =)")
+    held = mem.Held()
 
     def value(v):
         if not v.args:
@@ -383,55 +426,71 @@ def _bquote(sess, call, args):
                     if not isinstance(got, (RVector, RList, RExpr)) or isinstance(got, RPairlist) or \
                             set(got.attrs or ()) - {"names"}:
                         raise plain_error("can only splice vectors")
-                    many[k] = elements(got)
+                    # (its elements, and their places in the call's parts and its arguments)
+                    n = len(got.data)
+                    held.add(mem.hold(_element_bytes(got) + 4 * n * SLOT, n))
+                    many[k] = _elements(got)
             if many and node.fn is FUNCTION and any(len(m) != 1 for m in many.values()):
                 raise NotSupported("a function's body replaced by other than one expression")
         return tag, node, enumerate(parts), many, []
 
     if splice and _dotted(expr, ".."):
         raise plain_error("can only splice inside a call")
-    with mem.reserve(_size(expr), "character"):
-        # (checked before anything is evaluated)
-        pass
-    if _dotted(expr, "."):
-        made = yield value(expr)
-    elif not isinstance(expr, (Lang, Formals)):
-        made = expr
-    else:
-        stack = [(yield from opened(None, expr))]
-        while stack:
-            tag0, node, rest, many, out = stack[-1]
-            for k, (tag, v) in rest:
-                if k in many:
-                    with mem.reserve(len(out) + len(many[k]), "list", extra_bytes=mem.PART_BYTES * len(many[k])):
+    with held:
+        # (checked before anything is evaluated, and held with what is spliced until the end)
+        size = _size(expr)
+        held.add(mem.hold(mem.ELEMENT_BYTES["character"] * size, size))
+        if _dotted(expr, "."):
+            made = yield value(expr)
+        elif not isinstance(expr, (Lang, Formals)):
+            made = expr
+        else:
+            stack = [(yield from opened(None, expr))]
+            while stack:
+                tag0, node, rest, many, out = stack[-1]
+                for k, (tag, v) in rest:
+                    if k in many:
                         out.extend(many[k])
-                elif _dotted(v, "."):
-                    out.append((tag, (yield value(v))))
-                elif isinstance(v, (Lang, Formals)):
-                    stack.append((yield from opened(tag, v)))
-                    break
+                    elif _dotted(v, "."):
+                        out.append((tag, (yield value(v))))
+                    elif isinstance(v, (Lang, Formals)):
+                        stack.append((yield from opened(tag, v)))
+                        break
+                    else:
+                        out.append((tag, v))
                 else:
-                    out.append((tag, v))
-            else:
-                stack.pop()
-                if not out and isinstance(node, Lang):
-                    raise plain_error("invalid length 0 argument")
-                made = Formals(out) if isinstance(node, Formals) else _call(out, node.attrs)
-                if stack:
-                    stack[-1][4].append((tag0, made))
+                    stack.pop()
+                    if not out and isinstance(node, Lang):
+                        raise plain_error("invalid length 0 argument")
+                    made = Formals(out) if isinstance(node, Formals) else _call(out, node.attrs)
+                    if stack:
+                        stack[-1][4].append((tag0, made))
     sess.visible = True
     return made
 
 
+def _element_bytes(v):
+    """What _elements(v) builds: a pair for each element, and an atomic vector's as values of their own."""
+    if isinstance(v, RVector):
+        return mem.PART_BYTES * len(v.data)
+    return mem.PAIR_BYTES * (len(v.data) if isinstance(v, (RList, RExpr)) else 1)
+
+
 def elements(v):
-    """A value's elements with their names, as c() and as.expression() take them."""
+    """A value's elements with their names, as c() and `[<-` take them."""
+    n = len(v.data) if isinstance(v, (RVector, RList, RExpr)) else 1
+    with mem.hold(_element_bytes(v) + n * SLOT, n):
+        return _elements(v)
+
+
+def _elements(v):
+    """elements(), whose caller has reserved them."""
     if v is NULL:
         return []
     if isinstance(v, (RList, RExpr)):
         return _parts_of(v.attrs.get("names") if v.attrs else None, v.data)
     if isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"}):
-        with mem.reserve(len(v.data), "list", extra_bytes=mem.PART_BYTES * len(v.data)):
-            return _parts_of(v.attrs.get("names") if v.attrs else None, [RVector(v.type, [e]) for e in v.data])
+        return _parts_of(v.attrs.get("names") if v.attrs else None, [RVector(v.type, [e]) for e in v.data])
     if isinstance(v, (Lang, Sym)):
         return [(None, v)]
     raise NotSupported("combining this kind of value with language objects")
@@ -484,7 +543,9 @@ def deparse1(sess, call, args):
     rest = [(n, v) for n, v in args if n != "collapse"]
     if _arg(rest, "width.cutoff") is None:
         rest.append(("width.cutoff", int_([500])))
-    return chr_([sep.data[0].join(deparse(sess, call, rest).data)])
+    text, sep = deparse(sess, call, rest).data, sep.data[0]
+    with mem.hold(sum(mem.text_bytes(s) for s in text) + mem.text_bytes(sep) * len(text)):
+        return chr_([sep.join(text)])
 
 
 # ---------------------------------------------------------------- making calls and expressions
@@ -568,10 +629,11 @@ def as_call(sess, call, args):
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("as.call() of a list with attributes other than names")
     names = x.attrs.get("names") if x.attrs else None
-    if names is not None:
-        # (the function's own name goes, R 4.5.3)
-        x = RList(x.data, {"names": chr_([""] + names.data[1:])})
-    return call_of(x)
+    with _pairs(len(x.data), 5):
+        if names is not None:
+            # (the function's own name goes, R 4.5.3)
+            x = RList(x.data, {"names": chr_([""] + names.data[1:])})
+        return call_of(x)
 
 
 def as_expression(sess, call, args):
@@ -581,15 +643,19 @@ def as_expression(sess, call, args):
         return x
     if x is NULL:
         return RExpr([NULL])
-    parts = elements(x)
-    if isinstance(x, RVector):
-        parts = [(None, e) for _, e in parts]
-    elif isinstance(x, RList) and x.attrs and "class" in x.attrs:
+    if isinstance(x, RVector) and not set(x.attrs or ()) - {"names"}:
+        with mem.hold(_element_bytes(x) + len(x.data) * SLOT, len(x.data)):
+            return RExpr([RVector(x.type, [e]) for e in x.data])
+    if isinstance(x, RList) and x.attrs and "class" in x.attrs:
         from .frames import is_df
         if not is_df(x):
             # (R keeps the class on the expression)
             raise NotSupported("as.expression() of a list with a class")
-    return _named_list(parts, RExpr)
+    if not isinstance(x, (RList, Lang, Sym)):
+        raise NotSupported("combining this kind of value with language objects")
+    n = len(x.data) if isinstance(x, RList) else 1
+    with _pairs(n):
+        return _named_list(_elements(x), RExpr)
 
 
 # ---------------------------------------------------------------- parse(text =)
@@ -873,7 +939,7 @@ def as_character(v):
 
 
 def _length(sess, f, call, args):
-    return int_([len(items(args[0][1]).data)]) if isinstance(args[0][1], CONTAINERS) else None
+    return int_([_count(args[0][1])]) if isinstance(args[0][1], CONTAINERS) else None
 
 
 def _names(sess, f, call, args):
@@ -917,8 +983,10 @@ def _double_bracket(sess, f, call, args):
     if not isinstance(x, CONTAINERS):
         return None
     if isinstance(x, Lang) and len(args) == 2 and isinstance(args[1][1], RVector) and args[1][1].type != "character":
-        parts = items(x)
-        return _call_part(Lang(parts.data[0], [(None, e) for e in parts.data[1:]]), args[1][1], call)
+        if x.args and isinstance(x.args[0][1], Formals):
+            parts = items(x)
+            x = Lang(parts.data[0], [(None, e) for e in parts.data[1:]])
+        return _call_part(x, args[1][1], call)
     return double_bracket(sess, call, [(None, items(x))] + args[1:])
 
 
@@ -1138,12 +1206,14 @@ def _combine(sess, f, call, args):
     if any(n in ("recursive", "use.names") for n, _ in args):
         raise NotSupported("c() of language objects with recursive = or use.names =")
     parts = []
-    for n, v in args:
-        got = elements(v)
-        if n is not None and (len(got) != 1 or got[0][0] is not None):
-            raise NotSupported("c() of language objects with this named argument")
-        parts += [(n, got[0][1])] if n is not None else got
-    with mem.reserve(len(parts), "list"):
+    count = sum(len(v.data) if isinstance(v, (RVector, RList, RExpr)) else 1 for _, v in args)
+    # (the elements, and the lists of them, of their values and of their names)
+    with mem.hold(5 * count * SLOT + sum(_element_bytes(v) for _, v in args), count):
+        for n, v in args:
+            got = _elements(v)
+            if n is not None and (len(got) != 1 or got[0][0] is not None):
+                raise NotSupported("c() of language objects with this named argument")
+            parts += [(n, got[0][1])] if n is not None else got
         out = _named_list(parts, RExpr if any(isinstance(v, RExpr) for _, v in args) else RList)
         if parts and out.attrs is None and any("names" in (getattr(v, "attrs", None) or ()) for _, v in args):
             # (names that are all empty stay names, R 4.5.3)
@@ -1168,7 +1238,8 @@ def _all_vars(sess, f, call, args):
     x = args[0][1]
     if not isinstance(x, RExpr) or len(args) > 1 and _arg(args, "functions") is not None and call.fn is sym("all.vars"):
         return None
-    return f(sess, call, [(args[0][0], Lang(Lang(sym("("), []), [(None, e) for e in x.data]))] + args[1:])
+    with _pairs(len(x.data), 1):
+        return f(sess, call, [(args[0][0], Lang(Lang(sym("("), []), [(None, e) for e in x.data]))] + args[1:])
 
 
 def _is_vector(sess, f, call, args):
@@ -1186,11 +1257,24 @@ def _is_list(sess, f, call, args):
     return lgl([isinstance(args[0][1], RPairlist)])
 
 
-ADAPTED = {"length": _length, "names": _names, "as.list": _as_list, "[": _index, "[[": _double_bracket, "$": _dollar,
-           "[[<-": _setter, "$<-": _dollar_setter, "[<-": _index_setter, "names<-": _names_setter,
-           "as.character": _as_character, "as.numeric": _coercion("double"), "as.double": _coercion("double"),
+def _reserved(run):
+    """run, which makes a call, or a list or strings, of its arguments' parts, with room for these reserved: the lists
+    are the parts and names taken, copied and changed, and put together again."""
+    def held(sess, f, call, args):
+        n = 0
+        for _, v in args:
+            if isinstance(v, CONTAINERS):
+                n += _count(v)
+        with _pairs(n, 8) if n > 100 else mem.NOTHING:
+            return run(sess, f, call, args)
+    return held
+
+
+ADAPTED = {"length": _length, "names": _names, "as.list": _as_list, "[": _reserved(_index), "[[": _double_bracket, "$": _dollar,
+           "[[<-": _reserved(_setter), "$<-": _reserved(_dollar_setter), "[<-": _reserved(_index_setter),
+           "names<-": _reserved(_names_setter), "as.character": _reserved(_as_character), "as.numeric": _coercion("double"), "as.double": _coercion("double"),
            "as.integer": _coercion("integer"), "as.logical": _coercion("logical"),
-           "==": _again(_compared), "!=": _again(_compared), "paste": _again(_pasted), "paste0": _again(_pasted),
+           "==": _again(_compared), "!=": _again(_compared), "paste": _reserved(_again(_pasted)), "paste0": _reserved(_again(_pasted)),
            "nchar": _again(_symbol_text), "toupper": _again(_symbol_text), "tolower": _again(_symbol_text),
            "cat": _cat, "c": _combine, "str": _str, "all.vars": _all_vars, "is.list": _is_list, "seq_along": _seq_along,
            "is.vector": _is_vector}

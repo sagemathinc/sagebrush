@@ -9,8 +9,6 @@ Rill's start doesn't carry it (base._lazy).
 - The elements' strings and the joined text are reserved (mem) before they are made.
 Refused: domain (R formats the text otherwise with one), lists and other values as.character() isn't written for
 here, and an appendLF that is not TRUE or FALSE. suppressMessages() isn't Rill's yet."""
-import contextlib
-
 from . import mem
 from .conditions import (MESSAGE, as_vector, ask, ask_message, classes_of, handled, is_condition, make, message_steps,
                          message_text, own_method, written)
@@ -29,20 +27,18 @@ def _steps(sess, callback, args):
     if sum(name != "appendLF" for name, _ in args) > 1:
         callback.frame_call = PLAIN
         callback.frame_names = ("message", ".makeMessage", "lapply")
-    with contextlib.ExitStack() as held:
-        for name, a in args:
-            if name == "appendLF":
-                lf = a
-                continue
-            v = (yield a.expr) if isinstance(a, LazyArg) else a
-            if isinstance(v, RVector):
-                # (its strings, held until the text is written)
-                held.enter_context(mem.reserve(0, "character", (len(v.data), "character"),
-                                               extra_bytes=mem.text_extra(v)))
-            values.append(v)
-        callback.frame_call, callback.frame_names = own_call, ("message",)
-        if len(values) == 1 and is_condition(values[0]):
-            return (yield from _raised(sess, values[0], lf))
+    for name, a in args:
+        if name == "appendLF":
+            lf = a
+            continue
+        values.append((yield a.expr) if isinstance(a, LazyArg) else a)
+    callback.frame_call, callback.frame_names = own_call, ("message",)
+    if len(values) == 1 and is_condition(values[0]):
+        return (yield from _raised(sess, values[0], lf))
+    vectors = [v for v in values if isinstance(v, RVector)]
+    # (their strings, held until the text is written)
+    with mem.reserve(0, "character", (sum(len(v.data) for v in vectors), "character"),
+                     extra_bytes=sum(mem.text_extra(v) for v in vectors)):
         for v in values:
             v = as_vector(v, "message()")
             pieces.extend("NA" if s is None else s for s in _as_chars(v, "message()"))

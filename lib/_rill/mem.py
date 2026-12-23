@@ -35,6 +35,9 @@ PARSE_BYTES_PER_CHAR = 700
 # a vector's element as a value of its own, an argument or a list's element: its RVector, its list, its pair, and
 # their places in the result and in a call built of them (360 bytes measured in the CLI's engine)
 PART_BYTES = 400
+# a call's argument, or an element as c() and as.call() take it: its (name, value) pair, the value shared, and the
+# pair's place in a list (186 bytes measured in the CLI's engine, a list of 10^6 of them)
+PAIR_BYTES = 192
 # R's bytes per element, for R's message
 R_ELEMENT_BYTES = {"logical": 4, "integer": 4, "double": 8, "complex": 16, "character": 8, "list": 8}
 
@@ -177,6 +180,54 @@ def reserve(n, type, *temporaries, extra_bytes=0):
     # (R's message names the result vector; an operation without one, cat or print, names its whole need)
     return Reservation(nbytes, n * R_ELEMENT_BYTES[type] if n else nbytes,
                        "A vector of %d %s" % (n, NOUNS[type]) if n else "Formatting %d bytes of output" % nbytes)
+
+
+class _Nothing:
+    """A reservation too small to count."""
+    __slots__ = ()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+NOTHING = _Nothing()
+# below this hold() doesn't count a reservation at all: a quarter of what one operation takes unchecked, as a few of
+# them can be open in one another
+UNCOUNTED_BYTES = SMALL_BYTES // 4
+
+
+def hold(nbytes, n=0):
+    """reserve(), of nbytes in all for n list elements (or for text, without n), where nearly every use is of a few
+    and counting them would cost more than they do."""
+    return NOTHING if nbytes < UNCOUNTED_BYTES else reserve(n, "list", extra_bytes=nbytes - n * ELEMENT_BYTES["list"])
+
+
+class Held:
+    """`with Held() as held:` keeps each reservation given to held.add() until the block ends."""
+    __slots__ = ("open",)
+
+    def __init__(self):
+        self.open = []
+
+    def add(self, reservation):
+        reservation.__enter__()
+        self.open.append(reservation)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        while self.open:
+            self.open.pop().__exit__(*exc)
+        return False
+
+
+def text_bytes(s):
+    """The most a copy of s takes: one byte a character of ASCII, else up to four."""
+    return len(s) if s.isascii() else 4 * len(s)
 
 
 def open_bytes():

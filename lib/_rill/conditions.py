@@ -21,6 +21,7 @@ A condition's call is given where the program wrote it: a function of its own, a
 withCallingHandlers().  Any other is one R's own code makes (ANONYMOUS): conditionCall(), print() and a message of it are
 refused, and so is the report of an error or a warning that nothing catches."""
 
+from . import mem
 from .eval import (EMPTY_DOT, INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
                    NotSupported, RError, Running, ValuesCall, _DefaultCall, _InEnvironment, _Literal, _Promise, plain_error)
 from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, MISSING, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, UNKNOWN_FIELD, call,
@@ -499,12 +500,14 @@ def _try_catch(sess, callback, call, args):
     expr, final, others = _given(args, "tryCatch")
     body = _body(expr, call)
     if final is None:
-        handlers = (yield from _evaluated(others)) if others else ()
-        callback.frame_call = ANONYMOUS
-        return (yield from _handling(sess, callback, callback.frame_names, body, handlers))
+        with mem.hold(mem.PART_BYTES * len(others), len(others)):
+            handlers = (yield from _evaluated(others)) if others else ()
+            callback.frame_call = ANONYMOUS
+            return (yield from _handling(sess, callback, callback.frame_names, body, handlers))
     inner = Callback(None, preserve_visibility=True, frame_call=ANONYMOUS)
     inner.steps = _before_final(sess, callback, inner, body, others)
-    return (yield Finally(Running(inner), final))
+    with mem.hold(mem.PART_BYTES * len(others), len(others)):
+        return (yield Finally(Running(inner), final))
 
 
 def _before_final(sess, callback, inner, body, others):
@@ -567,8 +570,9 @@ def with_calling_handlers(sess, call, args):
 
 def _with_calling_handlers(sess, call, args):
     expr, _, others = _given(args, "withCallingHandlers")
-    handlers = yield from _evaluated(others)
-    return (yield from established(sess, [Handler(cls, f, None) for cls, f in handlers], _body(expr, call)))
+    with mem.hold(mem.PART_BYTES * len(others), len(others)):
+        handlers = yield from _evaluated(others)
+        return (yield from established(sess, [Handler(cls, f, None) for cls, f in handlers], _body(expr, call)))
 
 
 # ---------------------------------------------------------------- restarts
@@ -629,6 +633,12 @@ def with_restarts(sess, call, args):
 
 
 def _with_restarts(sess, callback, call, args):
+    others = _given(args, "withRestarts")[2]
+    with mem.hold(mem.PART_BYTES * len(others), len(others)):
+        return (yield from _with_specs(sess, callback, call, args))
+
+
+def _with_specs(sess, callback, call, args):
     expr, _, others = _given(args, "withRestarts")
     specs = yield from _evaluated(others, False)
     if specs and not any(name for name, _ in specs):
@@ -693,7 +703,10 @@ def compute_restarts(sess, call, args):
     """computeRestarts(cond): the restarts established, innermost first, and last the one that ends the program."""
     if args and args[0][1] is not NULL and not is_condition(args[0][1]):
         raise NotSupported("computeRestarts() of this kind of value")
-    return RList([_restart_value(r) for r in _restarts(sess)])
+    on = _restarts(sess)
+    # (a restart's value is a list of its own with six elements, two of them strings, and its names and class)
+    with mem.hold(3 * mem.PART_BYTES * len(on), len(on)):
+        return RList([_restart_value(r) for r in on])
 
 
 def invoke_restart(sess, call, args):
@@ -732,23 +745,24 @@ def _invoke_restart(sess, callback, call, args, name):
         err = RError(message, call)
         err.frames = (name,)
         raise err
-    given, seen = [], False
-    for tag, a in args:
-        if tag == "r" and not seen:
-            seen = True
-            continue
-        given.append((tag, (yield a.expr), ANONYMOUS))
-    if restart.function is None:
-        if given:
-            raise NotSupported("invokeRestart(\"%s\") with arguments" % restart.name)
-        raise Exit(restart.token, ())
-    from .args import match
-    try:
-        match(Lang(sym(INNER), [(tag, v) for tag, v, _ in given]), restart.function.signature, None)
-    except RError:
-        # (R's message shows the arguments as its own code gives them)
-        raise NotSupported("a restart invoked with arguments its function doesn't take")
-    raise Exit(restart.token, Invoked(restart, given))
+    with mem.hold(mem.PART_BYTES * len(args), len(args)):
+        given, seen = [], False
+        for tag, a in args:
+            if tag == "r" and not seen:
+                seen = True
+                continue
+            given.append((tag, (yield a.expr), ANONYMOUS))
+        if restart.function is None:
+            if given:
+                raise NotSupported("invokeRestart(\"%s\") with arguments" % restart.name)
+            raise Exit(restart.token, ())
+        from .args import match
+        try:
+            match(Lang(sym(INNER), [(tag, v) for tag, v, _ in given]), restart.function.signature, None)
+        except RError:
+            # (R's message shows the arguments as its own code gives them)
+            raise NotSupported("a restart invoked with arguments its function doesn't take")
+        raise Exit(restart.token, Invoked(restart, given))
 
 
 def get_err_message(sess, call, args):
@@ -770,6 +784,17 @@ def line(call, first_only=False):
     return " in " + (lines[0] if first_only else "".join(lines))
 
 
+def _joined(m, what, before="", after=""):
+    """The elements of a condition's message m, a vector, joined between before and after."""
+    from .strings import CHAR_BYTES, _as_chars
+    # (its elements as strings, where they aren't, then the text)
+    made = 0 if m.type == "character" else mem.ELEMENT_BYTES["character"] * len(m.data) + mem.text_extra(m)
+    with mem.hold(made + 3 * mem.ELEMENT_BYTES["list"] * len(m.data)):
+        parts = [before] + ["NA" if s is None else s for s in _as_chars(m, what)] + [after]
+        with mem.hold(CHAR_BYTES * sum(map(len, parts))):
+            return "".join(parts)
+
+
 def shown(sess, v):
     """What print() writes."""
     if isinstance(v, Partial):
@@ -777,8 +802,7 @@ def shown(sess, v):
     m, call = asked(sess, v)
     if not isinstance(m, RVector) or None in m.data:
         raise NotSupported("printing a condition whose message isn't a string")
-    from .strings import _as_chars
-    return "<%s%s: %s>\n" % (classes_of(v)[0], line(call), "".join(_as_chars(m, "print()")))
+    return _joined(m, "print()", "<%s%s: " % (classes_of(v)[0], line(call)), ">\n")
 
 
 def as_text(v):
@@ -788,7 +812,8 @@ def as_text(v):
     from . import _RUNNING
     m, call = asked(_RUNNING[0][-1], v)
     kind = "Error" if "error" in classes_of(v) else classes_of(v)[0]
-    return "%s%s: %s\n" % (kind, line(call, True), text(m))
+    text(m)
+    return _joined(m, "as.character()", "%s%s: " % (kind, line(call, True)), "\n")
 
 
 def _forced(steps, name):
@@ -845,7 +870,8 @@ def print_try_error(sess, v, digits):
     from .base import print_value
     condition = shown(sess, v.attrs["condition"])
     print_value(sess, RVector(v.type, v.data), digits)
-    sess.write_out('attr(,"class")\n[1] "try-error"\nattr(,"condition")\n' + condition)
+    sess.write_out('attr(,"class")\n[1] "try-error"\nattr(,"condition")\n')
+    sess.write_out(condition)
 
 
 def as_vector(v, what):
@@ -894,7 +920,11 @@ def _constructor(name, classes, coerced=True):
             raise err
         if coerced:
             from .strings import _as_chars
-            message = chr_(list(_as_chars(as_vector(message, "%s()" % name), "%s()" % name)))
+            message = as_vector(message, "%s()" % name)
+            # (strings already are copied by their places only)
+            n, kind = len(message.data), "list" if message.type == "character" else "character"
+            with mem.hold(mem.ELEMENT_BYTES[kind] * n + (mem.text_extra(message) if isinstance(message, RVector) else 0), n):
+                message = chr_(list(_as_chars(message, "%s()" % name)))
         return make(message, given, tuple(own) + classes, fields)
     return construct
 
@@ -923,10 +953,9 @@ def stop_condition(sess, call, args, condition):
 
 def message_text(m):
     """What message(cond) writes: the elements of its message m, joined."""
-    from .strings import _as_chars
     if not isinstance(m, RVector):
         raise NotSupported("message() of this condition")
-    return "".join("NA" if s is None else s for s in _as_chars(m, "message()"))
+    return _joined(m, "message()")
 
 
 def _signal_condition(sess, call, arg):

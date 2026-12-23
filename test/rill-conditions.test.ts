@@ -229,7 +229,7 @@ print(json.dumps([want, points, bad[:4]]))
   assert.deepEqual(bad, []);
 });
 
-test("deparse(), bquote(splice =), as.expression(), c(), do.call() and parse() reserve what they build", () => {
+test("calls, conditions and their texts reserve what they build, and are refused where it is too much", () => {
   const r = spawnSync("python3", ["-I", "-B", "-c", `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
@@ -241,7 +241,17 @@ for setup, src in (
         ("x <- 1:30000", "r <- bquote(f(..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x)), splice = TRUE)"),
         ("x <- 1:300000", "r <- as.expression(x)"), ("x <- 1:300000", "r <- c(quote(a), x)"),
         ("x <- as.list(1:200000)", "r <- do.call(list, x)"),
-        ('x <- paste(rep("a", 100000), collapse = "+")', "r <- parse(text = x)")):
+        ('x <- paste(rep("a", 100000), collapse = "+")', "r <- parse(text = x)"),
+        ("x <- as.list(1:20000); f <- function(...) substitute(list(%s))" % ", ".join(["..."] * 100), "r <- do.call(f, x)"),
+        ("x <- as.list(1:80000); f <- function(...) match.call()", "r <- do.call(f, x)"),
+        ("x <- as.list(1:200000)", "r <- as.call(x)"), ("z <- as.call(rep(list(quote(a)), 1400000))", "r <- as.list(z)"),
+        ("z <- as.call(rep(list(quote(a)), 200000))", "z[[3]] <- 1"), ("z <- as.call(rep(list(quote(a)), 200000))", "r <- z[-1]"),
+        ("z <- as.call(rep(list(quote(a)), 200000))", "r <- c(z, 1:120000)"),
+        ('m <- simpleMessage(rep(paste(rep("a", 100000), collapse = ""), 120))', "print(m)"),
+        ('m <- simpleMessage(rep(paste(rep("a", 100000), collapse = ""), 120))', "message(m)"),
+        ('m <- simpleError(paste(rep("a", 12000000), collapse = ""))', "r <- as.character(m)"),
+        ('m <- simpleError(paste(rep("a", 12000000), collapse = ""))', "r <- try(stop(m), silent = TRUE)"),
+        ('x <- paste(rep("a\\n", 1500000), collapse = "")', "r <- deparse(x)")):
     row = [src]
     for allowed in (1 << 40, 40 << 20):
         out = []
@@ -260,7 +270,7 @@ for setup, src in (
         used = tracemalloc.get_traced_memory()[1]
         tracemalloc.stop()
         mem.Reservation.__enter__ = real
-        row += [out[0][:29] if out else "", used <= max(peak[0], 1 << 20) if allowed == 1 << 40 else used <= allowed]
+        row += [out[0][:29] if out and out[0].startswith("Error") else "", used <= max(peak[0], 1 << 20) if allowed == 1 << 40 else used <= allowed]
     rows.append(row)
 print(json.dumps(rows))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });

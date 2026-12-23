@@ -121,6 +121,9 @@ def _right(e, op, follow):
 DEPARSE_CUTOFF = 60
 # a part's own place in a line, and the line's
 PIECE_BYTES = 16
+# an argument's pieces (its separator, a place to break, its name, " = " and its value), a slot each, in the four lists
+# they pass through
+ARGUMENT_BYTES = 5 * 4 * mem.ELEMENT_BYTES["list"]
 BREAK = object()       # a place deparse may break a line
 
 
@@ -202,7 +205,9 @@ def _pieces(e, style):
             continue
         if isinstance(x, _Tail):
             x, follow = x.node, x.rank
-        parts = _expand(x, style, level > 0 and not (within and _open_ended(x) and _one_line(within)), follow)
+        many = len(x.args) if isinstance(x, Lang) else 0
+        with mem.hold(ARGUMENT_BYTES * many) if many > 1000 else mem.NOTHING:
+            parts = _expand(x, style, level > 0 and not (within and _open_ended(x) and _one_line(within)), follow)
         if isinstance(parts, str):
             yield parts
         else:
@@ -489,7 +494,8 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None, backt
         held += PIECE_BYTES + 4 * level
         # (four spaces a level, two past the fourth)
         cur, width = ["    " * min(level, 4) + "  " * max(level - 4, 0)], 4 * min(level, 4) + 2 * max(level - 4, 0)
-    lines.append("".join(cur))
+    with mem.hold(held if held > checked else 0):
+        lines.append("".join(cur))
     return lines
 
 

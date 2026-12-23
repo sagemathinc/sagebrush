@@ -10,6 +10,7 @@ lists, matrices and the rest.
 
 import math
 
+from . import mem
 from .values import MATCH_ATTRS, MISSING, NULL, Lang, RClosure, RExpr, Sym, RVector, cplx_na, cplx_parts
 
 
@@ -165,9 +166,16 @@ def _escape_cp(cp):
     return ("\\u%04x" % cp) if cp < 0x10000 else ("\\U{%06x}" % cp)
 
 
+def plain_text(s, quote='"'):
+    """Whether escape_string(s, quote) is s."""
+    return s.isascii() and s.isprintable() and "\\" not in s and not (quote and quote in s)
+
+
 def escape_string(s, quote='"'):
     """s as print() shows it inside quotes: R's escapes, and R's own escaping of the characters it doesn't print
     (lib/_rill/uchar.py)."""
+    if plain_text(s, quote):
+        return s
     out = []
     uchar = None
     for c in s:
@@ -448,7 +456,14 @@ def _element(v, x, scipen=None):
     if v.type == "double":
         return deparse_number(x, scipen=scipen)
     if v.type == "character":
-        return "NA_character_" if x is None else '"' + escape_string(x) + '"'
+        if x is None:
+            return "NA_character_"
+        if plain_text(x):
+            return '"%s"' % x
+        # (a slot for each character as it is escaped, an eighth more as they grow, its text of up to four bytes, and
+        # that in quotes)
+        with mem.hold(17 * len(x)):
+            return '"%s"' % escape_string(x)
     if v.type == "complex":
         # (each part at 15 digits, R 4.5.3: 0+2i; parenthesized as an operator's operand, _operand)
         if x is None:
