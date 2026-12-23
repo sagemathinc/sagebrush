@@ -505,3 +505,18 @@ print(t.shape, [v.shape for v in c], k, np.isnan(fp), ier, msg)
 `], { encoding: "utf8" });
   assert.equal(out, "(11,) (11,) 3 True True True 10 Error on input data\n(0,) [(0,), (0,)] 3 True 10 Error on input data\n");
 });
+
+// A deliberate difference from SciPy 1.18.1, whose construct_fast evaluates the coefficients as powers
+// (design/scipy-deviations.md): the value is 1*(1 - x) + 3*x at x = 1/2, as from the constructor.
+test("scipy.interpolate: BPoly.construct_fast is the Bernstein polynomial of its constructor", () => {
+  const out = py(`
+import numpy as np
+from scipy.interpolate import BPoly
+c, x = np.array([[1., 2.], [3., 4.]]), np.array([0., 1., 2.])
+at = np.linspace(-.5, 2.5, 13)
+p, q = BPoly(c, x), BPoly.construct_fast(c, x)
+print(q(.5), 1*(1 - .5) + 3*.5, q.derivative().c.tolist())
+print(p(at).tolist() == q(at).tolist(), p.integrate(0, 2) == q.integrate(0, 2), p.antiderivative().c.tolist() == q.antiderivative().c.tolist())
+`);
+  assert.equal(out, "2.0 2.0 [[2.0, 2.0]]\nTrue True True\n");
+});
