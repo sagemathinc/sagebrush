@@ -315,10 +315,13 @@ def _lfun_point(s, prec):
     """s as a pair (re, im) of dyadic Fractions.  Exact for an integer, a
     dyadic rational, a float or complex, and an element of a real or complex
     field of any precision; any other number (1/3, sqrt(2), pi*I) is rounded
-    to 2 prec + 64 significant bits in each part.  NumPy's scalars are read
-    exactly.  A decimal literal is read by its digits (0.3 is 3/10, rounded
-    as 1/3 is), except that for prec <= 53 one that is a double is that
-    double.  ValueError for an s that is not finite."""
+    to 2 prec + 64 significant bits in each part (_settled_point says how a
+    symbolic expression is evaluated for that).  NumPy's scalars and arrays
+    of dimension 0 are read exactly.  A decimal literal, or a string such as
+    "0.3" or "1+2j", is read by its digits (0.3 is 3/10, rounded as 1/3 is),
+    except that for prec <= 53 a literal that is a double is that double, and
+    a string's numbers are the nearest doubles.  ValueError for an s that is
+    not finite."""
     from fractions import Fraction
     from _sage_real import ComplexField, ComplexNumberMP, RealNumberMP, _lit_of
     C = ComplexField(2 * prec + 64)
@@ -340,7 +343,56 @@ def _numpy_fraction(x):
     return Fraction(float(x))
 
 
+def _complex_string(t):
+    """The strings of the real and imaginary parts of "2", "1+2j", "-I" or
+    "1 - 2.5e-3*I"."""
+    t = "".join(str(t).split())
+    if t[:1] == "(" and t[-1:] == ")":
+        t = t[1:-1]
+    if t[-1:] not in ("i", "j", "I", "J"):
+        return t, "0"
+    t = t[:-1]
+    if t[-1:] == "*":
+        t = t[:-1]
+    # (the sign that begins the imaginary part: the last one that is not an
+    # exponent's)
+    i = max([j for j in range(len(t)) if t[j] in "+-" and (j == 0 or t[j - 1] not in "eE")] or [0])
+    im = t[i:]
+    return t[:i] or "0", im + "1" if im in ("", "+", "-") else im
+
+
+def _settled_point(s, bits):
+    """s, neither exact nor correctly rounded by its own conversion (a
+    symbolic expression), as a number of ComplexField(bits): evaluated with
+    rising precision, bits, 2 bits, ... up to max(8192, 4 bits), until two
+    evaluations agree to that many bits in each part, for an expression can
+    cancel (2^400 log(1 + 2^-400)).  A part that is 0 every time is taken for
+    0; ArithmeticError for one that does not settle."""
+    from _sage_real import ComplexField
+    top, last = max(8192, 4 * bits), None
+    p = bits
+    while True:
+        z = ComplexField(p)(s)
+        now = (z._re._q(), z._im._q())
+        if last is not None:
+            zero = [not a and not b for a, b in zip(last, now)]
+            near = [b and abs(a - b) * 2**bits <= abs(b) for a, b in zip(last, now)]
+            if all(near) or (p >= top and all(x or y for x, y in zip(zero, near))):
+                return ComplexField(bits)(z)
+        if p >= top:
+            raise ArithmeticError("s = %s cannot be evaluated: its digits do not settle up to %d bits (a part may be 0)" % (s, p))
+        last, p = now, min(2 * p, top)
+
+
 def _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_of):
+    if getattr(s, "shape", None) == () and hasattr(s, "__array__"):
+        s = s[()]  # (an array of dimension 0: its element)
+    if isinstance(s, str):
+        re_, im = _complex_string(s)
+        if prec <= 53:
+            return Fraction(float(re_)), Fraction(float(im))
+        R = C._real_field()
+        return R(re_)._q(), R(im)._q()
     kind = getattr(getattr(s, "dtype", None), "kind", None)
     if kind is not None and getattr(s, "shape", None) == ():
         if kind == "c":
@@ -368,7 +420,7 @@ def _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_
     if hasattr(s, "_mpc_"):  # (mpmath's)
         return part(s.real), part(s.imag)
     if not isinstance(s, (int, float, Fraction, RealNumberMP, ComplexNumberMP)) and type(s).__name__ != "Rational":
-        s = C(s)
+        s = C(s) if getattr(s, "_s", None) is None else _settled_point(s, 2 * prec + 64)
     if isinstance(s, ComplexNumberMP):
         return part(s._re), part(s._im)
     return part(s), Fraction(0)
@@ -405,6 +457,39 @@ def lseries_number(E, s, k=0, prec=53):
     return re if s[1] == 0 else K(re, R((v[2] + v[3]) / 2))
 
 
+def _near_integer(s, prec):
+    """(n, x, y) with s = n + x + I*y for an integer n >= 2 and
+    0 < |x + I*y| < 2^-(prec + 8), else None."""
+    n = round(s[0])
+    x, y = s[0] - n, s[1]
+    eps2 = x * x + y * y
+    return (n, x, y) if n >= 2 and 0 < eps2 * 4**(prec + 8) < 1 else None
+
+
+def _lseries_beside(r, x, y):
+    """lseries_values' dict at n + d, d = x + I*y, from the dict r at the
+    integer n >= 2 with one derivative more: next to n the evaluator loses
+    all its bits to a pole of Gamma(2 - s).  Taylor's formula,
+        L^(j)(n + d) = L^(j)(n) + d L^(j+1)(n) + R,
+    where |R| is at most |d|^2/2 times the largest |L^(j+2)| between n and
+    n + d.  There Re s > 1.99, so a circle of radius 0.39 about a point of it has
+    Re s > 1.6, where |L| <= zeta(1.1)^2 < 113 (|a_m| <= d(m) sqrt(m)), and
+    Cauchy's estimate gives |L^(m)| <= 113 m!/0.39^m.  The L^(j)(n) are
+    real."""
+    from fractions import Fraction
+    d2, out = x * x + y * y, []
+    rest = 113 * d2 / 2 * 2 / Fraction(39, 100)**2
+    for j in range(len(r["derivs"]) - 1):
+        # (rest is the bound of |R| for j: (j + 2)! / 0.39^(j + 2))
+        lo, hi = r["derivs"][j][:2]
+        a, b = r["derivs"][j + 1][:2]
+        u, v = sorted((x * a, x * b)), sorted((y * a, y * b))
+        box = (lo + u[0] - rest, hi + u[1] + rest, v[0] - rest if y else 0, v[1] + rest if y else 0)
+        out.append(box + (complex(float((box[0] + box[1]) / 2), float((box[2] + box[3]) / 2)),))
+        rest = rest * (j + 3) / Fraction(39, 100)
+    return dict(r, derivs=out)
+
+
 def lseries_values(E, s, k=0, prec=53, check=True):
     """L^(j)(E, s) for j <= k, enclosed on balls (engine/ap/src/lfun.rs):
     sagebrush.ap.lfun's dict, at s as _lfun_point reads it (a tuple is such a
@@ -416,6 +501,9 @@ def lseries_values(E, s, k=0, prec=53, check=True):
     from _sagebrush_lib import ap as _apm
     if not isinstance(s, tuple):
         s = _lfun_point(s, prec)
+    near = _near_integer(s, prec)
+    if near:
+        return _lseries_beside(lseries_values(E, (near[0], 0), k + 1, prec, check), near[1], near[2])
     ld = E._ldata()
     # (known from an earlier evaluation; the check verifies it for new data)
     eps = getattr(ld, "lfun_eps", None)

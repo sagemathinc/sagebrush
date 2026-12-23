@@ -5088,9 +5088,13 @@ class _LSeries:
         is a power of 2, a float or complex, or an element of a real or
         complex field of any precision.  Any other s (1/3, sqrt(2), pi*I) is
         first rounded to 2 prec + 64 significant bits in each part, and the
-        value is L at that rounded s.  A decimal literal is read by its
-        digits (above 53 bits, 0.3 is 3/10), except that at 53 bits one that
-        is a double is that double; RR(3/10) is always its double.
+        value is L at that rounded s.  A symbolic expression is evaluated with
+        rising precision until its digits settle, up to 8192 bits or more; a
+        part that is 0 in all of these evaluations is taken for 0.  A decimal
+        literal, or a string ("1+2j"), is read by its digits (above 53 bits,
+        0.3 is 3/10), except that at 53 bits a literal that is a double is
+        that double, and a string's numbers are the nearest doubles;
+        RR(3/10) is always its double.
 
         The error is about 2^-prec relative to |L(E, s)| (a complex value's
         smaller part can have fewer correct digits); where the value cannot
@@ -5119,7 +5123,9 @@ class _LSeries:
             sage: L(1 + I).parent()
             Complex Field with 128 bits of precision
 
-        The coefficients are checked again whenever they change::
+        The functional equation is checked again whenever the coefficients
+        change (this notices most wrong ones, not those that satisfy it too
+        or that change nothing at this precision)::
 
             sage: E = EllipticCurve('11a1'); L = E.lseries().dokchitser()
             sage: L(2)  # abs tol 1e-14

@@ -60,6 +60,45 @@ near(L(sqrt(2)), "0.38131365631791734304743314965831563722499092147149")
 near(L(3/10), "0.057746062352156063705652353225179568828780636073235")
 assert L(0.3) == L(3/10) and L(float(0.3)) == L(RR(3/10)) == L(QQ(Fraction(0.3))) != L(3/10)
 
+# beside an integer n >= 2, where Gamma(2 - s) has a pole: the values at 2 and
+# 3 move by 2^-600 only, a tiny imaginary part keeps its digits, and the values
+# on both sides of the switch to Taylor's formula agree with it
+L2, D2 = "0.54604803621501351833412666043344433859065366199738", "0.25622960994439586935"
+near(L(2 + 2^-600), L2)
+near(L(3 + 2^-600), "0.75272314738905134378910229431485755079")
+near(L(5 - 2^-300), L(5))
+near(L.derivative(2 + 2^-600, 1), L.derivative(2, 1))
+v = L(2 + I/2^600)
+near(v.real(), L2)
+assert abs(v.imag() / R("6.1749282703256310832916363693106162454e-182") - 1) < 2^-120, v
+for M, prec in ((L, 128), (E.lseries().dokchitser(), 53)):
+    for n in (2, 3, 6):
+        for e in (prec + 6, prec + 7, prec + 8, prec + 9, prec + 12):
+            a = _ec.lseries_values(E, (n + Fraction(1, 2^e), Fraction(-1, 2^e)), 1, prec)["derivs"]
+            b = _ec.lseries_values(E, (n, 0), 2, prec + 40)["derivs"]
+            for j in (0, 1):  # (the enclosures meet)
+                t = [b[j + 1][0] / 2^e, b[j + 1][1] / 2^e]
+                tiny = Fraction(10^6, 4^e)
+                assert a[j][0] <= b[j][1] + max(t) + tiny and b[j][0] + min(t) - tiny <= a[j][1], (prec, n, e, j)
+                assert a[j][2] <= -min(t) + tiny and -max(t) - tiny <= a[j][3], (prec, n, e, j)
+
+# strings, and arrays of dimension 0
+near(L("1+2j"), "0.40432314778227363521168312392073267108", "0.89914488181856095701838673853290567419")
+for a, b in (("2", (2, 0)), (" 1 - 2.5e1*I", (1, -25)), ("-I", (0, -1)), ("(1e+2+3j)", (100, 3)), ("5e-1", (Fraction(1, 2), 0)), ("+j", (0, 1))):
+    assert _ec._lfun_point(a, 128) == _ec._lfun_point(a, 53) == b, (a, _ec._lfun_point(a, 128))
+assert L("0.3") == L(3/10) and E.lseries()("0.3") == E.lseries()(float(0.3))
+for x in (np.float64(0.1), np.int64(2), np.complex128(1 + 0.5j)):
+    assert _ec._lfun_point(np.array(x), 128) == _ec._lfun_point(x, 128)
+if hasattr(np, "longdouble"):  # (in CPython's NumPy)
+    x = np.longdouble(-1) + np.longdouble(2)**-60
+    assert _ec._lfun_point(np.array(x), 128) == _ec._lfun_point(x, 128) == (-1 + Fraction(1, 2^60), 0)
+
+# a symbolic expression that cancels
+near(L(2^400 * log(1 + 2^-400)), "0.25384186085591068433775892335090946104")
+for a, b in ((pi*I, (0, pi)), (sqrt(2) + I, (sqrt(2), 1))):
+    w = L(ComplexField(400)(RealField(400)(b[0]), RealField(400)(b[1])))
+    near(L(a), w.real(), w.imag())
+
 # the functional equation Lambda(s) = w Lambda(2 - s) at a complex s
 import mpmath
 with mpmath.workprec(200):
@@ -78,12 +117,13 @@ with mpmath.workprec(200):
 for f, e in ((lambda: E.lseries().dokchitser(prec=5000), NotImplementedError), (lambda: E.lseries().dokchitser(prec=0), ValueError),
              (lambda: L(RR("nan")), ValueError), (lambda: ap.lfun(E._ldata().an, 11, Fraction(1, 3)), ValueError),
              (lambda: L(float("inf")), ValueError), (lambda: L(RR("inf")), ValueError),
-             (lambda: ap.lfun(E._ldata().an, 11, RealField(100)(2)), TypeError)):
+             (lambda: ap.lfun(E._ldata().an, 11, RealField(100)(2)), TypeError), (lambda: ap.lfun(E._ldata().an, 11, (1, 2, 3)), ValueError),
+             (lambda: L("1+2k"), (TypeError, ValueError)), (lambda: L(""), (TypeError, ValueError)), (lambda: L("nan"), ValueError)):
     try:
         f()
     except e:
         continue
-    raise AssertionError("no %s" % e.__name__)
+    raise AssertionError("no %s" % (e,))
 
 
 # the data: a changed a_2 fails the check at the next evaluation
@@ -134,6 +174,14 @@ F = EllipticCurve(A)
 F.lseries()(1)
 F._ldata().N = 12
 refused(lambda: F.lseries()(1))
+
+# a multiple of the coefficients (it satisfies the functional equation too)
+F = EllipticCurve(A)
+M = F.lseries()
+M(1), M(2)
+F._ldata().an[:] = [2*x for x in F._ldata().an]
+refused(lambda: M(1))
+refused(lambda: M(2))
 
 # more than 4096 bits needed: refused (a stand-in evaluator with the value 2^-200)
 real, calls, TINY = _ec.lseries_values, [], 200

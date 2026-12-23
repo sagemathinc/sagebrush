@@ -57,7 +57,9 @@ def lfun(an, n, s, k=0, prec=53, eps=None, check=True):
     data in the engine (check=True: again when a_n change, or when more of
     them or more precision are needed); check=False (with eps) skips it, the
     caller vouching for the data; check="always" repeats it.  Raises ArithmeticError
-    when the check fails (wrong conductor or coefficients)."""
+    when the check fails (wrong conductor or coefficients) and when a_1 is not
+    1; wrong coefficients that satisfy the functional equation with a_1 = 1,
+    or that change nothing at this precision, are not noticed."""
     from ._engine import call
     from fractions import Fraction
     if isinstance(s, complex):
@@ -68,6 +70,12 @@ def lfun(an, n, s, k=0, prec=53, eps=None, check=True):
         # (never through complex(), which would round it)
         raise TypeError("s must be an int, float, complex or dyadic Fraction, or a pair of real ones, not %s"
                         % type(s).__name__)
+    if len(s) != 2:
+        raise ValueError("s must be a pair (re, im), not %d numbers" % len(s))
+    an = [int(x) for x in an]
+    if len(an) > 1 and an[1] != 1:
+        # (a multiple of the coefficients satisfies the functional equation too)
+        raise ArithmeticError("L-function evaluation: CheckFailed (a_1 is %d, not 1)" % an[1])
 
     def exact(x):
         # (x exactly, as [m, e] with x = m 2^e: a JSON number's decoding may
@@ -77,7 +85,7 @@ def lfun(an, n, s, k=0, prec=53, eps=None, check=True):
             raise ValueError("s must be dyadic (a denominator that is a power of 2), not %s" % q)
         return [str(q.numerator), 1 - q.denominator.bit_length()]
 
-    r = call("ec_lfun", an=[int(x) for x in an], n=int(n), re=exact(s[0]), im=exact(s[1]), k=int(k),
+    r = call("ec_lfun", an=an, n=int(n), re=exact(s[0]), im=exact(s[1]), k=int(k),
              prec=int(prec), eps=None if eps is None else int(eps), check=check if check == "always" else bool(check))
     if "need" in r:
         return r
