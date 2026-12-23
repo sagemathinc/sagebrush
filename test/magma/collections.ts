@@ -82,7 +82,7 @@ test("membership, coercion, map application and incomplete sequences: Magma's er
     ["Integers(6)!(GF(3)!2);", "Runtime error in '!': Illegal coercion LHS: RngIntRes RHS: FldFinElt"],
     ["Integers(3)!(GF(5)!4);", "Runtime error in '!': Illegal coercion LHS: RngIntRes RHS: FldFinElt"],
     // (a range of more than a machine word's elements: refused for its size, never walked)
-    ["f([1..2^63]);", "a collection of more than 1000000 elements is not supported yet"],
+    ["f([1..2^63]);", "This limit is the same whatever memory there is: more memory or a larger machine won't help."],
     ["Rationals()![1..2^63];", "Runtime error in '!': Sequence must have length 2 to lift into this field LHS: FldRat RHS: [RngIntElt]"],
     ["Integers()![1..2^63];", "Runtime error in '!': Illegal coercion LHS: RngInt RHS: [RngIntElt]"],
     ["{FunctionField(Integers()) | 1} join {FunctionField(GF(5)) | 1};", "elements of function fields over the integers and over a finite field in one collection are not supported yet"],
