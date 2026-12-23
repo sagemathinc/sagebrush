@@ -1950,6 +1950,8 @@ class Series:
             sage: g == g, g == g + 9, g == g + 3, S([Qp(3, 5)(0, 2)], 3) == 0
             (True, True, False, True)
         """
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         o = self._coerce(o)
         if o is None:
             return False
@@ -1975,7 +1977,8 @@ class Series:
         return True
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # equality is at the common precision, so u + O(u^2) equals u + u^2

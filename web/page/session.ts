@@ -59,7 +59,9 @@ export function pageSession(p: PageContext) {
       dirty = true;
       if (p.current.id === id && p.nbHistory && !nbJournal) await p.nbHistory.drain(source.db);
     };
-    const existing = nbJournal?.history ?? draining.get(id);
+    // (a CoCalc notebook's history has an id of its own, its project's and account's, #22721)
+    const historyId = source?.historyId ?? id;
+    const existing = nbJournal?.history ?? draining.get(historyId);
     if (existing) {
       showHistory(id, existing);
       return;
@@ -72,7 +74,7 @@ export function pageSession(p: PageContext) {
       if (!p.ttEl.hidden) p.ttRefresh(true);
       return;
     }
-    const store = new p.IdbPatchStore(hdb, id);
+    const store = new p.IdbPatchStore(hdb, historyId, { owner: () => source?.historyOwner?.() ?? null });
     let NotebookHistory: any;
     try { ({ NotebookHistory, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
     if (!shown() && !dirty && !queue.length) return;
