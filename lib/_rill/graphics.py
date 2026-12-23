@@ -3457,8 +3457,10 @@ def _names_in_figure(sess, usr, positions, words, horiz):
                 out = max(out, 504 * _text_width(plain, cex) + 0.6 * size * (len(line) - len(plain)))
             return out
         # (a name starts at least the width of an "m", 0.833 of the size, after the end of the last one drawn, else it is
-        # left out: R 4.5.3's pdf() leaves it out 9.9 points after and draws it 10.1 after, at 12 points, for three
-        # pairs of names, along both axes; at 10 points, par(mfrow = c(2, 2)), out at 7.85 and drawn at 8.55)
+        # left out: R 4.5.3's pdf() leaves it out 0.02 points before that and draws it 0.02 after, at the size the names
+        # have there, 12 points in one panel and in 1 x 2, 10 in 2 x 2 and 8 in 3 x 3 and 1 x 3, by par(mfrow =),
+        # par(mfcol =) and layout(), for two pairs of names along both axes, in barplot() and boxplot():
+        # rill-graphics.test.ts, "names under bars and boxes")
         kept, end = [], -math.inf
         for m in middles:
             half = width(m[2]) / 2

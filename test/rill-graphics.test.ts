@@ -934,3 +934,78 @@ print(json.dumps(dict(labels=labels, blank=blank, bare=bare.count('<path d="M'),
   // (a bad colour for a later column: the columns before it stay, with the titles)
   assert.deepEqual(got.later, [2, "M"]);
 });
+
+test("R graphics: names under bars and boxes are left out by their size in the layout", () => {
+  const got = run(SHOW + `
+import re
+def names(layout, call):
+    svg = figures("{ %s; %s }" % (layout, call))[-1][0]
+    return [w for w in re.findall(r"<text[^>]*>([^<]*)</text>", svg) if re.match("[A-Za-z]", w)]
+# (per layout: the distance of two names at 3 and 3 + d in a window from 0 to 10, 0.1 point below the limit and 0.1
+# above it, upright and then horizontal)
+near = {
+    'par(mfrow = c(1, 1))': [0.857, 0.862, 0.957, 0.963],
+    'par(mfrow = c(1, 2))': [2.184, 2.198, 0.957, 0.963],
+    'par(mfrow = c(2, 2))': [1.664, 1.676, 2.084, 2.099],
+    'layout(matrix(1:9, 3))': [2.169, 2.189, 2.937, 2.964],
+}
+MONTHS = "January February March April May June July August".split()
+pairs, months, sizes = [], [], []
+for layout, d in near.items():
+    for k, (flat, lim) in enumerate((("", "xlim"), (", horiz = TRUE", "ylim"))):
+        for u in d[2 * k:2 * k + 2]:
+            pairs.append(len(names(layout, 'barplot(c(1, 1), names.arg = c("alpha", "bet"), space = c(2.5, %r), %s = c(0, 10)%s)' % (round(u - 1, 3), lim, flat))))
+            pairs.append(len(names(layout, 'boxplot(list(1:3, 2:4), names = c("alpha", "bet"), at = c(3, %r), xlim = c(0, 10)%s)' % (round(3 + u, 3), flat.replace("horiz", "horizontal")))))
+        months.append(sorted(names(layout, 'barplot(rep(1, 8), names.arg = month.name[1:8]%s)' % flat), key=lambda w: MONTHS.index(w)))
+        months.append(sorted(names(layout, 'boxplot(rep(list(1:3), 8), names = month.name[1:8]%s)' % flat.replace("horiz", "horizontal")), key=lambda w: MONTHS.index(w)))
+    svg = figures("{ %s; barplot(1, names.arg = 'alpha') }" % layout)[-1][0]
+    sizes.append(float(re.search(r'font-size="([^"]+)"[^>]*>alpha<', svg)[1]))
+print(json.dumps([pairs, months, sizes]))
+`);
+  // (the names in R 4.5.3's pdf(compress = FALSE) output of the same calls; bars and boxes alike)
+  assert.deepEqual(got[0], Array(8).fill([1, 1, 2, 2]).flat(), "one name below the limit, both above it");
+  const most = ["January", "March", "April", "May", "June", "July", "August"];
+  const third = ["January", "April", "June"];
+  const second = ["January", "March", "May", "July"];
+  const fourth = ["January", "May", "August"];
+  assert.deepEqual(got[1], [most, most, third, most, second, third, third, fourth].flatMap(m => [m, m]),
+    "one panel, 1 x 2, 2 x 2 and 3 x 3, each upright and then horizontal");
+  // (R's 12, 12, 10 and 8 points: design/rill.md section 14)
+  assert.deepEqual(got[2], [12, 12, 9.96, 7.92]);
+});
+
+test("R graphics: legend()'s text, title, symbols and box follow the size of the page in a layout", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (new_page(sess, page), pages.append(page))[0]
+def keys(before, args):
+    figures(before + '; par(mar = c(4, 4, 2, 1)); plot(1:10, type = "n"); legend(%s)' % args)
+    page = pages[-1]
+    x0, x1, y0, y1 = page.usr
+    wide, high = (72 * inches for inches in page.pin)
+    sizes = [12 * page.cex * i[3] for i in page.items if i[0] == "text"]
+    radii = [2.7 * page.cex * i[3]["cex"] for i in page.items if i[0] == "xy" and i[2] == "p"]
+    left, bottom, right, top = [i for i in page.items if i[0] == "rect"][0][1][0]
+    return [sizes, radii, [(right - left) / (x1 - x0) * wide, (top - bottom) / (y1 - y0) * high]]
+befores = ("par(mfrow = c(1, 1))", "par(mfrow = c(1, 2))", "par(mfrow = c(2, 2))", "layout(matrix(1:4, 2))", "par(mfrow = c(3, 3))",
+           "par(mfcol = c(3, 1))", "graphics.off()")
+print(json.dumps([[keys(b, a) for a in (
+    '"bottomright", c("alpha", "bb"), fill = 2:3, lty = 1, pch = 1, title = "Title", inset = 0.05',
+    '3, 8, c("alpha", "bb"), pch = 1, pt.cex = c(2, 0.5), cex = 0.8')] for b in befores]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE), in points: the texts' size, the symbols' radii, the box's width and height. R rounds
+  // text to whole points; in a layout Rill doesn't: design/rill.md, "Sizes in a layout")
+  const one = [[12, [2.7, 2.7], [79.03, 57.6]], [10, [5.4, 1.35], [46.06, 34.56]]];
+  const two = [[10, [2.24, 2.24], [65.69, 47.81]], [8, [4.48, 1.12], [37.5, 28.68]]];
+  const three = [[8, [1.78, 1.78], [52.36, 38.02]], [6, [3.56, 0.89], [28.93, 22.81]]];
+  [one, one, two, two, three, three, one].forEach((want, k) => want.forEach(([size, radii, box], j) => {
+    const [sizes, r, b] = got[k][j];
+    assert.equal(sizes.length, 3 - j);
+    const layout = want === one ? 1 : want === two ? 0.83 : 0.66;
+    const drawn = layout === 1 ? size as number : 12 * layout * (j ? 0.8 : 1);
+    sizes.forEach((s: number) => assert.ok(Math.abs(s - drawn) < 0.01 && Math.abs(s - (size as number)) <= 0.5, `${k}, ${j}: ${sizes}`));
+    (radii as number[]).forEach((e, i) => assert.ok(Math.abs(r[i] - e) <= 0.011, `${k}, ${j}: ${r}`));
+    (box as number[]).forEach((e, i) => assert.ok(Math.abs(b[i] - e) <= 0.02, `${k}, ${j}: ${b}`));
+  }));
+});
