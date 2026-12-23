@@ -306,6 +306,13 @@
    "pr": 17481
   },
   {
+   "name": "sage_all.MixedIntegerLinearProgram.new_variable",
+   "old": "(self, binary=, integer=, real=, nonnegative=, name=, indices=, **kwds=)",
+   "new": "(self, real=, binary=, integer=, nonnegative=, name=, indices=)",
+   "reason": "Sage 10.10 positional order; was binary-first. new_variable(True) now declares a real family and new_variable(False, True) a binary one, as in Sage; an unknown keyword raises TypeError, as in Sage.",
+   "pr": 20589
+  },
+  {
    "name": "sage_all.find_root",
    "old": "(f, a, b, var=, xtol=, maxiter=)",
    "new": "(f, a, b, xtol=, rtol=, maxiter=, full_output=)",
