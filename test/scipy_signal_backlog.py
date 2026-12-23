@@ -123,6 +123,7 @@ rows = [
     (3, "(e := linalg.expm(np.array([[-1., 1e150], [0, -2.]]))).diagonal().round(8), (abs(e).max() / abs(np.array([[-1., 1e150], [0, -2.]])).max()).round(8)"),
     (3, "(e := linalg.expm(np.array([[-1 + 1j, 1e150], [0, -2.]]))).diagonal().round(8), (abs(e).max() / abs(np.array([[-1 + 1j, 1e150], [0, -2.]])).max()).round(8)"),
     (3, "(e := linalg.expm(np.array([[1., 0], [1e150, 1.]]))).diagonal().round(8), (abs(e).max() / abs(np.array([[1., 0], [1e150, 1.]])).max()).round(8)"),
+    (3, "(lambda e: (e.diagonal().round(8), (e[0] / [1, 1e9, 1e18, 1e27, 1e34]).round(8)))(linalg.expm(np.array([[1 + 2j, 1e9, 2e9j, 3e9, 1e9], [0, -1 + 1j, 1e9 + 1e9j, 1e9, 5e8], [0, 0, 2 - 1j, 1e9j, 1e9], [0, 0, 0, .5j, -1e9], [0, 0, 0, 0, -2 + 3j]])))"),
     (4, "s.symiirorder2(np.ones(32, 'f4'), .1, 1., 1e-50)[0].round(5)"),
     (4, "s.symiirorder1(np.ones(32, 'f4'), 1., .1, 1e-50)[0].round(5)"),
     (4, "s.symiirorder2(np.ones(100), -1.1, np.pi, .1)[:2].round(3)"),
