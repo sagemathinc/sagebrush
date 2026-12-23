@@ -316,7 +316,12 @@ export class CocalcProjectStore {
     if (this.opened && (this.state !== "refused" || this.pending) && this.ownUnsaved()) {
       const d = this.newestOwn();
       if (d) {
-        if (this.asking) { await this.recheck(); if (this.closed) throw gone(); }
+        if (this.asking) {
+          await this.recheck();
+          if (this.closed) throw gone();
+          // (the file read by this opening: outside changes are counted from here, whether it is attached yet or not)
+          if (this.lastDisk && !this.lastDisk.unknown) this.outsideFrom ??= this.lastDisk.text ?? null;
+        }
         return structuredClone(d);
       }
     }
