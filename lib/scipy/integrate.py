@@ -20,7 +20,8 @@ Where things come from:
   Kahaner, 1983; public domain), keeping their structure, 1-based work
   arrays, control flow and constants, as SciPy's C translation of the same
   code does: 21- and 15-point Gauss-Kronrod rules, the epsilon algorithm,
-  and QUADPACK's error estimates (see NOTICE.md).
+  and QUADPACK's error estimates. Breakpoints and weights follow SciPy
+  1.18.1's __quadpack.c (BSD-3-Clause, see _quadpack.py and NOTICE.md).
 - simpson and the trapezoid rules follow SciPy's formulas.
 
 Options that are not implemented raise NotImplementedError; none is ignored.
@@ -1427,6 +1428,30 @@ _MESSAGES = {0: "The solver successfully reached the end of the integration inte
              1: "A termination event occurred."}
 
 
+def _event_value(v):
+    # (a float of its own, as SciPy's compiled root finder reads each value: a 0-d array would be changed in place
+    # through its other names in _brentq; a NumPy complex scalar gives its real part)
+    if isinstance(v, (str, bytes)):
+        raise TypeError("must be real number, not %s" % type(v).__name__)
+    return float(v)
+
+
+def _event_sign(v):
+    # (a float with the value's own sign, as SciPy compares the values themselves with 0: a Decimal too small for a
+    # float is not a zero, and a complex number with real part 0 is ordered by its imaginary part)
+    if isinstance(v, np.ndarray) and v.size == 1:
+        v = v.item()
+    f = _event_value(v)
+    cplx = isinstance(v, (complex, np.complexfloating))
+    if cplx and v.imag != v.imag:
+        return math.nan
+    if f == 0:
+        w = v.imag if cplx else v
+        if w != 0:
+            return 5e-324 if w > 0 else -5e-324 if w < 0 else math.nan
+    return f
+
+
 def _brentq(f, a, b, xtol, rtol, maxiter=100):
     """A root of f in [a, b], where f changes sign: Brent's method (Brent,
     "Algorithms for Minimization without Derivatives", 1973, ch. 4)."""
@@ -1572,7 +1597,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             events = [(lambda t, x, ev=ev: ev(t, x, *args)) for ev in events]
         event_count = [0] * len(events)
         # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
-        g = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t0, solver.y) for ev in events)]
+        g = [_event_sign(v) for v in (ev(t0, solver.y) for ev in events)]
         t_events = [[] for _ in events]
         y_events = [[] for _ in events]
     else:
@@ -1594,7 +1619,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
         if events is not None:
             ya = solver.y
             # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
-            g_new = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t, ya) for ev in events)]
+            g_new = [_event_sign(v) for v in (ev(t, ya) for ev in events)]
             active = []
             for i in range(len(events)):
                 up = g[i] <= 0 <= g_new[i]
@@ -1607,7 +1632,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
                     sol = solver.dense_output()
                 for i in active:
                     event_count[i] += 1
-                roots = [_brentq(lambda tt, ev=events[i]: ev(tt, sol(tt)), t_old, t, 4 * _EPS, 4 * _EPS)
+                roots = [_brentq(lambda tt, ev=events[i]: _event_value(ev(tt, sol(tt))), t_old, t, 4 * _EPS, 4 * _EPS)
                          for i in active]
                 terminate = False
                 if any(event_count[i] >= max_events[i] for i in active):
@@ -2125,7 +2150,7 @@ _XGK21 = [0.995657163025808080735527280689003, 0.9739065285171717200779640120844
 _WGK21 = [0.011694638867371874278064396062192, 0.032558162307964727478818972459390,
           0.054755896574351996031381300244580, 0.075039674810919952767043140916190,
           0.093125454583697605535065465083366, 0.109387158802297641899210590325805,
-          0.123491976262065851077208980457029, 0.134709217311473325928054001771707,
+          0.123491976262065851077958109831074, 0.134709217311473325928054001771707,
           0.142775938577060080797094273138717, 0.147739104901338491374841515972068,
           0.149445554002916905664936468389821]
 _WG10 = [0.066671344308688137593568809893332, 0.149451349150580593145776339657697,
@@ -2133,7 +2158,7 @@ _WG10 = [0.066671344308688137593568809893332, 0.14945134915058059314577633965769
          0.295524224714752870173892994651338]
 _XGK15 = [0.991455371120812639206854697526329, 0.949107912342758524526189684047851,
           0.864864423359769072789712788640926, 0.741531185599394439863864773280788,
-          0.586087235467691130294144845693013, 0.405845151377397166906606412076961,
+          0.586087235467691130294144838258730, 0.405845151377397166906606412076961,
           0.207784955007898467600689403773245, 0.0]
 _WGK15 = [0.022935322010529224963732008058970, 0.063092092629978553290700663189204,
           0.104790010322250183839876322541518, 0.140653259715525918745189590510238,
@@ -2153,38 +2178,45 @@ def _qk_err(abserr, resabs, resasc):
 
 def _qk21(f, a, b):
     """QUADPACK's dqk21: (result, abserr, resabs, resasc)."""
+    return _qk(f, a, b, _XGK21, _WGK21, _WG10)
+
+
+def _qk(f, a, b, xgk, wgk, wg):
+    # dqk21 and dqk15w visit Gauss nodes first. Only the latter includes
+    # the centre in the Gauss sum.
+    n = len(xgk) - 1
     centr = 0.5 * (a + b)
     hlgth = 0.5 * (b - a)
     dhlgth = abs(hlgth)
-    resg = 0.0
     fc = f(centr)
-    resk = _WGK21[10] * fc
+    resg = wg[-1] * fc if n % 2 else 0.0
+    resk = wgk[n] * fc
     resabs = abs(resk)
-    fv1 = [0.0] * 10
-    fv2 = [0.0] * 10
-    for j in range(5):
+    fv1 = [0.0] * n
+    fv2 = [0.0] * n
+    for j in range(n // 2):
         jtw = 2 * j + 1
-        absc = hlgth * _XGK21[jtw]
+        absc = hlgth * xgk[jtw]
         f1 = f(centr - absc)
         f2 = f(centr + absc)
         fv1[jtw], fv2[jtw] = f1, f2
         fsum = f1 + f2
-        resg += _WG10[j] * fsum
-        resk += _WGK21[jtw] * fsum
-        resabs += _WGK21[jtw] * (abs(f1) + abs(f2))
-    for j in range(5):
+        resg += wg[j] * fsum
+        resk += wgk[jtw] * fsum
+        resabs += wgk[jtw] * (abs(f1) + abs(f2))
+    for j in range((n + 1) // 2):
         jtwm1 = 2 * j
-        absc = hlgth * _XGK21[jtwm1]
+        absc = hlgth * xgk[jtwm1]
         f1 = f(centr - absc)
         f2 = f(centr + absc)
         fv1[jtwm1], fv2[jtwm1] = f1, f2
         fsum = f1 + f2
-        resk += _WGK21[jtwm1] * fsum
-        resabs += _WGK21[jtwm1] * (abs(f1) + abs(f2))
+        resk += wgk[jtwm1] * fsum
+        resabs += wgk[jtwm1] * (abs(f1) + abs(f2))
     reskh = resk * 0.5
-    resasc = _WGK21[10] * abs(fc - reskh)
-    for j in range(10):
-        resasc += _WGK21[j] * (abs(fv1[j] - reskh) + abs(fv2[j] - reskh))
+    resasc = wgk[n] * abs(fc - reskh)
+    for j in range(n):
+        resasc += wgk[j] * (abs(fv1[j] - reskh) + abs(fv2[j] - reskh))
     result = resk * hlgth
     resabs *= dhlgth
     resasc *= dhlgth
@@ -2316,8 +2348,9 @@ def _qelg(n, epstab, res3la, nres):
         delta3 = e1 - e0
         err3 = abs(delta3)
         tol3 = max(e1abs, abs(e0)) * _EPS
-        if err2 <= tol2 and err3 <= tol3:
-            # e0, e1 and e2 are equal to within machine accuracy: converged
+        # Keep the strict comparisons: an unordered difference propagates
+        # through the error estimate instead of extending the epsilon table.
+        if not (err2 > tol2 or err3 > tol3):
             result = res
             abserr = err2 + err3
             return n, result, max(abserr, 5 * _EPS * abs(result)), nres
@@ -2363,71 +2396,125 @@ def _qelg(n, epstab, res3la, nres):
     return n, result, max(abserr, 5 * _EPS * abs(result)), nres
 
 
-def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
-    """QUADPACK's dqagse (and, with the 15-point transformed rule, dqagie).
-    Returns (result, abserr, neval, ier, last, alist, blist, rlist, elist, iord),
-    the lists 1-based."""
+def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, extra=None):
+    """QUADPACK dqagse/dqagie, dqagpe (pts) and dqawoe (omega).
+    They share the error ordering, bisection and epsilon table. The initial
+    partition and the test for when to extrapolate differ. Arrays are 1-based.
+    """
     alist = [0.0] * (limit + 1)
     blist = [0.0] * (limit + 1)
     rlist = [0.0] * (limit + 1)
     elist = [0.0] * (limit + 1)
     iord = [0] * (limit + 1)
-    level = None
-    alist[1], blist[1] = a, b
-    npts = 15 if infinite else 21
-
-    def neval_of(last):
-        return (30 * last - 15) * (2 if infinite == 2 else 1) if infinite else 42 * last - 21
-
-    if limit < 1 or (epsabs <= 0 and epsrel < max(50 * _EPS, 0.5e-28)):
-        return 0.0, 0.0, 0, 6, 0, alist, blist, rlist, elist, iord
-    ierro = 0
-    ier = 0
-    result, abserr, defabs, resabs = rule(a, b)
+    oscillatory = omega is not None
+    level = [0] * (limit + 1) if oscillatory or pts is not None else None
+    ierro = ier = 0
+    if pts is None:
+        alist[1], blist[1] = a, b
+        if oscillatory:
+            result, abserr, defabs, resasc, neval = rule(a, b, 0, False)
+            extra["nnlog"] = level
+        else:
+            result, abserr, defabs, resasc = rule(a, b)
+            neval = 21 if not infinite else 30 if infinite == 2 else 15
+        nint = 1
+        rlist[1], elist[1], iord[1] = result, abserr, 1
+        errsum = abserr
+    else:
+        # dqagpe inflates saturated local errors for prioritization, but
+        # tests the unmodified estimate for convergence on the first pass.
+        nint = len(pts) - 1
+        ndin = [0] * (nint + 1)
+        extra.update(pts=pts, ndin=ndin, level=level)
+        neval = 21 * nint
+        result = abserr = defabs = errsum = 0.0
+        for i in range(1, nint + 1):
+            u, v = pts[i - 1], pts[i]
+            val, err, mag, resasc = rule(u, v)
+            result += val
+            abserr += err
+            defabs += mag
+            if err == resasc and err != 0:
+                ndin[i - 1] = 1
+            alist[i], blist[i], rlist[i], elist[i], iord[i] = u, v, val, err, i
+        for i in range(1, nint + 1):
+            if ndin[i - 1]:
+                elist[i] = abserr
+            errsum += elist[i]
+        for i in range(1, nint):
+            k = i
+            for j in range(i + 1, nint + 1):
+                if elist[iord[k]] <= elist[iord[j]]:
+                    k = j
+            iord[i], iord[k] = iord[k], iord[i]
     dres = abs(result)
     errbnd = max(epsabs, epsrel * dres)
-    last = 1
-    rlist[1] = result
-    elist[1] = abserr
-    iord[1] = 1
     if abserr <= 100 * _EPS * defabs and abserr > errbnd:
         ier = 2
-    if limit == 1:
+    if limit == nint and (pts is None or nint > 1):
         ier = 1
-    if ier != 0 or (abserr <= errbnd and abserr != resabs) or abserr == 0:
-        return result, abserr, neval_of(last), ier, last, alist, blist, rlist, elist, iord
+    if ier or (abserr <= errbnd and (level is not None or abserr != resasc)) or abserr == 0:
+        last = 0 if oscillatory else nint
+        return result, abserr, neval, ier, last, alist, blist, rlist, elist, iord
+    last = nint
     rlist2 = [0.0] * 53
     res3la = [0.0] * 4
     rlist2[1] = result
-    errmax = abserr
-    maxerr = 1
+    maxerr = iord[1]
+    errmax = elist[maxerr]
     area = result
-    errsum = abserr
     abserr = _HUGE
     nrmax = 1
     nres = 0
-    numrl2 = 2
+    numrl2 = 1
+    extall = True
+    small = (b - a) * 0.75 if oscillatory else 0.0
+    if oscillatory:
+        # Start extrapolating only once the interval is short enough
+        # for dqk15w. Longer intervals use modified Clenshaw-Curtis.
+        extall = 0.25 * (b - a) * omega <= 2
+        if 0.5 * (b - a) * omega > 2:
+            numrl2 = 0
+    levmax = 1
+
+    def large(i):
+        if pts is not None:
+            return level[i] < levmax
+        return abs(blist[i] - alist[i]) > small
+
     ktmin = 0
     extrap = False
     noext = False
     iroff1 = iroff2 = iroff3 = 0
-    ksgn = 1 if dres >= (1 - 50 * _EPS) * defabs else -1
-    small = erlarg = ertest = correc = 0.0
+    threshold = (1 - 50 * _EPS) * defabs
+    ksgn = 1 if dres > threshold or (not infinite and dres == threshold) else -1
+    erlarg, ertest, correc = errsum, errbnd, 0.0
     sum_all = False
-    for last in range(2, limit + 1):
+    for last in range(nint + 1, limit + 1):
         a1 = alist[maxerr]
         b1 = 0.5 * (alist[maxerr] + blist[maxerr])
         a2 = b1
         b2 = blist[maxerr]
         erlast = errmax
-        area1, error1, resabs, defab1 = rule(a1, b1)
-        area2, error2, resabs, defab2 = rule(a2, b2)
+        if level is not None:
+            levcur = level[maxerr] + 1
+            level[maxerr] = level[last] = levcur
+        if oscillatory:
+            area1, error1, _, defab1, nev1 = rule(a1, b1, levcur, False)
+            area2, error2, _, defab2, nev2 = rule(a2, b2, levcur, True)
+            neval += nev1 + nev2
+        else:
+            area1, error1, _, defab1 = rule(a1, b1)
+            area2, error2, _, defab2 = rule(a2, b2)
+            neval += 42 if not infinite else 60 if infinite == 2 else 30
         area12 = area1 + area2
         erro12 = error1 + error2
         errsum = errsum + erro12 - errmax
         area = area + area12 - rlist[maxerr]
         if defab1 != error1 and defab2 != error2:
-            if abs(rlist[maxerr] - area12) <= 1e-5 * abs(area12) and erro12 >= 0.99 * errmax:
+            # Keep QUADPACK's rejection tests in their original direction.
+            # With NaN samples neither strict comparison is true.
+            if not (abs(rlist[maxerr] - area12) > 1e-5 * abs(area12) or erro12 < 0.99 * errmax):
                 if extrap:
                     iroff2 += 1
                 else:
@@ -2443,7 +2530,7 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
             ierro = 3
         if last == limit:
             ier = 1
-        if max(abs(a1), abs(b2)) <= (1 + 100 * _EPS) * (abs(a2) + 1000 * _TINY):
+        if max(abs(a1), abs(b2)) <= (1 + 100 * _EPS) * (abs(a2) + 1000 * (_EPS if oscillatory else _TINY)):
             ier = 4
         if error2 > error1:
             alist[maxerr] = a2
@@ -2465,25 +2552,34 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
             break
         if ier != 0:
             break
-        if last == 2:
-            small = 0.375 if infinite else abs(b - a) * 0.375
+        if last == 2 and pts is None and extall:
+            small = small * 0.5 if oscillatory else (b - a) * 0.375
             erlarg = errsum
             ertest = errbnd
-            rlist2[2] = area
+            numrl2 += 1
+            rlist2[numrl2] = area
             continue
         if noext:
             continue
+        if not extall:
+            width = abs(blist[maxerr] - alist[maxerr])
+            if width <= small:
+                small *= 0.5
+                if 0.25 * width * omega <= 2:
+                    extall = True
+                    erlarg, ertest = errsum, errbnd
+            continue
         erlarg -= erlast
-        if abs(b1 - a1) > small:
+        if (pts is not None and levcur < levmax) or (pts is None and abs(b1 - a1) > small):
             erlarg += erro12
         if not extrap:
             # is the interval to bisect next the smallest one?
-            if abs(blist[maxerr] - alist[maxerr]) > small:
+            if large(maxerr):
                 continue
             extrap = True
             nrmax = 2
         skip = False
-        if ierro != 3 and erlarg > ertest:
+        if ierro != 3 and not erlarg <= ertest:
             # the smallest interval has the largest error: before bisecting,
             # decrease the error over the larger intervals (erlarg), and extrapolate
             jupbnd = last
@@ -2492,7 +2588,7 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
             for _ in range(nrmax, jupbnd + 1):
                 maxerr = iord[nrmax]
                 errmax = elist[maxerr]
-                if abs(blist[maxerr] - alist[maxerr]) > small:
+                if large(maxerr):
                     skip = True
                     break
                 nrmax += 1
@@ -2500,28 +2596,30 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
             continue
         numrl2 += 1
         rlist2[numrl2] = area
-        numrl2, reseps, abseps, nres = _qelg(numrl2, rlist2, res3la, nres)
-        ktmin += 1
-        if ktmin > 5 and abserr < 1e-3 * errsum:
-            ier = 5
-        if abseps < abserr:
-            ktmin = 0
-            abserr = abseps
-            result = reseps
-            correc = erlarg
-            ertest = max(epsabs, epsrel * abs(reseps))
-            if abserr <= ertest:
+        if numrl2 >= 3:
+            numrl2, reseps, abseps, nres = _qelg(numrl2, rlist2, res3la, nres)
+            ktmin += 1
+            if ktmin > 5 and abserr < 1e-3 * errsum:
+                ier = 5
+            if not abseps >= abserr:
+                ktmin = 0
+                abserr = abseps
+                result = reseps
+                correc = erlarg
+                ertest = max(epsabs, epsrel * abs(reseps))
+                if abserr < ertest or (pts is None and abserr == ertest):
+                    break
+            if numrl2 == 1:
+                noext = True
+            if ier == 5:
                 break
         # prepare to bisect the smallest interval
-        if numrl2 == 1:
-            noext = True
-        if ier == 5:
-            break
         maxerr = iord[1]
         errmax = elist[maxerr]
         nrmax = 1
         extrap = False
         small *= 0.5
+        levmax += 1
         erlarg = errsum
     if not sum_all:
         # the final result and error estimate (label 100)
@@ -2532,26 +2630,15 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
                 abserr += correc
             if ier == 0:
                 ier = 3
-            goto = None
             if result != 0 and area != 0:
-                goto = 115 if abserr / abs(result) > errsum / abs(area) else 110
-            elif abserr > errsum:
-                goto = 115
-            elif area == 0:
-                goto = 130
+                sum_all = abserr / abs(result) > errsum / abs(area)
             else:
-                goto = 110
-            if goto == 115:
-                sum_all = True
-            elif goto == 110:
-                if not (ksgn == -1 and max(abs(result), abs(area)) <= defabs * 0.01):
-                    if 0.01 > result / area or result / area > 100 or errsum > abs(area):
-                        ier = 6
-        else:
-            # label 110: the test on divergence
-            if not (ksgn == -1 and max(abs(result), abs(area)) <= defabs * 0.01):
-                if 0.01 > result / area or result / area > 100 or errsum > abs(area):
-                    ier = 6
+                sum_all = abserr > errsum
+        # Divergence test (dqawoe uses >= for the error comparison).
+        if not sum_all and area != 0 and not (ksgn == -1 and max(abs(result), abs(area)) <= defabs * 0.01):
+            ratio = result / area
+            if ratio < 0.01 or ratio > 100 or errsum > abs(area) or (oscillatory and errsum == abs(area)):
+                ier = 6
     if sum_all:
         result = 0.0
         for k in range(1, last + 1):
@@ -2559,7 +2646,7 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
         abserr = errsum
     if ier > 2:
         ier -= 1
-    return result, abserr, neval_of(last), ier, last, alist, blist, rlist, elist, iord
+    return result, abserr, neval, ier, last, alist, blist, rlist, elist, iord
 
 
 _QUAD_MSGS = {
@@ -2589,14 +2676,12 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
     subintervals; otherwise it warns (IntegrationWarning).  With
     full_output=True it also returns an infodict (neval, last, alist, blist,
     rlist, elist, iord).  complex_func=True integrates the real and imaginary
-    parts.  points and weight are not implemented.
+    parts.  points gives interior breakpoints.  weight selects 'cos', 'sin',
+    'alg' (also 'alg-loga', 'alg-logb', 'alg-log') or 'cauchy', with wvar
+    giving the frequency, endpoint exponents or pole respectively.
 
     >>> quad(lambda x: x**2, 0, 1)
     """
-    if points is not None:
-        _unsupported("quad", "points (QUADPACK's QAGP)", "split the interval at the points and add the integrals")
-    if weight is not None:
-        _unsupported("quad", "weight=%r (QUADPACK's weighted rules)" % (weight,))
     if not isinstance(args, tuple):
         args = (args,)
     if a == b:
@@ -2606,17 +2691,19 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
         if not full_output:
             return 0.0, 0.0
         return (0j, 0j, {"real": info, "imag": info}) if complex_func else (0.0, 0.0, info)
-    if complex_func:
-        re = quad(lambda x, *ar: complex(func(x, *ar)).real, a, b, args, full_output, epsabs, epsrel, limit)
-        im = quad(lambda x, *ar: complex(func(x, *ar)).imag, a, b, args, full_output, epsabs, epsrel, limit)
-        r = (re[0] + 1j * im[0], re[1] + 1j * im[1])
-        if full_output:
-            r = r + ({"real": re[2:], "imag": im[2:]},)
-        return r
     a = float(a)
     b = float(b)
     flip = b < a
     a, b = min(a, b), max(a, b)
+    if complex_func:
+        re = quad(lambda x, *ar: complex(func(x, *ar)).real, a, b, args, full_output, epsabs, epsrel, limit,
+                  points, weight, wvar, wopts, maxp1, limlst)
+        im = quad(lambda x, *ar: complex(func(x, *ar)).imag, a, b, args, full_output, epsabs, epsrel, limit,
+                  points, weight, wvar, wopts, maxp1, limlst)
+        r = (re[0] + 1j * im[0], re[1] + 1j * im[1])
+        if full_output:
+            r = r + ({"real": re[2:], "imag": im[2:]},)
+        return r
 
     def f(x):
         v = func(x, *args)
@@ -2626,10 +2713,37 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
             raise TypeError("quad: the integrand must return a real number (got %s); for complex values use "
                             "complex_func=True" % type(v).__name__) from None
 
-    inf = 0
-    if b != math.inf and a != -math.inf:
-        r = _qags(lambda u, v: _qk21(f, u, v), a, b, epsabs, epsrel, limit, 0)
+    extra = {}
+    infinite = b == math.inf or a == -math.inf
+    if limit < 1:
+        if weight is not None:
+            raise ValueError("The input is invalid.")
+        raise ValueError("Invalid 'limit' argument. There must be at least one subinterval")
+    if epsabs <= 0 and epsrel < max(50 * _EPS, 5e-29):
+        raise ValueError("If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon).")
+    if weight is not None:
+        from scipy import _quadpack
+        if points is not None:
+            warnings.warn("Break points cannot be specified when using weighted integrand.\n"
+                          "Continuing, ignoring specified points.", IntegrationWarning, stacklevel=2)
+        r = _quadpack.weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
+                               full_output, flip, extra)
+        if infinite:
+            return r
+    elif not infinite:
+        pts = None
+        if points is not None:
+            interior = [float(x) for x in np.unique(points) if a < x < b]
+            if len(interior) >= limit:
+                if min(points) < a or max(points) > b:
+                    raise ValueError("All break points in 'points' must lie within the integration limits.")
+                raise ValueError("Number of break points (%d) must be less than subinterval limit (%d)" %
+                                 (len(points), limit))
+            pts = [a] + interior + [b]
+        r = _qags(lambda u, v: _qk21(f, u, v), a, b, epsabs, epsrel, limit, 0, pts, extra=extra)
     else:
+        if points is not None:
+            raise ValueError("Infinity inputs cannot be used with break points.")
         if b == math.inf and a != -math.inf:
             inf, bound = 1, a
         elif b == math.inf and a == -math.inf:
@@ -2638,19 +2752,20 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
             inf, bound = -1, b
         r = _qags(lambda u, v: _qk15i(f, bound, inf, u, v), 0.0, 1.0, epsabs, epsrel, limit, inf)
     result, abserr, neval, ier, last, alist, blist, rlist, elist, iord = r
-    if ier == 6:
-        if epsabs <= 0 and epsrel < max(50 * _EPS, 5e-29):
-            raise ValueError("If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon).")
-        raise ValueError("Invalid 'limit' argument. There must be at least one subinterval")
     if flip:
         result = -result
     out = (result, abserr)
     if full_output:
-        def pad(v, fill):
-            return np.array(v[1:last + 1] + [fill] * (limit - last))
-        info = {"neval": neval, "last": last, "alist": pad(alist, 0.0), "blist": pad(blist, 0.0),
-                "rlist": pad(rlist, 0.0), "elist": pad(elist, 0.0),
-                "iord": np.array([max(v - 1, 0) for v in iord[1:last + 1]] + [0] * (limit - last), dtype=np.int32)}
+        info = {"neval": neval, "last": last, "alist": np.array(alist[1:]), "blist": np.array(blist[1:]),
+                "rlist": np.array(rlist[1:]), "elist": np.array(elist[1:]),
+                "iord": np.array([max(v - 1, 0) for v in iord[1:]], dtype=np.int32)}
+        for key in ("level", "nnlog"):
+            if key in extra:
+                extra[key] = np.array(extra[key][1:], dtype=np.int32)
+        if "pts" in extra:
+            extra["pts"] = np.array(extra["pts"])
+            extra["ndin"] = np.array(extra["ndin"], dtype=np.int32)
+        info.update(extra)
         out = out + (info,)
     if ier == 0:
         return out

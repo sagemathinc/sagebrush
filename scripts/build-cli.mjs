@@ -16,6 +16,7 @@ import { join, relative, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { withoutPlotlyNotice } from "./plotly-notices.mjs";
+import { withoutAgentsNotices } from "./agents-notices.mjs";
 import { SIDE_FILE, sidecarFrom, writeSidecar } from "./cli-sidecar.mjs";
 import { buildId as computeBuildId, libFiles } from "./build-id.mjs";
 import { mkdtempSync, copyFileSync, existsSync } from "node:fs";
@@ -89,8 +90,9 @@ console.log(`lib.gen.js: eager ${Object.keys(eagerLib).length} files, ${libGz.le
 for (const [k, [gz, names]] of Object.entries(families)) console.log(`lib.gen.js: family ${k}: ${names.length} files, ${gz.length} B base64 (${srcBytes(familyLibs[k])} B of source)`);
 writeFileSync(join(out, "lib.gen.js"), `import { installEmbeddedLib } from "../../src/lib-embed";\nglobalThis.__SAGEBRUSH_BUILD_ID__ = ${JSON.stringify(buildId)};\nglobalThis.__SAGEBRUSH_VERSION__ = ${JSON.stringify(version)};\ninstallEmbeddedLib(globalThis, ${JSON.stringify(libGz)}${lazyArgs});\nglobalThis.__SAGEBRUSH_NOTICES__ = ${JSON.stringify(notices)};\n`);
 // (the same without the library, for the browser's worker, which fetches it
-// in chunks: web/lib-lazy.ts)
-const browserNotices = notices.map(([name, text]) => [name, name === "THIRD-PARTY-NOTICES.txt" ? withoutPlotlyNotice(text, root) : text]);
+// in chunks: web/lib-lazy.ts; and without the notices of Plotly's lazy bundle or the Agents page's chunks, which it
+// doesn't contain: scripts/plotly-notices.mjs, scripts/agents-notices.mjs)
+const browserNotices = notices.map(([name, text]) => [name, name === "THIRD-PARTY-NOTICES.txt" ? withoutAgentsNotices(withoutPlotlyNotice(text, root)) : text]);
 writeFileSync(join(out, "lib-meta.gen.js"), `globalThis.__SAGEBRUSH_BUILD_ID__ = ${JSON.stringify(buildId)};\nglobalThis.__SAGEBRUSH_VERSION__ = ${JSON.stringify(version)};\nglobalThis.__SAGEBRUSH_NOTICES__ = ${JSON.stringify(browserNotices)};\n`);
 // The packages (packages/<name>/, scripts/packages.mjs): the registry and
 // their files, which src/compile.ts imports on a sys.path miss after
