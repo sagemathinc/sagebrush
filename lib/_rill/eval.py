@@ -68,7 +68,7 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNa
 # .pretty force x first, and with no finite value nothing else: .pretty(NA, n = stop("x")) is NULL, pretty.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
                  "pretty", ".pretty"}
-LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
@@ -1912,12 +1912,16 @@ class Session:
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e, v)
+                if name != "print":
+                    # (print() takes every table; a summary of a data frame prints without tables.py)
+                    from .tables import check_builtin
+                    check_builtin(self, f, e, v)
             elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
-                _array_checked(self, f, e)
+                from .arrays import check_builtin
+                check_builtin(self, f, e, v)
         before = len(self.warnings)
         # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN among them:
         # while its body runs, _context_call leaves them call-less for it)
@@ -2223,20 +2227,6 @@ def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
 
 
-def _table_checked(sess, f, e, v):
-    """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
-    (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
-    class)."""
-    from .base import TABLE_BUILTINS
-    name = e.fn.name if isinstance(e.fn, Sym) else None
-    # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
-    # cells reversed, R 4.5.3)
-    if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f:
-        return
-    if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
-        raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
-
-
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
 _ARRAY_GUARDED = _ARRAY_OPS
 
@@ -2245,16 +2235,6 @@ def _is_plain_array(v):
     """An array of one dimension or of three and more without a class."""
     return (type(v) is RVector and bool(v.attrs) and "dim" in v.attrs and len(v.attrs["dim"].data) != 2
             and "class" not in v.attrs)
-
-
-def _array_checked(sess, f, e):
-    """An array of one dimension or of three and more reaches only the builtins whose results on one have been
-    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
-    from .base import ARRAY_BUILTINS
-    name = e.fn.name if isinstance(e.fn, Sym) else None
-    # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
-    if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
-        raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 
 
 def _dollar_name(a):
