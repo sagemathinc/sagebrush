@@ -205,6 +205,7 @@
   "rill-tests/table/test_7.R",
   "rill-tests/fuzz/test_14676.R",
   "rill-tests/fuzz/test_16042.R",
+  "rill-tests/fuzz/test_17106.R",
   "rill-tests/fuzz/test_16043.R",
   "rill-tests/fuzz/test_16040.R",
   "rill-tests/fuzz/test_16041.R",

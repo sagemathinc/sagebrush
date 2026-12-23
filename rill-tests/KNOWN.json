@@ -1529,6 +1529,11 @@
    "class": "layout-undocumented",
    "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/fuzz/test_17106.R#fuzz-17106-computed-na": {
+   "class": "layout-undocumented",
+   "reason": "?NaN: whether NaN or NA comes out of a computation with both \"is not guaranteed and may depend on the R platform\"; Rill keeps no mark of an NA that arithmetic made (design/rill.md §14)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   }
  },
  "format": 1
