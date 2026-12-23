@@ -769,6 +769,9 @@ def _filter(sess, call, vals, callback):
         return NULL
     names = names_of(values)
     kind = values.type
+    if isinstance(target, RBuiltin) and target.name == "stop":
+        # (its error is under the call Filter's lapply() makes, R 4.5.3)
+        callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "unlist", "lapply")
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         selected, kept_names = [], []
         for i in range(len(values)):
