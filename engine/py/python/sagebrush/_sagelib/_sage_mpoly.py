@@ -1549,9 +1549,9 @@ class MPolynomial:
         _admit_terms(d + 1, "Collecting powers of %s" % var)
         if not names:
             return PolynomialRing(R._base, R._names[i])([R._dom._out(self._d.get((k,), R._dom.zero)) for k in range(d+1)])
-        from _sage_nfpoly import _over_ring
+        from _sage_poly import PolynomialRing
         B = PolynomialRing(R._base, names)
-        S = _over_ring(B, R._names[i])
+        S = PolynomialRing(B, R._names[i])
         blocks = {}
         for e, c in self._d.items():
             m = e[:i] + e[i+1:]

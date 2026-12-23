@@ -1,0 +1,67 @@
+T(z) y
+T(z^2+1) y^2 + 1
+T(q) y
+T(x) x
+T(c) 3
+T(GF) 2*y^2 + 4
+T(GF x) y
+T(ZZ x) x
+F(z) y
+M(q) q
+M(z) y
+T([z]) x
+T(tower) x
+y+z TypeError
+z+y TypeError
+y-z TypeError
+y*z TypeError
+z*y TypeError
+y/z TypeError
+Y+z TypeError
+Y*z TypeError
+Y/z TypeError
+m+z TypeError
+m*z TypeError
+y+c TypeError
+y+g TypeError
+m+q y + q
+y==z False
+z==y False
+m==z False
+T(3)==c False
+y+x y + x
+ZZ y + 1/2*x
+GF+ TypeError
+T(2) True
+Z(2) False
+Z(-1) True
+T(0) False
+T(s) False
+G(3) True
+t False
+('reverse', None) t + s
+('reverse', 0) 0
+('reverse', 1) 1
+('reverse', 3) t^2 + s*t
+('reverse', -1) ValueError
+exact (t, 0)
+inexact ArithmeticError
+GF ValueError
+(a, a) (False, False, True, False)
+(a, b) (False, False, True, False)
+(a, c) (True, True, True, True)
+(b, a) (False, False, True, False)
+(b, b) (False, False, True, False)
+(b, c) (True, True, True, True)
+(c, a) (False, False, True, False)
+(c, b) (False, False, True, False)
+(c, c) (True, True, True, True)
+(a*b + c, a) (False, False, True, False)
+(a*b + c, b) (False, False, True, False)
+(a*b + c, c) (True, True, True, True)
+(c^2 + a, a) (False, False, True, False)
+(c^2 + a, b) (False, False, True, False)
+(c^2 + a, c) (True, True, True, True)
+(3, a) (False, False, True, False)
+(3, b) (False, False, True, False)
+(3, c) (True, True, True, True)

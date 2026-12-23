@@ -1433,11 +1433,13 @@ def PolynomialRing(base, *args, **kwds):
     import _sage_nfpoly
     if _sage_nfpoly.is_number_field(base):
         return _sage_nfpoly.PolynomialRing_nf(base, names)
-    if isinstance(base, (_frac.QuotientRing_, PolynomialRing_, _sage_ff.PolynomialRing_ff_)):
+    if isinstance(base, _frac.QuotientRing_):
         return _sage_nfpoly._over_ring(base, names)
     import _sage_mpoly
-    if isinstance(base, _sage_mpoly.MPolynomialRing_):
-        return _sage_nfpoly._over_ring(base, names)
+    if isinstance(base, (PolynomialRing_, _sage_ff.PolynomialRing_ff_, _sage_mpoly.MPolynomialRing_)):
+        import _sage_tower
+        # (_over_ring: over Z/n[x], n composite)
+        return (_sage_tower.ring if _sage_tower.supports(base) else _sage_nfpoly._over_ring)(base, names)
     if type(base).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative"):
         import _sage_padic_ext
         return _sage_padic_ext.PolynomialRing_padic(base, names)
