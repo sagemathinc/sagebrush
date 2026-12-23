@@ -795,7 +795,8 @@ export class ChatSession {
     delete entry.unsent_why;
     if (entry.mode === "queued") entry.mode = "sent";
     this.gone(entry);
-    if (this.waiting(thread).includes(entry)) this.setQueue(thread, this.waiting(thread).filter((x) => x !== entry));
+    // (one that waits in another tab too: a page opened later would have it wait again)
+    if (this.waiting(thread).includes(entry) || thread.queue?.includes(entry.id)) this.setQueue(thread, this.waiting(thread).filter((x) => x !== entry));
   }
 
   private startLocal(thread: Thread, entry: UserEntry) {

@@ -5,7 +5,7 @@
 // send says so and is the person's to send or remove; and tabs with nothing running write nothing.
 //   bun web/workspace/agent-chat/test-session-agents.mjs
 const { ChatSession, HELD_MS } = await import("./session.ts");
-const { ChatStore, memoryBackend } = await import("./thread-store.ts");
+const { ChatStore, memoryBackend, LIVE_PREFIX } = await import("./thread-store.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 900)); };
@@ -276,8 +276,9 @@ for (const name of ["Claude", "Other agent"]) {
 }
 
 // ---- a log that was cut, its connection lost between two of its parts: the page asks for the rest later, which looks whole,
-// and still doesn't take it as proof that a message hasn't gone
-{
+// and still doesn't take it as proof that a message hasn't gone. But a turn the agent says it runs for that message (`says`)
+// is the proof that it has
+for (const says of [false, true]) {
   now = 0; timers = new Map();
   const E = browser(), sent = [], first = await E.open("A");
   const T = { id: "c", title: "c", agent: true, agent_instance: R1, agent_seq: 2, agent_name: "Claude", applied_seq: 2, artifacts: [], queue: ["q"], entries: [{ kind: "user", id: "u", text: "m1", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", parts: [], tools: {}, attention: {}, state: "completed", outcome: "completed", agent: "Claude", answers: "u", started: 2 }, { kind: "user", id: "q", text: "m2", mode: "queued", to: { agent: "Claude", run: R1 }, time: 3 }] };
@@ -289,7 +290,7 @@ for (const name of ["Claude", "Other agent"]) {
     tab.pairing = p;
     tab.s.resume();
   };
-  const word = (seq, event) => ({ seq, method: "turn.event", params: { conversation: "c", turn_id: "T2", event } });
+  const word = (seq, event) => ({ seq, method: "turn.event", params: { conversation: "c", turn_id: "T2", ...(says ? { in_reply_to: "q" } : {}), event } });
   // (what is gone from the log: the message, 3, and the start of its turn, 4)
   const a = await E.open("A2");
   connect(a, (after) => (after === 2 ? { last: 6, reset: true, done: false, events: [word(5, { type: "text_delta", message: "m", revision: 1, text: "words" })] } : undefined));
@@ -301,7 +302,23 @@ for (const name of ["Claude", "Other agent"]) {
   await pass(200_000);
   connect(b, (after) => ({ last: 6, done: true, events: [word(6, { type: "turn_finished", outcome: "completed" })].filter((e) => e.seq > after) }));
   await pass(5000);
-  check(!sent.length && b.msg("m2").unsent, "a cut log, the rest of it asked for by another tab: what waited is left to the person", { sent, t: b.t() });
+  if (says) check(!sent.length && b.msg("m2").mode === "sent" && !b.msg("m2").unsent && !b.t().queue && b.t().entries.at(-1).answers === "q", "…one its agent says it runs a turn for has gone, though the log no longer has it", { sent, t: b.t() });
+  else check(!sent.length && b.msg("m2").unsent, "a cut log, the rest of it asked for by another tab: what waited is left to the person", { sent, t: b.t() });
+}
+
+// ---- a message that waits in another tab, at work in the chat, and is in the agent's log: it waits in no copy of the chat
+{
+  now = 0; timers = new Map();
+  const E = browser(), c = agent("Claude", R1);
+  const T = { id: "c", title: "c", agent: true, agent_instance: R1, agent_seq: 0, agent_name: "Claude", applied_seq: 0, artifacts: [], queue: ["q"], entries: [{ kind: "user", id: "q", text: "m2", mode: "queued", to: { agent: "Claude", run: R1 }, time: 3 }] };
+  await E.db.update(["c"], () => ({ put: [{ id: "c", rev: 1, at: 1, json: JSON.stringify(T) }] }));
+  c.log.push({ seq: 1, method: "chat.message", params: { conversation: "c", id: "q", author: "person", text: "m2" } });
+  E.kv.set(LIVE_PREFIX + "other", JSON.stringify({ at: Date.now(), turns: ["c"] }));
+  const a = await E.open("A");
+  c.connect(a);
+  await pass(5000);
+  const b = await E.open("B");
+  check(a.msg("m2").mode === "sent" && !a.t("m2").queue && b.msg("m2").mode === "sent" && !c.got.length, "a message queued in another tab that the agent's log has: sent, in a page opened later too", { a: a.t("m2"), b: b.t("m2") });
 }
 
 // ---- a chat whose agent started again, gone on with in the other tab, then answered in the page: nothing is left running
