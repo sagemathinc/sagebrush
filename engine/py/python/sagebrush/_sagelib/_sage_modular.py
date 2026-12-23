@@ -714,14 +714,14 @@ class Gamma0:
             ...
             ValueError: p must divide the level
         """
-        from sage_all import ZZ
+        from sage_all import QQ, ZZ
         p = int(ZZ(p))
         if p:
             if self._N % p:
                 raise ValueError("p must divide the level")
             from _sage_modforms import _p_new_dimension
-            return _p_new_dimension(self._N, int(ZZ(k)), p)
-        return self._dims(k)["new"]
+            return QQ(_p_new_dimension(self._N, int(ZZ(k)), p))
+        return QQ(self._dims(k)["new"])  # (a rational, as in Sage)
 
 
 # Gamma0's and ModularSymbols' methods that load on first use, from
@@ -2398,6 +2398,10 @@ class EtaGroup:
     def __eq__(self, other):
         return isinstance(other, EtaGroup) and self._N == other._N
 
+    def __contains__(self, x):
+        from _sage_modforms import _EtaProduct
+        return isinstance(x, _EtaProduct) and x._N == self._N
+
     def level(self):
         from sage_all import ZZ
         return ZZ(self._N)
@@ -2407,11 +2411,13 @@ class EtaGroup:
         return _EtaProduct(self._N, {})
 
     def __call__(self, data):
-        if data == 1:
-            return self.one()
-        if not isinstance(data, dict):
-            raise TypeError("expected a dictionary of eta exponents")
         from _sage_modforms import _EtaProduct
+        if isinstance(data, _EtaProduct):
+            data = data._r  # of any level; the divisors are checked again
+        elif not isinstance(data, dict):
+            if data == 1:
+                return self.one()
+            raise TypeError("expected a dictionary of eta exponents")
         return _EtaProduct(self._N, data)
 
 
@@ -6195,6 +6201,8 @@ class NewformOrbit:
         """The traces through a_n, computing more when needed (an unknown
         coefficient is never treated as zero)."""
         if n > len(self._traces):
+            from _sage_modforms import _series_space
+            _series_space("Newform coefficients", 2 * n, 1)
             more = newform_orbits(self._chi or self._N, self._k, prec=max(2 * n, 100))
             o = [m for m in more if m._letter == self._letter][0]
             self._traces = o._traces

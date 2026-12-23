@@ -146,11 +146,32 @@ def check_slices():
     assert str(e[:4]) == "[1/240]" and str(e[:9:2]) == "[1/240, 0, 0]"
 
 
+def check_exact_types():
+    """Coefficients, exponents and dimensions are elements of their rings:
+    a plain int divides to a float."""
+    from sagebrush.sage import EisensteinForms, EtaProduct, Gamma0, Newforms, QQ, ZZ, victor_miller_basis
+    e = EisensteinForms(11).eisenstein_series()[0]
+    for f in (CuspForms(11, 2).gen(0), e, Newforms(37)[0], Newforms(11)[0]):
+        for part in (f[1:4], f[:3], f[::-1], f.coefficients([1, 2]), f.coefficients(3), [f[1]]):
+            assert part and all(a.parent() == QQ for a in part), (f, part)
+    f = Newforms(37)[0]
+    assert repr(f[1:4][0] / f[1:4][2]) == "-1/3" and f[1:4][2].valuation(3) == 1
+    f = Newforms(23, names="a")[0]
+    assert all(a.parent() == f[2].parent() for a in f[1:4])
+    for k, prec in ((24, 2), (24, 3), (36, 2), (0, 1), (12, 1)):
+        rows = victor_miller_basis(k, prec)
+        assert all(a.parent() == ZZ for g in rows for a in g.list()), (k, prec)
+    g = EtaProduct(2, {1: -24, 2: 24})
+    assert g.r(2).valuation(2) == 3 and repr(g.r(2) / g.r(1)) == "-1" and g.r(5).parent() == ZZ
+    for d in (Gamma0(11).dimension_new_cusp_forms(2, p=11), Gamma0(11).dimension_new_cusp_forms(2)):
+        assert d.parent() == QQ and repr(d / 3) == "1/3"
+
+
 def check_coefficient_requests():
     import sys
     from unittest.mock import patch
     from _memguard import SagebrushMemoryError
-    from sagebrush.sage import Newforms
+    from sagebrush.sage import EisensteinForms, Newforms
     f = ModularForms(7, 2).gen(0)
     g = Newforms(14)[0]
     assert f.coefficients((3, 1, 3)) == [16, 4, 16]
@@ -178,6 +199,13 @@ def check_coefficient_requests():
             raises(SagebrushMemoryError, lambda: h.coefficients(iter(range(1, 2001))))
             raises(SagebrushMemoryError, lambda: h[:2000])
             assert h.coefficients([1, 1]) == [a1, a1]
+    # A single far index costs the expansion through it.
+    for h, value in ((EisensteinForms(5, 4).eisenstein_series()[1], 258001380), (Newforms(14)[0], None)):
+        with patch.object(sys, "_sagebrush_heap_limit", 400000, create=True):
+            raises(SagebrushMemoryError, lambda: h.coefficients([3000]))
+            raises(SagebrushMemoryError, lambda: h.coefficients(iter([3000])))
+            raises(SagebrushMemoryError, lambda: h[3000])
+        assert value is None or h.coefficients([3000]) == [value]
 
 
 def check_series():
@@ -212,6 +240,20 @@ def check_series():
     # The rational components used to span the space are not those series.
     raises(NotImplementedError, lambda: ModularForms(25, 4).eisenstein_series())
 
+
+
+def check_series_ring():
+    # Whether a series lies in K[[q]] does not depend on the precision.
+    from sagebrush.sage import GF, QQ, ZZ, eisenstein_series_qexp
+    for prec in range(4):
+        raises(TypeError, lambda: eisenstein_series_qexp(12, prec, ZZ, normalization="constant"))
+        raises(TypeError, lambda: eisenstein_series_qexp(12, prec, ZZ))
+        raises(TypeError, lambda: eisenstein_series_qexp(4, prec, ZZ))
+        raises(ValueError, lambda: eisenstein_series_qexp(12, prec, GF(691), normalization="constant"))
+        for k, K, how in ((4, QQ, "linear"), (4, ZZ, "integral"), (4, ZZ, "constant"), (8, ZZ, "constant"),
+                          (12, GF(13), "constant"), (12, ZZ, "integral")):
+            f = eisenstein_series_qexp(k, prec, K, normalization=how)
+            assert f.prec() == prec and f == eisenstein_series_qexp(k, 9, K, normalization=how).add_bigoh(prec)
 
 
 def check_eigenfields():
@@ -262,6 +304,20 @@ def check_eta():
     assert str(eta_poly_relations([g, g**-1], 2)) == "[x1*x2 - 1]"
     assert eta_poly_relations([g, g**2], 2) is None
     assert str(eta_poly_relations([g, g**2], 3)) == "[x1^2 - x2]"
+    for labels, want in (("xy", "x*y - 1"), ("t", "t0*t1 - 1"), ("xyz", "xyz0*xyz1 - 1"), ("x1", "x10*x11 - 1"),
+                         ("x,y", "x*y - 1"), (["u", "v"], "u*v - 1")):
+        assert str(eta_poly_relations([g, g**-1], 2, labels=labels)) == "[%s]" % want
+    for labels in (["u"], ["u", "v", "w"]):
+        raises(IndexError, lambda: eta_poly_relations([g, g**-1], 2, labels=labels))
+    raises(ValueError, lambda: eta_poly_relations([g, g**-1], 2, labels=""))
+    G, G4 = g.parent(), EtaGroup(4)
+    assert G(g) == g and g in G and ~g == g**-1 and ~g * g == G.one() == G(1)
+    lifted = G4(g)
+    assert repr(lifted) == "Eta product of level 4 : (eta_1)^-24 (eta_2)^24" and lifted.degree() == 2
+    assert lifted in G4 and lifted not in G and lifted != g and G(lifted) == g
+    assert all(x not in G for x in (1, 5, "a", None))
+    raises(ValueError, lambda: EtaGroup(3)(g))
+    raises(ValueError, lambda: EtaGroup(1)(g))
     h = EtaProduct(4, {2: ZZ(-24), 4: ZZ(24)})
     assert str(h.qexp(5)) == "q^2 + 24*q^4 + O(q^6)"
     raises(ValueError, lambda: h.qexp(1))
@@ -572,10 +628,12 @@ def main():
     check_truncated_cusp_basis()
     check_iterators()
     check_eta()
+    check_series_ring()
     check_eigenfields()
     check_series()
     check_indices()
     check_slices()
+    check_exact_types()
     check_coefficient_requests()
     check_live_basis()
     check_deviations()

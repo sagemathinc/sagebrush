@@ -146,6 +146,10 @@ def _eisenstein_series_qexp(k, prec, K, var, normalization):
     char = int(K.characteristic())
     if char and _gcd(char, (c * scale).denominator * scale.denominator) > 1:
         raise ValueError("normalization requires an invertible denominator")
+    # The series must lie in K[[q]] even when prec cuts off a coefficient
+    # that shows it: the others are multiples of the coefficient of q.
+    for x in (c * scale, scale):
+        K(QQ(x))
     # Sieve the divisor sums sigma_(k-1).
     a = [0] * prec
     for d in range(1, prec):
@@ -221,7 +225,8 @@ class _EtaProduct:
         return EtaGroup(self._N)
 
     def r(self, d):
-        return self._r.get(d, 0)
+        from sage_all import ZZ
+        return ZZ(self._r.get(d, 0))
 
     def degree(self):
         """Degree of the pole divisor, counting all cusps of each denominator."""
@@ -244,6 +249,9 @@ class _EtaProduct:
 
     def __truediv__(self, other):
         return self * (other ** -1)
+
+    def __invert__(self):
+        return self ** -1
 
     def __pow__(self, n):
         from sage_all import ZZ
@@ -292,6 +300,9 @@ def _eta_poly_relations(eta_elements, degree, labels, verbose):
     d = int(ZZ(degree))
     if d <= 1:
         return None
+    if isinstance(labels, str) and "," not in labels:
+        # As in Sage: 'xy' names x and y, and any other word w names w0 and w1.
+        labels = list(labels) if len(labels) == 2 and labels.isalpha() else [labels + "0", labels + "1"]
     P = PolynomialRing(QQ, names=labels)
     if P.ngens() != 2:
         raise IndexError("two labels are needed, one for each eta function")
@@ -349,7 +360,7 @@ def _victor_miller_basis(k, prec, cusp_only, var):
         # Row i of the echelon basis is q^i + O(q^d), so to this precision
         # it is q^i, or O(q^prec) when i >= prec.
         _series_space("Truncated Miller basis", d, 1)
-        return _FormBasis(Series(R, i, [1], prec) for i in range(int(bool(cusp_only)), d))
+        return _FormBasis(Series(R, i, [ZZ(1)], prec) for i in range(int(bool(cusp_only)), d))
     _series_space("Miller basis", 4 * d * prec, k * (prec.bit_length() + 8))
     # Delta^i E4^a E6^b, with b in {0,1}, has leading term q^i.
     # Row reduction over QQ therefore stays integral.
@@ -369,9 +380,12 @@ def _form_slice(f, sl):
     zeros, as in Sage: f[2:3] is [] when a_2 = 0 ends the list."""
     # Include the stop exponent when determining the last nonzero term.
     # Negative bounds and strides are relative to this unpadded list.
+    from sage_all import QQ
     prec = 6 if sl.stop is None else _prec_arg(sl.stop + 1)
     _series_space("Form slice", prec, 1)
-    return f.q_expansion(prec).list()[sl]
+    # A series over QQ keeps its integers as plain ones.
+    K = f._field if isinstance(f, Newform) else QQ
+    return [K(a) for a in f.q_expansion(prec).list()[sl]]
 
 
 def _index(n):
@@ -423,7 +437,10 @@ def _coefficients(self, X):
     ns = _form_indices(X)
     if not ns:
         return []
-    c = self._coeffs(_prec_arg(max(ns) + 1))
+    prec = _prec_arg(max(ns) + 1)
+    # The expansion runs through the largest index, however few are asked for.
+    _series_space("Form coefficients", prec, 1)
+    c = self._coeffs(prec)
     return [QQ(c[n]) if n >= 0 else QQ(0) for n in ns]
 
 
