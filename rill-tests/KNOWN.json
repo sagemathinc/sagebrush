@@ -1454,6 +1454,11 @@
    "class": "not-implemented",
    "reason": "withCallingHandlers() (B)",
    "sha256": "6120a006aa8f5faae89ede18a723e6ad581806f6c1eeb98204d7bc86ec0636e0"
+  },
+  "rill-tests/env/test_8.R#with-an-element-named-like-syntax": {
+   "class": "not-implemented",
+   "reason": "with() of data with a function named like syntax: refused (B)",
+   "sha256": "5bd942a058cfa77b3ec6581c7fd3c64dd0efe12771a0d402a5712549af68680c"
   }
  },
  "format": 1
