@@ -117,12 +117,12 @@ def margin_table(sess, call, args):
     x = _numbers(_arg(args, "x"), "margin.table()")
     margin = _arg(args, "margin", NULL)
     b = bare(x)
-    if not is_array(b):
-        if margin is not NULL:
-            raise NotSupported("margin.table() of a vector")
-        raise RError("'x' is not an array", call)
     if margin is NULL or margin is MISSING:
+        if x.type == "logical" and not is_array(b):
+            raise RError("'x' is not an array", call)
         return _total(sess, b.type, b.data)
+    if not is_array(b):
+        raise NotSupported("margin.table() of a vector over a margin")
     out = _sums(sess, b, margin_of(b, margin))
     return RVector(out.type, out.data, {**out.attrs, "class": x.attrs["class"]}) if is_table(x) else out
 
@@ -252,8 +252,7 @@ def _with_margin(sess, call, x, k, functions, invoke):
                 data.extend(values[j * inner:(j + 1) * inner])
         labels, titles = list(_labels(x)), titles_of(x)
         had = "dimnames" in x.attrs
-        labels = [chr_([""] * d) if v is NULL else v for v, d in zip(labels, dim)]
-        labels[k] = chr_(list(labels[k].data) + [name for name, _ in functions])
+        labels[k] = chr_(([""] * dim[k] if labels[k] is NULL else list(labels[k].data)) + [name for name, _ in functions])
         new = list(dim)
         new[k] += len(functions)
         return RVector("double", data, {"dim": int_(new), "dimnames": RList(
@@ -355,6 +354,8 @@ def aperm(sess, call, args):
     x, perm = _arg(args, "a"), _arg(args, "perm", NULL)
     if _arg(args, "resize") is not MISSING:
         raise NotSupported("aperm(resize =)")
+    from .dispatch import refuse_own_method
+    refuse_own_method(sess, "aperm", ["default"])
     b = bare(x)
 
     def _fail(message):

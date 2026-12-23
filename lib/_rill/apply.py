@@ -873,6 +873,9 @@ def _filter(sess, call, vals, callback):
                     raise NotSupported("Filter() with a function that returns several values, on a data frame")
                 from .dfops import picked
                 return picked(x, at)
+            if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and ("class" in x.attrs or len(x.attrs["dim"].data) == 1):
+                # (x[these], a table or an array still, R 4.5.3: rill-tests/table/test_12.R)
+                return sess._apply(sess.builtins["["], call, [(None, x), (None, RVector("integer", [i + 1 for i in at]))])
             selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
             attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
             return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)

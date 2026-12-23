@@ -79,7 +79,7 @@ def refuse_any_method(sess, v):
         generics.update(n.rpartition(".")[0] for n in sess.globals if "." in n)
     for g in DISPATCHES | set(GROUP.values()) if generics is None else generics:
         if g in DISPATCHES or g in GROUP.values() or g in sess.builtins:
-            refuse_own_method(sess, g, v.attrs["class"].data)
+            refuse_own_method(sess, g, [*v.attrs["class"].data, "default"])
 
 
 def call_of(sess, f, e, args, table):

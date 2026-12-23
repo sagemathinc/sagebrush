@@ -121,6 +121,9 @@ def _flat(sess, b, by_row, by_col):
 def print_ftable(sess, v, opts):
     """print() of a flat table: its columns' variables above, its rows' to the left, a label where it changes."""
     from . import fmt
+    from .dispatch import refuse_own_method
+    for g in ("print", "format"):
+        refuse_own_method(sess, g, ["ftable"])
     nr, nc = v.attrs["dim"].data
     if nr * nc > sess.options["max.print"]:
         raise NotSupported("printing a flat table longer than max.print")

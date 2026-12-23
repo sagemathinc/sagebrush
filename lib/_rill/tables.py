@@ -116,10 +116,11 @@ def refuse_own_methods(sess, name, v, direct=True, at=(), given=None):
     from .dispatch import refuse_own_method
     from .s3 import DISPATCHES, GROUP
     classes, generics = v.attrs["class"].data, []
-    if direct and name in DISPATCHES:
-        for g in (name, GROUP.get(name)):
+    if direct and (name in DISPATCHES or name in ("as.data.frame", "data.frame")):
+        for g in ("as.data.frame" if name == "data.frame" else name, GROUP.get(name)):
             if g is not None:
-                refuse_own_method(sess, g, classes)
+                # (print.table comes before a print.default of the program's own)
+                refuse_own_method(sess, g, classes if g == "print" else [*classes, "default"])
     if name in CONSULTED:
         generics += [g for a, gs in CONSULTED[name].items() if a == "" or a in at for g in gs]
     if name in _DEPENDS:

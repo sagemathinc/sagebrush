@@ -137,6 +137,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "$dim\n[1] 2 2 2\n\n$dimnames\n$dimnames$a\nNULL\n\n$dimnames$b\nNULL\n\n$dimnames[[3]]\nNULL\n\n\n$dim\n[1] 2 2 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames$a\nNULL\n\n$dimnames$b\nNULL\n\n\n"
+  },
+  {
+   "id": "filter-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na b \n2 2 \n  Var1 Freq\n1    a    2\n2    b    2\nnamed integer(0)\nc \n1 \n\n   a    b    c <NA> <NA> <NA> \n   2    2    1                \n[1] 1 1 1\n"
+  },
+  {
+   "id": "addmargins-unnamed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    [,1] [,2]\na      1    3\nb      2    4\nSum    3    7\n[[1]]\n[1] \"a\"   \"b\"   \"Sum\"\n\n[[2]]\nNULL\n\n        Sum\na   1 3   4\nb   2 4   6\nSum 3 7  10\n         Sum\n[1,] 1 3   4\n[2,] 2 4   6\n, , \n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , \n\n     [,1] [,2]\n[1,]    5    7\n[2,]    6    8\n\n, , Sum\n\n     [,1] [,2]\n[1,]    6   10\n[2,]    8   12\n\n$dim\n[1] 3 2 2\n\n$dimnames\n$dimnames[[1]]\n[1] \"\"    \"\"    \"Sum\"\n\n$dimnames[[2]]\nNULL\n\n$dimnames[[3]]\nNULL\n\n\n"
+  },
+  {
+   "id": "marginsums-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 3.5\n[1] 3\n[1] \"'x' is not an array\"\n"
   }
  ],
  "file": "rill-tests/table/test_12.R",
