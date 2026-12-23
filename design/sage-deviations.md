@@ -367,12 +367,15 @@ To compare at the lower precision, convert: `RR(RealField(100)('0.1')) == RR('0.
 `exact_rational()`. Under the standing rule to give the provably right answer where the reference is wrong, without a
 ruling on this item. Pinned by the doctest of `exact_rational` in `lib/_sage_real.py`.
 
-## More zeros than Sage finds, and sigma(n, -k)
+## More zeros than Sage finds, substitution, modular powers and sigma(n, -k)
 
 An expression with a floating-point number is tested with the exact rational that number is, and logarithms of products
 of rationals and their real powers are expanded over the logarithms of pairwise coprime integers, taken as independent
 variables. An identity in the variables holds at the logarithms, so each True is proved. `solve` with
-`explicit_solutions=True` leaves out what stays unsolved; where Sagebrush solves more than Sage, those solutions stay.
+`explicit_solutions=True` leaves out what stays unsolved; where Sagebrush solves more than Sage, those solutions stay,
+and so does the condition a solution holds under. In relations a number is compared by its exact value: 0.1 is not 1/10 there. A power and its reciprocal are one
+expression here however they are written, so a rule for `x^(1 - y)` also applies to `x^(y - 1)`. `sigma(n, -k)` is exact;
+one whose fraction would be larger than 16 MB is refused by the memory guard before it is formed.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
@@ -382,8 +385,17 @@ variables. An identity in the variables holds at the logarithms, so each True is
 | `sigma(6, -1)` | AttributeError | 2 |
 | `bool(log(6) <= log(2) + log(3))` | False | True |
 | `(x + y).subs({x: 1}, x=1)`, one value given twice | ValueError | `y + 1` |
+| `solve([x*y == 1, y == z], x, y, explicit_solutions=True)` | `[[x == (1/z), y == z]]` | the same with `z != 0` |
+| `(x == 0.1) == (x == 1/10)` | True | False |
+| `(x^(y - 1)).subs({x^(1 - y): 5})` | `x^(y - 1)` | 1/5 |
+| `SR(oo)^(1 - sqrt(2))` | ValueError | 0 |
+| `power_mod(1/2, 2, polygen(ZZ)^2 + 1)` | TypeError | 1/4 |
+| `euler_phi(7/2)` | PariError | TypeError |
+| `sigma(6, -10^9)` | AttributeError | MemoryError, before any work |
 
-Pinned by the doctests of `is_zero`, `subs` and `solve` in `lib/_sage_expr.py` and of `sigma` in `lib/sage_all.py`.
+Pinned by the doctests of `is_zero`, `subs`, `solve` and `_side_key` in `lib/_sage_expr.py`, by the Rust
+test `powers_of_infinities` in `engine/sym/src/expr.rs` and by the doctests of `sigma`, `power_mod` and
+`euler_phi` in `lib/sage_all.py`.
 
 ## The help text and LaTeX of `latex_examples`
 

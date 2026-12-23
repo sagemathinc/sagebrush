@@ -223,6 +223,11 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_matrix.py :: _EigenSpace._module :: raise NotImplementedError(\"this method of an eigenspace over %s is not available in sagebrush yet\" % (self._base_name,)) #0": {
+  "class": "coverage",
+  "owner": "Sage linear algebra",
+  "reason": "Membership and conversion in an eigenspace over a field other than QQ: a missing feature, not a size."
+ },
  "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",
   "disposition": {

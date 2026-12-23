@@ -73,3 +73,36 @@ print(K is L, K == L, K is NumberField(X^2 - 2, 'a'), K.gen() == L.gen(), K.has_
 r = RealField(100)(3)
 print(r == CC(3), CC(3) == r, r == complex(3), complex(3) == r, r == CC(3, 1), r != CC(3), {r: 1}.get(CC(3)), {CC(3): 1}.get(r), len({r, CC(3)}))
 print(QQ['x']({3: 1/2, 0: 2}), QQ['x']({10^5: 1}).degree())
+# exponentials: the period, and one key for equal values
+print(bool(exp(I*pi/7 + 2*I*pi) == exp(I*pi/7)), {exp(log(8)/log(2) - 3): 7}.get(1))
+# equal expressions are one key, and compare alike in relations
+print({x^2.0: 7}.get(x^2), {x + 1.0: 7}.get(x + 1), hash(x^2.0) == hash(x^2), {log(8)/log(2)*x: 7}.get(3*x))
+a = log(2)*log(4); b = 2*log(2)^2
+print(bool(a == b), bool(a <= b), bool(a >= b), bool(a < b), bool(a > b), {a: 7}.get(b))
+print((x^2.0 == y) == (x^2 == y), (x == CC(0, 1)) == (x == I), (x == 2.0*I) == (x == 2*I), (x == log(8)/log(2)) == (x == 3), (x == sqrt(4.0)) == (x == 2))
+print((x*(x + 1) == 0) == (x^2 + x == 0), (x == CC(1, 1)) == (x == 1 + I), (x^2.0 == y) == (x^3 == y), len({x^2.0 == y, x^2 == y, y == x^2}))
+# large exponents are compared without being expanded or evaluated
+print(bool(1.0*x^1000000 == y), (x^1000000*log(2) - log(3)).is_zero(), bool(x^1000000.0 == y), bool(x^(10^9)*log(2) == x*log(3)))
+print(bool(1.0*x^1000000 + x^999999*y == z), bool(2.0^(10^9*x) == y), {x^1000000.0 == y: 7}.get(x^1000000 == y))
+# reciprocals of symbolic powers, and one key written in two ways
+print((1/x^(1 - y)).subs({x^(1 - y): 5}), (1/x^y).subs({x^y: log(2)}), (1/x^(-y)).subs({x^(-y): 5}), (1/x^pi).subs({x^pi: 5}), (1/2^(1 - y)).subs({2^(1 - y): 5}))
+print(refused((1/x^y).subs, {x^y: 0}), (x^2.0 + x).subs({x^2: 3}))
+try:
+    print((x^2 + x).subs([x^2.0 == 3, x^2 == 4]))
+except ValueError as err:
+    print(type(err).__name__)
+# powers modulo a polynomial: the ring both are over, or none
+v = polygen(GF(5), 't'); r = polygen(GF(7), 't'); u = polygen(QQ, 't')
+for A, k, N in ((v + 4, 2, t^2 + 1), (u + 1, -1, t^2 + 1), (u/2, 2, t^2 + 1), (t + 1, 2, u^2 + 1), (w + 1, 0, 2), (w + 1, 0, P(2))):
+    B = power_mod(A, k, N); print(B, B.parent())
+for A, N in ((w + 1, t^2 + 1), (v + 4, r^2 + 1)):
+    try:
+        print(power_mod(A, 2, N))
+    except TypeError as err:
+        print(type(err).__name__)
+for A, k, N in ((1/2, -1, -7), (1/2, 0, -7), (1/2, 2, 7), (1/2, 2, -7), (4/2, 2, 7), (2, -1, -7), (2, 0, -7), (3, 2, -7), (4, 0, 1)):
+    B = power_mod(A, k, N); print(B, B.parent())
+# the basis of a kernel is in the kernel, and the zero space reads what QQ reads
+V = matrix(QQ, 1, 2, [1, 0]).right_kernel(); B = V.basis()[0]
+print(B.parent().dimension(), B.parent() == V, (B + B).parent() == V, (B/2).parent() == V, hash(B.parent()) == hash(V))
+print(Z.coordinate_vector(['0', '0']), refused(Z.coordinate_vector, vector(QQ, [0, 1])), V.coordinate_vector(['0', '1']))

@@ -117,6 +117,8 @@ class Vector(list):
     # over QQ an integral entry stays stored as an int and is handed out
     # as an element of QQ when read (no copy of the vector)
     _ring = None
+    # the subspace it was made in, a basis vector of a kernel; see parent()
+    _space = None
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
@@ -264,7 +266,7 @@ class Vector(list):
             # (a quotient of rationals is a vector over QQ, integral entries
             # too: vector([2, 4]) / 2 is (1, 2) over QQ, the correctness review's CORR-DE2-2)
             w._ring = _sa().QQ
-            return w
+            return _in_space(w, (self, other))
         else:
             if _is_symbolic_function(other):
                 return NotImplemented
@@ -437,8 +439,18 @@ class Vector(list):
             Ambient free module of rank 3 over the principal ideal domain Integer Ring
             sage: vector(QQ, [1, 2, 3]).parent()
             Vector space of dimension 3 over Rational Field
+
+        A basis vector of a subspace, its multiples and their sums are in the
+        subspace::
+
+            sage: V = matrix(QQ, [[1, 0]]).right_kernel(); v = V.basis()[0]
+            sage: v.parent() is V, (v/2 - 3*v).parent() == V, (v + vector(QQ, [1, 1])).parent() == V
+            (True, True, False)
         """
         sa = _sa()
+        if self._space is not None and self in self._space:
+            # (looked up again: an entry may have been changed since)
+            return self._space
         R = self.base_ring()
         if R is sa.ZZ:
             return _AmbientZZ(len(self))
@@ -625,6 +637,22 @@ def _over_qq(r, *operands):
         r._ring = sa.SR
     elif any(_qq_operand(o) for o in operands) and all(isinstance(x, int) or type(x).__name__ == "Rational" for x in r):
         r._ring = sa.QQ
+    return _in_space(r, operands)
+
+
+def _in_space(r, operands):
+    """r, marked as in the subspace of its operands when they are vectors of
+    one subspace and numbers, and r is over the subspace's ring."""
+    space = None
+    for o in operands:
+        if isinstance(o, Vector):
+            if o._space is None or space is not None and space != o._space:
+                return r
+            space = o._space
+        elif not isinstance(o, (int, _F)):
+            return r
+    if space is not None and r.base_ring() is space.base_ring():
+        r._space = space
     return r
 
 
@@ -2976,7 +3004,7 @@ class Matrix:
                 k = _kernel(a - lam * identity_matrix(_sa().QQ, n), _sa().QQ)
                 if not extend:
                     lam = _sa().QQ(lam)  # (a Rational, over ZZ too, as Sage's eigenvectors)
-                out.append((lam, _sage_ffmat._Basis(k.basis()), e))
+                out.append((lam, _EigenSpace("Rational Field", n, k.basis()).basis(), e))
             elif not extend:
                 continue  # (only the eigenvalues in the base ring)
             else:
@@ -3419,13 +3447,45 @@ class FreeModule_:
             (Rational Field, 1/3)
         """
         # (over the module's own ring, though the entries be integers)
-        return [self._over_base(_norm(x) for x in r) for r in self._basis]
+        vs = [self._over_base(_norm(x) for x in r) for r in self._basis]
+        for v in vs:
+            v._space = self
+        return vs
 
     def _over_base(self, entries):
         v = Vector(entries)
         if self._base is _sa().QQ:
             v._ring = self._base
         return v
+
+    def __call__(self, x=0):
+        """The vector with entries x, which must be in the space.
+
+        EXAMPLES::
+
+            sage: V = matrix(QQ, [[1, 0]]).right_kernel(); V([0, 2]), V(0), V.gen(0)
+            ((0, 2), (0, 0), (0, 1))
+            sage: V([1, 2])
+            Traceback (most recent call last):
+            ...
+            TypeError: element [1, 2] is not in free module
+        """
+        if isinstance(x, int) and x == 0:
+            x = [0] * self._degree
+        x = [_norm(_exact_entry(_sa().QQ, t)) for t in _bounded_list(x, self._degree)]
+        if len(x) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        if x not in self:
+            raise TypeError("element %r is not in free module" % (x,))
+        v = self._over_base(x)
+        v._space = self
+        return v
+
+    def zero(self):
+        return self(0)
+
+    def gen(self, i=0):
+        return self.basis()[i]
 
     gens = basis
 
@@ -3475,11 +3535,11 @@ class FreeModule_:
             ArithmeticError: vector is not in free module
         """
         if not self._basis:
-            if not hasattr(v, "__len__"):
-                v = _bounded_list(v, self._degree)
+            # (converted to QQ first: '0' and None are 0, and a symbol is a TypeError)
+            v = [0] * self._degree if isinstance(v, int) and v == 0 else _bounded_list(v, self._degree)
             if len(v) != self._degree:
                 raise TypeError("entries must be a list of length %d" % self._degree)
-            if any(x != 0 for x in v):
+            if any(_sa().QQ(0 if x is None else x) != 0 for x in v):
                 raise ArithmeticError("vector is not in free module")
             return self._over_base([])
         m = Matrix(_sa().QQ, self._basis)
@@ -3510,6 +3570,9 @@ class FreeModule_:
 
     def __eq__(self, other):
         return isinstance(other, FreeModule_) and (self._base, self._degree, self._basis) == (other._base, other._degree, other._basis)
+
+    def __hash__(self):
+        return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._basis or ())))
 
     def __contains__(self, v):
         try:
@@ -3582,14 +3645,39 @@ class _EigenSpace:
             [(1, 0)]
         """
         import _sage_ffmat
-        QQ = _sa().QQ
         for v in self._basis:
             # (over QQ though the entries be integers)
-            if str(self._base_name) == "Rational Field" and isinstance(v, Vector):
-                v._ring = QQ
+            if self._over_qq() and isinstance(v, Vector):
+                v._ring, v._space = _sa().QQ, self
         return _sage_ffmat._Basis(self._basis)
 
     gens = basis
+
+    def _over_qq(self):
+        return str(self._base_name) == "Rational Field"
+
+    def base_ring(self):
+        return _sa().QQ if self._over_qq() else self._base_name
+
+    def _module(self):
+        if not self._over_qq():
+            raise NotImplementedError("this method of an eigenspace over %s is not available in sagebrush yet" % (self._base_name,))
+        return FreeModule_(_sa().QQ, self._degree, [[_norm(x) for x in list.__iter__(v)] for v in self._basis])
+
+    def __contains__(self, v):
+        return v in self._module()
+
+    def __call__(self, x=0):
+        v = self._module()(x)
+        v._space = self
+        return v
+
+    def __eq__(self, other):
+        return self is other or isinstance(other, _EigenSpace) and self._over_qq() and other._over_qq() and \
+            self._degree == other._degree and [list(v) for v in self._basis] == [list(v) for v in other._basis]
+
+    def __hash__(self):
+        return hash((str(self._base_name), self._degree, len(self._basis)))
 
     def dimension(self):
         """The dimension.

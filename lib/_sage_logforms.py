@@ -831,7 +831,7 @@ def zero_over_logs(e):
     False only says that this gives none: log(2)*log(4) - 2*log(2)^2,
     log(2)/log(4) + log(3)/log(9) - 1 and x*(log(6) - log(2) - log(3)) are 0.
     """
-    from _sage_expr import _FLOAT_TOKEN, _exact_values, _sym_s
+    from _sage_expr import _FLOAT_TOKEN, _exact_values
     if _FLOAT_TOKEN.search(e._s):
         # (no rounding: each float is the rational it is)
         e = _exact_values(e)
@@ -839,6 +839,39 @@ def zero_over_logs(e):
             return False
     if clearly_nonzero(e):
         return False
+    r = _log_substituted(e)
+    if r is None:
+        return False
+    try:
+        if _TALL.search(r._s):
+            return r.expand()._s == "n0/1;"
+        return _call("is_zero", r._s)[0] == "1" or _call("is_zero", r.expand()._s)[0] == "1"
+    except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError):
+        return False
+
+
+def log_key(e, powers=False):
+    """e with each log(a), a a product of rationals and real powers, written
+    over the logarithms of primes, and expanded: equal products of logarithms
+    get one form, which they are hashed by (log(2)*log(4) and 2*log(2)^2).
+    With powers, only the logarithm of a power of an integer is rewritten
+    (log(8) = 3*log(2)), and nothing is expanded.  e itself when nothing
+    changes or an argument is too large to factor."""
+    from _sage_expr import _exact_values
+    try:
+        if powers:
+            v = _power_logs(e)
+            return e if v is None else v
+        v = _exact_values(e)
+        r = v if v is None else _log_substituted(v, primes=True)
+        return e if r is None else r.expand()
+    except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError):
+        return e
+
+
+def _log_nodes(e):
+    """The distinct subexpressions log(a) of e that _log_parts reads, as
+    {serialization: parts}; None when e is too large to walk."""
     found, seen, todo = {}, set(), [e]
     while todo:
         t = todo.pop()
@@ -846,7 +879,7 @@ def zero_over_logs(e):
             continue
         seen.add(t._s)
         if len(seen) > 2000:
-            return False
+            return None
         tag, *args = t._op()
         if tag == "fun:log" and len(args) == 1:
             r = _log_parts(Expression(args[0]))
@@ -854,16 +887,63 @@ def zero_over_logs(e):
                 found[t._s] = r
                 continue
         todo.extend(Expression(a) for a in args)
+    return found
+
+
+def _power_logs(e):
+    """e with log(b^k) = k*log(b) for the integers and the reciprocals of
+    integers in its logarithms, b no power itself."""
+    pairs = []
+    for s, (terms, turns) in (_log_nodes(e) or {}).items():
+        if turns or len(terms) != 1 or terms[0][1]._s != "n1/1;" or 1 not in (terms[0][0].numerator, terms[0][0].denominator):
+            continue
+        q = terms[0][0]
+        n, sign = (q.numerator, 1) if q.denominator == 1 else (q.denominator, -1)
+        if n < 2 or n.bit_length() > 512:
+            continue
+        b, k = _root(n)
+        if k*sign != 1:
+            pairs.extend((s, (_expr(k*sign)*_one("fun", "log", _expr(b)._s))._s))
+    return _one("subs", e._s, *pairs) if pairs else None
+
+
+def _root(n):
+    """(b, k) with n = b^k, k as large as possible, for an integer n > 1."""
+    from sage_all import _iroot
+    k, p = 1, 2
+    while p <= n.bit_length():
+        r = _iroot(n, p)
+        if r**p == n:
+            n, k = r, k*p
+        else:
+            p += 1
+    return n, k
+
+
+def _log_substituted(e, primes=False):
+    """e with each logarithm over the logarithms of pairwise coprime integers,
+    which are symbols; or over those of primes, as themselves.  None when
+    there is nothing to replace or the result would be too large."""
+    from _sage_expr import _sym_s
+    found = _log_nodes(e)
     if not found:
-        return False
+        return None
     # (pairwise coprime integers whose products the arguments are)
     bases = []
     for terms, _ in found.values():
         for a, _ in terms:
             bases = _coprime(bases, a.numerator)
             bases = _coprime(bases, a.denominator)
+    if primes:
+        from sage_all import factor
+        if any(b.bit_length() > 64 for b in bases):
+            return None
+        bases = sorted({int(p) for b in bases for p, _ in factor(b)})
     taken, names, n = set(e._names()), {}, 0
     for b in bases:
+        if primes:
+            names[b] = _one("fun", "log", _expr(b)._s)
+            continue
         while "_log%d" % n in taken:
             n += 1
         names[b] = Expression(_sym_s("_log%d" % n))
@@ -873,17 +953,15 @@ def zero_over_logs(e):
         v = _expr(turns)*I*pi
         for a, c in terms:
             for b in bases:
-                k = _exponent(a.numerator, b) - _exponent(a.denominator, b)
+                k = _multiplicity(a.numerator, b) - _multiplicity(a.denominator, b)
                 if k:
                     v = v + k*c*names[b]
         pairs.extend((s, v._s))
     try:
         r = _one("subs", e._s, *pairs)
-        if _expanded_terms(r) > 20000:
-            return False
-        return _call("is_zero", r._s)[0] == "1" or _call("is_zero", r.expand()._s)[0] == "1"
+        return None if _expanded_terms(r) > 20000 else r
     except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError):
-        return False
+        return None
 
 
 def clearly_nonzero(e):
@@ -892,15 +970,62 @@ def clearly_nonzero(e):
     would expand into too many terms ((x + 1)^1000 - y, a product of forty
     logarithms).  The zero tests may give up, so this need not be complete."""
     terms = _expanded_terms(e)
-    if terms > 20000 and e.variables():
+    if not e.variables():
+        return _witness(e) or terms > 20000
+    if terms > 20000:
         return True
+    tall, steep = _tall_powers(e)
+
+    def at(s):
+        return {x: s if tall and str(x) in tall else Q(2*i + 7) / (i + 5) / steep.get(str(x), 1) for i, x in enumerate(e.variables())}
+    if tall is not None:
+        # (x^1000000 at 7/5 is a number of millions of digits: at 1 and -1 it
+        # is not, and without a witness there the expansion settles it, but
+        # for the logarithms, which zero_over_logs replaces first)
+        return not tall or any(_witness(e, at(s)) for s in (1, -1)) or "F3:log" not in e._s and e.expand()._s != "n0/1;"
+    return _witness(e, at(None))
+
+
+def _witness(e, at=None):
+    """Whether the constant e, or e at the values at, is certified nonzero."""
     try:
-        v = e.subs({x: Q(2*i + 7) / (i + 5) for i, x in enumerate(e.variables())}) if e.variables() else e
-        if _call("const_sign", v._s)[0] in ("1", "-1") or _call("number", v._s)[0] in ("q", "z") and v._s != "n0/1;":
-            return True
+        v = e.subs(at) if at else e
+        return _call("const_sign", v._s)[0] in ("1", "-1") or _call("number", v._s)[0] in ("q", "z") and v._s != "n0/1;"
     except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError):
-        pass
-    return terms > 20000
+        return False
+
+
+_TALL = re.compile(r"\}\{n-?([0-9]{4,})/")
+
+
+def _tall_powers(e):
+    """(names, steep): the names x of e under a power x^n with |n| >= 1000,
+    the empty set when a power of something else is as high, None when there
+    is none; and {y: m} for an integer m >= 1000 in an exponent of e with the
+    variable y (2^(m*y), whose value at y = 7/5 would be as large)."""
+    steep = {}
+    if not re.search(r"[0-9]{4,}/", e._s):
+        return None, steep
+    names, seen, todo, other = set(), set(), [e], False
+    while todo:
+        t = todo.pop()
+        if t._s in seen or not re.search(r"[0-9]{4,}/", t._s):
+            continue
+        seen.add(t._s)
+        tag, *args = t._op()
+        if tag == "pow":
+            b, k = Expression(args[0]), Expression(args[1])
+            if k.variables():
+                m = max(map(int, re.findall(r"n-?([0-9]{4,})/", k._s)), default=1)
+                for y in map(str, k.variables()):
+                    steep[y] = max(m, steep.get(y, 1))
+            elif _TALL.search("}{" + args[1]):
+                if b.is_symbol():
+                    names.add(str(b))
+                elif b.variables():
+                    other = True
+        todo.extend(Expression(a) for a in args if a[:1] in "AMPF")
+    return set() if other else names or None, steep
 
 
 def _expanded_terms(e, cap=20000):
@@ -936,7 +1061,7 @@ def _expanded_terms(e, cap=20000):
         return cap + 1
 
 
-def _exponent(n, b):
+def _multiplicity(n, b):
     """The exponent of b in n, by b, b^2, b^4, ..."""
     powers = []
     p = b
@@ -963,7 +1088,7 @@ def _coprime(bases, n):
             g = gcd(b, n)
             if g > 1:
                 del bases[i]
-                todo += [g, b//g**_exponent(b, g), n//g**_exponent(n, g)]
+                todo += [g, b//g**_multiplicity(b, g), n//g**_multiplicity(n, g)]
                 break
         else:
             bases.append(n)

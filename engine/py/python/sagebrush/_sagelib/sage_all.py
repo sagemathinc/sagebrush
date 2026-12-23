@@ -909,7 +909,8 @@ class Rational(_Fraction):
             return _rational_power(self, e)
         # Fraction may otherwise dispatch to the reflected power with a
         # float base. Preserve the exact rational for modular exponents.
-        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod):
+        # (to a symbolic power too: before Python 3.14 Fraction calls it with float(self))
+        if _real_kind(e) in ("rr", "rdf") or isinstance(e, (_Expr, _sage_ff_mod().IntegerMod)):
             return NotImplemented
         return Rational._pow(self, e)
 
@@ -3209,6 +3210,36 @@ def _int_arg(n):
     return n if type(n) is int else int(ZZ(n))
 
 
+# The largest sigma(n, -k) formed, in bytes of its numerator and denominator: some seconds of arithmetic
+_SIGMA_BYTES = 1 << 24
+
+
+def _sigma_reciprocal(m, k):
+    """The sum of d^(-k) over the divisors d of m, m and k > 0: sigma_k(m)/m^k.
+    The fraction is reduced by m's primes alone (a gcd of two numbers of a
+    million digits is slow), and its size is admitted first."""
+    import _capacity
+    bits = 2 * k * m.bit_length()
+    limit = min(_capacity.heap_figure() // 4, _SIGMA_BYTES)
+    if bits // 8 > limit:
+        import _memguard
+        raise _memguard.memory_guard("sigma(%d, -%d)" % (m, k), bits // 8, limit, "one number")
+    num, dens = 1, []
+    for p, e in factor(m):
+        q = int(p) ** k
+        t = q ** e
+        num *= t + (t - 1) // (q - 1) if q > 1 else e + 1
+        dens.append((int(p), k * e))
+    den = 1
+    for p, e in dens:
+        v = 0
+        while v < e and num % p == 0:
+            num //= p
+            v += 1
+        den *= p ** (e - v)
+    return Rational._from_coprime_ints(num, den)
+
+
 def sigma(n, k=1):
     """The sum of the k-th powers of the divisors of n.
 
@@ -3220,6 +3251,10 @@ def sigma(n, k=1):
         (13891399238731734720, 41040, 210)
         sage: sigma(6, -1)  # sagebrush only (Sage: AttributeError)
         2
+        sage: sigma(6, -10^9)  # sagebrush only (Sage: AttributeError)
+        Traceback (most recent call last):
+        ...
+        MemoryError: ...
         sage: sigma(2.5)
         Traceback (most recent call last):
         ...
@@ -3238,7 +3273,7 @@ def sigma(n, k=1):
         raise ArithmeticError("factorization of 0 is not defined")
     if k < 0:
         # (the sum over d of (n/d)^k: exact, where Sage raises an AttributeError)
-        return QQ(sigma(m, -k)) / QQ(abs(m)) ** -k
+        return _sigma_reciprocal(abs(m), -k)
     r = 1
     for p, e in factor(abs(m)):
         if k == 0:
@@ -3257,7 +3292,7 @@ def euler_phi(n):
 
         sage: euler_phi(36), [euler_phi(n) for n in range(1, 13)]
         (12, [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4])
-        sage: euler_phi(7/2)
+        sage: euler_phi(7/2)  # sagebrush only (Sage: PariError)
         Traceback (most recent call last):
         ...
         TypeError: no conversion of this rational to integer
@@ -3870,6 +3905,10 @@ def power_mod(a, k, m):
         Traceback (most recent call last):
         ...
         ArithmeticError: element is non-invertible
+        sage: power_mod(1/2, -1, -7), power_mod(1/2, 0, -7), power_mod(2, 3, -7)
+        (2, 1, -6)
+        sage: power_mod(1/2, 2, polygen(ZZ)^2 + 1)  # sagebrush only (Sage: TypeError)
+        1/4
     """
     if hasattr(m, "quo_rem") and hasattr(m, "degree") or hasattr(a, "quo_rem") and hasattr(a, "degree"):
         return _poly_power_mod(a, _int_arg(k), m)
@@ -3880,9 +3919,16 @@ def power_mod(a, k, m):
         if m == 0:
             raise ZeroDivisionError("modulus must be nonzero")
         if isinstance(a, _Fraction) and not isinstance(a, int):
-            a = a.numerator * inverse_mod(int(a.denominator), m)
+            a = int(a.numerator) * inverse_mod(int(a.denominator), m)
+        # (as Sage for a negative modulus: the power 0 is 1 and the inverse is
+        # in 0, ..., |m| - 1, any other power in m + 1, ..., 0)
+        if k == 0:
+            return Integer(int(m != 1))
         if k < 0:
             a, k = inverse_mod(a, m), -k
+            if k == 1:
+                return Integer(a)
+        return Integer(pow(int(a), k, int(m)))
     return pow(a, k, m)
 
 
@@ -3928,17 +3974,40 @@ def _poly_inverse_mod(R, a, m):
 
 
 def _poly_power_mod(a, k, m):
-    """a^k modulo the polynomial m, k of any sign."""
-    if not (hasattr(m, "quo_rem") and hasattr(m, "degree")):
-        m = a.parent()(m)
-    R = m.parent()
-    a = R(a)
+    """a^k modulo the polynomial m, k of any sign, in the ring where a and m
+    meet: over GF(5) for a over GF(5) and m over ZZ.
+
+    EXAMPLES::
+
+        sage: v = polygen(GF(5), 't'); t = polygen(ZZ, 't'); power_mod(v + 4, 2, t^2 + 1)
+        3*t
+        sage: power_mod(polygen(GF(7), 'w'), 2, t^2 + 1)
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for %: 'Univariate Polynomial Ring in w over Finite Field of size 7' and 'Univariate Polynomial Ring in t over Integer Ring'
+    """
+    A, M = parent(a), parent(m)
+    if A is M:
+        R = A
+    else:
+        both = all(hasattr(f, "quo_rem") and hasattr(f, "degree") for f in (a, m))
+        no = TypeError("unsupported operand parent(s) for %%: '%s' and '%s'" % (A, M))
+        if both and [str(g) for g in A.gens()] != [str(g) for g in M.gens()]:
+            raise no
+        try:
+            R = parent(a * m)
+        except (TypeError, ValueError, AttributeError):
+            raise no from None
+        if R is SR or not (hasattr(R, "gens") and hasattr(R(1), "quo_rem")):
+            raise no
+    a, m = R(a), R(m)
     if not m:
         raise ZeroDivisionError("modulus must be nonzero")
+    if k == 0:
+        return R(0) if m == 1 else R(1)
     if k < 0:
-        s = _poly_inverse_mod(R, a, m)
-        a, k = s, -k
-    r, a = R(1) % m, a % m
+        a, k = _poly_inverse_mod(R, a, m), -k
+    r, a = R(1), a % m
     while k:
         if k & 1:
             r = r * a % m

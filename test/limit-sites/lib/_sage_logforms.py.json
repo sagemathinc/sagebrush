@@ -100,6 +100,21 @@
   "owner": "Sage symbolic ring",
   "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
  },
+ "lib/_sage_logforms.py :: _log_nodes :: {serialization: parts}; None when e is too large to walk.\"\"\" #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "The zero test and the key of an expression with logarithms walk up to 2,000 distinct subexpressions; a larger one gets no proof here and is compared as it was before."
+ },
+ "lib/_sage_logforms.py :: _log_substituted :: except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "An operation the engine does not support gives no witness, key or proof, and the other tests decide; an unsupported case, not a resource cap."
+ },
+ "lib/_sage_logforms.py :: _log_substituted :: there is nothing to replace or the result would be too large.\"\"\" #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "The documentation of the same: a substituted form of more than 20,000 terms gives no proof."
+ },
  "lib/_sage_logforms.py :: _power :: _power_budget(a, n) #0": {
   "class": "2",
   "disposition": {
@@ -160,10 +175,10 @@
   "owner": "Sage symbolic ring",
   "reason": "Use the shared hash when refinement cannot certify a cell."
  },
- "lib/_sage_logforms.py :: clearly_nonzero :: except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError): #0": {
+ "lib/_sage_logforms.py :: _witness :: except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError): #0": {
   "class": "coverage",
   "owner": "Sage symbolic ring",
-  "reason": "An expression whose sign or value the engine cannot give is not known to be nonzero, so the proof is tried; an unsupported case, not a resource cap."
+  "reason": "An operation the engine does not support gives no witness, key or proof, and the other tests decide; an unsupported case, not a resource cap."
  },
  "lib/_sage_logforms.py :: decide :: \"\"\"None delegates unsupported syntax or resource refusals to SR.\"\"\" #0": {
   "class": "none",
@@ -174,6 +189,16 @@
   "class": "none",
   "owner": "Sage symbolic ring",
   "reason": "Delegates an unsupported form or a refused proof to the existing symbolic path."
+ },
+ "lib/_sage_logforms.py :: log_key :: changes or an argument is too large to factor.\"\"\" #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "The documentation of the key of a product of logarithms: an argument whose factor is above 64 bits is not factored for a hash, and the expression is its own key."
+ },
+ "lib/_sage_logforms.py :: log_key :: except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "An operation the engine does not support gives no witness, key or proof, and the other tests decide; an unsupported case, not a resource cap."
  },
  "lib/_sage_logforms.py :: zero_over_logs :: except (ValueError, ZeroDivisionError, ArithmeticError, NotImplementedError): #0": {
   "class": "coverage",

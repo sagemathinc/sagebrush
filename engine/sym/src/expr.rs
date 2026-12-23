@@ -793,11 +793,29 @@ pub fn pow(b: &Expr, x: &Expr) -> Expr {
                 return if odd { constant(Const::MinusInfinity) } else { infinity() };
             }
         }
-        // e^oo, e^-oo, and those of a positive rational: 2^oo = +oo, (1/2)^oo = 0
+        // (and to a real constant of a certified sign: oo^pi, oo^(-sqrt(2)))
+        (Kind::Const(c @ (Const::Infinity | Const::MinusInfinity | Const::UnsignedInfinity)), _) if crate::domain::real_const(x) => match crate::domain::const_sign(x) {
+            Some(-1) => return zero(),
+            Some(1) if *c != Const::MinusInfinity => return constant(*c),
+            _ => {}
+        },
+        // e^oo, e^-oo, and those of a real number: 2^oo = +oo, (1/2)^oo = 0, 0.5^oo = 0, (-1/2)^oo = 0; (-2)^oo stays
         (_, Kind::Const(c @ (Const::Infinity | Const::MinusInfinity))) => {
-            let above = if b.is_const(Const::E) { Some(true) } else { b.as_rat().filter(|q| q.is_positive() && !q.is_one()).map(|q| *q > Q::one()) };
-            if let Some(above) = above {
-                return if above == (*c == Const::Infinity) { infinity() } else { zero() };
+            let up = *c == Const::Infinity;
+            let size = |n: &Num| -> Option<(bool, bool)> {
+                // (|b| > 1, b > 0), None for 0, 1, -1 and what is not real
+                let v = match n {
+                    Num::Exact(q, im) if im.is_zero() => return (!q.is_zero() && !q.abs().is_one()).then(|| (q.abs() > Q::one(), q.is_positive())),
+                    Num::Float(v, im, _) if *im == 0.0 => *v,
+                    _ => return None,
+                };
+                (v.is_finite() && v != 0.0 && v.abs() != 1.0).then_some((v.abs() > 1.0, v > 0.0))
+            };
+            let s = if b.is_const(Const::E) { Some((true, true)) } else { b.as_num().and_then(size) };
+            match s {
+                Some((above, _)) if above != up => return zero(),
+                Some((_, true)) => return infinity(),
+                _ => {}
             }
         }
         _ => {}
@@ -1187,6 +1205,21 @@ pub fn subs(e: &Expr, rules: &[(Expr, Expr)]) -> Expr {
             }
         }
     }
+    // e^(c log(u)) is u^c, as Sage writes it: at u = -2 - 0.0*I the power has the argument -pi, where log(u) alone has
+    // +pi (float_eval)
+    if let Kind::Pow(b, x) = &e.kind {
+        if let (Kind::Const(Const::E), Kind::Mul(v)) = (&b.kind, &x.kind) {
+            let logs: Vec<usize> = (0..v.len()).filter(|&i| matches!(&v[i].kind, Kind::Fun(Fun::Log, a) if a.len() == 1)).collect();
+            if logs.len() == 1 && !rules.iter().any(|(k, _)| k == x || *k == v[logs[0]]) {
+                let Kind::Fun(_, a) = &v[logs[0]].kind else { unreachable!() };
+                let u = subs(&a[0], rules);
+                if matches!(&u.kind, Kind::Num(Num::Float(re, im, _)) if *re < 0.0 && *im == 0.0 && im.is_sign_negative()) {
+                    let rest = v.iter().enumerate().filter(|(i, _)| *i != logs[0]).map(|(_, t)| subs(t, rules)).collect();
+                    return pow(&u, &mul(rest));
+                }
+            }
+        }
+    }
     map(e, &mut |c| subs(c, rules))
 }
 
@@ -1313,5 +1346,21 @@ mod float_zero_tests {
         assert_eq!((pow(&e, &inf), pow(&int(2), &inf), pow(&half, &minf)), (inf.clone(), inf.clone(), inf.clone()));
         assert!(pow(&e, &minf).is_zero() && pow(&int(2), &minf).is_zero() && pow(&half, &inf).is_zero());
         assert!(matches!(pow(&int(-2), &inf).kind, Kind::Pow(..)));
+        // real constants as exponents, by their certified sign; (-oo)^pi has a direction
+        let (p, r2) = (constant(Const::Pi), pow(&int(2), &half));
+        assert_eq!((pow(&inf, &p), pow(&inf, &r2)), (inf.clone(), inf.clone()));
+        for b in [&inf, &minf, &un] {
+            assert!(pow(b, &neg(&p)).is_zero() && pow(b, &neg(&r2)).is_zero());
+        }
+        assert!(pow(&inf, &sub(&int(1), &r2)).is_zero());
+        assert!(matches!(pow(&minf, &p).kind, Kind::Pow(..)));
+        // real numbers as bases, by their size
+        for b in [f(0.5), f(-0.5), rat(-1, 2)] {
+            assert!(pow(&b, &inf).is_zero(), "{:?}", b);
+        }
+        assert_eq!((pow(&f(2.0), &inf), pow(&f(0.5), &minf)), (inf.clone(), inf.clone()));
+        for b in [f(1.0), f(-1.0), f(-2.0), f(0.0)] {
+            assert!(matches!(pow(&b, &inf).kind, Kind::Pow(..)), "{:?}", b);
+        }
     }
 }

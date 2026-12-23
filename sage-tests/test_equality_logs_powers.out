@@ -58,3 +58,32 @@ False False True False False
 Number Field in a with defining polynomial t^2 - 2 t^2 - 2
 True True True True False False 1 1 1
 1/2*x^3 + 2 100000
+True 7
+7 7 True 7
+True True True False False 7
+True True True True True
+False True False 1
+False False False False
+False False 7
+1/5 1/log(2) x^y 1/5 1/5
+ValueError: power::eval(): division by zero x + 3
+ValueError
+3*t Univariate Polynomial Ring in t over Finite Field of size 5
+-1/2*t + 1/2 Univariate Polynomial Ring in t over Rational Field
+-1/4 Univariate Polynomial Ring in t over Rational Field
+2*t Univariate Polynomial Ring in t over Rational Field
+1 Univariate Polynomial Ring in w over Finite Field of size 7
+1 Univariate Polynomial Ring in w over Finite Field of size 7
+TypeError
+TypeError
+2 Integer Ring
+1 Integer Ring
+2 Integer Ring
+-5 Integer Ring
+4 Integer Ring
+4 Integer Ring
+1 Integer Ring
+-5 Integer Ring
+0 Integer Ring
+1 True True True True
+() ArithmeticError: vector is not in free module (1)
