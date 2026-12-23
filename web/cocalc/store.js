@@ -16,7 +16,8 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
-import { accountOf, HistoryRecorder, saving } from "./history-recorder.js";
+import { parseExact, stringifyExact } from "../../src/exact-json.ts";
+import { accountOf, historyId, HistoryRecorder, historyUnsaved, saving } from "./history-recorder.js";
 import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
 
@@ -153,11 +154,17 @@ export class CocalcProjectStore {
     this.recorder = null;
     this.historyStatus?.(false);
   }
+  /** The notebook's id in this browser's history; undefined: the page's own, for a view. */
+  get historyId() { return this.writes ? historyId(this.session, this.path) : undefined; }
+  /** Whose a version made now is until it is in the project (web/notebook/stores.js UNSAVED); null: one never saved
+   *  there, a read-only view's or the placeholder's. */
+  historyOwner() {
+    if (!this.writes || this.runOnly || this.placeholderShown) return null;
+    return { project: this.session.projectId, account: this.session.account?.account_id ?? null };
+  }
   async sealHistory({ strict = false } = {}) {
     if (!this.historyReady) return;
-    const unsaved = () => {
-      if (strict) throw Object.assign(new Error("edit history hasn't been saved to the project yet"), { code: "HISTORY_UNSAVED" });
-    };
+    const unsaved = () => { if (strict) throw historyUnsaved(); };
     if (this.session.lapsed || this.session.caps?.write === false) {
       if (this.recorder?.hasUnsealed()) unsaved();
       return;
@@ -321,7 +328,8 @@ export class CocalcProjectStore {
     // (a queued duplicate answered so is still news: a listener waiting for the queue to clear hears it (history-recorder
     //  waitForSave, Codex reviews), even while the page is asked about the disk, when the state itself doesn't change)
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) {
-      if (dequeued) { if (this.asking && this.state === this.asking) this.emitState(); else this.restoreState(); }
+      // (nor does it say anything of the file or the sign-in: gone, or lapsed, it stays said, #18377)
+      if (dequeued) { if ((this.asking && this.state === this.asking) || this.state === "missing" || this.paused) this.emitState(); else this.restoreState(); }
       return Promise.resolve("saved");
     }
     this.keepDraft(doc);
@@ -446,7 +454,7 @@ export class CocalcProjectStore {
   }
   stampHistory(source, path) {
     if (!this.writes || this.session.caps?.write === false) return source;
-    const file = JSON.parse(source);
+    const file = parseExact(source);
     // Keep toIpynb's key order even when the stamp is new. On reopening,
     // kernelspec and language_info already exist, and mode follows the stamp.
     const { sagebrush, ...metadata } = file.metadata;
@@ -460,7 +468,7 @@ export class CocalcProjectStore {
     };
     if (mode !== undefined) sb.mode = mode;
     file.metadata = { ...metadata, sagebrush: sb };
-    const stamped = JSON.stringify(file, null, 1);
+    const stamped = stringifyExact(file, 1);
     return new TextEncoder().encode(stamped).length > MAX_NOTEBOOK_BYTES ? source : stamped;
   }
 
@@ -565,7 +573,7 @@ export class CocalcProjectStore {
     if (this.inflight.accessLost) this.inflight.accessLost = false;
     let reply;
     try {
-      reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
+      reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha, { wanted: () => answers === this.answers });
     } catch (e) {
       if (answers === this.answers && e?.code === "OFFLINE") this.lostWrite = text;
       return this.writeFailed(e, text, gen, answers, epoch);
@@ -857,13 +865,16 @@ export class CocalcProjectStore {
    *  ending (a running cell's outputs are about to change the document, so it counts as unsaved). */
   markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
   runStarted() { this.running++; }
-  runEnded() { this.running = Math.max(0, this.running - 1); }
+  runEnded() { this.running = Math.max(0, this.running - 1); this.settleDirty(); }
   /** This file isn't writable here: the page then locks the notebook's edits (its cells, title and language) while its
    *  cells still run as ever, so nothing is offered as an edit only to be refused as a save (#6276). */
   get runOnly() { return this.session?.caps?.write === false; }
   /** Typing not yet handed to a save (the notebook saves 500 ms after the last change): counted as unsaved, so a
    *  change from elsewhere seen meanwhile asks instead of merging over it.  On until the page says otherwise. */
-  markTyping(on) { this.typing = !!on; }
+  markTyping(on) { this.typing = !!on; this.settleDirty(); }
+  // (typing or a run that ended with nothing to save may be all that kept the state "dirty", as when access returned
+  //  after a Reload while either was under way: nothing else would say "clean" then, #17692)
+  settleDirty() { if (!this.closed && this.state === "dirty" && !this.hasUnsaved()) this.restoreState(); }
   /** Whether anything here isn't in the project's file. */
   // (this file's own edits not in the project yet, as the store records them; no typing flag, no run under way)
   ownUnsaved() { return !!this.asking || this.queuedDoc != null || this.pending !== null || this.inflight !== null || this.editGen > this.savedGen || this.refusedDoc != null; }
@@ -1083,7 +1094,7 @@ export class CocalcProjectStore {
       if (this.asking && this.lastDisk?.unknown) { this.lastDisk = this.lastDisk.known; this.setState(this.asking, this.askProblem, this.lastDisk); }
       // (the file back after a deletion: the kept edit is sent again, a compare-and-swap against the version it was
       //  made on, so a different file there asks first)
-      if (this.state === "missing") { this.restoreState(); this.pump(); }
+      this.fileBack();
       this.settleMove(); // (a pending move's new revision is seen here too, with no read)
       if (this.dueScan && this.drafts && !this.scanning) this.scanDue(epoch);
       if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.settled() && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
@@ -1166,10 +1177,10 @@ export class CocalcProjectStore {
       return this.setState(this.asking, this.askProblem, this.lastDisk);
     }
     // (a touch, or our own echo; the file as we last knew it, on this placement, also ends a host change: review note P3)
-    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; return; }
+    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; this.fileBack(); return; }
     if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
     // A poll can see that same echo during the retry backoff, before verification.
-    if (this.verifyBeforeRetry && (this.pending || this.inflight) && text === this.lostWrite) return;
+    if (this.verifyBeforeRetry && (this.pending || this.inflight) && text === this.lostWrite) { this.fileBack(); return; }
     let doc;
     try { doc = fromFile(this.name, text); } catch (e) {
       // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
@@ -1187,6 +1198,13 @@ export class CocalcProjectStore {
     this.ask("diskChanged", hostChanged
       ? "The file in the project isn't the version you last read here (the project was moved or restored)."
       : CHANGED, { text, key, sha256, doc });
+  }
+
+  // (the file, said gone, read again with what it held, whatever its version now: said no more, and a kept edit sent)
+  fileBack() {
+    if (this.state !== "missing") return;
+    this.restoreState();
+    this.pump();
   }
 
   // A poll cannot undo a dialog answer or supersede a more recent read.

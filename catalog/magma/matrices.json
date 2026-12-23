@@ -353,5 +353,333 @@
     "tags": [
       "matrices"
     ]
+  },
+  {
+    "name": "IdentityMatrix",
+    "kind": "function",
+    "signature": "(<Rng> R, <RngIntElt> n) -> AlgMatElt",
+    "summary": "The identity matrix of degree n over R. Without R the entries are integers.",
+    "examples": [
+      {
+        "code": "IdentityMatrix(Rationals(), 2);",
+        "expected": "[1 0]\n[0 1]\n"
+      }
+    ],
+    "differs": [
+      "The coefficient rings supported by Matrix are required."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ZeroMatrix",
+    "kind": "function",
+    "signature": "(<Rng> R, <RngIntElt> m, <RngIntElt> n) -> Mtrx",
+    "summary": "The m by n zero matrix over R. Without R the entries are integers.",
+    "examples": [
+      {
+        "code": "ZeroMatrix(Integers(), 2, 3);",
+        "expected": "[0 0 0]\n[0 0 0]\n"
+      }
+    ],
+    "differs": [
+      "The coefficient rings supported by Matrix are required."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ScalarMatrix",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngElt> c) -> AlgMatElt",
+    "summary": "The n by n matrix with c on the diagonal and zeros elsewhere. An optional first argument gives the ring.",
+    "examples": [
+      {
+        "code": "ScalarMatrix(2, 7);",
+        "expected": "[7 0]\n[0 7]\n"
+      }
+    ],
+    "differs": [
+      "The coefficient rings supported by Matrix are required."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "DiagonalMatrix",
+    "kind": "function",
+    "signature": "(<Rng> R, <SeqEnum> Q) -> AlgMatElt",
+    "summary": "The square matrix with entries of Q down the diagonal, over R or the universe of Q if R is omitted.",
+    "examples": [
+      {
+        "code": "DiagonalMatrix(Rationals(), [1,2,3]);",
+        "expected": "[1 0 0]\n[0 2 0]\n[0 0 3]\n"
+      },
+      {
+        "code": "DiagonalMatrix([1,2]);",
+        "expected": "[1 0]\n[0 2]\n"
+      }
+    ],
+    "differs": [
+      "The coefficient rings supported by Matrix are required."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "HorizontalJoin",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "Place B to the right of A. Both matrices must have the same number of rows.",
+    "examples": [
+      {
+        "code": "A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2); HorizontalJoin(A, B);",
+        "expected": "[1 2 1 0]\n[3 4 0 1]\n"
+      }
+    ],
+    "differs": [
+      "Only matrix blocks over the same coefficient ring are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "VerticalJoin",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "Place B below A. Both matrices must have the same number of columns.",
+    "examples": [
+      {
+        "code": "A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2); VerticalJoin(A, B);",
+        "expected": "[1 2]\n[3 4]\n[1 0]\n[0 1]\n"
+      }
+    ],
+    "differs": [
+      "Only matrix blocks over the same coefficient ring are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "DirectSum",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "The matrix with A and B as diagonal blocks and zeros elsewhere.",
+    "examples": [
+      {
+        "code": "A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2); DirectSum(A, B);",
+        "expected": "[1 2 0 0]\n[3 4 0 0]\n[0 0 1 0]\n[0 0 0 1]\n"
+      }
+    ],
+    "differs": [
+      "Only matrix blocks over the same coefficient ring are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "InsertBlock",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "A copy of A with B written into it starting at row i, column j.",
+    "examples": [
+      {
+        "code": "A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2); InsertBlock(ZeroMatrix(Integers(),3,3), A, 2, 2);",
+        "expected": "[0 0 0]\n[0 1 2]\n[0 3 4]\n"
+      }
+    ],
+    "differs": [
+      "Only matrix blocks over the same coefficient ring are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "BlockMatrix",
+    "kind": "function",
+    "signature": "(<RngIntElt> m, <RngIntElt> n, <SeqEnum> Q) -> Mtrx",
+    "summary": "Assemble the matrices of Q into m rows and n columns of blocks, in row order.",
+    "examples": [
+      {
+        "code": "A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2); BlockMatrix(1, 2, [A, B]);",
+        "expected": "[1 2 1 0]\n[3 4 0 1]\n"
+      }
+    ],
+    "differs": [
+      "Only matrix blocks over the same coefficient ring are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MatrixRing",
+    "kind": "function",
+    "signature": "(<Rng> R, <RngIntElt> n) -> AlgMat",
+    "summary": "The full algebra of n by n matrices over R. Coercing a scalar gives a scalar matrix.",
+    "examples": [
+      {
+        "code": "MatrixRing(Rationals(), 2);",
+        "expected": "Full Matrix Algebra of degree 2 over Rational Field\n"
+      },
+      {
+        "code": "M := MatrixRing(Rationals(), 2); M!3;",
+        "expected": "[3 0]\n[0 3]\n"
+      }
+    ],
+    "differs": [
+      "The coefficient rings supported by Matrix are required."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MatrixAlgebra",
+    "kind": "function",
+    "signature": "(<Rng> R, <RngIntElt> n) -> AlgMat",
+    "summary": "The full algebra of n by n matrices over R, also called MatrixRing.",
+    "examples": [
+      {
+        "code": "MatrixAlgebra(GF(5), 2);",
+        "expected": "Full Matrix Algebra of degree 2 over GF(5)\n"
+      }
+    ],
+    "differs": [
+      "The coefficient rings supported by Matrix are required."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsSymmetric",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Whether A equals its transpose.",
+    "examples": [
+      {
+        "code": "A3 := Matrix(Rationals(),3,3,[2,1,0, 1,3,1, 0,1,4]); IsSymmetric(A3);",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "The coefficient rings supported by Matrix are required."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Minors",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> k) -> SeqEnum",
+    "summary": "The determinants of square submatrices of order k, choosing rows then columns.",
+    "examples": [
+      {
+        "code": "Minors(Matrix(Integers(),2,3,[1,2,3,4,5,6]), 2);",
+        "expected": "[ -3, -6, -3 ]\n"
+      }
+    ],
+    "differs": [
+      "Only positive orders up to the smaller matrix dimension are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "NullspaceMatrix",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "A matrix whose rows form a basis of the solutions of v * A = 0.",
+    "examples": [
+      {
+        "code": "NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));",
+        "expected": "[ 2 -1]\n"
+      }
+    ],
+    "differs": [
+      "Rational basis rows have their denominators cleared individually."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Adjoint",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "The transpose of the cofactor matrix of a square matrix A.",
+    "examples": [
+      {
+        "code": "B2 := Matrix(Rationals(),2,2,[1,2,3,4]); Adjoint(B2);",
+        "expected": "[ 4 -2]\n[-3  1]\n"
+      }
+    ],
+    "differs": [
+      "Only nonempty square matrices are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsConsistent",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> BoolElt, Mtrx, ModTupRng",
+    "summary": "Whether X * A = B has a solution. A unique solution and the left kernel of A are also returned.",
+    "examples": [
+      {
+        "code": "B2 := Matrix(Rationals(),2,2,[1,2,3,4]); b, X := IsConsistent(B2, Matrix(Rationals(),1,2,[1,1])); X;",
+        "expected": "[-1/2  1/2]\n"
+      }
+    ],
+    "differs": [
+      "Only nonempty matrices over the same ring are supported. Systems with nonunique solutions are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
   }
 ]

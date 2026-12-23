@@ -307,7 +307,7 @@ _NONE_IN_COMMON = "No valid universe containing all elements"
 _COMP_WHERE = {"seq": "sequence construction", "set": "set construction", "indexed": "indexed set construction", "multi": "multiset construction"}
 
 
-def collected(items, kind, comp):
+def collected(items, kind, comp, pos=None):
     """The items of a collection written without a universe, a permutation among them, and the group they are all
     in, Magma's universe for it, whose elements they become; Magma's error where there is none (two degrees, or
     a permutation with a number).  A sequence written out takes its universe from the last element back, a set, or a
@@ -326,8 +326,10 @@ def collected(items, kind, comp):
             if U is None:
                 if comp:
                     raise MagmaError("There is no valid universe for the indexed set" if kind == "indexed" else _NONE_IN_COMMON, _COMP_WHERE[kind], False)
-                raise MagmaError(_NONE_IN_COMMON if kind == "seq" else "Cannot coerce argument %d into the universe" % max(k + 1, 2),
-                                 _m._UNIVERSE_FAIL[kind], True)
+                # (the first element that doesn't go with those before it: the 3rd of {1, 2, g})
+                n = k or next(i for i, y in enumerate(items) if isinstance(_m._cyc_value(y), _MPerm))
+                raise MagmaError(_NONE_IN_COMMON if kind == "seq" else "Cannot coerce argument %d into the universe" % (n + 1),
+                                 _m._UNIVERSE_FAIL[kind], True, pos)
         out.append(x)
     return into(out, U), U
 

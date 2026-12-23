@@ -163,7 +163,7 @@ export async function finishCocalcEntry(entry, { open, shown = () => true, other
     // (with writes on, this tab's drafts, its session marker written first: web/cocalc/drafts.js)
     const tabs = writes && path ? await entryDrafts({ session, path, channel: entry.channel ?? (() => null), ...(kv ? { kv } : {}) }) : null;
     const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, writes, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
-    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, onDownload, flushEdits, lockEdits, onSignedOut: (...a) => { entry.signedOut = true; return onSignedOut(...a); } });
+    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, files: writes ? files : null, onDownload, flushEdits, lockEdits, onSignedOut: (...a) => { entry.signedOut = true; return onSignedOut(...a); } });
     entry.signingOut = bar.signingOut;
     // (with a file open: another notebook shown than this file's, changes or results not in the project, or edits whose
     //  flush, as sign-out's, failed or didn't end in time)

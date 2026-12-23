@@ -199,7 +199,12 @@ for lab, model in [('11a1', '11a1'), ('37a1', '37a1'), ('389a1', '389a1'),
 test("elliptic curves: extra descent assumptions still block proof", () => {
   // Inject failures at the relation boundary on 5077a1 (Sage 10.10
   // rank and Selmer rank 3), leaving the actual point search intact.
+  // 5077a1 is also a bundled Cremona row, whose rank rank() returns
+  // directly; drop that row so the 2-descent path is the one tested.
   const out = cli("--sage", "-c", `
+import _sage_modular
+_sage_modular._EXTRA_CURVES = ""
+_sage_modular._CREMONA = None
 import _sagebrush_lib._engine as engine
 original = engine.call
 def relations(op, **kw):
