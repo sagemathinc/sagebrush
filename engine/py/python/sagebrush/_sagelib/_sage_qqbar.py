@@ -596,6 +596,9 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement") and x._is_rational():
+            # (a rational element converts from any field; it coerces from one with an embedding)
+            x = _F(x._rational_())
         a = _convert(x)
         if self._real:
             if not a._is_real():
@@ -1244,10 +1247,14 @@ class AlgebraicNumber:
             digits *= 2
         raise ArithmeticError("comparison did not converge")
 
-    def __lt__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) < 0
-    def __le__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) <= 0
-    def __gt__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) > 0
-    def __ge__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) >= 0
+    def _foreign(self, o):
+        # (a symbolic expression, or what is no algebraic number: it has its say, an array one answer for each value)
+        return _symbolic(o) or self._coerce(o) is None
+
+    def __lt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) < 0
+    def __le__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) <= 0
+    def __gt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) > 0
+    def __ge__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) >= 0
 
     # ---- conversions
     def __float__(self):
@@ -2072,9 +2079,28 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
+    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
+    TypeError without one.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); AA(a + 1), QQbar(CyclotomicField(4).gen()), a*AA(3)
+        (2.414213562373095?, I, 4.242640687119285?)
+    """
+    import _sage_nf
     K = x.parent()
-    f = _primitive(K._poly) if hasattr(K, "_poly") else None
-    raise TypeError("Illegal initializer for algebraic number")
+    if not _sage_nf._nf_embedded(K):
+        raise TypeError("Illegal initializer for algebraic number")
+    if x._is_rational():
+        return AlgebraicNumber(None, [x._c[0]], None)
+    n = _sage_nf._cyclo_order(K)
+    if n is None or K._n == 2:
+        return _from_expr(_sa().SR(x))
+    z = _root_of_unity(n)
+    r = AlgebraicNumber(None, [0], None)
+    for c in reversed(x._c):
+        r = r * z + AlgebraicNumber(None, [c], None)
+    return r
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)
