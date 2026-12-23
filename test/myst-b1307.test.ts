@@ -622,6 +622,14 @@ test("#11454: a table's own name that a target naming nothing has too: no refere
   }
   // (a name of its own: the target stays, and names nothing)
   assert.equal(one(`(s)=\n\n% c\n\n${TABLE(":name: t")}`).idx.labels.get("s")?.kind, "label");
+  // (the other way round, the table or figure first; and a label with a space in it)
+  for (const what of [TABLE(":name: a b"), "```{figure} a.png\n:name: a b\n\nCap\n```\n"]) for (const text of [`${what}\n(a b)=\n\nText.\n`, `(a b)=\n\nText.\n\n${what}`]) {
+    const { html, idx } = one(`${text}\n{numref}\`a b\` {ref}\`Mine <a b>\`\n`);
+    assert.ok(idx.ambiguous.has("a b") && !idx.labels.has("a b"), text);
+    assert.match(html, /<span class="myst-ref-other">Mine<\/span>/);
+    assert.doesNotMatch(html, /data-myst-ref|\(a b\)=/);
+  }
+  assert.match(one("(a b)=\n## Head\n\n{ref}`a b`\n").html, /data-myst-ref="a b">Head<\/a>/);
   // (a heading's label, then a table with its name: the first kept, the second said, as before)
   assert.equal(one(`(t)=\n## Head\n\n${TABLE(":name: t")}`).idx.labels.get("t")?.display, "Head");
 });
@@ -632,11 +640,26 @@ test("#14324: a caption with a picture: its other ** and __ stay, only the empha
   for (const [caption, name] of [
     [`${I} before__after`, "before__after"], [`${I} x**2`, "x**2"], [`${I} 2 ** 3 and a__b`, "2 ** 3 and a__b"], [`${I} f(**kw)`, "f(**kw)"],
     [`**${I}** cap`, "cap"], [`*${I} cap*`, "cap"], [`*cap ${I}*`, "cap"], [`${I}*cap*`, "cap"], [`[*${I}*](u) t`, "t"], [`_${I}_ snake_case`, "snake_case"],
+    [`${I}**a_b**`, "a_b"], [`**a**${I}**b**`, "ab"], [`${I}**foo **bar** baz**`, "foo bar baz"], [`${I}x**2 + y**2`, "x2 + y2"], [`${I}a__b__c`, "a__b__c"],
+    [`${I}f(**kw) and g(**kw)`, "f(**kw) and g(**kw)"], [`${I}x**2 ** 3`, "x**2 ** 3"], [`${I}*a_b*`, "a_b"],
   ]) assert.equal(inlineText(caption, true).trim(), name, caption);
   // (two pictures with a space between them are a caption, so their figure has a number; one alone, or two that touch or have a hard break between, aren't)
   const next = (caption: string) => one(`\`\`\`{figure} q.png\n:name: a\n\n${caption}\n\`\`\`\n\n\`\`\`{figure} q.png\n:name: b\n\nLast\n\`\`\`\n`, 1).idx.labels.get("b")?.number;
-  for (const c of [`*${I} ${I}*`, `${I} ${I}`, `${I}\n${I}`]) assert.equal(next(c), "1.2", c);
-  for (const c of [I, `*${I}*`, `${I}${I}`, `[${I}](u)`, `${I}  \n${I}`]) assert.equal(next(c), "1.1", c);
+  for (const c of [`*${I} ${I}*`, `${I} ${I}`, `${I}\n${I}`, `${I} ${I}  \n${I}`, `${I}  \n${I} ${I}`]) assert.equal(next(c), "1.2", c);
+  for (const c of [I, `*${I}*`, `${I}${I}`, `[${I}](u)`, `${I}  \n${I}`, `${I}  \n${I}  \n${I}`]) assert.equal(next(c), "1.1", c);
+  // (that space is the figure's {name})
+  assert.match(one(`\`\`\`{figure} q.png\n:name: pair\n\n${I} ${I}\n\`\`\`\n\n{numref}\`A{name}Z <pair>\`\n`, 1).html, /data-myst-ref="pair">A Z<\/a>/);
+});
+
+test("#14324: emphasis in a title or caption as CommonMark reads it", () => {
+  // (each as the spec's own examples have it)
+  for (const [s, want] of [
+    ["*foo**bar***", "foobar"], ["***foo** bar*", "foo bar"], ["*foo **bar** baz*", "foo bar baz"], ["**foo*bar**", "foo*bar"], ["foo***bar***baz", "foobarbaz"], ["*(**foo**)*", "(foo)"], ["_foo_bar_baz_", "foo_bar_baz"],
+    ["пристаням_стремятся_", "пристаням_стремятся_"], ["C* overview and C* use", "C* overview and C* use"], ["*nix and snake_case", "*nix and snake_case"], ["** not bold **", "** not bold **"], ["****foo****", "foo"], ["*foo__bar_*", "foo__bar_"], ["**`a*b`** c", "a*b c"], ["a*\"foo\"*", "a*\"foo\"*"], ["*$a$*b", "*$a$*b"],
+  ]) assert.equal(inlineText(s), want, s);
+  const t0 = Date.now();
+  for (const u of ["*a ", "a* ", "_a ", "*a_ ", "**a *b", "a**b", "*", "_ *", "a*b_c** "]) inlineText(u.repeat(40000), true);
+  assert.ok(Date.now() - t0 < 8000, `${Date.now() - t0} ms`);
 });
 
 test("#5555 round 2, 1: a long run of targets above a table is read once, not once per target", () => {

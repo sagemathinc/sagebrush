@@ -137,6 +137,39 @@ function codeSpans(s: string, code: string[]): string {
   }
   return out + s.slice(from);
 }
+// emphasis as CommonMark reads it: the runs of * and _ that open and close it dropped, the rest kept ("C* overview", "*nix",
+// snake_case, "x**2"). A placeholder (\u0000, \u0001) stands for a "`", a "$" or a picture's brackets: punctuation.
+// Linear: each closer looks back past a run once, `least`: up to which run its kind was looked for in vain.
+function noEmphasis(t: string): string {
+  type Run = { c: string; i: number; s: number; n: number; left: number; from: number; open: boolean; close: boolean };
+  const runs: Run[] = [], P = /[\p{P}\p{S}\u0000\u0001]/u;
+  for (const m of t.matchAll(/\*+|_+/g)) {
+    const s = m.index!, n = m[0].length, c = m[0][0];
+    const a = /(?:[\ud800-\udbff][\udc00-\udfff]|[^])$/.exec(t.slice(Math.max(0, s - 2), s))?.[0] ?? " ", b = s + n < t.length ? String.fromCodePoint(t.codePointAt(s + n)!) : " ";
+    const sa = /\s/.test(a), sb = /\s/.test(b), pa = P.test(a), pb = P.test(b);
+    const l = !sb && (!pb || sa || pa), r = !sa && (!pa || sb || pb);
+    runs.push({ c, i: runs.length, s, n, left: n, from: 0, open: c === "_" ? l && (!r || pa) : l, close: c === "_" ? r && (!l || pb) : r });
+  }
+  // (a run's characters are used from its inner side: an opener's from its end, a closer's from its start (`from`))
+  const drop: [number, number][] = [], stack: Run[] = [], least = new Map<string, number>();
+  for (const C of runs) {
+    while (C.close && C.left) {
+      const kind = C.c + (C.open ? "o" : "") + (C.n % 3), stop = least.get(kind) ?? -1;
+      let k = stack.length - 1;
+      for (; k >= 0 && stack[k].i > stop; k--) { const O = stack[k]; if (O.c === C.c && !((O.close || C.open) && (O.n + C.n) % 3 === 0 && (O.n % 3 || C.n % 3))) break; }
+      if (k < 0 || stack[k].i <= stop) { least.set(kind, C.i - 1); break; }
+      const O = stack[k], n = O.left > 1 && C.left > 1 ? 2 : 1;
+      stack.length = k + 1;
+      drop.push([O.s + O.from + O.left - n, n], [C.s + C.from, n]);
+      O.left -= n; C.left -= n; C.from += n;
+      if (!O.left) stack.pop();
+    }
+    if (C.open && C.left) stack.push(C);
+  }
+  let out = "", at = 0;
+  for (const [s, n] of drop.sort((x, y) => x[0] - y[0])) { out += t.slice(at, s); at = s + n; }
+  return out + t.slice(at);
+}
 export function inlineText(s: string, noAlt = false): string {
   // (code spans, `...`, kept as written: set aside as placeholders (\u0000 n \u0000) while the Markdown around them,
   // emphasis around a code span included, is read, then put back, their backticks dropped)
@@ -146,10 +179,10 @@ export function inlineText(s: string, noAlt = false): string {
     .replace(/\$\$[^$]+\$\$|\$(?![\s$])[^$]*?[^\s\\$]\$|\$[^\s$]\$/g, (m) => `\u0000${code.push(m) - 1}\u0000`);
   if (noAlt) {
     // (a picture as CommonMark reads one: its address without spaces unless in <...> (one level of parentheses; read
-    // once, no backtracking into it), then an optional title; then a link or emphasis it leaves empty, dropped too: where
-    // one was is marked (\u0001) until the end, so a "**" or "__" of the text's own stays)
+    // once, no backtracking into it), then an optional title; then a link it leaves empty, dropped too: where one was is
+    // marked (\u0001) until the end, for the emphasis around it)
     t = t.replace(/!\[[^[\]]*\]\( ?(?:<[^<>]*>|(?=((?:[^()\s]|\([^()\s]*\))*))\1)(?: (?:"[^"]*"|'[^']*'|\([^()]*\)))? ?\)/g, "\u0001")
-      .replace(/\[( ?\u0001(?: ?\u0001)* ?)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/(^|[\s\p{P}\u0001])(\*{1,3}|_{1,3})(\u0001(?: ?\u0001)*)\2(?=$|[\s\p{P}\u0001])/gu, "$1$3");
+      .replace(/\[( ?\u0001(?: ?\u0001)* ?)\]\((?:[^()]|\([^()]*\))*\)/g, "$1");
   }
   t = t
     // (a link or picture: its text; brackets inside it end the try at once; its address may hold one level of
@@ -158,14 +191,14 @@ export function inlineText(s: string, noAlt = false): string {
     .replace(/`+/g, "")
     // (an inline HTML tag, "<em>", "</span>", "<br/>": dropped, its text kept)
     // (a quoted attribute may hold ">", not "<", so each try ends at the next "<")
-    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?\/?>/g, "")
-    // (emphasis: a run of * or _ opening a word, closed by the same run ending one; a lone * ("C* overview",
-    // "*nix"), an _ inside a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
-    .replace(/(^|[\s\p{P}\u0001])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}\u0001])/gu, "$1$3");
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?\/?>/g, "");
+  t = noEmphasis(t);
   t = (noAlt ? t.replace(/\u0001/g, "").replace(/ {2,}/g, " ") : t).replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[+n]);
-  // (pictures alone with a space between them: a caption of that space, which numbers its figure; a hard line break isn't
-  // one)
-  return t.trim() || (noAlt && t && !/ {2}\n/.test(s) ? " " : "");
+  if (t.trim() || !noAlt || !t) return t.trim();
+  // (pictures alone with a space between them: a caption of that space, which numbers its figure; a hard line break
+  // between two is none)
+  const rest = s.replace(/([)*_\]]) {2,}\r?\n[ \t]*(?=[![*_])/g, "$1");
+  return rest === s ? " " : inlineText(rest, true);
 }
 // a :name: as docutils keeps it: lower case, its spaces one (fully_normalize_name); a reference finds it in any case
 export const fold = (lab: string) => lab.toLowerCase().replace(/\s+/g, " ");
@@ -466,7 +499,7 @@ function htmlEnd(line: string, alone: boolean): RegExp | null {
 
 // what docutils passes over to find what a (label)= target names: blank lines, other targets, Markdown cell breaks (+++),
 // HTML comments (to the end of the line their --> is on, as CommonMark ends that block)
-const INVISIBLE = /(?:[ \t]*\n| {0,3}\([^()\s]+\)=[ \t]*(?:\n|$)| {0,3}\+\+\+[^\n]*(?:\n|$)| {0,3}<!--[\s\S]*?-->[^\n]*(?:\n|$))/y;
+const INVISIBLE = /(?:[ \t]*\n| {0,3}\([^()\n]+\)=[ \t]*(?:\n|$)| {0,3}\+\+\+[^\n]*(?:\n|$)| {0,3}<!--[\s\S]*?-->[^\n]*(?:\n|$))/y;
 // (the offset past them from `at`)
 const invisible = (s: string, at = 0) => {
   for (let m; ; at += m[0].length) { INVISIBLE.lastIndex = at; if (!(m = INVISIBLE.exec(s)) || !m[0]) return at; }
@@ -519,8 +552,8 @@ function cells(row: string): number {
   return row.trim().replace(/\\\|/g, "").replace(/`[^`]*`/g, "").replace(/^\|/, "").replace(/\|$/, "").split("|").length;
 }
 // what a paragraph's first line can't start with, and what ends one
-const STARTS = /^(?: {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3}|:{3}|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|\([^()\s]+\)=[ \t]*$))/;
-const INTERRUPTS = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3}|:{3}|[-*+][ \t]+\S|1[.)][ \t]+\S|(?:[*_][ \t]*){3,}$|\([^()\s]+\)=[ \t]*$|<(?:script|pre|style|textarea)(?:\s|>|$)|<!--)/i;
+const STARTS = /^(?: {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3}|:{3}|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|\([^()\n]+\)=[ \t]*$))/;
+const INTERRUPTS = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3}|:{3}|[-*+][ \t]+\S|1[.)][ \t]+\S|(?:[*_][ \t]*){3,}$|\([^()\n]+\)=[ \t]*$|<(?:script|pre|style|textarea)(?:\s|>|$)|<!--)/i;
 
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
  * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
@@ -536,7 +569,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
     if (idx.labels.has(lab) || idx.ambiguous.has(lab)) {
       o.dup = lab;
       // (a table's or figure's own name, a (label)= naming nothing before it: neither, as docutils has it)
-      if (has(NUMREF, kind) && idx.labels.get(lab)?.kind === "label") { idx.labels.delete(lab); idx.ambiguous.add(lab); }
+      const first = idx.labels.get(lab)?.kind ?? "";
+      if ((has(NUMREF, kind) && first === "label") || (kind === "label" && has(NUMREF, first))) { idx.labels.delete(lab); idx.ambiguous.add(lab); }
       return;
     }
     o.anchor = ++anchors;
@@ -703,8 +737,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
             // paragraph, read as text)
             const caption = inlineText(d.name === "table" ? d.arg : d.body.trim().split(/\n[ \t]*\n/)[0] ?? "", true);
             if (caption) o.number = bump(d.name);
-            label(lab, d.name, caption.trim() || lab || "", cell, o);
-            for (const b of before) label(b.lab, d.name, caption.trim() || b.lab, cell, b.o, o.number);
+            label(lab, d.name, caption || lab || "", cell, o);
+            for (const b of before) label(b.lab, d.name, caption || b.lab, cell, b.o, o.number);
             // (one object given a name twice, by its :name: and a target above it or by two targets: neither one
             // resolves, as in jupyter-book)
             const own = new Set([...(lab && o.anchor ? [lab] : []), ...before.filter((b) => b.o.anchor).map((b) => b.lab)]);
@@ -801,7 +835,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
           if (!l2.trim()) prevBlank = true;
           else {
             if (indent(l2, w) >= w) { if (/^[ \t]*(?:`{3,}|~{3,}|:{3,})/.test(l2)) inFence = !inFence; }
-            else if (prevBlank || inFence || /^ {0,3}(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|[>#<]|`{3}|~{3}|:{3}|\([^()\s]+\)=|(?:[-*_][ \t]*){3,}$|=+[ \t]*$)/.test(l2) || (full && (/^ {0,3}(?:%|\+{3})/.test(l2) || (full.amsmath && AMS.test(l2))))) break;
+            else if (prevBlank || inFence || /^ {0,3}(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|[>#<]|`{3}|~{3}|:{3}|\([^()\n]+\)=|(?:[-*_][ \t]*){3,}$|=+[ \t]*$)/.test(l2) || (full && (/^ {0,3}(?:%|\+{3})/.test(l2) || (full.amsmath && AMS.test(l2))))) break;
             prevBlank = false;
             last2 = nl2 < 0 ? text.length : nl2 + 1;
           }
@@ -829,7 +863,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         if (!afterPara) { refer(words); words = ""; }
         words += line + "\n";
       }
-      const t = /^ {0,3}\(([^()\s]+)\)=[ \t]*$/.exec(line);
+      const t = /^ {0,3}\(([^()\n]+)\)=[ \t]*$/.exec(line);
       // (the published book's may have spaces in it)
       if (t || (full && /^ {0,3}\([^\n]+\)=[ \t]*$/.test(line))) aimed = true;
       if (t) {
@@ -851,10 +885,10 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         }
         const { title, obj, atEnd } = run;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
-        if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) { pending.push({ lab: fold(t[1]), o }); carry ||= atEnd; }
+        if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) { pending.push({ lab: fold(t[1]).trim(), o }); carry ||= atEnd; }
         // (one naming no heading is a bare label: a {ref} to it without a title is its text, no link, as Sphinx has it
         // ("a title or caption not found"))
-        else label(fold(t[1]), title !== null ? "target" : "label", title ?? t[1], cell, o);
+        else label(fold(t[1]).trim(), title !== null ? "target" : "label", title ?? t[1], cell, o);
       }
       // (a paragraph's line: not a target, a heading or a setext underline)
       // (nor a thematic break, nor an indented code block's line, which only continues a paragraph already open)
@@ -927,9 +961,9 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
           {
             name: "mystTarget",
             level: "block",
-            start: (src: string) => { const i = src.search(/^ {0,3}\([^()\s]+\)=[ \t]*$/m); return i < 0 ? undefined : i; },
+            start: (src: string) => { const i = src.search(/^ {0,3}\([^()\n]+\)=[ \t]*$/m); return i < 0 ? undefined : i; },
             tokenizer(src: string) {
-              const m = /^ {0,3}\(([^()\s]+)\)=[ \t]*(?:\n|$)/.exec(src);
+              const m = /^ {0,3}\(([^()\n]+)\)=[ \t]*(?:\n|$)/.exec(src);
               return m ? { type: "mystTarget", raw: m[0], label: m[1] } : undefined;
             },
             renderer: () => {
