@@ -33,12 +33,16 @@ test("a label typed with spaces is that curve, never the current one", async () 
     ["plot 11 a 1 and 37a", "11a1"], ["plot 11 a 1, not 389a", "11a1"], ["plot 11 a 1 a 2nd time", "11a1"],
     ["switch to 11 a 2 and plot it", "11a2"], ["plot 11a 2 this time", "11a2"], ["plot 11a 2 plus its rational points", "11a2"],
     ["plot 11a 2 in 3 dimensions", "11a2"], ["plot 11 a 2 now", "11a2"],
+    ["plot 11a 2 showing rational points", "11a2"], ["plot 11a 2 including rational points", "11a2"], ["plot 11 a 2 only", "11a2"],
+    ["plot 11a 2 twice", "11a2"], ["plot 11a 2 rather than 389a", "11a2"], ["plot 1600 x 1", "1600x1"],
   ]) assert.deepEqual((await ask(text)).ran, [curve], text);
 });
 
 test("a number and a lone letter are refused by name, and the curve stays", async () => {
   for (const [text, named] of [["plot 11 a", "11 a"], ["plot 11 a please", "11 a"], ["plot 11 a 1.5", "11 a"], ["plot 11 A 1", "11A1"], ["plot 11.a 1", "11.a"],
     ["plot 11 a, not 389a", "11 a"], ["plot 11 a 2 times", "11 a"], ["switch to 11 a", "11 a"],
+    ["plot 11 a only", "11 a"], ["plot 11 a twice", "11 a"], ["plot 11 a rather than 389a", "11 a"], ["plot 11 a nicely", "11 a"],
+    ["plot 11a 2 labelling rational points", "11a 2"], ["plot 11a 2 and 3", "11a 2"],
     ["plot 11a 2 quickly", "11a 2"], ["plot 11a 2 nicely with points", "11a 2"], ["plot 11 a 2 quickly", "11 a 2"], ["plot 11a 2 3", "11a 2"]]) {
     const { ran, last } = await ask(text);
     assert.deepEqual(ran, [], text);
@@ -58,6 +62,8 @@ test("requests that name a curve as before, or none, are read as before", async 
     ["plot 11a 5 points", "11a"], ["draw 11a 5 rational points", "11a"], ["plot 11a, 5 points", "11a"], ["plot 11a and 37a 1", "11a"],
     ["draw it 5 a second time", "389a"], ["show the curve 2 x bigger", "389a"], ["draw a 5 x 5 plot", "389a"], ["show the curve in 4 d", "389a"],
     ["plot 11a 2 more rational points", "11a"], ["show 11a 3 complex points", "11a"], ["show 11a 3 d surface", "11a"], ["plot 11a 2 x bigger", "11a"],
+    ["show 11a 2 or 3 points", "11a"], ["show 11a 2 to 5 rational points", "11a"], ["show 11a 2 very large points", "11a"],
+    ["draw a 20 x20 plot", "389a"], ["draw a 20 x 20 plot", "389a"], ["draw a 1920 x 1080 picture", "389a"], ["draw it with primes up to 50 a nicer way", "389a"],
     ["plot it modulo the primes below 50 a second time", "389a"], ["plot it at prime 11 a second time", "389a"], ["plot it at 11 a 2nd time", "389a"],
     ["plot it modulo 11 a second time", "389a"], ["reduce it mod 5 a second time", "389a"], ["plot it at the primes up to 50 a bit larger", "389a"],
   ]) {
