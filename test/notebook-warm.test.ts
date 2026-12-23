@@ -157,3 +157,40 @@ test("a load that fails is its own answer: an error, and nothing after it runs",
   assert.ok(!of(r).some((m) => m.stream === "stdout"), "the run's code ran after a failed load");
   R.loader.exec("import sys\nsys.modules.pop('_matlab', None)\n", R.newModule("_t"), "exec", "<t>");
 });
+
+test("reading ahead: Magma's later modules, one a request, in READ_AHEAD's order; a Stop leaves the step to do again", async () => {
+  const { READ_AHEAD } = require("../src/notebook-session");
+  const all: string[] = READ_AHEAD.magma.map((x: string[]) => x[0]);
+  const has = (n: string) => R.contains(R.importModule("sys").modules, n);
+  let armed = false;
+  const { s, of } = session({ admit: (step, i) => { if (armed && step === 2) { armed = false; stop(i); } } });
+  await s.ready;
+  const ask = async () => { const i = id(); await s.handle({ id: i, warm: true, ahead: true, magma: true }); const ms = of(i); assert.equal(ms.length, 1); return ms[0]; };
+  const r = id();
+  await s.handle({ id: r, code: "1+1;", magma: true });
+  assert.deepEqual(all.filter(has), [], "Magma's start imports none of them");
+  for (let k = 0; k < all.length; k++) {
+    if (k === 1) {
+      armed = true;
+      const m = await ask();
+      assert.equal(m.interrupted, true);
+      assert.equal(has(all[k]), false);
+    }
+    const files = s.aheadFiles("magma"), before = new Set(R.toArray(R.importModule("sys").modules));
+    assert.equal(files[0], all[k] + ".py");
+    const m = await ask();
+    assert.equal(m.warmed, "magma");
+    assert.equal(m.ahead, all.length - k - 1);
+    assert.deepEqual(all.filter(has), all.slice(0, k + 1), "one module a request");
+    // (what else a step imports is among its files, or is in the browser from its start: the core group, web/lib-chunks.mts)
+    const more = (R.toArray(R.importModule("sys").modules) as string[]).filter((n) => !before.has(n) && !files.includes(n + ".py"));
+    assert.deepEqual(more.filter((n) => !["_random", "array", "random", "struct"].includes(n)), []);
+  }
+  assert.deepEqual(s.aheadFiles("magma"), []);
+  assert.equal((await ask()).ahead, 0);
+  const loaded = new Set(R.toArray(R.importModule("sys").modules));
+  const c = id();
+  await s.handle({ id: c, code: "Discriminant(EllipticCurve([0,0,1,-1,0])); QuadraticField(5).1^2;", magma: true });
+  assert.equal(of(c).filter((m) => m.stream === "stdout").map((m) => m.text).join("").trim(), "37\n5");
+  assert.deepEqual((R.toArray(R.importModule("sys").modules) as string[]).filter((n) => !loaded.has(n)), [], "a first curve and a first field import nothing more");
+});

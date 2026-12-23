@@ -291,6 +291,29 @@ g.__SAGEBRUSH_TZDATA__ = (zone: string): Uint8Array | null => {
   return bytes;
 };
 
+/** Fetch the chunks holding these library files, ahead of the import that needs them: "here" (nothing to fetch),
+ * "fetched", or "failed" (some sources couldn't be had, or a checked chunk isn't this build's; an import then fetches
+ * them itself). Compiled code that couldn't be had is done without, and is not asked for again. */
+const aheadTried = new Set<string>();
+export async function prefetchFiles(paths: readonly string[], fetchBytes: (url: string) => Promise<ArrayBuffer | Uint8Array>): Promise<"here" | "fetched" | "failed"> {
+  let got: "here" | "fetched" = "here";
+  for (const group of new Set(paths.map((p) => M.files[p]))) {
+    for (const kind of ["src", "pre"] as Kind[]) {
+      const ref = M.chunks[group]?.[kind], key = group + "." + kind;
+      if (!ref || installed.has(key) || aheadTried.has(key)) continue;
+      aheadTried.add(key);
+      got = "fetched";
+      try {
+        const url = chunkUrl(ref.file);
+        const bytes = url === null ? null : await fetchBytes(url);
+        if (bytes && (await digestHex(bytes)) === ref.sha256) install(group, kind, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+      } catch {}
+    }
+    if (!installed.has(group + ".src")) return "failed";
+  }
+  return got;
+}
+
 const MODE_NAMES: Record<string, string> = { sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R" };
 // (a mode's groups, by the name its library's groups go by: R's interpreter is lib/_rill, the "rill" groups)
 const MODE_GROUPS: Record<string, string> = { r: "rill" };

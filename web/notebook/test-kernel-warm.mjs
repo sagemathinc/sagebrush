@@ -143,6 +143,72 @@ check(events.filter(([e]) => e === "execute").length === 3, "the journal saw onl
   check(k2.modeState.get("sage").state === "ready", "its answer: ready");
 }
 
+// 7. reading ahead (Magma's later modules): only after a Magma run, a step at a time, never while anything is in
+// flight or soon after it was asked; none on a device with little memory; an end is the end for that interpreter
+{
+  const nav0 = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const device = (o) => Object.defineProperty(globalThis, "navigator", { value: o, configurable: true });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  globalThis.__sbAheadMs = 40;
+  const open = () => { const k = new WorkerKernel({ createWorker: make }); k.start(); return [k, workers.at(-1)]; };
+  const aheads = (w) => w.sent.filter((m) => m.ahead);
+  const ran = (k, w, mode) => { k.execute("1", { mode }, sink()); const id = w.sent.at(-1).id; return () => answer(w, { id, done: true, ms: 1, mode, modeReady: true }); };
+  const step = (w, ahead) => answer(w, { id: aheads(w).at(-1).id, warmed: "magma", ahead, mode: "magma", modeReady: true });
+
+  device({ deviceMemory: 8 });
+  let [k, w] = open();
+  k.warm("magma");
+  answer(w, { id: warms(w)[0].id, warmed: "magma", mode: "magma", modeReady: true });
+  await wait(120);
+  check(aheads(w).length === 0, "Magma warmed up and nothing run yet: nothing is read ahead");
+  let finish = ran(k, w, "magma");
+  await wait(120);
+  check(aheads(w).length === 0, "nor while the first cell runs");
+  finish();
+  check(aheads(w).length === 0, "nor at once after it");
+  await wait(120);
+  check(aheads(w).length === 1 && aheads(w)[0].magma === true, `idle after it: one step (${aheads(w).length})`);
+  await wait(120);
+  check(aheads(w).length === 1, "the next waits for its answer");
+  finish = ran(k, w, "python"); // (a cell run during a step)
+  step(w, 2);
+  await wait(120);
+  check(aheads(w).length === 1, "a cell in flight: no step");
+  finish();
+  await wait(200);
+  check(aheads(w).length === 2, `idle again: the next step (${aheads(w).length})`);
+  step(w, 0);
+  ran(k, w, "magma")();
+  await wait(120);
+  check(aheads(w).length === 2, "nothing left: no more in this interpreter");
+  k.restart();
+  w = workers.at(-1);
+  await wait(120);
+  check(aheads(w).length === 0, "a new interpreter: nothing before its own first run");
+  ran(k, w, "magma")();
+  await wait(120);
+  check(aheads(w).length === 1, "and again after it");
+  k.close();
+  for (const [what, nav, mode, n] of [
+    ["2 GB of memory", { deviceMemory: 2 }, "magma", 0],
+    ["4 GB of memory", { deviceMemory: 4, maxTouchPoints: 5 }, "magma", 1],
+    ["a phone that doesn't say its memory", { maxTouchPoints: 5 }, "magma", 0],
+    ["a computer that doesn't say its memory", { maxTouchPoints: 0 }, "magma", 1],
+    ["Save-Data", { deviceMemory: 8, connection: { saveData: true } }, "magma", 0],
+    ["a slow connection", { deviceMemory: 8, connection: { effectiveType: "3g" } }, "magma", 0],
+    ["a Sage run", { deviceMemory: 8 }, "sage", 0],
+  ]) {
+    device(nav);
+    const [k, w] = open();
+    ran(k, w, mode)();
+    await wait(120);
+    check(aheads(w).length === n, `${what}: ${n ? "a step" : "none"} (${aheads(w).length})`);
+    k.close();
+  }
+  delete globalThis.__sbAheadMs;
+  if (nav0) Object.defineProperty(globalThis, "navigator", nav0);
+}
+
 k.close?.();
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

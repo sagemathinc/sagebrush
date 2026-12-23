@@ -32,6 +32,8 @@
 //      {id, complete, sage?, magma?, matlab?}  -> {id, matches, prefix}: Tab completion
 //      {id, warm, sage?, magma?, matlab?}  -> {id, warmed: mode | null, ms?}: load the
 //                                 language's environment now (X1), exactly one message
+//      {id, warm, ahead: true, magma} -> {id, warmed, ahead: n, ms}: the page is idle after a run:
+//                                 import the next module of READ_AHEAD; n more are left
 // check, complete and warm each load their language's environment first (the
 // one a first run would), and each answer is their one message: with
 // {interrupted: true} if a Stop cancelled them (before or during that load), or
@@ -85,10 +87,29 @@ import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
 // __pyjs_compile_magma__: Magma for one Python driver, the LaTeX editor's Run (src/magma-builtin.ts)
 installMagmaCompile(R);
 
+// The modules a language's first use of something else imports, which its start leaves out: imported one a request
+// ({warm, ahead}), while the page is idle after a run in that language, so that use doesn't wait for them. Each entry
+// is one step (at most about a quarter of a second, nothing else running meanwhile): a module, and the library files
+// it needs that no start has fetched, which the browser's worker fetches first (web/worker.ts).
+export const READ_AHEAD: Record<string, [module: string, ...files: string[]][]> = {
+  // (finite fields, then what a first number field and a first elliptic curve import: lib/_magma.py's _OnUse)
+  magma: [
+    ["_sage_ff", "_sage_ff.py"],
+    ["_sage_ffsub", "_sage_ffsub.py"],
+    ["_sage_nf", "_sage_nf.py", "_erh.py"],
+    ["_magma_nf", "_magma_nf.py"],
+    ["_sage_modular", "_sage_modular.py"],
+    ["_sage_ec", "_sage_ec.py", "_sage_ec_local.py"],
+    ["_sage_ec_qq", "_sage_ec_qq.py"],
+  ],
+};
+
 export interface Session {
   // text Python wrote to a file descriptor (1 or 2), when the host captures it
   write(fd: number, text: string): void;
   handle(m: any): Promise<void>;
+  // the library files the next {warm, ahead} of `mode` imports ([] when nothing is left)
+  aheadFiles(mode: string): string[];
   // the interpreter is initialized
   ready: Promise<unknown>;
   // (tests) the language environments loaded so far, and the loads attempted
@@ -469,6 +490,23 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     loaded.add(mode);
     return "ready";
   }
+  const aheadAt: Record<string, number> = {};
+  const aheadLeft = (mode: string) => (READ_AHEAD[mode] ?? []).slice(aheadAt[mode] ?? 0);
+  /** Import `mode`'s next module of READ_AHEAD; how many are left (none after a failure: its first use then says why),
+   * or "interrupted" (a Stop: the module is as never imported). */
+  function readAhead(mode: string): number | "interrupted" {
+    const left = aheadLeft(mode);
+    if (!loaded.has(mode) || !left.length) return 0;
+    try {
+      R.importModule(left[0][0]);
+    } catch (e) {
+      if (R.typeOf(R.toPyExc(e)).$mro.includes(R.T.KeyboardInterrupt)) return "interrupted";
+      aheadAt[mode] = READ_AHEAD[mode].length;
+      return 0;
+    }
+    aheadAt[mode] = (aheadAt[mode] ?? 0) + 1;
+    return left.length - 1;
+  }
   /** Whether request `id` may run (X1-R2-STOP): not cancelled by a Stop
    * (the page writes the cutoff INTR[1], then sets bit 0).  The cutoff is
    * read, a stale Ctrl-C (bit 0, from a Stop for earlier requests) cleared,
@@ -612,6 +650,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       const r = ensureMode(mode, main, host, id);
       if (r === "interrupted") return post({ id, ...none, interrupted: true, mode, modeReady: false });
       if (typeof r === "object") return post({ id, ...none, error: r.error, mode, modeReady: false });
+      if (ask === "warm" && m.ahead === true) {
+        const n = readAhead(mode);
+        return n === "interrupted" ? post({ id, ...none, interrupted: true, mode, modeReady: true }) : post({ id, warmed: mode, ahead: n, ms: performance.now() - t, mode, modeReady: true });
+      }
       if (ask === "warm") return post({ id, warmed: mode, ms: performance.now() - t, mode, modeReady: true });
       if (ask === "check") {
         // Magma's console runs each line as it is entered; MATLAB's waits for the end of an open block
@@ -844,7 +886,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
   }
 
-  return { write, handle, ready, stats: () => ({ loaded: [...loaded], loads }) };
+  return { write, handle, ready, aheadFiles: (mode) => aheadLeft(mode)[0]?.slice(1) ?? [], stats: () => ({ loaded: [...loaded], loads }) };
 }
 
 // (Python's str.isspace, one code point)

@@ -130,6 +130,27 @@ try {
   await sleep(500);
   const chosen = await ev("sagebrush.notebook.mode");
   ok(chosen !== "python" && (await warms()) === before6 + 1 && (await ev("window.__warms.at(-1)")) === chosen, `choosing ${chosen} in the menu sends one warm-up for it (${await warms() - before6})`);
+
+  // 7. reading ahead: a Magma cell run, then the page left alone: the later modules are fetched and imported, then no
+  // more is asked; an elliptic curve then works
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('magma'); true");
+  const before7 = await warms();
+  await sleep(2500);
+  ok((await warms()) === before7, `Magma chosen and nothing run: nothing read ahead (${await warms() - before7})`);
+  const magma = async (code) => {
+    await ev(`(async () => { const nb = sagebrush.notebook, c = nb.cells()[0]; nb.setInput(c, ${JSON.stringify(code)}); await nb.run(c); return true; })()`);
+    return ev("sagebrush.notebook.cells()[0].out.textContent");
+  };
+  await magma("1+1;");
+  const idle = await ev("(navigator.deviceMemory ?? 8) >= 4");
+  if (idle) await until("sagebrush.kernel.aheadOver === sagebrush.kernel.generation", 60000);
+  else await sleep(4000);
+  const n7 = (await warms()) - before7;
+  ok(idle ? n7 >= 4 : n7 === 0, `idle after a Magma run: ${n7} requests read ahead${idle ? "" : " (little memory here: none)"}`);
+  await sleep(2500);
+  ok((await warms()) - before7 === n7, "then no more");
+  ok(/37/.test(await magma("Conductor(EllipticCurve([0,0,1,-1,0]));")), "an elliptic curve after it");
 } catch (e) {
   ok(false, String(e?.message ?? e).slice(0, 300));
 } finally {
