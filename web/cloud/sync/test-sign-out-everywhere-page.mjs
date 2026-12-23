@@ -309,6 +309,20 @@ try {
     ok(v.text.includes(W.NOT_HERE) && v.box === null && !v.names.length && !v.text.includes(BUILD), "a browser that isn't one of the account's devices: no list, no box, and it says where to go", v);
     await reloaded(`click(${J(EVERY)})`);
     ok(J(await both(s)) === J([false, false]) && (await build1.access()) === true, "it signs every browser out, and the device stays, as it said");
+
+    // (Stop during the last removal: with no device left, still nobody is signed out)
+    s = await open(A3);
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    let release;
+    lie.chainPost = () => new Promise((r) => { release = () => r(null); });
+    await P.ev(`click(${J(EVERY)})`);
+    for (let i = 0; !release && i < 400; i++) await sleep(50);
+    await P.ev(`click("Stop")`);
+    release();
+    for (let i = 0; (await build1.access()) === true && i < 200; i++) await sleep(100);
+    await sleep(1500);
+    ok((await build1.access()) === "removed" && !log.includes("/auth/logout-everywhere") && J(await both(s)) === J([true, true]), "Stop during the last removal: that device is signed out, and no browser is", log);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e), await P?.ev(`look()`).catch(() => null));
