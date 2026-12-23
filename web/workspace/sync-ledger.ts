@@ -868,3 +868,16 @@ export async function driveObsolete(w: Workspace, pause: (ms: number) => Promise
   if (!locks?.request) return go();
   await locks.request("sagebrush-sync-clean", { ifAvailable: true }, (lock: unknown) => (lock ? go() : undefined));
 }
+
+/** The lowest scan watermark of any namespace in `meta`'s transaction: what dropOps may never pass. */
+// (here and not in sync-outbox.ts: api.ts needs it, and the Terminal's chunk carries whatever api.ts imports)
+export async function lowestWatermark(meta: IDBObjectStore): Promise<number | undefined> {
+  const keys = (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync:￿")))) as string[];
+  let low: number | undefined;
+  for (const k of keys) {
+    if (!k.endsWith(":scanned")) continue;
+    const v = (await req(meta.get(k))) as number | undefined;
+    if (typeof v === "number" && (low === undefined || v < low)) low = v;
+  }
+  return low;
+}

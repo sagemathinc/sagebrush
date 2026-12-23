@@ -17,9 +17,9 @@
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf, type EntriesView } from "./sync-rewrite";
-import { TRASH, nameOf, parentOf } from "./paths";
+import { TRASH, nameOf, parentOf, within } from "./paths";
 import { wireOf } from "./sync-outbox";
-import { pinOfCurrent, pinPresent, sameAgain, type Pin } from "./sync-pins";
+import { pendingOf, pinOfCurrent, pinPresent, sameAgain, type Pin } from "./sync-pins";
 import { withBase, type JournalRecord } from "./sync-view";
 
 export const ADOPT = {
@@ -33,7 +33,35 @@ export const ADOPT = {
 type State = { step: "walk" | "close" | "replay"; W0: number; W1?: number; at: string | number };
 const stateKey = (ns: string) => `sync:${ns}:adopt`;
 export const adoptPrefix = (ns: string) => `${ns}#adopt`;
+/** The latest op of the captured tree (W1): an op after it was made since. */
+const capturedKey = (ns: string) => `sync:${ns}:captured`;
 const META = "meta";
+
+/** Whether `e`, in Trash here, is there for the person's own removal here (of it, or, since the capture, of the folder it is
+ * in), not for another device's that this one applied (#22868).  `taken`: ops of the page being applied, whose records are
+ * gone already.  A folder that was in Trash as the tree was captured doesn't count: what was in it isn't sent at all, so `e`
+ * is there because another device moved it. */
+export async function trashedHere(tx: IDBTransaction, ns: string, device: string, e: Entry, taken: readonly { device: string; op: string; fid?: string }[] = []): Promise<boolean> {
+  const id = e.fid!, out = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as { op: { op: string } }[];
+  if (out.some((r) => r.op.op === "remove") || taken.some((o) => o.device === device && o.op === "remove" && o.fid === id)) return true;
+  if ((await pendingOf(tx, id)).latest?.after?.trashed) return true;
+  if (((await req(tx.objectStore("adoptJournal").get([adoptPrefix(ns), id]))) as JournalRecord | undefined)?.trashed) return true;
+  const W1 = (await req(tx.objectStore(META).get(capturedKey(ns)))) as number | undefined;
+  if (W1 === undefined) return false;
+  const cut = e.path.indexOf("/", TRASH.length + 1), top = cut < 0 || !within(e.path, TRASH) ? undefined : (await (await entriesOf(tx)).get(e.path.slice(0, cut)))?.fid;
+  return new Promise<boolean>((ok, no) => {
+    // (the latest one there that moved either, newest first: a removal, not one taken back since.  What this device
+    // applied of another's is in the log too, never to be sent)
+    const c = tx.objectStore("ops").openCursor(IDBKeyRange.lowerBound(W1, true), "prev");
+    c.onsuccess = () => {
+      const cur = c.result, o = cur?.value as Op | undefined;
+      if (!cur) return ok(false);
+      if ((o!.op === "remove" || o!.op === "restore") && wireOf(o!, 0) !== null && o!.fid !== undefined && (o!.fid === id || o!.fid === top)) return ok(o!.op === "remove");
+      cur.continue();
+    };
+    c.onerror = () => no(c.error);
+  });
+}
 
 /** A journal record of `e`'s present state (its folder's identity, or "" for the root, or for Trash itself). */
 async function recordOf(ev: EntriesView, jp: string, e: Entry): Promise<JournalRecord> {
@@ -128,6 +156,7 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
         if (ops.length < ADOPT.replayPage || at >= s.W1!) {
           // (captured: the tree as of W1, the active journal; the watermark at W1, the scanner idle until it drains)
           meta.put(s.W1, `sync:${ns}:scanned`);
+          meta.put(s.W1, capturedKey(ns));
           meta.put(jp, `sync:${ns}:journal`);
           // (the drain's position goes with the install (CORR-PR65-IMPL-1))
           meta.delete(`sync:${ns}:journal:at`);
