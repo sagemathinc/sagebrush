@@ -1936,6 +1936,10 @@ function mountRunner(nd) {
 // Running an object's code: its output, figure and 3D plot kept on it, its face drawn again, and the overlay (when it
 // shows this object) following along. The overlay's Run and Run all both come here.
 let runningNode = null, runAbort: AbortController | null = null;
+// Each object's latest run. One that a newer run of the same object replaced (Run, then Run all) leaves the output and
+// the buttons to that one.
+const latestRun = new WeakMap<object, AbortController>();
+const replaced = (nd, abort) => latestRun.get(nd) !== abort;
 const shownRunner = (nd) => (!ui.overlay.hidden && drawerNode === nd && ui.overlay.querySelector<HTMLElement>(".runbar") ? ui.overlay : null);
 function runState(nd, text, busy) {
   const box = shownRunner(nd);
@@ -1948,6 +1952,7 @@ function runState(nd, text, busy) {
   use.disabled = busy;
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
+// A person's own run lasts until they stop it. The headset's panel has no Stop, so runs there keep the 30 s limit.
 async function runNode(nd) {
   const mode = language(nd);
   const t0 = performance.now();
@@ -1961,15 +1966,16 @@ async function runNode(nd) {
     try { return await currentMath.compute(nd); }
     finally { if (runAbort === abort) { runningNode = null; runAbort = null; } }
   }
+  latestRun.set(nd, abort);
   current.cancel(nd, "Running");
   runState(nd, "starting the engine…", true);
   try {
     const r = await run(text, mode, {
-      signal: abort.signal, texture: current.active(nd), preview: current.preview(nd),
+      signal: abort.signal, budgetMs: xr.presenting ? undefined : null, texture: current.active(nd), preview: current.preview(nd),
       start: () => runState(nd, "running…", true),
       update: (r) => { if (abort.signal.aborted) return; const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(".output").innerHTML = liveHtml(r); },
     });
-    if (current !== layers) return { ok: false, stopped: true };
+    if (current !== layers || replaced(nd, abort)) return { ok: false, stopped: true };
     if (text !== String(nd.text ?? "") || mode !== language(nd)) {
       runState(nd, "Changed during run", false);
       return { ok: false, stopped: true };
@@ -1999,6 +2005,7 @@ async function runNode(nd) {
     if (current === layers) keep(nd);
     return { ok: !r.error && !r.stopped, stopped: !!r.stopped };
   } catch (e) {
+    if (replaced(nd, abort)) return { ok: false, stopped: true };
     const box = shownRunner(nd);
     if (box) box.querySelector<HTMLElement>(".output").innerHTML = `<pre class="out err">${esc("couldn't start Sagebrush's engine: " + (e?.message ?? e))}</pre>`;
     current.cancel(nd, "Failed");
