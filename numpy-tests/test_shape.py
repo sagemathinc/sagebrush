@@ -21,3 +21,33 @@ print(repr(np.diff(np.array([1, 4, 9, 16]), n=2)), repr(np.diff(m, axis=0)), rep
 print(repr(np.interp(np.array([0.5, 1.5, 5]), np.array([0, 1, 2]), np.array([0, 10, 20]))), repr(np.convolve(np.array([1, 2, 3]), np.array([0, 1, 0.5]))))
 print(repr(np.histogram(np.array([1, 2, 2, 3, 3, 3, 4]), bins=3)), repr(np.bincount(np.array([0, 1, 1, 3]))), repr(np.digitize(np.array([0.2, 6.4, 3.0]), np.array([0, 1, 2.5, 4]))))
 print(m.shape, len(m), m.size, m.ndim, m.T.shape, m.itemsize, m.nbytes, m.dtype.name, m.strides, m.T.strides)
+
+# #21955, NumPy 2.5.1: correlate conjugates v and reverses the result when v is longer.
+print(np.convolve([1, 2], [1, 2, 3], "same").tolist())
+for x, y in ((np.array([1, 2]), np.array([1, 2, 3])),
+             (np.array([2, -1, 3, 4], np.int16), np.array([3, 1, -2, 4, 5], np.int16)),
+             (np.array([0.5, 2]), np.array([2, 1, -1, 3])),
+             (np.array([0.5, 2, -1], np.float32), np.array([2.5, 1.5, -1, 3], np.float32)),
+             (np.array([1+2j, 3-4j], np.complex64), np.array([4-2j, 1j, 3], np.complex64)),
+             (np.array([1., -2.]), np.array([2j, 1-1j]))):
+    for a, v in ((x, y), (y, x)):
+        for mode in ("valid", "same", "full"):
+            r = np.correlate(a, v, mode)
+            if mode == "same":
+                full = np.correlate(a, v, "full")
+                width = max(len(a), len(v))
+                trim = (len(full) - width) // 2
+                # With swapped inputs the smaller trim is on the right.
+                start = len(full) - width - trim if len(a) < len(v) else trim
+                expected = full[start:start + width]
+            else:
+                expected = np.convolve(a, v[::-1].conj(), mode)
+            print(mode, r.dtype, r.tolist(), np.array_equal(r, expected))
+
+for fn in (np.convolve, np.correlate):
+    for a, v in (([], [1, 2]), ([1, 2], []), ([], [])):
+        for mode in ("valid", "same", "full"):
+            try:
+                print(fn(a, v, mode))
+            except ValueError as e:
+                print(type(e).__name__, str(e))

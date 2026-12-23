@@ -596,6 +596,9 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement") and x._is_rational():
+            # (a rational element converts from any field; it coerces from one with an embedding)
+            x = _F(x._rational_())
         a = _convert(x)
         if self._real:
             if not a._is_real():
@@ -2121,32 +2124,38 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
+    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
+    TypeError without one.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); AA(a + 1), QQbar(CyclotomicField(4).gen()), a*AA(3)
+        (2.414213562373095?, I, 4.242640687119285?)
+    """
+    import _sage_nf
     K = x.parent()
-    if not any(x._c[1:]):
-        return QQbar(x._c[0])
+    if x._is_rational():
+        return AlgebraicNumber(None, [x._c[0]], None)
     if getattr(K, "_symbolic_embedding", False):
         raise AttributeError("symbolic embedding has no algebraic conversion")
-    if not QQbar.has_coerce_map_from(K):
-        raise ValueError("number field has no specified embedding")
-    n = getattr(K, "_cyclotomic_order", None)
-    _check_degree(K.degree(), "an algebraic number")
-    if n is not None:
-        # The primitive root with least positive argument is already
-        # isolated by the cyclotomic polynomial. No need to factor x^n-1.
-        root = _root_of_unity(n) if n <= 2 else _root_near([(K._f, 1)], AlgebraicNumber)
-    elif hasattr(K, "_embedded_gen"):
+    n = _sage_nf._cyclo_order(K)
+    if n is None and hasattr(K, "_embedded_gen"):
+        _check_degree(K.degree(), "an algebraic number")
         # x._c is in powers of the integral model's root d * gen().
         root = K._embedded_gen * K._d
-    elif len(K._f) == 3 and K._f[1] == 0:
-        root = QQbar(-K._f[0]).sqrt()
-        if K._emb.startswith("-"):
-            root = -root
-    else:
-        raise NotImplementedError("this number field embedding is not available in sagebrush")
-    value = QQbar(0)
+        value = QQbar(0)
+        for c in reversed(x._c):
+            value = value * root + c
+        return value
+    if not _sage_nf._nf_embedded(K):
+        raise TypeError("Illegal initializer for algebraic number")
+    if n is None or K._n == 2:
+        return _from_expr(_sa().SR(x))
+    z = _root_of_unity(n)
+    r = AlgebraicNumber(None, [0], None)
     for c in reversed(x._c):
-        value = value * root + c
-    return value
+        r = r * z + AlgebraicNumber(None, [c], None)
+    return r
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)

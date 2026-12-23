@@ -43,10 +43,5 @@
   "class": "3",
   "owner": "algebraic numbers",
   "row": "inv-18"
- },
- "lib/_sage_qqbar.py :: _from_nf_element :: raise NotImplementedError(\"this number field embedding is not available in sagebrush\") #0": {
-  "class": "coverage",
-  "owner": "algebraic numbers",
-  "reason": "The exact symbolic form or number field embedding is unavailable."
  }
 }
