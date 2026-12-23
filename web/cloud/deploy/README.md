@@ -26,6 +26,18 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 - **Never back.** A deploy never goes back.  DEV (`gates.mjs`) and PROD (`prod.mjs order`) refuse an n below the
   last deployed one, and an equal n for another commit.  A rollback is a revert on master, deployed forward.
 
+## A self-hosted download from a track
+
+`cloud-selfhost.yml`, dispatched with `ref`, builds the download of any commit whose wasm pins are current: `wasm/pins.json`
+records the build of that commit's own engine.  Otherwise the release build refuses ("this core's wasm pins are pending").
+
+- **Only master's CI commits pins.** A track gets them by merging master.  A merge that ends between two pin commits
+  leaves the track with an engine no pin records, so no download can be built from it.
+- **So before a download from a track, merge master up to a pin commit**, not to its newest commit:
+  `git log -1 --format=%H origin/master -- wasm/pins.json`.  Land it as a merge commit, never squashed.
+- **The run's page names the commit the workflow file came from**, not what it built.  What it built is the
+  `assets.cloud` and `server.cloud` of the download's own `MANIFEST.json`.
+
 ## The rules (dev-auto-deploy r3)
 
 - **One switch.** `web/cloud/deploy/auto-dev.config.json` at master's head: `{"enabled": true}` turns on the scheduled
