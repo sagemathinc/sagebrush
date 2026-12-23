@@ -649,7 +649,8 @@ export class Machine extends CoreMachine {
     // (\Citet and the others with a capital are those without, their first author's capital; \citefullauthor is \citeauthor*)
     const NAT_CAP = ["Citet", "Citep", "Citealt", "Citealp", "Citeauthor"], NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar", "citenum", "citefullauthor", "citetalias", "citepalias", ...NAT_CAP];
     const NAT_SET = { setcitestyle: 1, bibpunct: 6, citestyle: 1 };
-    const natAlts = (m) => { for (const nm of [...NAT_ALT, "citetext", "defcitealias", ...Object.keys(NAT_SET)]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    // (\citetext and \defcitealias leave the document's own, defined before it, as natbib does; the others replace it)
+    const natAlts = (m) => { for (const nm of [...NAT_ALT, ...Object.keys(NAT_SET)]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); for (const nm of ["citetext", "defcitealias"]) if (m.getS("m:" + nm) === undefined) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     // (natbib's \setcitestyle, \bibpunct and \citestyle: those in force, [name, 1 in the document, its arguments], kept with
     //  the group as LaTeX keeps them, and each citation and list marked with its own (ns; natbib.mjs natSet reads them). One given
     //  again counts where it is last, so the list never outgrows the source; an argument past 1,000 characters is cut)
@@ -764,14 +765,16 @@ export class Machine extends CoreMachine {
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
       const key = this.readArgString(), ns = CITES.has(nm) && this.getS("sb:nst");
       // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
-      const full = nm === "citefullauthor", cap = NAT_CAP.includes(nm), as = /alias$/.test(nm) ? key.split(",").map((k) => this.getS("sb:cal:" + k.trim()) ?? null) : undefined;
-      this.mark({ k: "ref", cmd: full ? "citeauthor" : cap ? nm.toLowerCase() : nm, key, ...(cap ? { cap: true } : {}), ...(as !== undefined ? { as } : {}), opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(full || (star && CITES.has(nm)) ? { all: true } : {}) });
+      const full = nm === "citefullauthor", cap = NAT_CAP.includes(nm), as = /alias$/.test(nm) ? key.split(",").filter((k) => k.trim()) : null;
+      this.mark({ k: "ref", cmd: full ? "citeauthor" : cap ? nm.toLowerCase() : nm, key, ...(cap ? { cap: true } : {}), ...(as ? { as: as.length } : {}), opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(full || (star && CITES.has(nm)) ? { all: true } : {}) });
+      // (each key's alias after it, a group, expanded and typeset as text is: render.mjs aliases)
+      if (as) this.pushList(as.flatMap((k) => [mkChar(CAT.BGROUP, 123), ...(this.getS("sb:cal:" + k.trim())?.data ?? this.str2toks("(alias?)")), mkChar(CAT.EGROUP, 125)]));
     });
-    // (\defcitealias{key}{Paper~I}: what \citetalias and \citepalias print for it, cut as a style's argument is)
-    P.prim("sb@defcitealias", function () { const key = this.readArgString(); this.setS("sb:cal:" + key, this.toks2str(this.readArgRaw()).slice(0, 1000)); });
+    // (\defcitealias{key}{Paper~I}: what \citetalias and \citepalias print for it)
+    P.prim("sb@defcitealias", function () { const key = this.readArgString(); this.setS("sb:cal:" + key.trim(), meaning("data", { data: this.readArgRaw() })); });
     // (natbib's \citetext{see \citealp{k}}: its text between the citations' brackets, each a citation without a key)
     P.prim("sb@citetext", function () {
-      const a = this.readArgRaw(); this.citeBracket(0); this.pushList([mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125), this.csTok("sb@citetextend")]);
+      const a = this.readArgRaw(); this.citeBracket(0); this.pushList([...a, this.csTok("sb@citetextend")]);
     });
     P.prim("sb@citetextend", function () { this.citeBracket(1); });
     P.citeBracket = function (end) { const ns = this.getS("sb:nst"); this.mark({ k: "ref", cmd: "citetext", key: "", opt: null, end, ...(ns ? { ns } : {}) }); };

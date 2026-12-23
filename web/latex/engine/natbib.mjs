@@ -19,7 +19,7 @@ const spaced = (s) => (s + " ").replace(/\s+$/, " ");
 const NAMED = new Set(["citealt", "citealp"]);
 // (\Citet and the rest: the author's first letter a capital, "De la Cruz et al. (2001)", only in author-year citations, as
 //  pdflatex sets them)
-const capital = (on, h) => (on ? h.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : h);
+const capital = (on, h) => (on ? h.replace(/^['\u2018\u2019]?\p{Ll}/u, (c) => c.toUpperCase()) : h);
 // (the title's fields: set where \maketitle prints them, in its order)
 const FIELDS = ["title", "subtitle", "author", "institute", "date"];
 
@@ -180,15 +180,17 @@ class Natbib {
   //  Under numbers \citeauthor's and \citeyear's notes are not printed, nor \citeyearpar's or its brackets under super)
   natAlt(r, plain) {
     if (NAMED.has(r.cmd)) return this.nat.ay ? this.ayCite(r, plain) : this.natCite(r, plain);
-    // (\citenum: the entries' numbers alone, in author-year citations too, on the line under super; \citetext: a bracket,
+    // (\citenum: the entries' numbers, or their own labels, alone, in author-year citations too, on the line under super; \citetext: a bracket,
     //  under super only if asked for)
     if (r.cmd === "citetext") { const c = [...(this.nat.sup ? this.nat.supBr : this.nat.br)][r.end] ?? ""; return plain ? c : esc(c); }
-    if (r.cmd === "citenum") return this.natNums(this.natFound(r), (b) => (plain ? String(b.num) : '<a href="#' + b.id + '">' + b.num + "</a>"), plain).join(((s) => (plain ? s : esc(s)))(this.nat.sup ? this.nat.supSep : this.nat.sep));
+    if (r.cmd === "citenum") return this.natNums(this.natFound(r), (b) => { const l = this.nat.ay ? String(b.num) : b.lab; return plain ? htmlPlain(l) : '<a href="#' + b.id + '">' + l + "</a>"; }, plain).join(((s) => (plain ? s : esc(s)))(this.nat.sup ? this.nat.supSep : this.nat.sep));
     // (\defcitealias's texts, "(alias?)" for a key without one: \citetalias's one as \citeauthor's, \citepalias's as
     //  \citep's, raised under super)
     if (r.as) {
-      const { sup, ay, sep, supSep } = this.nat, E = (s) => (plain ? s : esc(s)), as = new Map(r.key.split(",").map((k, n) => [k.trim(), r.as[n]]));
-      const ts = this.natFound(r).map(({ k, b }) => { const a = as.get(k) ?? null, h = a === null ? "(alias?)" : this.labelHtml(a, plain); return !b ? this.citeMiss(k, plain) : plain ? h : '<a href="#' + b.id + '">' + h.replace(/<a\b[^>]*>|<\/a>/g, "") + "</a>"; }).join(E(sup ? supSep : sep));
+      const { sup, ay, sep, supSep } = this.nat, E = (s) => (plain ? s : esc(s)), as = new Map(r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k, n) => [k, r.html?.[n] ?? ""]));
+      // (a citation inside an alias, resolved in its place)
+      const inner = (h) => h.replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[k], false));
+      const ts = this.natFound(r).map(({ k, b }) => { const h = inner(as.get(k)); return !b ? this.citeMiss(k, plain) : plain ? htmlPlain(h) : /<a\b/.test(h) ? h : '<a href="#' + b.id + '">' + h + "</a>"; }).join(E(sup ? supSep : sep));
       if (r.cmd === "citetalias") return ts + (ay ? this.postNote(r, plain) : "");
       const [bo, bc] = [...(sup ? this.nat.supBr : this.nat.br)].map(E), t = (bo ?? "") + (sup ? "" : this.preNote(r, plain)) + ts + (sup ? "" : this.postNote(r, plain)) + (bc ?? "");
       return sup ? this.preNote(r, plain) + this.raised(t, plain) + (r.opt ? " " + this.noteHtml(r.opt, plain) : "") : t;

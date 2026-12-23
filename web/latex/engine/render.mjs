@@ -645,6 +645,8 @@ class Renderer {
   }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   label(key) { if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
+  // (natbib's \citetalias{k}: each key's alias, a group after it, typeset; the last one's index)
+  aliases(nodes, i, ctx) { const n = nodes[i]; n.html = []; while (n.html.length < n.as && nodes[i + 1]?.t === "g") n.html.push(this.inline(nodes[++i].kids, ctx)); return i; }
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   unk(name, flow, st) {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
@@ -774,7 +776,7 @@ class Renderer {
         case "K": this.counterTarget(n); break;
         case "L": this.label(n.key); break;
         // (a reference's text as text; a \tag's own TeX, which mathRef marks, kept as written (\tag{$H_0$}: H with its subscript))
-        case "R": { this.cited(n); s += "\\text{" + this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join("") + "}"; break; }
+        case "R": { this.cited(n); if (n.as) i = this.aliases(nodes, i, { st: {} }); s += "\\text{" + this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join("") + "}"; break; }
         case "S": {
           const st = stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
@@ -877,7 +879,7 @@ class Renderer {
           if (UNSUPPORTED_ENVS.has(n.env)) { flow.block('<pre class="verbatim code">' + esc(n.text) + '</pre><div class="sagestate"><span class="sagechip s-notrun">' + esc(n.env) + " is not supported in this preview: not run</span></div>"); break; }
           if (n.env !== "comment" && !n.env.startsWith("filecontents")) flow.block('<pre class="verbatim' + (n.env === "lstlisting" || n.env === "minted" ? " code" : "") + '">' + esc(n.text) + "</pre>"); break;
         case "L": if (!this.ov || this.overlayLabel(n.spec, ctx)) this.label(n.key); break;
-        case "R": this.cited(n); flow.html(this.refPh(n), ctx.st); break;
+        case "R": this.cited(n); if (n.as) i = this.aliases(nodes, i, ctx); flow.html(this.refPh(n), ctx.st); break;
         case "S": this.sageSeen(n.n); this.magmaUsed(n.it); flow.html(inlineHtml(stateOf(this.sageStates, n.n, n.it, this.opts.run), n.it, esc, (l) => this.math(l, false), n.n + 1), ctx.st); break;
         case "own": this.problem("own", n.name); break;
         case "U": flow.html('<span class="sagechip s-notrun">' + esc(n.msg ?? "\\" + n.name + " is not supported in this preview: not run") + "</span>", ctx.st); break;

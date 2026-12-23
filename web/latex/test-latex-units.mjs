@@ -2188,6 +2188,27 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     }
     const N = (b) => new Engine().update("\\documentclass{article}\n" + b, { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     check("natbib-more-capital-not-in-markup", N("\\usepackage{natbib}\n\\begin{document}\nA \\Citet{b}, \\Citet{c}.\n\\begin{thebibliography}{9}\n\\bibitem[{\\em van} Li(2005)]{b} B.\n\\bibitem[{van der Berg}(2006)]{c} C.\n\\end{thebibliography}\n\\end{document}\n").startsWith("A van Li (2005), Van der Berg (2006)."), null);
+    // (an alias is text: its macros, accents, fonts and citations; a label of its own under \citenum; "'T Hooft"; what
+    //  \citetext holds not in a group of its own; its own \citetext and \defcitealias kept by a document that has them)
+    const AB = "\\begin{thebibliography}{9}\n\\bibitem[Smith(2003)]{n} N.\n\\bibitem['t~Hooft(2001)]{k} K.\n\\end{thebibliography}\n", ZB = AB.replace("\\end{the", "\\bibitem[ABC]{z} Z.\n\\end{the");
+    for (const [name, pre, body, bib, want] of [
+      ["alias-macro", "\\newcommand{\\pone}{Paper I}\\usepackage{natbib}", "\\defcitealias{k}{\\pone}\\citetalias{k}, \\citepalias{k}.", AB, "Paper I, (Paper I)."],
+      ["alias-fonts-accents", "\\usepackage{natbib}", "\\defcitealias{k}{\\textsc{Poincar\\'e} and Erd\\H{o}s}\\citepalias[see][p.~2]{k}.", AB, "(see Poincaré and Erdős, p. 2)."],
+      ["alias-citation", "\\usepackage{natbib}", "\\defcitealias{k}{see \\citet{n}}\\citetalias{k}.", AB, "see Smith (2003)."],
+      ["alias-in-math", "\\usepackage{natbib}", "$\\mbox{\\defcitealias{k}{Paper}\\citepalias{k}}$.", AB, "(Paper)."],
+      ["alias-long", "\\usepackage{natbib}", "\\defcitealias{k}{" + "long ".repeat(300) + "end}\\citetalias{k}.", AB, "long ".repeat(300) + "end."],
+      ["citenum-own-label", "\\usepackage[numbers]{natbib}", "\\citenum{z}, \\citenum{n}.", ZB, "ABC, 1."],
+      ["capital-after-an-apostrophe", "\\usepackage{natbib}", "\\Citet{k}, \\citet{k}.", AB, "’T Hooft (2001), ’t Hooft (2001)."],
+      ["citetext-not-a-group", "\\usepackage{natbib}", "\\citetext{a\\defcitealias{k}{X}} \\citetalias{k}.", AB, "(a) X."],
+      ["own-citetext-before", "\\newcommand{\\citetext}[1]{OWN #1}\\newcommand{\\defcitealias}[2]{#1-#2}\\usepackage{natbib}", "\\citetext{k} \\defcitealias{a}{b}.", AB, "OWN k a-b."],
+    ]) {
+      const t = N(pre + "\n\\begin{document}\n" + body + "\n" + bib + "\\end{document}\n").replace(/<!--.*?-->/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/&#x27;/g, "'"), got = t.slice(0, t.indexOf("References")).trim();
+      check("natbib-more-" + name, name === "alias-in-math" ? /\(Paper\)/.test(got) && !/alias/.test(got) : got === want, got.slice(0, 200));
+    }
+    const nest = new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\defcitealias{k}{see \\citet{n}}\\citetalias{k}.\n" + AB + "\\end{document}\n", { cold: true }).chunks.join("");
+    check("natbib-more-no-link-in-a-link", /<a\b/.test(nest) && !/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<a\b/.test(nest), nest.slice(0, 200));
+    const big = new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\defcitealias{k}{" + "ab ".repeat(300) + "}\\citetalias{" + "k,".repeat(8000) + "k}\n" + AB + "\\end{document}\n", { cold: true }).chunks.join("").length;
+    check("natbib-more-alias-bounded", big < 2e7, big);
     check("natbib-more-own-citenum", N("\\newcommand{\\citenum}[1]{own #1}\n\\begin{document}\nA \\citenum{k}.\n\\end{document}\n") === "A own k.", null);
     check("natbib-more-cited", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]).keys.join() === "a,b,c", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]));
   }
