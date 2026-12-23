@@ -15,7 +15,7 @@
 //
 // See web/notebook/README.md.
 import css from "./notebook.css" with { type: "text" };
-import { render as renderMarkdown } from "../markdown.ts";
+import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
@@ -68,10 +68,12 @@ const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdo
   if (!srcdoc) { mathFramesP = null; return null; }
   return followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP }));
 }));
+// (a host's math as its text: its TeX, or the whole of a text with several equations in it)
+const hostTex = (el) => (el.sbOutputs?.length > 1 ? el.sbBundle?.["text/latex"] : null) ?? el.sbOutputs?.find((o) => o.kind === "math")?.body;
 const hostText = (el) => {
   const pre = document.createElement("pre");
   pre.className = "txt";
-  pre.textContent = (el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "(output from a remote kernel)") + "\n";
+  pre.textContent = (el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "(output from a remote kernel)") + "\n";
   return el.replaceChildren(pre);
 };
 class HostOutput extends HTMLElement {
@@ -106,6 +108,8 @@ import { esc, highlight, highlightMarkdown } from "./highlight.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
+import { hasOverstrike, newLine, rewrite, take } from "./overstrike.js";
+import { frameOutputs, latexParts } from "./latex-parts.js";
 import { armStop, disarmStop, stopIgnored, requestRemoteRun } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
@@ -238,6 +242,12 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
 <tr><td>${k("0")} ${k("0")}</td><td>restart the interpreter</td></tr>
 <tr><td>${k("H")}</td><td>this list</td></tr></table></div></div>
 <p>Drag a cell by its prompt (or the ⠿ handle) to move it. On a Mac, ${k("Cmd")} works where ${k("Ctrl")} is shown, except in ${k("Ctrl", "M")}.</p>`;
+
+let saveTab, saveSequence = 0;
+function nextAutosaveId() {
+  saveTab ??= crypto.getRandomValues(new Uint32Array(4)).join("-");
+  return saveTab + "." + ++saveSequence + "." + Date.now();
+}
 
 /**
  * A notebook in `root`.
@@ -375,17 +385,49 @@ export function createNotebook(root, opts = {}) {
   // (`kind`: the text is a run's error ({exception: {ename, evalue}}) or its value ({result: true}), as the kernel says:
   //  in a <pre> of its own, marked (sbKind, sbError), which saveOutputs saves as Jupyter's error or execute_result;
   //  its `mark` says which one: a marked <pre> goes on only with the same mark, so two values in a row are two outputs,
-  //  and one without a mark (a loaded output) is always its own)
+  //  and one without a mark (a loaded output) is always its own.
+  //  A stream's stdout and stderr are blocks of their own, as in Jupyter)
   function appendText(box, text, isErr, kind = null) {
-    const k = kind?.exception ? "error" : kind?.result ? "result" : null, mark = k ? kind.mark ?? null : null;
+    const k = kind?.exception ? "error" : kind?.result ? "result" : null, mark = k ? kind.mark ?? null : null, err = !!isErr;
     let pre = box.lastElementChild;
-    if (!pre || pre.tagName !== "PRE" || pre.sbBundle || (pre.sbKind ?? null) !== k || (k && (mark === null || pre.sbMark !== mark))) {
+    if (!pre || pre.tagName !== "PRE" || pre.sbBundle || (pre.sbKind ?? null) !== k || (k ? mark === null || pre.sbMark !== mark : pre.sbErr !== err)) {
       pre = box.appendChild(h("pre", "txt"));
       if (k) { pre.sbKind = k; pre.sbMark = mark; }
+      else pre.sbErr = err;
       if (k === "error") pre.sbError = { ename: String(kind.exception.ename ?? ""), evalue: String(kind.exception.evalue ?? "") };
     }
-    pre.appendChild(isErr ? h("span", "e", { textContent: text }) : document.createTextNode(text));
+    if (!k && (pre.lastChild?.sbLine || hasOverstrike(text))) overstrike(pre, text, err);
+    else pre.appendChild(textNode(text, err));
     return pre;
+  }
+  const textNode = (text, err) => (err ? h("span", "e", { textContent: text }) : document.createTextNode(text));
+  // (a stream with carriage returns or backspaces in it (overstrike.js): from the first one on, its last node is the
+  //  line being written (an element), sbLine its state, only what a write changes of it replaced; each write's finished lines go in
+  //  a node before it. What the stream wrote, for saving, is kept on that last node (sbRaw), and "" on the others)
+  function overstrike(pre, text, err) {
+    let run = pre.lastChild?.sbLine ? pre.lastChild : null;
+    if (!run) {
+      // (the line so far, in however many writes it came: taken into the state, so a return goes to its start)
+      let line = "";
+      for (let n; (n = pre.lastChild) && n.sbRaw === undefined && !n.sbRelabel; ) {
+        const t = n.textContent, j = t.lastIndexOf("\n") + 1;
+        line = t.slice(j) + line;
+        if (j) { n.textContent = t.slice(0, j); break; }
+        n.remove();
+      }
+      run = pre.appendChild(h("span", err ? "e" : ""));
+      run.sbLine = newLine();
+      run.sbRaw = line;
+      run.sbLength = rewrite(run, 0, 0, 0, take(run.sbLine, line).mid);
+    }
+    run.sbRaw += text;
+    const { done, keep, tail, mid } = take(run.sbLine, text);
+    if (done) {
+      const lines = textNode(done, err);
+      lines.sbRaw = "";
+      run.before(lines);
+    }
+    run.sbLength = rewrite(run, run.sbLength, keep, tail, mid);
   }
   // 3D graphics: an interactive WebGL view (web/viewer3d.js, loaded on first
   // use) over the SVG, which stays for saving, agents and when WebGL fails.
@@ -417,10 +459,11 @@ export function createNotebook(root, opts = {}) {
   let mathModule = null, mathNow = null;
   const loadMath = () => (mathModule ??= import(asset("sagebrush-math.js")).then(async (m) => { await m.ready?.(); return (mathNow = m); }));
   // (math in `el` typeset now if KaTeX is in, else hidden until it is: never its source first)
-  function typesetMath(el) {
-    if (mathNow) { try { mathNow.typeset(el); } catch {} return; }
+  // (`together`: its equations are one display's, and what one defines (\newcommand) the later ones know)
+  function typesetMath(el, together = false) {
+    if (mathNow) { try { mathNow.typeset(el, together); } catch {} return; }
     el.classList.add("mathwait");
-    loadMath().then((m) => m.typeset(el), () => {}).finally(() => el.classList.remove("mathwait"));
+    loadMath().then((m) => m.typeset(el, together), () => {}).finally(() => el.classList.remove("mathwait"));
   }
   // A Jupytext MyST notebook (a copy of a MyST .md: web/notebook/myst.js): its Markdown's directives and roles
   // drawn by sagebrush-myst.js (web/myst), fetched only for such a notebook, once; until it has come, plain Markdown.
@@ -434,6 +477,28 @@ export function createNotebook(root, opts = {}) {
       myst = mod.attach({ root, cells, renderMd, h, book: opts.mystBook });
       for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) renderMd(c);
     }, () => { mystLoading = null; });
+  }
+  // A display's own LaTeX (IPython.display.Latex, a saved notebook's text/latex): text with equations in it
+  // (latex-parts.js), each typeset, the text around them as text.
+  function appendLatexText(box, b) {
+    const parts = latexParts(b["text/latex"]), math = parts.filter((p) => typeof p !== "string");
+    // (a remote kernel's: in its isolated frame, as appendLatex's, each part a block of its own there; one with no
+    //  equation, or that a frame can't take, as its text: not text/plain, which for IPython's Latex names the object)
+    if (drawingHost) {
+      const outputs = PACKAGED_SHELL && OUTPUT_MATH ? frameOutputs(parts, FRAME_PROTOCOL) : null;
+      if (outputs) return drawHostOutputs(box, b, outputs);
+    }
+    const el = h("div", "latex-out");
+    el.sbBundle = { ...b };
+    if (drawingHost) el.append(h("div", "math", { textContent: parts.map((p) => (typeof p === "string" ? p : p.raw)).join("") }));
+    else for (const p of parts) {
+      if (typeof p === "string") { el.append(p); continue; }
+      const m = h("span", p.display ? "math display" : "math", { textContent: p.raw });
+      m.dataset.tex = p.tex;
+      el.append(m);
+    }
+    box.appendChild(el);
+    if (!drawingHost && math.length) typesetMath(el, true);
   }
   // Typeset math (show(expr), integrate_steps): text/latex through KaTeX,
   // with the text form until KaTeX has loaded (and if it cannot).
@@ -486,11 +551,12 @@ export function createNotebook(root, opts = {}) {
     }
   }
   // (a remote kernel's markup: in its isolated element, never this page's DOM; kind and body as the renderer shell takes them)
-  function appendHostOutput(box, b, kind, body) {
+  const appendHostOutput = (box, b, kind, body) => drawHostOutputs(box, b, [{ id: "o1", kind, body }]);
+  function drawHostOutputs(box, b, outputs) {
     const el = document.createElement("sb-host-output");
     el.className = "host-out";
     el.sbBundle = { ...b };
-    el.sbOutputs = [{ id: "o1", kind, body }];
+    el.sbOutputs = outputs;
     box.appendChild(el);
   }
   // Markdown output (mo.md, IPython.display.Markdown): drawn as Markdown cells are
@@ -608,8 +674,12 @@ export function createNotebook(root, opts = {}) {
     t.innerHTML = html;
     return !!t.content.textContent.trim() || !!t.content.querySelector("img, svg, video, audio, canvas, picture");
   }
+  const RICHER_THAN_LATEX = [PLOTLY, SCENE3D, GRAPH, "application/json", "text/html", "text/markdown", "image/svg+xml", "image/png", "image/jpeg", "image/webp"];
   function drawDisplay(box, b, md) {
     if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
+    // (a display with LaTeX and nothing richer this page can draw, whatever else is in its bundle, is typeset, as
+    //  Jupyter does)
+    if (typeof b["text/latex"] === "string" && b["text/latex"].trim() && !RICHER_THAN_LATEX.some((t) => b[t])) return appendLatexText(box, b);
     // (HTML before Markdown, as Jupyter orders them: a table whose Markdown can't hold a cell's text, a | in it say,
     //  shows from its HTML; an empty one, R's 0 x 0 frame's say, isn't drawn: its text is)
     if (b["text/markdown"] && typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) {
@@ -810,7 +880,7 @@ export function createNotebook(root, opts = {}) {
       } else if (el.tagName === "PRE" && el.sbKind === "result") {
         outs.push({ output_type: "execute_result", execution_count: countOf(el), data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
       } else if (el.tagName === "PRE") {
-        for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
+        for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.sbRaw ?? n.textContent);
       } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out") || el.classList.contains("host-out")) && (el.sbBundle || el.sbFull)) {
         // a big 3D scene (a mesh of millions of triangles) is not kept with the
         // notebook: its picture is, and running the cell again restores the view
@@ -844,7 +914,8 @@ export function createNotebook(root, opts = {}) {
   //  so a loaded box can change without a new child. Rendered output (Markdown, LaTeX, a figure) is drawn once from its
   //  bundle; KaTeX typesetting it later rewrites its text, which is not a change to the output and must not make the
   //  loaded outputs be rebuilt from the page's partial bundles, losing their other MIME types, metadata and counts)
-  const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? e.textContent : "")).join("\u0000");
+  //  (a stream's carriage returns and backspaces as written: a write may change nothing shown)
+  const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? [...e.childNodes].map((n) => n.sbRaw ?? n.textContent).join("") : "")).join("\u0000");
   function loadOutputs(box, outs) {
     loadOutputsInto(box, outs);
     if (box) {
@@ -869,7 +940,9 @@ export function createNotebook(root, opts = {}) {
         //  3D viewer and the others read it; a list of lines, any other type's text)
         for (const [key, v] of Object.entries(o.data)) b[key] = isJsonMime(key) ? (typeof v === "string" ? v : JSON.stringify(v)) : joinText(v);
         const result = o.output_type === "execute_result";
-        if (Object.keys(b).every((k) => k === "text/plain")) {
+        // (a value's text (execute_result) as the run's value; a display of text alone, display_data, as a block of its
+        //  own (drawDisplay), never run into the stream before it, as Jupyter shows it)
+        if (result && Object.keys(b).every((k) => k === "text/plain")) {
           const pre = appendText(box, (b["text/plain"] ?? "") + "\n", false, result ? { result: true } : null);
           if (result && o.metadata && typeof o.metadata === "object" && Object.keys(o.metadata).length) pre.sbMd = o.metadata;
         } else appendDisplay(box, b, o.metadata, result);
@@ -1509,7 +1582,7 @@ export function createNotebook(root, opts = {}) {
         if (!started) begin();
         if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
-        input?.run(cell, failed || info?.error, { mode: runMode, source: code });
+        input?.run(cell, failed || info?.error, { mode: runMode, source: code, typed: source });
         ms = Math.max(0, ms - waited);
         settle(cell);
         // The interpreter ran the submitted code even if its output is no longer eligible.
@@ -1601,7 +1674,7 @@ export function createNotebook(root, opts = {}) {
         if (message) clear();
         settle(cell);
         setPrompt(cell, "[ ]");
-        if (ran != null) input?.run(cell, failed, { mode: runMode, source: code });
+        if (ran != null) input?.run(cell, failed, { mode: runMode, source: code, typed: source });
         cell.stoppedAfter = ran;
         cell.stoppedTitle = title;
         cell.time.textContent = ran != null ? stoppedText(ran) : "";
@@ -1830,7 +1903,8 @@ export function createNotebook(root, opts = {}) {
   }
   // Only our diagnostics carry a formatter. Never rewrite ordinary stderr that happens to mention a cell.
   function diagnostic(cell, format) {
-    const span = appendText(cell.out, format() + "\n", true).lastChild;
+    // (a node of its own, never a stream's line being written)
+    const span = appendText(cell.out, "", true).appendChild(textNode(format() + "\n", true));
     span.sbRelabel = () => { span.textContent = format() + "\n"; };
   }
   function showStatus(cell, st) {
@@ -2301,11 +2375,47 @@ export function createNotebook(root, opts = {}) {
     edit(parts.length === 3 ? nextCell(cell) : lastNew, "start");
     announce("Cell split");
   }
+  // (a Markdown or raw cell's attachments are its content: the clipboard and a merge carry them, as deep copies, so two
+  //  pasted cells never share one; a code cell has none, #21932 #21933)
+  const keepsAttachments = (type) => type === "markdown" || type === "raw";
+  const copyAttachments = (a) => (a && Object.keys(a).length ? JSON.parse(JSON.stringify(a)) : null);
+  // The lower cell's attachments added to the upper's: a name both hold with the same content is kept once; with other
+  // content, the lower's is renamed (image.png -> image-2.png, the first number free in both). -> {attachments, renames}
+  function mergeAttachments(upper, lower) {
+    const out = copyAttachments(upper) ?? {}, add = copyAttachments(lower) ?? {}, renames = {};
+    for (const [name, value] of Object.entries(add)) {
+      if (!(name in out)) { out[name] = value; continue; }
+      if (JSON.stringify(out[name]) === JSON.stringify(value)) continue;
+      const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+      let k = 2, fresh = `${stem}-${k}${ext}`;
+      while (fresh in out || fresh in add) fresh = `${stem}-${++k}${ext}`;
+      out[fresh] = value;
+      renames[name] = fresh;
+    }
+    return { attachments: Object.keys(out).length ? out : null, renames };
+  }
   // Merge with the cell below (Shift+M in command mode).
   function merge(cell) {
     const below = nextCell(cell);
     if (!below) return;
-    setText(cell, [cell.ta.value, below.ta.value].filter((s) => s.trim()).join("\n"));
+    let lowerText = below.ta.value;
+    if (keepsAttachments(cell.type) && keepsAttachments(below.type) && below.attachments) {
+      const m = mergeAttachments(cell.attachments, below.attachments);
+      // (a Markdown cell and a raw cell whose attachments clash: refused, nothing changed. The merged cell takes the
+      //  upper's type, so the raw text's reference would show the other cell's image once rendered as Markdown, and
+      //  a raw text is never rewritten)
+      if (cell.type !== below.type && Object.keys(m.renames).length) { announce("Not merged: a Markdown cell and a raw cell whose images share a name"); return; }
+      // (two Markdown cells: the lower text's references to a renamed attachment follow it, only the images the page
+      //  resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly refuses
+      //  the merge, nothing changed. Two raw cells: the texts have no references, kept as they are)
+      if (below.type === "markdown" && cell.type === "markdown" && Object.keys(m.renames).length) {
+        const text = renameAttachmentRefs(lowerText, m.renames);
+        if (text === null) { announce("Not merged: an image in the cell below couldn't be renamed safely"); return; }
+        lowerText = text;
+      }
+      cell.attachments = m.attachments;
+    }
+    setText(cell, [cell.ta.value, lowerText].filter((s) => s.trim()).join("\n"));
     below.el.remove();
     forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = "";
     autosize(cell.ta); paint(cell); relabel();
@@ -2428,6 +2538,7 @@ export function createNotebook(root, opts = {}) {
     let at = cell, first = null;
     for (const c of above ? [...clip].reverse() : clip) {
       const n = addCell(c.code, above ? { before: (first ?? at).el } : { after: at.el }, false, c.type);
+      if (keepsAttachments(n.type)) n.attachments = copyAttachments(c.attachments);
       if (n.type === "markdown") renderMd(n);
       if (above) first = n; else at = n;
     }
@@ -2457,7 +2568,7 @@ export function createNotebook(root, opts = {}) {
       case "Enter": if (ro) return; if (cell.el.classList.contains("rendered")) editMd(cell); else edit(cell); break;
       case "ArrowUp": case "k": select(prevCell(cell) ?? cell); break;
       case "ArrowDown": case "j": select(nextCell(cell) ?? cell); break;
-      case "c": clip = [{ type: cell.type, code: cell.ta.value }]; announce("Cell copied"); break;
+      case "c": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; announce("Cell copied"); break;
       case "i": if (twice("i")) interrupt(); break;
       case "0": if (twice("0")) api.restart(); break;
       case "h": keysDlg.showModal(); break;
@@ -2468,7 +2579,7 @@ export function createNotebook(root, opts = {}) {
           case "b": select(addCell("", { after: cell.el })); break;
           case "d": if (twice("d")) remove(cell, true); break;
           case "z": undelete(); break;
-          case "x": clip = [{ type: cell.type, code: cell.ta.value }]; remove(cell, true); break;
+          case "x": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; remove(cell, true); break;
           case "v": paste(cell, e.shiftKey); break;
           case "m": if (e.shiftKey) merge(cell); else if (cell.type !== "markdown") { setType(cell, "markdown"); schedule(); select(cell); } break;
           case "y": if (cell.type !== "code") { setType(cell, "code"); schedule(); select(cell); } break;
@@ -3003,10 +3114,10 @@ export function createNotebook(root, opts = {}) {
   const failed = new Map();
   // (documents whose unsaved edits were discarded (discardUnsaved): a save of theirs still out keeps nothing when it fails)
   const discarded = new WeakSet();
-  function saveFailed(mine, st, sent, json, seq, afterMerge, error) {
+  function saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, error) {
     if (discarded.has(mine)) return;
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
-    failed.set(mine, { st, sent, json, seq, afterMerge, error });
+    failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error });
     outstanding.add(mine);
   }
   function saveSucceeded(mine, seq) {
@@ -3037,7 +3148,7 @@ export function createNotebook(root, opts = {}) {
   // (`doc`: the versioned part of that document, exactly: the base a version of what is typed here is merged from
   // (web/notebook/history.js record), so a change the history has and this page doesn't show yet is never recorded
   // back out)
-  const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(c.type === "markdown" || c.type === "raw" ? { type: c.type } : {}), ...(c.type === "markdown" && c.attachments ? { attachments: c.attachments } : {}) })) });
+  const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(c.type === "markdown" || c.type === "raw" ? { type: c.type } : {}), ...((c.type === "markdown" || c.type === "raw") && c.attachments ? { attachments: c.attachments } : {}) })) });
   // A revision can have independent cell and result counts, or none. Remember just the
   // numbers beside the merge keys, without retaining another copy of the output bundles.
   const countsOf = (c) => ({ n: c.n ?? null, results: c.outputs?.map((o) => o.execution_count) });
@@ -3242,7 +3353,7 @@ export function createNotebook(root, opts = {}) {
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
-            ? { id: c.id, type: "raw", code: c.ta.value }
+            ? { id: c.id, type: "raw", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
@@ -3284,19 +3395,22 @@ export function createNotebook(root, opts = {}) {
     lastJson = json;
     // lastJson describes the editor so a later flush without edits leaves the replacement alone.
     if (replacement && reactive()) useCounts(doc, replacement);
-    emit("change", doc, mine.synced?.doc ?? null);
-    if (store) queueSave(mine, store, doc, json, seen, store.journaled && reactive() && !replacement ? numberMerged : null);
+    // Stamp once, before history and storage take their separate paths.
+    const autosaveId = store?.journaled ? undefined : nextAutosaveId();
+    emit("change", doc, mine.synced?.doc ?? null, autosaveId ? { autosaveId } : undefined);
+    if (store) queueSave(mine, store, doc, json, seen, store.journaled && reactive() && !replacement ? numberMerged : null, autosaveId);
   }
   // (a save the workspace's lock didn't let through in time, "busy" (notebook/stores.js LOCK_WAIT): kept by
   // document, and sent again as it was by the next saved(), whether that document is still shown or was left;
   // nothing of it is lost while another tab holds the lock)
   const busy = new Map();
-  function queueSave(mine, st, doc, json, seen, afterMerge) {
+  function queueSave(mine, st, doc, json, seen, afterMerge, autosaveId) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
       // a later one that succeeds supersedes it, so an older edit is never sent again over a newer one: the correctness review's
       // CORR-9D7-1)
       const seq = mine.saveSeq = (mine.saveSeq ?? 0) + 1;
+      mine.autosaveId = autosaveId;
       busy.delete(mine);
       let sent = doc;
       mine.inflight = (mine.inflight ?? 0) + 1;
@@ -3313,7 +3427,7 @@ export function createNotebook(root, opts = {}) {
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
-        const opts = { base: mine.synced?.doc ?? null, ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
+        const opts = { base: mine.synced?.doc ?? null, ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
         try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, opts)); } catch (e) { return Promise.reject(e); }
       };
       // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
@@ -3364,7 +3478,7 @@ export function createNotebook(root, opts = {}) {
           // sends nothing while it follows; a store let go (another notebook opened) is a failed save, as any)
           if (st.journaled && !st.released && (!st.writer || !st.ready)) return;
           // (for any notebook, shown or just left, as a thrown one is: saved() names it; said only for the one shown)
-          saveFailed(mine, st, sent, json, seq, afterMerge, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
+          saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
           if (mine !== shown || store !== st) return;
           emit("saved", refused);
           return;
@@ -3386,7 +3500,7 @@ export function createNotebook(root, opts = {}) {
         // (a busy one superseded by a later save of this document, asked for since: that one answers for it)
         if (e?.busy && seq !== mine.saveSeq) return;
         if (e?.busy) { busy.set(mine, seq); mine.busyError = e; mine.busySeq = seq; }
-        saveFailed(mine, st, sent, json, seq, afterMerge, e ?? new Error("not saved"));
+        saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
     }
@@ -3412,7 +3526,7 @@ export function createNotebook(root, opts = {}) {
         // A fresh load may omit its revision. Guard the whole-document retry even
         // when a reopen saved the late result instead of the detached writer.
         if (m.left) m.synced.rev ??= 0;
-        queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge);
+        queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge, f.autosaveId);
       }
       await saveChain;
       for (const [m, seq] of resent) {
@@ -3479,7 +3593,9 @@ export function createNotebook(root, opts = {}) {
 
   function fill(cell, c) {
     cell.metadata = c.metadata ?? null;
-    if (cell.type === "raw") return;
+    // (a raw cell isn't rendered, but its attachments are its content as a Markdown cell's are: kept, so a save keeps
+    //  them, #21909)
+    if (cell.type === "raw") { cell.attachments = c.attachments ?? null; return; }
     if (cell.type === "markdown") {
       cell.attachments = c.attachments ?? null;
       renderMd(cell);
@@ -3698,12 +3814,12 @@ export function createNotebook(root, opts = {}) {
         setInput(c, text);
         if (sel && document.activeElement === c.ta) c.ta.setSelectionRange(sel[0], sel[1], dir);
       }
-      if (c.type === "markdown") {
+      if (c.type === "markdown" || c.type === "raw") {
         const attachments = rc.attachments ?? null;
         if (prior && b && c.attachments !== b.attachments && JSON.stringify(b.attachments) === JSON.stringify(attachments) &&
             JSON.stringify(c.attachments ?? null) !== JSON.stringify(attachments)) dirty = true;
         else c.attachments = attachments;
-        if (textChanged && c.el.classList.contains("rendered")) renderMd(c);
+        if (c.type === "markdown" && textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
         const lo = outputKey(cellOutputs(c)), ro = outputKey(rc.outputs ?? []);
         if (lo !== ro) {
@@ -3954,10 +4070,10 @@ export function createNotebook(root, opts = {}) {
     for (const el of box.children) {
       if (el.tagName === "PRE") parts.push(el.textContent);
       else if (el.tagName === "FIGURE") parts.push(`[picture: ${el.querySelector("svg")?.getAttribute("aria-label") ?? el.querySelector("img")?.alt ?? ""}]\n`);
-      else if (el.classList.contains("latex-out") || el.classList.contains("md-out")) parts.push((el.sbBundle?.["text/plain"] ?? "") + "\n");
+      else if (el.classList.contains("latex-out") || el.classList.contains("md-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbBundle?.["text/latex"] ?? "") + "\n");
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
       // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
-      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "[output from a remote kernel]") + "\n");
+      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
         parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));
@@ -4183,6 +4299,8 @@ export function createNotebook(root, opts = {}) {
     /** The document shown now, as a key (a new one each time a document is shown): the `left` of what saved() rejects
      * with, when it names a notebook left. */
     get docKey() { return shown; },
+    // A run can start after flush() and before this version reaches TimeTravel.
+    get pendingAutosaveId() { return store?.onHistoryCommit && shown.inflight ? shown.autosaveId : undefined; },
     /** Why the saves of the document `key` (docKey, taken while it was shown) aren't made, said as saved() says it, or
      * that a copy of it couldn't be kept; null if neither (saved, or still to save): saved() names only one notebook. */
     saveFailure(key) {
