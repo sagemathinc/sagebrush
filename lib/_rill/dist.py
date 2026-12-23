@@ -450,15 +450,30 @@ def punif(x, a, b, lower, log_p):
 
 
 def qunif(p, a, b, lower, log_p):
-    lo, hi = (-INF, 0.0) if log_p else (0.0, 1.0)
-    if p < lo or p > hi or math.isinf(a) or math.isinf(b) or b < a:
+    """The point that has the share p of [a, b] below it, a + p (b - a), or above it, b - p (b - a): what the density
+    1 / (b - a) of R's help page Uniform integrates to, solved from either end."""
+    if (p > 0 if log_p else not 0 <= p <= 1) or b < a or math.isinf(a) or math.isinf(b):
         return NAN
-    if b == a:
+    if a == b:
         return a
-    pl = math.exp(p) if log_p else p
-    if not lower:
-        pl = -math.expm1(p) if log_p else 1.0 - p
-    return a + pl * (b - a)
+    w = b - a
+    if w == INF:
+        # (halves of the ends stay in the doubles, and so does twice a point between them: test_11.R, d11-qunif-wide)
+        return 2.0 * qunif(p, a / 2, b / 2, lower, log_p)
+    # The share is measured from the end where it is at most 1/2: 1 - p is exact for p >= 1/2 (Goldberg 1991, Theorem 11),
+    # 1 - exp(p) is -expm1(p).  The rounding of w and of the product then counts at most half as much as from the other end,
+    # p = 1 gives the end itself, and no result leaves [a, b]: a share of 1/2 can't pass the other end by rounding
+    # (d11-qunif-ends, d11-qunif-halves, d11-qunif-near-zero)
+    if log_p:
+        if p > -LN2:
+            lower = not lower
+            p = -math.expm1(p)
+        else:
+            p = math.exp(p)
+    elif p > 0.5:
+        lower = not lower
+        p = 1.0 - p
+    return a + p * w if lower else b - p * w
 
 
 # ---------------------------------------------------------------- exponential

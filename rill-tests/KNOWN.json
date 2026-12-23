@@ -1664,6 +1664,36 @@
    "class": "r-inexact",
    "reason": "R takes a rate below 2^-1024 as 0; the exact values are 1 - exp(-0.01) = 0.00995, -0.01, 1e-310, its log -713.8 and 1e300",
    "sha256": "443902a009fa4ba9c1a2d18355f817525e7e1807014a04ac59fa2cc255cd2002"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-upper": {
+   "class": "r-inexact",
+   "reason": "exact -0.470000000000000033 and -1.03000000000000010 (200 bits, for these doubles): R is within 2 ulps of the larger end, Rill within 1",
+   "sha256": "99c98bacaf1e7e49a425298c1d821bfc0644785782cd2fe26e370a1926394f76"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-near-zero": {
+   "class": "r-inexact",
+   "reason": "the exact quantiles are -p, exp(p) - 1 and -exp(p): R loses their digits, or all of them, beside the end at -1",
+   "sha256": "375f6411ca7f0c4de476a9e23245c64a33dd812da42a37b4452f9a3f873ff529"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-wide": {
+   "class": "r-inexact",
+   "reason": "max - min is past the doubles, the quantiles are not: R gives NaN and Inf",
+   "sha256": "d8e057b22b2ecca7d5af3766675674218874fb4efea4cc6cb60e5d914675afc5"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-lower": {
+   "class": "r-inexact",
+   "reason": "R is within 2 ulps of the larger end, Rill within 1; exact for 0.9 on [-1.1, -0.4] -0.470000000000000013 (200 bits)",
+   "sha256": "207d3ae1499d7d2dfb1bb43e7650d1f81a7c5bf1f62b29024d246b6a691a914a"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-lower-end": {
+   "class": "r-inexact",
+   "reason": "P(X <= max) = 1, so the quantile of 1 is max; and exactly -3.3306690738754696e-16 for 1 - 2^-53 on [-3, 0]: R's min + p (max - min) is rounded at the size of the interval",
+   "sha256": "6041710256e5f16458066ac255dfb75981e82edde7905196198fbba9e8bb198b"
+  },
+  "rill-tests/distributions/test_11.R#d11-qunif-halves": {
+   "class": "r-inexact",
+   "reason": "R is within 2 ulps of the larger end, Rill within 1; exact -0.744000000000000105, -0.654700000000000026, -0.650000000000000022, -0.645300000000000018, -0.55599999999999994, -0.55599999999999994, -0.645300000000000018, -0.650000000000000022, -0.654700000000000026, -0.744000000000000105 (200 bits)",
+   "sha256": "12d57915da30e72f626c391e923a12b51017c9f403df32a4a21c07f865fe0baf"
   }
  },
  "format": 1
