@@ -4420,15 +4420,6 @@ class FFSubspace(FFVectorSpace):
         v._space = self
         return v
 
-    def __call__(self, x=0):
-        if hasattr(x, "__len__") and len(x) != self._n:
-            raise TypeError("x must be a list of the right length")
-        v = super().__call__(x)
-        if v not in self:
-            raise TypeError("element %s is not in free module" % list(v))
-        v._space = self
-        return v
-
     def basis_matrix(self):
         """The basis as the rows of a matrix.
 
@@ -4452,6 +4443,8 @@ class FFSubspace(FFVectorSpace):
             ...
             TypeError: element [1, 0, 0] is not in free module
         """
+        if hasattr(x, "__len__") and len(x) != self._n:
+            raise TypeError("x must be a list of the right length")
         v = FFVectorSpace.__call__(self, x)
         if any(v) and not self._spans([v]):
             raise TypeError("element %r is not in free module" % (list(v),))

@@ -5124,11 +5124,6 @@ def exists(S, P):
     return False, None
 
 
-def transpose(x):
-    """Return the transpose, using the object's own matrix implementation."""
-    return x.transpose()
-
-
 def basis(x):
     return x.basis()
 
