@@ -971,7 +971,16 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     camera.position.copy(view.pos);
     controls.target.copy(view.target);
     if (deskWalk) land(); // (standing where you were, not falling)
-    if (going && !going.jumped) {
+    if (going?.jumped) {
+      // (walking, the blink's second half: there already, so stand at the new view of everything, and it goes on)
+      if (going.home) {
+        const h = homeView(positions);
+        flight = { ...going, to: h.to, toT: h.toT };
+        camera.position.copy(h.to);
+        controls.target.copy(h.toT);
+        land();
+      }
+    } else if (going) {
       const ms = Math.max(200, going.ms - (performance.now() - going.t0));
       if (going.home) flyHome(positions, ms);
       else flyToView(going.to, going.toT, ms, going.cruise);
@@ -1683,6 +1692,8 @@ async function fullText(nd) {
   if (!fetched.has(key)) fetched.set(key, mine ? askPage(decodeURIComponent(src.slice("workspace:".length))) : readText(readable(src)));
   let text;
   try { text = await fetched.get(key); } catch (e) { fetched.delete(key); throw e; }
+  // (asked for twice, by two clicks say: the first answer put it there)
+  if (nd._full) return String(nd.text ?? "");
   excerpts.set(nd, { short: nd.text, full: text });
   nd.text = text; nd._full = true;
   const o = objects[space.nodes.indexOf(nd)];
@@ -1975,7 +1986,8 @@ async function runNode(nd) {
   const mode = language(nd);
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
-  runAbort?.abort();
+  // (Run all, reaching a math object its own Run is refining: that run goes on, and its end is the answer (compute))
+  if (nd.kind !== "math" || runningNode !== nd) runAbort?.abort();
   runningNode = nd;
   const abort = runAbort = new AbortController();
   if (nd.kind === "math") {
@@ -2918,6 +2930,7 @@ addEventListener("pagehide", stopAgent);
 function embed() {
   root.classList.add("embed");
   let current = null, opening = null;
+  let refused: string | null = null; // (why the notebook to enter wasn't: said until something else is)
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
@@ -2932,9 +2945,12 @@ function embed() {
     // (the lengths pass may finish during the notebook read. Keep the latest tree for Back without
     //  replacing the folder enterRoom is reading from. A different space supersedes this opening.)
     if (again && opening) { opening.refresh = m.space; return; }
+    if (!again) refused = null;
     if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; }
     current = name;
+    const kept = refused !== null && ui.status.textContent === refused ? refused : null;
     load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(async () => {
+      if (kept !== null) ui.status.textContent = kept;
       if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
       // (enter: a file of the tree whose room is entered at once, the first time the space is sent (a notebook's
       //  Open in 3D); Back then leads out to its folder)
@@ -2947,7 +2963,7 @@ function embed() {
         opening = null;
         if (pending.refresh) await load(name, pending.refresh, true);
         // (why it wasn't entered stays said)
-        if (!entered) ui.status.textContent = why;
+        if (!entered) ui.status.textContent = refused = why;
       }
     }).catch(fail);
   }

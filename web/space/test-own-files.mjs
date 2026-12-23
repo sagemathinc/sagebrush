@@ -427,6 +427,23 @@ const all = await ev(seen);
 ok(await ev(`${F}.space3d.room === null`) && arrived.every((x, k) => Math.abs(x - all[k]) < 0.01) && all.some((x, k) => Math.abs(x - inside[k]) > 0.5),
   "Back, then the folder written again on the way: it ends at the view of everything", { inside, arrived, all });
 await closePair();
+// (walking, Back is a blink that is there from its middle on: a refresh after that, with more in the folder)
+await ev(`localStorage.setItem("space3d:move", "walk")`);
+await openPair();
+ok(await until(inPair, 5000), "the notebook opened once more");
+await sleep(1200);
+await ev(`(${F}.document.querySelector('[data-c="back"]').click(), new Promise((r) => setTimeout(() => {
+  const m = structuredClone(window.__refresh), one = m.space.nodes[0];
+  m.space.nodes.push(...Array.from({ length: 40 }, (_, k) => ({ ...one, id: "more" + k, title: "more" + k })));
+  ${F}.postMessage(m, location.origin); r(1);
+}, 650)))`);
+await sleep(1600);
+const late = await ev(seen);
+await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
+await sleep(1200);
+const more = await ev(seen);
+ok(late.every((x, k) => Math.abs(x - more[k]) < 0.01) && more.some((x, k) => Math.abs(x - all[k]) > 0.5), "...also when it comes in the second half of the way", { late, more, all });
+await closePair();
 
 // ---- a notebook with more output than a text of a space may have: Back leads out all the same; one too long to enter
 //      says so, also when the folder's refresh comes while it is read
@@ -464,6 +481,9 @@ const said = `${F}.document.querySelector('[data-c="status"]').textContent`;
 ok(await until(`!!window.__refresh && /too long to enter/.test(${said})`, 10000), "a notebook too long to enter says so", await ev(said));
 await sleep(1000);
 ok(await ev(`/too long to enter/.test(${said}) && ${F}.space3d.space.nodes.some(n => n.id === "d:sub" && n.lines === 202)`), "...and still does once the folder's refresh is shown", await ev(said));
+await ev(`${F}.postMessage(window.__refresh, location.origin)`);
+await sleep(500);
+ok(await ev(`/too long to enter/.test(${said})`), "...and after another refresh, later", await ev(said));
 await closePair();
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 

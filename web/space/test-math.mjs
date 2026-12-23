@@ -321,6 +321,17 @@ for (const [stop, resolution] of [[false, 38], [true, 39]]) {
   ok(await until('q("[data-c=runall]").textContent === "Run all"', 30000) && await ev(`q("[data-c=status]").textContent === ${JSON.stringify(stop ? "stopped after 0 of 1" : "ran 1 of 1")} && created === before + 1`),
     stop ? "...and Stop ends both" : "...and counts it", await ev('[q("[data-c=status]").textContent, created - before]'));
 }
+// ... and one its own Run is refining
+await ev("window.before = created");
+await load({ ...cubic, code: cubic.code + "\n# its own", resolution: 37 });
+await ev('space3d.select("m")');
+await sleep(300);
+ok(await ev("created === before"), "a changed program doesn't start by itself");
+await ev('q(".run").click()');
+ok(await until('created === before + 1 && /refining/.test(state())', 10000), "its own Run is refining it", await ev("[state(), created - before]"));
+await ev('click("runall")');
+ok(await until('q("[data-c=runall]").textContent === "Run all"', 30000) && await ev('q("[data-c=status]").textContent === "ran 1 of 1" && created === before + 1'),
+  "Run all waits for that too", await ev('[q("[data-c=status]").textContent, created - before]'));
 // A math object's program is searched, as other objects' code is.
 await load(py);
 await ev('(() => { const s = space3d.space.nodes.length && q("[data-c=q]"); s.value = "LAMBDA"; s.dispatchEvent(new Event("input", { bubbles: true })); })()');
