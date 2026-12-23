@@ -1986,7 +1986,7 @@ class Expression:
         from _sage_constants import _rounded, _whole
         from sage_all import Integer
         v = _py_number(self._s)
-        if self._names():
+        if which == "round" and self._names():
             raise ValueError("could not convert %s to a real number" % self)
         if not isinstance(v, (int, _Fraction, float)):
             v = _rounded(self) if which == "round" else _whole(self, which)

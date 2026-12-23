@@ -437,6 +437,8 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["round(SR(10)^11*elliptic_kc(SR(999999)/SR(1000000)))", "ValueError"],
     ["round(SR(10)^10*elliptic_kc(1-SR(10)^(-9)))", "ValueError"],
     ["round(psi(-3+SR(10)^(-9)))", "ValueError"],
+    ["math.floor(x)", "TypeError"],
+    ["round(x)", "ValueError"],
     ["math.trunc(10^17*zeta(SR(3)))", "120205690315959428"],
     ["Integer(abs(2*exp(I*log(SR(2)))))", 2],
   ];
