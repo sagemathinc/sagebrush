@@ -220,7 +220,7 @@
   "owner": "ideals/varieties",
   "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
  },
- "lib/_sage_mpoly.py :: _of_expression.value :: except (ValueError, NotImplementedError, ZeroDivisionError): #0": {
+ "lib/_sage_mpoly.py :: _of_expression.value :: except (ValueError, NotImplementedError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "a number the base ring does not have (pi in QQ, 1/10 in GF(5)) becomes the conversion's TypeError"

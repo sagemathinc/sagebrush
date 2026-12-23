@@ -1134,10 +1134,10 @@ def _eval_string(R, s):
         return _Text(R, s).value()
     except _NoArithmetic:
         return _eval_python(R, s)
-    except TypeError:
+    except (TypeError, RecursionError):
         raise TypeError("unable to convert %r into %r" % (s, R)) from None
     except (ValueError, NotImplementedError, OverflowError) as e:
-        if _generic(R._base) or isinstance(e, ValueError):
+        if _generic(R._base) or isinstance(e, ValueError) and type(R._base).__name__.startswith("_Algebraic"):
             raise TypeError("unable to convert %r into %r" % (s, R)) from None
         raise
 
@@ -1316,9 +1316,11 @@ class _Text:
         if _in_variables(n):
             raise TypeError
         if type(n) not in (int, _F):
-            # (x^2.0 is x^2; 2^0.5 a decimal)
+            # (x^2.0 is x^2 over a ring such as RDF; 2^0.5 a decimal)
             if not _in_variables(v):
                 return self.number(v) ** n
+            if _ring_kind(self.B) in ("real", "complex", "float"):
+                raise TypeError  # (as Sage)
             if hasattr(n, "imag") and not n.imag():
                 n = n.real()
             if not hasattr(n, "floor"):
@@ -1431,7 +1433,11 @@ def _of_expression(R, e):
                     except (TypeError, ValueError):
                         pass
                 return _constant(R, _in_base(B, e))
-            except (ValueError, NotImplementedError, ZeroDivisionError):
+            except ZeroDivisionError:
+                if _generic(B) or "." in repr(e):
+                    raise refuse(e) from None  # (0.5 over Zmod(6); 1/2 is a division)
+                raise
+            except (ValueError, NotImplementedError):
                 raise refuse(e) from None
         op = e._op()
         if op[0] == "symbol":
@@ -1468,7 +1474,11 @@ def _of_expression(R, e):
         return v
     try:
         return R(v)
-    except (ValueError, ZeroDivisionError):
+    except ZeroDivisionError:
+        if _generic(B) or "." in repr(e):
+            raise refuse(e) from None
+        raise
+    except ValueError:
         raise refuse(e) from None
 
 
