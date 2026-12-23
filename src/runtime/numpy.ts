@@ -10825,7 +10825,7 @@ newBuiltinModule("_numpy", (m) => {
     order === "C" ? cContig(a as NDArray) : order === "F" ? fContig(a) : !(order === "A" && astypeA) || cContig(a as NDArray) || fContig(a);
   // Equivalent storage may be shared only when its layout also fits. On
   // a copy retain the source descriptor (e.g. q for a request for l).
-  function arrayFromArray(a: NDArray | StrArray | ObjArray, dtype: any, copyFlag: boolean | null, order: string) {
+  function arrayFromArray(a: NDArray | StrArray | ObjArray, dtype: any, copyFlag: boolean | null, order: string, converted = false) {
     const dt = dtype === null ? a.dt : anySpec(dtype);
     const same = sameDtype(a, dt);
     if (isComputed(a)) copyFlag ??= true;
@@ -10834,8 +10834,8 @@ newBuiltinModule("_numpy", (m) => {
       if (isS(a) && dt instanceof StrDType && dt.n && dt !== a.dt) return strView(dtypeView(N(a), N(a).dt), dt);
       return a;
     }
-    // (NumPy's own words where the dtype given is the array's and only the order needs the copy)
-    if (copyFlag === false) raise(T.ValueError, same && dtype !== null && !isComputed(a) ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
+    // (NumPy's own words where the dtype given is the array's and only the order needs the copy; not for an __array__ result)
+    if (copyFlag === false) raise(T.ValueError, same && dtype !== null && !converted && !isComputed(a) ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
     // A makes a plain copy contiguous, but a cast keeps the source axis order.
     return orderedCopy(a, same ? a.dt : dt, !same && order === "A" ? "K" : order);
   }
@@ -10847,7 +10847,8 @@ newBuiltinModule("_numpy", (m) => {
     if (obj instanceof FlatIter) return arrayFromArray(flatArray(obj), dtype, mode === false ? false : null, order);
     // copy=False needs existing storage. Ask the protocol once and check
     // the returned array before allocating anything for a cast or re-layout.
-    if (mode === false && !anyArray(obj)) {
+    const converted = !anyArray(obj);
+    if (mode === false && converted) {
       // Check buffers before requiring an __array__ hook.
       bufferNoCopy(obj, dtype);
       const method = arrayMethod(obj);
@@ -10862,7 +10863,7 @@ newBuiltinModule("_numpy", (m) => {
       obj = viaArrayProtocol(obj, bare ? null : dtype, false, true, method);
       if (isS(obj) && dtype instanceof StrDType && (bare || dtype.n === obj.dt.n)) dtype = null;
     }
-    if (anyArray(obj)) return arrayFromArray(obj, dtype, mode, order);
+    if (anyArray(obj)) return arrayFromArray(obj, dtype, mode, order, converted);
     const a = fromPy(obj, dtype, mode ?? undefined, true);
     // (Python data in F order has F's strides on every axis, a length-1 one too, unlike an existing array's)
     if (order === "F" && isSeq(obj) && !protocolSeq(obj) && a.ndim > 1) return orderedCopy(a, a.dt, order);
