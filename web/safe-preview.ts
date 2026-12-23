@@ -60,6 +60,8 @@ function checkPreviewStyle(css: string): string {
     const prop = decl.slice(0, i).trim().toLowerCase(), value = decl.slice(i + 1).trim();
     // (a slide's aspect-ratio, 128/96: the one value with a slash)
     if (prop === "aspect-ratio") { if (/^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/.test(value)) out.push(`${prop}:${value}`); continue; }
+    // (a TikZ node's text's opacity: a number from 0 to 1 and nothing else)
+    if (prop === "opacity") { if (/^(?:[01]|0?\.\d{1,6})$/.test(value)) out.push(`${prop}:${value}`); continue; }
     if (!PREVIEW_PROPS.has(prop) || !value || !VALUE.test(value) || /url|expression|javascript|image|var\(|attr\(|\\/i.test(value)) continue;
     if (prop === "display" && !DISPLAY.has(value.toLowerCase())) continue;
     if (prop === "position" && !POSITION.has(value.toLowerCase())) continue;

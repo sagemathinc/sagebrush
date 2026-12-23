@@ -1123,7 +1123,7 @@ class Picture {
       //  corner)
       const t = (deg * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t), e = coord ? 0.06 : 0.04;
       const facing = OPPOSITE[dir] ?? (dir === "center" ? dir : ((sn > e ? "south " : sn < -e ? "north " : "") + (c > e ? "west" : c < -e ? "east" : "")).trim());
-      this.node({ opts: lo, facing, name: null, at: null, text: unbrace(text) }, { ...st0, dop: st.dop, fop: st.fop, labels: [] }, { canvas: this.anchorPt(nd, at) });
+      this.node({ opts: lo, facing, name: null, at: null, text: unbrace(text) }, { ...st0, labels: [] }, { canvas: this.anchorPt(nd, at) });
     }
     return nd;
   }
