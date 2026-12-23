@@ -846,7 +846,11 @@ class Session:
         name, frame, seen = symbol.name, self.frame, set()
         while frame is not None and (frame, name) not in seen:
             seen.add((frame, name))
-            value = frame.bindings.get(name)
+            value, k = frame.bindings.get(name), _dot_index(name)
+            if k:
+                # (..2 past the last argument is missing too)
+                dots = self._dots(frame)
+                value = None if dots is None else dots[k - 1][1] if k <= len(dots) else MISSING
             if value is MISSING:
                 return True
             if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
