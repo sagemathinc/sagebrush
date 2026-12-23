@@ -92,3 +92,12 @@ f <- function(...) { r <- legend(inset = p("inset", 0), title = p("title", "t"),
 plot(1:10); f(plot = p("plot", TRUE), x = p("x", "top")); f(plot = p("plot", TRUE), y = p("y", 5), x = p("x", 3))
 f(plot = p("plot", TRUE), y = p("y", c(5, 8)), x = p("x", c(3, 6)))
 f(plot = p("plot", FALSE), x = p("x", "top")); f(plot = p("plot", FALSE), y = p("y", 5), x = p("x", 3)); f(plot = p("plot", FALSE), y = p("y", c(5, 8)), x = p("x", c(3, 6)))
+#-- ppoints-middle
+print(ppoints(3, 0.7), digits = 15); print(ppoints(5, 1/3)[3] == 0.5); print(sum(ppoints(6, 1/3) <= 1 - ppoints(6, 1/3)[1]))
+for (a in c(0.1, 0.3, 0.7, 0.9)) for (n in c(3, 7, 15, 101)) cat(ppoints(n, a)[(n + 1) / 2] == 0.5, "")
+#-- legend-middle-row-at-zero
+plot(c(-1, 1), c(-1, 1)); print(legend("center", c("a", "b", "c"))$text$y); print(legend("right", letters[1:5], fill = 1)$text$y)
+plot(c(-5, 5), c(-5, 5)); print(legend("left", letters[1:7], pch = 1)$text$y); print(legend("center", c("a", "b"), title = "T")$text$y)
+par(mfrow = c(2, 2)); plot(c(-2, 2)); print(legend("right", c("a", "b", "c"), lty = 1)$text$y)
+#-- legend-window-overflow
+plot(1:2); par(usr = c(0, 1, -1e308, 1e308)); print(legend("top", "a")$rect$w)

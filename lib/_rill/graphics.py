@@ -718,8 +718,7 @@ def _window(lo_hi, values, which):
     lo, hi = lo - d, hi + d
     span = hi - lo
     if not math.isfinite(span):
-        # (the renderer places x at (x - lo) / span of the page: a span that is a finite double keeps every place finite;
-        # one past the largest double has no such fraction. R 4.5.3's window for 0 .. 1.6e308: graphics/test_10
+        # (the renderer places x at (x - lo) / span of the page, which a span past the largest double doesn't have. R 4.5.3's window for 0 .. 1.6e308: graphics/test_10
         # wide-range)
         raise NotSupported("plot() of a %s range this wide" % which)
     if span < 2e-12 * max(1.0, abs(lo), abs(hi)):
@@ -1023,6 +1022,10 @@ def _drawn_ticks(lo, hi):
     try:
         return _ticks(lo, hi)
     except NotSupported:
+        if max(abs(lo), abs(hi)) > 1e250:
+            # (past pretty()'s range: the same ticks 10^100 times smaller, their digits kept)
+            small = [("%.14e" % t).split("e") for t in _ticks(lo * 1e-100, hi * 1e-100)]
+            return [float("%se%d" % (digits, int(power) + 100)) for digits, power in small]
         ticks, step = _graphics.nice_ticks(lo, hi)
         eps = _TICK_ALLOWANCE * step
         return [t for t in ticks if lo - eps <= t <= hi + eps]
@@ -2052,8 +2055,9 @@ def _title_item(args, fn, name, label):
     # (cex.main 1.2 and font.main 2 are par()'s in R 4.5.3. Lines: in its pdf() the baselines of sub, xlab and ylab are
     # those of mtext() on line 4, 3 and 3. main has the middle of its capitals halfway up the top margin, for margins of
     # 2, 4.1 and 8 lines and sizes 0.5, 1.2 and 2 alike: 0.359 of its size below the middle. The margin drawn is 4.1
-    # lines)
-    middle = 4.1 / 2 - _CAP_EM / 2 * 12 * size / _LINE_UNITS
+    # lines. Of a title of several lines the block is in the middle, its baselines 1.2 times the size apart, and the
+    # last one is placed here)
+    middle = 4.1 / 2 - (_CAP_EM / 2 * 12 + 14.4 * label.count("\n") / 2) * size / _LINE_UNITS
     side, line = {"main": (3, middle), "sub": (1, 4), "xlab": (1, 3), "ylab": (2, 3)}[name]
     return ("mtext", [label], side, line, 0.5, col, size, font)
 
@@ -2643,8 +2647,7 @@ def _yes(args, name, fn, default):
 def _greys(n):
     """gray.colors(n), a matrix's bars (?barplot). ?gray.colors gives the levels: seq(0.3^2.2, 0.9^2.2, length = n)
     ^(1/2.2). A level's byte is 255 times it, rounded to the nearest: R 4.5.3's gray.colors(n) for n = 1 .. 120, every
-    colour; adding .49 or taking 254 misses n = 1, .51 n = 24 and
-    256 n = 3 (test/rill-graphics)."""
+    colour; adding .49 or taking 254 misses n = 1, .51 n = 24 and 256 n = 3 (test/rill-graphics)."""
     lo, hi = 0.3 ** 2.2, 0.9 ** 2.2
     levels = [(lo + (hi - lo) * (i / (n - 1) if n > 1 else 0.0)) ** (1 / 2.2) for i in range(n)]
     return ["#%02x%02x%02x" % ((int(255 * v + 0.5),) * 3) for v in levels]

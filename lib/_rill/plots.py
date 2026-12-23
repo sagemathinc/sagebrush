@@ -339,9 +339,12 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     # merge moves line and text left by 0.7 dx per column and centres the point on the line; without it the point is at
     # the line's right end (found from drawn legends alone: widths, and 52 in pdf(), for seg.len 0 to 10, cex 0.5 to
     # 1.7, x.intersp 0 to 3 and 1 to 3 columns). A width is summed in the order that gives R 4.5.3's 15 digits in
-    # legend-width-to-the-last-bit; heights and positions are summed as they are read, from the box's edge
-    # inward, and can differ from R's in the last bits (design/rill.md, "Drawn positions").
-    dx, dy = (size * scale / (inches / span) for size, inches, span in zip(_PAR_FIXED["cin"].data, pin, (b - a, d - c)))
+    # legend-width-to-the-last-bit; heights and positions are summed plainly, across from the
+    # box's left edge and up and down from its middle, and can differ from R's in the last bits (design/rill.md, "Drawn positions").
+    if not math.isfinite(b - a):
+        raise NotSupported("legend() in a window this wide")
+    wide, high = _PAR_FIXED["cin"].data
+    dx, dy = wide * scale / (pin[0] / (b - a)), high * scale * ((d - c) / pin[1])
 
     def across(s):
         # (an NA label takes no room and isn't drawn, R 4.5.3)
@@ -385,7 +388,7 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     extra = max(0, title_width - nc * stride)
     w = (title_width if extra else nc * stride) + dx / 2
     head = step if title is not None else 0
-    h = head + nr * step + dy
+    tall = h = head + nr * step + dy
     left, top, w, h = _legend_position(page, args, x, y, w, h)
     if x.type != "character" and len(x.data) == 2:
         # (between two corners the columns share the box's width, R 4.5.3)
@@ -400,8 +403,10 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
         for part in keys + [gap * dx]:
             tx += part
         xs.append(tx)
-    # (from the box's top edge down: the title's line, a margin of half a character, the lines before, half a line)
-    ys = [top - head - dy / 2 - (i % nr) * step - step / 2 for i in range(n)]
+    # (the rows, a title's among them, stand evenly about the box's middle: an odd one out is exactly on it. A box given
+    # by two corners may be taller than its rows need: they stand at its top)
+    middle = (top - tall / 2) - head / 2
+    ys = [middle + ((nr - 1) / 2 - i % nr) * step for i in range(n)]
     pch = _arg(args, "pch")
     if points and isinstance(pch, RVector) and pch.type == "character" and len(pch.data) > 1 and len(pch.data[0] or "") > 1:
         sess.warn("not using pch[2..] since pch[1L] has multiple chars", call)
@@ -615,12 +620,13 @@ def _plot_table(sess, call, args):
 # ---------------------------------------------------------------- quantile plots
 
 def _ppoints(n, a):
-    """Plotting positions for n order statistics, as ?ppoints states them: "(1:m - a)/(m + (1-a)-a)"."""
+    """Plotting positions for n order statistics, ?ppoints' (1:m - a)/(m + (1-a)-a). The page also says they are symmetric
+    about 1/2: with the denominator taken as n + 1 - 2a, twice the middle numerator, rounding keeps the middle one
+    exactly 1/2, as R 4.5.3's is (graphics/test_9 ppoints-middle)."""
     if a is None:
         # (?ppoints, Usage: a is 3/8 for n <= 10, else 1/2)
         a = 0.375 if n <= 10 else 0.5
-    m = n + (1 - a) - a
-    return (_ratio(i - a, m) for i in range(1, n + 1))
+    return (_ratio(i - a, n + 1 - 2 * a) for i in range(1, n + 1))
 
 
 def ppoints(sess, call, args):

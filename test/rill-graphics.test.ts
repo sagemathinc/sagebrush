@@ -265,7 +265,9 @@ def items(src, kind):
 titles = lambda size: [[i[1][0], i[2], round(i[3] * 14.4, 1), i[6], i[7]] for i in items(
     'plot(1:3); title(main = "M", sub = "S", xlab = "X", ylab = "Y", cex.main = %s)' % size, "mtext")]
 columns = items('matplot(cbind(1:2, 2:1, 2:3), type = "o", col = c("red", "blue", "green"), lty = 1, pch = 0)', "xy")
-print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns]]))
+block = [items('plot(1:3); title(main = "%s")' % t, "mtext")[0][3] * 14.4 for t in ("A", r"A\\nB", r"A\\nB\\nC")]
+wide = [graphics._drawn_ticks(*(items("plot(c(%s))" % w, "xy") and pages[-1].usr[2:])) for w in ("0, 1.2e308", "0, 3e307", "-4e307, 9e307")]
+print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns], [round(b) for b in block], wide]))
 `);
   // (side, points from the plot to the baseline, size and font, in R 4.5.3's pdf(): a main title of 6 points is 27.4 out
   // and one of 24 points 20.9; sub, xlab and ylab are on mtext()'s lines 4, 3 and 3)
@@ -273,6 +275,10 @@ print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns]]))
     [["M", 3, 27.4, 0.5, 2], ["S", 1, 57.6, 1, 1], ["X", 1, 43.2, 1, 1], ["Y", 2, 43.2, 1, 1]],
     ["M", 3, 20.9, 2, 2],
     ["#FF0000", "#0000FF", "#00FF00"],
+    [24, 16, 7],  // (the last line of a title of one, two and three lines: 24.5, 15.9 and 7.2 in R)
+    // (R 4.5.3's axTicks(2) for windows near the largest double)
+    [[0, 2e307, 4e307, 6e307, 8e307, 1e308, 1.2e308], [0, 5e306, 1e307, 1.5e307, 2e307, 2.5e307, 3e307],
+      [-4e307, -2e307, 0, 2e307, 4e307, 6e307, 8e307]],
   ]);
 });
 

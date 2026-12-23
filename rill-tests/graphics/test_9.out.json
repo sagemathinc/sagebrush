@@ -179,6 +179,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "title legend x cex x.intersp seg.len horiz ncol text.width y.intersp lty pch merge inset plot bty bg box.col fill border col lwd pt.bg pt.cex title.col text.col \ntitle legend x y cex x.intersp seg.len horiz ncol text.width y.intersp lty pch merge xjust yjust plot bty bg box.col fill border col lwd pt.bg pt.cex title.col text.col \ntitle legend x y cex x.intersp seg.len horiz ncol text.width y.intersp lty pch merge plot bty bg box.col fill border col lwd pt.bg pt.cex title.col text.col \ntitle legend x cex x.intersp seg.len horiz ncol text.width y.intersp lty pch merge inset plot lwd pt.bg pt.cex \ntitle legend x y cex x.intersp seg.len horiz ncol text.width y.intersp lty pch merge xjust yjust plot lwd pt.bg pt.cex \ntitle legend x y cex x.intersp seg.len horiz ncol text.width y.intersp lty pch merge plot lwd pt.bg pt.cex \n"
+  },
+  {
+   "id": "ppoints-middle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.115384615384615 0.500000000000000 0.884615384615384\n[1] TRUE\n[1] 5\nTRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE "
+  },
+  {
+   "id": "legend-middle-row-at-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.08372093  0.00000000 -0.08372093\n[1]  0.16744186  0.08372093  0.00000000 -0.08372093 -0.16744186\n[1]  1.2558140  0.8372093  0.4186047  0.0000000 -0.4186047 -0.8372093 -1.2558140\n[1]  0.0000000 -0.4186047\n[1]  0.3635036  0.0000000 -0.3635036\n"
+  },
+  {
+   "id": "legend-window-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.08119213\n"
   }
  ],
  "file": "rill-tests/graphics/test_9.R",
