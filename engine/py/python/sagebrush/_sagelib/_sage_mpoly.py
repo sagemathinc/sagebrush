@@ -787,10 +787,6 @@ class MPolynomialRing_(_ParentMethods):
     def __iter__(self):
         raise NotImplementedError("object does not support iteration")
 
-    def __getitem__(self, names):
-        from _sage_poly import PolynomialRing
-        return PolynomialRing(self, names)
-
     def __call__(self, x=0, *args):
         """Convert a number, polynomial, string or dict {exponents: coeff}.
 
