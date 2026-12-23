@@ -861,6 +861,9 @@ def _update(iid, values_json, partial=False):
         return
     builtins.__pyjs_host__("target", iid)
     try:
-        it.run(json.loads(values_json), partial)
+        values = json.loads(values_json)
+        # (which options each selection was drawn with: ipywidgets drops a choice made among options since replaced)
+        it.revs = values.pop("$rev", None) or {}
+        it.run(values, partial)
     finally:
         builtins.__pyjs_host__("target", None)

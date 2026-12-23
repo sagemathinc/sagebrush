@@ -1144,8 +1144,9 @@ export function createNotebook(root, opts = {}) {
       // An earlier callback can redraw a control with a newer edit in flight.
       // Keep the new input on the redrawn control until its own callback responds.
       const edit = it.edits?.get(name), newer = (edit && edit !== u.edit) || it.newer?.has(name) || it.sent?.has(name);
-      // (a choice is its place among the options: given others, it isn't what was chosen, and the new spec's value stands)
-      const keep = newer && ["options", "labels"].every((k) => JSON.stringify(old.sbSpec?.[k]) === JSON.stringify(spec[k]));
+      // (a choice is its place among the options (`rev` says which): given others, it isn't what was chosen, and the new
+      // spec's value stands)
+      const keep = newer && old.sbSpec?.rev === spec.rev;
       if (newer && !keep) { it.newer?.delete(name); it.sent?.delete(name); }
       const w = h("div", "ctl");
       drawControl(w, { ...spec, name, value: keep ? it.values[name] : spec.value }, it);
@@ -1720,6 +1721,12 @@ export function createNotebook(root, opts = {}) {
     if (it.gen === generation() && interacts.get(it.el.dataset.key) === it) it.enqueue(pending);
     else it.edits.delete(last.name);
   }
+  // The values sent, with which options each choice was made among (its control's `rev`): Python drops a choice made
+  // among options it has replaced meanwhile (lib/_interact.py _update).
+  function withRevs(it, values) {
+    const revs = Object.keys(values).filter((n) => Number.isInteger(it.ctls[n]?.sbSpec?.rev)).map((n) => [n, it.ctls[n].sbSpec.rev]);
+    return revs.length ? { ...values, $rev: Object.fromEntries(revs) } : values;
+  }
   function changed(it, names = [], click = false) {
     // (one forgotten (its notebook replaced, the page destroyed, its output replaced) sends nothing more: a change
     // queued while it ran, an upload read after)
@@ -1740,7 +1747,7 @@ export function createNotebook(root, opts = {}) {
       // Only send this edit. A queued form would replay siblings that Python
       // changed in the meantime (a link, or a button resetting a slider).
       const name = !click && names.length === 1 ? names[0] : null;
-      const values = Object.fromEntries(names.map(n => [n, it.values[n]]));
+      const values = withRevs(it, Object.fromEntries(names.map(n => [n, it.values[n]])));
       const edit = { names }; // local identity for redraws, never sent to the frame
       it.edits ??= new Map();
       for (const n of names) it.edits.set(n, edit);
@@ -1879,7 +1886,7 @@ export function createNotebook(root, opts = {}) {
     }
     it.sent = it.newer;
     it.newer = null;
-    ik.interact(it.iid, it.values, { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
+    ik.interact(it.iid, withRevs(it, it.values), { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells

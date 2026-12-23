@@ -103,9 +103,11 @@ def interact(f=None, **controls):
                 if n not in kw:
                     continue
                 # (the first run: the widgets' own values, nothing from the page)
+                if not first[0] and w._stale(iid, n, last):
+                    continue
                 if not first[0] and not (n in before and kw[n] == before[n]):
                     last[n] = kw[n]
-                    old = w._page_get()
+                    old, rev = w._page_get(), w.__dict__.get("_rev")
                     object.__setattr__(w, "_from_page", True)
                     try:
                         w._page_set(kw[n])
@@ -113,7 +115,7 @@ def interact(f=None, **controls):
                         object.__setattr__(w, "_from_page", False)
                     # (moved here: the widget's other views redrawn; and if a handler corrected the value, this
                     # control too, as ipywidgets keeps every view of a widget in step)
-                    if w._page_get() != kw[n]:
+                    if w._page_get() != kw[n] or w.__dict__.get("_rev") != rev:
                         last.pop(n, None)
                         w._push()
                     elif w._page_get() != old:
@@ -204,6 +206,10 @@ def _a(name):
     return ("an " if name[0] in "AEIOU" else "a ") + name
 
 
+def _default(x, d):
+    return d if x is None else x
+
+
 def _finite(x):
     # (JSON has no inf or nan: such a number is sent as null, the page's control keeping its own bounds)
     import math
@@ -253,10 +259,18 @@ class _Widget:
                 raise TraitError("setting min > max" if name == "min" else "setting max < min")
         elif name == "step" and not (v is None and self._bound is float):
             v = self._as_bound(name, v)
+        had, old = name in self.__dict__, self.__dict__.get(name)
         object.__setattr__(self, name, v)
         if name in ("min", "max") and "_value" in self.__dict__:
-            # (new bounds: the value clipped into them, as ipywidgets does; a change seen as one)
-            self.value = self._value
+            # (new bounds: the value clipped into them, as ipywidgets does; a change seen as one. Bounds the value can't
+            # be compared with (a date for a datetime) are refused, and not kept)
+            try:
+                clipped = self._coerce(self._value)
+            except Exception:
+                if had:
+                    object.__setattr__(self, name, old)
+                raise
+            self.value = clipped
         if name in _LIVE and self.__dict__.get("_views"):
             self._push()
 
@@ -310,8 +324,24 @@ class _Widget:
         if host is None:
             return
         for iid, name, last in list(self._views):
-            if (iid, name) == exclude:
-                continue
+            if (iid, name) != exclude:
+                self._redraw(iid, name, last)
+
+    def _stale(self, iid, name, last):
+        """Whether the page's change of this control, being handled, is a choice among options replaced since it was
+        drawn: not a choice then, and the control redrawn as it is now (its redraw may have been lost to an observer's
+        error, or it is an old view)."""
+        rev = getattr(_interact._interacts.get(iid), "revs", {}).get(name)
+        if rev is None or rev == self.__dict__.get("_rev", rev):
+            return False
+        self._redraw(iid, name, last)
+        return True
+
+    def _redraw(self, iid, name, last):
+        import builtins
+        import json
+        host = getattr(builtins, "__pyjs_host__", None)
+        if host is not None:
             c = self._drawn()
             if c.label is None:
                 c.label = self.description or ""
@@ -447,6 +477,8 @@ def _show(widgets):
             if first[0]:
                 last.setdefault(name, values[name])
                 continue
+            if w._stale(iid, name, last):
+                continue
             if name in before and values[name] == before[name]:
                 continue
             last[name] = values[name]
@@ -460,11 +492,12 @@ def _show(widgets):
                 # (moved on the page: its own control already shows it; its other views redrawn; and if a handler
                 # corrected the value, the correction drawn here too)
                 object.__setattr__(w, "_from_page", True)
+                rev = w.__dict__.get("_rev")
                 try:
                     w._page_set(values[name])
                 finally:
                     object.__setattr__(w, "_from_page", False)
-                if w._page_get() != values[name]:
+                if w._page_get() != values[name] or w.__dict__.get("_rev") != rev:
                     w._push()
                 else:
                     w._push(exclude=(iid, name))
@@ -568,8 +601,8 @@ class IntSlider(_Widget):
     _num = _bound = int
 
     def __init__(self, value=0, min=0, max=100, step=1, description="", **kw):
-        if step is None and self._bound is int:
-            step = 1  # (as ipywidgets: not given)
+        if self._bound is int:  # (as ipywidgets: None is not given)
+            min, max, step = _default(min, 0), _default(max, 100), _default(step, 1)
         self.min, self.max, self.step = min, max, step
         super().__init__(value, description, **kw)
 
@@ -601,11 +634,7 @@ class IntRangeSlider(IntSlider):
     def __init__(self, value=None, min=0, max=100, step=1, description="", **kw):
         if value is None:
             # ipywidgets takes the quartiles before the integer trait truncates the bounds.
-            try:
-                lo, hi = float(min), float(max)
-            except (ValueError, TypeError, OverflowError):
-                lo = hi = 0  # (the bounds themselves are refused below)
-            value = (0.75 * lo + 0.25 * hi, 0.25 * lo + 0.75 * hi)
+            value = (0.75 * min + 0.25 * max, 0.25 * min + 0.75 * max)
         self.min, self.max, self.step = min, max, step
         _Widget.__init__(self, tuple(value), description, **kw)
 
@@ -734,6 +763,7 @@ class _SelectionBase(_Widget):
         object.__setattr__(self, "equals", equals)
         object.__setattr__(self, "_depth", 0)
         object.__setattr__(self, "_dirty", False)
+        object.__setattr__(self, "_rev", 0)
         options = _exhaust_iterable(options)
         full = _make_options(options)
         if self._nonempty and not full:
@@ -774,6 +804,12 @@ class _SelectionBase(_Widget):
     def _state(self):
         return self._index, self.__dict__.get("_label"), self._value
 
+    def _drawn(self):
+        c = super()._drawn()
+        spec, rev = c.spec, self._rev
+        c.spec = lambda: dict(spec(), rev=rev)
+        return c
+
     def _page_get(self):
         return self._index
 
@@ -802,6 +838,8 @@ class _SelectionBase(_Widget):
         full = self._options_full
         labels = tuple(i[0] for i in full)
         if "_options_labels" in self.__dict__:
+            # (other options: a choice the page made among the earlier ones is none of these)
+            object.__setattr__(self, "_rev", self._rev + 1)
             self._set("_options_labels", labels, None)
         else:
             object.__setattr__(self, "_options_labels", labels)
@@ -844,11 +882,24 @@ class _Selection(_SelectionBase):
             # (as ipywidgets: a selection that can't be empty, made with nothing selected, is an error)
             raise TraitError("Invalid selection: index out of bounds")
         else:
-            # (each one given is checked. Given together and not the same option, ipywidgets keeps whichever it happens to
-            # propagate last, by the hashes of their names: here always the label, else the value, else the index)
-            for name, v in (("index", index), ("value", value), ("label", label)):
-                if v is not _NONE:
-                    getattr(self, "_valid_" + name)(v)
+            given = [(name, v) for name, v in (("index", index), ("value", value), ("label", label)) if v is not _NONE]
+            for name, v in given:
+                getattr(self, "_valid_" + name)(v)
+            if len(given) > 1:
+                # (the option that is all of them. If none is, ipywidgets keeps whichever it happens to propagate last, by
+                # the hashes of their names: here always the label, else the value, else the index)
+                i = next((i for i, (text, x) in enumerate(full) if (index is _NONE or index == i)
+                          and (value is _NONE or (x is None if value is None else x is not None and self.equals(x, value)))
+                          and (label is _NONE or label == text)), None)
+                if i is None:
+                    name, v = given[-1]
+                    if v is not None:
+                        i = v if name == "index" else next(i for i, (text, x) in enumerate(full)
+                                                           if (text == v if name == "label" else x is not None and self.equals(x, v)))
+                object.__setattr__(self, "_index", i)
+                object.__setattr__(self, "_label", None if i is None else full[i][0])
+                self._value = None if i is None else full[i][1]
+                return
             # (a trait given to the constructor is always a change, its default never having been set: it propagates)
             name, v = ("label", label) if label is not _NONE else ("value", value) if value is not _NONE else ("index", index)
             object.__setattr__(self, "_" + name, object())
@@ -1311,8 +1362,8 @@ class BoundedIntText(IntText):
     """IntText held within [min, max]."""
 
     def __init__(self, value=0, min=0, max=100, step=1, description="", **kw):
-        if step is None and self._bound is int:
-            step = 1
+        if self._bound is int:
+            min, max, step = _default(min, 0), _default(max, 100), _default(step, 1)
         self.min, self.max = min, max
         super().__init__(value, description, step, **kw)
 
@@ -1444,6 +1495,8 @@ class IntProgress(_Widget):
     _num = _bound = int
 
     def __init__(self, value=0, min=0, max=100, description="", bar_style="", orientation="horizontal", style=None, **kw):
+        if self._bound is int:
+            min, max = _default(min, 0), _default(max, 100)
         self.min, self.max = min, max
         self.bar_style, self.orientation = bar_style, orientation
         self.style = style

@@ -221,6 +221,9 @@ const sage = (code) => new Promise((res) => {
   const sel = kinds([{ kind: "selector", name: "c", label: "c", options: ["a", "b", "c"], value: 1 }]), lsl = kinds([{ kind: "slider", name: "t", label: "t", labels: ["p", "q", "r"], min: 0, max: 2, step: 1, value: 1 }]);
   check("interact: a selector's default option selected; a list slider shows its default's label",
     sel.includes('<option value="0">a</option><option value="1" selected>b</option><option value="2">c</option>') && lsl.includes('value="1"><span class="si-v">q</span>'), { sel, lsl });
+  // (FloatSlider(step=None): any value, never rounded to a step by the page's control)
+  const anyStep = interactsHtml(interactsOf([{ spec: { id: 1, name: "f", controls: [{ kind: "slider", name: "x", value: .25, min: 0, max: 1, step: "any" }, { kind: "slider", name: "y", value: 1, min: 0, max: 3, step: '1" onclick="x' }] }, out: "", shows: [] }]));
+  check("interact: a slider with no step keeps its value between whole numbers", anyStep.includes('step="any" value="0.25"') && !anyStep.includes("onclick"), anyStep);
   // (the test review's #926 R8: interacts only on an item that ran to its result: its session result ok but its state an error,
   //  a plot that isn't an SVG, keeps none)
   const ia1 = [{ spec: { id: 1, name: "f", controls: [] }, out: "", shows: [] }];

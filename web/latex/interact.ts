@@ -25,7 +25,7 @@ function controlOf(c: any): Record<string, unknown> | null {
   if (!c || typeof c !== "object" || !CONTROL_KINDS.has(c.kind)) return null;
   const L = INTERACT_LIMITS.label;
   const o: Record<string, unknown> = { kind: c.kind, name: str(c.name, L) ?? "", label: str(c.label, L) ?? str(c.name, L) ?? "" };
-  for (const k of ["min", "max", "step"]) if (num(c[k])) o[k] = c[k];
+  for (const k of ["min", "max", "step"]) if (num(c[k]) || c[k] === "any") o[k] = c[k];
   const v = c.value;
   // (a Password: kept as one, its default never: what this returns is saved in the results file. Until something is
   //  typed into it, its function gets the default from Python, read())
@@ -75,7 +75,7 @@ function controlHtml(c: any): string {
   // (a labels slider keeps its labels, so a value put back later shows its label, not its index)
   const labels = Array.isArray(c.labels) ? ' data-labels="' + esc(JSON.stringify(c.labels.slice(0, 1000).map(String))) + '"' : "";
   const v = c.value, attrs = ' data-name="' + esc(String(c.name ?? "")) + '" data-kind="' + esc(String(c.kind)) + '"' + labels;
-  const rng = (x: unknown, b = "") => '<input type="range" disabled' + b + ' min="' + attrNum(c.min) + '" max="' + attrNum(c.max) + '" step="' + attrNum(c.step) + '" value="' + attrNum(x) + '">';
+  const rng = (x: unknown, b = "") => '<input type="range" disabled' + b + ' min="' + attrNum(c.min) + '" max="' + attrNum(c.max) + '" step="' + (c.step === "any" ? "any" : attrNum(c.step)) + '" value="' + attrNum(x) + '">';
   let w: string;
   // (a Password: masked, and drawn empty whatever the results file says)
   if (c.password) return '<label class="si-c" data-secret="1"' + attrs + ">" + label + ' <input type="password" autocomplete="off" disabled value=""></label>';

@@ -581,6 +581,8 @@ try {
     "plt.plot([1, 2])\nk.value = 7\nplt.title('mine')\nprint('drawn')",
     "c = w.Dropdown(options=['US', 'FR'])\ncity = w.Dropdown(options=['NY', 'LA', 'SF'])\ndef cities(_):\n    time.sleep(.7)\n    city.options = ['Paris', 'Lyon', 'Nice']\nc.observe(cities, names='value')\nw.HBox([c, city])",
     "print(city.value)",
+    "unit = w.Dropdown(options=['g', 'kg'])\nsize = w.Dropdown(options=[('small', 1), ('large', 2)])\ndef sizes(_):\n    time.sleep(.7)\n    size.options = [('small', 10), ('large', 20)]\nunit.observe(sizes, names='value')\nw.HBox([unit, size])",
+    "print(size.value)",
   ])}), 1)`);
   await mrun(0);
   const slide = (v) => ev(`(() => { const i = sagebrush.notebook.cells()[0].out.querySelector('.interact input'); i.value = '${v}'; i.dispatchEvent(new Event('input')); return 1; })()`);
@@ -604,12 +606,19 @@ try {
   ok(dis[0] >= 7 && dis[1] === dis[0] && dis[2] === 0 && offSaid === "[] False" && on === 0 && onSaid === "[1] True", "disabled controls take no click and no focus until Python sets disabled=False: " + JSON.stringify([dis, offSaid, on, onSaid]));
   const readable = await ev("[...sagebrush.notebook.cells()[2].out.querySelectorAll('.interact textarea')].map((t) => !!t.closest('[inert]'))");
   ok(JSON.stringify(readable) === "[false]", "a disabled text area is not inert: its text scrolls and can be selected: " + JSON.stringify(readable));
-  if (MODE === "python") {
+  {
     await mrun(7);
     const pick = (i, k) => ev(`(() => { const s = sagebrush.notebook.cells()[7].out.querySelectorAll('.interact select')[${i}]; s.selectedIndex = ${k}; s.dispatchEvent(new Event('change')); return 1; })()`);
     await pick(0, 1); await sleep(30); await pick(1, 2); await sleep(200); await until(idleAll, 60000);
     await mrun(8);
     const city = await ev("[sagebrush.notebook.cells()[7].out.querySelectorAll('.interact select')[1].selectedOptions[0]?.text, sagebrush.notebook.cells()[8].out.textContent.trim()]");
+    // (the same labels with other values: still other options)
+    await mrun(9);
+    const size = (k, i) => ev(`(() => { const s = sagebrush.notebook.cells()[9].out.querySelectorAll('.interact select')[${i}]; s.selectedIndex = ${k}; s.dispatchEvent(new Event('change')); return 1; })()`);
+    await size(1, 0); await sleep(30); await size(1, 1); await sleep(200); await until(idleAll, 60000);
+    await mrun(10);
+    const same = await ev("[sagebrush.notebook.cells()[9].out.querySelectorAll('.interact select')[1].selectedIndex, sagebrush.notebook.cells()[10].out.textContent.trim()]");
+    ok(JSON.stringify(same) === JSON.stringify([0, "10"]), "…nor for the one of the same label: " + JSON.stringify(same));
     ok(JSON.stringify(city) === JSON.stringify(["Paris", "Paris"]), "a choice made as Python replaces the options isn't taken for another option of the new ones: " + JSON.stringify(city));
   }
   await mrun(5); await mrun(6);
