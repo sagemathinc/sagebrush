@@ -502,15 +502,74 @@ const COUNTED: [string, number, number, Record<string, string>?][] = [
   ["````{glossary}\nword\n:   definition\n\n    ```{prf:lemma} \n    :label: l1\n    t\n    ```\n````", 1, 2],
   ["````{glossary}\nword\n  definition\n\n  ```{prf:lemma} \n  :label: l1\n  t\n  ```\n````", 1, 2], ["````{glossary}\nword\n  $$x$$ (q)\n\nb\n  $$x$$ (r)\n````", 3, 1],
   ["````{glossary}\nword\n: $$x$$ (q)\n````", 1, 1], ["````{glossary}\nword\n\n  $$x$$ (q)\n````", 2, 1], ["````{glossary}\n```{math}\n:label: m\nx\n```\n````", 1, 1],
+  // (tab sets, only whose tabs are in the book; spaced fences; cards' footers)
+  [":::: {tab-set}\n```\n:::{tab-item} A\n$$x$$ (q)\n:::\n```\n::::", 1, 1], [":::: {tab-set}\n  ```{tab-item} A\n  $$x$$ (q)\n  ```\n::::", 2, 1],
+  [":::: {tab-set}\n- ```{tab-item} A\n  $$x$$ (q)\n  ```\n::::", 1, 1], [":::: {tab-set}\n<!--\n```{tab-item} A\n$$x$$ (q)\n```\n-->\n::::", 1, 1],
+  [":::: {tab-set}\n```{tab-item} A\n::: {card} T\nB\n+++\n$$x$$ (q)\n:::\n```\ntext\n````{tab-item} B\n$$y$$ (r)\n````\n::::", 3, 1], [":::: {tab-set}\n$$x$$ (q)\n::::", 1, 1],
+  [":::: {tab-set}\n```{math}\n:label: q\nx\n```\n::::", 1, 1], [":::: {tab-set}\n```{tab-item} A\n$$x$$ (q)\n```\n\n$$y$$ (r)\n::::", 2, 1],
+  [":::: {tab-set} T\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1], [":::: {tab-set} T\n\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1],
+  [":::: {tab-set}\n$$y$$ (r)\n\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1], [":::: {tab-set}\ntext\n\n```{tab-item} A\n$$x$$ (q)\n```\n\n```{tab-item} A\n$$x$$ (r)\n```\n::::", 3, 1],
+  [":::: {tab-set}\n```{tab-item} A\n$$x$$ (q)\n```\n\ntext\n\n```{tab-item} A\n$$x$$ (r)\n```\n::::", 3, 1], [":::: {tab-set} $$y$$ (r)\n::::", 1, 1],
+  [":::: {tab-set}\n```{note}\n$$x$$ (q)\n```\n::::", 1, 1], [":::: {tab-set}\n(z)=\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1], [":::: {tab-set}\n```{prf:lemma}\nx\n```\n::::", 1, 1],
+  [":::: {tab-set} T\n```{prf:lemma}\nx\n```\n::::", 1, 1], [":::: {tab-set} T\n:class: c\n\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1],
+  ["````{tab-set}\n```{tab-item} A\n$$x$$ (q)\n```\n````", 2, 1], ["```{tab-item} A\n$$x$$ (q)\n```", 2, 1], ["````{note}\n```{tab-item} A\n$$x$$ (q)\n```\n````", 2, 1],
+  [":::: {tab-set}\n\n% c\n\n% d\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1], [":::: {tab-set}\ntext\n\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1],
+  [":::: {tab-set}\n<!-- c -->\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1], [":::: {tab-set}\n+++\n```{tab-item} A\n$$x$$ (q)\n```\n::::", 2, 1],
+  [":::: {tab-set}\n::: {tab-item} A\n```{math}\n:label: q\nx\n```\n:::\n::: {tab-item} B\nText\n:::\n::::", 2, 1],
+  [":::: {tab-set}\n::: {tab-item} A\n```{prf:lemma}\n:label: q\nx\n```\n:::\n::: {tab-item} B\nText\n:::\n::::", 1, 2],
+  [":::: {tab-set}\n:::{tab-item} A\n```{math}\n:label: q\nx\n```\n:::\n:::{tab-item} B\nText\n:::\n::::", 2, 1],
+  ["::::{tab-set}\n::: {tab-item} A\n```{math}\n:label: q\nx\n```\n:::\n::: {tab-item} B\nText\n:::\n::::", 2, 1],
+  ["````` {tab-set}\n```` {tab-item} A\n```{math}\n:label: q\nx\n```\n````\n```` {tab-item} B\nText\n````\n`````", 2, 1],
+  ["::::\t{tab-set}\n:::\t{tab-item} A\n```{math}\n:label: q\nx\n```\n:::\n:::\t{tab-item} B\nText\n:::\n::::", 2, 1],
+  [":::: {grid} 2\n::: {grid-item-card} T\n```{math}\n:label: q\nx\n```\n:::\n::::", 2, 1], [":::: {tab-set}\n:class: c\n\n::: {tab-item} A\n:sync: k\n```{math}\n:label: q\nx\n```\n:::\n::::", 2, 1],
+  ["::::{tab-set}\n\n  :::{tab-item} A\n  $$x$$ (q)\n  :::\n::::", 2, 1], [":::: {tab-set}\n% c\n::: {tab-item} A\n```{math}\n:label: q\nx\n```\n:::\n::::", 2, 1], ["(z)=\n``` {math}\nx\n```", 2, 1],
+  ["(z)=\n::: {math}\nx\n:::", 2, 1], ["````{table} T\n``` {list-table}\n* - $$x$$ (q)\n```\n````", 2, 1], ["``` {glossary}\nword\n  $$x$$ (q)\n```", 2, 1],
+  ["``` {eval-rst}\n.. math:: x\n   :label: q\n```", 2, 1], ["::: {note}\n::: {tip}\nx\n:::\n$$x$$ (q)\n:::", 2, 1], [":::{card} T\nBody\n+++\n$$x$$ (q)\n:::", 2, 1],
+  ["::: {card} T\nH\n^^^\nB\n+++\n$$x$$ (q)\n:::", 2, 1], [":::{card} T\nB\n+++ {\"tags\": [\"remove-cell\"]}\nF\n:::\n\n$$x$$ (q)", 2, 1],
 ];
 // (a MyST notebook's cells: those its metadata removes)
-const CELLS: [string, number, number][] = [
+const CELLS: [string, number, number, Record<string, string>?][] = [
   // (a fence opened on a list item's line, in the cell removed and before it)
   ['+++ {"tags": ["remove-cell"]}\n\nNotes:\n\n1. ```{note}\n   x\n   ```\n\n+++\n\n$$x$$ (q)', 2, 1], ['- ~~~\n  x\n\n+++ {"tags": ["remove-cell"]}\n\n$$x$$ (q)', 1, 1],
   ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$x$$ (q)\n\n+++\n\n$$y$$ (r)", 2, 1],
   ["+++ {\"tags\": [\"remove_cell\"]}\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\nhi\n\n```{code-cell} ipython3\n1\n```\n\n$$x$$ (q)", 2, 1],
   ["````\n+++ {\"tags\": [\"remove-cell\"]}\n````\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-input\"]}\n\n$$x$$ (q)", 2, 1],
   ["+++ {\"tags\": [\"hide-cell\"]}\n\n$$x$$ (q)", 2, 1], ["(a)=\n\n+++\n\n$$x$$", 2, 1], ["(a)=\n\n```{code-cell} ipython3\n1\n```\n\n$$x$$", 1, 1],
+  // (a +++ in a colon fence, HTML or math, a card's footer say, is no cell's)
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n- a\n$$\n+++\n$$\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n# H\n$$\n+++\n$$\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n% c\n$$\n+++\n$$\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n---\n$$\n+++\n$$\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n```\nx\n```\n$$\n+++\n$$\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::: {tab-set}\n::: {tab-item} A\n+++\n```{math}\n:label: q\nx\n```\n:::\n::: {tab-item} B\nText\n:::\n::::\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n> $$\n+++\n> $$\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n[a]: http://x.y\n$$\n+++\n$$\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n(z)=\n$$\n+++\n$$\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n| a |\n|---|\n| b |\n$$\n+++\n$$\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n    code\n$$\n+++\n$$\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n<!-- c -->\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n<!--\n\n+++\n\n-->\n+++\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$a$$\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$\na\n+++\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$\na\n+++\nb\n$$ (p)\n\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n<pre>\n\n+++\n</pre>\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n<div>x\n\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n<b>x</b>\n+++\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\ncost $$ 5\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n<div>\n$$\n</div>\n\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$\na\n+++\nb\n$$\n\n$$x$$ (q)", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [colon_fence]\n"}],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$ a\nb $$\n+++\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$\na $$ b\n+++\nc\n$$\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n<?php\n\n+++\n?>\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n- <!--\n+++\n-->\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\ntext <!--\n+++\n-->\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\ntext\n<div>\n+++\n</div>\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\ntext\n$$\n+++\n$$\n\n$$x$$ (q)", 2, 1], ["<!-- old:\n+++ {\"tags\": [\"remove-cell\"]}\n-->\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{card} T\nBody\n+++\nFooter\n:::\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n::: {card} T\nBody\n+++\nFooter\n:::\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n```{card} T\nBody\n+++\nFooter\n```\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n::::{grid} 2\n:::{grid-item-card} T\nB\n+++\nF\n:::\n::::\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{card} T\nBody\n+++\nFooter\n:::\n\n+++\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{note}\nopen\n\n+++\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{note}\n:::{tip}\nx\n:::\n+++\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::\n+++\n:::\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{code-cell} ipython3\n1\n:::\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n- :::{card} T\n  B\n  +++\n  F\n  :::\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{card} T\nBody\n+++\nFooter\n:::\n\n$$x$$ (q)", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath]\n"}],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n```{card} T\nBody\n+++\nFooter\n```\n\n$$x$$ (q)", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath]\n"}],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n::::{card} T\nx\n:::\n+++\nF\n::::\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{card} T\nx\n::::\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{card} T\n```\n:::\n```\n+++\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n```\n:::\n```\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\ntext\n:::{card} T\nB\n+++\nF\n:::\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n  :::{card} T\n  B\n+++\n  F\n  :::\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n> :::{card} T\n> B\n+++\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n    :::{card} T\n+++\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{card} T\nB\n+++\nF\n:::  \n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n:::{card} T\nB\n+++\nF\n::: end\n\n$$x$$ (q)", 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n<!--\n+++\n-->\n\n$$x$$ (q)", 1, 1], ["<!--\n+++ {\"tags\": [\"remove-cell\"]}\n\n-->\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n<div>\n+++\n</div>\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n<div>\n\n+++\n\n</div>\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$\na\n+++\nb\n$$\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n::: {card} T\n$$a$$ (p)\n+++\n$$b$$ (r)\n:::\n\n+++\n\n$$x$$ (q)", 2, 1],
+  [":::{card} T\nBody\n+++\nFooter\n:::\n\n+++ {\"tags\": [\"remove-cell\"]}\n\n\n$$x$$ (q)", 1, 1],
 ];
 const PLAIN_TOC = "format: jb-book\nroot: root\nchapters:\n- file: a\n- file: b\n";
 const nextOf = (book: Book) => { const m = new Map(book.chapters[2].counts ?? []); return [1 + (m.get("math") ?? 0), 1 + (m.get("prf:lemma") ?? 0)]; };
@@ -526,8 +585,8 @@ test("an unnumbered book's counts go on after all a chapter numbers in the publi
       assert.deepEqual(nextOf(bookOf(await go(cap))), [eq, lem], (head ? "a MyST notebook: " : "") + a + JSON.stringify(more ?? {}));
     }
   }
-  for (const [a, eq, lem] of CELLS) {
-    const files = plainBook("");
+  for (const [a, eq, lem, more] of CELLS) {
+    const files = plainBook("", more);
     files.set("a.md", enc(MYST_FM + "# A\n\n" + a + "\n"));
     assert.deepEqual(nextOf(bookOf(await go(withParts(fakeCap(files, "b.ipynb")).cap))), [eq, lem], a);
   }

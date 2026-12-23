@@ -393,7 +393,7 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
         // (what it numbers in the published book, for the chapters after it, MyST notebook or not, as jupyter-book reads
         // both through myst-parser: also what the notebook itself shows as text.  The files it includes are found by
         // reading it: read again with them until it names no other)
-        const body = (isMystHead(text) ? publishedCells : String)(plainBody(lf(text))), used = new Set<string>();
+        const body = ((t: string) => (isMystHead(text) ? publishedCells(t, config) : t))(plainBody(lf(text))), used = new Set<string>();
         for (let more = true; more;) {
           const want = new Set<string>();
           got.counts = [...buildIndex([{ id: "b", text: body }], 0, flat, { ...config, include: (arg) => {

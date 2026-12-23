@@ -343,27 +343,45 @@ const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))
 // (only at the file's start: a later "---" is a rule or a directive's options, never front matter)
 export const plainBody = (t: string) => { const m = PLAIN_FM.exec(t); return t.slice(m?.index === 0 ? m[0].length : 0).replace(/^\uFEFF/, ""); };
 /** A MyST notebook's text without the Markdown cells its metadata removes from the published book ("+++" with the tag
- * remove-cell): each to the next cell's start. */
-export function publishedCells(text: string): string {
+ * remove-cell): each to the next cell's start.  (`colons`: whether ::: fences are: a card's +++ is its footer's;
+ * `dollars`: whether $$ is math.  Nor is one in an HTML block or in $$ math a cell's.) */
+export function publishedCells(text: string, { colons = true, dollars = true } = {}): string {
   const out: string[] = [];
   // (the fence it is in: its character, how many, and the column its lines start at, past 0 for one opened on a list
   // item's own line, which ends with the item)
   let removed = false, fence: [string, number, number] | null = null;
-  for (const line of text.split("\n")) {
+  // (the end of the HTML block or the math it is in; the last line that closes math)
+  // (`para`: after a paragraph's line, which $$ doesn't end)
+  let until: RegExp | null = null, para = false;
+  const lines = text.split("\n"), math = /\$\$[ \t]*(?:\([^()\n]*\)[ \t]*)?$/, closer = lines.findLastIndex((l) => math.test(l));
+  for (const [at, line] of lines.entries()) {
+    const inText = para;
+    para = false;
+    if (until) {
+      if (until.test(line)) until = null;
+      if (!removed) out.push(line);
+      continue;
+    }
     if (fence && line.trim() && indent(line, fence[2]) < fence[2]) fence = null;
-    const f = /^( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) {1,4})*)(`{3,}|~{3,})(.*)$/.exec(line);
+    const f = /^( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) {1,4})*)(`{3,}|~{3,}|:{3,})(.*)$/.exec(line);
     if (fence) {
-      const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line);
+      const end = /^\s*(`{3,}|~{3,}|:{3,})\s*$/.exec(line);
       if (end && end[1][0] === fence[0] && end[1].length >= fence[1] && indent(line, fence[2] + 4) < fence[2] + 4) fence = null;
-    } else if (f) {
+    } else if (f && (colons || f[2][0] !== ":")) {
       fence = [f[2][0], f[2].length, f[1].trim() ? f[1].length : 0];
-      if (!f[1].trim() && /^\{(?:code|raw)-cell\}/.test(f[3])) removed = false;
+      if (!f[1].trim() && f[2][0] !== ":" && /^\{(?:code|raw)-cell\}/.test(f[3])) removed = false;
     } else if (/^\+{3}/.test(line)) {
       let tags: unknown = null;
       try { tags = JSON.parse(line.replace(/^\++/, "") || "{}")?.tags; } catch {}
       removed = Array.isArray(tags) && (tags.includes("remove-cell") || tags.includes("remove_cell"));
       out.push("+++");
       continue;
+    } else if (dollars && !inText && /^ {0,3}\$\$/.test(line)) {
+      if (at < closer && !math.test(line.replace(/^ {0,3}\$\$/, ""))) until = math;
+    } else {
+      const end = htmlEnd(line);
+      if (end && !end.test(line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) until = end;
+      para = !end && !!line.trim() && (inText || (indent(line, 4) < 4 && !linkDefined(line, 0))) && !/^ {0,3}(?:#{1,6}(?:\s|$)|=+\s*$|-+\s*$|%|\([^()\n]+\)=\s*$)/.test(line);
     }
     if (!removed) out.push(line);
   }
@@ -384,6 +402,28 @@ const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMEN
 const HTML_OTHER: [RegExp, RegExp][] = [[/^ {0,3}<\?/, /\?>/], [/^ {0,3}<![A-Z]/, />/], [/^ {0,3}<!\[CDATA\[/, /\]\]>/]];
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
+// a tab set's tabs, all of it that is in the published book: anything else right in it is dropped
+function tabItems(body: string): string {
+  let out = "", until: RegExp | null = null;
+  for (let pos = 0; pos < body.length;) {
+    const nl = body.indexOf("\n", pos), next = nl < 0 ? body.length : nl + 1, line = body.slice(pos, nl < 0 ? next : nl);
+    if (until) { if (until.test(line)) until = null; pos = next; continue; }
+    const d = /^ {0,3}(?:`{3}|~{3}|:{3})/.test(line) ? matchDirective(body.slice(pos), true) : null;
+    if (d?.name === "tab-item") out += d.raw.replace(/\n?$/, "\n");
+    // (nor one in a code block or an HTML block)
+    const f = d ? null : /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line), end = d || f ? null : htmlEnd(line);
+    if (f) until = new RegExp(`^ {0,3}${f[1][0]}{${f[1].length},}[ \\t]*$`);
+    else if (end && !end.test(line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) until = end;
+    pos = d ? pos + d.raw.length : next;
+  }
+  return out;
+}
+// where an HTML block starting on this line ends (kinds 1 to 6), or null: none starts
+function htmlEnd(line: string): RegExp | null {
+  if (HTML_RAW.test(line)) return /<\/(?:script|pre|style|textarea)>/i;
+  if (HTML_COMMENT.test(line)) return /-->/;
+  return HTML_OTHER.find(([open]) => open.test(line))?.[1] ?? (HTML_BLOCK.test(line) ? /^\s*$/ : null);
+}
 
 // what docutils passes over to find what a (label)= target names: blank lines, other targets, Markdown cell breaks (+++),
 // HTML comments (to the end of the line their --> is on, as CommonMark ends that block)
@@ -581,9 +621,9 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
           else if (d.name === "glossary") for (const m of depth < FULL_DEPTH ? d.body.matchAll(/^([ \t]+)\S.*(?:\n(?:[ \t].*|(?=\n|$)))*/gm) : []) whole(m[0].replace(new RegExp(`^[ \\t]{1,${m[1].length}}`, "gm"), ""), cell, depth + 1);
           // (its cells: a list of lists, else it is an error)
           else if (d.name === "list-table") { if (depth < FULL_DEPTH && listOfRows(d.body)) whole(d.body, cell, depth + 1); }
-          else if (depth < FULL_DEPTH && HOLDS.has(d.name) && (d.arg || !NEEDS_ARG.has(d.name)) && (d.name !== "tab-set" || /^\s*(?:`{3,}|~{3,}|:{3,})\{tab-item\}/i.test(d.body))) {
+          else if (depth < FULL_DEPTH && HOLDS.has(d.name) && (d.arg || !NEEDS_ARG.has(d.name))) {
             // (a card's header ends at its ^^^ line)
-            whole(d.name === "card" || d.name === "grid-item-card" ? body.replace(/^\^{3,}[ \t]*$/m, "") : body, cell, depth + 1);
+            whole(d.name === "tab-set" ? tabItems(body) : d.name === "card" || d.name === "grid-item-card" ? body.replace(/^\^{3,}[ \t]*$/m, "") : body, cell, depth + 1);
           }
         }
         // (as the renderer: past MAX_DEPTH, or not known, shown as text: no number, nothing inside scanned)
