@@ -21,6 +21,18 @@
  * (the demo and Plan B way in). Every other page's connect-src is pagePolicy's, without any wss: source.
  */
 export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"]);
+/**
+ * The Linux origins the Agents page may frame: /linux/frame there runs Claude and Codex in the browser in Linux in a tab
+ * (launch gate O1, #16718: never on the app origin; web/agents/page/linux-frame.ts, web/workspace/linux-origin.ts).
+ * Exact origins, never a pattern. One build serves DEV and PROD, so PROD's /agents/ policy names it too; PROD's page
+ * never makes the frame (linux-origin.ts maps only DEV's origin), and the frame's own frame-ancestors admits only DEV's
+ * app origin, so it can't render under any other.
+ */
+export const LINUX_FRAME_ORIGINS = Object.freeze(["https://linux-dev.sagebrush.space"]);
+/** The Agents page (/agents/*): a machine page that no one may frame, which may frame the Linux origins. */
+export function agentsPagePolicy(scriptHashes: string[] = []): string {
+  return machinePagePolicy(scriptHashes, "'none'").replace(/(^|; )frame-src 'self'(?=;|$)/, (_m, at: string) => `${at}frame-src 'self' ${LINUX_FRAME_ORIGINS.join(" ")}`);
+}
 export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
 }

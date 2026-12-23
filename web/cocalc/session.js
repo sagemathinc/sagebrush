@@ -19,6 +19,7 @@
 import { contractError, DEFAULT_RETRY_MS, KILL_SWITCH_RETRY_MS } from "./errors.js";
 
 export const RENEW_LEAD_MS = 60_000; // (renew at exp - 60 s, 2.4)
+export const RENEW_MIN_MS = 30_000; // (at least this long from an answered renew to the timer's next, whatever this clock says)
 export const CALL_TIMEOUT_MS = 30_000; // (one deadline per call, retries and renews included: OFFLINE past it)
 export const RENEW_RETRY_MS = [1000, 5000, 15_000, 60_000]; // (a renew that got no answer, then every minute)
 export const REAUTH_QUEUE_MAX = 8; // (codes waiting in one attempt; more are dropped, so a flood can't grow it)
@@ -41,6 +42,8 @@ const ALL_OUT_KEY = (projectId) => `sb-cocalc-signed-out-all:${projectId}`;
 //  ARCHIVED with no reason of its own, so the trust bar offers its own way out, not Reconnect)
 const lapseReasonOf = (e) => e?.reason ?? (e?.code === "ARCHIVED" ? "ARCHIVED" : null);
 const fault = (code, message, extra = {}) => Object.assign(new Error(message ?? code), { code, ...extra });
+// (shown to the person as it is, as in the Save as copy dialog)
+const RENEWED = "the connection was renewed meanwhile: try again";
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 /** The landing fragment's fields ({code, project, path, reauth}), or null when there is no code. */
@@ -208,6 +211,8 @@ export async function openSession(o) {
   let lapsed = startLapsed, signedOut = false, timer = null, retry = 0, gen = 0, pausedUntil = 0;
   let lapseReason = startLapsed ? startReason : null;
   let conn = null, connN = 0; // (connN: one more for each connection made)
+  let refusedN = 0; // (the connection whose own sign-in was refused: it answers every call with that refusal)
+  let renewN = 0; // (renews answered so far, whenever each was sent: attempt() compares it, #17691)
   const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, projectId }); connN++; };
   const live = (g) => g === gen && !signedOut;
   // (signed out here: the session, its token and its connection gone; `elsewhere`: by another tab of the project,
@@ -242,9 +247,12 @@ export async function openSession(o) {
     emit("authLapse", { reason: lapseReason });
   };
   const needsPerson = (e) => (e.code === "AUTH_LAPSED" && e.reason !== "TOKEN_EXPIRED") || e.code === "ARCHIVED";
-  const schedule = () => {
+  // (`min`: RENEW_MIN_MS after an answered renew, so a clock ahead of the hub's, by which every new token is already near
+  //  its end, never renews without pause; 0 for a session just opened or re-authenticated. A call's TOKEN_EXPIRED renews
+  //  at once whatever the timer says)
+  const schedule = (min = 0) => {
     if (timer) clearTimer(timer);
-    timer = setTimer(renewNow, Math.max(0, cur.exp_ms - RENEW_LEAD_MS - now()));
+    timer = setTimer(renewNow, Math.max(min, cur.exp_ms - RENEW_LEAD_MS - now()));
   };
 
   // (one renew at a time, shared by the timer and the calls; the kill switch pauses both for 5 minutes; an answer that
@@ -271,9 +279,9 @@ export async function openSession(o) {
       }
       if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
       const moved = adopt(r, false);
-      retry = 0;
+      retry = 0; renewN++;
       if (moved) { connectNow(); emit("placementChanged", cur.host.id); }
-      schedule();
+      schedule(RENEW_MIN_MS);
     } finally { renewing = null; }
   })());
   async function renewNow() {
@@ -293,15 +301,33 @@ export async function openSession(o) {
   if (!lapsed) { connectNow(); schedule(); }
 
   // (one attempt on the current connection, the refusal mapped)
+  //  (stale: a refusal that needs the person, when a renew was answered after the attempt began (the renew itself may
+  //  have been sent before it) and session.caps.write is true (a renew naming no caps leaves it as it was): it may
+  //  predate that answer, so it doesn't lapse the session (#17691). It isn't known to be wrong: a later attempt decides,
+  //  its refusal lapsing the session unless yet another renew is answered during it. A read-only session lapses at once,
+  //  as ever. Counted per attempt, so the retry after a call's own renew starts afresh)
   const attempt = async (name, args) => {
     if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
-    try { return await conn[name](...args); } catch (e) { throw contractError(e); }
+    if (refusedN === connN) connectNow(); // (a new sign-in, with the current token, #22263)
+    const g = gen, n = renewN, c = connN;
+    try { return await conn[name](...args); } catch (e) {
+      if (e?.signIn && c === connN) refusedN = c;
+      const err = Object.assign(contractError(e), { conn: c }); // (conn: the connection that refused it)
+      if (needsPerson(err) && live(g) && !lapsed && renewN !== n && session.caps.write) throw fault("OFFLINE", RENEWED, { stale: true });
+      throw err;
+    }
   };
   // (each call: one 30 s deadline over everything it does; an expired token or a stale placement renews (re-resolving
   //  the host), reconnects and retries once (the call was refused before it ran, so even writeIfUnchanged is safe to
   //  send again, and its compare-and-set holds); a refusal that needs the person lapses the session)
+  //  (a stale refusal (attempt()) of a read is asked once more here, so the first open, which nothing retries, opens the
+  //  file or lapses with the reason. Never a write: its edit may have been discarded meanwhile (Reload), which only the
+  //  caller knows)
   const RETRIED = new Set(["TOKEN_EXPIRED", "PLACEMENT_STALE"]);
-  const call = (name, args) => {
+  const ASKED_AGAIN = new Set(["read", "versions"]);
+  //  (`wanted`, a caller's own check of a write: asked before it is sent again, since the caller may have dropped it
+  //  meanwhile (Reload discarded the edit) with the file back at the version it was based on, #22267)
+  const call = (name, args, { wanted } = {}) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
     // (the clock decides, not only the timeout's callback: a refusal or a renew landing after the deadline but before
     //  that callback has run sends nothing more either, #6209; a monotonic clock, so a wall-clock step doesn't cut it short)
@@ -310,9 +336,16 @@ export async function openSession(o) {
     const end = elapsed() + CALL_TIMEOUT_MS, past = () => over || elapsed() >= end;
     return bounded((async () => {
     const g = gen;
-    try {
-      const n = connN;
+    let again = ASKED_AGAIN.has(name);
+    const ask = async () => {
       try { return await attempt(name, args); } catch (e) {
+        if (!e.stale || !again || !live(g) || past()) throw e;
+        again = false;
+        return attempt(name, args);
+      }
+    };
+    try {
+      try { return await ask(); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
         if (past()) throw fault("OFFLINE", "past the call's deadline"); // (nor after the caller saw OFFLINE, #6209)
@@ -327,8 +360,9 @@ export async function openSession(o) {
         }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (past()) throw fault("OFFLINE", "past the call's deadline");
-        if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
-        try { return await attempt(name, args); } catch (e2) {
+        if (connN === e.conn) connectNow(); // (the renew kept the host: a fresh connection all the same)
+        if (wanted && !wanted()) throw fault("OFFLINE", "no longer wanted");
+        try { return await ask(); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
           throw fault("PROJECT_MOVING", e2.message, { reason: e2.reason, retryMs: e2.retryMs ?? DEFAULT_RETRY_MS });
         }
@@ -337,7 +371,7 @@ export async function openSession(o) {
       if (live(g) && needsPerson(e) && !e.superseded) lapse(lapseReasonOf(e));
       // (a renew dropped because a re-auth or sign-out came first: signed out, AUTH_LAPSED; re-authenticated, the caller
       //  may simply call again)
-      if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");
+      if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", RENEWED);
       throw e;
     }
     })(), CALL_TIMEOUT_MS, name).catch((e) => { if (e?.timedOut) over = true; throw e; });
@@ -347,7 +381,8 @@ export async function openSession(o) {
     projectId,
     read: (path) => call("read", [path]),
     versions: (paths) => call("versions", [paths]),
-    async writeIfUnchanged(path, bytes, baseSha) { const r = conflict(await call("writeIfUnchanged", [path, bytes, baseSha])); return { version: r.version, sha256: r.sha256 }; },
+    // (opts.wanted: see call(); the connection gets it too, for a wire that sends a refused request again itself)
+    async writeIfUnchanged(path, bytes, baseSha, opts) { const r = conflict(await call("writeIfUnchanged", opts ? [path, bytes, baseSha, opts] : [path, bytes, baseSha], opts)); return { version: r.version, sha256: r.sha256 }; },
     create: (path, bytes) => call("create", [path, bytes]),
     async list(dir) { const r = await call("list", [dir]); return r.entries ?? r; },
     async rename(from, to, opts) { conflict(await call("rename", [from, to, opts ?? {}])); },
