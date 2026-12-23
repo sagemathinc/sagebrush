@@ -7,7 +7,6 @@
 # rest folded from it); var/std computing in their dtype; and the signed zero a tie of maximum/minimum/fmax/fmin
 # leaves in short contiguous runs (longer runs depend on NumPy's SIMD dispatch, not printed here).
 import numpy as np
-import sys
 import warnings
 
 A = np.array
@@ -452,14 +451,10 @@ Zx = np.broadcast_to(Zx[..., :1], Zx.shape)
 for u in [np.nanmin, np.nanmax, np.fmin.reduce, np.fmax.reduce]:
     r = u(Zx, axis=(), initial=-0.0, where=np.ones(Zx.shape, dtype=bool))
     print("%s broadcast operand (513, 1, 29) where C-order ones ->" % u.__name__, np.flatnonzero(np.signbit(r)).tolist())
-# (KNOWN: np.ones_like(x, dtype=bool) is laid out in x's memory order by NumPy, in C order by Sagebrush, and the iterator
-# follows the mask's layout here, so the -0.0 positions differ; each side's own asserted)
+# A noncontiguous prototype gives ones_like a mask in the same axis order.
+# Compare the resulting signed-zero positions directly with NumPy.
 r = np.nanmin(Zx, axis=(), initial=-0.0, where=np.ones_like(np.zeros((1, 29, 1027))[..., :1026:2].transpose(2, 0, 1), dtype=bool))
-got = np.flatnonzero(np.signbit(r)).tolist()
-want = [8176, 8177, 14874, 14875] if sys.implementation.name != "cpython" else [14804, 14833, 14847, 14876]
-print("nanmin broadcast operand where ones_like (KNOWN): each side's recorded -0.0 positions:", got == want)
-if got != want:
-    sys.exit("the ones_like-mask KNOWN row of test_b74_reduce.py changed (%s): it needs re-review" % got)
+print("nanmin broadcast operand where ones_like:", np.flatnonzero(np.signbit(r)).tolist())
 
 # Wide integer initial= and dtype= (Codex review of c3d6c88f): initial packed as the scalar itself and a scalar result of
 # dtype kept, so values past 2**53 are exact; and a comparison's where= mask converted before its missing-loop refusal
