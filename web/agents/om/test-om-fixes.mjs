@@ -15,7 +15,7 @@ globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), se
 globalThis.__sbRetryMs = 1;
 const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
 const { contextNote } = await import("./context-note.ts");
-const { fitMsgs, NEW_MESSAGE } = await import("./pi-harness.ts");
+const { fitMsgs, NEW_MESSAGE, SUMMARY_END } = await import("./pi-harness.ts");
 const { scrubSecrets } = await import("./core-backends.ts");
 const { piOpenAI, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
@@ -310,6 +310,12 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   const req = `draw a spiral${"!".repeat(900)}\n\n${contextNote([{ address: "browser:/paper.tex", shown: true }, { address: "browser:/x.md" }])}`;
   const f = fitMsgs([sys, { role: "user", content: `[Earlier:\n${"e".repeat(5000)}]\n\n${NEW_MESSAGE}${req}` }, { role: "assistant", content: "{}" }, { role: "user", content: "Result of ls:\n" + "r".repeat(3000) }], 2, budget, 1);
   ok(f[1].content.endsWith(NEW_MESSAGE + req) && f[0].content === sys.content, "the current request with its context note, at 2,048 tokens with the lean tools: never cut (nor the system prompt)", f.map((m) => m.content.length));
+  // (a clone that changed models: its summary, then what it said since, then the new message; the middle is what's cut)
+  const summary = `You are a clone.\n\n---\n\n${"SUMMARYQ ".repeat(20)}`, mid = `[Earlier:\n${"e".repeat(6000)}LAST]\n\n`;
+  for (const [what, sum, whole] of [["a short summary", summary, true], ["one too long for the context", summary + "s".repeat(5000), false]]) {
+    const g = fitMsgs([sys, { role: "user", content: `${sum}${SUMMARY_END}${mid}${NEW_MESSAGE}${req}` }], 2, budget)[1].content;
+    ok(g.includes(sum + SUMMARY_END) === whole && g.endsWith(NEW_MESSAGE + req) && (!whole || g.includes("LAST]")) && sys.content.length + g.length <= budget, `${what}, before a long conversation: ${whole ? "kept whole, the conversation cut" : "cut with it, still within the budget"}`, [g.length + sys.content.length, budget, g.slice(0, 300)]);
+  }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
