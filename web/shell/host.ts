@@ -46,8 +46,18 @@ import { filePictureNames, pictureFilesOf, type PictureFile } from "../workspace
 import { ShellUnavailableError, TERMINAL_COMMANDS, type Shell, type ShellOutcome, type FsRequest, type FsAnswer, type CmdRequest, type CmdAnswer } from "./loader";
 export { BashConfigError, BASH_RANGES, OUTPUT_BACKSTOP } from "./limits";
 import { boundedJson, boundedJsonSize, TooLarge } from "./bounded-json";
-import { exactNotebook, parseNotebook } from "../../src/exact-json";
 import { validateBash, executionLimitsOf, limitWords, wrap, LIMIT_EXIT, OUTPUT_BACKSTOP, type BashLimits, type LimitKey } from "./limits";
+
+/** src/exact-json.ts, as the page has it: a notebook's numbers that JSON doesn't keep (NaN, an integer past 2^53), read
+ * and written as they are.  Given by the page, so that the Terminal's own chunk doesn't carry a second copy. */
+export interface ExactNumbers {
+  /** parseNotebook */
+  parse(text: string): any;
+  /** exactNotebook */
+  mark(doc: any): any;
+  /** numberText */
+  text(s: string): string | undefined;
+}
 
 /** Who a run belongs to (r3 §2.1).  A grant names its actor, always: "person" (a document of the person's,
  * under its interpreter's grants) or "agent:<name>" (a paired agent); anything else is refused before work. */
@@ -136,22 +146,18 @@ const DOC = "a notebook or board: edit it in its editor";
 // (bytes creating a notebook or board under its name (absent before): none, an empty one (a notebook's kernel chosen
 // when it opens); else the document they are as JSON (a notebook's with its cells), the workspace checking a board's;
 // anything else refused, never an empty document made in its place)
-function docOf(p: string, b: Uint8Array): unknown {
+function docOf(p: string, b: Uint8Array, parse: (t: string) => any = JSON.parse): unknown {
   if (!b.length) return undefined;
-  let v: any;
+  const notebook = kindOf(p) === "notebook";
+  let v: any, cells: any;
   try {
-    v = (kindOf(p) === "notebook" ? parseNotebook : JSON.parse)(new TextDecoder("utf-8", { fatal: true }).decode(b));
-  } catch {
-    v = null;
-  }
-  // (a notebook as the regular .ipynb import takes it: nbformat 3's worksheets, their cells in order, made one list that
-  // the workspace converts as it does nbformat 4's; every cell an object, or the editor can't load it)
-  if (kindOf(p) === "notebook" && v && typeof v === "object" && !Array.isArray(v.cells) && Array.isArray(v.worksheets)) {
-    const { worksheets, ...rest } = v;
-    v = { ...rest, cells: worksheets.flatMap((w: any) => w?.cells ?? [null]) };
-  }
-  const cell = (c: unknown) => !!c && typeof c === "object" && !Array.isArray(c);
-  if (!v || typeof v !== "object" || Array.isArray(v) || (kindOf(p) === "notebook" && !(Array.isArray(v.cells) && v.cells.every(cell)))) throw refuse("EINVAL", p, "not a notebook's or board's JSON");
+    v = (notebook ? parse : JSON.parse)(new TextDecoder("utf-8", { fatal: true }).decode(b));
+    // (a notebook as the regular .ipynb import takes it: nbformat 4's cells, or 3's in its worksheets, which the workspace
+    // converts; every cell an object, or the editor can't load it)
+    cells = [v.cells, v.worksheets?.flatMap?.((w: any) => w?.cells ?? [null])].find(Array.isArray);
+  } catch {}
+  const object = (c: unknown) => c && typeof c === "object" && !Array.isArray(c);
+  if (!object(v) || (notebook && !cells?.every(object))) throw refuse("EINVAL", p, "not a notebook's or board's JSON");
   return v;
 }
 // (what cp keeps of a document it measured: the identity and record revision its duplicate must still find, and its size)
@@ -615,9 +621,9 @@ export class ShellRun {
     if (r.entry.kind === "folder") throw refuse("EISDIR", p);
     if (r.entry.kind === "file") return (await this.readCapped(p)).content;
     try {
-      if (r.entry.kind !== "notebook") return boundedJson(r.content, this.host.readBytes);
-      // (its numbers as its file has them, src/exact-json.ts, so a copy made here (`cat a.ipynb > b.ipynb`) has them)
-      return boundedJson(exactNotebook(r.content), this.host.readBytes);
+      // (a notebook's numbers as its file has them, so a copy made here (`cat a.ipynb > b.ipynb`) has them)
+      const exact = r.entry.kind === "notebook" ? this.host.exact : undefined;
+      return boundedJson(exact?.mark(r.content) ?? r.content, this.host.readBytes, undefined, exact?.text);
     } catch (err) {
       if (err instanceof TooLarge) throw new LimitHit("read_bytes");
       throw err;
@@ -723,7 +729,7 @@ export class ShellRun {
     if (b.length > this.limits.write_bytes!) throw new LimitHit("write_bytes");
     try {
       if (!o) {
-        const e = await this.ws.create(p, { content: kindOf(p) === "file" ? b : docOf(p, b), admit: this.charging(b.length) });
+        const e = await this.ws.create(p, { content: kindOf(p) === "file" ? b : docOf(p, b, this.host.exact?.parse), admit: this.charging(b.length) });
         this.record({ verb: "create", path: p, rev: e.rev ?? 0, committed: "local" });
         return { fid: e.fid!, rev: e.rev ?? 0 };
       }
@@ -1092,12 +1098,15 @@ export class ShellHost {
    * (deployment config, a course policy record, a grading or shared-compute host; never a document, URL or user
    * code), validated here, before any worker starts: a BashConfigError names its key.
    */
-  constructor(private ws: Workspace, private start: (signal: AbortSignal) => Promise<Shell>, opts: { readBytes?: number; bash?: unknown; commands?: () => Promise<{ bridge: () => Bridge }>; size?: () => { cols: number; rows: number } | null } = {}) {
+  constructor(private ws: Workspace, private start: (signal: AbortSignal) => Promise<Shell>, opts: { readBytes?: number; bash?: unknown; commands?: () => Promise<{ bridge: () => Bridge }>; size?: () => { cols: number; rows: number } | null; exact?: ExactNumbers } = {}) {
     this.limits = validateBash(opts.bash);
     this.readBytes = opts.readBytes ?? this.limits.read_bytes!;
     this.commands = opts.commands ?? null;
+    this.exact = opts.exact;
     this.size = opts.size ?? (() => null);
   }
+  /** A notebook's numbers, read and written exactly; without it, as JSON has them. */
+  declare readonly exact?: ExactNumbers;
   /** the Terminal's size now, for a command's COLUMNS and LINES (plan r1.7 §1a T5) */
   readonly size: () => { cols: number; rows: number } | null;
   /** `opts.commands`: the Terminal commands' bridge (web/shell/term-bridge.ts), loaded on the first command; without

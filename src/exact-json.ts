@@ -45,6 +45,8 @@ export const parseExact = (text: string): any => JSON.parse(marked(text));
 /** The numbers parseExact marked, as they were, in a text JSON.stringify wrote. */
 export const unmark = (json: string): string => json.replace(MARKED, "$1");
 export const stringifyExact = (v: unknown, indent?: number): string => unmark(JSON.stringify(v, null, indent));
+/** The number a marked string is, as its file has it; undefined for any other. */
+export const numberText = (s: string): string | undefined => (s.startsWith(MARK) ? s.slice(MARK.length) : undefined);
 const isMark = (v: unknown): v is string => typeof v === "string" && v.startsWith(MARK);
 
 const object = (v: any): boolean => !!v && typeof v === "object";

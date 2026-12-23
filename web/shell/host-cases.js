@@ -1,6 +1,6 @@
 // ShellHost's cases (plan-bash-shell r3 §9 step 2, addendum D8 r3's step-2 tests), run in the page by
 // test-shell-host.mjs: the real shell module in its worker, a real Workspace, and ShellHost between them.
-import { startShell, ShellHost, MAX_PENDING, STOP_GRACE_MS as HOST_GRACE, WATCHDOG_SLACK_MS, boundedJson, boundedJsonSize, TooLarge, W, L } from "/host-bundle.js";
+import { startShell, ShellHost, MAX_PENDING, STOP_GRACE_MS as HOST_GRACE, WATCHDOG_SLACK_MS, boundedJson, boundedJsonSize, TooLarge, parse, mark, text as numberText, W, L } from "/host-bundle.js";
 // (r3 §4.3's grace, as the plan says it: the host's constant is checked against it, never taken as the truth)
 const STOP_GRACE_MS = 2000;
 
@@ -24,7 +24,7 @@ let nth = 0;
 async function fresh(name, { start, wrap, limits, readBytes, bash } = {}) {
   localStorage.clear();
   const ws = await W.Workspace.open({ name: `host-${name}-${++nth}`, mainName: `host-${name}-main-${nth}`, ...(limits ? { limits } : {}) });
-  const host = new ShellHost(wrap ? wrap(ws) : ws, start ?? ((signal) => startShell(D.S, "/", { signal }).then((x) => x.shell)), { ...(readBytes ? { readBytes } : {}), ...(bash ? { bash } : {}) });
+  const host = new ShellHost(wrap ? wrap(ws) : ws, start ?? ((signal) => startShell(D.S, "/", { signal }).then((x) => x.shell)), { exact: { parse, mark, text: numberText }, ...(readBytes ? { readBytes } : {}), ...(bash ? { bash } : {}) });
   return { ws, host };
 }
 // A view of `ws` for the host whose verbs first run `hooks[verb](...args)` if one is set: only for the host's

@@ -893,6 +893,7 @@ import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSe
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
+import { exactNotebook, numberText, parseNotebook } from "../src/exact-json.ts";
 import { toIpynb, toScript, scriptFile, fromFile, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
@@ -4707,7 +4708,7 @@ $("#boardbtn").onclick = () => toBoard("/board/?recent=" + encodeURIComponent(nb
         keep = await termKeep(w);
         if (term) return term.toggle();
       } while (was !== clearing);
-      term = shellTerm = openTerminal({ ws: w, S, open: openPath, here, tab: TAB });
+      term = shellTerm = openTerminal({ ws: w, S, exact: { parse: parseNotebook, mark: exactNotebook, text: numberText }, open: openPath, here, tab: TAB });
       $("#sbpanels").append(term.root);
       keep.attach(term);
       term.onEnd = () => {
