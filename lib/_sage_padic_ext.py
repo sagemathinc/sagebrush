@@ -1472,6 +1472,11 @@ class PolynomialRing_padic_:
             return Polynomial_padic(self, [None if c is None else self._base(c) for c in x._c])
         if isinstance(x, (list, tuple)):
             return Polynomial_padic(self, [None if (isinstance(c, int) and c == 0 and not isinstance(c, bool)) else self._base(c) for c in x])
+        from _sage_poly import _symbolic_coeffs
+        c = _symbolic_coeffs(x, self)
+        if c is not None:
+            # (a zero coefficient is exact, as in a list)
+            return Polynomial_padic(self, [None if a == 0 else a for a in c])
         if hasattr(x, "list") and hasattr(x, "parent") and hasattr(x, "degree"):
             return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in x.list()])
         if isinstance(x, int) and not isinstance(x, bool) and x == 0:

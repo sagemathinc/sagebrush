@@ -7341,6 +7341,44 @@ def _sr_poly_terms(e, names):
     return out
 
 
+def _coeffs_in(e, ring):
+    """The coefficients of e, a rational function of ring's variable that is a polynomial, in ring's
+    base (constant first); Sage's TypeError for another variable or any other function of it."""
+    name = ring.variable_name()
+    if e.is_relational() and e._op()[0] == "rel:Eq":
+        e = e.lhs() - e.rhs()  # (Sage reads x == 1 as x - 1)
+    others = [n for n in e._names() if n != name]
+    if others:
+        raise TypeError("%s is not a variable of %r" % (others[0], ring))
+    B = ring.base_ring()
+    if name not in e._names():
+        return [_in_base(B, e)]
+    try:
+        d = e.degree(name)
+    except ValueError:
+        e = e.simplify_rational()
+        if name in e.denominator()._names():
+            raise TypeError("fraction must have unit denominator")
+        if name not in e._names():
+            return [_in_base(B, e)]
+        try:
+            d = e.degree(name)
+        except ValueError:
+            raise TypeError("%s is not a polynomial in %s" % (e, name)) from None
+    import _sage_poly
+    if d >= _sage_poly._MAX_DENSE_COEFFS:
+        import _memguard
+        raise _memguard.memory_guard("Converting an expression of degree %d to a dense polynomial" % d, (d + 1) * 8,
+                                     _sage_poly._MAX_DENSE_COEFFS * 8, "one polynomial", fixed=True)
+    return [_in_base(B, c) for c in e.list(name)]
+
+
+def _in_base(B, c):
+    """The constant expression c in the ring B, a float by its value."""
+    v = _py_number(c._s)
+    return B(c if v is None else v)
+
+
 def _negate(c):
     """The negation of a relation (a < b: a >= b)."""
     op = c._op()[0]

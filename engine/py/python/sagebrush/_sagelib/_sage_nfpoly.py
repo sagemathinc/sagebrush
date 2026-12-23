@@ -260,6 +260,10 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        from _sage_poly import _symbolic_coeffs
+        c = _symbolic_coeffs(x, self)
+        if c is not None:
+            return Polynomial_nf(self, c)
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])

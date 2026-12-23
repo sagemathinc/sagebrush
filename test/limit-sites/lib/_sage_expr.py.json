@@ -144,6 +144,28 @@
   "owner": "Sage kernel",
   "reason": "a special function's RR or CC value past the doubles: Sage's have MPFR's exponents and sagebrush's hold doubles, so it is refused, never a double's overflowed infinity or underflowed 0; an unsupported case, not a resource cap"
  },
+ "lib/_sage_expr.py :: _coeffs_in :: _sage_poly._MAX_DENSE_COEFFS * 8, \"one polynomial\", fixed=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_expr.py :: _coeffs_in :: if d >= _sage_poly._MAX_DENSE_COEFFS: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
  "lib/_sage_expr.py :: _complete_mp :: raise NotImplementedError(\"the value of %s is not available in sagebrush yet\" % _call(\"str\", calls[0])[0]) #0": {
   "class": "coverage",
   "owner": "sage kernel",
