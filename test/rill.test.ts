@@ -2163,11 +2163,11 @@ now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\
        'gsub("a++", "", %s, perl = TRUE)' % x, 'regexec("(a|ab)(c|bcd)", %s, ignore.case = TRUE)' % x,
        'grepl("a", %s, fixed = TRUE, useBytes = TRUE)' % x,
        'grepl("é", %s, ignore.case = TRUE)' % x, 'gsub("\\\\\\\\W{2}", "é", %s)' % x, 'grepl("[^B-b]", %s, ignore.case = TRUE)' % x, 'grepl("\\\\\\\\1(a)", %s)' % x,
-       'regexec("a", %s, perl = TRUE)' % x, 'regexec("a", %s, perl = T, fixed = TRUE)' % x,
-       'grepl("a++", %s, perl = T)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = F)' % x,
-       'sub("%s", "", %s)' % ("a" * 1401, x), 'grepl("%sa", %s)' % ("a|" * 900, x), 'sub("(%s)", "", %s)' % ("a" * 1400, x),
+       'regexec("a", %s, perl = TRUE)' % x, 'regexec("a", %s, perl = TRUE, fixed = TRUE)' % x,
+       'grepl("a++", %s, perl = TRUE)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = FALSE)' % x,
+       'sub("%s", "", %s)' % ("a" * 1464, x), 'grepl("%sa", %s)' % ("a|" * 900, x), 'sub("(%s)", "", %s)' % ("a" * 1400, x),
        'grepl("(?:(?:ab){255}){255}", %s, perl = TRUE)' % x, 'grepl("(?<=(?:(?:a{255}){255}){255})b", %s, perl = TRUE)' % x]
-later = ['p <- "(a*)*"; grepl(p, %s)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
+later = ['p <- "(a*)*"; grepl(p, %s)' % x, 'regexec("a", %s, perl = T)' % x, 'grepl("a++", %s, perl = T)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = F)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
          'gsub("([a-z]+[0-9])+", "", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
          'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'grepl("[ab]{1,60}\\\\\\\\b", {cat("ran"); strrep("a", 1e6)})',
          'cat("ran"); P <- paste(rep(paste0(c(letters, LETTERS, 0:9), "?", collapse = ""), 4), collapse = ""); strsplit("a", c("a", paste0(P, 1:20)))', 'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
@@ -2180,7 +2180,7 @@ print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later",
   assert.equal(r.status, 0, r.stderr);
   const [loaded, rows] = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
-  assert.equal(rows.length, 39);
+  assert.equal(rows.length, 42);
   for (const { id, stdout, stderr, status } of rows) {
     assert.match(stderr, /^Error: Sagebrush's R doesn't support \w+\(\) with [^\n]* yet\n$|^Error: Sagebrush's R doesn't support \w+\((useBytes|perl) = TRUE\) yet\n$/);
     assert.equal(status, 1);
