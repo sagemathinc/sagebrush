@@ -13,5 +13,10 @@
   "class": "none",
   "owner": "number fields",
   "reason": "a TypeError for a vector and a matrix, vector or ring with no common parent, in Sage's coercion words; refuses nothing Sage computes"
+ },
+ "lib/_sage_ffmat_nf.py :: _solve_meeting :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Rings whose meeting isn't modelled: the right-hand side's entries are converted into the matrix's ring, as before; nothing is refused."
  }
 }
