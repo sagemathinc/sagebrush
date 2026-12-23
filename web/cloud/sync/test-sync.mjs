@@ -4410,7 +4410,6 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
       if (m.t === "doc_fence") {
         const wait = 1050 - (Date.now() - (lastFence[step.from] ?? 0));
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-        lastFence[step.from] = Date.now();
       }
       if (m.t === "batch" && hold !== null && m.patches.some((p) => clientOfId(p.id) === hold)) {
         const gate = `before:${m.patches[0].id}`;
@@ -4423,6 +4422,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
         continue;
       }
       const got = await s.ask(m);
+      // (counted from its answer: the server counts from when it came, which on a slow machine is well after it was sent)
+      if (m.t === "doc_fence") lastFence[step.from] = Date.now();
       if (drop.has(m.t)) {
         drop.delete(m.t);
         ok(step.expect?.none === true && !!got, `${what}: (its answer taken as lost)`);
