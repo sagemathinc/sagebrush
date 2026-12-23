@@ -14,7 +14,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     name: "store", modules: true, scriptPath: script, modulesRoot: dirname(script), compatibilityDate: "2026-10-01",
     r2Buckets: ["BUCKET"],
     durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
-    bindings: { STORE_KEY: randomBytes(32).toString("base64url"), OPEN_CREATE: "1" },
+    bindings: { STORE_KEY: randomBytes(32).toString("base64url"), OPEN_CREATE: "1", BUCKET_JURISDICTIONS: { sb: "none" } },
   }],
 }));
 const url = await mf.ready;

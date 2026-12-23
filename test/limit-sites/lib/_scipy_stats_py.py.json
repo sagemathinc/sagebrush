@@ -19,6 +19,21 @@
   "owner": "python",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (a method object, more than two variables, a dtype, an interpolation)"
  },
+ "lib/_scipy_stats_py.py :: _big_extrema :: except NotImplementedError: # (Sagebrush's integer arrays don't hold them) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "turns NumPy's refusal of integers beyond 2**53 into describe's named one; not a cap"
+ },
+ "lib/_scipy_stats_py.py :: _big_extrema :: raise NotImplementedError(\"scipy.stats.describe: extrema do not fit exact integer array storage\") from None #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an unsupported combination or value (Sagebrush's integer arrays, scipy.stats.mstats' masked complex arithmetic): raised by name, not a cap"
+ },
+ "lib/_scipy_stats_py.py :: _big_extrema :: return tuple(np.array([f(row) for row in rows], dtype=t).reshape(shape) for f in (min, max)) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic) that refuses nothing"
+ },
  "lib/_scipy_stats_py.py :: _describe_masked :: maxs = np.where(mask, nan, np.max(np.where(invalid, -np.inf, arr), axis=-1))[()] #0": {
   "class": "none",
   "owner": "scipy.stats",
@@ -28,11 +43,6 @@
   "class": "none",
   "owner": "scipy.stats",
   "reason": "The extrema, with an infinity as the reduction identity of an omitted value, refuse nothing."
- },
- "lib/_scipy_stats_py.py :: _floating_sample :: except NotImplementedError as exc: #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
  },
  "lib/_scipy_stats_py.py :: _hg_pdf :: if (P > 1 and _DBL_MAX / P < chain[-1]) or (P < 1 and _DBL_MIN / P > chain[-1]): #0": {
   "class": "none",
@@ -109,50 +119,25 @@
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, SciPy's near-constant threshold, docstrings) that refuses nothing"
  },
+ "lib/_scipy_stats_py.py :: _sample :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "catches NumPy's refusal of integers beyond 2**53 (a sample of them computed in float64); refuses nothing"
+ },
  "lib/_scipy_stats_py.py :: anderson :: raise NotImplementedError(\"scipy.stats.anderson: only dist='norm' is supported in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "scipy.stats",
   "reason": "anderson supports the normal distribution"
  },
- "lib/_scipy_stats_py.py :: describe :: \"\"\"(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's\"\"\" #0": {
+ "lib/_scipy_stats_py.py :: describe :: \"\"\"(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's: the smallest and largest #0": {
   "class": "none",
   "owner": "python",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+  "reason": "matched text (max as a statistic, docstrings) that refuses nothing"
  },
- "lib/_scipy_stats_py.py :: describe :: except NotImplementedError as exc: #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
- },
- "lib/_scipy_stats_py.py :: describe :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "The extrema, a mask on a maximum, and recovery from unsupported array storage refuse nothing."
- },
- "lib/_scipy_stats_py.py :: describe :: maxs = np.array([max(row) for row in rows], dtype=integer).reshape(shape) #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
- },
- "lib/_scipy_stats_py.py :: describe :: mins, maxs = integer(min(values)), integer(max(values)) #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
- },
- "lib/_scipy_stats_py.py :: describe :: mins, maxs = np.min(arr, axis=-1), np.max(arr, axis=-1) #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
- },
- "lib/_scipy_stats_py.py :: describe :: raise NotImplementedError(\"scipy.stats.describe: extrema do not fit exact integer array storage\") from None #0": {
+ "lib/_scipy_stats_py.py :: describe :: raise NotImplementedError(\"scipy.stats.describe: nan_policy='omit' for complex samples with NaNs is not supported in Sagebrush\") #0": {
   "class": "coverage",
-  "owner": "scipy.stats",
-  "reason": "Numeric integer arrays cannot store every int64 exactly."
- },
- "lib/_scipy_stats_py.py :: describe :: return DescribeResult(n, (mins, maxs), means, vars_, sk, ku) #0": {
-  "class": "none",
   "owner": "python",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+  "reason": "an unsupported combination or value (Sagebrush's integer arrays, scipy.stats.mstats' masked complex arithmetic): raised by name, not a cap"
  },
  "lib/_scipy_stats_py.py :: fisher_exact :: if np.abs(pexact - pmode) / np.maximum(pexact, pmode) <= epsilon: #0": {
   "class": "none",
@@ -234,9 +219,9 @@
   "owner": "python",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (a method object, more than two variables, a dtype, an interpolation)"
  },
- "lib/_scipy_stats_py.py :: ttest_ind :: raise NotImplementedError(\"scipy.stats.ttest_ind: permutations, trim, method and keepdims are not supported in Sagebrush\") #0": {
+ "lib/_scipy_stats_py.py :: ttest_ind :: raise NotImplementedError(\"scipy.stats.ttest_ind: permutations and method are not supported in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "python",
-  "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
+  "reason": "an option of SciPy's function that Sagebrush doesn't implement (method=, permutations): raised before any work, never a guessed result; not a cap"
  }
 }
