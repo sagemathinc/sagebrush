@@ -19,6 +19,7 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 from fractions import Fraction as _F
 import functools as _ft
 from _erh import unproven as _unproven
+from _sage_poly import hash_key
 import sys as _sys
 
 
@@ -1891,14 +1892,14 @@ class NumberFieldElement(_RationalValue):
 
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
-            return hash(self._c[0])
+            return hash(hash_key(self._c[0]))
         n = _cyclo_order(self._K)
         if n is not None:
             # (equal elements of different cyclotomic fields hash alike: by their coordinates in the
             # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
             # hashes, audit B1356)
             return hash(_more()._cyclo_lowest(n, self._c))
-        return hash(tuple(self._c))
+        return hash(tuple([hash_key(a) for a in self._c]))
 
     def multiplicative_order(self):
         """Order as a root of unity, or +Infinity."""
