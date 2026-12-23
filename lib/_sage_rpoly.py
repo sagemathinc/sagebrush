@@ -7,6 +7,7 @@ probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
 """
 
 import sys as _sys
+from _parents import polynomial_member as _member
 from fractions import Fraction as _F
 
 
@@ -334,6 +335,9 @@ class PolynomialRingInexact:
 
     def __repr__(self):
         return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
@@ -959,6 +963,13 @@ class PolynomialInexact:
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __eq__(self, other):
+        ff, qq = _sys.modules.get("_sage_ff"), _sys.modules.get("_sage_qqbar")
+        if ff is not None and ff.is_generic_polynomial(other):
+            return ff.equals_inexact(other, self)
+        if qq is not None and isinstance(other, qq.AlgebraicNumber):
+            # (by the constant's exact value, as Sage)
+            c = self.list()
+            return len(c) <= 1 and qq.equals_inexact(other, c[0] if c else 0.0)
         try:
             p = self._operands(other, False)
         except TypeError:

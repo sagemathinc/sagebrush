@@ -88,16 +88,27 @@ def _set_embedding(K, embedding):
     import _sage_qqbar as q
     if isinstance(embedding, bool):
         raise AttributeError("expected an embedding into a field")
+    from _sage_nf import NumberFieldElement, _more, _nf_embedded
+    if isinstance(embedding, NumberFieldElement) and _nf_embedded(embedding._K):
+        embedding = _more()._value(embedding)
     roots = K._algebraic_roots()
-    symbolic = hasattr(embedding, "_s")
-    if symbolic or isinstance(embedding, q.AlgebraicNumber):
-        target = q.QQbar(embedding)
+    near = None  # (an exact number near a root)
+    if hasattr(embedding, "_s") or isinstance(embedding, q.AlgebraicNumber):
+        no = ValueError("the image must be a root of the defining polynomial")
+        try:
+            target = q.QQbar(embedding)
+        except TypeError:
+            raise no from None  # (pi)
         for i, root in enumerate(roots):
             if root == target:
                 K._emb = str(embedding)
                 K._embedding_key = (type(embedding).__name__, i)
                 return
-        raise ValueError("the image must be a root of the defining polynomial")
+        # (a number of AA or QQbar chooses the nearest root, and so do I and 2*I + 1, numbers of Q(i); another
+        # symbolic expression names the root itself, as in Sage)
+        if hasattr(embedding, "_s") and (target._is_real() or not (target.real()._is_rational() and target.imag()._is_rational())):
+            raise no
+        near = target
 
     # For an approximate image, choose the nearest root in the indicated
     # codomain. Compare exact squared distances only when the separating
@@ -108,7 +119,11 @@ def _set_embedding(K, embedding):
         if a is False:
             raise ValueError("nonfinite embedding")
         return _F(x) if a is None else a._q()
-    if complex_target:
+    slack = 0
+    if near is not None:
+        complex_target = getattr(embedding, "parent", lambda: None)() is not q.AA
+        u, v, slack = near._ball(40)
+    elif complex_target:
         re, im = embedding.real, embedding.imag
         u, v = coordinate(re() if callable(re) else re), coordinate(im() if callable(im) else im)
     else:
@@ -118,6 +133,7 @@ def _set_embedding(K, embedding):
         if not complex_target and not z._is_real():
             continue
         x, y, e = z._ball(40)
+        e += slack
         a, b = abs(x - u), abs(y - v)
         lo = max(0, a - e)**2 + max(0, b - e)**2
         hi = (a + e)**2 + (b + e)**2
@@ -129,7 +145,8 @@ def _set_embedding(K, embedding):
     if len(candidates) > 1:
         def distance(i):
             z = roots[i]
-            return (z.real() - u)**2 + (z.imag() - v)**2
+            s, t = (u, v) if near is None else (near.real(), near.imag())
+            return (z.real() - s)**2 + (z.imag() - t)**2
         candidates.sort(key=distance)
     i = candidates[0]
     K._embedding_key = ("complex" if complex_target else "real", i)

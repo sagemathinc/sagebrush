@@ -29,6 +29,21 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a matrix over a finite field (or Z/n) with one over QQ or another ring that does not coerce into it, or of incompatible shapes (Sage's parent wording); the other was taken as a scalar entry by entry, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_ffmat.py :: FFMatrix._integral_exponent :: NotImplementedError: non-integral exponents not supported #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "Sage's own error for an exponent that is no integer, and the catch that leads to it; refuses no size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix._integral_exponent :: except (TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "Sage's own error for an exponent that is no integer, and the catch that leads to it; refuses no size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix._integral_exponent :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "Sage's own error for an exponent that is no integer, and the catch that leads to it; refuses no size"
+ },
  "lib/_sage_ffmat.py :: FFMatrix.det :: if self.nrows() <= _DET_DF_MAX: #0": {
   "class": "none",
   "owner": "Sage-mode matrices (numerical linear algebra)",

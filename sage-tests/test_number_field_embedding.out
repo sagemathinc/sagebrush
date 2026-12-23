@@ -1,0 +1,516 @@
+c | Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+c a.n() | 1.25992104989487
+c RR(a) | 1.25992104989487
+c CC(a) | 1.25992104989487
+c a>0 | True
+c a>1 | True
+c a<1.26 | True
+c sign(a) | 1
+c a==1.25 | False
+c a+1.0 | 2.25992104989487
+c a*2.5 | 3.14980262473718
+c AA(a) | 1.259921049894873?
+c QQbar(a) | 1.259921049894873?
+c SR(a) | 2^(1/3)
+c a in RR | True
+c a in AA | True
+c abs(a) | a
+c K.gen_embedding() | 1.259921049894873?
+c K==NumberField(K.polynomial(),"a") | False
+c floor(a) | 1
+c a.minpoly() | x^3 - 2
+c sorted([a**2,a,K(1)]) | [1, a, a^2]
+c RR.has_coerce_map_from(K) | True
+c (a-1).abs() | a - 1
+c a.norm() | 2
+c RealField(100)(a) | 1.2599210498948731647672106073
+c max(a,1) | a
+c a+sqrt(2) | sqrt(2) + 2^(1/3)
+c a+AA(2) | 3.259921049894873?
+c K.discriminant() | -108
+c round(a) | 1
+c hash(K)==hash(K) | True
+c K(2)<3 | True
+c a.trace() | 0
+c K(a^2)==a^2 | True
+c a^2>a | True
+c K(AA(2).sqrt()) | TypeError
+c AA(2).sqrt() in K | False
+c a==AA(a) | True
+c a==QQbar(a) | True
+c a in QQbar | True
+c a.floor() | 1
+c a.ceil() | 2
+c min(a,2) | a
+c (a^2+a+1).n(80) | 3.8473221018630726395189
+c latex(a) | a
+c a<RR(2) | True
+c QuadraticField(2)(1)+K(1) | TypeError
+c K["y"].gen()*a | a*y
+n | Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+n a>0 | False
+n a>1 | False
+n a<1.26 | True
+n sign(a) | -1
+n a==1.25 | False
+n a+1.0 | -0.414213562373095
+n a*2.5 | -3.53553390593274
+n AA(a) | -1.414213562373095?
+n QQbar(a) | -1.414213562373095?
+n SR(a) | -sqrt(2)
+n a in RR | True
+n a in AA | True
+n abs(a) | -a
+n K.gen_embedding() | -1.414213562373095?
+n K==NumberField(K.polynomial(),"a") | False
+n a.sqrt() | sqrt(-sqrt(2))
+n floor(a) | -2
+n a.minpoly() | x^2 - 2
+n sorted([a**2,a,K(1)]) | [a, 1, 2]
+n RR.has_coerce_map_from(K) | True
+n (a-1).abs() | -a + 1
+n a.norm() | -2
+n RealField(100)(a) | -1.4142135623730950488016887242
+n max(a,1) | 1
+n a+sqrt(2) | 0
+n a+AA(2) | 0.5857864376269049?
+n K.discriminant() | 8
+n a**(1/2) | sqrt(-sqrt(2))
+n round(a) | -1
+n hash(K)==hash(K) | True
+n K(2)<3 | True
+n a.trace() | 0
+n K(a^2)==a^2 | True
+n a^2>a | True
+n K(AA(2).sqrt()) | -a
+n AA(2).sqrt() in K | True
+n a==AA(a) | True
+n a==QQbar(a) | True
+n a in QQbar | True
+n a.floor() | -2
+n a.ceil() | -1
+n min(a,2) | a
+n (a^2+a+1).n(80) | 1.5857864376269049511983
+n latex(a) | a
+n a<RR(2) | True
+n a.conjugate() | a
+n K["y"].gen()*a | a*y
+cc | Number Field in a with defining polynomial x^3 - 2 with a = -0.6299605249474365? + 1.091123635971722?*I
+cc RR(a) | TypeError
+cc a==1.25 | False
+cc a*2.5 | -1.57490131236859 + 2.72780908992930*I
+cc AA(a) | ValueError
+cc QQbar(a) | -0.6299605249474365? + 1.091123635971722?*I
+cc a in RR | False
+cc a in AA | False
+cc abs(a) | 1.25992104989487
+cc float(a) | TypeError
+cc K.gen_embedding() | -0.6299605249474365? + 1.091123635971722?*I
+cc K==NumberField(K.polynomial(),"a") | False
+cc floor(a) | TypeError
+cc a.minpoly() | x^3 - 2
+cc RR.has_coerce_map_from(K) | False
+cc (a-1).abs() | 1.96145917670062
+cc a.norm() | 2
+cc RealField(100)(a) | TypeError
+cc K.discriminant() | -108
+cc round(a) | TypeError
+cc hash(K)==hash(K) | True
+cc a.trace() | 0
+cc K(a^2)==a^2 | True
+cc K(AA(2).sqrt()) | TypeError
+cc AA(2).sqrt() in K | False
+cc a==AA(a) | ValueError
+cc a==QQbar(a) | True
+cc a in QQbar | True
+cc a.floor() | TypeError
+cc a.ceil() | TypeError
+cc (a^2+a+1).n(80) | -0.42366105093153631975946 - 0.28360600102688122282341*I
+cc latex(a) | a
+cc QuadraticField(2)(1)+K(1) | TypeError
+cc K["y"].gen()*a | a*y
+AA | Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+AA a.n() | 1.25992104989487
+AA RR(a) | 1.25992104989487
+AA CC(a) | 1.25992104989487
+AA a>0 | True
+AA a>1 | True
+AA a<1.26 | True
+AA sign(a) | 1
+AA a==1.25 | False
+AA a+1.0 | 2.25992104989487
+AA a*2.5 | 3.14980262473718
+AA AA(a) | 1.259921049894873?
+AA QQbar(a) | 1.259921049894873?
+AA SR(a) | 2^(1/3)
+AA a in RR | True
+AA a in AA | True
+AA abs(a) | a
+AA K.gen_embedding() | 1.259921049894873?
+AA K==NumberField(K.polynomial(),"a") | False
+AA floor(a) | 1
+AA a.minpoly() | x^3 - 2
+AA sorted([a**2,a,K(1)]) | [1, a, a^2]
+AA RR.has_coerce_map_from(K) | True
+AA (a-1).abs() | a - 1
+AA a.norm() | 2
+AA RealField(100)(a) | 1.2599210498948731647672106073
+AA max(a,1) | a
+AA a+sqrt(2) | sqrt(2) + 2^(1/3)
+AA a+AA(2) | 3.259921049894873?
+AA K.discriminant() | -108
+AA round(a) | 1
+AA hash(K)==hash(K) | True
+AA K(2)<3 | True
+AA a.trace() | 0
+AA K(a^2)==a^2 | True
+AA a^2>a | True
+AA K(AA(2).sqrt()) | TypeError
+AA AA(2).sqrt() in K | False
+AA a==AA(a) | True
+AA a==QQbar(a) | True
+AA a in QQbar | True
+AA a.floor() | 1
+AA a.ceil() | 2
+AA min(a,2) | a
+AA (a^2+a+1).n(80) | 3.8473221018630726395189
+AA latex(a) | a
+AA a<RR(2) | True
+AA QuadraticField(2)(1)+K(1) | TypeError
+AA K["y"].gen()*a | a*y
+bad | Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+bad a.n() | 1.25992104989487
+bad RR(a) | 1.25992104989487
+bad CC(a) | 1.25992104989487
+bad a>0 | True
+bad a>1 | True
+bad a<1.26 | True
+bad sign(a) | 1
+bad a==1.25 | False
+bad a+1.0 | 2.25992104989487
+bad a*2.5 | 3.14980262473718
+bad AA(a) | 1.259921049894873?
+bad QQbar(a) | 1.259921049894873?
+bad SR(a) | 2^(1/3)
+bad a in RR | True
+bad a in AA | True
+bad abs(a) | a
+bad K.gen_embedding() | 1.259921049894873?
+bad K==NumberField(K.polynomial(),"a") | False
+bad floor(a) | 1
+bad a.minpoly() | x^3 - 2
+bad sorted([a**2,a,K(1)]) | [1, a, a^2]
+bad RR.has_coerce_map_from(K) | True
+bad (a-1).abs() | a - 1
+bad a.norm() | 2
+bad RealField(100)(a) | 1.2599210498948731647672106073
+bad max(a,1) | a
+bad a+sqrt(2) | sqrt(2) + 2^(1/3)
+bad a+AA(2) | 3.259921049894873?
+bad K.discriminant() | -108
+bad round(a) | 1
+bad hash(K)==hash(K) | True
+bad K(2)<3 | True
+bad a.trace() | 0
+bad K(a^2)==a^2 | True
+bad a^2>a | True
+bad K(AA(2).sqrt()) | TypeError
+bad AA(2).sqrt() in K | False
+bad a==AA(a) | True
+bad a==QQbar(a) | True
+bad a in QQbar | True
+bad a.floor() | 1
+bad a.ceil() | 2
+bad min(a,2) | a
+bad (a^2+a+1).n(80) | 3.8473221018630726395189
+bad latex(a) | a
+bad a<RR(2) | True
+bad QuadraticField(2)(1)+K(1) | TypeError
+bad K["y"].gen()*a | a*y
+none | Number Field in a with defining polynomial x^3 - 2
+none a.n() | TypeError
+none RR(a) | TypeError
+none CC(a) | TypeError
+none a<1.26 | TypeError
+none sign(a) | TypeError
+none a==1.25 | False
+none a+1.0 | TypeError
+none a*2.5 | TypeError
+none SR(a) | TypeError
+none a in RR | False
+none a in AA | False
+none float(a) | TypeError
+none K.gen_embedding() | None
+none K==NumberField(K.polynomial(),"a") | True
+none floor(a) | TypeError
+none a.minpoly() | x^3 - 2
+none RR.has_coerce_map_from(K) | False
+none a.norm() | 2
+none RealField(100)(a) | TypeError
+none a+sqrt(2) | TypeError
+none a+AA(2) | TypeError
+none K.discriminant() | -108
+none a**(1/2) | TypeError
+none round(a) | TypeError
+none hash(K)==hash(K) | True
+none a.trace() | 0
+none K(a^2)==a^2 | True
+none K(AA(2).sqrt()) | TypeError
+none AA(2).sqrt() in K | False
+none a in QQbar | False
+none a.floor() | TypeError
+none a.ceil() | TypeError
+none a*RDF(2) | TypeError
+none (a^2+a+1).n(80) | TypeError
+none latex(a) | a
+none a<RR(2) | TypeError
+none a+I | TypeError
+none QuadraticField(2)(1)+K(1) | TypeError
+none K["y"].gen()*a | a*y
+none vector([a,1])*1.0 | TypeError
+RR | ValueError
+quintic | Number Field in a with defining polynomial x^5 - x - 1 with a = 1.167303978261419?
+quintic a.n() | 1.16730397826142
+quintic RR(a) | 1.16730397826142
+quintic CC(a) | 1.16730397826142
+quintic a>0 | True
+quintic a>1 | True
+quintic a<1.26 | True
+quintic sign(a) | 1
+quintic a==1.25 | False
+quintic a+1.0 | 2.16730397826142
+quintic a*2.5 | 2.91825994565355
+quintic AA(a) | 1.167303978261419?
+quintic QQbar(a) | 1.167303978261419?
+quintic a in RR | True
+quintic a in AA | True
+quintic abs(a) | a
+quintic K.gen_embedding() | 1.167303978261419?
+quintic K==NumberField(K.polynomial(),"a") | False
+quintic floor(a) | 1
+quintic a.minpoly() | x^5 - x - 1
+quintic sorted([a**2,a,K(1)]) | [1, a, a^2]
+quintic RR.has_coerce_map_from(K) | True
+quintic (a-1).abs() | a - 1
+quintic a.norm() | 1
+quintic RealField(100)(a) | 1.1673039782614186842560458999
+quintic max(a,1) | a
+quintic a+AA(2) | 3.167303978261419?
+quintic K.discriminant() | 2869
+quintic round(a) | 1
+quintic hash(K)==hash(K) | True
+quintic K(2)<3 | True
+quintic a.trace() | 0
+quintic K(a^2)==a^2 | True
+quintic a^2>a | True
+quintic K(AA(2).sqrt()) | TypeError
+quintic AA(2).sqrt() in K | False
+quintic a==AA(a) | True
+quintic a==QQbar(a) | True
+quintic a in QQbar | True
+quintic a.floor() | 1
+quintic a.ceil() | 2
+quintic min(a,2) | a
+quintic (a^2+a+1).n(80) | 3.5299025559263533084356
+quintic latex(a) | a
+quintic a<RR(2) | True
+quintic QuadraticField(2)(1)+K(1) | TypeError
+quintic K["y"].gen()*a | a*y
+sr a>0 | True
+sr a>1 | True
+sr sign(a) | 1
+sr a==1.25 | False
+sr SR(a) | sqrt(2)
+sr abs(a) | a
+sr K==NumberField(K.polynomial(),"a") | False
+sr floor(a) | 1
+sr a.minpoly() | x^2 - 2
+sr sorted([a**2,a,K(1)]) | [1, a, 2]
+sr a.norm() | -2
+sr max(a,1) | a
+sr a+sqrt(2) | 2*sqrt(2)
+sr K.discriminant() | 8
+sr round(a) | 1
+sr hash(K)==hash(K) | True
+sr K(2)<3 | True
+sr a.trace() | 0
+sr K(a^2)==a^2 | True
+sr a^2>a | True
+sr a.floor() | 1
+sr a.ceil() | 2
+sr min(a,2) | a
+sr a.conjugate() | a
+sr K["y"].gen()*a | a*y
+i | Number Field in a with defining polynomial x^2 + 1 with a = I
+i a.n() | 1.00000000000000*I
+i RR(a) | TypeError
+i CC(a) | 1.00000000000000*I
+i a==1.25 | False
+i a+1.0 | 1.00000000000000 + 1.00000000000000*I
+i a*2.5 | 2.50000000000000*I
+i AA(a) | ValueError
+i QQbar(a) | I
+i SR(a) | I
+i a in RR | False
+i a in AA | False
+i float(a) | TypeError
+i K.gen_embedding() | I
+i K==NumberField(K.polynomial(),"a") | False
+i a.sqrt() | sqrt(I)
+i a.minpoly() | x^2 + 1
+i RR.has_coerce_map_from(K) | False
+i a.norm() | 1
+i RealField(100)(a) | TypeError
+i a+sqrt(2) | sqrt(2) + I
+i K.discriminant() | -4
+i a**(1/2) | sqrt(I)
+i hash(K)==hash(K) | True
+i K(2)<3 | True
+i a.trace() | 0
+i K(a^2)==a^2 | True
+i K(AA(2).sqrt()) | TypeError
+i AA(2).sqrt() in K | False
+i a==AA(a) | ValueError
+i a==QQbar(a) | True
+i a in QQbar | True
+i a*RDF(2) | 2.0*I
+i (a^2+a+1).n(80) | 1.0000000000000000000000*I
+i QuadraticField(2)(1)+K(1) | TypeError
+i a.conjugate() | -a
+i K["y"].gen()*a | a*y
+half | Number Field in a with defining polynomial x^2 - 1/2 with a = 0.7071067811865475?
+half a>0 | True
+half a>1 | False
+half a<1.26 | True
+half sign(a) | 1
+half a==1.25 | False
+half a+1.0 | 1.70710678118655
+half a*2.5 | 1.76776695296637
+half AA(a) | 0.7071067811865475?
+half QQbar(a) | 0.7071067811865475?
+half SR(a) | 1/2*sqrt(2)
+half a in RR | True
+half a in AA | True
+half abs(a) | a
+half K.gen_embedding() | 0.7071067811865475?
+half K==NumberField(K.polynomial(),"a") | False
+half floor(a) | 0
+half a.minpoly() | x^2 - 1/2
+half sorted([a**2,a,K(1)]) | [1/2, a, 1]
+half RR.has_coerce_map_from(K) | True
+half (a-1).abs() | -a + 1
+half a.norm() | -1/2
+half max(a,1) | 1
+half a+sqrt(2) | 3/2*sqrt(2)
+half a+AA(2) | 2.707106781186548?
+half K.discriminant() | 8
+half round(a) | 1
+half hash(K)==hash(K) | True
+half K(2)<3 | True
+half a.trace() | 0
+half K(a^2)==a^2 | True
+half a^2>a | False
+half K(AA(2).sqrt()) | 2*a
+half AA(2).sqrt() in K | True
+half a==AA(a) | True
+half a==QQbar(a) | True
+half a in QQbar | True
+half a.floor() | 0
+half a.ceil() | 1
+half min(a,2) | a
+half (a^2+a+1).n(80) | 2.2071067811865475244008
+half latex(a) | a
+half a<RR(2) | True
+half a.conjugate() | a
+half K["y"].gen()*a | a*y
+q2 | Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+q2 a>0 | False
+q2 a>1 | False
+q2 a<1.26 | True
+q2 sign(a) | -1
+q2 a==1.25 | False
+q2 a+1.0 | -0.414213562373095
+q2 a*2.5 | -3.53553390593274
+q2 AA(a) | -1.414213562373095?
+q2 QQbar(a) | -1.414213562373095?
+q2 SR(a) | -sqrt(2)
+q2 a in RR | True
+q2 a in AA | True
+q2 abs(a) | -a
+q2 K.gen_embedding() | -1.414213562373095?
+q2 K==NumberField(K.polynomial(),"a") | False
+q2 a.sqrt() | sqrt(-sqrt(2))
+q2 floor(a) | -2
+q2 a.minpoly() | x^2 - 2
+q2 sorted([a**2,a,K(1)]) | [a, 1, 2]
+q2 RR.has_coerce_map_from(K) | True
+q2 (a-1).abs() | -a + 1
+q2 a.norm() | -2
+q2 RealField(100)(a) | -1.4142135623730950488016887242
+q2 max(a,1) | 1
+q2 a+sqrt(2) | 0
+q2 a+AA(2) | 0.5857864376269049?
+q2 K.discriminant() | 8
+q2 a**(1/2) | sqrt(-sqrt(2))
+q2 round(a) | -1
+q2 hash(K)==hash(K) | True
+q2 K(2)<3 | True
+q2 a.trace() | 0
+q2 K(a^2)==a^2 | True
+q2 a^2>a | True
+q2 K(AA(2).sqrt()) | -a
+q2 AA(2).sqrt() in K | True
+q2 a==AA(a) | True
+q2 a==QQbar(a) | True
+q2 a in QQbar | True
+q2 a.floor() | -2
+q2 a.ceil() | -1
+q2 min(a,2) | a
+q2 (a^2+a+1).n(80) | 1.5857864376269049511983
+q2 a<RR(2) | True
+q2 a.conjugate() | a
+q2 K["y"].gen()*a | a*y
+q0 | Number Field in a with defining polynomial x^2 - 2
+q0 a.n() | TypeError
+q0 RR(a) | TypeError
+q0 CC(a) | TypeError
+q0 a>0 | True
+q0 a>1 | True
+q0 a<1.26 | TypeError
+q0 sign(a) | 1
+q0 a==1.25 | False
+q0 a+1.0 | TypeError
+q0 a*2.5 | TypeError
+q0 SR(a) | TypeError
+q0 a in RR | False
+q0 a in AA | False
+q0 abs(a) | a
+q0 float(a) | TypeError
+q0 K.gen_embedding() | None
+q0 a.minpoly() | x^2 - 2
+q0 sorted([a**2,a,K(1)]) | [1, a, 2]
+q0 RR.has_coerce_map_from(K) | False
+q0 a.norm() | -2
+q0 RealField(100)(a) | TypeError
+q0 max(a,1) | a
+q0 a+sqrt(2) | TypeError
+q0 a+AA(2) | TypeError
+q0 K.discriminant() | 8
+q0 a**(1/2) | TypeError
+q0 hash(K)==hash(K) | True
+q0 K(2)<3 | True
+q0 a.trace() | 0
+q0 K(a^2)==a^2 | True
+q0 a^2>a | True
+q0 K(AA(2).sqrt()) | ValueError
+q0 AA(2).sqrt() in K | False
+q0 a in QQbar | False
+q0 min(a,2) | a
+q0 a*RDF(2) | TypeError
+q0 (a^2+a+1).n(80) | TypeError
+q0 a<RR(2) | TypeError
+q0 a+I | TypeError
+q0 QuadraticField(2)(1)+K(1) | TypeError
+q0 a.conjugate() | a
+q0 K["y"].gen()*a | a*y
+q0 vector([a,1])*1.0 | TypeError

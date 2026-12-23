@@ -174,10 +174,6 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
- "lib/_sage_mpoly.py :: MPolynomialRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "multivariate polynomials"
- },
  "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
   "class": "coverage",
   "owner": "affine plane curves"

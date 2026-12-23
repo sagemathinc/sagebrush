@@ -12,6 +12,8 @@ import operator as _operator
 import sys as _sys
 from fractions import Fraction as _F
 
+from _parents import ComplexOrder as _ComplexOrder
+
 
 
 def _is_symbolic_function(v):
@@ -59,6 +61,8 @@ def _symbolic_entry(x):
             return _sa().SR(x.numerator()) / _sa().SR(x.denominator())
         return _sa().SR(x)
     except NotImplementedError:
+        if type(x).__name__ == "NumberFieldElement":
+            raise
         return x
 
 
@@ -179,8 +183,12 @@ def _meet_symbolic(cls):
     """cls with its arithmetic taking _symbolic_pair's or _symbolic_and_number's
     operands where they are not None (a quotient only by a scalar)."""
     def wrap(f, op, reflected):
+        sign = {_operator.add: "+", _operator.sub: "-"}.get(op, "*")
+
         @_ft.wraps(f)
         def method(self, other):
+            if getattr(other, "_is_ffmatrix", False) and isinstance(self, Matrix) and _ffmat()._nf_with_sr(other, self):
+                return _ffmat()._nf()._matrix_op(other, self, sign, not reflected)
             p = _symbolic_pair(self, other)
             if p is None:
                 p = _symbolic_and_number(self, other)
@@ -1046,6 +1054,9 @@ class MatrixSpace_:
         # the base ring as it is (every other ring printed as the
         # Rational Field: MatrixSpace(GF(5)['x'], 3) in the sagebook, p. 98)
         return "Full MatrixSpace of %d by %d dense matrices over %r" % (self._nrows, self._ncols, self._base)
+
+    def __contains__(self, x):
+        return _matrix_member(self, x)
 
     def __call__(self, entries=0):
         """A matrix of the space from a list of entries (or rows).
@@ -3660,7 +3671,8 @@ class Matrix:
         if side == "right":
             P = [list(r) for r in zip(*P)]
         if isinstance(self, _sage_ffmat.FFMatrix):
-            return _sage_ffmat.FFMatrix(self._base, D), _sage_ffmat.FFMatrix(self._base, P)
+            B = _sage_qqbar.QQbar if alg and _sage_ffmat._nf_ring(self._base) else self._base
+            return _sage_ffmat.FFMatrix(B, D), _sage_ffmat.FFMatrix(B, P)
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)
@@ -5582,6 +5594,10 @@ def matrix(*args, **kwds):
             return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols)
         if base is sa.SR:
             return Matrix(base, _inferred_rows(base, rows), ncols)
+        K = _entries_number_field(x for r in rows for x in r)
+        if K is not None:
+            # (over the field, as vector([a, 1]) is; it was over SR)
+            return _sage_ffmat.matrix(K, rows)
         for r in rows:
             for x in r:
                 if x is None:
@@ -5997,7 +6013,10 @@ def block_matrix(*args, **kwds):
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
             base = j
     if base is not None and _field_base(base):
-        return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
+        m = _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
+        if subdivide:
+            m._subdiv = tuple([sum(s[:i]) for i in range(1, len(s))] for s in (heights, widths))
+        return m
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
@@ -6032,15 +6051,19 @@ def block_diagonal_matrix(*blocks, **kwds):
         [0 0|1 2]
         [0 0|3 4]
     """
-    if len(blocks) == 1 and not isinstance(blocks[0], Matrix):
+    ff = lambda b: getattr(b, "_is_ffmatrix", False)
+    if len(blocks) == 1 and not isinstance(blocks[0], Matrix) and not ff(blocks[0]):
         blocks = blocks[0]
     blocks = _bounded_list(blocks, what="blocks")
-    if not all(isinstance(b, Matrix) for b in blocks):
+    if not all(isinstance(b, Matrix) or ff(b) for b in blocks):
         raise NotImplementedError("block_diagonal_matrix of other than matrices over ZZ or QQ is not available in sagebrush yet")
     k = len(blocks)
     # the k^2 blocks and the output, before building them
     _shape(k, k)
     _shape(sum(b.nrows() for b in blocks), sum(b.ncols() for b in blocks))
+    if any(map(ff, blocks)):
+        # (over a finite or number field: the zero blocks are taken into the blocks' common ring)
+        return block_matrix([[b if i == j else 0 for j in range(k)] for i, b in enumerate(blocks)], subdivide=kwds.get("subdivide", True))
     grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
@@ -6569,7 +6592,7 @@ def _cc_sqrt(z):
     return ComplexNumber(re, im)
 
 
-class ComplexNumber(complex):
+class ComplexNumber(_ComplexOrder, complex):
     """A 53-bit complex number, printed as Sage prints elements of CC.
 
     EXAMPLES::
@@ -7307,7 +7330,7 @@ _cc_predicates()
 
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import matrix_member as _matrix_member, ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 
@@ -7334,6 +7357,10 @@ class ComplexField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __repr__(self):

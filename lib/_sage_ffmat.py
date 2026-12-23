@@ -418,6 +418,14 @@ def _matrix_times_vector(M, v, left):
     return _nf()._matrix_times_vector(M, v, left)
 
 
+def _nf_with_sr(A, o):
+    """Whether A is over a number field and o a matrix held over SR."""
+    if not _nf_ring(A._base) or isinstance(o, FFMatrix):
+        return False
+    from _sage_matrix import Matrix
+    return isinstance(o, Matrix) and o._base is _sa().SR
+
+
 def _nf_divide(A, B):
     """A / B for a matrix B (A a matrix or a vector) when one of them, over
     SR, is read over the number field of its entries (_nf_view); else None."""
@@ -1196,6 +1204,8 @@ def _scalar_parent(s):
     sa = _sa()
     par = getattr(s, "parent", None)
     if callable(par) and not isinstance(s, type):
+        if type(s).__name__ == "NumberFieldElement":
+            return s._K  # (an element of an order too)
         try:
             return par()
         except Exception:
@@ -2525,7 +2535,15 @@ class FFMatrix:
                 v = w[i * c + j]
                 bits = self._bits
                 return bits.values[v] if bits else _ff._elt(self._base, v)
-        from _sage_matrix import _count, _read_key
+        from _sage_matrix import _count, _read_key, _select
+        if any(isinstance(k, (list, tuple, range)) for k in (ij if isinstance(ij, tuple) and len(ij) == 2 else () if isinstance(ij, tuple) else (ij,))):
+            # (rows or columns picked by a list of indices, which may repeat: the block's size is checked first)
+            i, j = ij if isinstance(ij, tuple) else (ij, slice(None))
+            m, n = self.nrows(), self._ncols
+            _admit_size(self._base, _count(i, m), _count(j, n))
+            rs, cs = _select(_read_key(i), m)[0], _select(_read_key(j), n)[0]
+            rows = self._rows
+            return FFMatrix(self._base, [[rows[a][b] for b in cs] for a in rs], len(cs))
         if isinstance(ij, tuple):
             # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
             # an IndexError, B[1.5, 2] a TypeError)
@@ -2784,6 +2802,8 @@ class FFMatrix:
         QQ(sqrt3) was a zero matrix, and AA + QQbar was over AA, the left
         operand's field (astra's CORR-ABC-1/2)."""
         F = _meet(self._base, o._base)
+        if F is None and (_nf_ring(self._base) or _nf_ring(o._base)):
+            F = _vector_pushout(self._base, o._base)
         if F is None:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self.parent(), o.parent()))
         return (self if self._base is F else FFMatrix(F, self._rows, self._ncols)), (o if o._base is F else FFMatrix(F, o._rows, o._ncols))
@@ -2821,6 +2841,8 @@ class FFMatrix:
         p = self._beside(o)
         if p is not None:
             return p + o
+        if _nf_with_sr(self, o):
+            return _nf()._matrix_op(self, o, "+", False)
         o = self._from_qq(o, "+")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "+", False)
@@ -2834,6 +2856,8 @@ class FFMatrix:
         return FFMatrix(A._base, [[a + b for a, b in zip(r, s)] for r, s in zip(A._rows, o._rows)], A._ncols)
 
     def __radd__(self, o):
+        if _nf_with_sr(self, o):
+            return _nf()._matrix_op(self, o, "+", True)
         if not isinstance(o, FFMatrix) and self._from_qq(o) is o:
             q = self._scalar_identity(o, "+", True)
             if q is None:
@@ -2849,6 +2873,8 @@ class FFMatrix:
         p = self._beside(o)
         if p is not None:
             return p - o
+        if _nf_with_sr(self, o):
+            return _nf()._matrix_op(self, o, "-", False)
         o = self._from_qq(o, "-")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "-", False)
@@ -2863,6 +2889,8 @@ class FFMatrix:
 
     def __rsub__(self, o):
         # o - A for a scalar o (a QQ matrix o goes through _from_qq)
+        if _nf_with_sr(self, o):
+            return _nf()._matrix_op(self, o, "-", True)
         q = self._from_qq(o, "-", True)
         if isinstance(q, FFMatrix):
             return q + (-self)
@@ -2880,6 +2908,8 @@ class FFMatrix:
         p = self._beside(o)
         if p is not None:
             return p * (o if hasattr(o, "nrows") else _nf()._plain(o))
+        if _nf_with_sr(self, o):
+            return _nf()._matrix_op(self, o, "*", False)
         o = self._from_qq(o, "*")
         if isinstance(o, FFMatrix):
             if self._ncols != o.nrows():
@@ -2931,6 +2961,8 @@ class FFMatrix:
         return FFMatrix(self._base, [[a * c for a in r] for r in self._rows], self._ncols)
 
     def __rmul__(self, o):
+        if _nf_with_sr(self, o):
+            return _nf()._matrix_op(self, o, "*", True)
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "*")
@@ -2969,6 +3001,35 @@ class FFMatrix:
             return v * A
         return FFVector(A._base, [v._dot(c) for c in A.columns()])
 
+    def _integral_exponent(self, e):
+        """The exponent e as an int: an integer, or a number equal to one (4/2, 2.0); int(e) alone made A^(1/2)
+        the identity and A^2.5 the square.
+
+        EXAMPLES::
+
+            sage: A = matrix(GF(5), [[2, 1], [0, 1]]); A^2.0 == A^(4/2) == A*A
+            True
+            sage: A^(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
+            sage: matrix([[QuadraticField(2).gen()]])^2.5
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: non-integral exponents not supported
+        """
+        if isinstance(e, int):
+            return int(e)
+        try:
+            k = None if isinstance(e, (str, bytes)) else int(e)
+            if k is not None and bool(e == k):
+                return k
+        except (TypeError, ValueError, OverflowError, NotImplementedError):
+            pass
+        if isinstance(self._base, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
+            raise TypeError("no conversion of this rational to integer" if isinstance(e, _F) else "unable to convert %s to an integer" % (e,))
+        raise NotImplementedError("non-integral exponents not supported")
+
     def __pow__(self, e):
         nf = _sys.modules.get("_sage_nf")
         if nf is not None and isinstance(e, nf.NumberFieldElement):
@@ -2978,7 +3039,7 @@ class FFMatrix:
                 raise NotImplementedError("non-integral exponents not supported")
             else:
                 e = 0
-        e = int(e)
+        e = self._integral_exponent(e)
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
         if e < 0:
@@ -3418,6 +3479,13 @@ class FFMatrix:
             (1)
         """
         from _sage_matrix import Matrix
+        if _nf_ring(self._base):
+            r = _nf()._solve_operands(self, b)
+            if r is not None and isinstance(r[0], str):
+                return r[1]
+            if r is not None and r[0] is not self:
+                return r[0].solve_right(r[1], check)
+            b = b if r is None else r[1]
         S = b.base_ring() if isinstance(b, (FFMatrix, Matrix)) else _vec_base(b)
         # (the right-hand side's size first, as Sage: zip dropped equations,
         # so a short b was solved as if the missing entries did not exist)
@@ -3539,6 +3607,9 @@ class FFMatrix:
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "/")
+            if p is None and _nf_ring(self._base):
+                P = _scalar_parent(o)
+                p = None if P is None else _nf()._scalar_op(self, o, "/", False, P)
             return NotImplemented if p is None else p
         return self * (1 / c)
 
@@ -3554,6 +3625,13 @@ class FFMatrix:
         _check_field_work(self._base, self.nrows()**4, "eigenmatrix")
         _admit_size(self._base, self.nrows(), self.ncols(), 4)
         return _sage_matrix.Matrix._eigenmatrix(self, "right")
+
+    def eigenmatrix_left(self, other=None):
+        """(D, P) with P*self = D*P, as eigenmatrix_right."""
+        if getattr(self._base, "_numeric", False):
+            return self.__getattr__("eigenmatrix_left")(other)
+        D, P = self.transpose().eigenmatrix_right(other)
+        return D, P.transpose()
 
     def elementary_divisors(self):
         """Over a field each nonzero Smith factor is a unit."""
@@ -3634,8 +3712,8 @@ class FFMatrix:
         """
         return not any(any(r) for r in self._rows)
 
-    def augment(self, other):
-        """[self | other].
+    def augment(self, other, subdivide=False):
+        """[self | other], with a dividing line between them for subdivide=True.
 
         EXAMPLES::
 
@@ -3645,10 +3723,13 @@ class FFMatrix:
         if _vec_base(other) is not None:
             # (one column, also of no rows: a vector of length 0 adds one)
             other = _vector_matrix(other, column=True)
-        return _joined(self, other, "augment")
+        m = _joined(self, other, "augment")
+        if subdivide:
+            m._subdiv = ([], [self._ncols])
+        return m
 
-    def stack(self, other):
-        """self on top of other.
+    def stack(self, other, subdivide=False):
+        """self on top of other, with a dividing line between them for subdivide=True.
 
         EXAMPLES::
 
@@ -3663,7 +3744,10 @@ class FFMatrix:
             other = _vector_matrix(other)
             if not _loose(other) and _meet_ring(self._base, S) is None:
                 raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._base, S))
-        return _joined(self, other, "stack")
+        m = _joined(self, other, "stack")
+        if subdivide:
+            m._subdiv = ([len(self._rows)], [])
+        return m
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
@@ -4153,6 +4237,10 @@ class FFMatrixSpace:
 
     def __init__(self, base, nrows, ncols):
         self._base, self._nrows, self._ncols = base, nrows, ncols
+
+    def __contains__(self, x):
+        from _parents import matrix_member
+        return matrix_member(self, x)
 
     def __repr__(self):
         return "Full MatrixSpace of %d by %d dense matrices over %r" % (self._nrows, self._ncols, self._base)
@@ -5149,6 +5237,7 @@ _MORE_MATRIX = frozenset([
     "minimal_polynomial", "eigenvalues", "eigenvectors_right", "eigenvectors_left", "right_eigenvectors", "left_eigenvectors",
     "eigenspaces_right", "eigenspaces_left", "LU", "fcp", "jordan_form", "rational_form",
     "_row_index", "_col_index", "_with", "_checked_indices", "_numeric_route", "_split_eigenvalues", "_eigenvectors",
+    "_splitting", "_eigen_data", "subs", "substitute", "n", "numerical_approx", "derivative", "diff",
     "_uncoerced", "_eigen_roots", "is_diagonalizable", "diagonalization", "_pivot_kernel",
     "_solve_right_complex", "solve_left", "minpoly", "multiplicative_order", "_rdivide",
     "_eigenspaces", "_jordan_chains", "_invariant_factors", "_square_for",

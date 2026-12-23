@@ -1,0 +1,247 @@
+# Generated from ../test_number_field_embedding.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_1p26 = RealNumber('1.26'); _sage_const_1p25 = RealNumber('1.25'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2 = Integer(2); _sage_const_100 = Integer(100); _sage_const_3 = Integer(3); _sage_const_80 = Integer(80); _sage_const_1p4 = RealNumber('1.4'); _sage_const_0p6 = RealNumber('0.6'); _sage_const_1p1 = RealNumber('1.1'); _sage_const_5 = Integer(5); _sage_const_1p2 = RealNumber('1.2'); _sage_const_0p7 = RealNumber('0.7')# Number fields with an embedding, NumberField(f, 'a', embedding=z): Sage 10.10's answers.  The skipped rows differ:
+# Sage's last digit is not rounded to nearest, it orders elements of complex fields arbitrarily, or the row isn't available.
+skip = set('''c float(a)
+c a.sqrt()
+c a**(1/2)
+c a*RDF(2)
+c a+I
+c a.conjugate()
+c vector([a,1])*1.0
+n a.n()
+n RR(a)
+n CC(a)
+n float(a)
+n a*RDF(2)
+n a+I
+n QuadraticField(2)(1)+K(1)
+n vector([a,1])*1.0
+cc a.n()
+cc CC(a)
+cc a>0
+cc a>1
+cc a<1.26
+cc sign(a)
+cc a+1.0
+cc SR(a)
+cc a.sqrt()
+cc sorted([a**2,a,K(1)])
+cc max(a,1)
+cc a+sqrt(2)
+cc a+AA(2)
+cc a**(1/2)
+cc K(2)<3
+cc a^2>a
+cc min(a,2)
+cc a*RDF(2)
+cc a<RR(2)
+cc a+I
+cc a.conjugate()
+cc vector([a,1])*1.0
+AA float(a)
+AA a.sqrt()
+AA a**(1/2)
+AA a*RDF(2)
+AA a+I
+AA a.conjugate()
+AA vector([a,1])*1.0
+bad float(a)
+bad a.sqrt()
+bad a**(1/2)
+bad a*RDF(2)
+bad a+I
+bad a.conjugate()
+bad vector([a,1])*1.0
+none a>0
+none a>1
+none AA(a)
+none QQbar(a)
+none abs(a)
+none a.sqrt()
+none sorted([a**2,a,K(1)])
+none (a-1).abs()
+none max(a,1)
+none K(2)<3
+none a^2>a
+none a==AA(a)
+none a==QQbar(a)
+none min(a,2)
+none a.conjugate()
+quintic SR(a)
+quintic float(a)
+quintic a.sqrt()
+quintic a+sqrt(2)
+quintic a**(1/2)
+quintic a*RDF(2)
+quintic a+I
+quintic a.conjugate()
+quintic vector([a,1])*1.0
+sr
+sr a.n()
+sr RR(a)
+sr CC(a)
+sr a<1.26
+sr a+1.0
+sr a*2.5
+sr AA(a)
+sr QQbar(a)
+sr a in RR
+sr a in AA
+sr float(a)
+sr K.gen_embedding()
+sr a.sqrt()
+sr RR.has_coerce_map_from(K)
+sr (a-1).abs()
+sr RealField(100)(a)
+sr a+AA(2)
+sr a**(1/2)
+sr K(AA(2).sqrt())
+sr AA(2).sqrt() in K
+sr a==AA(a)
+sr a==QQbar(a)
+sr a in QQbar
+sr a*RDF(2)
+sr (a^2+a+1).n(80)
+sr latex(a)
+sr a<RR(2)
+sr a+I
+sr QuadraticField(2)(1)+K(1)
+sr vector([a,1])*1.0
+i a>0
+i a>1
+i a<1.26
+i sign(a)
+i abs(a)
+i floor(a)
+i sorted([a**2,a,K(1)])
+i (a-1).abs()
+i max(a,1)
+i a+AA(2)
+i round(a)
+i a^2>a
+i a.floor()
+i a.ceil()
+i min(a,2)
+i latex(a)
+i a<RR(2)
+i a+I
+i vector([a,1])*1.0
+half a.n()
+half RR(a)
+half CC(a)
+half float(a)
+half a.sqrt()
+half RealField(100)(a)
+half a**(1/2)
+half a*RDF(2)
+half a+I
+half QuadraticField(2)(1)+K(1)
+half vector([a,1])*1.0
+q2 a.n()
+q2 RR(a)
+q2 CC(a)
+q2 float(a)
+q2 a*RDF(2)
+q2 latex(a)
+q2 a+I
+q2 QuadraticField(2)(1)+K(1)
+q2 vector([a,1])*1.0
+q0 AA(a)
+q0 QQbar(a)
+q0 K==NumberField(K.polynomial(),"a")
+q0 a.sqrt()
+q0 floor(a)
+q0 (a-1).abs()
+q0 round(a)
+q0 a==AA(a)
+q0 a==QQbar(a)
+q0 a.floor()
+q0 a.ceil()
+q0 latex(a)'''.split('\n'))
+x=polygen(QQ,'x')
+def show(l,f):
+    if l in skip: return
+    try: print(l,'|',f())
+    except Exception as e: print(l,'|',type(e).__name__)
+def rows(nm, K):
+    a=K.gen()
+    show(nm+' a.n()', lambda: a.n())
+    show(nm+' RR(a)', lambda: RR(a))
+    show(nm+' CC(a)', lambda: CC(a))
+    show(nm+' a>0', lambda: a>_sage_const_0 )
+    show(nm+' a>1', lambda: a>_sage_const_1 )
+    show(nm+' a<1.26', lambda: a<_sage_const_1p26 )
+    show(nm+' sign(a)', lambda: sign(a))
+    show(nm+' a==1.25', lambda: a==_sage_const_1p25 )
+    show(nm+' a+1.0', lambda: a+_sage_const_1p0 )
+    show(nm+' a*2.5', lambda: a*_sage_const_2p5 )
+    show(nm+' AA(a)', lambda: AA(a))
+    show(nm+' QQbar(a)', lambda: QQbar(a))
+    show(nm+' SR(a)', lambda: SR(a))
+    show(nm+' a in RR', lambda: a in RR)
+    show(nm+' a in AA', lambda: a in AA)
+    show(nm+' abs(a)', lambda: abs(a))
+    show(nm+' float(a)', lambda: float(a))
+    show(nm+' K.gen_embedding()', lambda: K.gen_embedding())
+    show(nm+' K==NumberField(K.polynomial(),"a")', lambda: K==NumberField(K.polynomial(),"a"))
+    show(nm+' a.sqrt()', lambda: a.sqrt())
+    show(nm+' floor(a)', lambda: floor(a))
+    show(nm+' a.minpoly()', lambda: a.minpoly())
+    show(nm+' sorted([a**2,a,K(1)])', lambda: sorted([a**_sage_const_2 ,a,K(_sage_const_1 )]))
+    show(nm+' RR.has_coerce_map_from(K)', lambda: RR.has_coerce_map_from(K))
+    show(nm+' (a-1).abs()', lambda: (a-_sage_const_1 ).abs())
+    show(nm+' a.norm()', lambda: a.norm())
+    show(nm+' RealField(100)(a)', lambda: RealField(_sage_const_100 )(a))
+    show(nm+' max(a,1)', lambda: max(a,_sage_const_1 ))
+    show(nm+' a+sqrt(2)', lambda: a+sqrt(_sage_const_2 ))
+    show(nm+' a+AA(2)', lambda: a+AA(_sage_const_2 ))
+    show(nm+' K.discriminant()', lambda: K.discriminant())
+    show(nm+' a**(1/2)', lambda: a**(_sage_const_1 /_sage_const_2 ))
+    show(nm+' round(a)', lambda: round(a))
+    show(nm+' hash(K)==hash(K)', lambda: hash(K)==hash(K))
+    show(nm+' K(2)<3', lambda: K(_sage_const_2 )<_sage_const_3 )
+    show(nm+' a.trace()', lambda: a.trace())
+    show(nm+' K(a^2)==a^2', lambda: K(a**_sage_const_2 )==a**_sage_const_2 )
+    show(nm+' a^2>a', lambda: a**_sage_const_2 >a)
+    show(nm+' K(AA(2).sqrt())', lambda: K(AA(_sage_const_2 ).sqrt()))
+    show(nm+' AA(2).sqrt() in K', lambda: AA(_sage_const_2 ).sqrt() in K)
+    show(nm+' a==AA(a)', lambda: a==AA(a))
+    show(nm+' a==QQbar(a)', lambda: a==QQbar(a))
+    show(nm+' a in QQbar', lambda: a in QQbar)
+    show(nm+' a.floor()', lambda: a.floor())
+    show(nm+' a.ceil()', lambda: a.ceil())
+    show(nm+' min(a,2)', lambda: min(a,_sage_const_2 ))
+    show(nm+' a*RDF(2)', lambda: a*RDF(_sage_const_2 ))
+    show(nm+' (a^2+a+1).n(80)', lambda: (a**_sage_const_2 +a+_sage_const_1 ).n(_sage_const_80 ))
+    show(nm+' latex(a)', lambda: latex(a))
+    show(nm+' a<RR(2)', lambda: a<RR(_sage_const_2 ))
+    show(nm+' a+I', lambda: a+I)
+    show(nm+' QuadraticField(2)(1)+K(1)', lambda: QuadraticField(_sage_const_2 )(_sage_const_1 )+K(_sage_const_1 ))
+    show(nm+' a.conjugate()', lambda: a.conjugate())
+    show(nm+' K["y"].gen()*a', lambda: K["y"].gen()*a)
+    show(nm+' vector([a,1])*1.0', lambda: vector([a,_sage_const_1 ])*_sage_const_1p0 )
+show('c', lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=_sage_const_1p25 ))
+rows('c', (lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=_sage_const_1p25 ))())
+show('n', lambda:NumberField(x**_sage_const_2 -_sage_const_2 ,'a',embedding=-_sage_const_1p4 ))
+rows('n', (lambda:NumberField(x**_sage_const_2 -_sage_const_2 ,'a',embedding=-_sage_const_1p4 ))())
+show('cc', lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=CC(-_sage_const_0p6 ,_sage_const_1p1 )))
+rows('cc', (lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=CC(-_sage_const_0p6 ,_sage_const_1p1 )))())
+show('AA', lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=AA(_sage_const_2 )**(_sage_const_1 /_sage_const_3 )))
+rows('AA', (lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=AA(_sage_const_2 )**(_sage_const_1 /_sage_const_3 )))())
+show('bad', lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=_sage_const_5 ))
+rows('bad', (lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=_sage_const_5 ))())
+show('none', lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=None))
+rows('none', (lambda:NumberField(x**_sage_const_3 -_sage_const_2 ,'a',embedding=None))())
+show('RR', lambda:NumberField(x**_sage_const_2 +_sage_const_1 ,'a',embedding=RR(_sage_const_1 )))
+show('quintic', lambda:NumberField(x**_sage_const_5 -x-_sage_const_1 ,'a',embedding=_sage_const_1p2 ))
+rows('quintic', (lambda:NumberField(x**_sage_const_5 -x-_sage_const_1 ,'a',embedding=_sage_const_1p2 ))())
+show('sr', lambda:NumberField(x**_sage_const_2 -_sage_const_2 ,'a',embedding=sqrt(_sage_const_2 )))
+rows('sr', (lambda:NumberField(x**_sage_const_2 -_sage_const_2 ,'a',embedding=sqrt(_sage_const_2 )))())
+show('i', lambda:NumberField(x**_sage_const_2 +_sage_const_1 ,'a',embedding=I))
+rows('i', (lambda:NumberField(x**_sage_const_2 +_sage_const_1 ,'a',embedding=I))())
+show('half', lambda:NumberField(x**_sage_const_2 -_sage_const_1 /_sage_const_2 ,'a',embedding=_sage_const_0p7 ))
+rows('half', (lambda:NumberField(x**_sage_const_2 -_sage_const_1 /_sage_const_2 ,'a',embedding=_sage_const_0p7 ))())
+show('q2', lambda:QuadraticField(_sage_const_2 ,'a',embedding=-_sage_const_1p4 ))
+rows('q2', (lambda:QuadraticField(_sage_const_2 ,'a',embedding=-_sage_const_1p4 ))())
+show('q0', lambda:QuadraticField(_sage_const_2 ,'a',embedding=None))
+rows('q0', (lambda:QuadraticField(_sage_const_2 ,'a',embedding=None))())

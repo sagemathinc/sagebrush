@@ -44,11 +44,6 @@
   "owner": "number fields",
   "reason": "NumberField_absolute.__call__'s doctest shows QQ's own refusals (its precision bound, its ambiguous-literal refusal in lib/sage_all.py), which _real_to_q passes through unchanged"
  },
- "lib/_sage_nf.py :: NumberField_absolute.__contains__ :: except (ValueError, TypeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "number fields",
-  "reason": "Membership catches a failed conversion and adds no bound."
- },
  "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"%s with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % (what, \"; \".join(order))) #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -68,6 +63,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "The embedding lattice must yield a unit with the expected regulator before a generator can be returned."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute._from_algebraic :: raise NotImplementedError(\"the conjugates of %s are too close to tell apart in sagebrush\" % (x,)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "two conjugates nearer than the double-precision embedding can tell apart: refused, not guessed"
  },
  "lib/_sage_nf.py :: NumberField_absolute._hilbert_class_field :: raise NotImplementedError(\"Hilbert class fields are unavailable\") #0": {
   "class": "coverage",

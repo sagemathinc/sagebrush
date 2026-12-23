@@ -6,10 +6,11 @@ permanent and Pfaffian, the minimal polynomial, eigenvalues and
 eigenvectors, LU, and the Jordan and rational forms; the vector helpers.
 Their values, errors and printing are the same whenever this loads."""
 import itertools
+import sys as _sys
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring,
+from _sage_ffmat import (_nf, _nf_ring, FFMatrix, FFVector, FFSubspace, _Basis, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring,
                          _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
                          _ring_class, _scalar_parent, _vector_pushout, identity_matrix, _sa, _vec_base)
 
@@ -742,9 +743,10 @@ class FFMatrixMethods:
         # (RDF, CDF, ...: the numpy route of __getattr__)
         return self.__getattr__(name)(*args, **kwds)
 
-    def _split_eigenvalues(self, what):
+    def _split_eigenvalues(self, what, extend=True):
         # [(eigenvalue, algebraic multiplicity)] in Sage's order (that of the
-        # charpoly's factorization), when the charpoly splits over the field
+        # charpoly's factorization), when the charpoly splits over the field;
+        # the ones in the field for extend=False
         if not self.is_square():
             raise TypeError("self must be square")
         out = []
@@ -752,11 +754,13 @@ class FFMatrixMethods:
             return self._base._split_eigenvalues(self.charpoly())
         for g, e in self.charpoly().factor():
             if g.degree() != 1:
+                if not extend:
+                    continue
                 raise NotImplementedError(what)
             out.append((-g[0] / g[1], int(e)))
         return out
 
-    def eigenvalues(self, *args, **kwds):
+    def eigenvalues(self, extend=True, *args, **kwds):
         """The eigenvalues, with multiplicity, in the order of the
         characteristic polynomial's factorization. Where it does not split
         over the field, Sage's eigenvalues live in extension fields, not
@@ -773,8 +777,84 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvalues", args, kwds)
-        ev = self._split_eigenvalues("eigenvalues of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them in extension fields)" % self._base)
+        ev = self._splitting()[1] if extend else None
+        if ev is not None:
+            return [lam for lam, e in ev for _ in range(e)]
+        ev = self._split_eigenvalues("eigenvalues of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them in extension fields)" % self._base, extend)
         return [lam for lam, e in ev for _ in range(e)]
+
+    def _splitting(self):
+        """This matrix and None, or, over a number field with an embedding that lacks an eigenvalue, the matrix
+        over QQbar, where Sage's eigenvalues are, with [(eigenvalue, multiplicity)]."""
+        nf = _sys.modules.get("_sage_nf")
+        if nf is None or not nf._nf_embedded(self._base) or not self.is_square():
+            return self, None
+        from _sage_ffmat import _nf
+        return _nf()._over_qqbar(self)
+
+    def subs(self, *args, **kwds):
+        """The matrix with subs of each entry: of an exact field's elements, without variables, the matrix.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); matrix([[a, 1]]).subs(x=2)
+            [a 1]
+        """
+        return FFMatrix(self._base, [[e.subs(*args, **kwds) if hasattr(e, "subs") else e for e in r] for r in self._rows], self._ncols)
+
+    substitute = subs
+
+    def derivative(self, *args):
+        """The derivative of each entry, a number: the matrix itself for
+        order 0, else 0.  args are symbolic variables, each with a number of
+        times after it if that isn't 1.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); M = matrix([[a, 1]]); M.derivative(x), M.derivative(x, 0), M.derivative(x, 2)
+            ([0 0], [a 1], [0 0])
+            sage: M.derivative(x, -1)
+            Traceback (most recent call last):
+            ...
+            ValueError: derivative counts must be nonnegative
+        """
+        nf = _sys.modules.get("_sage_nf")
+        if not (self._base is _sa().AA or self._base is _sa().QQbar or nf is not None and nf._nf_embedded(self._base)):
+            raise TypeError("no derivative of the elements of %r" % (self._base,))
+        order, last = 0 if args else 1, False
+        for v in args:
+            if isinstance(v, int):
+                if v < 0:
+                    raise ValueError("derivative counts must be nonnegative")
+                order += v - last
+                last = False
+            elif v is None or (v.is_symbol() if type(v).__name__ == "Expression" else
+                               getattr(v, "_sb_ring_element", False) and v in v.parent().gens()):
+                order, last = order + 1, True
+            else:
+                raise TypeError("argument symb must be a symbol")
+        if not order:
+            return FFMatrix(self._base, [list(r) for r in self._rows], self._ncols)
+        return FFMatrix(self._base, [[0] * self._ncols for _ in self._rows], self._ncols)
+
+    diff = derivative
+
+    def n(self, prec=None, digits=None, algorithm=None):
+        """The matrix of the numerical values of the entries.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); matrix([[a, 1]]).n(digits=5)
+            [1.4142 1.0000]
+        """
+        if getattr(self._base, "_numeric", False):
+            return self._numeric_route("n", (), {k: v for k, v in (("prec", prec), ("digits", digits), ("algorithm", algorithm)) if v is not None})
+        n = _sa().n
+        if not self._rows or not self._ncols:
+            return FFMatrix(n(self._base(0), prec=prec, digits=digits).parent(), [[] for _ in self._rows], self._ncols)
+        return _sa().matrix([[n(e, prec=prec, digits=digits) for e in r] for r in self._rows])
+
+    numerical_approx = n
 
     def _square_for(self, side):
         # (Sage's message names the matrix it works on: the transpose for
@@ -783,18 +863,23 @@ class FFMatrixMethods:
             r, c = (self.ncols(), self.nrows()) if side == "right" else (self.nrows(), self.ncols())
             raise TypeError("matrix must be square, not %d x %d" % (r, c))
 
-    def _eigenvectors(self, side):
-        from _sage_ffmat import _frozen
+    def _eigen_data(self, side, what, extend=True):
+        """(R, [(eigenvalue, multiplicity, basis of its eigenspace, over R)]): R is this field, or QQbar for a
+        number field with an embedding that lacks an eigenvalue."""
         self._square_for(side)
-        ev = self._split_eigenvalues("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar")
-        n = self.nrows()
-        out = []
-        for lam, e in ev:
-            M = self - lam * identity_matrix(self._base, n)
-            if side == "left":
-                M = M.transpose()
-            out.append((lam, _Sequence(_frozen(FFVector(self._base, r)) for r in M._kernel_basis()), _sa().Integer(e)))
-        return out
+        A = self if side == "right" else self.transpose()
+        nf = _sys.modules.get("_sage_nf")
+        if extend and nf is not None and nf._nf_embedded(self._base):
+            data = _nf()._eigen_kernels(A)
+            if data is not None:
+                return _sa().QQbar, data
+        one = identity_matrix(self._base, self.nrows())
+        return self._base, [(lam, e, (A - lam * one)._kernel_basis()) for lam, e in self._split_eigenvalues(what, extend)]
+
+    def _eigenvectors(self, side, extend=True):
+        from _sage_ffmat import _frozen
+        R, data = self._eigen_data(side, "eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar", extend)
+        return [(lam, _Sequence(_frozen(FFVector(R, r)) for r in basis), _sa().Integer(e)) for lam, e, basis in data]
 
     def eigenvectors_right(self, *args, **kwds):
         """[(eigenvalue, basis of the right eigenspace, multiplicity)].
@@ -809,10 +894,21 @@ class FFMatrixMethods:
             ], 1), (3, [
             (1, 1)
             ], 1)]
+
+        Over a number field with an embedding, in QQbar (``J`` has two
+        blocks that aren't diagonalizable)::
+
+            sage: K.<a> = QuadraticField(2); A = matrix(K, 4, 4, [a,1,0,1, 1,2,a,0, 0,1,1,3, 1,0,2,a])
+            sage: J = matrix(K, 4, 4, [0,1,1,0, a,0,0,1, 0,0,0,1, 0,0,a,0])
+            sage: for B in (A, J):
+            ....:     ev = B.eigenvectors_right()
+            ....:     print([(e, len(vs)) for l, vs, e in ev], all((B.n()*v.n() - l.n()*v.n()).norm() < 1e-9 for l, vs, e in ev for v in vs))
+            [(1, 1), (1, 1), (1, 1), (1, 1)] True
+            [(2, 1), (2, 1)] True
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvectors_right", args, kwds)
-        return self._eigenvectors("right")
+        return self._eigenvectors("right", kwds.get("extend", True))
 
     def eigenvectors_left(self, *args, **kwds):
         """[(eigenvalue, basis of the left eigenspace, multiplicity)].
@@ -824,19 +920,19 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvectors_left", args, kwds)
-        return self._eigenvectors("left")
+        return self._eigenvectors("left", kwds.get("extend", True))
 
-    def _eigenspaces(self, side):
-        self._square_for(side)
-        ev = self._split_eigenvalues("eigenspaces of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them over extension fields)" % self._base)
+    def _eigenspaces(self, side, multiplicity=False, format="all"):
+        if format not in ("all", "galois", None):
+            raise ValueError("format keyword must be None, 'all' or 'galois', not %s" % format)
+        nf = _sys.modules.get("_sage_nf")
+        if format == "galois" and nf is not None and nf._nf_embedded(self._base):
+            self._square_for(side)
+            if any(f.degree() > 1 for f, _ in self.charpoly().factor()):
+                raise NotImplementedError("eigenspaces over the field of a root of each factor of the characteristic polynomial (format='galois') are not available over number fields yet; format='all' gives them over QQbar")
+        R, data = self._eigen_data(side, "eigenspaces of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them over extension fields)" % self._base)
         n = self.nrows()
-        out = []
-        for lam, e in ev:
-            M = self - lam * identity_matrix(self._base, n)
-            if side == "left":
-                M = M.transpose()
-            out.append((lam, _UserSubspace(self._base, n, M._kernel_basis())))
-        return _Sequence(out)
+        return _Sequence((lam, _UserSubspace(R, n, basis)) + ((_sa().Integer(e),) if multiplicity else ()) for lam, e, basis in data)
 
     def eigenspaces_right(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, right eigenspace)], each space with its echelon basis
@@ -854,7 +950,7 @@ class FFMatrixMethods:
               User basis matrix:
               [1 0])]
         """
-        return self._eigenspaces("right")
+        return self._eigenspaces("right", algebraic_multiplicity, format)
 
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, left eigenspace)].
@@ -871,7 +967,7 @@ class FFMatrixMethods:
             [  1 100])
             ]
         """
-        return self._eigenspaces("left")
+        return self._eigenspaces("left", algebraic_multiplicity, format)
 
     def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon
@@ -1115,6 +1211,10 @@ class FFMatrixMethods:
         P = _scalar_parent(o)
         if P is None:
             return NotImplemented
+        if _nf_ring(self._base):
+            r = _nf()._scalar_op(self, o, op, left, P)
+            if r is not None:
+                return r
         if P is not _sa().QQ:
             # (a Python float or complex keeps Python's refusal: Sage's names
             # their types, and its own matrix class, not parents)

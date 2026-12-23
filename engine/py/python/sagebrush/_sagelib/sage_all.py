@@ -485,6 +485,7 @@ def show(obj, *more, **options):
 
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
 from _sage_poly import ZZ, QQ, PolynomialRing, Frac, polygen, Polynomial as _Polynomial
+from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
 true, false = True, False
 
@@ -965,6 +966,8 @@ def _rational_cmp(name):
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
+            if name in ("__lt__", "__le__", "__gt__", "__ge__") and issubclass(t, _parents.ComplexOrder):
+                return NotImplemented  # (Sage orders CC and CDF: its own method answers)
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
@@ -1258,7 +1261,8 @@ class Rational(_Fraction):
             return _rational_power(self, e)
         # Fraction may otherwise dispatch to the reflected power with a
         # float base. Preserve the exact rational for modular exponents.
-        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod):
+        # (Python 3.12's own would make the base a float beside a number field element)
+        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod) or type(e).__name__ == "NumberFieldElement":
             return NotImplemented
         return Rational._pow(self, e)
 
@@ -2386,16 +2390,34 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
+    if type(x).__name__ == "Expression" and hasattr(x, "_s"):
+        # (exactly, or a TypeError: int() truncated pi to 3, #19427)
+        return int(x._integer_())
     if hasattr(x, "_is_rational"):
         # (an element of a number field: K(1/2) is refused, where int() truncates it)
         return int(x._integer_())
     # (int() reads bytearrays, and truncates a Decimal; Sage refuses them)
     if not isinstance(x, (bytearray, memoryview)) and not any(c.__module__ == "decimal" for c in type(x).__mro__):
         try:
-            return int(x)
-        except TypeError:
-            pass
+            v = int(x)
+        except (TypeError, OverflowError):
+            v = None
+        except ValueError:  # (an mpmath NaN)
+            if hasattr(x, "parent"):
+                raise
+            v = None
+        # (a number of another library's, such as mpmath's: only one that equals the integer, never truncated, #19420)
+        if v is not None and (hasattr(x, "parent") or _equals_int(x, v)):
+            return v
     raise TypeError("unable to coerce %s to an integer" % type(x))
+
+
+def _equals_int(x, v):
+    """Whether x == v, for a number x that has no Sage parent."""
+    try:
+        return bool(x == v)
+    except Exception:
+        return False
 
 
 def _c_long(base):
@@ -2765,6 +2787,7 @@ def _nf_element_is_prime(K, a):
     also make up norm p^k, which needs the valuations of a, it is refused."""
     if a == 0 or not a.is_integral():
         return False
+    K = getattr(a, "_K", K)  # (the field of an element of an order)
     N = abs(Integer(a.norm()))
     if N == 1:
         return False
@@ -3417,7 +3440,7 @@ def _is_real_number(p):
     return isinstance(p, (int, float, _Fraction)) or type(p).__name__ == "RealNumberMP"
 
 
-class Factorization(_parents.FactorizationOrder, list):
+class Factorization(_FactorizationOrder, list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
     EXAMPLES::
@@ -3434,14 +3457,16 @@ class Factorization(_parents.FactorizationOrder, list):
         self._unit = unit
 
     def unit(self):
-        """The unit: 1 or -1, for an integer or a rational number.
+        """The unit: 1 or -1 for an integer or a rational number.
 
         EXAMPLES::
 
-            sage: factor(-12).unit(), factor(3/4).unit(), Factorization([(2, 3)], unit=-1).unit()
+            sage: factor(-6).unit(), factor(6).unit(), factor(-3/4).unit()
             (-1, 1, -1)
+            sage: Factorization([(3, 2)], unit=1/2).unit()
+            1/2
         """
-        return self._unit
+        return Integer(self._unit) if isinstance(self._unit, int) else self._unit
 
     def _parts(self, show, power):
         """The printed unit and factors: show(p) is a factor's text, and
@@ -3561,6 +3586,8 @@ def factor(n, proof=None, **kwds):
         -1 * 2^3 * 3^2 * 5
         sage: factor(2/15)
         2 * 3^-1 * 5^-1
+        sage: factor(SR(15/2), proof=True)
+        15/2
         sage: R.<x> = ZZ[]
         sage: factor(x^4 - 1)
         (x - 1) * (x + 1) * (x^2 + 1)
@@ -3593,7 +3620,7 @@ def factor(n, proof=None, **kwds):
         return n.factor(**{k: v for k, v in kwds.items() if k not in ("algorithm", "int_", "verbose")})
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
-        if proof:
+        if proof and not isinstance(F, _Expr):
             # the integer factors (a polynomial's content, ...) proven prime
             for p, _ in F:
                 if isinstance(p, int) and not is_prime(p, proof=True):
@@ -3602,7 +3629,7 @@ def factor(n, proof=None, **kwds):
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
-        return Factorization(pairs, num.unit())
+        return Factorization(pairs, num._unit)
     n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")

@@ -12,6 +12,7 @@ engine (engine/mpoly): such a polynomial may hold only the engine's bytes,
 and its dict is made when something asks for it."""
 
 from fractions import Fraction as _F
+from _parents import FactorizationOrder as _FactorizationOrder
 import math
 
 try:  # the CPython package
@@ -398,8 +399,7 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
-from _parents import FactorizationOrder as _FactorizationOrder
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, fraction_member as _fraction_member, member as _member, polynomial_member as _polynomial_member  # Sage's generic parent methods (defaults)
 class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
 
@@ -747,19 +747,7 @@ class MPolynomialRing_(_ParentMethods):
     __mul__ = __rmul__
 
     def __contains__(self, x):
-        if isinstance(x, MPolynomial):
-            # (as Sage: x is the element it converts to)
-            if x._ring == self:
-                return True
-            try:
-                return self(x) == x
-            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-                return False
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _polynomial_member(self, x)
 
     def __getitem__(self, names):
         return _sa().PolynomialRing(self, names)
@@ -851,8 +839,13 @@ class MPolynomialRing_(_ParentMethods):
                 if not isinstance(e, tuple) or (not inexact and len(e) != self._n):
                     raise TypeError("tuple key must have same length as ngens")
                 e = tuple(_dict_int(t) for t in e)
+                given = e
                 if inexact and len(e) != self._n:
                     if not c:
+                        # (it still replaces an earlier coefficient of its key)
+                        e = e[:self._n] + (0,) * (self._n - len(e))
+                        if given in d.get(e, ()):
+                            d[e][given] = c
                         continue
                     if any(e[self._n:]):
                         raise IndexError("tuple index out of range")
@@ -861,10 +854,19 @@ class MPolynomialRing_(_ParentMethods):
                     raise OverflowError("can't convert negative value to unsigned long")
                 # In exact rings, terms coinciding after truncation drop
                 # out in pairs, irrespective of their nonzero coefficients.
-                if not inexact and e in d:
-                    del d[e]
+                c = c if dom.generic else dom._conv(c)
+                if inexact:
+                    # (a later key equal to an earlier one once truncated, as
+                    # (3/2, 0) and (1, 0), replaces it; keys of different
+                    # lengths, (1,) and (1, 0), name one monomial, whose
+                    # coefficient is their sum)
+                    d.setdefault(e, {})[given] = c
+                elif e not in d:
+                    d[e] = c
                 else:
-                    d[e] = c if dom.generic else dom._conv(c)
+                    del d[e]
+            if inexact:
+                d = {e: sum(list(t.values())[1:], next(iter(t.values()))) for e, t in d.items()}
             return MPolynomial(self, d)
         if isinstance(x, str):
             return _eval_string(self, x)
@@ -2797,7 +2799,7 @@ def _parent_of(o):
         return sa.RDF
     if type(o) is complex:
         return sa.CDF
-    A = sa.parent(o)
+    A = o._K if type(o).__name__ == "NumberFieldElement" else sa.parent(o)  # (the field of an element of an order)
     return A if hasattr(A, "characteristic") else None
 
 
@@ -4834,6 +4836,9 @@ class _FractionField:
     def __repr__(self):
         return "Fraction Field of %r" % (self._R,)
 
+    def __contains__(self, x):
+        return _fraction_member(self, x)
+
     def __eq__(self, o):
         return isinstance(o, _FractionField) and o._R == self._R
 
@@ -4865,9 +4870,6 @@ class _FractionField:
             0
         """
         return self._R.characteristic()
-
-    def gen(self, i=0):
-        return self(self._R.gen(i))
 
     def __call__(self, num, den=None):
         """The fraction num/den.
@@ -4918,6 +4920,16 @@ class _FractionField:
             (x, y)
         """
         return tuple(self(g) for g in self._R.gens())
+
+    def gen(self, i=0):
+        """The i-th variable.
+
+        EXAMPLES::
+
+            sage: F = QQ['x,y'].fraction_field(); F.gen(0), F.gen(1), 1/F.gen(1)
+            (x, y, 1/y)
+        """
+        return self(self._R.gen(i))
 
 
 def _quotient(a, b):
@@ -7342,6 +7354,9 @@ class QuotientRing_:
 
     def __repr__(self):
         return "Quotient of %r by the ideal (%s)" % (self._R, ", ".join(repr(g) for g in self._I._gens))
+
+    def __contains__(self, x):
+        return x._Q is self or _member(self, x) if isinstance(x, QuotientRingElement) else _polynomial_member(self._R, x)
 
     def __call__(self, x=0):
         if isinstance(x, QuotientRingElement):
