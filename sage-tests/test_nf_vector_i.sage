@@ -54,3 +54,7 @@ for F in (NumberField(x^4 + 1, 'c', embedding=CC(0.7, 0.7)), NumberField(x^4 + 1
     print([matrix(F, 1, [c^2]) == I, matrix(F, 1, [-1]) == I^2, matrix(F, 1, [0]) == I - I, matrix(F, 0, 0) == I, matrix(F, 1, 2, [0, 0]) == I - I, vector(F, [0, 0]) == I - I])
 c = NumberField(x^4 + 1, 'c', embedding=CC(0.7, 0.7)).gen(); print(vector([c, 1])*I, I*matrix(c.parent(), 1, [c + 1]))
 c = QQ[I + sqrt(2)].gen(); print(vector([c, 1])*I)
+
+# i of one field is i of another
+a = NumberField(x^4 + 1, 'a', embedding=CC(0.7, 0.7)).gen(); b = NumberField(x^4 + 1, 'b', embedding=CC(-0.7, 0.7)).gen(); i = QuadraticField(-1).gen(); w = CyclotomicField(8).gen(); m = QuadraticField(-4, 'm').gen(); p = NumberField(x^4 + 1, 'p').gen(); r = QuadraticField(2, 'r').gen()
+print([a^2 == I, a^2 == i, i == a^2, a^2 == w^2, w^2 == a^2, b^2 == -i, b^2 == i, m/2 == a^2, 2*a^2 + 3 == 3 + 2*i, 2*a^2 + 3 == 3 + 2*w^2, a == w, a^2 == r, p^2 == i, p^2 == I, i == CyclotomicField(4).gen(), m == 2*CyclotomicField(12).gen()^3])

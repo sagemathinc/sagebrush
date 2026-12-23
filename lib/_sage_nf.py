@@ -1535,9 +1535,11 @@ class NumberFieldElement(_RationalValue):
                 return self._c == other._c if m == n else _more()._cyclo_lowest(m, self._c) == _more()._cyclo_lowest(n, other._c)
             # in different fields only rational numbers compare, as the
             # rationals they are (K(1) == 1 == L(1); hashes agree)
-            if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
-                return self._c[0] == other._c[0]
-            return False
+            if all(c == 0 for c in self._c[1:]) or all(c == 0 for c in other._c[1:]):
+                return self._c[0] == other._c[0] and not any(self._c[1:]) and not any(other._c[1:])
+            # (a + b*i in two fields that hold i is one number: they are compared as such)
+            g = _more()._gaussian_of(self)
+            return g is not None and g == _more()._gaussian_of(other)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:

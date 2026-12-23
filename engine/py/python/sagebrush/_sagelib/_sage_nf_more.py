@@ -116,27 +116,31 @@ def _quadratic_parts(x):
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
 
 
+def _gaussian_of(x):
+    """(a, b), rational, with x = a + b*i for the i of x's field by its embedding (_i_of); None for another x."""
+    from _sage_ffmat_nf import _i_of
+    try:
+        i = _i_of(x._K)
+    except NotImplementedError:
+        return None
+    if i is None:
+        return None
+    c, d = x._c, i._c
+    k = next(k for k in range(1, len(d)) if d[k])
+    b = _F(c[k]) / d[k]
+    return (c[0] - b * d[0], b) if all(u == b * v for u, v in zip(c[1:], d[1:])) else None
+
+
 def _hash(x):
     """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
     coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
     hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
-    K, c = x._K, x._c
-    n = _cyclo_order(K)
-    if n is not None:
-        n, c = _cyclo_lowest(n, c)
-        if n != 4:
-            return hash((n, c))
-        a, b = c
-    else:
-        if K._n != 2 or K._emb is None:
-            return hash(tuple(c))
-        a, b, D = _quadratic_parts(x)
-        r = _rational_root(-D) if D < 0 else None
-        if r is None:
-            return hash(tuple(c))
-        b = b * r
-    from _sage_expr import _gaussian_hash
-    return _gaussian_hash(_F(a), _F(b))
+    g = _gaussian_of(x)
+    if g is not None:
+        from _sage_expr import _gaussian_hash
+        return _gaussian_hash(_F(g[0]), _F(g[1]))
+    n = _cyclo_order(x._K)
+    return hash(tuple(x._c)) if n is None else hash(_cyclo_lowest(n, x._c))
 
 
 def _from_expression(e, K):
