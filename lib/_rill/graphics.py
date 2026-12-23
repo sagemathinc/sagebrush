@@ -1336,7 +1336,8 @@ class _Box(_graphics.Primitive):
 
 def _xy_prims(G, pairs, t, style, usr, pin, base):
     """The primitives of points or lines; pin: the plot region in inches, base: the plot's par("cex")."""
-    color = style["col"]
+    # (without col: the page's ink, black on a light page, as points and par("col"))
+    color = style["col"] or "currentColor"
     out = []
     width = _stroke(style["lwd"])
     lty = style.get("lty", 1)
@@ -1385,7 +1386,7 @@ def _xy_prims(G, pairs, t, style, usr, pin, base):
 
 
 def _line_prim(G, line, style, usr):
-    color, width = style["col"], _stroke(style["lwd"])
+    color, width = style["col"] or "currentColor", _stroke(style["lwd"])
     if line[0] == "h":
         return G.AxLine(line[1], False, color=color, thickness=width)
     if line[0] == "v":

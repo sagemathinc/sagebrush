@@ -680,3 +680,20 @@ print(json.dumps([[[warned(a % h), strokes(a % (h + ', col = "red"'))] for a in 
   const some = [[2, 2], [2, 5], [1, 1], [0, 3]], none = [[0, 2], [0, 3], [0, 1], [0, 1]];
   assert.deepEqual(got, [some, some, none, none, none]);
 });
+
+test("R graphics: lines without col are drawn in the page's ink, as points are", () => {
+  // (R 4.5.3 draws them black, par("col"); the page's ink is black on a light page and light on a dark one)
+  const got = run(SHOW + `
+import re
+plain = ["plot(1:3, type = 'l')", "plot(1:3, type = 'b')", "plot(1:3, type = 'o')", "plot(1:3, type = 'n'); lines(3:1)", "curve(sin, 0, 1)", "plot(sin, 0, 1)",
+         "plot(1:3, type = 'n'); abline(0, 1)", "plot(1:3, type = 'n'); abline(h = 2, v = 2)", "qqnorm(1:5); qqline(1:5)",
+         "plot(1:3, type = 'n'); legend('top', 'a', lty = 1)", "boxplot(1:9)"]
+def strokes(src):
+    return sorted(set(re.findall(r'stroke="([^"]*)"', "".join(map(str, figures(src))))))
+print(json.dumps([[strokes(s) for s in plain], strokes("plot(1:3, type = 'l', col = 'red')"), strokes("plot(1:3, type = 'l', col = 'black')"),
+                  strokes("matplot(cbind(1:3, 3:1), type = 'l')")]))
+`);
+  for (const strokes of got[0]) assert.deepEqual(strokes, ["currentColor"]);
+  assert.deepEqual(got.slice(1), [["#FF0000", "currentColor"], ["#000000", "currentColor"], ["#000000", "#DF536B", "currentColor"]],
+    "a colour that is given stays (the frame has the page's ink), and matplot() starts with black and red");
+});
