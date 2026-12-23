@@ -1463,9 +1463,31 @@ class _Reader:
         return self.mul(s, self.invert(c)) if name == "tan" else self.mul(c, self.invert(s))
 
 
+def _signum(v):
+    return (v > 0) - (v < 0)
+
+
 class _DoubleReader(_Reader):
     """A reader that takes an undecided floor, ceil or sgn of a real constant
     from its double, as int(float(x)) did."""
+
+    def read(self, e):
+        try:
+            return super().read(e)
+        except _Stop:
+            # (the work went into the argument: decide it by itself)
+            name = e._op()[0][4:]
+            if name not in ("floor", "ceil", "sgn", "sign"):
+                raise
+            self.work, x = 0, e.operands()[0]
+            n = _whole(x, name) if name in ("floor", "ceil") else None
+            f = {"floor": math.floor, "ceil": math.ceil}.get(name, _signum)
+            form = _const(n) if n is not None else self.by_double(None, x, f)
+            if form is None:
+                raise
+            c = _rational(form)
+            r = self.memo[e._s] = form, Expression(_rat_s(c.numerator))
+            return r
 
     def by_double(self, r, x, f):
         if r is None:
@@ -1483,7 +1505,7 @@ class _DoubleReader(_Reader):
         return self.by_double(super()._ceil(forms, xs), xs[0], math.ceil)
 
     def _sgn(self, forms, xs):
-        return self.by_double(super()._sgn(forms, xs), xs[0], lambda v: (v > 0) - (v < 0))
+        return self.by_double(super()._sgn(forms, xs), xs[0], _signum)
 
     _sign = _sgn
 

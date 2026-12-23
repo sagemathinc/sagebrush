@@ -181,3 +181,9 @@ prime-field element modulo the rational zero -> 2 | Finite Field of size 5
 residue modulo a fraction -> 7 | Ring of integers modulo 17
 residue modulo the symbolic one -> 1 | Ring of integers modulo 17
 residue modulo a string -> 4 | Integer Ring
+a residue, an element and a fraction modulo 1.00000000000000 in Real Field with 53 bits of precision -> [1, 1, 1]
+a residue, an element and a fraction modulo 1 in Ring of integers modulo 19 -> [1, 1, 1]
+a residue, an element and a fraction modulo 1 in Finite Field of size 3 -> [1, 1, 1]
+a residue, an element and a fraction modulo 1 in Univariate Polynomial Ring in z over Integer Ring -> [1, 1, 1]
+a residue, an element and a fraction modulo 1 in Algebraic Real Field -> [1, 1, 1]
+units of the integers as polynomials -> [1, -1, -1, 1, 0]

@@ -243,3 +243,6 @@ show("prime-field element modulo the rational zero", lambda: inverse_mod(GF(_sag
 show("residue modulo a fraction", lambda: inverse_mod(Mod(_sage_const_5 , _sage_const_17 ), _sage_const_7 /_sage_const_2 ), True)
 show("residue modulo the symbolic one", lambda: inverse_mod(Mod(_sage_const_5 , _sage_const_17 ), SR(_sage_const_1 )), True)
 show("residue modulo a string", lambda: inverse_mod(Mod(_sage_const_5 , _sage_const_17 ), '19'), True)
+for w in (RR(_sage_const_1 ), Mod(_sage_const_1 , _sage_const_19 ), GF(_sage_const_3 )(_sage_const_1 ), z**_sage_const_0 , AA(_sage_const_1 )):
+    show("a residue, an element and a fraction modulo %s in %s" % (w, w.parent()), lambda: [inverse_mod(Mod(_sage_const_2 , _sage_const_6 ), w), inverse_mod(GF(_sage_const_9 , 'c').gen(), w), inverse_mod(QQ(_sage_const_2 )/_sage_const_3 , w)])
+show("units of the integers as polynomials", lambda: [inverse_mod(z**_sage_const_0 , _sage_const_1 ), inverse_mod(-z**_sage_const_0 , _sage_const_2 ), inverse_mod(-z**_sage_const_0 , z**_sage_const_0 ), inverse_mod(_sage_const_3 *z**_sage_const_0 , _sage_const_2 ), inverse_mod(z+_sage_const_1 , _sage_const_1 )])

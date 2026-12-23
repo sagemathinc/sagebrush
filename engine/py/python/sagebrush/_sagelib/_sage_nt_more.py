@@ -204,17 +204,22 @@ def _check_modulus(a, m):
     elif isinstance(m, (str, bytes, _Expr)) or (_real_kind(m) is not None and isinstance(a, Polynomial_ff)):
         _no_parent(a, m)
 
+def _is_modulus_one(m):
+    # (Sage compares the modulus, of any type but str and bool, with 1 first)
+    if isinstance(m, _Expr):
+        return m._s == SR(1)._s
+    return not (m is None or m is True or isinstance(m, str)) and bool(m == 1)
+
+
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
     if isinstance(a, _Expr):
         return pow(a, -1, m)   # (as before, a TypeError)
     from _sage_ff import FiniteFieldElement, IntegerMod
     residue = isinstance(a, (IntegerMod, FiniteFieldElement))
-    if (residue or isinstance(a, Rational)) and isinstance(m, (int, _Fraction)) and m == 1 and m is not True:
+    if (residue or isinstance(a, Rational)) and _is_modulus_one(m):
         return a.parent()(1)
     if residue:
-        if isinstance(m, _Expr) and m._s == SR(1)._s:
-            return a.parent()(1)
         if isinstance(m, str):
             m = Integer(m)
         if isinstance(m, int):
@@ -559,6 +564,8 @@ def _poly_inverse_mod_integer(self, modulus):
     from math import gcd
     R = self._ring
     modulus = abs(int(modulus))
+    if self.degree() == 0 and abs(self[0]) == 1:
+        return self
     if modulus == 1:
         return R(0)
     if modulus == 0 and self.degree() > 0:
