@@ -54,9 +54,9 @@ test("indexed assignment and deletion: sizes must agree, and selecting nothing c
     ["a = zeros(0,0,0); a([],:,:) = zeros(3,0);", "isequal(size(a), [0 0 0])"],
     ["a = zeros(0,2,3); a(:,[],4) = zeros(3,0);", "isequal(size(a), [0 2 3])"],
     // (single dimensions in the right side; an assignment that doesn't conform may be an error or leave a as it is)
-    ["a = zeros(0,0); try, a([],:,1) = zeros(0,1,3); catch, end", "isequal(size(a), [0 0])"],
-    ["a = cell(0,0); try, a([],:,1) = cell(0,1,3); catch, end", "isequal(size(a), [0 0])"],
-    ["a = zeros(0,0); try, a([],:,:) = zeros(0,2,1,3); catch, end", "isequal(size(a), [0 0])"],
+    ["a = zeros(0,0); try, a([],:,1) = zeros(0,1,3); catch, end;", "isequal(size(a), [0 0])"],
+    ["a = cell(0,0); try, a([],:,1) = cell(0,1,3); catch, end;", "isequal(size(a), [0 0])"],
+    ["a = zeros(0,0); try, a([],:,:) = zeros(0,2,1,3); catch, end;", "isequal(size(a), [0 0])"],
     ["a = zeros(0,0); a([],:,1) = zeros(0,3);", "isequal(size(a), [0 3])"],
     ["a = zeros(0,0); a([],:) = zeros(0,1,3);", "isequal(size(a), [0 3])"],
     ["a = zeros(0,0); a(:,[],2) = zeros(1,3,0);", "isequal(size(a), [3 0 2])"],
