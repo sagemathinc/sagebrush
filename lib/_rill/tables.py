@@ -435,7 +435,8 @@ def prop_table(sess, call, args):
                     stride *= d
                 rest //= d
             return at
-        # (each total as R's sum makes it: integers exactly, doubles in an extended accumulator, rounded once)
+        # (each total as sum() gives it, ?proportions: "divided by the appropriate marginal sums"; ?sum: "Where
+        # possible extended-precision accumulators are used": doubles rounded once at the end, integers exact; R 4.5.3, rill-tests/table/test_15.R#prop-table-extended-total)
         from .summary import _LD
         double = x.type == "double"
         sums = [_LD() if double else 0] * groups

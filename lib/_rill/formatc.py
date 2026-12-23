@@ -40,9 +40,10 @@ _IGNORED = frozenset(chr(c) for c in list(range(1, 9)) + list(range(14, 32)) + [
 
 
 def _text_width_negative(v):
-    """Whether v is one string that R's formatC() takes as negative for strings: it compares the string itself
-    with "0", in its collation (R 4.5.3: "-0", "-0.5" and " 5" are, "5", "0.5" and "5<tab>" aren't), which its first
-    character not ignored decides."""
+    """Whether v is one string that counts as a negative width when x is character: one that sorts before "0"
+    (?Comparison: strings compare in the locale's collation), whatever number it reads as.  R 4.5.3's outputs: "-0",
+    "-0.5" and " 5" are negative, "5", "0.5" and "5<tab>" aren't (rill-tests/print/test_22297.R,
+    #fmtc-22297-negative-text-width).  The first character that collation doesn't ignore decides."""
     if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
         return False
     for c in v.data[0]:

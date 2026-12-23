@@ -829,6 +829,11 @@
    "out_sha256": "866c735d118fd52bab534dc960609420aa47357fe7c5455fae06c9a4535c1542",
    "r_sha256": "e7ac720a6ee1a4ec267c294b471957856394f8d0ce6603d2ed72a7e19800614c"
   },
+  "rill-tests/fac/test_15.R": {
+   "cases": 1,
+   "out_sha256": "eb9c4917d1b0b136f2820725940621565d8f9076b06b07965bfa32afc8fdfeab",
+   "r_sha256": "38ce031ecb621d313bf1a484dee64192f13113b4ed6b2815d1654397c922f75b"
+  },
   "rill-tests/fac/test_16945.R": {
    "cases": 3,
    "out_sha256": "35563fc6bb95ec06d76e12533a2c7d3cb85569331fff843fdd7b8d8bc91eee51",
@@ -1044,6 +1049,11 @@
    "cases": 156,
    "out_sha256": "d0c98c65fb07a015e21224bed0fd9231d704eb5bc01e9317b1b27cd1c74a5510",
    "r_sha256": "e2888e3ff85226facb449bb5240a276d1e6b2c32fb450b14025a78cd04258e37"
+  },
+  "rill-tests/group/test_3.R": {
+   "cases": 1,
+   "out_sha256": "dc7d89b1bca5c3a3df47e03b7b99a1d6529759a5f0c099105399680e9c402bb3",
+   "r_sha256": "25ffa46dec20058b56c5460d88cd5fd7bcdd9c23507b9ac0ddee0928ad6ac39c"
   },
   "rill-tests/heldout/a1/test_1.R": {
    "cases": 93,
@@ -1420,6 +1430,11 @@
    "out_sha256": "5838485065d8fc62bead93229517eea72d3611ea097f7552394e4d5db92da5c3",
    "r_sha256": "fefb95bcc4a1f0a4690e59de8bdf7d26a925ab3a6655b2ae9ac2e12497444204"
   },
+  "rill-tests/pretty/test_2.R": {
+   "cases": 7,
+   "out_sha256": "26f671ca4faff927810d2373a72df532d757466487ec05bc9798d03ba60376ad",
+   "r_sha256": "2fb3da77da75e63e7721587cd138944680f86172e02c7092c965f3765cde0040"
+  },
   "rill-tests/pretty/test_22464.R": {
    "cases": 76,
    "out_sha256": "5a870a2092f36df04bef39800042a8beeb34646569e1eefdbff0c092fbb50174",
@@ -1784,6 +1799,11 @@
    "cases": 53,
    "out_sha256": "e6f13596dd0c101f70a3da6f65d9b8d2da58cf5dfe36d6659f472fd34b5e9c2c",
    "r_sha256": "800d2d2e0a0062fc60ec2540e822815e02f36b6dba663467345b996afc1c2bd5"
+  },
+  "rill-tests/table/test_15.R": {
+   "cases": 2,
+   "out_sha256": "2d31c1c7a2ce32c2baa9a27f9ca1a305150c46cfedfd799864d5a97b69587cea",
+   "r_sha256": "c5a58693d2c27b1d5c1877c5dee9603bd4d3ea0bed07044d8a2fecbd0113ad81"
   },
   "rill-tests/table/test_2.R": {
    "cases": 15,

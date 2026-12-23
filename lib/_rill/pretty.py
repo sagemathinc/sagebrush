@@ -36,10 +36,9 @@ eps.correct and both the default and the graphics engine's settings.
   range 'cell'=0.4, increased to 2.22507" (pretty(1:3, f.min = 1e308) is c(0, 2, 4)).
 - .pretty() of no finite values is an invisible NULL, before any other argument is evaluated.
 
-Refused: a range ending at -0 with eps.correct (the sign of R's zero there isn't modelled), ranges so narrow for
-their size that lo/unit passes 2^43 (R's counting there depends on rounding Rill doesn't reproduce), magnitudes past
-1e250 or cells below 1e-250 even after f.min's correction, a complex x with a nonzero imaginary part, high.u.bias or
-u5.bias of more than one value, and pretty()'s eps.correct of more than one value (an error in R).
+Refused: a range ending at -0 with eps.correct (the sign of R's zero there isn't modelled), a count of units past
+MAX_COUNT, magnitudes past MAX_MAGNITUDE, a cell that underflows to 0, a complex x with a nonzero imaginary part,
+high.u.bias or u5.bias of more than one value, and pretty()'s eps.correct of more than one value (an error in R).
 """
 
 import math
@@ -50,9 +49,14 @@ from .values import NULL, RList, RVector
 
 EPS = 2.220446049250313e-16
 XMIN = 2.2250738585072014e-308
-# (past these, R's own arithmetic, not this model, decides: refused)
-MAX_COUNT = 2.0 ** 43
-MAX_MAGNITUDE = 1e250
+# Refused past these.  A count of units: a double holds each whole number up to 2^53 only, and past that a step of 1
+# no longer moves it; the counts up to 2^51 are compared with R 4.5.3 (rill-tests/pretty/test_2.R#narrow-ranges), and
+# only a shrink.sml under about 1e-14 gives a larger one.
+MAX_COUNT = 2.0 ** 51
+# A magnitude, and the cell shrink.sml makes of it: with c the cell of pretty_core, c <= 2 |x|, a unit is at most 10 c
+# and min.n of them at most 20 |x|, so up to 2^1018 every step stays below the largest double, 2^1024
+# (rill-tests/pretty/test_2.R#large-values, up to 2.5e306).
+MAX_MAGNITUDE = 2.0 ** 1018
 
 
 def _unit(c, h, f):
@@ -85,8 +89,8 @@ def pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct,
     """(ns, nu, unit, l, u): .pretty()'s counts and unit (bounds = FALSE) and its ends (bounds = TRUE); warn(message)
     gives R's warning where f.min corrects the cell (without it, the graphics' callers, none is given)."""
     h, f = high_u_bias, u5_bias
-    if max(abs(lo), abs(hi)) > MAX_MAGNITUDE:
-        raise NotSupported("pretty() of values past 1e250")
+    if max(abs(lo), abs(hi)) * max(1.0, shrink_sml) > MAX_MAGNITUDE:
+        raise NotSupported("pretty() of values this large")
     if eps_correct and 0 in (lo, hi) and math.copysign(1.0, lo if lo == 0 else hi) < 0:
         # (the sign of R's zero bound there isn't modelled)
         raise NotSupported("pretty(eps.correct =) of a range ending at -0")
@@ -101,15 +105,14 @@ def pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct,
         c = cell * shrink_sml / max(1, min_n)
     else:
         c = d / max(1, n)
-    if not math.isfinite(c):
+    if not c > 0:
+        # (it underflowed)
         raise NotSupported("pretty() of a range this small")
     if c < f_min * XMIN:
         # (R corrects the cell and warns: pretty(1:3, f.min = 1e308) is c(0, 2, 4))
         if warn is not None:
-            warn("R_pretty(): very small range 'cell'=%g, increased to %g" % (c, f_min * XMIN))
+            warn("R_pretty(): very small range 'cell'=%.3g, increased to %g" % (c, f_min * XMIN))
         c = f_min * XMIN
-    if c < 1e-250:
-        raise NotSupported("pretty() of a range this small")
     unit = _unit(c, h, f)
     lo_, hi_ = _moved(lo, hi) if eps_correct and (eps_correct >= 2 or not small) else (lo, hi)
     if max(abs(lo_), abs(hi_)) / unit > MAX_COUNT:
@@ -364,8 +367,9 @@ def _forced(args, names):
 
 
 def _snaps(a):
-    """Whether pretty() sets a value near 0 to 0: R's own `!eps.correct`, of eps.correct's first element as given,
-    not as the integer the computation reads (0.5 is not 0, so nothing is set to 0)."""
+    """Whether pretty() sets a value near 0 to 0: when eps.correct's first element, as given, is 0.  The computation
+    reads eps.correct as an integer, this doesn't: with 0.5 no bound is moved, and no value is set to 0 either (R 4.5.3,
+    rill-tests/pretty/test_1.R#pretty-eps-correct-fraction-no-zeroing, #pretty-f-min-correction-eps-correct-fraction)."""
     v = a.get("eps.correct")
     if v is None:
         return True
@@ -489,7 +493,9 @@ def _dot_pretty_list(bounds, ns, nu, unit, l, u):
 
 
 def nclass_sturges(sess, call, args):
-    """nclass.Sturges(x): Sturges' formula, ceiling(log2(length(x)) + 1), a double; -Inf for no values."""
+    """nclass.Sturges(x): Sturges' formula (H. A. Sturges, The choice of a class interval, Journal of the American
+    Statistical Association 21 (1926) 65-66; ?nclass.Sturges names it), 1 + log2(n) classes, rounded up: a double;
+    -Inf for no values (rill-tests/pretty/test_2.R#sturges, each side of the powers of 2)."""
     x = args[0][1]
     if x is NULL:
         k = 0
