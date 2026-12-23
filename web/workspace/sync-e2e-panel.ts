@@ -59,7 +59,7 @@ export const RESET_CONFIRM = "Reset this device?\n\nThis browser's encryption ke
 export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on encrypted sync.";
 export const UNCONFIRMED_LINE = "This browser's recovery code may never have been saved. Keep this browser until you know you have a saved recovery code. If you lose both, your encrypted files can't be recovered.";
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
-export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, remove that extra device from your other device's list.";
+export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use: a browser can't be removed from the account here yet.";
 export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
 export const COMPARE_HERE = "Check that your other device shows this same code:";
 export const COMPARE_THERE = "Check that the new browser shows this same code:";
@@ -84,7 +84,8 @@ const addedLine = (name: string) => `Added ${name}. It syncs your encrypted file
 export const LAPSED_LINE = "The device wasn't added: your approval is too old, or your account's devices changed since. Start again.";
 /** "Don't add it" chosen for a device that was added after all (an earlier Finish whose answer was lost), and when that
  * can't be told. */
-export const TOO_LATE_LINE = "This device was already added. If you don't want it, remove it from your account's devices.";
+export const TOO_LATE_LINE = "This browser was already added to your account, so nothing changed. A browser can't be removed from the account here yet.";
+export const CLI_TOO_LATE_LINE = "This device was already added. If you don't want it, choose Remove beside its name in the list.";
 export const UNTOLD_LINE = "Couldn't check whether the device was already added, so nothing changed. Try again when you're online.";
 /** Adding a command-line device: what to do with its code, and what to compare. */
 export const CLI_INTRO = "On the other computer, run this command, and paste the code when it asks:";
@@ -497,7 +498,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         known = r !== "pending";
         // (its terminal, still waiting, is told)
         if (r === "dropped" && x.cli && !(await k.endCode(x.session))) outcome = { text: CLI_NOT_ENDED, cls: "note warn" };
-        if (r !== "dropped") outcome = { text: r === "done" ? TOO_LATE_LINE : UNTOLD_LINE, cls: "note warn" };
+        if (r !== "dropped") outcome = { text: r === "done" ? (x.cli ? CLI_TOO_LATE_LINE : TOO_LATE_LINE) : UNTOLD_LINE, cls: "note warn" };
       } else {
         const r = await k.finishEnrollment(x);
         known = r !== "pending";

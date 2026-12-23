@@ -588,12 +588,12 @@ try {
       const after = text(); click("Finish adding it"); for (let i = 0; i < 100 && !text().includes(Panel.LAPSED_LINE); i++) await new Promise((r) => setTimeout(r, 25));
       return { none, calls, after, lapsed: text().includes(Panel.LAPSED_LINE) }; })()`);
     ok(drop.none.length === 0 && J(drop.calls) === J(["drop s2", "finish s1"]) && drop.after.includes("“one”") && !drop.after.includes("“two”") && drop.lapsed, "two waiting: Don't add it drops that one alone; one that lapsed says so", drop);
-    const told = await P.ev(`(async () => { const out = []; for (const r of ["done", "pending"]) {
-      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [{ session: "s1", name: "one" }], dropEnrollment: async () => r };
+    const told = await P.ev(`(async () => { const out = []; for (const [r, cli] of [["done"], ["pending"], ["done", true]]) {
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [{ session: "s1", name: "one", ...(cli ? { cli } : {}) }], dropEnrollment: async () => r };
       await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
-      const want = r === "done" ? Panel.TOO_LATE_LINE : Panel.UNTOLD_LINE; click("Don't add it"); for (let i = 0; i < 100 && !text().includes(want); i++) await new Promise((r) => setTimeout(r, 25)); out.push(text().includes(want)); }
+      const want = cli ? Panel.CLI_TOO_LATE_LINE : r === "done" ? Panel.TOO_LATE_LINE : Panel.UNTOLD_LINE; click("Don't add it"); for (let i = 0; i < 100 && !text().includes(want); i++) await new Promise((r) => setTimeout(r, 25)); out.push(text().includes(want)); }
       return out; })()`);
-    ok(J(told) === "[true,true]", "Don't add it for a device that was added already, or when that can't be checked: said so", told);
+    ok(J(told) === "[true,true,true]", "Don't add it for a browser or a command-line device that was added already, or when that can't be checked: said so", told);
     // (its record gone while it is asked about, and the chain unreadable: still asked about, until it is known)
     const kept = await P.ev(`(async () => { const said = ["pending", "throw", "pending", "done"], calls = []; let left = [{ session: "s1", name: "one", device: "d1" }]; const out = [];
       const act = (what) => async (x) => { calls.push(what + " " + x.device); left = []; const r = said.shift(); if (r === "throw") throw new Error("offline"); return r; };
