@@ -2149,6 +2149,9 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // asking WorkOS, so it works past the hour, past the grace and while WorkOS is down; same-origin was checked above)
     const s = await sessionForSignOut(req, env);
     if (!s) return err(401, "sign in first");
+    // (the account the page asked about: another one signed in meanwhile, in another tab, is never signed out for it)
+    const asked = (await req.json().catch(() => null)) as { account?: unknown } | null;
+    if (asked?.account !== undefined && asked.account !== s.id) return err(409, "another account is signed in now");
     // (the registered hooks: `ending` first, which can refuse the sign-out with nothing changed (then sign out again);
     // `ended` after, with the sessions this deleted, so one made in between is handed on too)
     let before: unknown;

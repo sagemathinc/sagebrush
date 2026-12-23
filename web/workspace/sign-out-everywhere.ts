@@ -26,6 +26,7 @@ export const NOT_HERE = "Command-line devices, if you have any, stay signed in. 
 export const UNREAD = "Your command-line devices couldn't be checked. If you have any, they stay signed in.";
 export const POST_FAILED = "Signing out didn't finish, so some browsers may still be signed in. Try again.";
 export const POST_SIGNED_OUT = "This browser is already signed out. To be sure that the others are too, sign in here and choose Sign out everywhere again.";
+export const POST_OTHER = "Another account is signed in to this browser now, so nobody was signed out. Reload the page to see which.";
 export const oneConfirm = (name: string) => `Sign out the command-line device “${name}”?\n\nIt will no longer be able to open or change your account's encrypted files. Files already on that computer stay there. To use it again, add it with a new code.`;
 export const oneDone = (name: string) => `Signed out “${name}”.`;
 const quoted = (names: string[]) => names.map((n) => `“${n}”`).join(", ");
@@ -216,9 +217,9 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
         busy = "post";
         say("Signing out…");
         draw();
-        const r = await fetch(EVERYWHERE_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(POST_MS) }).catch(() => null);
+        const r = await fetch(EVERYWHERE_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: host.account }), signal: AbortSignal.timeout(POST_MS) }).catch(() => null);
         if (r?.ok) return await host.signedOut();
-        say((out ? DEVICES_OUT + " " : "") + (r?.status === 401 ? POST_SIGNED_OUT : POST_FAILED), true);
+        say((out ? DEVICES_OUT + " " : "") + (r?.status === 401 ? POST_SIGNED_OUT : r?.status === 409 ? POST_OTHER : POST_FAILED), true);
       });
     } finally {
       busy = null;

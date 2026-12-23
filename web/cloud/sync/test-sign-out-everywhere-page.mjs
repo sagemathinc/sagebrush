@@ -149,6 +149,16 @@ try {
     ok(J(await both(s)) === J([false, false]), "and it goes through once the server can");
   }
 
+  // ---- another account signed in to this browser since the page loaded (in another tab)
+  {
+    const s = await open(PLAIN);
+    await dialog();
+    cookie = await h.signIn(OTHER);
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_OTHER)`, 15000);
+    ok((await signedIn(cookie)) && (await signedIn(bystander)) && J(await both(s)) === J([true, true]), "another account is signed in here by now: neither account is signed out, and it says so");
+  }
+
   // ---- the account's keys, and two command-line devices
   let hashA;
   const keysFor = async (account) => {

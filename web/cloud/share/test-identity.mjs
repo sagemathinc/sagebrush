@@ -1524,6 +1524,17 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const gotEnds = Object.fromEntries((got?.sessions ?? []).map((s) => [s.session, s.ends]));
   ok(r.status === 200 && calls.length === 2 && calls[0].hook === "ending" && calls[0].live === 3 && got.before === calls[0].mark && got.account === acct && Object.keys(before).length === 3 && JSON.stringify(Object.keys(gotEnds).sort()) === JSON.stringify(Object.keys(before).sort()) && Object.keys(before).every((h) => gotEnds[h] === before[h]) && "late-session-hash" in gotEnds && hashOf(a.session) in gotEnds, `H1 sign-out everywhere runs the ending hook first (all three sessions there), then hands exactly the sessions it deleted to ended, each with its latest end, the one made just before included, and with ending's own value (${r.status}, ${JSON.stringify(calls.map((c) => [c.hook, c.sessions?.length]))})`);
 
+  // (naming its account: another's is refused with nothing ended and no hook run; its own goes through)
+  {
+    const n1 = await signIn("user_01HOOKN", "session_01HN1"), nAcct = await acctOf("session_01HN1");
+    const ask = (account) => fetchSite(mf, "/auth/logout-everywhere", { method: "POST", headers: { cookie: n1.session, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ account }) });
+    const left = async () => (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(nAcct).first()).n;
+    await hooks({ on: true });
+    const other = [(await ask(acct)).status, (await ask(null)).status], kept = await left(), ran = (await hooks({})).calls.length;
+    const own = (await ask(nAcct)).status;
+    ok(JSON.stringify(other) === "[409,409]" && kept === 1 && ran === 0 && own === 200 && (await left()) === 0, `H7 a sign-out everywhere that names another account: refused, nothing ended; its own goes through (${other}, ${kept}, ${ran}, ${own})`);
+  }
+
   // a failing ended hook: the sign-out still answers 200 and every session is gone
   const f = await signIn("user_01HOOKF", "session_01HF1");
   const fAcct = await acctOf("session_01HF1");
