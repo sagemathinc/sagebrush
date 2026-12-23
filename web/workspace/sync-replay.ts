@@ -26,7 +26,7 @@ import { inTx, req, hex } from "./db";
 import { TRASH, join, parentOf, splitExt, nameOf, within } from "./paths";
 import { noteToken, chainOf, historyActive, indexGeneration } from "../history/tokens";
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
-import { genKey, genPrefix, idbStore, crecordKey, keepOvertaken, ledgerNs, againNs } from "./sync-confirmed";
+import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
 import { VIEW_STORES, applyView, viewer, noteListed, type ListedWhy, type Viewer } from "./sync-view";
 import { capNow } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
@@ -34,7 +34,6 @@ import type { SyncEntry, SyncOp } from "./sync-reduce";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const META = "meta";
-export const markerKey = (ns: string) => `sync:${ns}:replay`;
 /** The latest replay that finished past its deadline (r6 §4: late, a stable reported state). */
 export const lateKey = (ns: string) => `sync:${ns}:replayLate`;
 const debtKey = (ns: string, i: number) => `sync:${ns}:debt:${String(i).padStart(4, "0")}`;
@@ -185,8 +184,9 @@ async function marker(tx: IDBTransaction, ns: string, rid: string, phase: Phase)
   const meta = tx.objectStore(META), m = (await req(meta.get(markerKey(ns)))) as Marker | undefined;
   if (!m || m.rid !== rid || m.phase !== phase || m.failed) return undefined;
   const gen = genPrefix(ns, ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0);
-  // (producer-complete: the confirmed move's rewrite drained first, checked here too (a crash, a reload, a second tab))
-  if (m.gen !== gen || (await req(meta.getKey(crecordKey(gen)))) !== undefined) return undefined;
+  // (producer-complete: the confirmed move's rewrite drained first, checked here too (a crash, a reload, a second tab); a
+  // record not published yet is only the next large op's preflight, which has changed nothing, and waits for this replay)
+  if (m.gen !== gen || ((await req(meta.get(crecordKey(gen)))) as CRecord | undefined)?.published) return undefined;
   return m;
 }
 
@@ -280,7 +280,7 @@ type Claimant = { map: number } | { row: Entry; at: string };
 export const PLAN_STATE = {
   /** (LIMIT-D11-IMPL-4) a transaction's reads before it knows what is left of the plan's: the marker, and (the
    * closure's) the record and its control row; the transaction before it reserves them */
-  boot: { requests: 5, rows: 4 },
+  boot: { requests: 5, rows: 5 },
   requests: 8,
   rows: () => D11.large + D11.small + 6,
   writes: () => D11.large + D11.small + 4,
@@ -1192,4 +1192,4 @@ async function finish(tx: IDBTransaction, ns: string, m: Marker) {
   if (m.late) meta.put({ rid: m.rid, start: m.start, deadline: m.deadline, end: Date.now(), times: m.times }, lateKey(ns));
 }
 
-export { ALL as REPLAY_ALL };
+export { ALL as REPLAY_ALL, markerKey };

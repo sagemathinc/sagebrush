@@ -268,11 +268,20 @@ export async function viewer(c: ViewContext) {
     return [];
   };
 
-  /** `v`, the confirmed state of an entry with no intent of its own, by its folder's view if either is in Trash: the
-   * folder's removal or restore may be still to go, and what is in it goes with it (#22984).  Each folder once a page. */
+  /** Whether this device has any intent at all, asked once a page: most often none, and then no folder is asked for its. */
+  let intending: Promise<boolean> | undefined;
+  const anyIntents = () => (intending ??= c.coming?.length ? Promise.resolve(true) : Promise.all([
+    req(tx.objectStore("outbox").count(IDBKeyRange.bound([ns, -Infinity], [ns, Infinity]))),
+    req(tx.objectStore("pending").count()),
+    req(tx.objectStore("adoptJournal").count(IDBKeyRange.bound([journalNs, ""], [journalNs, "\uffff"]))),
+  ]).then((n) => n.some((x) => x > 0)));
+  /** `v`, the confirmed state of an entry with no intent of its own, by its folder's view: the folder's removal, restore or
+   * rename may be still to go, and what is in it goes with it (#22984).  A large move's replay asks this of all that is in
+   * the folder: were it sent to the older place, that would be tried for ever.  Each folder once a page. */
   const inViews = new Map<string, Promise<View>>();
   const inFolder = async (v: View, local: Entry | undefined): Promise<View> => {
-    if (v.kind !== "entry" || !local || v.e.trashed || local.trashed || !(within(local.path, TRASH) || within(v.e.path, TRASH))) return v;
+    if (v.kind !== "entry" || !local || v.e.trashed || local.trashed) return v;
+    if (!(within(local.path, TRASH) || within(v.e.path, TRASH)) && (local.path === v.e.path || !(await anyIntents()))) return v;
     const f = await folderAt(parentOf(local.path)), was = f?.ident ? await store.byId(f.ident) : undefined;
     // (only in the folder it is in there too)
     if (!f?.ident || !was || parentOf(v.e.path) !== was.path) return v;

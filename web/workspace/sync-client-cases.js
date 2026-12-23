@@ -8059,7 +8059,64 @@ async function docKeyExact() {
 }
 
 // (one a line: two branches that each add one merge without a conflict)
+/** (a large folder renamed twice here before the first rename's echo has come back: what is in it goes with it, and sync ends) */
+async function largeRenamedTwice() {
+  for (const how of ["an echo at a time", "both echoes in one read", "its rewrite done by another connection", "the next one's record already made"]) {
+    const { a, b, ca, cb } = await twoDevices(), chunk = W.D11.chunk, on = { a: ca, b: cb };
+    try {
+      for (const d of ["/x", "/x/s", "/z"]) await a.mkdir(d);
+      for (const f of ["/x/f.txt", "/x/s/1.txt", "/x/s/2.txt", "/x/s/3.txt"]) await a.create(f, { content: f });
+      check(await until(() => settled(a, on.a), 20_000), `renamed twice, ${how}: (made, and up)`);
+      await stop(on.a);
+      W.D11.chunk = 2;
+      await a.rename("/x", "/y");
+      await a.rename("/y", "/z/z");
+      const want = await treeOf(a);
+      class ByOne extends WebSocket {
+        set onmessage(f) {
+          super.onmessage = (e) => {
+            const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+            f(m.t === "index" && m.ops?.length > 1 ? { data: JSON.stringify({ ...m, ops: m.ops.slice(0, 1), more: true }) } : e);
+          };
+        }
+      }
+      // (as when the page is applied by a connection just closed, and the next one's first look does the rewrite)
+      if (how.startsWith("its rewrite")) {
+        const locked = a.locked.bind(a);
+        a.locked = async (...x) => {
+          const r = await locked(...x), l = W.LARGE_LOG.at(-1);
+          if (l) await W.drainConfirmed(a, l.gen);
+          return r;
+        };
+      }
+      // (as a device has it that stopped so before: the second rename's record, made ahead of the first one's replay)
+      if (how.startsWith("the next")) {
+        W.REPLAY.before = async (phase, m) => {
+          W.REPLAY.before = null;
+          const tx = a.ws.transaction("meta", "readwrite");
+          tx.objectStore("meta").put({ rid: "0", gen: m.gen, op: { seq: 0, t: 0 }, published: false, cands: [], pre: { ci: 0, max: {}, done: true }, fails: 0, at: 0 }, W.crecordKey(m.gen));
+          await new Promise((yes, no) => { tx.oncomplete = yes; tx.onabort = () => no(tx.error); });
+        };
+      }
+      on.a = viewClient(a, how === "an echo at a time" ? { WebSocket: ByOne } : {});
+      // (settled says that nothing is waiting to be sent: the log is read to its end, and its view done, too)
+      const done = async () => (await settled(a, on.a)) && (await W.cursorOf(a, nsOf(on.a))) >= (await serverOps(a)).all.at(-1).seq && !(await W.replayOf(a, nsOf(on.a)));
+      const ok = await until(done, 15_000), moves = (await serverOps(a)).all.filter((o) => o.op === "rename").map((o) => [o.path, o.to]);
+      check(J(moves) === J([["/x", "/y"], ["/y", "/z/z"]]), `renamed twice, ${how}: (two renames on the server) ` + J(moves));
+      check(ok && J(await treeOf(a)) === J(want), `renamed twice, ${how}: synced, all of it at its last place: ` + J([on.a.status, want, await treeOf(a)]));
+      const other = await until(async () => { await ctl("notice", { head: (await serverOps(a)).all.at(-1).seq }); await sleep(100); return J(await treeOf(b)) === J(want) && (await settled(b, on.b)); }, 15_000);
+      check(other, `renamed twice, ${how}: the same on the other device: ` + J(await treeOf(b)));
+    } finally {
+      W.D11.chunk = chunk;
+      W.REPLAY.before = null;
+      await stop(on.a);
+      await stop(on.b);
+    }
+  }
+}
+
 const CASES = {
+  largeRenamedTwice,
   sealedDocFrames,
   docsUnderSealedHalt,
   docKeysFrozenAtHalt,
