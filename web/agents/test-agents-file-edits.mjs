@@ -103,7 +103,7 @@ try {
       async writeIfUnchanged(p, bytes, base) { if (T.slowWrite) await wait(T.slowWrite); const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.b); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; T.writes++; files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return { ok: true, version: String(gen), sha256: await sha(bytes) }; },
       async create(p, bytes) { if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); T.creates++; files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return entry(p); },
       async rename(a, b) { const f = files.get(a); if (!f) throw missing(); files.delete(a); files.set(b, { b: f.b, v: ++gen }); tell(); return entry(b); },
-      async trash(p) { const e = entry(p); files.delete(p); tell(); return e; }, async mkdir() { throw new Error("no"); }, async unlink() {},
+      async trash(p) { const e = entry(p); files.delete(p); tell(); return e; }, mkdir: async () => { throw new Error("no"); }, async unlink() {},
     });
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], say = () => { for (const f of [...R.watchers]) f(); };
     T.connect = () => { const l = make(); R.registered.set(l.id, l); say(); };
@@ -360,7 +360,7 @@ try {
       ok("FE-nb-together-held", await held(), "…and leaving the page asks");
     },
     async undo() {
-      await register({ ...FILES, "/a.md": "A\n" }); await press("a.md"); await edit(); 
+      await register({ ...FILES, "/a.md": "A\n" }); await press("a.md"); await edit();
       const ta = `(${shown}.querySelector('.mb textarea'))`;
 await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${shown}.querySelector('.mb .mb-block').click(), true)`);
       await until(`!!${ta}`, 5000);
