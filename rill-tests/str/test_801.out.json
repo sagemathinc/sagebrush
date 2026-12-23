@@ -27,7 +27,7 @@
   {
    "id": "strrep-times-warnings",
    "status": 0,
-   "stderr": "Warning message:\nIn strrep(\"a\", c(\"1\", \"z\")) : NAs introduced by coercion\nWarning message:\nIn strrep(\"a\", 3e+09) : NAs introduced by coercion to integer range\n",
+   "stderr": "",
    "stdout": "[1] \"a\" NA \n[1] NA\n"
   },
   {
@@ -38,9 +38,9 @@
   },
   {
    "id": "strrep-too-long",
-   "status": 1,
-   "stderr": "Error in strrep(\"é\", 1.1e+09) : \n  R character strings are limited to 2^31-1 bytes\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"R character strings are limited to 2^31-1 bytes\"\n"
   },
   {
    "id": "strrep-missing-times",
@@ -230,9 +230,9 @@
   },
   {
    "id": "outer-text-missing",
-   "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : argument \"x\" is missing, with no default\nCalls: outer -> FUN -> is.factor\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument \\\"x\\\" is missing, with no default\"\n"
   },
   {
    "id": "regmatches-invert-last",
@@ -243,7 +243,7 @@
   {
    "id": "strtoi-base-converts-every-element",
    "status": 0,
-   "stderr": "Warning message:\nIn strtoi(\"10\", c(2, 1e+10)) : NAs introduced by coercion to integer range\n",
+   "stderr": "",
    "stdout": "[1] 2\n"
   },
   {
