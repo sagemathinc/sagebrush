@@ -423,6 +423,67 @@ try {
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
   ok(!(await P.ev(`document.querySelector('#tasks').classList.contains('away')`)), "#1622: connected again: the list is the agent's own again, its tasks open");
 
+  // ---- the next UI: the same switch, Task… and tasks (the list without its heading); a task opened from Home, where
+  //      the chat isn't shown: its view in the chat's place
+  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000).catch(() => {});
+  u = await ui();
+  const heading = () => P.ev(`(() => { const h = document.querySelector('#tasks .tasks-h'); return !!h && h.offsetParent !== null; })()`);
+  ok(u.sw === "Tasks: on" && u.btn && same(u.tasks, before) && !(await heading()), "the next UI: the Tasks switch, Task… and the tasks are shown, with no Tasks heading", { u, before });
+  await P.ev(`document.querySelector('#brand').click()`);
+  await P.until(`document.body.classList.contains('file-main')`, 10000).catch(() => {});
+  await P.ev(`document.querySelector('#tasks .task[data-task="${A.task}"]').click()`);
+  await P.until(`!document.body.classList.contains('file-main') && !!document.querySelector('#task-view h2')?.offsetParent`, 10000).catch(() => {});
+  const fromHome = await P.ev(`({ home: document.body.classList.contains('file-main'), title: document.querySelector('#task-view h2')?.offsetParent ? document.querySelector('#task-view h2').textContent : null, chat: /[?&]chat=/.test(location.search) })`);
+  ok(!fromHome.home && fromHome.title === "Factor the polynomial" && fromHome.chat, "the next UI: a task clicked in Home opens in the chat's place", fromHome);
+  // (its drafts, one a chat: Task… follows the text whoever sets it (typing, a paste's choice, the page bringing a draft
+  //  back), each chat keeps its own, also with a paste's choices open or after a reload, and a task started from one
+  //  chat's draft leaves the other's)
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+  const chatShown = () => P.ev(`document.querySelector('#threads .thread.on')?.dataset.thread ?? null`);
+  const toChat = async (id) => { await P.ev(`document.querySelector('#threads .thread[data-thread="${id}"]').click()`); await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(id)}`); };
+  const kept = async () => { await sleep(500); return P.ev(`JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')`); };
+  const code = "import math\ndef f(x):\n    return math.sin(x)\nprint(f(1))", fence = "```python\n" + code + "\n```";
+  const paste = async () => {
+    await P.ev(`(() => { const ta = document.querySelector('#editor textarea'), dt = new DataTransfer(); dt.setData('text/plain', ${JSON.stringify(code)}); ta.focus(); ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
+    await P.until(`!document.querySelector('.sp-bar').hidden`, 5000);
+  };
+  const barGone = () => P.ev(`document.querySelector('.sp-bar').hidden`);
+  const one = await chatShown();
+  await P.draft("Plot the zeros");
+  const typed = await available(true);
+  await P.ev(`document.querySelector('#new').click()`);
+  await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread !== ${JSON.stringify(one)}`);
+  const two = await chatShown();
+  ok(typed && (await P.composer()) === "" && await available(false), "the next UI: Task… on with a draft typed, off in a new chat");
+  await P.draft(" ");
+  await P.ev(`(() => { const t = document.querySelector('#editor textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await paste();
+  await P.ev(`document.querySelector('.sp-bar button[data-choice="lang"]').click()`);
+  let d = await kept();
+  ok(d[two] === fence && d[one] === "Plot the zeros" && await available(true), "the next UI: a paste made a code block is its chat's draft, and turns Task… on", d);
+  await P.ev(`(() => { const t = document.querySelector('#editor textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await paste();
+  await toChat(one);
+  d = await kept();
+  ok((await P.composer()) === "Plot the zeros" && await barGone() && await available(true) && d[one] === "Plot the zeros" && d[two] === code, "the next UI: another chat shown with a paste's choices open: they go, and each chat has its own draft", d);
+  await P.reload();
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelector('#delegate-switch')?.textContent === 'Tasks: on' && !!document.querySelector('#delegate')?.offsetParent`, 20000);
+  const again = { chat: await chatShown(), text: await P.composer(), on: await available(true), kept: await kept() };
+  ok(again.chat === one && again.text === "Plot the zeros" && again.on && again.kept[two] === code, "the next UI: after a reload the draft is back in its chat, and Task… is on", again);
+  await P.ev(`document.querySelector('#delegate').click()`);
+  await P.until(`!!document.querySelector('dialog.sheet[open]')`);
+  await P.ev(`(() => { const i = document.querySelector('#delegate-add'); i.value = 'work/notes.txt'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); document.querySelector('dialog.sheet[open] button[type=submit]').click(); })()`);
+  await P.until(`!document.querySelector('dialog.sheet[open]') && document.querySelector('#task-view h2')?.textContent === 'Plot the zeros'`);
+  d = await kept();
+  ok(!(one in d) && d[two] === code && (await P.composer()) === "" && await available(false), "the next UI: a task started from a chat's draft clears that draft only", d);
+  await toChat(two);
+  ok((await P.composer()) === code && await available(true), "the next UI: the other chat's draft is back when it is shown", await P.composer());
+  H.tasks.delete([...H.tasks.values()].find((t) => t.title === "Plot the zeros").task);
+  await P.navigate(`${site}/agents/?ui=classic`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
+  ok(await heading(), "the classic page: the tasks under their heading, as before");
+
   // ---- the switch off: the running tasks closed first (ticked), Delegate… disabled while it turns off, then the host told
   await P.ev(`document.querySelector('#delegate-switch').click()`);
   await P.until(`!!document.querySelector('#delegate-also-close')`);
