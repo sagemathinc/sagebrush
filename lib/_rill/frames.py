@@ -73,8 +73,8 @@ def _name_character(ch):
         return True
     if "\u0300" <= ch <= "\u0344":
         return False
-    from unicodedata import category
-    c, o = category(ch), ord(ch)
+    import unicodedata
+    c, o = unicodedata.category(ch), ord(ch)
     if c[0] in "PZ" or c in ("No", "Sm", "Sc", "Sk", "Cc", "Cf") or c == "So" and not (
             0x24B6 <= o <= 0x24E9 or 0x1F130 <= o <= 0x1F189):
         return False

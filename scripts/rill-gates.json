@@ -566,6 +566,10 @@
    "decision": "internal",
    "why": "pattern matching on R strings only (as.numeric's number syntax)"
   },
+  "import:unicodedata": {
+   "decision": "internal",
+   "why": "character categories: a table lookup, no host effect"
+  },
   "import:sys": {
    "decision": "internal",
    "why": "the output streams only (host:sys.*)"

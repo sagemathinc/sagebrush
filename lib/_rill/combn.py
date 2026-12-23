@@ -15,8 +15,8 @@ of a kind a matrix can't hold.
 Memory (design §8.5): the result is reserved, sized by the count of combinations, before the first is made.
 """
 
-from itertools import combinations
-from math import comb
+import itertools
+import math
 
 from . import mem
 from .apply import _invoke
@@ -121,7 +121,7 @@ def _steps(sess, call, args):
     fun = (yield given["FUN"]) if "FUN" in given else NULL
     if fun is not NULL and not isinstance(fun, (RClosure, RBuiltin)):
         raise RError("'FUN' must be a function or NULL", call)
-    count = comb(n, k)
+    count = math.comb(n, k)
     t = "integer" if isinstance(x, range) else "list" if x is NULL else x.type
     if fun is NULL and simplify:
         if x is NULL:
@@ -134,7 +134,7 @@ def _steps(sess, call, args):
         # (the elements, and one combination's positions at a time)
         with mem.reserve(k * count, t, (k, "integer")):
             data = list(range(1, n + 1)) if isinstance(x, range) else x.data
-            return RVector(t, [e for c in combinations(data, k) for e in c], attrs)
+            return RVector(t, [e for c in itertools.combinations(data, k) for e in c], attrs)
     if x is NULL:
         raise NotSupported("combn(NULL) with FUN or simplify = FALSE")
     if simplify and is_factor(x):
@@ -143,7 +143,7 @@ def _steps(sess, call, args):
     # (each combination's elements are held while its result may be one of them; the results' list)
     with mem.reserve(k * count, t, (count, "list")):
         results = []
-        for at in combinations(range(n), k):
+        for at in itertools.combinations(range(n), k):
             v = take(at)
             results.append(v if fun is NULL else (yield _invoke(fun, [(None, v)], extra)))
         return _joined(results, count, call) if simplify else RList(results)
