@@ -33,5 +33,7 @@
   "test_stats_funcs.py",
   "test_stats_hypothesis.py",
   "test_stats_moments.py",
-  "test_stats_shapes.py"
+  "test_stats_shapes.py",
+  "test_stats_sweep_edges.py",
+  "test_stats_sweep_fixes.py"
 ]

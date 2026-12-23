@@ -1914,9 +1914,37 @@ _ODE_CODES = {"vode": (2, -1, "vode: Excess work done on this call. (Perhaps wro
 # operations in the same order as this module's _restart, step and their helpers, through _numpy) or "python" (this
 # module, the reference; test/ode-rk-native-core.test.ts compares the two).
 _ODE_CORE = "native"
-_ODE_PARAMS = {"rtol", "atol", "nsteps", "method", "with_jacobian", "lband", "uband", "order", "min_step", "max_step",
-               "first_step", "ixpr", "max_hnil", "max_order_ns", "max_order_s", "safety", "ifactor", "dfactor",
-               "beta", "verbosity"}
+
+
+# The options each integrator takes, as SciPy 1.18.1's constructors: calling one refuses another integrator's
+# option with SciPy's TypeError. All four accept method, which only vode reads.
+class vode:
+    def __init__(self, method="adams", with_jacobian=False, rtol=None, atol=None, lband=None, uband=None, order=None,
+                 nsteps=None, max_step=None, min_step=None, first_step=None):
+        pass
+
+
+class lsoda:
+    def __init__(self, with_jacobian=False, rtol=None, atol=None, lband=None, uband=None, nsteps=None, max_step=None,
+                 min_step=None, first_step=None, ixpr=None, max_hnil=None, max_order_ns=None, max_order_s=None,
+                 method=None):
+        pass
+
+
+class dopri5:
+    def __init__(self, rtol=None, atol=None, nsteps=None, max_step=None, first_step=None, safety=None, ifactor=None,
+                 dfactor=None, beta=None, method=None, verbosity=None):
+        pass
+
+
+class dop853:
+    def __init__(self, rtol=None, atol=None, nsteps=None, max_step=None, first_step=None, safety=None, ifactor=None,
+                 dfactor=None, beta=None, method=None, verbosity=None):
+        pass
+
+
+_ODE_OPTIONS = {"vode": vode, "lsoda": lsoda, "dopri5": dopri5, "dop853": dop853}
+del vode, lsoda, dopri5, dop853
 
 
 def _ode_options(it):
@@ -2006,12 +2034,7 @@ class ode:
             # (SciPy's: a warning, and the integrator unchanged)
             warnings.warn("No integrator name match with %r or is not available." % (name,), UserWarning, stacklevel=2)
             return self
-        unknown = sorted(set(integrator_params) - _ODE_PARAMS)
-        if unknown:
-            from difflib import get_close_matches
-            near = get_close_matches(unknown[0], sorted(_ODE_PARAMS), n=1)
-            raise TypeError("%s.__init__() got an unexpected keyword argument %r%s"
-                            % (name, unknown[0], ". Did you mean %r?" % near[0] if near else ""))
+        _ODE_OPTIONS[name](**integrator_params)
         method = integrator_params.get("method", "adams")
         if name == "vode" and method not in ("adams", "bdf"):
             raise ValueError("Unknown integration method %s" % (method,))

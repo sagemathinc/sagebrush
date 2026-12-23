@@ -457,6 +457,9 @@ tests follow SciPy 1.18.1's `_stats_py.py`, `_morestats.py`, `_stats_pythran.py`
 and `_ksstats.py`, with the one-sided tail following XSF's
 `include/xsf/cephes/kolmogorov.h`. Multiscale graph correlation follows
 `_mgc.py` and the local correlations in `_stats.pyx`.
+The warning defaults follow
+`_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
+adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -1038,6 +1041,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### Boost.Math (Boost Software License 1.0, as SciPy carries it)
+
+The binomial tails and quantile in `lib/scipy/stats.py` and float32 Student
+and F tails in `lib/_scipy_stats_py.py` adapt Boost.Math's `binomial.hpp`,
+`inv_discrete_quantile.hpp`, `students_t.hpp`, `fisher_f.hpp`, `beta.hpp`,
+`gamma.hpp`, `lanczos.hpp` and `fraction.hpp`. Copyright John Maddock
+2005–2007, 2013–2020, Paul A. Bristow 2006–2007, 2012–2014, 2017,
+Thomas Mang 2012, Nikhar Agrawal 2013–2014 and Christopher Kormanyos
+2013–2014, 2020.
 
 `lib/_scipy_stats_py.py`'s hypergeometric pmf, cdf and sf (`_hg_pdf` and
 `_hg_cdf`, for `fisher_exact`) port Boost.Math's

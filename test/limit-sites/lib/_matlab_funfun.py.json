@@ -1,8 +1,38 @@
 {
+ "lib/_matlab_funfun.py ::  :: _FMAX = 1.7976931348623157e308 #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ },
  "lib/_matlab_funfun.py ::  :: _QUAD_MAX_EVALS = 10001 #0": {
   "class": "3",
   "owner": "MATLAB numerical methods",
   "row": "inv-23"
+ },
+ "lib/_matlab_funfun.py :: _fzero_brent :: width = lambda p, q: max(-_FMAX, min(_FMAX, R(p - q))) if not F.single else R(p - q) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ },
+ "lib/_matlab_funfun.py :: _gk_core :: def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=None, extras=(), sc=1.0): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
+ },
+ "lib/_matlab_funfun.py :: _gk_path :: breaks (_graded) and sc 1, or for limits near the largest double a #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
+ },
+ "lib/_matlab_funfun.py :: _integrate :: Q, E = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, maxint, solver, solver == \"integral\", #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
+ },
+ "lib/_matlab_funfun.py :: _short_gaps :: out[-1] = w # (the limit stays, not the waypoint beside it) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
  },
  "lib/_matlab_funfun.py :: quad_ :: At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson #0": {
   "class": "3",
