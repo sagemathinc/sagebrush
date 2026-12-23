@@ -116,6 +116,17 @@ test("quadgk between waypoints that are close together", () => {
   ]);
 });
 
+test("quadgk and integral that are exactly 0: one finite waypoint on a line, and contours", () => {
+  const r = run([
+    "f = @(x) max(1-abs(x), 0); g = @(x) f(x).*f(x-2);",
+    "[q, e] = quadgk(g, -Inf, Inf, 'Waypoints', 0); disp([q e integral(g, -Inf, Inf, 'Waypoints', 0) quadgk(g, Inf, -Inf, 'Waypoints', 0)])",
+    "z = @(x) 0*x; disp([integral(z, 0, 1+1i, 'Waypoints', .5) quadgk(z, 1+1i, 0, 'Waypoints', [1 1i]) quadgk(z, 0, 1, 'Waypoints', [1 1i])])",
+    "disp(integral(@(x) [0 0]*x, -Inf, Inf, 'Waypoints', 1, 'ArrayValued', true))",
+  ]);
+  assert.deepEqual(r.stdout.trim().split(/\s+/), Array(9).fill("0"));
+  assert.doesNotMatch(r.stderr + r.stdout, /[Ww]arning/);
+});
+
 test("quadgk warns when waypoints are too close for the arithmetic, or every sample beside them was 0", () => {
   const r = run([
     "h = 2^-46; [q, e] = quadgk(pulse(1, h), 0, 2, 'Waypoints', [1 1+h]); disp(e > 0)",
