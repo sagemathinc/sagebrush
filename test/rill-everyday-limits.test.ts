@@ -11,6 +11,8 @@ test("combn, row and modifyList refuse what is too large", { timeout: 300000 }, 
   const forms: [string, string][] = [
     ["combn(2e9, 1e9)", "invalid 'ncol' value (too large or NA)"],
     ["combn(60, 30, sum)", "invalid 'ncol' value (too large or NA)"],
+    // (R 4.5.3 warns of the count that fits no integer besides the error)
+    ["combn(60, 30)", "In combn(60, 30) : NAs introduced by coercion to integer range"],
     ["combn(2e9, 1e9, sum)", "A vector of 1000000000 integers needs about"],
     ["combn(20000, 10000, simplify = FALSE)", "combn() with more than 2147483647 combinations"],
     ["row(matrix(0, 1e9, 0), as.factor = TRUE)", "row(as.factor = TRUE) of a matrix without elements"],
