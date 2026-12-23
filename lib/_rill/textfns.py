@@ -1,0 +1,655 @@
+"""Rill's text search and replacement: strrep, chartr, strtoi, grepl, grep, sub, gsub, regexpr, gregexpr, regmatches
+and strsplit, as R 4.5.3 behaves (black box: rill-tests/str/). A first-use module: Rill's start doesn't carry it
+(base._lazy).
+
+No regular expressions: a pattern is searched for as plain text. That is what fixed = TRUE means, and what any pattern
+without a character special in either of R's dialects means (SPECIAL). Every other pattern, and ignore.case = TRUE, is
+refused (NotSupported), before any argument runs where the call shows it (preflight).
+
+Memory (design §8.5): each result is measured with running counts, its peak reserved, then built. Every search is
+str.find, count, replace or split, linear in the text.
+"""
+
+import bisect
+
+from . import mem
+from .args import TEXT_FORMAL
+from .eval import NotSupported, RError
+from .strings import CHAR_BYTES, _as_chars, _ints
+from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, chr_, has_class, int_, lgl
+
+# (every character that is special somewhere in R's default dialect or in perl = TRUE's; "]" and "}", special only
+# after their opening ones, are refused with them)
+SPECIAL = frozenset("\\.|()[]{}^$*+?")
+_INT_MAX = 2147483647
+# the host's bytes for one vector of a list result beyond its elements (its object and its list), and for one with
+# gregexpr()'s attributes (their dict and the match.length vector)
+VECTOR_BYTES = 256
+MATCH_BYTES = 768
+# what an integer of its own can take beyond mem's allowance for one: 40 bytes with its place in a list, which holds
+# up to an eighth more places than it needs when it grows
+INT_EXTRA = 10
+
+
+# ---------------------------------------------------------------- arguments
+
+def _text(v, what):
+    """v's elements as as.character() gives them (None for NA)."""
+    if has_class(v, "difftime"):
+        raise NotSupported("%s of a difftime value" % what)
+    if not isinstance(v, RList):
+        return _as_chars(v, what)
+    out = []
+    for e in v.data:
+        # (R 4.5.3: list("a", NA_character_, NA, 1L) is "a" NA "NA" "1"; longer elements are deparsed)
+        if not (isinstance(e, RVector) and len(e.data) == 1 and not e.attrs
+                and e.type in ("character", "logical", "integer")):
+            raise NotSupported("%s of a list of anything but single strings" % what)
+        out.append(e.data[0] if e.type == "character" else "NA" if e.data[0] is None else _as_chars(e, what)[0])
+    return out
+
+
+def _longest(v, n):
+    """The length of the longest of v's first n strings, 0 where v isn't character."""
+    return max((len(s) for s in v.data[:n] if s is not None), default=0) if getattr(v, "type", "") == "character" else 0
+
+
+def _held(*params):
+    """A builtin called with its arguments as a dict; those of `params` that aren't strings become text, which is
+    reserved through the call, and so is a copy of a long pattern or split: the host makes one, 4 bytes a
+    character, to search a string of wider characters for it."""
+    def wrap(f):
+        def run(sess, call, args):
+            a = dict(args)
+            vs = [a[p] for p in params if isinstance(a.get(p), (RVector, RList)) and a[p].type != "character"]
+            wide = CHAR_BYTES * (_longest(a["pattern"], 1) if "pattern" in a else
+                                 _longest(a["split"], len(getattr(a["x"], "data", ()))) if "split" in a else 0)
+            if not vs and wide < 4096:
+                return f(sess, call, a)
+            with mem.reserve(0, "character", *[(len(v.data), "character") for v in vs],
+                             extra_bytes=(wide + 8192 if wide >= 4096 else 0)
+                             + sum(mem.text_extra(v) for v in vs)):
+                return f(sess, call, a)
+        return run
+    return wrap
+
+
+def _flag(a, name, fn, na=False):
+    v = a.get(name, MISSING)
+    if v is MISSING:
+        return False
+    if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1:
+        e = v.data[0]
+        if e is None and na:
+            return None
+        if e is not None and e == e:
+            return bool(e)
+    raise NotSupported("%s(%s =) other than TRUE or FALSE" % (fn, name))
+
+
+def _options(sess, call, a, fn):
+    """(fixed, perl), with R's warnings for what fixed = TRUE ignores."""
+    fixed, perl, fold = (_flag(a, k, fn) for k in ("fixed", "perl", "ignore.case"))
+    if _flag(a, "useBytes", fn):
+        raise NotSupported("%s(useBytes = TRUE)" % fn)
+    if fixed:
+        for name, on in (("ignore.case", fold), ("perl", perl)):
+            if on:
+                sess.warn("argument '%s = TRUE' will be ignored" % name, call)
+    elif fold:
+        raise NotSupported("%s(ignore.case = TRUE)" % fn)
+    return fixed, perl
+
+
+def _check_plain(p, fixed, fn):
+    if not fixed and p is not None and not SPECIAL.isdisjoint(p):
+        raise NotSupported("regular expressions in %s() (only plain text, or fixed = TRUE)" % fn)
+
+
+def _first(sess, call, a, name, fn, fixed=True, na_error=False):
+    """The one string of pattern = or replacement =: the first element, with R's warning when there are more."""
+    v = a[name]
+    n = 0 if v is NULL else len(v.data) if isinstance(v, (RVector, RList)) else 1
+    if n > 1:
+        attrs = {k: e for k, e in (v.attrs or {}).items() if k in ("levels", "class")}
+        v = RList(v.data[:1]) if isinstance(v, RList) else RVector(v.type, v.data[:1], attrs or None)
+    data = _text(v, "%s(%s =)" % (fn, name))
+    if data:
+        _check_plain(data[0], fixed, fn)
+    if not data or na_error and data[0] is None:
+        raise RError("invalid '%s' argument" % name, call)
+    if n > 1:
+        sess.warn("argument '%s' has length > 1 and only the first element will be used" % name, call)
+    return data[0]
+
+
+def _constant(call, plan, name):
+    """The argument that matched `name`, if the call has it as a constant: MISSING where there is none, None where
+    it is an expression."""
+    if name not in plan:
+        return MISSING
+    v = call.args[plan.index(name)][1]
+    return v if isinstance(v, RVector) or v is NULL else None
+
+
+def preflight(call, plan):
+    """Refuse what the call itself shows to be unsupported, before any argument runs."""
+    fn = call.fn.name
+    key, text = ("split", "x") if fn == "strsplit" else ("pattern", "text" if "regexpr" in fn else "x")
+    if key not in plan or text not in plan or fn in ("sub", "gsub") and "replacement" not in plan:
+        return  # (R's error for the missing argument comes first)
+
+    def shown(name):
+        v = _constant(call, plan, name)
+        return None if v is None else _flag({name: v}, name, fn)
+    if shown("useBytes"):
+        raise NotSupported("%s(useBytes = TRUE)" % fn)
+    if shown("fixed") is not False:
+        return
+    if shown("ignore.case"):
+        raise NotSupported("%s(ignore.case = TRUE)" % fn)
+    p = _constant(call, plan, key)
+    if isinstance(p, RVector):
+        for s in _text(p, "%s(%s =)" % (fn, key)):
+            _check_plain(s, False, fn)
+
+
+def _kept(v):
+    """The attributes chartr, sub and gsub keep: a character vector's, all of them."""
+    return dict(v.attrs) if isinstance(v, RVector) and v.type == "character" and v.attrs else None
+
+
+def _name_attrs(names):
+    return None if names is None else {"names": names}
+
+
+def _names(v):
+    return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
+
+
+# ---------------------------------------------------------------- strrep, chartr, strtoi
+
+def _nbytes(s):
+    return len(s) if s.isascii() else len(s) + sum((c > "\x7f") + (c > "\u07ff") + (c > "\uffff") for c in s)
+
+
+def _integers(sess, call, v, what):
+    """as.integer(v)'s elements, with its warnings."""
+    if v is NULL:
+        return []
+    if isinstance(v, RVector) and v.type in ("logical", "integer", "double"):
+        return _ints(v, what, sess, call)
+    if not isinstance(v, RVector):
+        raise NotSupported("%s of this kind of value" % what)
+    from .access import _to
+    from .factors import is_factor
+    return list(v.data) if is_factor(v) else _to(v, "integer", call, sess, call)
+
+
+@_held("x", "times")
+def strrep(sess, call, a):
+    v = a["x"]
+    x, times = _text(v, "strrep()"), _integers(sess, call, a["times"], "strrep(times =)")
+    n = max(len(x), len(times)) if x and times else 0
+    total = longest = 0
+    for i in range(n):
+        s, k = x[i % len(x)], times[i % len(times)]
+        if s is None or k is None:
+            continue
+        if k < 0:
+            raise RError("invalid 'times' value", call)
+        if len(s) * k > _INT_MAX or not s.isascii() and _nbytes(s) * k > _INT_MAX:
+            raise RError("R character strings are limited to 2^31-1 bytes", call)
+        total += len(s) * k
+        longest = max(longest, len(s) * k)
+    # (names only where the result is as long as x, a character vector: R 4.5.3)
+    names = _names(v) if n == len(x) and isinstance(v, RVector) and v.type == "character" else None
+    with mem.reserve(n, "character", extra_bytes=CHAR_BYTES * (total + longest)):
+        out = []
+        for i in range(n):
+            s, k = x[i % len(x)], times[i % len(times)]
+            out.append(None if s is None or k is None else s * k)
+        return chr_(out, _name_attrs(names))
+
+
+def _valid(s, call):
+    if not s.isascii() and ("\ufffe" in s or "\uffff" in s):
+        raise RError("invalid input '%s' in 'utf8towcs'" % s, call)
+
+
+def _ranges(spec, call):
+    """chartr()'s old or new: its runs of characters, each (its place in the expansion, first code, length), and the
+    expansion's length."""
+    runs, n, i = [], 0, 0
+    while i < len(spec):
+        lo = hi = ord(spec[i])
+        if i + 2 < len(spec) and spec[i + 1] == "-":
+            hi = ord(spec[i + 2])
+            if lo > hi:
+                raise RError("decreasing range specification ('%s')" % spec[i:i + 3], call)
+            if lo < 0xD800 and hi > 0xDFFF:
+                raise NotSupported("chartr() with a range across the surrogates")
+            i += 2
+        runs.append((n, lo, hi - lo + 1))
+        n += hi - lo + 1
+        i += 1
+    return runs, n
+
+
+@_held("x")
+def chartr(sess, call, a):
+    specs = []
+    for name in ("old", "new"):
+        v = a[name]
+        if not isinstance(v, RVector) or v.type != "character" or not v.data or v.data[0] is None:
+            raise RError("invalid '%s' argument" % name, call)
+        if len(v.data) > 1:
+            sess.warn("argument '%s' has length > 1 and only the first element will be used" % name, call)
+        specs.append(v.data[0])
+    x = _text(a["x"], "chartr()")
+    if any("\ufffe" in s or "\uffff" in s for s in specs):
+        raise NotSupported("chartr() to or from U+FFFE or U+FFFF")
+    chars, top, longest = 0, 127, 0
+    for s in x:
+        if s is not None:
+            chars += len(s)
+            longest = max(longest, len(s))
+            if not s.isascii():
+                top = max(top, ord(max(s)))
+    # (the runs, a map of x's distinct characters, at most top + 1 of them, and the strings, as long as x's, the
+    # longest one twice while it is made)
+    with mem.reserve(len(x), "character", extra_bytes=CHAR_BYTES * (chars + longest)
+                     + 256 * (len(specs[0]) + len(specs[1]) + min(chars, top + 1))):
+        (old, n_old), (new, n_new) = (_ranges(s, call) for s in specs)
+        if n_old > n_new:
+            raise RError("'old' is longer than 'new'", call)
+        used = set()
+        for s in x:
+            if s is not None:
+                _valid(s, call)
+                used.update(map(ord, s))
+        starts, table = [r[0] for r in new], {}
+        for at, lo, k in old:
+            # (a character given twice takes its last translation)
+            for c in (range(lo, lo + k) if k <= len(used) else used):
+                if lo <= c < lo + k and c in used:
+                    j = at + c - lo
+                    start, first, _ = new[bisect.bisect_right(starts, j) - 1]
+                    table[c] = first + j - start
+        return chr_([None if s is None else s.translate(table) for s in x], _kept(a["x"]))
+
+
+_DIGITS = {c: i for i, c in enumerate("0123456789abcdefghijklmnopqrstuvwxyz")}
+_DIGITS.update({c.upper(): i for c, i in list(_DIGITS.items())})
+
+
+def _strtoi1(s, base):
+    """The integer s is in base (0: C's prefixes decide), None where it isn't wholly one or is out of range."""
+    i, n = 0, len(s)
+    while i < n and s[i] in " \t\n\v\f\r":
+        i += 1
+    negative = s[i:i + 1] == "-"
+    if s[i:i + 1] in ("-", "+"):
+        i += 1
+    if base in (0, 16) and s[i:i + 2] in ("0x", "0X"):
+        i, base = i + 2, 16
+    elif base == 0:
+        base = 8 if s[i:i + 1] == "0" else 10
+    if i == n:
+        return None
+    value = 0
+    for j in range(i, n):
+        d = _DIGITS.get(s[j], 36)
+        value = value * base + d
+        if d >= base or value > _INT_MAX:
+            return None
+    return -value if negative else value
+
+
+@_held("x")
+def strtoi(sess, call, a):
+    x, base = _text(a["x"], "strtoi()"), 0
+    # (R 4.5.3: without base =, strtoi("077") is 63 and strtoi("0x1F") 31; with base = 10L, 77 and NA)
+    if "base" in a:
+        v = a["base"]
+        # (only its first element counts, but every one is converted, with R's warning)
+        with mem.reserve(0, "integer", (len(getattr(v, "data", ())), "integer"),
+                         extra_bytes=INT_EXTRA * len(getattr(v, "data", ()))):
+            base = (_integers(sess, call, v, "strtoi(base =)") or [None])[0]
+        if base is None or base != 0 and not 2 <= base <= 36:
+            raise RError("invalid 'base' argument", call)
+    with mem.reserve(len(x), "integer", extra_bytes=INT_EXTRA * len(x)):
+        return int_([None if s is None else _strtoi1(s, base) for s in x])
+
+
+# ---------------------------------------------------------------- grepl, grep, sub, gsub
+
+@_held("x")
+def grepl(sess, call, a):
+    fixed, _ = _options(sess, call, a, "grepl")
+    p, x = _first(sess, call, a, "pattern", "grepl", fixed), _text(a["x"], "grepl()")
+    # (a list grown one element at a time holds up to an eighth more)
+    with mem.reserve(len(x), "logical", extra_bytes=len(x) + 1024):
+        return lgl([None if p is None else s is not None and p in s for s in x])
+
+
+@_held("x")
+def grep(sess, call, a):
+    fixed, _ = _options(sess, call, a, "grep")
+    value, invert = _flag(a, "value", "grep"), _flag(a, "invert", "grep")
+    p, x, names = _first(sess, call, a, "pattern", "grep", fixed), _text(a["x"], "grep()"), _names(a["x"])
+    n = len(x)
+    # (an NA pattern: NA for every element, whatever invert; an NA element matches nothing)
+    # (the places found, and grep()'s own positions, one more each: two lists of n integers of their own)
+    held = [(n, "integer")] + ([(n, "character")] if value and names is not None else [])
+    with mem.reserve(n, "character" if value else "integer", *held,
+                     extra_bytes=(INT_EXTRA if value else 32 + 2 * INT_EXTRA) * n):
+        at = [i for i, s in enumerate(x) if p is None or (s is not None and p in s) != invert]
+        if not value:
+            return int_([None if p is None else i + 1 for i in at])
+        return chr_([None if p is None else x[i] for i in at],
+                    None if names is None else {"names": chr_([names.data[i] for i in at])})
+
+
+def _replacement(r, perl):
+    """What a replacement stands for when the pattern is plain and not fixed: \\1 to \\9 are empty (it has no
+    groups), a backslash before any other character is dropped, one at the end too, and with perl = TRUE \\U, \\L and
+    \\E, which change the case of groups only, are empty (R 4.5.3)."""
+    out, i = [], 0
+    while True:
+        j = r.find("\\", i)
+        if j < 0:
+            out.append(r[i:])
+            return "".join(out)
+        out.append(r[i:j])
+        c = r[j + 1:j + 2]
+        if not ("1" <= c <= "9" or perl and c in ("U", "L", "E")):
+            out.append(c)
+        i = j + 2
+
+
+def _substitute(fn, every):
+    @_held("x")
+    def run(sess, call, a):
+        fixed, perl = _options(sess, call, a, fn)
+        p = _first(sess, call, a, "pattern", fn, fixed)
+        r = _first(sess, call, a, "replacement", fn)
+        x, attrs = _text(a["x"], fn + "()"), _kept(a["x"])
+        if fixed and p == "":
+            raise RError("zero-length pattern", call)
+        escapes = 0 if fixed or r is None else r.count("\\")
+        with mem.reserve(0, "character", (2 * escapes, "character"),
+                         extra_bytes=2 * CHAR_BYTES * len(r) if escapes else 0):
+            if escapes:
+                r = _replacement(r, perl)
+            total = longest = source = 0
+            if p is not None and r is not None:
+                for s in x:
+                    k = 0 if s is None else s.count(p) if every else p in s
+                    if k:
+                        size = len(s) + k * (len(r) - len(p))
+                        total += size
+                        longest = max(longest, size)
+                        source = max(source, len(s))
+            # (an unchanged string is x's own; the longest one twice, while its pieces are joined; a string is copied,
+            # 4 bytes a character, before wider characters go into it, and so is the replacement)
+            with mem.reserve(len(x), "character",
+                             extra_bytes=CHAR_BYTES * (total + longest + (len(r) if longest else 0)
+                                                       + (0 if not r or r.isascii() else source))):
+                if longest > _INT_MAX:
+                    raise NotSupported("strings longer than 2^31 - 1 characters")
+                if p is None:
+                    out = [None] * len(x)
+                elif r is None:
+                    out = [None if s is None or p in s else s for s in x]
+                else:
+                    most = -1 if every else 1
+                    out = [None if s is None else s.replace(p, r, most) if p in s else s for s in x]
+                return chr_(out, attrs)
+    return run
+
+
+# ---------------------------------------------------------------- regexpr, gregexpr, regmatches
+
+_CHARS, _TRUE = chr_(["chars"]), lgl([True])
+
+
+def _match(at, lengths, ascii_only):
+    """A match vector. Its index.type and useBytes attributes are there only when the pattern and every text are
+    ASCII (R 4.5.3)."""
+    attrs = {"match.length": int_(lengths)}
+    if ascii_only:
+        attrs.update({"index.type": _CHARS, "useBytes": _TRUE})
+    return int_(at, attrs)
+
+
+def _match_args(sess, call, a, fn):
+    fixed, perl = _options(sess, call, a, fn)
+    p = _first(sess, call, a, "pattern", fn, fixed, na_error=True)
+    x = _text(a["text"], fn + "()")
+    return p, x, fixed, perl, p.isascii() and all(s is None or s.isascii() for s in x)
+
+
+@_held("text")
+def regexpr(sess, call, a):
+    p, x, _, _, ascii_only = _match_args(sess, call, a, "regexpr")
+    with mem.reserve(len(x), "integer", (len(x), "integer"), extra_bytes=MATCH_BYTES + 4 * INT_EXTRA * len(x)):
+        at = [None if s is None else s.find(p) for s in x]
+        lengths = [None if i is None else -1 if i < 0 else len(p) for i in at]
+        return _match([i if i is None or i < 0 else i + 1 for i in at], lengths, ascii_only)
+
+
+def _empty_matches(s, fixed, perl):
+    """Where gregexpr("", s) matches, R 4.5.3: before each character. An empty s has a match only with fixed or
+    perl, and those two step through a string that isn't ASCII byte by byte: fixed counts the bytes, and perl gives a
+    byte inside a character the position after it."""
+    if not s:
+        return [1] if fixed or perl else [-1]
+    if s.isascii() or not (fixed or perl):
+        return list(range(1, len(s) + 1))
+    if fixed:
+        return list(range(1, _nbytes(s) + 1))
+    out = []
+    for i, c in enumerate(s, 1):
+        out.append(i)
+        out.extend([i + 1] * (_nbytes(c) - 1))
+    return out
+
+
+@_held("text")
+def gregexpr(sess, call, a):
+    p, x, fixed, perl, ascii_only = _match_args(sess, call, a, "gregexpr")
+    total = 0
+    for s in x:
+        total += 1 if s is None else max(1, s.count(p) if p else _nbytes(s))
+    with mem.reserve(len(x), "list", (2 * total, "integer"), extra_bytes=MATCH_BYTES * len(x)):
+        out = []
+        for s in x:
+            if s is None:
+                out.append(_match([None], [None], False))
+                continue
+            if p:
+                at, i = [], s.find(p)
+                while i >= 0:
+                    at.append(i + 1)
+                    i = s.find(p, i + len(p))
+                at = at or [-1]
+            else:
+                at = _empty_matches(s, fixed, perl)
+            out.append(_match(at, [-1 if at[0] < 0 else len(p)] * len(at), ascii_only))
+        return RList(out)
+
+
+def _match_data(m):
+    """A match vector's (positions, lengths)."""
+    k = m.attrs.get("match.length") if isinstance(m, RVector) and m.attrs else None
+    if not (isinstance(k, RVector) and len(k.data) == len(m.data)
+            and all(v.type in ("integer", "double") for v in (m, k))
+            and all(p is n if p is None or n is None else
+                    -_INT_MAX <= p <= _INT_MAX and -1 <= n <= _INT_MAX - max(p, 0) and p == int(p) and n == int(n)
+                    for p, n in zip(m.data, k.data))):
+        raise NotSupported("regmatches() with match data other than regexpr()'s or gregexpr()'s")
+    return m.data, k.data
+
+
+def _cut(s, first, last):
+    """substring(s, first, last), as (start, end) in s."""
+    a = max(int(first), 1) - 1
+    return a, max(a, min(int(last), len(s)))
+
+
+def _pieces(s, at, lengths, invert):
+    """The pieces regmatches() makes of one string for its gregexpr() matches, each (start, end), None for NA:
+    the matches; with invert TRUE what is between them; with invert NA (None) both in turn."""
+    if not at or min((p for p in at if p is not None), default=1) < 1 and list(at) != [-1]:
+        raise NotSupported("regmatches() with match data other than regexpr()'s or gregexpr()'s")
+    if at[0] is None or at[0] == -1:
+        if len(at) > 1:
+            raise NotSupported("regmatches() with match data that is partly NA")
+        if invert is False:
+            return
+        yield None if at[0] is None or s is None else (0, len(s))
+        return
+    after = 1
+    for p, n in zip(at, lengths):
+        if p is None:
+            raise NotSupported("regmatches() with match data that is partly NA")
+        if p < after and invert is not False:
+            raise NotSupported("regmatches() around matches that overlap")  # (an error in R)
+        if invert is not False:
+            yield None if s is None else _cut(s, after, p - 1)
+        if not invert:
+            yield None if s is None else _cut(s, p, p + n - 1)
+        after = p + n
+    if invert is not False:
+        yield None if s is None else _cut(s, after, len(s))
+
+
+@_held("x")
+def regmatches(sess, call, a):
+    v, m = a["x"], a["m"]
+    if not isinstance(m, (RVector, RList)) and m is not NULL:
+        raise NotSupported("regmatches() with match data of this kind")
+    x, names, listed = _text(v, "regmatches()"), _names(v), isinstance(m, RList)
+    if len(x) != (0 if m is NULL else len(m.data)):
+        raise RError("\u2018x\u2019 and \u2018m\u2019 must have the same length", call)
+    if m is NULL:
+        raise NotSupported("regmatches() with match data of this kind")
+    invert = a.get("invert", MISSING)
+    if isinstance(invert, RVector) and invert.type != "logical":
+        raise NotSupported("regmatches(invert =) other than TRUE, FALSE or NA")
+    invert = _flag({"invert": invert}, "invert", "regmatches", na=True)
+    if invert is not False and not (isinstance(v, RVector) and v.type == "character"):
+        # (R 4.5.3 cuts the value itself, not its text: an error for a factor, a Date's end lost, a number kept)
+        raise NotSupported("regmatches(invert =) of anything but strings")
+    n = len(x)
+    if not listed:
+        at, lengths = _match_data(m)
+        if invert is False:
+            # (one match per string that has one; the names of a character vector go with them)
+            with mem.reserve(0, "character", (n, "integer"), extra_bytes=INT_EXTRA * n):
+                keep = [i for i in range(n) if at[i] is not None and at[i] > -1]
+                names = names if v is not NULL and v.type == "character" else None
+                cuts = lambda i: _cut(x[i], at[i], at[i] + lengths[i] - 1)
+                size = 0
+                for i in keep:
+                    if x[i] is not None:
+                        b, e = cuts(i)
+                        size += e - b
+                k = len(keep)
+                with mem.reserve(k, "character", (k, "character"), extra_bytes=CHAR_BYTES * size):
+                    return chr_([None if x[i] is None else x[i][slice(*cuts(i))] for i in keep],
+                                None if names is None else {"names": chr_([names.data[i] for i in keep])})
+        matches = lambda i: ((at[i],), (lengths[i],))
+    else:
+        matches = lambda i: _match_data(m.data[i])
+    count = size = 0
+    for i in range(n):
+        for c in _pieces(x[i], *matches(i), invert):
+            count += 1
+            size += 0 if c is None else c[1] - c[0]
+    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * size + VECTOR_BYTES * n + 8192):
+        return RList([chr_([None if c is None else x[i][c[0]:c[1]] for c in _pieces(x[i], *matches(i), invert)])
+                      for i in range(n)], _name_attrs(names))
+
+
+# ---------------------------------------------------------------- strsplit
+
+@_held("split")
+def strsplit(sess, call, a):
+    fixed, _ = _options(sess, call, a, "strsplit")
+    x = a["x"]
+    split = _text(a["split"], "strsplit(split =)") or [""]
+    if isinstance(x, RVector) and x.type == "character":
+        for s in split[:len(x.data)]:
+            _check_plain(s, fixed, "strsplit")
+    else:
+        raise RError("non-character argument", call)
+    n, count, chars = len(x.data), 0, 0
+    for i, s in enumerate(x.data):
+        p = split[i % len(split)]
+        if s is None or p is None:
+            count += 1
+        else:
+            count += s.count(p) + 1 if p else len(s)
+            chars += len(s)
+    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n):
+        out = []
+        for i, s in enumerate(x.data):
+            p = split[i % len(split)]
+            if s is None or p is None:
+                parts = [s]
+            elif not p:
+                parts = list(s)
+            else:
+                # (R 4.5.3 drops one empty piece at the end, never one at the start: ",a," is "" "a")
+                parts = s.split(p)
+                if not parts[-1]:
+                    parts.pop()
+            out.append(chr_(parts))
+        return RList(out, _name_attrs(_names(x)))
+
+
+# ---------------------------------------------------------------- operators on a match vector
+
+def match_op(sess, call, args, op):
+    """op on operands one of which is a match vector (regexpr(p, x) > 0, regexpr(p, x) - 1L): arithmetic keeps the
+    match attributes of the operands as long as the result, the left one's where both have one, and none of an empty
+    result of two operands; comparison and logic drop them, R 4.5.3."""
+    vs = [v for _, v in args]
+    if any(isinstance(v, RVector) and v.attrs and not set(v.attrs) <= MATCH_ATTRS for v in vs):
+        raise NotSupported("operands with these attributes")
+    r = op(sess, call, [(name, RVector(v.type, v.data) if isinstance(v, RVector) else v) for name, v in args])
+    if call.fn.name in ("+", "-", "*", "/", "^", "%%", "%/%"):
+        attrs = {}
+        for v in reversed(vs):
+            if isinstance(v, RVector) and v.attrs and len(v.data) == len(r.data) and (r.data or len(vs) == 1):
+                attrs = {**attrs, **v.attrs}
+        if attrs:
+            return RVector(r.type, r.data, attrs)
+    return r
+
+
+def _framed(name, f):
+    """f, its errors listing it on R's "Calls:" line, as R's own closure is: "Calls: f -> strsplit"."""
+    def run(sess, call, args):
+        given = {k for k, _ in args}
+        try:
+            for formal in sess.formals[name].required:
+                if formal not in given:
+                    err = RError('argument "%s" is missing, with no default' % formal, call)
+                    if formal == TEXT_FORMAL[name]:
+                        err.frames = [getattr(call, "alias", None) or name, "is.factor"]
+                    raise err
+            return f(sess, call, args)
+        except RError as err:
+            if err.frames is None and err.call is call:
+                err.frames = [getattr(call, "alias", None) or name]
+            raise
+    return run
+
+
+ENTRIES = {"strrep": strrep, "chartr": chartr, "strtoi": strtoi, "grepl": grepl, "grep": grep,
+           "sub": _substitute("sub", False), "gsub": _substitute("gsub", True), "regexpr": regexpr,
+           "gregexpr": gregexpr, "regmatches": regmatches, "strsplit": strsplit}
+ENTRIES = {name: _framed(name, f) for name, f in ENTRIES.items()}
