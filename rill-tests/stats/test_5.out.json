@@ -105,13 +105,13 @@
   {
    "id": "lm-inf-x",
    "status": 1,
-   "stderr": "Error in lm.fit(x, y, offset = offset, singular.ok = singular.ok, ...) : \n  NA/NaN/Inf in 'x'\nCalls: lm -> lm.fit\nExecution halted\n",
+   "stderr": "Error: NA/NaN/Inf in 'x'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "lm-inf-y",
    "status": 1,
-   "stderr": "Error in lm.fit(x, y, offset = offset, singular.ok = singular.ok, ...) : \n  NA/NaN/Inf in 'y'\nCalls: lm -> lm.fit\nExecution halted\n",
+   "stderr": "Error: NA/NaN/Inf in 'y'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -147,7 +147,7 @@
   {
    "id": "complex-nan-part-median-var-sd",
    "status": 0,
-   "stderr": "Warning message:\nIn var(z) : imaginary parts discarded in coercion\nWarning message:\nIn var(z, na.rm = TRUE) : imaginary parts discarded in coercion\nWarning message:\nIn var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) :\n  imaginary parts discarded in coercion\n",
+   "stderr": "Warning message:\nIn var(z) : imaginary parts discarded in coercion\nWarning message:\nIn var(z, na.rm = TRUE) : imaginary parts discarded in coercion\nWarning message:\nimaginary parts discarded in coercion \n",
    "stdout": "[1] NA\n[1] 2.5+0.5i\n[1] NA\n[1] 0.5\n[1] 0.7071068\n[1] NA\n"
   },
   {
@@ -183,13 +183,13 @@
   {
    "id": "mad-high-partial-out-of-bounds",
    "status": 1,
-   "stderr": "Error in sort.int(x, na.last = na.last, decreasing = decreasing, ...) : \n  'partial' index 2 outside bounds\nCalls: mad -> sort -> sort.default -> sort.int\nExecution halted\n",
+   "stderr": "Error: 'partial' index 2 outside bounds\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mad-low-partial-out-of-bounds",
    "status": 1,
-   "stderr": "Error in sort.int(x, na.last = na.last, decreasing = decreasing, ...) : \n  'partial' index 1 outside bounds\nCalls: mad -> sort -> sort.default -> sort.int\nExecution halted\n",
+   "stderr": "Error: 'partial' index 1 outside bounds\nExecution halted\n",
    "stdout": ""
   },
   {

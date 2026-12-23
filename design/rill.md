@@ -242,6 +242,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
   | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
+  | `seq` and `rep` in full, and the rare forms of `stop`, `[[`, `complex` and lengths: `_rill/seqs.py`, `_rill/rare.py` | `rill-seqs` |
   | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
   | any other `_rill/**` | `rill-more` |
 
@@ -253,7 +254,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-s3`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`, `rill-s3`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -599,7 +600,7 @@ In the `gamma` row, R is exact at the integers up to 28 and at 9 above, and Rill
 
 In the `formatC` row, R pads a left-justified number with zeros on its right, in formats `g`, `f`, `e`, `E`, `G` and `fg` (integers formatted with one of these too), which changes the number (5 becomes 50000000), its exponent (`5.0000e+0000`) or its stated precision (`5.000000`). C's `printf` says that `-` overrides `0`, and R does the same for format `d`, for a flag of `"-0"` and in `sprintf`. Rill pads with spaces throughout.
 
-**Condition calls.** An R error or warning names the call it arose in, and for some builtins that is an expression of the function's own code. Rill doesn't carry such expressions (§2). For `factor` and `formatC` it names the user's call, with R's message. For `Map()`, `mapply()`, `Reduce()`, `Filter()` and `outer()`'s argument errors it gives R's message without a call (`Error: '3' is not a function, character or symbol`), and for a warning `warnings()[[1]]` is then `NULL`; the exception is `Map(warning, …)`, whose warnings keep R's call, `mapply(FUN = f, ..., SIMPLIFY = FALSE)`, as `test/rill-warning.test.ts` records it. Tests that read `conditionMessage()` match exactly. `KNOWN.json` lists those cases under the class `internal-call`.
+**Condition calls.** An R error or warning names the call it arose in, and inside one of R's own functions that is an expression of the function's code. Rill doesn't carry such expressions (§2): it gives R's message without a call (`Error: '3' is not a function, character or symbol`), no "Calls:" line, and `NULL` for the call in `warnings()[[1]]`. The recorder takes the same calls out of R's headers (`rill-tests/run.py`, `plain_headers`), so the corpus compares the messages. A header stays whole when its call is the program's own: the call as written, token for token, a method R chose for it (`print.foo(x)`, `Summary.factor(…)` with the program's values), a replacement call the evaluator makes from the program's assignment, or `FUN(X[[i]], ...)`, which `?lapply` documents. For `factor` and `formatC` Rill names the user's call, with R's message. After `x <- Map(warning, 1)`, `warnings()[[1]]` is `NULL` in Rill, where R prints a call of its own; the corpus reads `names(warnings())`. Tests that read `conditionMessage()` match exactly. `KNOWN.json` lists the cases that still differ under the class `internal-call`.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
 

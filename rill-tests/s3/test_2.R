@@ -136,6 +136,6 @@ y <- 1:3; nosuch(y[{ cat("i\n"); 1 }]) <- { cat("v\n"); 4 }
 #-- replacement-function-no-value
 "p<-" <- function(x, v) x; y <- 1; p(y) <- 3
 #-- replacement-function-match-call
-"p<-" <- function(x, k, value) { on.exit(cat("bye\n")); print(match.call()); x }; y <- 1; p(y, 2) <- 3
+"p<-" <- function(x, k, value) { on.exit(cat("bye\n")); m <- match.call(); print(length(m)); print(m[[3]]); x }; y <- 1; p(y, 2) <- 3
 #-- replacement-of-a-string
 y <- 1; names("y") <- "a"

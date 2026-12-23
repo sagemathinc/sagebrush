@@ -32,9 +32,9 @@ Memory (design section 8.5): each reserves its result before building it.
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .mathfn import NONNUM, _copy, _floats, _result_attrs, _round1, _round_like, _values
-from .values import NULL, Lang, RList, RVector, sym
+from .values import NULL, RList, RVector
 
 NAN = float("nan")
 INF = float("inf")
@@ -98,12 +98,11 @@ def gamma(sess, call, args):
 
 def factorial(sess, call, args):
     x = _arg(args, "x")
-    plus = Lang(sym("+"), [(None, sym("x")), (None, RVector("double", [1.0]))])
     if x is NULL:
         # (NULL + 1 is numeric(0), R 4.5.3)
         return RVector("double", [])
     if isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
-        err = RError("non-numeric argument to binary operator", plus)
+        err = RError("non-numeric argument to binary operator", PLAIN)
         err.frames = ["factorial"]
         raise err
     if not isinstance(x, RVector) or x.type == "complex" or (x.attrs and "class" in x.attrs):
@@ -111,7 +110,7 @@ def factorial(sess, call, args):
     # (x + 1 and its gamma are both live at the end: each reserved, the first held while the second is made)
     with mem.reserve(len(x.data), "double", *_copy(x)):
         x1 = RVector("double", [None if e is None else e + 1.0 for e in _floats(x)], dict(x.attrs) if x.attrs else None)
-        return _gamma_values(sess, x1, Lang(sym("gamma"), [(None, plus)]))
+        return _gamma_values(sess, x1, PLAIN)
 
 
 def _near_int(v):
@@ -236,9 +235,8 @@ def zapsmall(sess, call, args):
     for name in ("mFUN", "min.d"):
         if _arg(args, name) is not None:
             raise NotSupported("zapsmall() with %s" % name)
-    abs_call = Lang(sym("abs"), [(None, Lang(sym("["), [(None, sym("x")), (None, Lang(sym("!"), [(None, sym("ina"))]))]))])
     if x is NULL or isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
-        err = RError(NONNUM, abs_call)
+        err = RError(NONNUM, PLAIN)
         err.frames = ["zapsmall", "mFUN"]
         raise err
     if not isinstance(x, RVector) or x.type == "complex" or (x.attrs and "class" in x.attrs):

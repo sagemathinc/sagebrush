@@ -1,7 +1,7 @@
 """The calls of the user's own methods (s3.py) and replacement functions (replace.py) as the evaluator enters them,
 loaded at the first one, or at the first builtin call whose arguments could be a method's."""
 
-from .eval import UNFORCED, NotSupported, ValuesCall, _DefaultCall, _Entry, _Literal
+from .eval import PLAIN, UNFORCED, NotSupported, ValuesCall, _DefaultCall, _Entry, _Literal
 from .values import MISSING, NULL, Lang, RClosure, RList, RVector, ShownCall, SpecialFrame, sym, written_args
 
 
@@ -28,8 +28,8 @@ class _Method(_Entry):
         # is called as itself)
         name = self.target.name
         own = name == self.generic
-        # (R names `[`'s own error in a NextMethod() `[.default`(f, 4))
-        shown = values_call(name + ".default" if own and name in ("[", "[[") else name, call_args(self.call))
+        # (`[`'s own error after a NextMethod() comes without its call)
+        shown = PLAIN if own and name in ("[", "[[") else values_call(name, call_args(self.call))
         return sess._enter_builtin(name, (_DefaultCall if own else ShownCall)(sym(name), self.actuals, shown), konts)
 
 

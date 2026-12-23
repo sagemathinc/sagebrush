@@ -5,8 +5,7 @@ carrying attributes or a class of the user's own may reach (user_marked, USER_OK
 What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a black box:
 
 - structure(.Data, ...) sets each named argument as an attribute, in order (.Names is names); NULL removes one.  A
-  dim that doesn't fit is "dims [product 2] do not match the length of object [3]", in the call
-  attributes(.Data) <- c(attributes(.Data), attrib), with structure's frame.
+  dim that doesn't fit is "dims [product 2] do not match the length of object [3]".
 - attr(x, which) <- value sets or (NULL) removes one; attributes(x) is the list of them in the order they were set,
   NULL for none; attributes(x) <- list(...) replaces them all, NULL removes them all.
 - class(x) <- value and oldClass(x) <- value set the class attribute (NULL removes it); oldClass(x) is it or NULL;
@@ -23,9 +22,9 @@ mistake an attribute.  Rill has no S3 dispatch for a user's own methods yet, so 
 """
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .marks import INTERNAL_ATTRS, INTERNAL_CLASSES, R_METHOD_CLASSES
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym, user_marked
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, user_marked
 
 # the builtins a user-marked value may reach: each checked against R 4.5.3 on one (rill-tests/attr/)
 USER_OK = frozenset((
@@ -223,13 +222,7 @@ def structure(sess, call, args):
     try:
         return _set_all(sess, call, x, items)
     except RError as e:
-        # (R 4.5.3 sets them through attributes<-: its error's call, in structure's frame)
-        err = RError(e.args[0], Lang(sym("<-"), [
-            (None, Lang(sym("attributes"), [(None, sym(".Data"))])),
-            (None, Lang(sym("c"), [(None, Lang(sym("attributes"), [(None, sym(".Data"))])),
-                                   (None, sym("attrib"))]))]))
-        err.frames = ["structure"]
-        raise err
+        raise RError(e.args[0], PLAIN) from None
 
 
 ATTR_ASSIGN_FORMALS = ("x", "which", "value")

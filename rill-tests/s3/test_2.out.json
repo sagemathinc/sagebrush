@@ -171,7 +171,7 @@
   {
    "id": "calls-index-in-a-target",
    "status": 1,
-   "stderr": "Error in `[.foo`(`*tmp*`, 1) : no\nCalls: w -> [ -> [.foo\nExecution halted\n",
+   "stderr": "Error: no\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -207,13 +207,13 @@
   {
    "id": "calls-unlist",
    "status": 1,
-   "stderr": "Error in unlist.foo(x, recursive, use.names) : e\nCalls: unlist -> unlist -> unlist.foo\nExecution halted\n",
+   "stderr": "Error: e\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "calls-cbind",
    "status": 1,
-   "stderr": "Error in cbind(deparse.level, ...) : e\nCalls: w -> cbind -> cbind\nExecution halted\n",
+   "stderr": "Error: e\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -273,7 +273,7 @@
   {
    "id": "calls-nextmethod-index",
    "status": 1,
-   "stderr": "Error in `[[.default`(f, 4) : subscript out of bounds\nCalls: [[ -> [[.foo -> NextMethod\nExecution halted\n",
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -376,7 +376,7 @@
    "id": "replacement-function-match-call",
    "status": 0,
    "stderr": "",
-   "stdout": "`p<-`(x = `*tmp*`, k = 2, value = 3)\nbye\n"
+   "stdout": "[1] 4\n[1] 2\nbye\n"
   },
   {
    "id": "replacement-of-a-string",

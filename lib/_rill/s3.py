@@ -34,7 +34,7 @@ The evaluator enters a method through _Method (methcall.py), which carries what 
 """
 
 from .args import Closure, match
-from .eval import (EMPTY_DOT, Callback, NotSupported, RError, _alias_frames, _as_method, _DefaultCall, _Frame, _Literal,
+from .eval import (EMPTY_DOT, Callback, NotSupported, PlainCall, RError, _alias_frames, _as_method, _DefaultCall, _Frame, _Literal,
                    _Promise)
 from .methcall import _Method, _Unmatched, call_args, values_call
 from .values import (MISSING, NULL, Lang, RBuiltin, RClosure, RVector, Sym, chr_, int_, lgl, sym, user_marked,
@@ -211,6 +211,11 @@ def _call(name, e, method):
     return values_call(method, call_args(e))
 
 
+def _inner(call):
+    """The call of a method that R's own code makes: an error in it comes without the call."""
+    return PlainCall(call.fn, call.args)
+
+
 def _entered(sess, name, e, found, call, actuals, via=None):
     """The _Method for the method _users found."""
     f, _, classes = found
@@ -249,6 +254,9 @@ def builtin_method(sess, name, e, args):
     if found is None:
         return None
     call, actuals = _call(name, e, found[1]), _actuals(sess, e, args)
+    if e.args and isinstance(e.args[0][1], Sym) and e.args[0][1].name == "*tmp*":
+        # (x[1] of x[1][2] <- 3)
+        call = _inner(call)
     if name == "$":
         # (the name after $ is given as a string)
         from .eval import _dollar_name
@@ -261,7 +269,7 @@ def builtin_method(sess, name, e, args):
         for formal in GENERICS[name].formals:
             v = chr_(["any"]) if formal == "mode" else lgl([True])
             out.append((None, given[formal][1] if formal in given else _forced(v, sess.frame, v)))
-        return _entered(sess, name, e, found, Lang(sym(found[1]), [(None, sym(n)) for n in GENERICS[name].formals]),
+        return _entered(sess, name, e, found, _inner(Lang(sym(found[1]), [(None, sym(n)) for n in GENERICS[name].formals])),
                         out, (getattr(e, "alias", None) or name, name))
     if GROUP.get(name) == "Summary":
         # (na.rm comes last, FALSE when it wasn't given: max.foo(1, na.rm = FALSE))
@@ -310,9 +318,9 @@ def lazy_method(sess, name, e, at, x):
     actuals = [(t, _forced(own.expr if isinstance(own, _Promise) else own, sess.frame, x) if i == at else
                 MISSING if a is EMPTY_DOT else sess._promise(a)) for i, (t, a) in enumerate(e.args)]
     if name in ("cbind", "rbind"):
-        # (R 4.5.3 names the method's call cbind(deparse.level, ...), deparse.level first when it was given)
+        # (deparse.level comes first when it was given, R 4.5.3)
         actuals.sort(key=lambda a: a[0] != "deparse.level")
-        return _entered(sess, name, e, found, Lang(sym(name), [(None, sym("deparse.level")), (None, sym("..."))]),
+        return _entered(sess, name, e, found, _inner(Lang(sym(name), [(None, sym("deparse.level")), (None, sym("..."))])),
                         actuals)
     if len(actuals) == 1 and name in ("[", "[[") and not _dotted(written_args(e)):
         # (f[] has an empty index, two arguments; f[...] with nothing in ... has one, R 4.5.3)
@@ -348,7 +356,8 @@ def target_method(sess, name, lv, x, value, written):
     if value is not None:
         shown.append(("value", _Literal(value)))
         actuals.append(("value", _forced(value, sess.frame, value)))
-    return _entered(sess, name, lv, found, values_call(found[1], shown), actuals)
+    call = values_call(found[1], shown)
+    return _entered(sess, name, lv, found, _inner(call) if value is None else call, actuals)
 
 
 def print_method(sess, v, given=()):

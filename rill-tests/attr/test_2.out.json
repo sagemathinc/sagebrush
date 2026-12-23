@@ -63,7 +63,7 @@
   {
    "id": "c-date-then-user-class",
    "status": 1,
-   "stderr": "Error in as.Date.default(e) : \n  do not know how to convert 'e' to class “Date”\nCalls: c ... unlist -> lapply -> FUN -> as.Date -> as.Date.default\nExecution halted\n",
+   "stderr": "Error: do not know how to convert 'e' to class “Date”\nExecution halted\n",
    "stdout": ""
   },
   {

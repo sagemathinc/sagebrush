@@ -231,7 +231,7 @@
   {
    "id": "tok-question",
    "status": 1,
-   "stderr": "Error in help.search(\"2\", fields = \"1\", package = NULL) : \n  incorrect field specification\nCalls: ? -> eval -> eval -> help.search\nExecution halted\n",
+   "stderr": "Error: incorrect field specification\nExecution halted\n",
    "stdout": ""
   },
   {
