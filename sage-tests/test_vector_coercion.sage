@@ -237,3 +237,46 @@ for p, pn, c in [([z5, X], "z5, X", [c5]), ([z3, z4, pi], "z3, z4, pi", [c3, c4,
         print(wn % pn, w.base_ring(), near(w.list(), c), [str(u.parent()) for u in w.list()])
 for M, n, c in [(matrix(SR, [[1, 2]]) * z3, "M*z3", [c3, 2*c3]), (z5 * matrix(SR, [[1, 2]]), "z5*M", [c5, 2*c5]), (matrix(SR, [[1, 2]]) / z3, "M/z3", [1/c3, 2/c3])]:
     print(n, M.base_ring(), near(M.list(), c))
+# matrices over different rings meet as Sage's: SR beside a number field, two cyclotomic fields, Q(sqrt(5)) in Q(zeta_5), AA, QQbar, RR
+z12, r5, s2 = CyclotomicField(12).gen(), QuadraticField(5, 'r').gen(), QuadraticField(2, 's').gen()
+at = lambda e: CC(SR(e).subs(X == 3/2))
+def meets(A, B, n):
+    for o, f in [("+", lambda: A + B), ("-", lambda: A - B), ("*", lambda: A*B), ("/", lambda: A/B), ("stack", lambda: A.stack(B)), ("solve_right", lambda: A.solve_right(B)), ("solve_left", lambda: A.solve_left(B)),
+                 ("M*v", lambda: A*B.row(0)), ("v*M", lambda: A.row(0)*B), ("M\\v", lambda: A.solve_right(B.row(0))), ("stack v", lambda: A.stack(B.row(0)))]:
+        try:
+            r = f()
+        except (TypeError, ArithmeticError) as e:
+            print(n, o, type(e).__name__)
+            continue
+        R = r.base_ring()
+        if R is SR:
+            print(n, o, R, ["%.6f %.6f" % (at(e).real() + 1e-9, at(e).imag() + 1e-9) for e in r.list()])
+        else:
+            print(n, o, R, r.list() if R.is_exact() and R is not AA and R is not QQbar else ["%.6f %.6f" % (CC(e).real() + 1e-9, CC(e).imag() + 1e-9) for e in r.list()])
+S = matrix([[X, 1], [2, 3]])
+for e, n in [(z3, "z3"), (z5, "z5"), (z4, "z4"), (AA(2).sqrt(), "AA"), (QQbar(-1).sqrt(), "QQbar")]:
+    F = matrix([[e, 1], [0, 2]])
+    meets(S, F, "SR, " + n)
+    meets(F, S, n + ", SR")
+F = lambda e: matrix([[e, 1], [0, 2]])
+for u, v, n in [(z3, z4, "z3, z4"), (z5, r5, "z5, r5"), (r5, z5, "r5, z5"), (z3, z12, "z3, z12"), (s2, r5, "s2, r5"), (AA(2).sqrt(), QQbar(-1).sqrt(), "AA, QQbar"), (QQbar(-1).sqrt(), AA(2).sqrt(), "QQbar, AA")]:
+    meets(F(u), F(v), n)
+print(F(z3) == F(z4), F(z3) == F(RR(1)), F(z4) == S, S == F(AA(2).sqrt()), F(r5) == F(RR(1)))
+# the roots, by their signs, of quadratic fields in cyclotomic ones
+for d, n in [(5, 5), (-1, 4), (2, 8), (-2, 8), (3, 12), (-7, 7), (21, 21), (-15, 15), (6, 24), (-10, 40), (13, 13)]:
+    q, z = QuadraticField(d, "q").gen(), CyclotomicField(n).gen()
+    w = (matrix([[z]])*matrix([[q]]))[0, 0]
+    print(d, n, w, w^2 == d*z^2)
+# a stack or product with a matrix over SR is over SR, never QQ
+for w in [S.stack(matrix(QQ, [[1/2, 1]])), matrix(ZZ, [[1, 2]]).stack(S), S.augment(matrix(ZZ, [[1], [2]])), vector(QQ, [1/2, 1])*S, S*vector(QQ, [1/2, 1])]:
+    print(w.base_ring())
+# a matrix over a number field, AA or QQbar beside a symbolic or numerical scalar
+for e, n in [(z3, "z3"), (z5, "z5"), (AA(2).sqrt(), "AA"), (QQbar(-1).sqrt(), "QQbar")]:
+    M = F(e)
+    for t, tn in [(X, "X"), (pi, "pi"), (sqrt(2), "sqrt(2)"), (RR(1.5), "RR"), (RDF(1.5), "RDF"), (float(0.5), "float"), (CC(1, 2), "CC")]:
+        for o, f in [("M*t", lambda: M*t), ("t*M", lambda: t*M), ("M/t", lambda: M/t), ("M+t", lambda: M + t), ("t-M", lambda: t - M)]:
+            try:
+                r = f()
+                print(n, tn, o, r.base_ring(), ["%.6f %.6f" % (at(w).real() + 1e-9, at(w).imag() + 1e-9) for w in r.list()])
+            except (TypeError, ArithmeticError) as err:
+                print(n, tn, o, type(err).__name__)

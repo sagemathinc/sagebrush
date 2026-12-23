@@ -345,7 +345,9 @@ class Vector(list):
             w = Vector(_norm(sum((a * b for a, b in zip(sv, c)), 0)) for c in other._raw_columns())
             # (over QQ when either factor is, integral entries too, as in
             # Sage: the correctness review's CORR-DE2-2)
-            if other._base is _sa().QQ or self.base_ring() is _sa().QQ:
+            if other._base is _sa().SR or self.base_ring() is _sa().SR:
+                w._ring = _sa().SR
+            elif other._base is _sa().QQ or self.base_ring() is _sa().QQ:
                 w._ring = _sa().QQ
             return w
         _no_sequence(self, other, "*")
@@ -1851,6 +1853,16 @@ class Matrix:
             [0 1 7]
             [1 0 8]
         """
+        if isinstance(right, (_ffmat().FFMatrix, _ffmat().FFVector)):
+            # (the entries of right in this matrix's ring, as Sage)
+            if self._base is _sa().SR:
+                right = self._joined(right, True)[1]
+            else:
+                if isinstance(right, _ffmat().FFVector):
+                    right = _ffmat().FFMatrix(right._base, [[x] for x in right._e], 1)
+                right = Matrix(self._base, _ffmat()._nf()._converted(self._base, right), right.ncols())
+        if isinstance(right, Vector) and right._ring is _sa().SR and len(right) == self.nrows():
+            right = Matrix(right.base_ring(), [[x] for x in _raw_entries(right)], 1)
         if not isinstance(right, Matrix):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
@@ -1859,7 +1871,7 @@ class Matrix:
                 raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
         if right.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), right.nrows()))
-        base = self._base if self._base is right._base else _sa().QQ
+        base = self._same(right)
         _shape(self.nrows(), self.ncols() + right.ncols())
         m = Matrix(base, [list(r) + list(t) for r, t in zip(self._rows, right._rows)], self.ncols() + right.ncols())
         if subdivide:
@@ -1876,6 +1888,13 @@ class Matrix:
             [1 0]
             [3 1]
         """
+        if isinstance(bottom, (_ffmat().FFMatrix, _ffmat().FFVector)):
+            A, bottom = self._joined(bottom, False)
+            if not isinstance(A, Matrix):
+                return A.stack(bottom)
+            return A.stack(bottom, subdivide)
+        if isinstance(bottom, Vector) and not isinstance(bottom, SeriesVector) and len(bottom) == self.ncols():
+            bottom = Matrix(bottom.base_ring(), [_raw_entries(bottom)], self.ncols())
         if not isinstance(bottom, Matrix):
             try:
                 bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
@@ -1883,7 +1902,7 @@ class Matrix:
                 raise TypeError("number of columns must be the same: more than %d entries" % self.ncols())
         if bottom.ncols() != self.ncols():
             raise TypeError("number of columns must be the same, %d != %d" % (self.ncols(), bottom.ncols()))
-        base = self._base if self._base is bottom._base else _sa().QQ
+        base = self._same(bottom)
         _shape(self.nrows() + bottom.nrows(), self.ncols())
         m = Matrix(base, [list(r) for r in self._rows] + [list(r) for r in bottom._rows], self.ncols())
         if subdivide:
@@ -1996,13 +2015,31 @@ class Matrix:
         import _sage_ffmat
         return _sage_ffmat.FFMatrix(other._base, self._rows, self.ncols())
 
-    def _generic(self, other):
-        """self as a matrix over the field of other (a QQbar matrix), or None."""
+    def _generic(self, other, op):
+        """self and other (a matrix over a number field, AA or QQbar) over the
+        ring where they meet, or None: over that field, or over SR when self
+        is, as Sage.
+
+        EXAMPLES::
+
+            sage: x = SR.var('x'); a = CyclotomicField(3).gen()
+            sage: A = matrix([[x, 1], [2, 3]]); B = matrix([[a, 1], [0, 2]]); (A + B)[0, 0] == x + SR(a), (A*B).base_ring()
+            (True, Symbolic Ring)
+        """
         base = getattr(other, "_base", None)
         if type(other).__name__ == "FFMatrix" and getattr(base, "_is_generic_field", False):
-            import _sage_ffmat
-            return _sage_ffmat.FFMatrix(base, self._rows, self.ncols())
+            if self._base is _sa().SR:
+                return _ffmat()._nf()._matrices_meet(self, other, op)
+            return _ffmat().FFMatrix(base, self._rows, self.ncols()), other
         return None
+
+    def _joined(self, other, column):
+        """self and other, an FFMatrix or FFVector (a column, or a row), over
+        the ring where they meet, for augment and stack."""
+        f = _ffmat()
+        if isinstance(other, f.FFVector):
+            other = f.FFMatrix(other._base, [[x] for x in other._e], 1) if column else f.FFMatrix(other._base, [other._e], len(other._e))
+        return f._nf()._matrices_meet(self, other, "stack")
 
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number or in a number field and self is
@@ -2159,9 +2196,9 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return L + other
-        g = self._generic(other)
+        g = self._generic(other, "+")
         if g is not None:
-            return g + other
+            return g[0] + g[1]
         f = self._finite(other, "+")
         if f is not None:
             return f + other
@@ -2186,9 +2223,9 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return L - other
-        g = self._generic(other)
+        g = self._generic(other, "-")
         if g is not None:
-            return g - other
+            return g[0] - g[1]
         f = self._finite(other, "-")
         if f is not None:
             return f - other
@@ -2216,9 +2253,9 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return L * other
-        g = self._generic(other)
+        g = self._generic(other, "*")
         if g is not None:
-            return g * other
+            return g[0] * g[1]
         f = self._finite(other, "*")
         if f is not None:
             return f * other
@@ -2256,6 +2293,9 @@ class Matrix:
                 v = Vector(_norm(r[0]) for r in c)
             else:
                 v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
+            if self._base is _sa().SR or other.base_ring() is _sa().SR:
+                v._ring = _sa().SR
+                return v
             return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
@@ -2646,7 +2686,7 @@ class Matrix:
             sage: A.solve_right(vector([5, 6]))
             (-4, 9/2)
         """
-        if _is_ffvector(B):
+        if _is_ffvector(B) or isinstance(B, _ffmat().FFMatrix):
             return _ffmat()._nf()._solve_right(self, B)
         if not isinstance(B, (Matrix, Vector)):
             # (as Sage: a list, tuple or generator is refused, not read)
@@ -2691,7 +2731,7 @@ class Matrix:
             sage: A.solve_left(vector([5, 6]))
             (-1, 2)
         """
-        if isinstance(B, Matrix):
+        if isinstance(B, (Matrix, _ffmat().FFMatrix)):
             if B.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
             return self.transpose().solve_right(B.transpose()).transpose()
@@ -4687,6 +4727,14 @@ def _inferred_field(rows, extra=(), adapt=True):
     return _sage_rdf.RDF if base is float else _sage_rdf.CDF if base is complex else base
 
 
+def _loose_matrix(rows, ncols):
+    """The matrix over SR that holds rows as they are, unconverted: beside
+    polynomials over a number field (_sage_ffmat_nf._loose)."""
+    M = Matrix(_sa().SR, [], ncols)
+    M._rows = [list(r) for r in rows]
+    return M
+
+
 def _algebraic_element(x):
     """Whether x is an element of a number field, AA or QQbar: a vector or
     matrix with one is over the ring where its entries meet (vector([a,
@@ -4696,6 +4744,24 @@ def _algebraic_element(x):
     f = _ffmat()
     P = f._scalar_parent(x)
     return P is not None and f._ring_class(P) in ("nf", "AA", "QQbar")
+
+
+def _sr_quadratic(x):
+    """x, an element of AA or QQbar of degree 2, as r + sqrt(d) or r - sqrt(d)
+    in SR; None for any other element."""
+    sa = _sa()
+    import _sage_qqbar as qb
+    if type(x).__name__ == "NumberFieldElement":
+        return None
+    f = x.minpoly()
+    if f.degree() != 2:
+        return None
+    c, b = sa.QQ(f[0]), sa.QQ(f[1])
+    r = -b / 2
+    d = r * r - c
+    z = qb.QQbar(x) - r
+    up = z.real() > 0 if d > 0 else z.imag() > 0
+    return sa.SR(r) + sa.SR(d).sqrt() if up else sa.SR(r) - sa.SR(d).sqrt()
 
 
 def _sr_entry(x, keep=True):
@@ -4732,6 +4798,9 @@ def _sr_entry(x, keep=True):
             return sa.SR(x)
         except (TypeError, NotImplementedError):
             pass
+        y = _sr_quadratic(x)
+        if y is not None:
+            return y
     raise NotImplementedError("%r in the symbolic ring is not available in sagebrush yet" % (x,))
 
 
@@ -5890,6 +5959,8 @@ def block_matrix(*args, **kwds):
             base = j
     if base is not None and _field_base(base):
         return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
+    if base is None and any(is_m(b) and b._base is sa.SR for r in grid for b in r) and not any(_is_sr_scalar(b) for r in grid for b in r):
+        base = sa.SR
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
@@ -5924,16 +5995,17 @@ def block_diagonal_matrix(*blocks, **kwds):
         [0 0|1 2]
         [0 0|3 4]
     """
-    if len(blocks) == 1 and not isinstance(blocks[0], Matrix):
+    F = _ffmat().FFMatrix
+    if len(blocks) == 1 and not isinstance(blocks[0], (Matrix, F)):
         blocks = blocks[0]
     blocks = _bounded_list(blocks, what="blocks")
-    if not all(isinstance(b, Matrix) for b in blocks):
+    if not all(isinstance(b, (Matrix, F)) for b in blocks):
         raise NotImplementedError("block_diagonal_matrix of other than matrices over ZZ or QQ is not available in sagebrush yet")
     k = len(blocks)
     # the k^2 blocks and the output, before building them
     _shape(k, k)
     _shape(sum(b.nrows() for b in blocks), sum(b.ncols() for b in blocks))
-    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
+    grid = [[blocks[i] if i == j else Matrix(_sa().ZZ, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
 

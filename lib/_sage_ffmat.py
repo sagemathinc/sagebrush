@@ -911,6 +911,8 @@ def _matrix_divide(A, B):
     RA, RB = A.base_ring(), B.base_ring()
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)
+    if RA is not RB and (_nf_ring(RA) or _nf_ring(RB)):
+        return B.solve_left(A)
     R = RA if RA is RB else _vector_pushout(RB, RA)
     if R is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (RB, RA))
@@ -1048,6 +1050,12 @@ def _characteristic(R):
         return 0
 
 
+def _sr_equal(u, v):
+    """Whether u and v are equal in SR."""
+    SR, f = _sa().SR, _nf()._symbolic
+    return bool(SR(f(u)) == SR(f(v)))
+
+
 def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
@@ -1090,6 +1098,9 @@ def _coerced_eq(x, y):
     P = _vector_pushout(R, b[1])
     if P is None:
         return False
+    if P is _sa().SR:
+        # (an algebraic number may have no symbolic form here)
+        return _nf()._unequal(zip(_entries(rows), _entries(b[2])), _sr_equal)
     return all(bool(P(u) == P(v)) for u, v in zip(_entries(rows), _entries(b[2])))
 
 
@@ -2471,7 +2482,12 @@ class FFMatrix:
         for any shape, as in Sage)."""
         F = _pushout(self._base, o)
         if F is None:
-            return None
+            A = _nf()._beside_scalar(self, o) if _ring_class(self._base) in ("nf", "AA", "QQbar") else None
+            if A is None:
+                return None
+            if left:
+                return o + A if op == "+" else o - A if op == "-" else o * A
+            return A + o if op == "+" else A - o if op == "-" else A * o if op == "*" else A / o
         c, zero = F(o), F.zero()
         n, m = len(self._rows), self._ncols
         _admit_size(F, n, m)  # (the result is over F, whose entries can cost more)
@@ -2501,6 +2517,8 @@ class FFMatrix:
         QQ(sqrt3) was a zero matrix, and AA + QQbar was over AA, the left
         operand's field (astra's CORR-ABC-1/2)."""
         F = _meet(self._base, o._base)
+        if F is None and _ring_class(self._base) is not None and _ring_class(o._base) is not None:
+            return _nf()._matrices_meet(self, o, op)
         if F is None:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self.parent(), o.parent()))
         return (self if self._base is F else FFMatrix(F, self._rows, self._ncols)), (o if o._base is F else FFMatrix(F, o._rows, o._ncols))
@@ -2515,6 +2533,51 @@ class FFMatrix:
             raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
         if F is not self._base:
             raise NotImplementedError("%s a matrix over %r with one over %r is not available in sagebrush yet" % (what, self._base, other._base))
+
+    def _beside_sr(self, o, op):
+        """This matrix and the matrix o over SR over the ring where they
+        meet, or None for any other o or a finite field."""
+        from _sage_matrix import Matrix
+        if isinstance(o, Matrix) and o._base is _sa().SR and getattr(self._base, "_is_generic_field", False):
+            return _nf()._matrices_meet(self, o, op)
+        return None
+
+    def _solve_meet(self, b):
+        """This matrix and the right-hand side b (a matrix or vector) over
+        the ring where they meet, when that is not where solve_right takes
+        them itself: b was converted into this matrix's field, 1.5 to the
+        rational 3/2 of a number field.  Else None."""
+        from _sage_matrix import Matrix, Vector, SeriesVector
+        mat = isinstance(b, (Matrix, FFMatrix))
+        if not mat and not (isinstance(b, (Vector, FFVector)) and not isinstance(b, SeriesVector)):
+            return None
+        R, S = self._base, b.base_ring()
+        if R is S or S is _sa().ZZ or _ring_class(R) is None or _ring_class(S) is None or _ring_class(R) == _ring_class(S) == "num" \
+                or not mat and _shape(b)[3] != self.nrows() or mat and b.nrows() != self.nrows():
+            return None
+        if S is _sa().QQ and _ring_class(R) != "mod":
+            return None
+        P = _nf()._matrix_ring(R, S, "solve")
+        if P is R and _ring_class(S) not in ("SR", "nf"):
+            return None
+        if P is None:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), b.parent()))
+        if mat:
+            return _nf()._matrices_meet(self, b, "solve")
+        if _ring_class(P) in ("num", None):
+            conv = lambda x: _nf()._in_matrix_ring(P, x)
+            return FFMatrix(P, [[conv(x) for x in r] for r in self._rows], self._ncols), FFVector(P, [conv(x) for x in b])
+        A = _nf()._matrices_meet(self, FFMatrix(S, [list(b)], len(b)) if isinstance(b, FFVector) else self._as_matrix(b, False), "solve")
+        return A[0], (_sa().vector(P, A[1]._rows[0]) if P is _sa().SR else FFVector(A[0]._base, A[1]._rows[0]))
+
+    def _as_matrix(self, v, column):
+        """A plain vector v (over ZZ, QQ or SR) as a matrix of one column, or
+        row, for augment and stack; anything else as it is."""
+        from _sage_matrix import Matrix, Vector, SeriesVector, _raw_entries
+        if not isinstance(v, Vector) or isinstance(v, SeriesVector):
+            return v
+        e = _raw_entries(v)
+        return Matrix(v.base_ring(), [[x] for x in e] if column else [e], 1 if column else len(e))
 
     def _from_qq(self, o, op=None, left=False):
         """A QQ or ZZ matrix o as a matrix over this (QQbar) field; a ZZ
@@ -2537,6 +2600,9 @@ class FFMatrix:
         return o
 
     def __add__(self, o):
+        p = self._beside_sr(o, "+")
+        if p is not None:
+            return p[0] + p[1]
         o = self._from_qq(o, "+")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "+", False)
@@ -2562,6 +2628,9 @@ class FFMatrix:
         return FFMatrix(self._base, [[-a for a in r] for r in self._rows], self._ncols)
 
     def __sub__(self, o):
+        p = self._beside_sr(o, "-")
+        if p is not None:
+            return p[0] - p[1]
         o = self._from_qq(o, "-")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "-", False)
@@ -2613,6 +2682,9 @@ class FFMatrix:
         rings meets this one where Sage's coercion meets them (_meet,
         FFMatrix's examples).
         """
+        p = self._beside_sr(o, "*")
+        if p is not None:
+            return p[0] * p[1]
         o = self._from_qq(o, "*")
         if isinstance(o, FFMatrix):
             if self._ncols != o.nrows():
@@ -2677,19 +2749,18 @@ class FFMatrix:
         if _nf_ring(self._base):
             v = _nf()._nf_view(v)
         B = _vec_base(v)
-        P = _vector_pushout(self._base, B) if len(v) == n else None
+        P = _nf()._matrix_ring(self._base, B, "*") if len(v) == n else None
         if P is None:
             raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % ((v.parent(), self.parent()) if left else (self.parent(), v.parent())))
+        if P is _sa().SR:
+            return _nf()._sr_matrix(self), _over(P, [_nf()._symbolic(x) for x in v])
+        conv = lambda x: _nf()._in_matrix_ring(P, x)
         A = self
         if P is not self._base:
-            # (a matrix over AA meets a vector over QQbar in QQbar, as two
-            # matrices do: _common_field; other larger rings are not modelled)
-            if P is _sa().SR and _nf_ring(self._base):
-                return _nf()._sr_matrix(self), _over(P, [_sr_entry(x) for x in v])
-            if _meet(self._base, B) is not P and not _nf_ring(self._base):
-                raise NotImplementedError("a matrix over %r and a vector over %r are not available together in sagebrush yet" % (self._base, B))
-            A = FFMatrix(P, self._rows, self._ncols)
-        return A, (v if isinstance(v, FFVector) and B is P else FFVector(P, _in_ring(P, v, B)))
+            A = FFMatrix(P, [[conv(x) for x in r] for r in self._rows], self._ncols)
+        if isinstance(v, FFVector) and B is P:
+            return A, v
+        return A, FFVector(P, [conv(x) for x in v] if _ring_class(B) in ("nf", "AA", "QQbar") else _in_ring(P, v, B))
 
     def _vecmat(self, v):
         A, v = self._vector_operand(v, True)
@@ -3142,6 +3213,9 @@ class FFMatrix:
             (1, 0, 0)
         """
         from _sage_matrix import Matrix
+        p = self._solve_meet(b)
+        if p is not None:
+            return p[0].solve_right(p[1])
         if isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _num_kind(self._base) \
                 and _num_kind(b._base):
             # (two numerical fields: solved over their pushout, as Sage's
@@ -3182,6 +3256,8 @@ class FFMatrix:
             # (no right-hand sides: the ncols x 0 solution, as Sage's; numpy
             # called a square one singular)
             return FFMatrix(self._base, [[] for _ in range(self._ncols)], 0)
+        if _num_kind(self._base) is not None and _num_kind(self._base)[0] and self.is_square() and self._ncols:
+            return _nf()._complex_solve(self, b)
         if _numpy_solve_field(self._base) and self.is_square():
             import _sage_rdf
             return _sage_rdf._solve_right(self, b)
@@ -3282,6 +3358,8 @@ class FFMatrix:
             (1, 0)
         """
         from _sage_matrix import Matrix
+        if isinstance(b, Matrix) and b._base is not _sa().ZZ and b.ncols() == self.ncols():
+            return self.transpose().solve_right(b.transpose()).transpose()
         if isinstance(b, Matrix) and not isinstance(b, FFMatrix):
             # (over ZZ or QQ: as solve_right's, its columns checked, then
             # converted; a 0 x 1 one is RDF's [[1]]'s 0 x 1 solution, where
@@ -3295,7 +3373,7 @@ class FFMatrix:
             return self.transpose().solve_right(b.transpose()).transpose()
         e = _rhs_entries(b, self.ncols(), "columns")
         # (a vector keeps its field, for solve_right's pushout)
-        return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
+        return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else b if _vec_base(b) is not None else e)
 
     def __truediv__(self, o):
         r = _nf_divide(self, o)
@@ -3515,15 +3593,23 @@ class FFMatrix:
         """
         if isinstance(other, FFVector):
             # (one column, also of no rows: a vector of length 0 adds one)
-            other = FFMatrix(self._base, [[x] for x in other], 1)
+            other = FFMatrix(other._base, [[x] for x in other], 1)
+        other = self._as_matrix(other, True)
         if other.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), other.nrows()))
+        p = self._beside_sr(other, "stack") if _ring_class(self._base) != "num" else None
+        if p is not None:
+            return p[0].augment(p[1])
         if isinstance(other, FFMatrix):
             if _numerical_pair(self._base, other._base):
                 # (two numerical fields: over this matrix's field, as Sage's
                 # augment; the right one's entries converted into it)
                 _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
                 other = FFMatrix(self._base, [[self._base(x) for x in r] for r in other._rows], other.ncols())
+            elif None not in (_ring_class(self._base), _ring_class(other._base)):
+                if self._base is not other._base:
+                    # (the right one's entries in this matrix's ring, as Sage)
+                    other = FFMatrix(self._base, _nf()._converted(self._base, other), other.ncols())
             else:
                 self._join_field(other, "augmenting")
         _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
@@ -3539,9 +3625,13 @@ class FFMatrix:
             [0 1]
         """
         if isinstance(other, FFVector):
-            other = FFMatrix(self._base, [other._e])
+            other = FFMatrix(other._base, [other._e], len(other._e))
+        other = self._as_matrix(other, False)
         if other.ncols() != self._ncols:
             raise TypeError("number of columns must be the same, %d != %d" % (self._ncols, other.ncols()))
+        p = self._beside_sr(other, "stack")
+        if p is not None:
+            return p[0].stack(p[1])
         if isinstance(other, FFMatrix):
             if _numerical_pair(self._base, other._base):
                 # (two numerical fields: over their pushout, as Sage's stack)
@@ -3549,7 +3639,14 @@ class FFMatrix:
                 _admit_size(F, self.nrows() + other.nrows(), self._ncols)
                 rows = [[F(x) for x in r] for M in (self, other) for r in M._rows]
                 return FFMatrix(F, rows, self._ncols)
-            self._join_field(other, "stacking")
+            if _meet(self._base, other._base) is not self._base and None not in (_ring_class(self._base), _ring_class(other._base)):
+                A, other = _nf()._matrices_meet(self, other, "stack")
+                if A is not self:
+                    return A.stack(other)
+            else:
+                self._join_field(other, "stacking")
+        elif _ring_class(self._base) == "mod" and getattr(other, "_base", None) is _sa().QQ:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
         _admit_size(self._base, self.nrows() + other.nrows(), self._ncols)
         return FFMatrix(self._base, self._rows + other._rows, self._ncols)
 
@@ -3576,6 +3673,8 @@ class FFMatrix:
         """
         if not self.nrows():
             return _sa().matrix(R, 0, self._ncols)
+        if R is _sa().SR and _ring_class(self._base) != "mod":
+            return _nf()._sr_matrix(self)
         if _is_ff(R):
             _admit_size(R, len(self._rows), self._ncols)  # (before converting into R)
         return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
