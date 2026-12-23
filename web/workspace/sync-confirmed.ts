@@ -11,10 +11,11 @@
 //   device's echoes) are for echo matching only: never reduced, never moving it.
 import type { Workspace } from "./api";
 import { inTx, req, hex } from "./db";
-import { MAX_DEPTH, MAX_PATH, parentOf } from "./paths";
+import { MAX_DEPTH, MAX_PATH, TRASH, parentOf, within } from "./paths";
 import { OVERLAY, runPage, rowsOf, Halt, type Hidden, type Overlay, type Store } from "./sync-overlay";
 import { D11, RW, type Mapping } from "./sync-rewrite";
 import { VIEW_STORES, applyView, type ListedWhy } from "./sync-view";
+import { trashedHere } from "./sync-adopt";
 import { capNow, pendingOf, putPending, stateOf } from "./sync-pins";
 import { ledgerPage } from "./sync-refs";
 import { docKeyPage, type DocKeyVerdict } from "./sync-dockeys";
@@ -519,13 +520,10 @@ async function adoptedOver(tx: IDBTransaction, ns: string, store: Store, device:
     const there = await store.byId(o.fid), e = (await req(tx.objectStore("entries").index("byIdent").get(o.fid))) as Entry | undefined;
     // (edited here since: that edit goes up on its own, and is kept beside the server's)
     if (!there || there.sha256 === o.sha256 || !e || e.remote || e.sha256 !== o.sha256) continue;
+    // (put in Trash by the person here: it stays there.  By another device: it goes up, also once that comes, `out`)
+    if (within(e.path, TRASH) && (await trashedHere(tx, ns, device, e, taken))) continue;
     const p = await pendingOf(tx, o.fid);
-    // (put in Trash by the person here: it stays there.  By an earlier page, as another device's removal: it goes up)
-    if (e.trashed) {
-      const mine = ((await req(tx.objectStore("outbox").index("byIdent").getAll([ns, o.fid]))) as { op: { op: string } }[]).some((r) => r.op.op === "remove") || taken.some((x) => x.device === device && x.op === "remove" && x.fid === o.fid);
-      if (!there.trashed || mine || p.latest?.after?.trashed) continue;
-    }
-    putPending(tx, p, ns, { ...stateOf(p, ns), held: false, successor: { ...(there.trashed ? { out: true as const } : {}) }, heldSeq: 0 }, undefined);
+    putPending(tx, p, ns, { ...stateOf(p, ns), held: false, successor: { out: true }, heldSeq: 0 }, undefined);
     out.push(o.fid);
   }
   if (!out.length) return;
