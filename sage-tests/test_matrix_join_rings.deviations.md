@@ -17,3 +17,14 @@ The names are the test's: `Z1`, `Q3`, `G4u`, ... for 1 x 1 matrices, `X_1`, `K_1
 | `AA(2).sqrt()` with a symbolic matrix, then the determinant | the determinant | `TypeError`; the joined matrix is the same |
 
 `base_ring()` of a matrix of polynomials is `Symbolic Ring` in Sagebrush: it stands for a ring that isn't recorded. The entries are in the common ring, which the test prints.
+
+## test_matrix_join_symbolic
+
+Its .out file is Sage 10.10's output too. `s2` is `AA(2).sqrt()`; `y`, `w` generate `QQ['y,w']`. These differ, so they are not in it:
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| an integer matrix `augment` any of the others | an error where an entry is not an integer | over the common ring, as `stack` |
+| polynomials in `y`, `w` with `RR`, `RDF`, `CC`, `AA`, `QQbar`, a number field or GF(5); rational functions with `RR`, `RDF`, `CC` or a number field | polynomials or fractions over that ring, `TypeError` where there is none | `NotImplementedError` |
+| `matrix(SR,[[s2]])` times or plus `matrix(RR,[[1]])` | over `SR` | over `RR` |
+| `matrix(SR,[[s2]]).det()`, and its product with `matrix(SR,[[pi]])` | `1.414213562373095?`, `[1.414213562373095?*pi]` | `TypeError` or `NotImplementedError` |

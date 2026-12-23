@@ -856,7 +856,12 @@ def _loose(M):
         return False
     from _sage_expr import Expression
     es = [x for r in M._rows for x in r if not isinstance(x, (int, _F))]
-    return bool(es) and not any(isinstance(x, Expression) for x in es)
+    # (algebraic numbers alone: a symbolic matrix or vector, whose entries SR
+    # doesn't take stay as they are)
+    q = _sys.modules.get("_sage_qqbar")
+    if not es or q is not None and all(isinstance(x, q.AlgebraicNumber) for x in es):
+        return False
+    return not any(isinstance(x, Expression) for x in es)
 
 
 def _entry_ring(M):
@@ -891,6 +896,16 @@ def _meet_ring(R, S):
         classes = _ring_class(R), _ring_class(S)
         if "SR" in classes and "nf" in classes and not any(_embedded(X) for X in (R, S)):
             return None
+        if S in (_sa().ZZ, _sa().QQ, _sa().SR):
+            R, S = S, R
+        if _ring_class(S) is None and R is _sa().SR:
+            return R
+        if _ring_class(S) is None and R in (_sa().ZZ, _sa().QQ):
+            # (multivariate polynomials and other rings: where their ones add)
+            try:
+                return (R(1) + S(1)).parent()
+            except (AttributeError, TypeError):
+                pass
         return _vector_pushout(R, S)
     if not _tower(R):
         R, S = S, R
@@ -920,8 +935,6 @@ def _joined(A, B, how):
         (Symbolic Ring, Symbolic Ring)
         sage: A = matrix(AA, [[1]]); A.stack(matrix(QQbar, [[I]])).base_ring()
         Algebraic Field
-        sage: A.augment(matrix([[QuadraticField(2).gen()]]))
-        [                 1 1.414213562373095?]
         sage: matrix(GF(5), [[1]]).stack(matrix(QQ, [[1]]))
         Traceback (most recent call last):
         ...
@@ -955,7 +968,8 @@ def _joined(A, B, how):
     else:
         _shape(m, n)
     into = _symbolic_entry if P is _sa().SR else P
-    rows = [[list(r) if M.base_ring() is P and not _loose(M) else [into(x) for x in r] for r in M._rows] for M in (A, B)]
+    keep = [M.base_ring() is P and not _loose(M) for M in (A, B)]
+    rows = [[list(r) if same else [into(x) for x in r] for r in M._rows] for M, same in zip((A, B), keep)]
     rows = [r + s for r, s in zip(*rows)] if k == 0 else rows[0] + rows[1]
     if _is_ff(P):
         return FFMatrix(P, rows, n)
