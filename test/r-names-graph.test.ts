@@ -34,12 +34,14 @@ function referenceClosures(cells: { id: string; code: string; analysis: any }[])
   return out;
 }
 
-test("R names on: opaque cells: each cell's descendants are the all-pairs rule's, on mixed R and Python pages, with edges up the page", () => {
+test("R names on: each cell's descendants are at least the all-pairs rule's, and just those where each name is bound once and no cell is opaque, on mixed R and Python pages, with edges up the page", () => {
   const R = (code: string) => analyzeCell(code, "c", { mode: "r", rNames: true });
   // (a seeded generator: the same pages every run)
   let seed = 12345;
-  const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (n: number) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   const names = ["a", "b", "c", "d"];
+  let exact = 0;
   for (let trial = 0; trial < 300; trial++) {
     const n = 2 + rnd(9);
     const cells = Array.from({ length: n }, (_, i) => {
@@ -56,8 +58,18 @@ test("R names on: opaque cells: each cell's descendants are the all-pairs rule's
     });
     const g = new NotebookGraph(cells);
     const want = referenceClosures(cells);
-    for (const c of cells) assert.deepEqual([...g.closure([c.id])].sort(), want.get(c.id), `trial ${trial}, ${c.id}: ${cells.map((x) => x.code.replace("\n", "; ")).join(" | ")}`);
+    // (the graph counts more cells opaque than the analysis alone says are (src/notebook-graph.ts's three rules): beside
+    //  an opaque cell, a value changed in place, or a name made from its old value or bound twice, it may reach further)
+    const named = cells.map((c) => c.analysis.ordered).filter((o) => !!o), bound = named.flatMap((o) => [...o.defs, ...o.deleted]);
+    const same = cells.every((c) => !c.analysis.opaque) && named.every((o) => !o.mutates.size && [...o.defs].every((n) => !o.refs.has(n))) && new Set(bound).size === bound.length;
+    if (same) exact++;
+    for (const c of cells) {
+      const got = [...g.closure([c.id])].sort(), least = want.get(c.id)!, page = `trial ${trial}, ${c.id}: ${cells.map((x) => x.code.replace("\n", "; ")).join(" | ")}`;
+      if (same) assert.deepEqual(got, least, page);
+      else assert.deepEqual(least.filter((id) => !got.includes(id)), [], page);
+    }
   }
+  assert.ok(exact >= 30 && exact <= 270, `both kinds of page drawn: ${exact} of 300 with none of these`);
 });
 
 test("R names on: opaque cells, no edge up the page: a Python cell between R cells keeps its own descendants, and the R cells reach every cell below", () => {

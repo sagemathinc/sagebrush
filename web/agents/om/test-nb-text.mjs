@@ -164,7 +164,8 @@ ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdow
 // Attachment ownership across arbitrary permutations. Even duplicate captions move by marker.
 {
   let seed = 39, trials = 0, bad = null;
-  const pick = n => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n);
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const pick = n => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   for (let t = 0; t < 500 && !bad; t++) {
     const cells = Array.from({ length: 4 + pick(8) }, (_, i) => {
       const id = `fig${i}`, label = i < 2 ? 0 : pick(5), file = label % 2 ? "plot.png" : "image.png";
@@ -247,7 +248,8 @@ ok(cleared.cells.length === 1 && !cleared.cells[0].source.join("") && !NB.cells.
 // Compare against the original objects by ID, even with equal captions and output summaries.
 {
   let seed = 43;
-  const pick = n => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n);
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const pick = n => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   let bad = null;
   for (let trial = 0; trial < 300 && !bad; trial++) {
     const cells = Array.from({ length: 6 + pick(7) }, (_, i) => {

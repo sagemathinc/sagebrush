@@ -273,7 +273,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     return 2 * 0 + (n - L[0][0]) + (m - L[0][0]);
   };
   let seed = 7;
-  const rnd = (k) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % k);
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (k) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % k; };
   let same = 0, shortest = 0, N = 400;
   for (let c = 0; c < N; c++) {
     const mk = () => Array.from({ length: rnd(9) }, () => "abcd"[rnd(4)]).join("\n");
