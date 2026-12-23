@@ -14,7 +14,8 @@ For the SciPy 1.18 ufuncs:
 - Where SciPy has a value that Sagebrush doesn't compute (a complex Bessel
   argument, say), it raises NotImplementedError, never a guess.
 
-Scalar values come from lib/_special.py and scipy/_special_kernels.py.
+Real zeta uses a native loop. Other scalar values come from
+lib/_special.py and scipy/_special_kernels.py.
 The latter ports real kernels from SciPy 1.18.1's xsf (see NOTICE.md).
 The comparison convention is in scipy-tests/_special_check.py. In
 particular the oscillatory Airy functions lose relative precision near
@@ -161,7 +162,7 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         c, arrs = _loop(name, args, cplx is not None)
         # A weak integer promotes a boolean operand to the default
         # integer before these ufuncs choose their floating loop.
-        if (name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc")
+        if (name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc", "zeta")
                 and any(type(x) is int for x in args) and any(a.dtype.kind == "b" for a in arrs)):
             c = "d"
         # An ld->d (or lddd->d) loop precedes the all-floating loops.
@@ -176,6 +177,9 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         # Account for broadcast columns and tuple outputs before flattening.
         if nout > 1 or integer or complex_output or work is not None:
             _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + name)
+        if name == "zeta" and c in "fd":
+            values = _zeta_vector(b, c)
+            return values[()] if shape == () else values
         is_c = c in "FD"
         one = cplx if is_c else real
         conv = complex if is_c else float
@@ -366,65 +370,56 @@ def polygamma(n, x):
     n, x = np.asarray(n), np.asarray(x)
     with np.errstate(invalid="ignore"):
         fac2 = (-1.0) ** (n + 1) * gamma(n + 1.0) * zeta(n + 1, x)
-    return np.where(n == 0, psi(x), fac2)
+    # (psi is a Python loop, so only for a call that has an n = 0; its dtype
+    # is never wider than fac2's)
+    zero = n == 0
+    return np.where(zero, psi(x) if zero.any() else fac2, fac2)
 
 
 # ------------------------------------------------------------------ zeta, beta, incomplete gamma
 
-def _zeta1(x):
-    if x == 1:
-        return _INF
-    if x == _INF:
-        return 1.0
-    return float(_S.zeta(x))
+try:
+    from _numpy import _zeta_array
+except ImportError:
+    _zeta_array = None
+_zeta_fast = [0]  # completed calls through the real array kernel
+
+
+def _zeta_vector(arrays, dtype):
+    # Cast before evaluation (including weak scalars), as in _ufunc.
+    # Allow for dense columns, copies and the output.
+    n = arrays[0].size
+    _admit_work(n * (len(arrays) + 2) * 16, "scipy.special.zeta")
+    cols = [(a if a.dtype.char == dtype else a.astype(dtype)).ravel() for a in arrays]
+    if _zeta_array is None:
+        raise NotImplementedError("scipy.special.zeta: real arguments require the native kernel")
+    values = _zeta_array(cols[0], cols[1] if len(cols) == 2 else None)
+    if values is None:
+        # Reproduce the original per-value or aggregate refusal before
+        # any element starts. The native scan may stop at the first excess.
+        _admit("zeta", _hurwitz_work, [a.tolist() for a in cols])
+        raise NotImplementedError("scipy.special.zeta: unsupported columns")
+    _zeta_fast[0] += 1
+    if len(cols) == 2:
+        _work_started[0] += n
+    return values.reshape(arrays[0].shape)
+
+
+def _zeta_real(*args):
+    # The ufuncs' _real callers already have doubles.
+    cols = [np.array([x], dtype="d") for x in args]
+    return float(_zeta_vector(cols, "d")[0])
 
 
 def _zeta1_c(z):
     # (left of 0 on the real axis the real function: 0 at the trivial zeros -2, -4, ..., and no imaginary part)
     if z.imag == 0 and z.real < 0:
-        return complex(_zeta1(z.real), 0.0)
+        return complex(_zeta_real(z.real), 0.0)
     return complex(_S.zeta(z))
 
 
-def _hurwitz(x, q):
-    # (Cephes's domain: x > 1; a negative q only for integer x, by the sum
-    # of the terms (q + k)^-x up to a positive q)
-    if x == 1:
-        return _INF
-    if x < 1:
-        return _NAN
-    if q <= 0:
-        if q == _math.floor(q):
-            return _INF
-        if x != _math.floor(x):
-            return _NAN
-        n = int(_math.floor(-q)) + 1
-        if n > _WORK_MAX:
-            # (_admit refuses this before any element; kept so that the loop
-            # itself never runs past the bound)
-            raise _S.NotCovered("a q at or below -%d (its head sum's work)" % _WORK_MAX)
-        head = 0.0
-        for k in range(n):
-            head += (q + k) ** -x
-        return head + float(_S.hurwitz_zeta(x, q + n))
-    if q == _INF:
-        return 0.0
-    if x == _INF:
-        # (Cephes's sum at x = inf: q^-x alone below 1e8, then its asymptotic
-        # 0; its tail correction makes nan of 0 * inf above q = 1)
-        if q > 1e8:
-            return 0.0
-        return _INF if q < 1 else (1.0 if q == 1 else _NAN)
-    return float(_S.hurwitz_zeta(x, q))
-
-
-_zeta_1 = _ufunc("zeta", 1, _guard("zeta", _zeta1, pole=lambda x: _INF),
-                 _guard("zeta", _zeta1_c, pole=lambda z: complex(_INF, 0)))
 def _hurwitz_work(x, q):
-    # (the head sum's terms, exactly as _hurwitz takes them; 0 where it
-    # returns without the loop.  A non-finite x or q never reaches the loop:
-    # _hurwitz gives nan or, through its guard, the pole; it is classified
-    # first, since floor() of an infinity raises)
+    # Match count() in the kernel. Nonfinite inputs never enter the head.
     if not (_math.isfinite(x) and _math.isfinite(q)):
         return 0, ""
     if x <= 1 or q > 0 or q == _math.floor(q) or x != _math.floor(x):
@@ -432,7 +427,9 @@ def _hurwitz_work(x, q):
     return int(_math.floor(-q)) + 1, "a q at or below -%d (its head sum's work)" % _WORK_MAX
 
 
-_zeta_2 = _ufunc("zeta", 2, _guard("zeta", _hurwitz, pole=lambda x, q: _INF), work=_hurwitz_work)
+_zeta_1 = _ufunc("zeta", 1, _zeta_real,
+                 _guard("zeta", _zeta1_c, pole=lambda z: complex(_INF, 0)))
+_zeta_2 = _ufunc("zeta", 2, _zeta_real, work=_hurwitz_work)
 
 
 def zeta(x, q=None, out=None):
