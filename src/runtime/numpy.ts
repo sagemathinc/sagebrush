@@ -252,7 +252,7 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
     return D.float64;
   }
   if (x instanceof DType) return x;
-  if (x instanceof NDArray) return x.dt;
+  if (anyArray(x)) raise(T.TypeError, "Cannot construct a dtype from an array");
   if (typeof x === "string") {
     // (one byte-order character, and only before a type code ('<i4', '>f8', '|b1', '=?'): never before a name
     // ('<int32') or another order character ('><i4'), which NumPy doesn't understand)
@@ -9095,6 +9095,7 @@ function objSpec(x: any): boolean {
 function anySpec(x: any): DType | StrDType | ObjDType {
   // (an np.str_ or bytes names a dtype, whatever its own dtype attribute)
   if (typeof x !== "string" && !(x instanceof DType)) x = dtypeSpelling(x);
+  if (anyArray(x)) raise(T.TypeError, "Cannot construct a dtype from an array");
   if (x instanceof DType || x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray || typeof x === "string" || x === null || x === undefined) return objSpec(x) ? OBJ_DT : strSpec(x) ?? toDtype(x);
   if (x instanceof StrDType || x instanceof ObjDType) return x;
   if (Obj.isType(x)) return classSpec(x);
@@ -10847,25 +10848,24 @@ newBuiltinModule("_numpy", (m) => {
   M("__copy__", cp);
   M("__deepcopy__", (a: any, memo: any) => cp(a));
   // (ndarray.__array__(dtype=None, *, copy=None), array_getarray: the array itself unless its dtype is another or copy is
-  // true, then a C-ordered copy, which copy=False refuses. Its arguments are laid out here for NumPy's messages.)
+  // true, then a C-ordered copy, which copy=False refuses. Its arguments are read here, in CPython's order for NumPy's
+  // messages: how many, dtype converted (once), how many by position, copy converted, then the names)
   const arrayOf = (a: any, pos: any[], names: string[] = [], values: any[] = []): any => {
     const given = pos.length + names.length;
     if (given > 2) raise(T.TypeError, `__array__() takes at most 2 ${pos.length ? "" : "keyword "}arguments (${given} given)`);
-    if (pos.length > 1) raise(T.TypeError, `__array__() takes at most 1 positional argument (${pos.length} given)`);
-    if (pos.length && names.includes("dtype")) raise(T.TypeError, "argument for __array__() given by name ('dtype') and position (1)");
-    for (const k of names) if (k !== "dtype" && k !== "copy") Obj.unexpectedKeyword("__array__", k, ["dtype", "copy"]);
     const kw = new Map(names.map((k, i) => [k, values[i]]));
-    return dtypeScope(() => {
-      const dtype = (pos.length ? pos[0] : kw.get("dtype")) ?? null, copyArg = kw.get("copy") ?? null;
-      const obj = objSpec(dtype), str = obj ? null : strSpec(dtype);
-      const target = dtype === null || obj || str !== null ? null : toDtype(dtype);
-      if (typeof copyArg === "string" || Obj.isinstance(copyArg, T.str)) raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
-      const force = copyArg !== null && O.truth(copyArg);
-      const same = dtype === null || (isO(a) ? obj : isS(a) ? str !== null && O.eq(str, a.dt) : target === a.dt);
-      if (same && !force) return a;
-      if (copyArg !== null && !force) raise(T.ValueError, NO_COPY_ERROR);
-      return dtype === null || (isO(a) && obj) ? cp(a) : m.astype(a, dtype, "C");
-    });
+    const spec = (pos.length ? pos[0] : kw.get("dtype")) ?? null;
+    const dt = spec === null ? null : dtypeScope(() => anySpec(spec));
+    if (pos.length > 1) raise(T.TypeError, `__array__() takes at most 1 positional argument (${pos.length} given)`);
+    const copyArg = kw.get("copy") ?? null;
+    if (typeof copyArg === "string" || Obj.isinstance(copyArg, T.str)) raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
+    const force = copyArg !== null && O.truth(copyArg);
+    if (pos.length && kw.has("dtype")) raise(T.TypeError, "argument for __array__() given by name ('dtype') and position (1)");
+    for (const k of names) if (k !== "dtype" && k !== "copy") Obj.unexpectedKeyword("__array__", k, ["dtype", "copy"]);
+    // (an equal descriptor, 'q' for 'l' too, is the array's dtype, PyArray_EquivTypes)
+    if (!force && (dt === null || dt.name === a.dt.name)) return a;
+    if (copyArg !== null && !force) raise(T.ValueError, NO_COPY_ERROR);
+    return dt === null || (isO(a) && dt instanceof ObjDType) ? cp(a) : scalarMethod(a, orderedCopy(a, dt, "C") as NDArray);
   };
   const arrayMethodOf: any = M("__array__", (a: any, ...pos: any[]) => arrayOf(a, pos));
   arrayMethodOf.$kw = (pos: any[], names: string[], values: any[]) => arrayOf(pos[0], pos.slice(1), names, values);
