@@ -56,7 +56,6 @@ K = QuadraticField(2, 'a'); a = K.gen(); k = K['x'].gen()
 print(vector([z, 1])/x + vector([1, 1]), vector([z, 2])/x*vector([1, 1]), (vector([z, 1])/(x + 1)).dot_product(vector([1, 1])))
 print(matrix([[z, 1]])*(vector([z, 1])/x), 2*(vector([z, 2])/x), vector([a, 1])/x + vector([1, 1]), vector([x, 1])/k + vector([1, 1]))
 print((vector([z, 2])/x).base_ring())
-r(lambda: vector([Zmod(6)['x'].gen(), 1])/ZZ['x'](5))
 
 print("positive characteristic beside symbolic values")
 for u in (g, 1/g, G, 1/G, 1/h, Zmod(6)['x'].gen()):

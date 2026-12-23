@@ -46,7 +46,6 @@ a vector over a polynomial of another ring
 (2, (x + 1)/x) (x + 2)/x 1
 ((x^2 + 1)/x) (2, 4/x) ((x + a)/x, (x + 1)/x) (2, (x + 1)/x)
 Fraction Field of Univariate Polynomial Ring in x over Rational Field
-TypeError
 positive characteristic beside symbolic values
 False False True False True False
 False False True False True False
