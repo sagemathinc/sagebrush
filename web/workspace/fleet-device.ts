@@ -18,6 +18,10 @@
 import { fleetCore } from "./fleet/install.ts";
 
 const DB = "sagebrush-fleet-v1";
+/** The sign-in a genesis needs, as the service checks it (the core's chain.mjs, which exports neither): at most this old,
+ * 15 minutes, and at most the 5-minute clock skew ahead. web/cloud/fleet/test-fleet-auth-window.mjs keeps every copy equal. */
+const AUTH_MAX_AGE_MS = 15 * 60_000;
+const AUTH_SKEW_MS = 5 * 60_000;
 /** A fleet id (schemas r2.3 §1.1): 26 lowercase base32 characters, 128 random bits and 2 zero bits. */
 export const FLEET_ID = /^[a-z2-7]{25}[aeimquy4]$/;
 /** A pin's hash: the base64url SHA-256 of a chain entry's signed bytes, canonical (schemas r2.3 §1.2, §2.1): 43
@@ -209,9 +213,9 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
   const name = raw.trim();
   if ([...name].length < 1 || [...name].length > 64) throw new Error("a device's name is 1 to 64 characters");
   // (the sign-in the genesis names must still be fresh, as the server will check: else no key is made for an entry
-  //  it would refuse (core chain.mjs, 5 minutes))
+  //  it would refuse.  A session whose own window is longer still needs a sign-in this recent here)
   const now = opts.now ?? Date.now();
-  if (now - opts.authTimeMs > 5 * 60_000 || opts.authTimeMs > now + 5 * 60_000) throw new Error("the sign-in is too old to create a fleet: sign in again");
+  if (now - opts.authTimeMs > AUTH_MAX_AGE_MS || opts.authTimeMs > now + AUTH_SKEW_MS) throw new Error("the sign-in is too old to create a fleet: sign in again");
   if (await deviceKey(fleet)) throw new Error("this install already has a device key for the fleet");
   if (await pin(fleet)) throw new Error("this install already follows that fleet");
   let keys: CryptoKeyPair;

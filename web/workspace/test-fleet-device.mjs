@@ -384,8 +384,14 @@ try {
     // (Codex r1: forbidden characters at an edge, which a trim would have hidden; a stale sign-in)
     for (const [what, nm] of [["a leading tab", "\tLaptop"], ["a trailing newline", "Laptop\n"], ["a leading BOM", "\uFEFFLaptop"], ["a trailing paragraph separator", "Laptop\u2029"]])
       ok(/control or formatting/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now(), name: ${JSON.stringify(nm)} })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null, `C-5/N1: a name with ${what}: refused, nothing kept`);
-    ok(/too old/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() + 6 * 60_000, name: "x" })`))), "C-5: a sign-in time six minutes in the future: refused (the cutoff both ways)");
-    ok(/too old/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 6 * 60_000, name: "x" })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null && (await P.ev(`fd.pin(${JSON.stringify(C6)})`)) === null, "C-5: a sign-in six minutes old: refused before any key is made (the server would refuse the entry)");
+    // (#13131: the server's window exactly, core chain.mjs: at most 15 minutes old and at most 5 ahead, to the millisecond)
+    const at = (ago) => `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1.8e12 - ${ago}, name: "x", now: 1.8e12 })`;
+    for (const [what, ago] of [["just now", 0], ["six minutes old", 6 * 60_000], ["15 minutes old", 15 * 60_000], ["five minutes ahead", -5 * 60_000]]) {
+      const entry = await P.ev(`${at(ago)}.then((r) => [...r.entry], (e) => String(e?.message ?? e))`);
+      ok(Array.isArray(entry) && (await verifyGenesis(entry, C6, AUD)).ok, `C-5: a sign-in ${what}: accepted, and its entry verifies`, Array.isArray(entry) ? undefined : entry);
+    }
+    for (const [what, ago] of [["15 minutes and 1 ms old", 15 * 60_000 + 1], ["five minutes and 1 ms ahead", -5 * 60_000 - 1]])
+      ok(/too old/.test(String(await err(P, at(ago)))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null && (await P.ev(`fd.pin(${JSON.stringify(C6)})`)) === null, `C-5: a sign-in ${what}: refused, nothing kept (the server would refuse the entry)`);
     // (the length in characters, as the schema counts them: 64 rockets are one name, 65 aren't)
     const C8 = "c".repeat(25) + "4";
     const rockets = await P.ev(mk(C8).replace('name: "Test browser"', `name: ${JSON.stringify("🚀".repeat(64))}`));

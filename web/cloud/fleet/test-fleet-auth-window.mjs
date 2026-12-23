@@ -2,8 +2,8 @@
 // The sign-in window a signed fleet write needs: at most AUTH_MAX_AGE_MS old (15 minutes, cocalc-ai's default
 // fresh-auth window; William, Dec 9 2026) and at most AUTH_SKEW_MS ahead (the 5-minute clock skew). Stated in places
 // that must agree, or one refuses what another accepts: the mirrored core's chain.mjs and verify.mjs (sagebrush-agent's
-// own, whose four copies its test/fleet-auth-window.test.mjs keeps equal) and the service's writers.ts (served to the
-// signer page as fresh_ms; person.ts and pairing.ts import it). The signer page (web/cloud/keys/page/fleet.ts) has no
+// own, whose four copies its test/fleet-auth-window.test.mjs keeps equal), the service's writers.ts (served to the
+// signer page as fresh_ms; person.ts and pairing.ts import it) and fleet-device.ts's createFleet, in the browser. The signer page (web/cloud/keys/page/fleet.ts) has no
 // number of its own: it reads fresh_ms and stops 30 s short of it. The agents page (web/agents/fleet/page.ts) checks an
 // entry through fleet-verify.ts: the sign-in window (stale_auth) and the entry's own 5-minute time (entry_time) both.
 //
@@ -33,17 +33,19 @@ const num = "([0-9_]+)(?: \\* ([0-9_]+))?";
 const def = (prefix, name) => new RegExp(`^${prefix}${name} = ${num};$`, "gm");
 
 // A-1: every copy of both sides
-for (const [file, prefix] of [["workspace/fleet/core/chain.mjs", "const "], ["workspace/fleet/core/verify.mjs", "const "], ["cloud/fleet/writers.ts", "export const "]]) {
+for (const [file, prefix] of [["workspace/fleet/core/chain.mjs", "const "], ["workspace/fleet/core/verify.mjs", "const "], ["cloud/fleet/writers.ts", "export const "], ["workspace/fleet-device.ts", "const "]]) {
   ok(value(file, def(prefix, "AUTH_MAX_AGE_MS")) === AGE_MS, `A-1: ${file}: AUTH_MAX_AGE_MS is 15 minutes`);
   ok(value(file, def(prefix, "AUTH_SKEW_MS")) === SKEW_MS, `A-1: ${file}: AUTH_SKEW_MS is 5 minutes`);
 }
 // A-1: no copy keeps a single constant for both sides, and the service's checks use the split one
-for (const file of ["workspace/fleet/core/chain.mjs", "workspace/fleet/core/verify.mjs", "cloud/fleet/writers.ts", "cloud/fleet/person.ts", "cloud/fleet/pairing.ts"]) {
+for (const file of ["workspace/fleet/core/chain.mjs", "workspace/fleet/core/verify.mjs", "cloud/fleet/writers.ts", "cloud/fleet/person.ts", "cloud/fleet/pairing.ts", "workspace/fleet-device.ts"]) {
   const src = read(file);
   ok(!/\bAUTH_MS\b|\bAUTH_FRESH_MS\b/.test(src), `A-1: ${file}: no AUTH_MS or AUTH_FRESH_MS`);
   ok(!/\+ AUTH_MAX_AGE_MS\b/.test(src), `A-1: ${file}: AUTH_MAX_AGE_MS never bounds the future side`);
 }
 ok(/import \{[^}]*\bAUTH_MAX_AGE_MS, AUTH_SKEW_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read("cloud/fleet/person.ts")), "A-1: cloud/fleet/person.ts takes both from writers.ts");
+// (createFleet refuses exactly what the service would, before it makes a key: #13131)
+ok(/if \(now - opts\.authTimeMs > AUTH_MAX_AGE_MS \|\| opts\.authTimeMs > now \+ AUTH_SKEW_MS\) throw/.test(read("workspace/fleet-device.ts")), "A-1: fleet-device.ts's createFleet checks the sign-in with both");
 // (fresh-auth 1a: the pairing claim checks the approving session's own grant through person.ts reauthCovers, and an
 //  approval's own claim window, never a window of its own for the sign-in)
 const pairing = read("cloud/fleet/pairing.ts");
