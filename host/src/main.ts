@@ -56,6 +56,7 @@ import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
 import { openBoard } from "./board/store.ts";
+import { openPerson } from "./board/person.ts";
 import { registerBoardTools } from "./tools/board-tools.ts";
 import { registerBoardVerbs } from "./verbs/board.ts";
 import { openXchat, type Xchat } from "./xchat/xchat.ts";
@@ -192,8 +193,12 @@ export function startHost(o: HostOptions) {
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
-  //  groups'. An open model's provider is sent none of it unasked: it has the tools, if the person turned them on)
-  const board = openBoard({ dir: join(o.dir, "board"), macKey: loadKeys(o.dir, log).derive("message board"), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  //  groups'. An open model is given the person's posts, as it is their messages, and none of the agents' unasked)
+  mkdirSync(join(o.dir, "board"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(o.dir, "state"), { recursive: true, mode: 0o700 });
+  const hostKeys = loadKeys(o.dir, log);
+  const person = openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log });
+  const board = openBoard({ dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
   const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
@@ -203,7 +208,7 @@ export function startHost(o: HostOptions) {
   /** each conversation's agent when it was last given anything */
   const givenTo = new Map<string, ChatAgent>();
   // (text: the messages as sent, for memory to match; given: with each one's context note, what the agent gets)
-  const augment = (meta: { id: string; agent: ChatAgent }, text: string, given: string) => {
+  const augment = (meta: { id: string; agent: ChatAgent; model?: string }, text: string, given: string) => {
     // (another agent now: it starts from a new context)
     if ((givenTo.get(meta.id) ?? meta.agent) !== meta.agent) compacted(meta.id);
     givenTo.set(meta.id, meta.agent);
@@ -215,10 +220,10 @@ export function startHost(o: HostOptions) {
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + (meta.agent === "open" ? "" : board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id)));
+    return pre + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent);
   };
   // (what was given with a message may be gone from an agent's context once it's compacted: given again)
-  const compacted = (chat: string) => { memory.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); };
+  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
@@ -253,7 +258,7 @@ export function startHost(o: HostOptions) {
         onCompact: compacted,
       },
       open: {
-        models, standing: openText, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
+        models, standing: openText, onTrim: (chat, left) => board.compacted(chat, left), hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
         tools: (chat, isStrict, m) => {
           const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets };
@@ -284,7 +289,7 @@ export function startHost(o: HostOptions) {
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
     registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes);
-    registerBoardVerbs(verbs, board);
+    registerBoardVerbs(verbs, board, (device) => !!transport?.sessions.list().devices.some((d) => d.key === device));
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
     const msgs = messages;
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
