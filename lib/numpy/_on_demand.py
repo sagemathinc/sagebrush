@@ -719,15 +719,16 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
             # (the column in the file, which usecols may count from its end)
             at = range(width) if usecols is None else [c + width if c < 0 else c for c in usecols]
             rows.append([_loadtxt_field(p, conv, _self.dtype(dtype), len(rows), j) for j, p in zip(at, parts)])
-    if not rows:
-        import warnings
-        warnings.warn(f'loadtxt: input contained no data: "{fname}"', UserWarning, stacklevel=2)
-    a = np.array(rows, dtype=dtype)
+    # (no rows still have usecols' columns: shape (0, 2) for two of them)
+    a = np.array(rows, dtype=dtype).reshape(len(rows), len(rows[0]) if rows else 1 if usecols is None else len(usecols))
     # NumPy: squeeze extra dimensions, then at least ndmin of them
     if a.ndim > ndmin:
         a = np.squeeze(a)
     if a.ndim < ndmin:
         a = np.atleast_1d(a) if ndmin == 1 else np.atleast_2d(a).T
+    if a.shape[0:1] == (0,):
+        import warnings
+        warnings.warn(f'loadtxt: input contained no data: "{fname}"', UserWarning, stacklevel=2)
     return a.T if unpack else a
 
 
@@ -848,7 +849,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         return a.T if unpack else a
     if usecols is not None and not isinstance(usecols, str):
         try:
-            usecols = list(usecols)
+            usecols = list(usecols) or None  # (none named: every column, as NumPy's)
         except TypeError:
             usecols = [usecols]
     ncols = len(rows[0][1])
@@ -1026,9 +1027,12 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                     raise ValueError("Cannot convert string '%s'" % t)
                 row.append(fills[j])
         out.append(row)
-    a = np.squeeze(np.array(out, dtype=dtype))
+    # (squeezed only when there are more than ndmin dimensions: one column stays one with ndmin=2)
+    a = np.array(out, dtype=dtype)
+    if a.ndim > ndmin:
+        a = np.squeeze(a)
     if a.ndim < ndmin:
-        a = np.atleast_1d(a) if ndmin == 1 else np.atleast_2d(a)
+        a = np.atleast_1d(a) if ndmin == 1 else np.atleast_2d(a).T
     return a.T if unpack else a
 
 

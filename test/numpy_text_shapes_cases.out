@@ -1,0 +1,372 @@
+loadtxt ''
+  ndmin=0 unpack=False usecols=None -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(0, 1) -> (0, 2) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=None -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(0, 1) -> (2, 0) float64 [[], []] UserWarning
+  ndmin=0 unpack=True usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=None -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(0, 1) -> (0, 2) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=None -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(0, 1) -> (2, 0) float64 [[], []] UserWarning
+  ndmin=1 unpack=True usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=None -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=0 -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=(0, 1) -> (0, 2) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=(-1,) -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=True usecols=None -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=0 -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=(0, 1) -> (2, 0) float64 [[], []] UserWarning
+  ndmin=2 unpack=True usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 0) float64 [[]] UserWarning
+loadtxt '# c\n'
+  ndmin=0 unpack=False usecols=None -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(0, 1) -> (0, 2) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=None -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(0, 1) -> (2, 0) float64 [[], []] UserWarning
+  ndmin=0 unpack=True usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=None -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(0, 1) -> (0, 2) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=None -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(0, 1) -> (2, 0) float64 [[], []] UserWarning
+  ndmin=1 unpack=True usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=None -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=0 -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=(0, 1) -> (0, 2) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=(-1,) -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=True usecols=None -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=0 -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=(0, 1) -> (2, 0) float64 [[], []] UserWarning
+  ndmin=2 unpack=True usecols=() -> (0, 0) float64 [] UserWarning
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 0) float64 [[]] UserWarning
+loadtxt '1\n'
+  ndmin=0 unpack=False usecols=None -> () float64 1.0
+  ndmin=0 unpack=False usecols=0 -> () float64 1.0
+  ndmin=0 unpack=False usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=0 unpack=False usecols=() -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(-1,) -> () float64 1.0
+  ndmin=0 unpack=True usecols=None -> () float64 1.0
+  ndmin=0 unpack=True usecols=0 -> () float64 1.0
+  ndmin=0 unpack=True usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=0 unpack=True usecols=() -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(-1,) -> () float64 1.0
+  ndmin=1 unpack=False usecols=None -> (1,) float64 [1.0]
+  ndmin=1 unpack=False usecols=0 -> (1,) float64 [1.0]
+  ndmin=1 unpack=False usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=1 unpack=False usecols=() -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(-1,) -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=None -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=0 -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=1 unpack=True usecols=() -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(-1,) -> (1,) float64 [1.0]
+  ndmin=2 unpack=False usecols=None -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=False usecols=0 -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=False usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=2 unpack=False usecols=() -> (1, 0) float64 [[]]
+  ndmin=2 unpack=False usecols=(-1,) -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=None -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=0 -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=2 unpack=True usecols=() -> (0, 1) float64 []
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 1) float64 [[1.0]]
+loadtxt '1 2\n'
+  ndmin=0 unpack=False usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=0 -> () float64 1.0
+  ndmin=0 unpack=False usecols=(0, 1) -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=() -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(-1,) -> () float64 2.0
+  ndmin=0 unpack=True usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=0 -> () float64 1.0
+  ndmin=0 unpack=True usecols=(0, 1) -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=() -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(-1,) -> () float64 2.0
+  ndmin=1 unpack=False usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=0 -> (1,) float64 [1.0]
+  ndmin=1 unpack=False usecols=(0, 1) -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=() -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(-1,) -> (1,) float64 [2.0]
+  ndmin=1 unpack=True usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=0 -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=(0, 1) -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=() -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(-1,) -> (1,) float64 [2.0]
+  ndmin=2 unpack=False usecols=None -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=False usecols=0 -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=False usecols=(0, 1) -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=False usecols=() -> (1, 0) float64 [[]]
+  ndmin=2 unpack=False usecols=(-1,) -> (1, 1) float64 [[2.0]]
+  ndmin=2 unpack=True usecols=None -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=True usecols=0 -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=(0, 1) -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=True usecols=() -> (0, 1) float64 []
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 1) float64 [[2.0]]
+loadtxt '1\n2\n'
+  ndmin=0 unpack=False usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=0 -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=0 unpack=False usecols=() -> (2, 0) float64 [[], []]
+  ndmin=0 unpack=False usecols=(-1,) -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=0 -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=0 unpack=True usecols=() -> (0, 2) float64 []
+  ndmin=0 unpack=True usecols=(-1,) -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=0 -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=1 unpack=False usecols=() -> (2, 0) float64 [[], []]
+  ndmin=1 unpack=False usecols=(-1,) -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=0 -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=1 unpack=True usecols=() -> (0, 2) float64 []
+  ndmin=1 unpack=True usecols=(-1,) -> (2,) float64 [1.0, 2.0]
+  ndmin=2 unpack=False usecols=None -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=False usecols=0 -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=False usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=2 unpack=False usecols=() -> (2, 0) float64 [[], []]
+  ndmin=2 unpack=False usecols=(-1,) -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=True usecols=None -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=True usecols=0 -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=True usecols=(0, 1) -> ValueError: invalid column index 1 at row 1 with 1 columns
+  ndmin=2 unpack=True usecols=() -> (0, 2) float64 []
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 2) float64 [[1.0, 2.0]]
+loadtxt '1 2\n3 4\n'
+  ndmin=0 unpack=False usecols=None -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=0 unpack=False usecols=0 -> (2,) float64 [1.0, 3.0]
+  ndmin=0 unpack=False usecols=(0, 1) -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=0 unpack=False usecols=() -> (2, 0) float64 [[], []]
+  ndmin=0 unpack=False usecols=(-1,) -> (2,) float64 [2.0, 4.0]
+  ndmin=0 unpack=True usecols=None -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=0 unpack=True usecols=0 -> (2,) float64 [1.0, 3.0]
+  ndmin=0 unpack=True usecols=(0, 1) -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=0 unpack=True usecols=() -> (0, 2) float64 []
+  ndmin=0 unpack=True usecols=(-1,) -> (2,) float64 [2.0, 4.0]
+  ndmin=1 unpack=False usecols=None -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=1 unpack=False usecols=0 -> (2,) float64 [1.0, 3.0]
+  ndmin=1 unpack=False usecols=(0, 1) -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=1 unpack=False usecols=() -> (2, 0) float64 [[], []]
+  ndmin=1 unpack=False usecols=(-1,) -> (2,) float64 [2.0, 4.0]
+  ndmin=1 unpack=True usecols=None -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=1 unpack=True usecols=0 -> (2,) float64 [1.0, 3.0]
+  ndmin=1 unpack=True usecols=(0, 1) -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=1 unpack=True usecols=() -> (0, 2) float64 []
+  ndmin=1 unpack=True usecols=(-1,) -> (2,) float64 [2.0, 4.0]
+  ndmin=2 unpack=False usecols=None -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=2 unpack=False usecols=0 -> (2, 1) float64 [[1.0], [3.0]]
+  ndmin=2 unpack=False usecols=(0, 1) -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=2 unpack=False usecols=() -> (2, 0) float64 [[], []]
+  ndmin=2 unpack=False usecols=(-1,) -> (2, 1) float64 [[2.0], [4.0]]
+  ndmin=2 unpack=True usecols=None -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=2 unpack=True usecols=0 -> (1, 2) float64 [[1.0, 3.0]]
+  ndmin=2 unpack=True usecols=(0, 1) -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=2 unpack=True usecols=() -> (0, 2) float64 []
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 2) float64 [[2.0, 4.0]]
+genfromtxt ''
+  ndmin=0 unpack=False usecols=None -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(0, 1) -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=() -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=None -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(0, 1) -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=() -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=None -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(0, 1) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=() -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=None -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(0, 1) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=() -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=None -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=0 -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=(0, 1) -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=() -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=(-1,) -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=True usecols=None -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=0 -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=(0, 1) -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=() -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 0) float64 [[]] UserWarning
+genfromtxt '# c\n'
+  ndmin=0 unpack=False usecols=None -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(0, 1) -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=() -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=False usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=None -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(0, 1) -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=() -> (0,) float64 [] UserWarning
+  ndmin=0 unpack=True usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=None -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(0, 1) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=() -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=False usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=None -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=0 -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(0, 1) -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=() -> (0,) float64 [] UserWarning
+  ndmin=1 unpack=True usecols=(-1,) -> (0,) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=None -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=0 -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=(0, 1) -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=() -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=False usecols=(-1,) -> (0, 1) float64 [] UserWarning
+  ndmin=2 unpack=True usecols=None -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=0 -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=(0, 1) -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=() -> (1, 0) float64 [[]] UserWarning
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 0) float64 [[]] UserWarning
+genfromtxt '1\n'
+  ndmin=0 unpack=False usecols=None -> () float64 1.0
+  ndmin=0 unpack=False usecols=0 -> () float64 1.0
+  ndmin=0 unpack=False usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=0 unpack=False usecols=() -> () float64 1.0
+  ndmin=0 unpack=False usecols=(-1,) -> () float64 1.0
+  ndmin=0 unpack=True usecols=None -> () float64 1.0
+  ndmin=0 unpack=True usecols=0 -> () float64 1.0
+  ndmin=0 unpack=True usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=0 unpack=True usecols=() -> () float64 1.0
+  ndmin=0 unpack=True usecols=(-1,) -> () float64 1.0
+  ndmin=1 unpack=False usecols=None -> (1,) float64 [1.0]
+  ndmin=1 unpack=False usecols=0 -> (1,) float64 [1.0]
+  ndmin=1 unpack=False usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=1 unpack=False usecols=() -> (1,) float64 [1.0]
+  ndmin=1 unpack=False usecols=(-1,) -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=None -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=0 -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=1 unpack=True usecols=() -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=(-1,) -> (1,) float64 [1.0]
+  ndmin=2 unpack=False usecols=None -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=False usecols=0 -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=False usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=2 unpack=False usecols=() -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=False usecols=(-1,) -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=None -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=0 -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=2 unpack=True usecols=() -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 1) float64 [[1.0]]
+genfromtxt '1 2\n'
+  ndmin=0 unpack=False usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=0 -> () float64 1.0
+  ndmin=0 unpack=False usecols=(0, 1) -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=() -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=(-1,) -> () float64 2.0
+  ndmin=0 unpack=True usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=0 -> () float64 1.0
+  ndmin=0 unpack=True usecols=(0, 1) -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=() -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=(-1,) -> () float64 2.0
+  ndmin=1 unpack=False usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=0 -> (1,) float64 [1.0]
+  ndmin=1 unpack=False usecols=(0, 1) -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=() -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=(-1,) -> (1,) float64 [2.0]
+  ndmin=1 unpack=True usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=0 -> (1,) float64 [1.0]
+  ndmin=1 unpack=True usecols=(0, 1) -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=() -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=(-1,) -> (1,) float64 [2.0]
+  ndmin=2 unpack=False usecols=None -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=False usecols=0 -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=False usecols=(0, 1) -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=False usecols=() -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=False usecols=(-1,) -> (1, 1) float64 [[2.0]]
+  ndmin=2 unpack=True usecols=None -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=True usecols=0 -> (1, 1) float64 [[1.0]]
+  ndmin=2 unpack=True usecols=(0, 1) -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=True usecols=() -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 1) float64 [[2.0]]
+genfromtxt '1\n2\n'
+  ndmin=0 unpack=False usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=0 -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=0 unpack=False usecols=() -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=False usecols=(-1,) -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=0 -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=0 unpack=True usecols=() -> (2,) float64 [1.0, 2.0]
+  ndmin=0 unpack=True usecols=(-1,) -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=0 -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=1 unpack=False usecols=() -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=False usecols=(-1,) -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=None -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=0 -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=1 unpack=True usecols=() -> (2,) float64 [1.0, 2.0]
+  ndmin=1 unpack=True usecols=(-1,) -> (2,) float64 [1.0, 2.0]
+  ndmin=2 unpack=False usecols=None -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=False usecols=0 -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=False usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=2 unpack=False usecols=() -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=False usecols=(-1,) -> (2, 1) float64 [[1.0], [2.0]]
+  ndmin=2 unpack=True usecols=None -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=True usecols=0 -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=True usecols=(0, 1) -> ValueError: Some errors were detected !
+  ndmin=2 unpack=True usecols=() -> (1, 2) float64 [[1.0, 2.0]]
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 2) float64 [[1.0, 2.0]]
+genfromtxt '1 2\n3 4\n'
+  ndmin=0 unpack=False usecols=None -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=0 unpack=False usecols=0 -> (2,) float64 [1.0, 3.0]
+  ndmin=0 unpack=False usecols=(0, 1) -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=0 unpack=False usecols=() -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=0 unpack=False usecols=(-1,) -> (2,) float64 [2.0, 4.0]
+  ndmin=0 unpack=True usecols=None -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=0 unpack=True usecols=0 -> (2,) float64 [1.0, 3.0]
+  ndmin=0 unpack=True usecols=(0, 1) -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=0 unpack=True usecols=() -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=0 unpack=True usecols=(-1,) -> (2,) float64 [2.0, 4.0]
+  ndmin=1 unpack=False usecols=None -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=1 unpack=False usecols=0 -> (2,) float64 [1.0, 3.0]
+  ndmin=1 unpack=False usecols=(0, 1) -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=1 unpack=False usecols=() -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=1 unpack=False usecols=(-1,) -> (2,) float64 [2.0, 4.0]
+  ndmin=1 unpack=True usecols=None -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=1 unpack=True usecols=0 -> (2,) float64 [1.0, 3.0]
+  ndmin=1 unpack=True usecols=(0, 1) -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=1 unpack=True usecols=() -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=1 unpack=True usecols=(-1,) -> (2,) float64 [2.0, 4.0]
+  ndmin=2 unpack=False usecols=None -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=2 unpack=False usecols=0 -> (2, 1) float64 [[1.0], [3.0]]
+  ndmin=2 unpack=False usecols=(0, 1) -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=2 unpack=False usecols=() -> (2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]
+  ndmin=2 unpack=False usecols=(-1,) -> (2, 1) float64 [[2.0], [4.0]]
+  ndmin=2 unpack=True usecols=None -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=2 unpack=True usecols=0 -> (1, 2) float64 [[1.0, 3.0]]
+  ndmin=2 unpack=True usecols=(0, 1) -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=2 unpack=True usecols=() -> (2, 2) float64 [[1.0, 3.0], [2.0, 4.0]]
+  ndmin=2 unpack=True usecols=(-1,) -> (1, 2) float64 [[2.0, 4.0]]
