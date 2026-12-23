@@ -1904,7 +1904,7 @@ jobs:
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',modes,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.modes == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job for its four groups, the CI capacity ruling, Nov 22 2026: each was about 1-5 min, mostly setup)
-    timeout-minutes: 30
+    timeout-minutes: 40  # (17 to 20 minutes on most machines; 30 cut off two runs in their last group, Dec 23 2026)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
