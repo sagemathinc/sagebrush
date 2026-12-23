@@ -311,6 +311,33 @@ print(json.dumps([boxes(c) for c in (
   ]);
 });
 
+test("R graphics: legend()'s title, its text in whole points, and columns between two corners are drawn as R draws them", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def keys(args):
+    figures('par(mar = c(0, 0, 0, 0)); plot(1:10, type = "n"); legend(%s)' % args)
+    page = pages[-1]
+    x0, x1, y0, y1 = page.usr
+    px = lambda x: round((x - x0) / (x1 - x0) * 504, 1)
+    py = lambda y: (y - y0) / (y1 - y0) * 504
+    text = [[i[1][0][2], round(12 * i[3], 2), round(py(i[1][0][1]) - 0.359 * 12 * i[3], 1)] for i in page.items if i[0] == "text"]
+    return text, [px(i[1][0][k]) for i in page.items if i[0] == "rect" for k in (0, 2)], [px(i[1][0][0]) for i in page.items if i[0] == "xy" and i[2] == "l"]
+print(json.dumps([[keys('"topleft", "a", title = "T"' + more)[0] for more in ("", ", cex = 5", ", y.intersp = 3", ", cex = 8.49 / 12", ", cex = 8.51 / 12")],
+                  keys('c(3, 4), c(4, 8), c("a", "b"), title = "A long title over it", fill = 2')[1][:2],
+                  keys('c(2, 9), c(4, 8), c("a", "b", "c"), ncol = 3, fill = 2:4, lty = 1, pch = 1')]))
+`);
+  // (in points from R 4.5.3's pdf(compress = FALSE): each text's size and baseline; a box's left and right side; the
+  // third column between two corners has no place, and nothing of it is drawn)
+  assert.deepEqual(got[0], [
+    [["T", 12, 489.6], ["a", 12, 470.9]], [["T", 60, 432], ["a", 60, 338.5]], [["T", 12, 489.6], ["a", 12, 427.7]],
+    [["T", 8, 493.8], ["a", 8, 480.8]], [["T", 9, 493.8], ["a", 9, 480.3]],
+  ]);
+  assert.deepEqual(got[1], [122.4, 174.2]);
+  assert.deepEqual([got[2][0].map((k) => k[0]), got[2][1].slice(2).filter((_, i) => i % 2 === 0), got[2][2]], [["a", "b"], [81.3, 202.3], [82.4, 203.4]]);
+});
+
 test("R graphics: legend()'s boxes, lines and symbols are drawn at R's places and sizes", () => {
   const got = run(SHOW + `
 from _rill import graphics

@@ -197,6 +197,60 @@
    "status": 1,
    "stderr": "Error: need finite 'ylim' values\nIn addition: Warning messages:\n1: no non-missing arguments to min; returning Inf \n2: no non-missing arguments to max; returning -Inf \nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "legend-merge-without-lines",
+   "status": 0,
+   "stderr": "Warning message:\nIn legend(\"top\", c(\"a\", \"b\"), pch = 1, merge = TRUE) :\n  'merge = TRUE' has no effect when no line segments are drawn\nWarning message:\nIn legend(\"top\", c(\"a\", \"b\"), fill = 2, merge = TRUE, plot = FALSE) :\n  'merge = TRUE' has no effect when no line segments are drawn\nWarning message:\nIn legend(\"top\", c(\"a\", \"b\"), lty = 0, merge = TRUE) :\n  'merge = TRUE' has no effect when no line segments are drawn\n",
+   "stdout": ""
+  },
+  {
+   "id": "legend-merge-warned-before-errors",
+   "status": 0,
+   "stderr": "Warning message:\nIn legend(\"top\", \"a\", pch = 1, merge = TRUE, col = \"nocol\") :\n  'merge = TRUE' has no effect when no line segments are drawn\n",
+   "stdout": "error: missing value where TRUE/FALSE needed \nerror: invalid color name 'nocol' \n"
+  },
+  {
+   "id": "legend-horiz-overrides-ncol",
+   "status": 0,
+   "stderr": "Warning message:\nIn legend(\"top\", c(\"a\", \"b\"), pch = 1, horiz = TRUE, ncol = 2) :\n  horizontal specification overrides: Number of columns := 2\nWarning message:\nIn legend(\"top\", c(\"a\", \"b\", \"c\"), horiz = TRUE, ncol = 2, plot = FALSE) :\n  horizontal specification overrides: Number of columns := 3\nWarning message:\nIn legend(\"top\", c(\"a\", \"b\"), horiz = TRUE, ncol = 0) :\n  horizontal specification overrides: Number of columns := 2\n",
+   "stdout": "[1] 0.322625\n"
+  },
+  {
+   "id": "legend-horiz-warned-before-errors",
+   "status": 0,
+   "stderr": "Warning message:\nIn legend(\"top\", L, horiz = TRUE, ncol = 2) :\n  horizontal specification overrides: Number of columns := 2\nWarning message:\nIn legend(\"top\", L, horiz = TRUE, ncol = 3, text.width = -1) :\n  horizontal specification overrides: Number of columns := 2\n",
+   "stdout": "error: plot.new has not been called yet \nerror: 'text.width' must be numeric, >= 0, or a scalar NA \nerror: 'arg' should be one of “bottomright”, “bottom”, “bottomleft”, “left”, “topleft”, “top”, “topright”, “right”, “center” \nerror: missing value where TRUE/FALSE needed \nerror: argument is of length zero \nerror: the condition has length > 1 \n"
+  },
+  {
+   "id": "legend-three-warnings",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In legend(\"top\", c(\"a\", \"b\"), pch = c(\"ab\", \"c\"), merge = TRUE,  :\n  horizontal specification overrides: Number of columns := 2\n2: In legend(\"top\", c(\"a\", \"b\"), pch = c(\"ab\", \"c\"), merge = TRUE,  :\n  'merge = TRUE' has no effect when no line segments are drawn\n3: In legend(\"top\", c(\"a\", \"b\"), pch = c(\"ab\", \"c\"), merge = TRUE,  :\n  not using pch[2..] since pch[1L] has multiple chars\n",
+   "stdout": ""
+  },
+  {
+   "id": "legend-text-whole-points",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.4455208\n[1] 0.4465755\n[1] 0.4901953\n[1] 0.49125\n[1] 0.5567839\n[1] 0.6002865\n[1] 0.6555078\n"
+  },
+  {
+   "id": "legend-corners-title",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   rect.w    rect.h rect.left  rect.top   text.x1   text.x2   text.y1   text.y2 \n 1.000000  4.000000  3.000000  8.000000  3.708750  3.708750  7.246512  6.869767 \n"
+  },
+  {
+   "id": "legend-corners-three-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.506250 4.839583       NA\n[1] 2.50625 2.50625 4.25625 4.25625      NA\n[1] 2.50625 6.00625\n"
+  },
+  {
+   "id": "legend-zero-width-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2.6454 4.6835 5.6117 6.5398 \n2.4216 4.7955 5.4581 6.2743 \n1.6054 5.2036 5.8662 \n3.1391 4.4367 5.943 \n1.1391 5.4367 5.943 \n0.63281 5.6898 5.6898 \n"
   }
  ],
  "file": "rill-tests/graphics/test_11.R",

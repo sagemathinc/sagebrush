@@ -67,3 +67,37 @@ print(barplot(c(a = 1, b = -2, c = 3))); print(par("usr"))
 r <- hist(c(1, 2, 2, 5), probability = TRUE); print(par("usr")); print(r$density)
 #-- boxplot-null
 r <- boxplot(NULL); print(r)
+#-- legend-merge-without-lines
+plot(1:3)
+r <- legend("top", c("a", "b"), pch = 1, merge = TRUE)
+r <- legend("top", c("a", "b"), fill = 2, merge = TRUE, plot = FALSE)
+r <- legend("top", c("a", "b"), lty = 0, merge = TRUE)
+r <- legend("top", c("a", "b"), lty = c(NA, 1), merge = TRUE); r <- legend("top", c("a", "b"), lwd = NA, merge = TRUE)
+r <- legend("top", c("a", "b"), pch = 1); r <- legend("top", c("a", "b"), pch = 1, merge = FALSE)
+#-- legend-merge-warned-before-errors
+plot(1:3); say <- function(e) cat("error:", conditionMessage(e), "\n")
+tryCatch(legend("top", "a", lty = NA, merge = TRUE), error = say)
+tryCatch(legend("top", "a", pch = 1, merge = TRUE, col = "nocol"), error = say)
+#-- legend-horiz-overrides-ncol
+plot(1:3)
+r <- legend("top", c("a", "b"), pch = 1, horiz = TRUE, ncol = 2); print(r$rect$w)
+r <- legend("top", c("a", "b", "c"), horiz = TRUE, ncol = 2, plot = FALSE); r <- legend("top", c("a", "b"), horiz = TRUE, ncol = 0)
+r <- legend("top", c("a", "b"), horiz = TRUE, ncol = 1); r <- legend("top", c("a", "b"), horiz = TRUE); r <- legend("top", c("a", "b"), horiz = FALSE, ncol = 2)
+#-- legend-horiz-warned-before-errors
+say <- function(e) cat("error:", conditionMessage(e), "\n"); L <- c("a", "b")
+tryCatch(legend("top", L, horiz = TRUE, ncol = 2), error = say); plot(1:3)
+tryCatch(legend("top", L, horiz = TRUE, ncol = 3, text.width = -1), error = say); tryCatch(legend("zz", L, horiz = TRUE, ncol = 2), error = say)
+tryCatch(legend("top", L, horiz = TRUE, ncol = NA), error = say); tryCatch(legend("top", L, horiz = TRUE, ncol = NULL), error = say); tryCatch(legend("top", L, horiz = TRUE, ncol = 1:2), error = say)
+#-- legend-three-warnings
+plot(1:3); r <- legend("top", c("a", "b"), pch = c("ab", "c"), merge = TRUE, horiz = TRUE, ncol = 2)
+#-- legend-text-whole-points
+plot(1:3); for (k in c(8.4, 8.49, 8.51, 8.6, 10.49, 10.5, 11.51)) print(legend("top", "MMMMMMMMMM", cex = k / 12, plot = FALSE)$rect$w)
+#-- legend-corners-title
+plot(1:10); r <- legend(c(3, 4), c(4, 8), c("a", "b"), title = "A long title over it", fill = 2); print(unlist(r))
+#-- legend-corners-three-columns
+plot(1:10); print(legend(c(2, 9), c(4, 8), c("a", "b", "c"), ncol = 3)$text$x); print(legend(c(2, 9), c(4, 8), letters[1:5], ncol = 4, text.width = 1)$text$x)
+print(legend(c(2, 9), c(4, 8), c("a", "b"), ncol = 4, text.width = NA)$text$x)
+#-- legend-zero-width-column
+plot(1:10); w <- function(...) { r <- legend("top", ...); cat(signif(c(r$rect$w, r$text$x), 5), "\n") }
+w(c("ccc", NA, "a"), horiz = TRUE, text.width = NA); w(c("a", "", "bb"), horiz = TRUE, text.width = NA); w(c("a", "bb"), ncol = 4, text.width = NA)
+w(c("a", "bbb"), ncol = 2, text.width = c(0, 1)); w(c("a", "bbb"), ncol = 2, text.width = 0); w(c("a", "bbb"), text.width = 0)
