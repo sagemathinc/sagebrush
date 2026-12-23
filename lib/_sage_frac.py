@@ -203,6 +203,8 @@ def _fraction_meet(a, b, R, op):
     fraction = isinstance(b, FractionFieldElement)
     p = b._num if fraction else b
     kind = type(p).__name__
+    if not fraction and _finite_polynomial(R, b):
+        return None
     if kind in _UNIVARIATE:
         S = p.parent()
         if S == R:
