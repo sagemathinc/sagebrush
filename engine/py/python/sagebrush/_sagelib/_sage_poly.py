@@ -520,7 +520,7 @@ def _algebraic_extension(R, gens):
         K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
         if a._is_real():
             # Retain the exact embedding for ordering roots in this field.
-            K._real_embedding = _sage_qqbar.AA(a)
+            K._exact_root = _sage_qqbar.AA(a)
         return K
     except (TypeError, ValueError, NotImplementedError) as e:
         # (e.g. a minimal polynomial with non-integral coefficients, as for

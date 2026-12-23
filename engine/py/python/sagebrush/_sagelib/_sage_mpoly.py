@@ -5835,11 +5835,11 @@ def _roots_in(h, i, ring, native=False):
         if any(key(a) == key(b) for a, b in zip(roots, roots[1:])):
             raise NotImplementedError("variety order for tied number field factors is not implemented")
     roots = [r for r, _ in roots]
-    if not native and _is_number_field(ring) and getattr(ring, "_real_embedding", None) is not None:
+    if not native and _is_number_field(ring) and getattr(ring, "_exact_root", None) is not None:
         def key(r):
             value = 0
             for c in reversed(r.list()):
-                value = value * ring._real_embedding + c
+                value = value * ring._exact_root + c
             return value
         roots.sort(key=key, reverse=True)
     return roots
