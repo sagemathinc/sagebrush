@@ -615,6 +615,8 @@ const fnsym = (k) => FNSYM[k - 1] ?? String(k);
 
 // (the classes whose \maketitle leaves \thanks as it is)
 const LATE_THANKS = /^(memoir|scr(artcl|reprt|book)|llncs|acmart|paper|beamer|revtex.*|aastex.*|elsarticle)$/;
+// (the classes whose title notes are numbered with the footnotes)
+const NUM_NOTES = /^(beamer$|tufte-)/;
 class Renderer {
   constructor(opts) {
     this.opts = opts || {};
@@ -1099,7 +1101,10 @@ class Renderer {
     if (n.cmd === "thanks") {
       const [h, ks] = this.captured(() => this.inline(n.kids, ctx)), k = this.meta.thanks.push(h) - 1, own = !this.ams() && this.cls !== "acmart";
       this.metaSage.thanks[k] = ks;
-      if (!this.inTF) { const v = (this.loose[k] = own ? (this.ctr.footnote = step(this.ctr.footnote)) : 0); if (v) flow.html("<sup>" + v + "</sup>", ctx.st); }
+      // (before the title in the preamble, or with KOMA's or authblk's fields, it is one of a field not read here)
+      const other = own && !this.inTF && !this.titleSeen && (this.inPreamble || /^scr/.test(this.cls || "") || this.loaded("pkg", "authblk"));
+      if (other) ((this.meta.tf ??= {}).other ??= []).push(k);
+      if (!this.inTF && !other) { const v = (this.loose[k] = own ? (this.ctr.footnote = step(this.ctr.footnote)) : 0); if (v) flow.html("<sup>" + v + "</sup>", ctx.st); }
       else if (!this.ams()) flow.html("<sup>\u0001TK" + k + "\u0002</sup>", ctx.st);
       return;
     }
@@ -1178,7 +1183,7 @@ class Renderer {
   thanksOrder(m) {
     const tf = m.tf ?? {}, out = [];
     for (let k = m.from ?? 0; k < (m.to ?? m.thanks.length); k++) if (this.loose[k] !== undefined) out.push([k, this.loose[k]]);
-    let n = m.base ?? 0; for (const f of ["title", "subtitle", "author", "institute", "date"]) for (const k of tf[f] ?? []) out.push([k, ++n]);
+    let n = m.base ?? 0; for (const f of ["title", "subtitle", "author", "other", "institute", "date"]) for (const k of tf[f] ?? []) out.push([k, ++n]);
     return out;
   }
   // (a title printed on a page of its own: book's and report's, article's with the titlepage option; its notes are that
@@ -1191,11 +1196,11 @@ class Renderer {
   titleMark(flow, base = this.ctr.footnote) {
     const m = this.meta, to = m.thanks.length, t = { ...m, tf: { ...m.tf }, from: this.tkFrom, to, base, sage: { ...this.metaSage } };
     (this.titles ??= []).push(t);
-    if (this.hasTitle(m)) this.tkFrom = to;
-    // (llncs's \maketitle clears the fields; beamer's notes step the footnote number, elsewhere it starts again)
+    if (this.hasTitle(m)) { this.tkFrom = to; if (m.tf) delete m.tf.other; }
+    // (llncs's \maketitle clears the fields; beamer's and tufte's notes step the footnote number; acmart's abstract, set after it, is numbered with the text; elsewhere it starts again)
     if (this.cls === "llncs") { m.title = m.subtitle = m.author = m.institute = null; m.tf = {}; }
-    if (this.cls === "beamer") for (const [k, n] of this.thanksOrder(t)) { if (this.loose[k] === undefined) this.ctr.footnote = n; }
-    else if (!/^tufte-/.test(this.cls || "")) this.ctr.footnote = 0;
+    if (NUM_NOTES.test(this.cls || "")) for (const [k, n] of this.thanksOrder(t)) { if (this.loose[k] === undefined) this.ctr.footnote = n; }
+    else if (this.cls !== "acmart") this.ctr.footnote = 0;
     this.tnOut = false; flow.block("\u0001TITLE" + (this.titles.length - 1) + "\u0002");
   }
   // (after \maketitle these classes' \title, \author, \date, \thanks and \maketitle do nothing: their words are text; titling's
@@ -2117,7 +2122,7 @@ class Renderer {
     const fh = this.fmTitle?.(); if (fh != null) return fh;
     const bm = this.cls === "beamer", own = this.ams() && this.loaded("pkg", "titling"), ams = this.ams() && !own;
     if (!this.hasTitle(m)) return "";
-    if (this.cls === "llncs") m = { ...m, title: m.title || "No Title Given", author: m.author || "No Author Given", institute: m.institute || "No Institute Given" };
+    if (this.cls === "llncs") m = { ...m, title: m.title ?? "No Title Given", author: m.author ?? "No Author Given", institute: m.institute ?? "No Institute Given" };
     // (the AMS classes' date is a note of the first page's, "Date: ...", as amsart prints it: titleNotes)
     const date = this.noDate() || ams ? "" : m.date !== null ? m.date : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
     // (titling's title in the AMS classes has the date and no author)
@@ -2138,8 +2143,8 @@ class Renderer {
       this.thanksOrder(m).map(([k, n]) => "<div>" + (ams || !n ? "" : this.noteSym(n) + " ") + (ams ? dot(m.thanks[k]) : m.thanks[k]) + "</div>").join("");
     return notes ? '<div class="thanks">' + notes + "</div>" : "";
   }
-  // (a \thanks's mark: a symbol, or a number on a title page of its own and in beamer)
-  noteSym(n) { return this.titlePage() || this.cls === "beamer" ? String(n) : fnsym(n); }
+  // (a \thanks's mark: a symbol, or a number on a title page of its own, in beamer and in tufte's)
+  noteSym(n) { return this.titlePage() || NUM_NOTES.test(this.cls || "") ? String(n) : fnsym(n); }
   thanksMark(k, m) { const x = this.thanksOrder(m).find((y) => y[0] === k); return x ? this.noteSym(x[1]) : ""; }
 
 
@@ -2275,7 +2280,7 @@ const CMDS = {
     // (a second one: none where the first ends them, IEEEtran's and proc's too; elsewhere its title on a page of its own)
     if (this.titleOff() || (this.titleSeen && !this.loaded("pkg", "titling") && /^(IEEEtran|proc)$/.test(this.cls))) return i;
     const tp = this.titlePage() && !flow.inline;
-    const again = this.titleSeen && !flow.inline && this.cls !== "beamer", koma = this.cls === "scrartcl" && !tp, base = this.cls === "llncs" || koma ? 0 : this.ctr.footnote;
+    const again = this.titleSeen && !flow.inline && this.cls !== "beamer", koma = this.cls === "scrartcl" && !tp && !this.loaded("pkg", "titling"), base = koma || /^(llncs|paper)$/.test(this.cls) ? 0 : this.ctr.footnote;
     // (scrartcl's: the notes given outside the fields since the title before are at the foot of the page it ends)
     if (again && koma) {
       for (let k = this.tkFrom ?? 0; k < this.meta.thanks.length; k++) if (this.loose[k]) { this.fnotes.push({ k: fnsym(this.loose[k]), id: this.nid("fn"), html: this.meta.thanks[k] }); for (const x of this.metaSage.thanks[k]) this.sageShown.add(x); }

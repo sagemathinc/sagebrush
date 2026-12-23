@@ -278,7 +278,9 @@ export function install(proto, CMDS, deps) {
         for (const k of used) for (const x of this.bshort?.[k] !== undefined ? this.bshortSage[k] : this.metaSage[k]) this.sageShown.add(x);
       }
     },
-    furnish(w, n) { return this.bcache?.get(w + n) ?? ""; },
+    // (a title's or an author's \thanks mark: on the title page only, not in the furniture)
+    // eslint-disable-next-line no-control-regex
+    furnish(w, n) { return (this.bcache?.get(w + n) ?? "").replace(/<sup>\u0001TK\d+\u0002<\/sup>/g, ""); },
   });
   Object.assign(CMDS, {
     // (beamer's overlays: every step is shown, so \only, \uncover, \visible and \onslide show their content; \alt its first)

@@ -2603,11 +2603,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ["article-loose-notes", "article", "Pre\\thanks{l1} P\\thanks{l2}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle Body\\footnote{f}", "Pre 1 P 2 T ‡ A § D Body 1 ∗ l1 † l2 ‡ t § a 1 f"],
     ["report-footnote-first", "report", "X\\footnote{x}\\title{T\\thanks{t}}\\author{A}\\date{D}\\maketitle Y\\footnote{y}", "X 1 1 x T 2 A D 2 t Y 1 1 y"],
     ["beamer-notes", "beamer", "\\title{T\\thanks{t}}\\subtitle{S\\thanks{s}}\\author{A\\thanks{a}}\\institute{I\\thanks{i}}\\date{D\\thanks{d}}\\maketitle\\title{U}\\maketitle", "T 1 S 2 A 3 I 4 D 5 1 t 2 s 3 a 4 i 5 d U S 6 A 7 I 8 D 9 6 s 7 a 8 i 9 d"],
+    ["authblk-notes", "article", "\\usepackage{authblk}\\title{T\\thanks{t}}\\author[1]{A\\thanks{a}}\\date{}\\maketitle B\\footnote{f}", /T ∗ .*∗ t † a 1 f$/],
+    ["scrartcl-publishers-note", "scrartcl", "\\title{T\\thanks{t}}\\author{A}\\date{}\\publishers{P\\thanks{p}}\\maketitle B\\footnote{f}", /∗ t † p 1 f$/],
+    ["llncs-anonymous", "llncs", "\\title{T}\\author{Anonymous}\\institute{}\\maketitle Body.", "T Anonymous Body."],
+    ["paper-footnote-first", "paper", "X\\footnote{x}\\title{T\\thanks{t}}\\author{A}\\date{D}\\maketitle Y\\footnote{y}", "X 1 T ∗ A D Y 1 ∗ t 1 x 1 y"],
+    ["acmart-abstract-footnote", "acmart", "\\title{T}\\author{A}\\begin{abstract}Abs\\footnote{x}\\end{abstract}\\maketitle Y\\footnote{y}", /Y 2 1 x 2 y$/],
+    ["tufte-notes", "tufte-handout", "X\\footnote{x}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle Y\\footnote{y}", "X 1 T 2 A 3 D Y 4 2 t 3 a 1 x 4 y"],
+    ["beamer-footer-no-mark", "beamer", "\\usetheme{Madrid}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle", /^T 1 A 2 D 1 t 2 a A T D 1 \/ 1$/],
     ["beamer-date-only", "beamer", "\\title{}\\date{D}\\maketitle\\title{U}\\maketitle\\title{}\\date{}\\maketitle\\institute{I}\\maketitle", "D U D I"],
   ]) {
-    const [pre, rest] = body.startsWith("\\usepackage") ? ["\\usepackage{titling}\n", body.slice("\\usepackage{titling}".length)] : ["", body];
+    const pk = /^\\usepackage\{\w+\}/.exec(body)?.[0] ?? "", pre = pk && pk + "\n", rest = body.slice(pk.length);
     const w = words(new Engine().update("\\documentclass{" + c + "}\n" + pre + "\\begin{document}\n" + rest + "\n\\end{document}\n"));
-    check("after-the-title-" + n, w === want, w);
+    check("after-the-title-" + n, want.test ? want.test(w) : w === want, w);
   }
   // (a \sage in a \thanks after memoir's title isn't printed, so it isn't counted as shown)
   const sg = R("memoir", "\\title{T\\thanks{n}}\\author{A}\\maketitle Body.\\thanks{\\sage{5}}"), sn = R("memoir", "\\title{T\\thanks{n \\sage{5}}}\\author{A}\\maketitle Body.");
