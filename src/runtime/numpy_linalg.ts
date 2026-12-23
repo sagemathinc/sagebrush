@@ -1270,9 +1270,70 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
 
 // ------------------------------------------------------------------ symmetric eigenproblem (tred2 + tql2)
 
+// (thrown by the two iterations below, and made NumPy's LinAlgError by eigInRange)
+const NO_CONVERGENCE = { message: "Eigenvalues did not converge" };
+
+// solve(A, n), an eigenvalue iteration whose first `parts` results are eigenvalues and whose others are vectors, on A times
+// a power of two that brings a largest entry outside [2^-400, 2^480] to about 1, the eigenvalues scaled back, as LAPACK's
+// dsyevd and dgeev scale by dlascl: the squares and products of the reductions and of the iterations of a matrix of
+// very small or very large entries then neither underflow nor overflow. Scaling up changes no entry. Scaling down must not
+// bring one, nor the product of two, near the iterations' smallest number (about 2^-970 n), below which they take an entry
+// for zero: where it would (very large entries beside much smaller ones), the matrix as it is comes first (unless it isn't
+// diagonal and symmetric and the sum of its entries' sizes, which the iterations take, overflows); the scaled one follows only when that gives no answer or
+// an infinity or a NaN. A matrix holding a NaN or an infinity: as it is.
+function eigInRange<R>(A: Float64Array, n: number, solve: (M: Float64Array, n: number) => R, lists: (r: R) => { [i: number]: number; length: number }[], parts: number): R {
+  const run = (M: Float64Array, k: number): R => {
+    const r = solve(M, n);
+    if (k !== 0) for (const w of lists(r).slice(0, parts)) for (let i = 0; i < n; i++) w[i] *= 2 ** -k;
+    return r;
+  };
+  const scaled = (k: number): R => {
+    const f = 2 ** k, B = new Float64Array(n * n);
+    for (let i = 0; i < B.length; i++) B[i] = A[i] * f;
+    return run(B, k);
+  };
+  try {
+    let top = 0, low = Infinity, sum = 0;
+    for (let i = 0, m = n * n; i < m; i++) {
+      const x = Math.abs(A[i]);
+      if (!(x < Infinity)) return run(A, 0);
+      sum += x;
+      if (x > top) top = x;
+      if (x < low && x !== 0) low = x;
+    }
+    if (top === 0 || (top >= 2 ** -400 && top <= 2 ** 480)) return run(A, 0);
+    // (to 2^-60 or 2^4: 2^k and 2^-k are normal doubles)
+    const high = Math.ceil(Math.log2(top)), low2 = Math.floor(Math.log2(low));
+    if (top < 1) return scaled(-60 - high);
+    if (low2 - high >= -450) return scaled(4 - high);
+    // (a triangular matrix's eigenvalues are its diagonal, in order; a symmetric one is then diagonal)
+    let triangular = true;
+    for (let i = 1; i < n && triangular; i++) for (let j = 0; j < i; j++) if (A[i * n + j] !== 0) { triangular = false; break; }
+    if (sum < Infinity || (triangular && parts === 1)) {
+      try {
+        const r = run(A, 0);
+        if (lists(r).every((l) => { for (let i = 0; i < l.length; i++) if (!Number.isFinite(l[i])) return false; return true; })) return r;
+      } catch (e) {
+        if (e !== NO_CONVERGENCE) throw e;
+      }
+    }
+    // (to between 2^4 and 2^480, as low as leaves the smallest entry above 2^-900 if that is possible)
+    const r = scaled(Math.max(4 - high, Math.min(480 - high, -900 - low2)));
+    if (triangular && parts > 1) for (let i = 0; i < n; i++) lists(r)[0][i] = A[i * n + i];
+    return r;
+  } catch (e) {
+    if (e === NO_CONVERGENCE) linalgError(NO_CONVERGENCE.message);
+    throw e;
+  }
+}
+
 function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
+  return eigInRange(A, n, symEigScaled, (r) => r, 1);
+}
+
+function symEigScaled(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
-  if (ws === "noconv") linalgError("Eigenvalues did not converge");
+  if (ws === "noconv") throw NO_CONVERGENCE;
   if (ws) {
     const { d, W } = ws;
     const order = Array.from(d.keys()).sort((x, y) => d[x] - d[y]);
@@ -1373,7 +1434,7 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
       let iter = 0;
       do {
         iter++;
-        if (iter > 300) linalgError("Eigenvalues did not converge");
+        if (iter > 300) throw NO_CONVERGENCE;
         let g = d[l];
         let p = (d[l + 1] - g) / (2 * e[l]);
         let r = hypot(p, 1);
@@ -1544,8 +1605,12 @@ function genEig(A: Float64Array, n: number, nobalance = false): [Float64Array, F
 }
 
 function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]] {
+  return eigInRange(A, n, genEigScaled, ([d, e, V]) => [d, e, ...V], 2);
+}
+
+function genEigScaled(A: Float64Array, n: number): [number[], number[], number[][]] {
   const g = wasmGenEig(A, n);
-  if (g === "noconv") linalgError("Eigenvalues did not converge");
+  if (g === "noconv") throw NO_CONVERGENCE;
   if (g) {
     const V = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => g.W[j * n + i]));
     return [Array.from(g.d), Array.from(g.e), V];
@@ -1725,7 +1790,7 @@ function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]
         }
       }
       iter++;
-      if (iter > 1000) linalgError("Eigenvalues did not converge");
+      if (iter > 1000) throw NO_CONVERGENCE;
       let m = N - 2;
       while (m >= l) {
         z = H[m][m];
@@ -2676,7 +2741,7 @@ newBuiltinModule("_nplinalg", (m) => {
     // (mat's copies, the symmetric copy, the eigenvectors in and out of
     // WebAssembly, the outputs)
     const [r0, c0] = dims(a);
-    work(10 * r0 * c0 + 8 * r0, "eigh");
+    work(11 * r0 * c0 + 8 * r0, "eigh");
     const [A, n] = mat(a);
     // use one triangle, as LAPACK (UPLO='L' by default)
     const S = new Float64Array(n * n);
@@ -2688,7 +2753,7 @@ newBuiltinModule("_nplinalg", (m) => {
     // (mat's copies, balancing, the Hessenberg and Schur work (JS arrays of
     // rows), the complex eigenvectors, WebAssembly's buffers, the outputs)
     const [r0, c0] = dims(a);
-    work(20 * r0 * c0 + 16 * r0, "eig");
+    work(21 * r0 * c0 + 16 * r0, "eig");
     const [A, n, c] = mat(a);
     if (n !== c) linalgError("Last 2 dimensions of the array must be square");
     for (const v of A) if (!Number.isFinite(v)) linalgError("Array must not contain infs or NaNs");
