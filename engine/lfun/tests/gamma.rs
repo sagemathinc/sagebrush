@@ -111,6 +111,17 @@ fn ln_of_extreme_arguments() {
     assert_eq!(C64::new(-7.5, 0.0).ln().re, 7.5f64.ln());
 }
 
+// a next to a large z (about 20,000 terms), against the leading terms of F(a, a) = sqrt(pi/(2a)) + ..., by mpmath; and an
+// exponent past the doubles is an error, not a NaN
+#[test]
+fn gamma_inc_at_large_arguments() {
+    let g = gamma_inc(C64::new(1e10, 0.0), C64::new(1e10 + 100.0, 0.0)).unwrap();
+    assert!((g.m.re / 1.2523114303198e-5 - 1.0).abs() < 1e-13, "{:?}", g);
+    if let Ok(g) = gamma_inc(C64::new(1e308, 1.0), C64::new(1.2e308, 1.0)) {
+        assert!(g.ln.is_finite() && g.m.is_finite(), "{:?}", g);
+    }
+}
+
 #[test]
 fn gamma_inc_refuses_outside_its_domain() {
     let a = C64::new(1.0, 2.0);

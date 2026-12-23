@@ -171,7 +171,7 @@ fn use_series(a: C64, z: C64) -> bool {
 }
 
 /// Continued-fraction iterations allowed before giving up.
-pub const CF_MAX_ITER: usize = 20_000;
+pub const CF_MAX_ITER: usize = 25_000;
 
 /// Gamma(a, z) for Re z >= 0, z != 0, as a scaled value; an error for z
 /// outside that half-plane, non-finite input, Re a < RE_MIN, or a
@@ -372,6 +372,10 @@ fn continued_fraction(a: C64, z: C64) -> Result<Scaled, String> {
     if !(size < f64::INFINITY) {
         return fail();
     }
+    let ln_front = a * z.ln() - z;
+    if !ln_front.is_finite() {
+        return fail();
+    }
     let h = if size < 1e12 {
         1.0
     } else {
@@ -398,7 +402,7 @@ fn continued_fraction(a: C64, z: C64) -> Result<Scaled, String> {
             + (w.abs() / h + 1.0).ln();
         if !(ln_g < -37.5) {
             return match late_convergence(ha, hz, h, ln_g.max(0.0)) {
-                Some(m) if m.is_finite() => Ok(Scaled { ln: a * z.ln() - z, m }),
+                Some(m) if m.is_finite() => Ok(Scaled { ln: ln_front, m }),
                 _ => fail(),
             };
         }
@@ -477,7 +481,7 @@ fn continued_fraction(a: C64, z: C64) -> Result<Scaled, String> {
             if !m.is_finite() {
                 return fail();
             }
-            return Ok(Scaled { ln: a * z.ln() - z, m });
+            return Ok(Scaled { ln: ln_front, m });
         }
         if !(bound > 0.0) {
             return fail();

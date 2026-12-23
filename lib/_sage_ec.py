@@ -261,7 +261,7 @@ def _e1_tail(x):
 def _e1(x):
     """The exponential integral E_1(x) for x > 0: the series DLMF 6.6.2 for
     x < 1, else its continued fraction (_e1_tail)."""
-    if x >= 1:
+    if not x < 1:
         return _e1_tail(x)
     s, term, k = 0.0, 1.0, 1
     while True:

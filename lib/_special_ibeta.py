@@ -635,8 +635,9 @@ def _betainc_cf_lambda(a, b, x, y, lam, log=False):
     beta_m = ((a+b)(a-1) + 2m(a+2b)(a+m) + lambda ((a+b)(a-1) + 2m(a+m)))
              / ((a+b)(a+2m-1)(a+2m+1)),
     and numerators alpha_m = (a+m-1)(a+b+m-1) m (b-m) x^2 /
-    ((a+2m-2)(a+2m-1)^2 (a+2m)); by Lentz's method, until a convergent moves
-    by less than eps.  None if it doesn't converge"""
+    ((a+2m-2)(a+2m-1)^2 (a+2m)); by the modified Lentz method (I. J. Thompson
+    and A. R. Barnett, J. Comput. Phys. 64 (1986) 490-509), until a convergent
+    moves by less than eps.  None if it doesn't converge"""
     lp = _betainc_logpre(a, b, x, y)
     if lp < -746 and not log:
         return 0.0
@@ -833,10 +834,11 @@ def _betaincinv1(a, b, p, q, side=None):
 
 
 def _betaincinv_tiny(a, b, y, upper):
-    """the x with I_x(a, b) = y, or (upper) 1 - I_x(a, b) = y, for a + b < 1e-15: there I_x(a, b) = b/(a + b) +
-    a b/(a + b) log(x/(1 - x)) (DLMF 8.17.7 and 8.17.4, up to a factor 1 + O(a + b)), so log(x/(1 - x)) =
-    (y (a + b) - b)/(a b), or (a - y (a + b))/(a b).  I_x rounds to y on a wide stretch of x, so that no residual finds
-    it; this quotient is one of integers, as a, b and y are integers over powers of two"""
+    """the x with I_x(a, b) = y, or (upper) 1 - I_x(a, b) = y, for a + b < 1e-15: there I_x(a, b) = x^a b/(a + b) for
+    small x and 1 - (1 - x)^b a/(a + b) for x near 1, up to a factor 1 + O(a b) (DLMF 8.17.7 and 8.17.4), and
+    b/(a + b) + a b/(a + b) log(x/(1 - x)) between.  With t = (y (a + b) - b)/(a b), or (a - y (a + b))/(a b), that is
+    log(x/(1 - x)) = log(1 + a t)/a for t < 0 and -log(1 - b t)/b for t > 0.  I_x rounds to y on a wide stretch of x, so
+    that no residual finds it; t is a quotient of integers, as a, b and y are integers over powers of two"""
     (an, ad), (bn, bd), (yn, yd) = a.as_integer_ratio(), b.as_integer_ratio(), y.as_integer_ratio()
     s = yn * (an * bd + bn * ad)
     n = an * bd * yd - s if upper else s - bn * ad * yd
@@ -845,9 +847,9 @@ def _betaincinv_tiny(a, b, y, upper):
         return 1.0 if n > 0 else 0.0
     t = n / d
     if t < 0:
-        e = _math.exp(t)
+        e = _math.exp(_math.log1p(a * t) / a)
         return e / (1 + e)
-    return 1 / (1 + _math.exp(-t))
+    return 1 / (1 + _math.exp(_math.log1p(-b * t) / b))
 
 
 def _betaincinv_outer(a, b, y, upper):
