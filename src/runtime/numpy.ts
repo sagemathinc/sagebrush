@@ -27,6 +27,7 @@ import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
 import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
+import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
 import * as RKO from "./rkode";
 
@@ -12105,6 +12106,15 @@ newBuiltinModule("_numpy", (m) => {
     O.registerFloat64Fast(cls, t, f);
     for (const n of Object.keys(scalarCtors)) if (D[n].isInt || D[n].kind === "b") O.registerNpInt(scalarCtors[n]);
     return null;
+  });
+  fn("_zeta_array", (x: NDArray, q: NDArray | null) => {
+    // ravel() supplies dense columns, already rounded to the loop dtype.
+    for (const a of q === null ? [x] : [x, q]) {
+      if (!(a instanceof NDArray) || a.ndim !== 1 || !cContig(a) || a.offset < 0 || a.offset + a.size > a.data.length ||
+          (a.dt !== D.float64 && a.dt !== D.float32) || a.dt !== x.dt || a.size !== x.size) return null;
+    }
+    const out = empty(x.shape, x.dt);
+    return zetaArray(x.data, q === null ? null : q.data, out.data, x.offset, q === null ? 0 : q.offset) ? out : null;
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
   fn("_rk_stage", RK.rkStage);
