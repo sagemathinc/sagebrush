@@ -199,7 +199,9 @@ section("rounded-and-pos", () => {
       // (pgf's lengths are approximate, to 0.4%: a bend's control points, and what is rounded next to one)
       const tol = src.includes("bend") ? 0.4 : 0.12;
       const same = got.length === want.length && got.every((q, k) => q[0] === want[k][0] && q.slice(1).every((v, j) => Math.abs(v - want[k][j + 1]) < tol));
-      const c = Object.entries(at).filter(([n, w]) => { const m = new RegExp('data-name="' + n + '" data-c="([-\\d.]+) ([-\\d.]+)"').exec(h); return m && (Math.abs(+m[1] - w[0]) > tol || Math.abs(+m[2] - w[1]) > tol); });
+      // (a coordinate isn't drawn: its place is that of an empty node put at it)
+      const cen = (h, n) => new RegExp('data-name="' + n + '" data-c="([-\\d.]+) ([-\\d.]+)"').exec(h);
+      const c = Object.entries(at).filter(([n, w]) => { const m = cen(h, n) ?? cen(draw(src + "\\node (probe) at (" + n + ") {};"), "probe"); return !m || Math.abs(+m[1] - w[0]) > tol || Math.abs(+m[2] - w[1]) > tol; });
       if (!same || c.length) off.push([src, c, same ? "" : got]);
     }
     check("paths-and-nodes-as-pgf", off.length === 0, off.slice(0, 3));
