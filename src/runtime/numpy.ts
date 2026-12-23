@@ -9650,7 +9650,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     return { v: r };
   };
-  const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null): any => {
+  const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null, inLoop = false): any => {
     const X = cmpSide(x), Y = cmpSide(y);
     const special = (s: CmpSide) => s.v instanceof StrArray || s.bytes === true;
     const arrays = (): any[] => [X.v, Y.v].filter((v) => v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray);
@@ -9676,18 +9676,11 @@ newBuiltinModule("_numpy", (m) => {
       if ([X, Y].every((s) => "biu".includes(kind(s)))) return objs();
       for (const s of [X, Y]) if (s.wide) s.v = objAstype(s.v, D.float64);
     }
-    // (complex numbers in order: by the real part, then the imaginary part, as NumPy's loops; False beside a NaN)
-    if (op !== "equal" && op !== "not_equal" && [X, Y].some((s) => (s.v instanceof NDArray ? s.v.dt.cplx : pyScalar(s.v)!.kind === "c"))) {
-      const r = laidOut([X, Y].map((s) => asarray(typeof s.v === "bigint" ? O.mkfloat(Number(s.v)) : s.v)), ([a, b]) => {
-        const p = copy(a, D.complex128), q = copy(b, D.complex128), shape = broadcastShapes(p.shape, q.shape), out = empty(shape, D.bool);
-        const flip = op.startsWith("greater"), eq = op.endsWith("equal");
-        loop2(shape, bstrides(p, shape), p.offset, bstrides(q, shape), q.offset, (i, j, k) => {
-          const u = p.data, v = q.data, xr = flip ? v[2 * j] : u[2 * i], xi = flip ? v[2 * j + 1] : u[2 * i + 1], yr = flip ? u[2 * i] : v[2 * j], yi = flip ? u[2 * i + 1] : v[2 * j + 1];
-          out.data[k] = (xr < yr && xi === xi && yi === yi) || (xr === yr && (eq ? xi <= yi : xi < yi)) ? 1 : 0;
-        });
-        return out;
-      });
-      return r.ndim === 0 ? pyScalarOf(D.bool, r.data, r.offset) : r;
+    // (complex numbers in order: lib/numpy's loop, its warnings too; from the ufunc's own loop selection, which computes
+    // it for the elements where= selects, the kernel's refusal)
+    if (!inLoop && op !== "equal" && op !== "not_equal" && [X, Y].some((s) => (s.v instanceof NDArray ? s.v.dt.cplx : pyScalar(s.v)!.kind === "c"))) {
+      const big = (s: CmpSide) => (typeof s.v === "bigint" ? O.mkfloat(Number(s.v)) : s.v);
+      return Obj.callObj(numpyGet("_complex_order"), [op, big(X), big(Y)]);
     }
     const r = binaryK(op, X.v, Y.v);
     return r instanceof NDArray && r.ndim === 0 ? pyScalarOf(D.bool, r.data, r.offset) : r;
@@ -10301,7 +10294,7 @@ newBuiltinModule("_numpy", (m) => {
     if (op === "divmod") return NotImplemented;
     // (a comparison ufunc, but of two numbers, below)
     if (OBJ_CMP[op] && !(pyScalar(x, true) !== null && pyScalar(y, true) !== null && !wideInexact(x) && !wideInexact(y)
-        && (op === "equal" || op === "not_equal" || (pyScalar(x, true)!.kind !== "c" && pyScalar(y, true)!.kind !== "c")))) return inOrder(order, () => compare(op, x, y, true, where));
+        && ((!ufunc && !operator) || op === "equal" || op === "not_equal" || (pyScalar(x, true)!.kind !== "c" && pyScalar(y, true)!.kind !== "c")))) return inOrder(order, () => compare(op, x, y, true, where, !ufunc && !operator));
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x) || isO(y)) return objRefuse();
     // two real scalars (np.float64(1.5) + 2 ...): compute directly

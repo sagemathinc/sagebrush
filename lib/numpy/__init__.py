@@ -280,6 +280,15 @@ _LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator
              "greater": _operator.gt, "greater_equal": _operator.ge}
 
 
+def _complex_order(op, x, y):
+    """<, <=, > or >= with a complex number: by the real part, then the imaginary part, a NaN reported as invalid."""
+    from numpy._ufunc_loops import _complex_bool_loop
+    x, y = (asarray(v).astype(complex128) for v in (x, y))
+    r, bad = _complex_bool_loop(op, x, y)
+    _fp_report(op, invalid=_builtins.bool(asarray(bad).any()))
+    return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+
+
 def _scalar_compare(name, self, other):
     """A NumPy number compared with a string or bytes (equal to none, no order), or with a sequence or an object with
     __array__, as its 0-d array is: an array, of one answer for each value."""
@@ -8344,7 +8353,7 @@ def isclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
     r = logical_or(less_equal(absolute(a - b), atol + rtol * absolute(b)), equal(a, b))
     if equal_nan:
         r = logical_or(r, logical_and(isnan(a), isnan(b)))
-    return r if r.ndim else r[()]
+    return r[()] if isinstance(r, ndarray) and not r.ndim else r
 
 
 def allclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
