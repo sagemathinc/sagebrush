@@ -25,6 +25,7 @@ export type E2EStart =
 export type E2EChunk = typeof import("./e2e-start");
 
 export const NO_DEVICE = "This account's sync is end-to-end encrypted. To sync here, set up this browser from another of your devices (Sync panel).";
+export const UPDATE_NEEDED = "This page can't read your account's encryption keys: a newer version of Sagebrush may have changed them. Reload the page, or update Sagebrush, to keep syncing here. If this message stays, tell us.";
 export const FORKED = "This browser was shown a different history of your account's keys than before, so it stopped syncing to keep your files safe. Reset this device to set it up again.";
 export const UNREADABLE = "Sync couldn't check your account's end-to-end keys; it will try again.";
 export const CONTENTS_PENDING = "This account is end-to-end encrypted, and this browser can't sync encrypted file contents yet, so sync is off here for now. Your files stay in this browser.";
@@ -106,6 +107,7 @@ export async function e2eStart({
     const code = (e as { code?: string })?.code;
     if (code === "wrong_account") return { kind: "blocked", reason: WRONG_ACCOUNT, retry: false };
     if (code === "enroll_pending") return { kind: "blocked", reason: SETUP_PENDING, retry: true };
+    if (code === "unsupported_op") return { kind: "blocked", reason: UPDATE_NEEDED, retry: false };
     if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored" || code === "no_device") return { kind: "blocked", reason: code === "no_device" ? NO_DEVICE : FORKED, retry: false };
     return unreadable;
   }

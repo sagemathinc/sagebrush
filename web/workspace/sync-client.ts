@@ -299,7 +299,7 @@ type Conn = {
   end: (why: End) => void;
 };
 // ("stale": the liveness check heard nothing on a socket that looked open: replaced at once, no backoff step)
-type End = "closed" | "generation" | "revoked" | "fenced" | "stopped" | "deleting" | "stale";
+type End = "closed" | "generation" | "revoked" | "fenced" | "stopped" | "deleting" | "stale" | "outdated";
 
 /** The sync client for workspace `w`: start() runs it until stop(). */
 export class SyncClient {
@@ -433,7 +433,7 @@ export class SyncClient {
           return;
         }
         const end = await this.locked(ns);
-        if (end === "revoked" || end === "fenced" || end === "stopped") return;
+        if (end === "revoked" || end === "fenced" || end === "stopped" || end === "outdated") return;
       }
     } finally {
       unclosed();
@@ -775,8 +775,18 @@ export class SyncClient {
       };
       ws.onmessage = (ev) => {
         c.heard = this.clock.now();
-        c.chain = c.chain.then(async () => { await this.message(c, ev.data); }).catch((e) => {
+        c.chain = c.chain.then(async () => { await this.message(c, ev.data); }).catch(async (e) => {
           if (e instanceof Fenced) return c.end("fenced");
+          if (this.conn !== c) return; // (it ended already: nothing of it reaches the connection after it)
+          // (the key chain read again has something this version doesn't know: connecting again would end the same way.
+          // The client ends, rather than halt: the lock is let go, so an updated tab of this browser can sync)
+          if ((e as { code?: unknown })?.code === "unsupported_op") {
+            const n = await c.ob.status().catch(() => null);
+            if (this.conn !== c) return;
+            this.dkFail((ns) => ns === c.ns, "ended", "this version can't read the account's key chain");
+            this.say({ state: "paused", ns: c.ns, waiting: n?.count ?? this.status.waiting, reason: "this page can't read your account's encryption keys: reload the page, or update Sagebrush" });
+            return c.end("outdated");
+          }
           console.warn("sync:", e);
           c.end("closed");
         });
