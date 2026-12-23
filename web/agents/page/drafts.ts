@@ -24,6 +24,11 @@ export function readDrafts(): Record<string, string> {
 }
 // (drafts not written yet: a refused write keeps them here, so a chat shows its own again and the next write retries)
 export const draftsPending = new Map<string, string>();
+// (chats whose draft is over DRAFT_MAX: what is stored isn't what was typed, till a shorter one is)
+const draftsCut = new Set<string>();
+/** Whether a draft is in this document alone: not written, or longer than one kept, or (in the classic UI) of a chat that
+ *  couldn't be stored, to which nothing would bring it back. */
+export const draftsUnkept = () => draftsPending.size > 0 || draftsCut.size > 0;
 let draftTimer = 0;
 export function flushDrafts() {
   clearTimeout(draftTimer);
@@ -33,8 +38,10 @@ export function flushDrafts() {
   if (over || !draftsPending.size) return;
   const d = readDrafts();
   for (const [id, t] of draftsPending) {
+    draftsCut.delete(id);
     if (!t.trim()) delete d[id];
     else if (JSON.stringify(t).length <= DRAFT_MAX) d[id] = t;
+    else draftsCut.add(id);
     // (over the limit: the last copy within it stays)
   }
   // (the chats as stored (another tab's newer ones too), and this tab's)
@@ -80,7 +87,8 @@ export function flushDrafts() {
   while (others.length && JSON.stringify(d).length > DRAFTS_MAX) delete d[others.shift()!];
   try {
     localStorage.setItem(DRAFTS, JSON.stringify(d));
-    draftsPending.clear();
+    // (one whose chat isn't stored, no room for it left: still waiting too)
+    for (const [id, t] of draftsPending) if (!t.trim() || chatStore || stored?.has(id)) draftsPending.delete(id);
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
 }
 export function putDraft(id: string, text: string, now = false) {

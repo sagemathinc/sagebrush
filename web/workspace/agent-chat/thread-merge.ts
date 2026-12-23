@@ -127,15 +127,15 @@ export const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq
 export const FOLDER = ["omFolder", "omFolderAt", "omOld", "omBack"];
 
 /** The copy whose working folder a merged chat has: the only one that changed it since the base; of two that did, the one
- *  named at the later clear, then (named at the same one) mine, as any other field (or theirs, if `theirsLater`: known to
- *  have been named after mine); without a base, theirs if it has one. */
-function folderSide(M: Record<string, unknown>, T: Record<string, unknown>, B: Record<string, unknown> | undefined, entries: Entry[], theirsLater: boolean): Record<string, unknown> {
+ *  named at the later clear, then (named at the same one) mine, as any other field; without a base, theirs if it has one.
+ *  `later`: the copy known to have been named last (named back to the base's, too: changed all the same). */
+function folderSide(M: Record<string, unknown>, T: Record<string, unknown>, B: Record<string, unknown> | undefined, entries: Entry[], later?: "mine" | "theirs"): Record<string, unknown> {
   const changed = (x: Record<string, unknown>) => FOLDER.some((k) => !same(x[k], B?.[k]));
-  if (!changed(M)) return T;
-  if (!changed(T)) return M;
+  if (!changed(M) && later !== "mine") return T;
+  if (!changed(T) && later !== "theirs") return M;
   const at = (x: Record<string, unknown>) => (x.omFolderAt ? entries.findIndex((e) => e.kind === "user" && e.id === x.omFolderAt) : -1);
   const m = at(M), t = at(T);
-  return m !== t ? (m > t ? M : T) : B && !theirsLater ? M : T;
+  return m !== t ? (m > t ? M : T) : (later ?? (B ? "mine" : "theirs")) === "mine" ? M : T;
 }
 type Back = { at: string; paths: string[] };
 /** The files of older folders the person opened again since the chat's last clear, in either copy (a file is only ever
@@ -148,8 +148,8 @@ function backOf(m: unknown, t: unknown, at: string): Back | undefined {
 
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
  *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their
- *  parts. `folderLater`: theirs' working folder was named after mine's (folderSide). */
-export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thread, folderLater = false): Thread {
+ *  parts. `folder`: whose working folder was named last, if that is known (folderSide). */
+export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thread, folder?: "mine" | "theirs"): Thread {
   const out: Record<string, unknown> = { id: mine.id };
   const M = mine as unknown as Record<string, unknown>, T = theirs as unknown as Record<string, unknown>, B = base as unknown as Record<string, unknown> | undefined;
   const keys = [...new Set([...Object.keys(T), ...Object.keys(M), ...(B ? Object.keys(B) : [])])];
@@ -170,8 +170,8 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
     if (v !== undefined) out[k] = v;
   }
   out.entries = entries;
-  const folder = folderSide(M, T, B, out.entries as Entry[], folderLater);
-  for (const k of FOLDER) if (folder[k] !== undefined) out[k] = folder[k];
+  const side = folderSide(M, T, B, out.entries as Entry[], folder);
+  for (const k of FOLDER) if (side[k] !== undefined) out[k] = side[k];
   const back = backOf(M.omBack, T.omBack, cleared?.id ?? "");
   if (back) out.omBack = back;
   out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id);

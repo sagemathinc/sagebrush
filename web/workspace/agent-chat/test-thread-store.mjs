@@ -770,7 +770,8 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
   }
 }
 
-// ---- a page gone into the back/forward cache (cached()): what it had to keep is kept, and it changes nothing after
+// ---- a page gone into the back/forward cache (cached()): what it had to keep is kept, and nothing it does after is; shown
+// again, it finishes its own write as any tab
 {
   const setup = async (more = {}) => {
     const env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: Date.now() };
@@ -801,8 +802,8 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     check(JSON.stringify([...env.local.m]) === local && JSON.stringify([...env.backend.recs]) === rec && JSON.stringify(A.state) === copy && A.changed.length === drawn, "…then nothing: no save, merge, journal, index or live mark of its own, whatever asks for one");
     check((await A.store.shownAgain()) === true && !A.store.leaveAtRisk(), "…shown again, nothing is only in it");
   }
-  for (const [how, wake] of [["shown again", (A) => A.store.shownAgain()], ["long after", (A, clock) => { clock.t += 5000; }]]) {
-    // (frozen before its write began, the other tab going on in the same chat; its write, woken, is not made)
+  for (const how of ["shown again", "long after"]) {
+    // (frozen before its write began, the other tab going on in the same chat; its write, woken, is merged with that)
     const { env, A, clock } = await setup();
     A.x("C").entries.push(user("c2", "waiting")); A.x("C").title = "A's"; A.x("C").pinned = true; A.store.save(A.state);
     const go = held(env);
@@ -813,15 +814,14 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     const rec = env.backend.recs.get("C"), c = JSON.parse(rec.json);
     c.title = "B's, later"; c.entries.push(user("b1", "from B"));
     env.backend.recs.set("C", { ...rec, rev: rec.rev + 1, at: clock.t, json: JSON.stringify(c) });
-    await wake(A, clock);
-    go();
-    await sleep(30);
-    const after = await storedThread(env, "C");
-    check(j === 1 && texts(after).join() === "one,from B" && after.title === "B's, later" && journals(env).length === 1, `cached and frozen before its write, ${how}: the write isn't made, its journal stays`, { j, t: texts(after), title: after.title, left: journals(env) });
-    const F = await tab({ ...env, now: () => clock.t });
-    await F.store.flush();
+    clock.t += 5000;
+    let kept = null;
+    const again = how === "shown again" ? A.store.shownAgain().then((v) => (kept = v)) : null;
+    await sleep(5);
+    const early = kept;
+    go(); await again; await sleep(30);
     const f = await storedThread(env, "C");
-    check(texts(f).sort().join() === "from B,one,waiting" && f.title === "B's, later" && f.pinned === true && !journals(env).length, "…the page loaded next has both tabs' messages, its pin, and the later of two names", { t: texts(f), title: f.title, pinned: f.pinned });
+    check(j === 1 && early === null && (!again || kept === true) && texts(f).sort().join() === "from B,one,waiting" && f.title === "B's, later" && f.pinned === true && !journals(env).length, `cached and frozen before its write, ${how}: written then${again ? ", and only then said to be kept" : ""}: both tabs' messages, its pin, and the later of two names`, { j, early, kept, t: texts(f), title: f.title, pinned: f.pinned, left: journals(env) });
   }
   {
     // (its journal merged and removed by a page loaded meanwhile, which then deleted the chat and renamed another: the
@@ -900,9 +900,11 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     S.store.save(S.state); await S.store.flush();
     const tabs = [];
     for (let i = 0; i < n; i++) {
-      const gate = { p: null };
-      const T = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (gate.p) await gate.p; return env.backend.update(ids, fn); } } });
+      const gate = { p: null, q: null };
+      const T = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (gate.p) await gate.p; const q = gate.q; await env.backend.update(ids, fn); await q; } } });
       T.hold = () => { let go; gate.p = new Promise((r) => (go = r)); return () => { gate.p = null; go(); }; };
+      // (written, but not heard of till then)
+      T.unheard = () => { let go; gate.q = new Promise((r) => (go = r)); return () => { gate.q = null; go(); }; };
       T.set = (f) => { f(T.x("C")); T.store.save(T.state); };
       tabs.push(T);
     }
@@ -927,6 +929,84 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     for (const i of [first, 1 - first]) { const T = tabs[i], n = i === first ? "earlier" : "later"; T.hold(); T.set((c) => { c.title = n; c.artifacts = [art("report", n, "t" + n), c.artifacts[1]]; }); T.store.cached(); await sleep(5); clock.t += 1000; }
     const c = await next();
     check(c.title === "later" && bodies(c) === "report=later,other=o1", `two tabs left with the same name and artifact changed, the ${first ? "second" : "first"} opened left first: the later change of each`, { title: c.title, a: bodies(c) });
+  }
+  {
+    // (each change by the time it was made, though they wait for one write: a message added after another tab's changes
+    //  makes this tab's earlier ones no later)
+    const { clock, tabs: [A, B], next } = await held1(2), both = (n) => (c) => { c.title = n; c.artifacts = [art("report", n, "t2"), c.artifacts[1]]; };
+    A.hold(); B.hold();
+    A.set(both("earlier"));
+    clock.t += 100; B.set(both("later")); B.store.cached(); await sleep(5);
+    clock.t += 100; A.set((c) => c.entries.push(user("a1", "from A"))); A.store.cached(); await sleep(5);
+    const c = await next();
+    check(c.title === "later" && bodies(c) === "report=later,other=o1" && texts(c).join() === "one,from A", "a name and an artifact changed, then again in another tab, then a message here before any was written: the later name and artifact, and the message", { title: c.title, a: bodies(c), t: texts(c) });
+  }
+  {
+    // (…and as two open tabs, whichever writes last)
+    for (const first of [0, 1]) {
+      const { env, clock, tabs } = await held1(2);
+      tabs[0].set((c) => { c.title = "earlier"; }); clock.t += 100; tabs[1].set((c) => { c.title = "later"; }); clock.t += 100;
+      await tabs[first].store.flush(); await tabs[1 - first].store.flush(); await sleep(60); for (const T of tabs) await T.store.flush();
+      const got = [(await storedThread(env, "C")).title, ...tabs.map((T) => T.x("C").title)].join();
+      check(got === "later,later,later", `one chat named in two open tabs, the ${first ? "later" : "earlier"} name written first: the later name, stored and in both`, got);
+    }
+  }
+  const undone = {
+    title: [(c) => { c.title = "Intermediate"; c.pinned = true; }, (c) => { c.title = "first"; delete c.pinned; }, (c) => `${c.title},${!!c.pinned}`, "first,false"],
+    artifact: [(c) => { c.artifacts = [art("report", "Intermediate", "t2"), c.artifacts[1]]; }, (c) => { c.artifacts = [art("report", "print(1)"), c.artifacts[1]]; }, bodies, "report=print(1),other=o1"],
+    "closed tab": [(c) => { c.closed = ["report"]; }, (c) => { c.closed = []; }, (c) => (c.closed ?? []).join(), ""],
+    star: [(c) => { c.reader = { s: ["u:c1"], u: ["u:c1"], v: "log" }; }, (c) => { c.reader = {}; }, (c) => JSON.stringify([c.reader?.s ?? [], c.reader?.u ?? [], c.reader?.v ?? null]), "[[],[],null]"],
+  };
+  for (const [what, [change, back, of, want]] of Object.entries(undone)) {
+    for (const how of ["shown again", "frozen for good", "left"]) for (const slow of ["hold", "unheard"]) {
+      // (changed, and back while that is being written (its write yet to begin, or written and not heard of); the page
+      //  then left)
+      const { env, clock, tabs: [A], next } = await held1(1);
+      const go = A[slow](); A.set(change); void A.store.flush(); await sleep(5);
+      clock.t += 100; A.set(back);
+      if (how === "left") A.store.pagehide(); else A.store.cached();
+      if (how === "frozen for good") A.hold(); // (the write after the one under way never comes)
+      clock.t += 100; go(); if (how === "frozen for good") A.hold();
+      const kept = how === "shown again" ? await A.store.shownAgain() : true;
+      await sleep(30);
+      const now = of(await storedThread(env, "C")), c = of(await next());
+      check(kept && c === want && (how === "frozen for good" || now === want), `a ${what} changed, and back while that was being written, the page ${how} (${slow}): as it was before`, { now, c });
+    }
+    for (const stored of [true, false]) {
+      // (changed and left in one tab; changed and back in another since, that stored in between or not)
+      const { clock, tabs: [A, B], next } = await held1(2);
+      A.hold(); A.set(change); A.store.cached(); await sleep(5);
+      clock.t += 1000; B.set(change); if (stored) await B.store.flush();
+      clock.t += 1000; B.set(back); await B.store.flush();
+      const c = of(await next());
+      check(c === want, `a ${what} changed as the page left, then changed and back in another tab (${stored ? "each stored" : "stored once"}): as it was before`, c);
+    }
+    {
+      // (changed and back in one tab, then changed in another: that is the last)
+      const { clock, tabs: [A, B], next } = await held1(2);
+      A.hold(); A.set(change); clock.t += 100; A.set(back); A.store.cached(); await sleep(5);
+      clock.t += 1000; B.set(change); await B.store.flush();
+      const c = of(await next());
+      check(c !== want, `a ${what} changed and back as the page left, then changed in another tab: that change`, c);
+    }
+  }
+  {
+    // (a chat made here, named again while its first write is under way: the last name)
+    const { env, clock, tabs: [A], next: _n } = await held1(1);
+    const go = A.hold(); A.state.threads.push(thread("N", [user("n1", "new")], { title: "N1" })); A.store.save(A.state); void A.store.flush(); await sleep(5);
+    clock.t += 100; A.x("N").title = "N2"; A.store.save(A.state); A.store.cached(); A.hold(); go(); A.hold(); await sleep(30);
+    await _n();
+    const n = await storedThread(env, "N");
+    check(n?.title === "N2", "a new chat named again while its first write was under way, then frozen: the last name", n?.title);
+  }
+  {
+    // (no storage at all: what's in the page is in it alone)
+    const env = { backend: { ...memoryBackend(), fleeting: true }, bus: bus(), local: null };
+    const A = await tab(env), E = await tab({ ...env, backend: { ...memoryBackend(), fleeting: true } });
+    A.state.threads.push(thread("C", [user("c1", "one")])); A.store.save(A.state); await A.store.flush(); A.x("C").title = "New name"; A.store.save(A.state); await A.store.flush();
+    A.store.cached(); E.store.cached();
+    const kept = await A.store.shownAgain(), none = await E.store.shownAgain();
+    check(kept === false && A.store.leaveAtRisk() && none === true, "chats kept in no storage, its writes done: said to be in this page alone; one with no chats isn't", { kept, none });
   }
   for (const [what, other] of [["a message", (c) => c.entries.push(user("b1", "from B"))], ["a pin", (c) => { c.pinned = true; }]]) {
     const { clock, tabs: [A, B], next } = await held1(2);

@@ -63,7 +63,7 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -101,9 +101,9 @@ declare const __SB_LATEX__: boolean | undefined;
 //  a tab left idle never writes its chats over another tab's newer ones)
 // (gone into the browser's back/forward cache, the document may be shown again as it was, however much later: its chats
 //  then older than a newer page's, its connection past the grant's rule. So a cached one ends as a page left does, what
-//  it had to save saved, nothing written after, its agent let go; and Back to it loads the page afresh, everything from
-//  storage as on any reload. The pages this one shares its parts with (Files, boards) keep their documents: a kernel or
-//  unsaved work may be in them)
+//  it had to save saved, nothing written after, its agent let go; and Back to it finishes what it was still saving, then
+//  loads the page afresh, everything from storage as on any reload. The pages this one shares its parts with (Files,
+//  boards) keep their documents: a kernel or unsaved work may be in them)
 let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
 let back = loading(), stopped = false;
 let chatsHere = false; // (chats of the classic page, or a draft, that storage refused as it went: in this document alone)
@@ -125,7 +125,7 @@ addEventListener("pagehide", (e) => {
   if (over) try { markCameBack(sessionStorage, location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
   if (!e.persisted || over) return;
   setOver();
-  if (refused || draftsPending.size) chatsHere = true;
+  if (refused || draftsUnkept()) chatsHere = true;
   agentUi?.cached();
   stopSession();
   leg?.close(); // (one not yet a pairing's: Chat here still connecting)
@@ -153,7 +153,7 @@ const unsavedText = () => knownUnsaved() || [...hosts.values()].some((h) => unsu
  * the browser asks before the page goes. */
 async function allKept(): Promise<boolean> {
   askFirst(true);
-  // (the next UI's chats, where storage was full as it left: neither written nor in the journal, tried again now)
+  // (the next UI's chats: what wasn't written yet as it left is written now, as any page writes it)
   const saved = await Promise.all([chatStore?.shownAgain().catch(() => false) ?? true, ...[...hosts.values()].map(async (h) => {
     unsure.add(h);
     try { if (h.leave) { if (!(await h.leave())) return false; } else await h.flush?.(); } catch { return false; }
@@ -175,7 +175,7 @@ async function comeBack() {
   back = true;
   setHold("all");
   const slow = setTimeout(() => {
-    if (knownUnsaved()) older(true); else say("Checking that what was changed in the pane is saved…", false);
+    if (knownUnsaved()) older(true); else say("Checking that what was changed here is saved…", false);
     setHold("text"); // (Copy works, and what the pane may ask)
   }, 1000);
   const kept = await allKept();

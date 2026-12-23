@@ -1547,6 +1547,31 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(said && st.doc && st.has && !st.inert && st.asked === 0 && (await P.ev(`!!window.__a14doc`)), "A14-11s: a board's edit that can't be saved: the page stays with it and says it is an older copy; a reload by hand is asked about first", { said, ...st });
   });
 
+  // A14-11s.close: that board's tab closed with an edit still to be saved: saved first; with one refused the tab stays
+  await run("A14-11s.close", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "page");
+    await chat(P, A);
+    const [path, other] = ["/closed.board.json", "/refused.board.json"], F = "document.querySelector('#artifacts .board-frame')";
+    for (const p of [path, other]) await does(A, "workspace.create", { path: p, content: { json: { title: "Closed", nodes: [{ id: "n", x: 40, y: 40, text: "first" }], edges: [] } } });
+    const shown = async (p) => {
+      const row = `#side-files-body .frow[data-path="${p}"]`;
+      await P.until(`!!document.querySelector('${row}')`); await click(P, row);
+      await P.until(`!!${F}?.contentDocument?.documentElement?.dataset.asks && /"n"/.test(JSON.stringify(${F}.contentWindow.sagebrush?.board?.snapshot?.()?.doc ?? null))`, 30000);
+    };
+    const edit = (text) => `${F}.contentWindow.sagebrush.board.edit((d) => { (d.pages ? d.pages[0].nodes : d.nodes).find((x) => x.id === "n").text = ${JSON.stringify(text)}; })`;
+    const close = `document.querySelector('#artifacts [data-close]').click()`;
+    await shown(path);
+    await P.ev(`(${edit("typed last")}, ${close}, true)`);
+    await P.until(`!${F}`, 30000);
+    const saved = JSON.stringify((await does(A, "workspace.read", { path })).content);
+    await shown(other);
+    await P.ev(`(${F}.contentWindow.IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); }, ${edit("never saved")}, ${close}, true)`);
+    const said = await until2(() => P.ev(`/board's last changes aren't saved/.test(document.querySelector(".pane-bar:not([hidden])")?.textContent ?? "")`), 35000);
+    const has = await P.ev(`!!${F} && JSON.stringify(${F}.contentWindow.sagebrush.board.snapshot().doc).includes("never saved")`);
+    ok(saved.includes("typed last") && said && has, "A14-11s.close: a board's tab closed with an edit still to be saved: saved first; one that can't be saved keeps the tab open, with it, and says so", { saved, said, has });
+  });
+
   // A14-11q: a save slower than the second it is given: not reloaded over, said meanwhile, and once it is written the
   // page loads afresh by itself, the text in the file. The grant's 10 min are counted when it loads: left 9:59.5 ago as
   // it is shown, and over 10 min once the save ends, nothing is tried.
@@ -1976,6 +2001,67 @@ export async function runA14({ site, ok, want = () => true }) {
     const said = await until2(() => olderCopy(P), 10000);
     await sleep(3500);
     ok(said && (await P.ev(`!!window.__a14doc && /a change in a chat isn't saved/.test(document.querySelector("#older-copy").textContent)`)), `${id}: storage full: a chat's ${what} it refused keeps the classic page too, which says so`, { said });
+  });
+
+  // (a first visit to the classic page with a hundred characters of localStorage left: the draft fits, its chat doesn't,
+  //  and a draft of no chat comes back nowhere; and a draft longer than one kept)
+  for (const [id, room, text] of [["A14-11v.nearly", 100, "my new draft for later"], ["A14-11v.long", null, "long ".repeat(15_000)]]) await run(id, async (B) => {
+    const P = await B.tab({ retry: true });
+    await P.send("Page.navigate", { url: `${site}/agents/connect/` });
+    await P.until(`location.pathname === "/agents/connect/" && document.readyState === "complete"`);
+    await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
+    await P.navigate(`${site}/agents/?ui=classic`);
+    await P.until(`!!document.querySelector("#editor .mb")`);
+    await sleep(1000);
+    await markDoc(P);
+    if (room) await P.ev(`(() => { let s = ""; const put = (n) => { try { localStorage.setItem("fill", "x".repeat(n)); return true; } catch { return false; } }; let lo = 0, hi = 6_000_000; while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (put(m)) lo = m; else hi = m - 1; } return put(lo - ${room}); })()`);
+    await P.draft(text);
+    await P.ev(`(${HIDE}, ${SHOW}, true)`);
+    const said = await until2(() => olderCopy(P), 10000);
+    await sleep(2000);
+    const st = await P.ev(`({ doc: !!window.__a14doc, text: document.querySelector("#editor").textContent, value: [...document.querySelectorAll("#editor textarea")].map((t) => t.value).join(), why: document.querySelector("#older-copy").textContent })`);
+    ok(said && st.doc && (st.text + st.value).replace(/\s/g, "").includes(text.replace(/\s/g, "")) && /a change in a chat isn't saved/.test(st.why), `${id}: a draft ${room ? "whose chat finds no room in storage" : "longer than one kept"}: back from the cache the page stays with it, and says so`, { said, doc: st.doc, text: st.text.slice(0, 80), value: st.value.length, why: st.why });
+  });
+
+  // (no IndexedDB and no localStorage: the chats are in this page alone, whatever the store says it wrote)
+  await run("A14-11v.none", async (B) => {
+    const P = await B.tab({ retry: true });
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined }); Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("denied", "SecurityError"); } });` });
+    await openNext(P, "ui=next");
+    const id = await P.ev(`document.querySelector("#threads .thread").dataset.thread`);
+    await naming(P, id);
+    await markDoc(P);
+    await P.ev(`(${NAME("New name")}, true)`);
+    await sleep(1500);
+    const kind = await P.ev(`window.__sbChatStore.kind()`);
+    await P.ev(`(${HIDE}, ${SHOW}, true)`);
+    const said = await until2(() => olderCopy(P), 10000);
+    await sleep(2000);
+    const st = await P.ev(`({ doc: !!window.__a14doc, row: document.querySelector("#threads .thread").textContent, why: document.querySelector("#older-copy").textContent })`);
+    ok(kind === "memory" && said && st.doc && /New name/.test(st.row) && /a change in a chat isn't saved/.test(st.why), "A14-11v.none: no storage for the chats: back from the cache the page stays with them, and says so", { kind, said, ...st });
+  });
+
+  // A14-11v.undo: a chat's name changed, and back while that is being stored (stored, the page yet to hear so); then away
+  // and Back: the page finishes its save, and only then loads afresh
+  await run("A14-11v.undo", async (B) => {
+    const P = await B.tab({ retry: true });
+    await seedNext(P, THREE);
+    await openNext(P, "ui=next&chat=one");
+    await markDoc(P);
+    await P.ev(`(() => { const d = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete"); window.__late = 0; Object.defineProperty(IDBTransaction.prototype, "oncomplete", { ...d, set(f) { const slow = this.mode === "readwrite" && this.db.name === "sagebrush-agents-chats" && !window.__late; if (slow) window.__late = 1; d.set.call(this, slow ? (e) => setTimeout(() => f(e), 3000) : f); } }); return true; })()`);
+    await naming(P, "one");
+    await P.ev(`(${NAME("Intermediate")}, true)`);
+    await P.until(`window.__late === 1`);
+    await sleep(300);
+    await naming(P, "one");
+    await P.ev(`(${NAME("One")}, ${HIDE}, ${SHOW}, true)`);
+    await sleep(1200);
+    const waits = await P.ev(`!!window.__a14doc`);
+    await freshDoc(P);
+    await P.until(`!!window.__sbChatStore`);
+    await sleep(1500);
+    const one = byId(await storedNext(P), "one"), row = await P.ev(`document.querySelector('#threads .thread[data-thread="one"]').textContent`);
+    ok(waits && one.title === "One" && /One/.test(row) && !/Intermediate/.test(row) && (await journalsIn(P)) === 0, "A14-11v.undo: a name changed and back while the change was being stored: back from the cache it is the old one, loaded once that is stored", { waits, one, row });
   });
 
   // A14-11w: into the cache while the page still waits for its chats: shown again it loads afresh, before they came or

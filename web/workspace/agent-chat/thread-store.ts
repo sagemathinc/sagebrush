@@ -37,6 +37,8 @@ interface Times { all: number; by: Record<string, number> }
 
 export interface Backend {
   readonly kind: "idb" | "local" | "memory";
+  /** what it holds is gone with this page (no storage lets this one keep anything) */
+  readonly fleeting?: boolean;
   all(): Promise<Rec[]>;
   get(ids: string[]): Promise<Map<string, Rec>>;
   /** One transaction: the records of `ids` as stored now go to `fn`, which says what to put (and meta records). */
@@ -86,9 +88,6 @@ export const DB_NAME = "sagebrush-agents-chats";
 export const LIVE_PREFIX = "sagebrush-agents-live-v1:";
 /** How long a tab's word that a turn runs in it holds without being said again (longer than a hidden tab's timers). */
 export const LIVE_MS = 90_000;
-/** How long the last write of a page gone into the back/forward cache may still begin: it begins at once, unless the
- *  browser froze the page first; its journal has the changes, and what other tabs wrote since is newer. */
-export const LAST_WRITE_MS = 2000;
 /** The longest a change waits to be written while more keep coming (a streaming turn): the person's message just sent
  *  is written within this, not only once the turn is quiet. */
 export const MAX_WAIT_MS = 1000;
@@ -284,7 +283,7 @@ function legacyArtifacts(t: Thread, had: Thread): Thread["artifacts"] {
  *  large tool output, a note added just before the page left, fits in localStorage (its whole copy wouldn't). */
 type Delta = Omit<Thread, "entries" | "artifacts"> & { entries: (Entry & { toolsDelta?: true })[]; order: string[]; artifacts?: Thread["artifacts"] };
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-function deltaOf(t: Thread, base: Thread): Delta {
+function deltaOf(t: Thread, base: Thread, arts: boolean): Delta {
   const by = new Map(base.entries.map((e) => [entryKey(e), e]));
   const entries: Delta["entries"] = [];
   for (const e of t.entries) {
@@ -299,7 +298,7 @@ function deltaOf(t: Thread, base: Thread): Delta {
     } else entries.push(e);
   }
   const { entries: _e, artifacts, ...rest } = t;
-  return { ...rest, entries, order: t.entries.map(entryKey), ...(same(artifacts, base.artifacts) ? {} : { artifacts }) };
+  return { ...rest, entries, order: t.entries.map(entryKey), ...(arts ? { artifacts } : {}) };
 }
 /** A journal's Delta made a whole chat again, from `had` (the record as stored now, which has every entry the delta
  *  left out, as far on or further). Anything else as it is. */
@@ -339,10 +338,22 @@ const brief = (j: string): string => {
   return `${j.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
 };
 /** The pieces of a chat that a merge takes from one copy or the other as a whole: its own fields (its title, its pin),
- *  and each artifact ("a:" and its id). An open model's working folder is one piece (GROUP): its name, the clear it was
+ *  each artifact ("a:" and its id), each closed tab ("c:"), and in the Turns view its view ("r:v"), each star ("r:s:") and
+ *  each unread mark ("r:u:"). An open model's working folder is one piece (GROUP): its name, the clear it was
  *  named at and the folders before it; the files opened again (omBack) are put together by the merge, whichever is later.
  *  A clone's summary is no piece of its model's: its going, as the context is cleared, is no change of model. */
 const GROUP = "omFolder";
+function eachPiece(t: Partial<Thread>, f: (k: string, v: unknown) => void) {
+  const x = t as Record<string, unknown>, r = t.reader as Record<string, unknown> | null | undefined;
+  for (const k in x) if (!OWN.has(k) && !FOLDER.includes(k) && x[k] !== undefined) f(k, k === "openModel" && x[k] ? { ...(x[k] as object), preamble: undefined } : x[k]);
+  if (FOLDER.some((k) => k !== "omBack" && (x[k] ?? null) !== null)) f(GROUP, FOLDER.filter((k) => k !== "omBack").map((k) => x[k] ?? null));
+  for (const a of t.artifacts ?? []) f("a:" + a.id, a);
+  for (const id of idsIn(t.closed)) f("c:" + id, true);
+  if (!r || typeof r !== "object") return;
+  if (r.v !== undefined) f("r:v", r.v);
+  for (const l of ["s", "u"]) for (const id of idsIn(r[l])) f(`r:${l}:${id}`, true);
+}
+const idsIn = (l: unknown): string[] => (Array.isArray(l) ? l.filter((x): x is string => typeof x === "string") : []);
 /** An artifact's piece, kept with its object for as long as its values are the same ones: a chat with megabytes of them is
  *  saved every second while a reply streams. (One with a value that isn't plain, which may change inside: made anew.) */
 const artPieces = new WeakMap<object, { of: [string, unknown][]; v: string }>();
@@ -354,31 +365,76 @@ function artOf(a: object): string {
   return v;
 }
 function piecesOf(t: Partial<Thread>): Map<string, string> {
-  const m = new Map<string, string>(), x = t as Record<string, unknown>;
-  for (const [k, v] of Object.entries(x)) if (!OWN.has(k) && !FOLDER.includes(k) && v !== undefined) m.set(k, brief(JSON.stringify(k === "openModel" && v ? { ...v, preamble: undefined } : v)));
-  const f = FOLDER.filter((k) => k !== "omBack").map((k) => x[k] ?? null);
-  if (f.some((v) => v !== null)) m.set(GROUP, brief(JSON.stringify(f)));
-  for (const a of t.artifacts ?? []) m.set("a:" + a.id, artOf(a));
+  const m = new Map<string, string>();
+  eachPiece(t, (k, v) => m.set(k, k.startsWith("a:") ? artOf(v as object) : brief(JSON.stringify(v))));
   return m;
 }
+/** What a chat has in each piece, as cheaply told from what it had as can be: a plain value itself, another its JSON, an
+ *  artifact its values (looked through at every save, tens in a second while a reply streams: no text is gone through). */
+type Look = Map<string, unknown>;
+const looked = (k: string, v: unknown) => (k.startsWith("a:") ? { ...(v as object) } : v !== null && typeof v === "object" ? JSON.stringify(v) : v);
+function sameLook(k: string, was: unknown, v: unknown): boolean {
+  if (!k.startsWith("a:")) return was === looked(k, v);
+  const a = was as Record<string, unknown> | undefined, b = v as Record<string, unknown>;
+  if (!a) return false;
+  for (const x in b) if (a[x] !== b[x]) return false;
+  for (const x in a) if (!(x in b)) return false;
+  return true;
+}
 const timesOf = (r: Rec): Times => (r.times && r.times.at === r.at ? r.times : { all: r.at, by: {} });
-const timeOf = (t: Times, k: string): number => { const v = Object.hasOwn(t.by, k) ? t.by[k] : undefined; return typeof v === "number" ? v : t.all; };
-/** mergeThread, which keeps mine's of a piece both changed, given them so that of each such piece the later change is kept
- *  (`mt` and `tt`: when mine's and theirs' changed). The working folder's fields stay each copy's: mergeThread takes them
- *  from one, told which is the later. */
-function byTime(base: Thread | undefined, mine: Thread, theirs: Thread, mt: Times, tt: Times): Thread {
-  if (!base) return mergeThread(base, mine, theirs);
-  const B = piecesOf(base), M = piecesOf(mine), T = piecesOf(theirs), from = theirs as unknown as Record<string, unknown>;
-  const yields = (k: string) => T.get(k) !== B.get(k) && (M.get(k) === B.get(k) || timeOf(tt, k) > timeOf(mt, k));
-  const out = { ...mine } as unknown as Record<string, unknown>;
-  for (const k of new Set([...B.keys(), ...T.keys()])) if (k !== GROUP && !k.startsWith("a:") && yields(k)) { if (from[k] === undefined) delete out[k]; else out[k] = from[k]; }
-  // (without the base's artifacts (an older page's journal), theirs of each both have)
-  if (!base.artifacts) return mergeThread(base, out as unknown as Thread, theirs, yields(GROUP));
-  const has = new Map((theirs.artifacts ?? []).map((a) => [a.id, a])), arts = mine.artifacts ?? [];
-  out.artifacts = arts.map((a) => (has.has(a.id) && yields("a:" + a.id) ? has.get(a.id)! : a));
-  // (one made in both since: changed in both, as the merge sees it)
-  const both = arts.filter((a) => has.has(a.id) && !B.has("a:" + a.id)).map((a) => ({ id: a.id }) as Thread["artifacts"][number]);
-  return mergeThread(both.length ? { ...base, artifacts: [...base.artifacts, ...both] } : base, out as unknown as Thread, theirs, yields(GROUP));
+/** When piece `k` is said, itself, to have changed: undefined if it isn't. */
+const saidOf = (t: Times, k: string): number | undefined => { const v = Object.hasOwn(t.by, k) ? t.by[k] : undefined; return typeof v === "number" ? v : undefined; };
+const timeOf = (t: Times, k: string): number => saidOf(t, k) ?? t.all;
+/** mergeThread, of each piece both copies changed the later change (`mt` and `tt`: when mine's and theirs' changed; as late:
+ *  mine's). A piece changed back to what the base has is changed: its time says so, and the last word is that one. The two
+ *  copies are given to mergeThread already agreed on every piece mine changed; the working folder's fields stay each
+ *  copy's, and it takes them from one, told which was named last. Also: when each piece of the merge changed (`by`), and
+ *  which of them mine has the last word on (`mine`). */
+function byTime(base: Thread | undefined, mine: Thread, theirs: Thread, mt: Times, tt: Times): { thread: Thread; by: Record<string, number>; mine: Set<string> } {
+  const by = { ...tt.by }, last = new Set<string>();
+  // (a copy with neither a base nor any time of its own: nothing to tell by)
+  if (!base && !Object.keys(mt.by).length) return { thread: mergeThread(base, mine, theirs), by, mine: last };
+  const B = base ? piecesOf(base) : new Map<string, string>(), M = piecesOf(mine), T = piecesOf(theirs), to = new Map<string, "mine" | "theirs">();
+  for (const k of new Set([...B.keys(), ...M.keys(), ...Object.keys(mt.by)])) {
+    const m = M.get(k), t = T.get(k), b = B.get(k);
+    // (without the base's artifacts (an older page's journal), theirs of each both have)
+    if ((m === b && saidOf(mt, k) === undefined) || (base && !base.artifacts && k.startsWith("a:"))) continue;
+    const at = timeOf(mt, k), other = t !== b ? timeOf(tt, k) : saidOf(tt, k) ?? -Infinity;
+    if (m !== t) to.set(k, other > at ? "theirs" : "mine");
+    if (other <= at) last.add(k);
+    if (other <= at || m === t) by[k] = Math.max(at, other);
+  }
+  // (mine only opened a file again: the folder is theirs)
+  if (!to.has(GROUP) && M.get(GROUP) === B.get(GROUP) && T.get(GROUP) !== B.get(GROUP)) to.set(GROUP, "theirs");
+  const out = agreed(base, mine, theirs, to), g = to.get(GROUP);
+  const thread = mergeThread(out.base, out.mine, out.theirs, g);
+  // (the folder named at the later clear is kept, named last or not)
+  if (g) { if (piecesOf(folderOf(thread)).get(GROUP) === M.get(GROUP)) { last.add(GROUP); by[GROUP] = timeOf(mt, GROUP); } else { last.delete(GROUP); by[GROUP] = timeOf(tt, GROUP); } }
+  return { thread, by, mine: last };
+}
+const folderOf = (t: Thread) => Object.fromEntries(FOLDER.map((k) => [k, (t as unknown as Record<string, unknown>)[k]])) as Partial<Thread>;
+/** Copies of a merge's three, mine and theirs the same in each piece decided (`to`: whose it is), so the merge has it so. */
+function agreed(base: Thread | undefined, mine: Thread, theirs: Thread, to: Map<string, "mine" | "theirs">): { base: Thread | undefined; mine: Thread; theirs: Thread } {
+  type R = Record<string, unknown>;
+  const out = { base: base && ({ ...base } as unknown as R), mine: { ...mine } as unknown as R, theirs: { ...theirs } as unknown as R };
+  const put = (o: R, k: string, v: unknown) => { if (v === undefined) delete o[k]; else o[k] = v; };
+  // (of a list: an item in the winning copy alone isn't in the base, so it's new there, and one the losing copy alone has
+  //  goes from it)
+  const list = <T>(p: string, key: (x: T) => string, get: (o: R) => T[] | undefined, set: (o: R, l: T[]) => void) => {
+    if (![...to.keys()].some((k) => k.startsWith(p))) return;
+    const of = (o: R | undefined) => (o && get(o)) || [], m = of(out.mine), t = of(out.theirs), side = (x: T) => to.get(p + key(x));
+    const settled = (l: T[], from: T[], who: "mine" | "theirs") => { const has = new Map(from.map((x) => [key(x), x])); return l.flatMap((x) => (side(x) !== who ? [x] : has.has(key(x)) ? [has.get(key(x))!] : [])); };
+    set(out.mine, settled(m, t, "theirs"));
+    set(out.theirs, settled(t, m, "mine"));
+    if (out.base && get(out.base)) set(out.base, of(out.base).filter((x) => !side(x)));
+  };
+  for (const [k, who] of to) if (k !== GROUP && !/^(a|c|r):/.test(k)) { const v = (out[who] as R)[k]; put(out.mine, k, v); put(out.theirs, k, v); }
+  list<Thread["artifacts"][number]>("a:", (a) => a.id, (o) => o.artifacts as Thread["artifacts"], (o, l) => { o.artifacts = l; });
+  list<string>("c:", (x) => x, (o) => o.closed as string[], (o, l) => { o.closed = l; });
+  const reader = (o: R) => (o.reader ?? {}) as R;
+  if (to.has("r:v")) { const v = reader(out[to.get("r:v")!]).v; for (const o of [out.mine, out.theirs]) { const r = { ...reader(o) }; put(r, "v", v); o.reader = r; } }
+  for (const l of ["s", "u"]) list<string>(`r:${l}:`, (x) => x, (o) => reader(o)[l] as string[], (o, v) => { o.reader = { ...reader(o), [l]: v }; });
+  return out as unknown as ReturnType<typeof agreed>;
 }
 
 // ---- the store
@@ -389,9 +445,12 @@ export class ChatStore {
   private state: Saved | null = null;
   /** each chat as this tab last read or wrote it (its record's rev and json) */
   private readonly base = new Map<string, { rev: number; json: string; pieces?: Map<string, string> }>();
-  /** what this tab changed in each chat since its base, and when (changes()); when a save was last asked for */
-  private readonly noted = new Map<string, Map<string, { v: string; at: number }>>();
-  private asked = 0;
+  /** when this tab changed each piece of a chat (at its save, note()), until that is stored: one changed back too */
+  private readonly notes = new Map<string, Map<string, { at: number }>>();
+  /** what each chat had in each piece at the last save, or as last merged */
+  private readonly looks = new Map<string, Look>();
+  /** the chats being written now, as they were as that write began */
+  private flying: Map<string, string> | null = null;
   /** when this tab's copy of each chat began (loaded, made, or taken from another tab): a tombstone after it wins */
   private readonly born = new Map<string, number>();
   /** the chats in this tab's memory at its last write: one gone since was deleted here */
@@ -417,10 +476,9 @@ export class ChatStore {
   /** writes that failed since the last that worked */
   failures = 0;
 
-  /** the page went into the back/forward cache (cached()): when; its journal as written, if it needed one; whether what
-   *  waited is kept (in it, or stored); whether the page was shown again; the chats it had (`state` then has a copy of
-   *  the ones waiting alone) */
-  private over: { at: number; raw: string | null; kept: boolean; back: boolean; ids: Set<string> } | null = null;
+  /** the page went into the back/forward cache (cached()): when; its journal as written, if it needed one; whether it had
+   *  anything waiting; the chats it had (`state` then has a copy of the ones waiting alone) */
+  private over: { at: number; raw: string | null; waited: boolean; ids: Set<string> } | null = null;
 
   private constructor(private readonly env: StoreEnv) {
     this.tab = env.tab ?? Math.random().toString(36).slice(2, 10);
@@ -501,17 +559,17 @@ export class ChatStore {
       //  save lacks the ones made since, and has older copies of the ones updated since)
       // (a journal's: of a piece changed in both, the later change)
       const tt = times.get(t.id) ?? { all: 0, by: {} };
-      let out = t;
-      try { if (had) out = !seen && mt ? byTime(base, t, had, mt, tt) : mergeThread(base, seen ? { ...t, artifacts: legacyArtifacts(t, had) } : t, had); } catch { return; }
+      const mt1 = mt && { all: Math.min(now, mt.all), by: Object.fromEntries(Object.entries(mt.by).flatMap(([k, at]) => (typeof at === "number" ? [[k, Math.min(now, at)]] : []))) };
+      let out = t, by = tt.by, last: Iterable<string> = Object.keys(mt1?.by ?? {});
+      try {
+        if (had && !seen && mt1) ({ thread: out, by, mine: last } = byTime(base, t, had, mt1, tt));
+        else if (had) out = mergeThread(base, seen ? { ...t, artifacts: legacyArtifacts(t, had) } : t, had);
+      } catch { return; }
       threads.set(t.id, out);
       // (and when: for the next journal, and for the record this is written in)
-      if (had && base && mt) {
-        const B = piecesOf(base), M = piecesOf(t), R = piecesOf(out), T = piecesOf(had), n = this.noted.get(t.id) ?? new Map<string, { v: string; at: number }>();
-        for (const k of new Set([...B.keys(), ...M.keys()])) if (M.get(k) !== B.get(k) && R.get(k) === M.get(k)) {
-          const at = Math.min(now, T.get(k) === M.get(k) ? Math.max(timeOf(mt, k), timeOf(tt, k)) : timeOf(mt, k));
-          tt.by[k] = at; n.set(k, { v: M.get(k) ?? "", at });
-        }
-        times.set(t.id, tt); this.noted.set(t.id, n);
+      if (mt1) {
+        times.set(t.id, { all: tt.all, by });
+        for (const k of last) this.notesOf(t.id).set(k, { at: timeOf(mt1, k) });
       }
       if (!this.born.has(t.id)) this.born.set(t.id, Math.max(born, d === undefined ? 0 : d + 1));
     };
@@ -600,6 +658,7 @@ export class ChatStore {
    *  from elsewhere at load are written now. */
   attach(state: Saved) {
     this.state = state;
+    for (const t of state.threads) if (!this.looks.has(t.id) && this.base.has(t.id)) this.look(t);
     if (this.extras.legacy !== null || this.extras.keys.length || [...this.present].some((id) => !state.threads.some((t) => t.id === id))) this.later(0);
   }
 
@@ -607,7 +666,7 @@ export class ChatStore {
   save(s: Saved) {
     if (this.over) return;
     this.state = s;
-    this.asked = this.now();
+    for (const t of s.threads) this.note(t);
     // (its connection open from the first save: a write started as the page is left then has no open to wait for)
     this.env.backend.warm?.();
     this.later(this.env.hidden?.() ? 2000 : 300);
@@ -640,44 +699,64 @@ export class ChatStore {
     return s;
   }
 
-  /** What's waiting: the chats whose copy here differs from what this tab last wrote or read, and those deleted here. */
+  private notesOf(id: string) { let n = this.notes.get(id); if (!n) this.notes.set(id, (n = new Map())); return n; }
+  private look(t: Thread) { const l: Look = new Map(); eachPiece(t, (k, v) => l.set(k, looked(k, v))); this.looks.set(t.id, l); }
+  /** What changed in a chat since its last save, noted with the time: at once, so each change has its own, whenever it is
+   *  written, and one undone before that is a change too. */
+  private note(t: Thread) {
+    const was = this.looks.get(t.id), at = this.now();
+    // (as stored, and never saved here: from now on)
+    if (!was && this.base.has(t.id)) return this.look(t);
+    if (!was) { this.look(t); const n = this.notesOf(t.id); for (const k of this.looks.get(t.id)!.keys()) if (!n.has(k)) n.set(k, { at }); return; }
+    let found = 0;
+    eachPiece(t, (k, v) => {
+      if (was.has(k)) { found++; if (sameLook(k, was.get(k), v)) return; } else found++;
+      was.set(k, looked(k, v));
+      this.notesOf(t.id).set(k, { at });
+    });
+    if (found === was.size) return;
+    const has = new Set<string>();
+    eachPiece(t, (k) => has.add(k));
+    for (const k of [...was.keys()]) if (!has.has(k)) { was.delete(k); this.notesOf(t.id).set(k, { at }); }
+  }
+  private forget(id: string) { this.notes.delete(id); this.looks.delete(id); }
+
+  /** What's waiting: the chats whose copy here differs from what this tab last wrote or read, or from what it is writing
+   *  now, or that had a change since, undone or not; and those deleted here. */
   private pending(s: Saved) {
     const snaps = new Map<string, string>(), now = this.now();
     for (const t of s.threads) {
       if (!this.born.has(t.id)) this.born.set(t.id, now);
       const j = JSON.stringify(t);
-      if (this.base.get(t.id)?.json !== j) snaps.set(t.id, j);
+      if (this.base.get(t.id)?.json !== j || (this.flying?.get(t.id) ?? j) !== j || this.notes.get(t.id)?.size) snaps.set(t.id, j);
     }
     const ids = this.over?.ids ?? new Set(s.threads.map((t) => t.id));
     const gone = [...this.present].filter((id) => !ids.has(id));
     return { snaps, gone, ids };
   }
 
-  /** What of a chat waiting (`t`) differs from what this tab last read or wrote: when each piece changed (as its save was
-   *  asked for; the same change keeps its time, however often its write is tried), and all its pieces. */
-  private changes(t: Thread): { by: Record<string, number>; pieces: Map<string, string> } {
-    const b = this.base.get(t.id), was = this.noted.get(t.id), pieces = piecesOf(t), next = new Map<string, { v: string; at: number }>();
+  /** What this tab changed in a chat waiting (`t`) since it last read or wrote it: when each piece changed (one that no save
+   *  noted: now), its notes, and all its pieces. */
+  private changes(t: Thread): { by: Record<string, number>; pieces: Map<string, string>; notes: Map<string, { at: number }> } {
+    if (!this.over) this.note(t);
+    const b = this.base.get(t.id), pieces = piecesOf(t), notes = this.notesOf(t.id), at = this.over?.at ?? this.now();
     const had = b ? (b.pieces ??= piecesOf(JSON.parse(b.json) as Thread)) : new Map<string, string>();
-    for (const k of new Set([...had.keys(), ...pieces.keys()])) if (had.get(k) !== pieces.get(k)) {
-      const v = pieces.get(k) ?? "", w = was?.get(k);
-      next.set(k, w?.v === v ? w : { v, at: this.asked || this.now() });
-    }
-    this.noted.set(t.id, next);
-    return { by: Object.fromEntries([...next].map(([k, x]) => [k, x.at])), pieces };
+    for (const k of new Set([...had.keys(), ...pieces.keys()])) if (had.get(k) !== pieces.get(k) && !notes.has(k)) notes.set(k, { at });
+    return { by: Object.fromEntries([...notes].map(([k, x]) => [k, x.at])), pieces, notes: new Map(notes) };
   }
 
   private async write() {
     this.writing++;
-    try { await this.writeNow(); } finally { this.writing--; }
+    try { await this.writeNow(); } finally { this.writing--; this.flying = null; }
   }
   private writing = 0;
 
   private async writeNow() {
     const s = this.state;
-    if (!s || this.stale()) return;
+    if (!s || (this.over && !this.over.waited) || this.taken()) return;
     const { snaps, gone, ids } = this.pending(s);
     const changes = new Map(s.threads.filter((t) => snaps.has(t.id)).map((t) => [t.id, this.changes(t)]));
-    this.asked = 0;
+    this.flying = snaps;
     // (this tab's journal as it is now, which this write covers (what it holds is in `snaps`): a journal written after
     //  this point (the page left while this write was under way) holds changes this write lacks, and stays)
     const jseq = this.journaled ? this.seq : 0;
@@ -694,30 +773,29 @@ export class ChatStore {
     let late = false;
     // (one transaction: each chat read and written in it, merged if another tab wrote it meanwhile)
     const commit = (snapIds: string[], goneIds: string[], backup: boolean) => this.env.backend.update([...snapIds, ...goneIds], (cur) => {
-      // (the page frozen, or its journal merged by another, before this began: nothing written)
-      if (this.stale()) { late = true; pendingOut = new Map(); return { put: [] }; }
+      // (a cached page's journal merged by another, and written, before this began: nothing to add)
+      if (this.taken()) { late = true; pendingOut = new Map(); return { put: [] }; }
       const put: Rec[] = [], res = new Map<string, { rec?: Rec; drop?: number }>();
       for (const id of snapIds) {
         const j = snaps.get(id)!, c = cur.get(id), b = this.base.get(id);
         // (deleted in another tab after this copy began: never written back)
         if (c?.deleted !== undefined && (this.born.get(id) ?? now) <= c.deleted) { res.set(id, { drop: c.deleted }); continue; }
-        let json = j;
-        const by = changes.get(id)!.by, tt = c && c.deleted === undefined ? timesOf(c) : { all: 0, by: {} };
-        // (another tab wrote it since this one last read or wrote it: the two merged)
-        if (c && c.deleted === undefined && c.rev !== b?.rev) {
-          const theirs = parse(c.json);
-          const base = b ? (JSON.parse(b.json) as Thread) : undefined, mine = JSON.parse(j) as Thread;
-          // (a cached page's, written only now: of a piece another tab changed too, the later change)
-          if (valid(theirs)) json = JSON.stringify(this.over ? byTime(base, mine, theirs, { all: this.over.at, by }, tt) : mergeThread(base, mine, theirs));
-          // (nothing here the stored copy lacks: nothing written, this tab's copy is the stored one)
-          if (json === c.json) { res.set(id, { rec: c }); continue; }
-        }
-        const rec: Rec = { id, rev: (c?.rev ?? 0) + 1, at: now, json, times: { at: now, all: tt.all, by: { ...tt.by, ...Object.fromEntries(Object.entries(by).map(([k, at]) => [k, Math.max(at, timeOf(tt, k))])) } } };
+        const mt = { all: now, by: changes.get(id)!.by }, live = c && c.deleted === undefined ? c : null, tt = live ? timesOf(live) : { all: 0, by: {} };
+        let json = j, by: Record<string, number> = { ...tt.by };
+        const theirs = live && live.rev !== b?.rev ? parse(live.json) : null;
+        // (another tab wrote it since this one last read or wrote it: the two merged, of a piece both changed the later)
+        if (valid(theirs)) {
+          const r = byTime(b ? (JSON.parse(b.json) as Thread) : undefined, JSON.parse(j) as Thread, theirs, mt, tt);
+          json = JSON.stringify(r.thread); by = r.by;
+        } else for (const [k, at] of Object.entries(mt.by)) by[k] = Math.max(at, saidOf(tt, k) ?? at);
+        // (nothing here the stored copy lacks: nothing written, this tab's copy is the stored one)
+        if (live && json === live.json && !Object.entries(by).some(([k, at]) => at > timeOf(tt, k))) { res.set(id, { rec: live }); continue; }
+        const rec: Rec = { id, rev: (c?.rev ?? 0) + 1, at: now, json, times: { at: now, all: tt.all, by } };
         put.push(rec);
         res.set(id, { rec });
       }
       for (const id of goneIds) {
-        const rec: Rec = { id, rev: (cur.get(id)?.rev ?? 0) + 1, at: now, deleted: now };
+        const rec: Rec = { id, rev: (cur.get(id)?.rev ?? 0) + 1, at: now, deleted: this.over?.at ?? now };
         put.push(rec);
         res.set(id, { rec });
       }
@@ -771,12 +849,14 @@ export class ChatStore {
         continue;
       }
       const rec = r.rec!;
-      if (rec.deleted !== undefined) { this.base.delete(id); this.dead.set(id, rec.deleted); continue; }
-      const snap = snaps.get(id)!;
+      if (rec.deleted !== undefined) { this.base.delete(id); this.forget(id); this.dead.set(id, rec.deleted); continue; }
+      const snap = snaps.get(id)!, notes = this.notesOf(id);
+      // (stored: but not what changed again since)
+      for (const [k, x] of changes.get(id)!.notes) if (notes.get(k) === x) notes.delete(k);
       this.base.set(id, { rev: rec.rev, json: rec.json!, ...(rec.json === snap ? { pieces: changes.get(id)!.pieces } : {}) });
       // (the merge brought something from another tab: into memory too; not for a chat deleted here while it was
       //  written, whose tombstone is written next)
-      if (rec.json !== snap && s.threads.some((t) => t.id === id) && this.absorb(id, snap, JSON.parse(rec.json!) as Thread)) changed.push(id);
+      if (rec.json !== snap && this.state!.threads.some((t) => t.id === id) && this.absorb(id, snap, JSON.parse(rec.json!) as Thread, timesOf(rec))) changed.push(id);
     }
     this.present = present;
     if (out.size) this.env.channel?.post({ chats: [...out.keys()], from: this.tab });
@@ -789,21 +869,32 @@ export class ChatStore {
     if (!this.journaled) return;
     try { this.env.local?.removeItem(JOURNAL_PREFIX + this.tab); } catch {}
     this.journaled = false;
+    if (this.over) this.over.raw = null;
   }
 
   /** Another tab's copy (`theirs`), merged into this tab's memory against `base` (this tab's copy as last synced).
+   *  `tt`: when theirs changed each piece: of one both changed, the later change (none: this tab's).
    *  `older`: where the two differ and can't be ranked, this tab's (the old key's copy, from a page before this one).
    *  `born`: for a chat new here, when its copy began (its record's time), else now. */
-  private absorb(id: string, base: string | undefined, theirs: Thread, older = false, born?: number): boolean {
+  private absorb(id: string, base: string | undefined, theirs: Thread, tt: Times | null, older = false, born?: number): boolean {
     const s = this.state!;
     const t = s.threads.find((x) => x.id === id);
     if (!t) {
       s.threads.push(theirs);
       this.present.add(id);
       if (!this.born.has(id)) this.born.set(id, born ?? this.now());
+      this.look(theirs);
       return true;
     }
-    const merged = older ? mergeThread(undefined, theirs, t) : mergeThread(base ? (JSON.parse(base) as Thread) : undefined, t, theirs);
+    if (!this.over) this.note(t);
+    const notes = this.notesOf(id), b = base ? (JSON.parse(base) as Thread) : undefined;
+    let merged: Thread;
+    if (tt) {
+      const at = this.now(), r = byTime(b, t, theirs, { all: at, by: Object.fromEntries([...notes].map(([k, x]) => [k, x.at])) }, tt);
+      merged = r.thread;
+      for (const k of [...notes.keys()]) if (!r.mine.has(k)) notes.delete(k);
+      for (const k of r.mine) if (!notes.has(k)) notes.set(k, { at });
+    } else merged = older ? mergeThread(undefined, theirs, t) : mergeThread(b, t, theirs);
     // (in place: the page holds this object; every key again, in the merge's order, so its JSON is the merge's. Its
     //  messages and turns too: the session holds them (a queued message it marks sent, a running turn), so each keeps
     //  its object, given the merged copy's content)
@@ -820,6 +911,7 @@ export class ChatStore {
     const T = t as unknown as Record<string, unknown>;
     for (const k of Object.keys(T)) delete T[k];
     Object.assign(T, merged);
+    this.look(t);
     return true;
   }
 
@@ -829,6 +921,7 @@ export class ChatStore {
     this.base.delete(id);
     this.present.delete(id);
     this.born.delete(id);
+    this.forget(id);
     const i = s.threads.findIndex((t) => t.id === id);
     if (i < 0) return false;
     s.threads.splice(i, 1);
@@ -881,7 +974,7 @@ export class ChatStore {
       if (!valid(theirs)) continue;
       // (a chat new here: its copy as old as its record, so a deletion made after that record (its notice still to
       //  come) removes it, and a change here never writes it back over the tombstone)
-      this.absorb(id, b?.json, theirs, false, c.at);
+      this.absorb(id, b?.json, theirs, timesOf(c), false, c.at);
       this.base.set(id, { rev: c.rev, json: c.json! });
       changed.push(id);
       // (this tab had something the stored copy lacks: written back with the next write)
@@ -912,7 +1005,7 @@ export class ChatStore {
         // (and never takes an artifact away, as at load)
         const hereT = here ? s.threads.find((x) => x.id === t.id)! : null;
         const t2 = hereT ? { ...t, artifacts: legacyArtifacts(t, hereT) } : t;
-        try { if (base && here) this.absorb(t.id, JSON.stringify(base), t2); else this.absorb(t.id, undefined, t2, true); } catch { continue; }
+        try { if (base && here) this.absorb(t.id, JSON.stringify(base), t2, null); else this.absorb(t.id, undefined, t2, null, true); } catch { continue; }
         changed.push(t.id);
       }
       this.extras.legacy = raw;
@@ -929,7 +1022,7 @@ export class ChatStore {
     const s = this.state, local = this.env.local;
     // (only a write asked for and not done, or one that failed: a tab left idle writes nothing, and a first visit's
     //  untouched chat isn't stored, as before)
-    if (!s || (!this.timer && !this.writing && !this.failures)) return true;
+    if (!s || (!this.over && !this.timer && !this.writing && !this.failures)) return true;
     const { snaps, gone } = p ?? this.pending(s);
     if (!snaps.size && !gone.length) return true;
     if (!local) return false;
@@ -937,8 +1030,15 @@ export class ChatStore {
     this.writeIndex(s);
     const now = this.now();
     this.seq++;
-    // (a chat this tab read or wrote: only what changed since (Delta), the rest being in its record; a new one, whole)
-    const j: Journal = { at: now, tab: this.tab, seq: this.seq, items: s.threads.filter((t) => snaps.has(t.id)).map((t) => { const b = this.base.get(t.id), bt = b ? (JSON.parse(b.json) as Thread) : null; return { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, ...(bt ? { base: fieldsOf(bt), times: this.changes(t).by, ...(same(t.artifacts, bt.artifacts) ? {} : { arts: Object.fromEntries((bt.artifacts ?? []).map((a) => [a.id, artOf(a)])) }), delta: true as const, thread: deltaOf(t, bt) } : { thread: t }) }; }), deleted: gone.map((id) => ({ id, at: now })) };
+    // (a chat this tab read or wrote: only what changed since (Delta), the rest being in its record; a new one, whole. Its
+    //  artifacts too if one changed, back to what the record had included: another may be stored by a write under way)
+    const items = s.threads.filter((t) => snaps.has(t.id)).map((t): Journal["items"][number] => {
+      const b = this.base.get(t.id), bt = b ? (JSON.parse(b.json) as Thread) : null, times = this.changes(t).by, of = { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, times };
+      if (!bt) return { ...of, thread: t };
+      const arts = Object.keys(times).some((k) => k.startsWith("a:")) || !same(t.artifacts, bt.artifacts);
+      return { ...of, base: fieldsOf(bt), ...(arts ? { arts: Object.fromEntries((bt.artifacts ?? []).map((a) => [a.id, artOf(a)])) } : {}), delta: true, thread: deltaOf(t, bt, arts) };
+    });
+    const j: Journal = { at: now, tab: this.tab, seq: this.seq, items, deleted: gone.map((id) => ({ id, at: this.over?.at ?? now })) };
     try { local.setItem(JOURNAL_PREFIX + this.tab, JSON.stringify(j)); this.journaled = true; return true; } catch { return false; }
   }
 
@@ -953,51 +1053,50 @@ export class ChatStore {
   }
 
   /** The page goes into the back/forward cache, and will load afresh if it's shown again: what's waiting is put in this
-   *  tab's journal and written, as at any departure, and that write is its last: nothing asked for after, and nothing
-   *  another tab says, changes what's stored or this copy. The write doesn't begin once the page is shown again, nor
-   *  once another page has merged the journal: what's stored may be newer. Where the journal couldn't be kept (storage
-   *  full) that write is all there is: it may come late, and shownAgain() says whether it worked. */
+   *  tab's journal and written, as at any departure; nothing asked for after, and nothing another tab says, changes what's
+   *  stored or this copy. That write may come late, the page frozen before it was done: once it's shown again, this tab is
+   *  alive, and finishes it as any other (shownAgain()), merged with what others wrote meanwhile, of each piece the later
+   *  change. Not one whose journal another page has merged and written: that page has all of it. */
   cached() {
     if (this.over) return;
     this.setLive([]);
-    const s = this.state, waiting = !!s && (!!this.timer || !!this.writing || !!this.failures);
-    const p = waiting ? this.pending(s!) : null, seq = this.seq, kept = !p || this.journal(p);
-    if (waiting) this.writeIndex(s!);
-    let raw: string | null = null;
-    if (waiting && kept && this.seq !== seq) try { raw = this.env.local?.getItem(JOURNAL_PREFIX + this.tab) ?? null; } catch {}
+    const s = this.state, waited = !!s && (!!this.timer || !!this.writing || !!this.failures);
+    const p = waited ? this.pending(s!) : null;
+    if (waited) this.writeIndex(s!);
+    const raw = p && (p.snaps.size || p.gone.length) && this.journal(p) ? this.journalNow() : null;
     // (the chats as they are now: what the page does to its own after is never written. Of those waiting alone: all of
     //  them, copied, would hold up the leaving)
     if (p) this.state = { ...s!, threads: s!.threads.filter((t) => p.snaps.has(t.id)).map((t) => JSON.parse(p.snaps.get(t.id)!) as Thread) };
-    this.over = { at: this.now(), raw, kept, back: false, ids: p?.ids ?? new Set() };
+    this.over = { at: this.now(), raw, waited, ids: p?.ids ?? new Set() };
     if (this.remoteTimer) { clearTimeout(this.remoteTimer); this.remoteTimer = 0; }
     if (this.timer) { clearTimeout(this.timer); this.timer = 0; }
-    if (waiting) void this.flush();
+    if (waited) void this.flush();
   }
-  /** Whether a cached page's write comes too late to be made: what it had is in its journal, or there's nothing. */
-  private stale(): boolean {
-    const o = this.over;
-    if (!o || !o.kept) return false;
-    if (o.raw === null || o.back || this.now() - o.at > LAST_WRITE_MS) return true;
-    try { return this.env.local?.getItem(JOURNAL_PREFIX + this.tab) !== o.raw; } catch { return true; }
-  }
-  /** The cached page is shown again: true once what it had to keep is stored, or in the journal for the page that loads
-   *  next; false if it's in this document alone (storage still full). */
+  private journalNow(): string | null { try { return this.env.local?.getItem(JOURNAL_PREFIX + this.tab) ?? null; } catch { return null; } }
+  /** Whether a cached page's journal is gone: another page has merged it, and removed it once it was written. */
+  private taken(): boolean { return !!this.over && this.over.raw !== null && this.journalNow() === null; }
+  /** The cached page is shown again: what it had waiting is written now, if it wasn't. True once all of it is stored (or
+   *  storage refused it, and the journal has it for the page that loads next); false if it's in this document alone. */
   async shownAgain(): Promise<boolean> {
-    const o = this.over;
-    if (!o) return true;
-    o.back = true;
-    if (o.kept) return true;
+    if (!this.over) return true;
     await this.queue;
-    if (this.unkept()) await this.flush().catch(() => {});
+    if (this.waits()) await this.flush().catch(() => {});
     return !this.unkept();
   }
-  /** Whether a cached page's changes are neither stored nor in its journal; tried once more for the journal. */
-  private unkept(): boolean {
-    const o = this.over!;
-    if (o.kept) return false;
+  /** Whether a cached page has changes that aren't stored. */
+  private waits(): boolean {
+    if (!this.over!.waited || this.taken()) return false;
     const { snaps, gone } = this.pending(this.state!);
-    o.kept = (!snaps.size && !gone.length) || (!!this.failures && this.journal());
-    return !o.kept;
+    return snaps.size > 0 || gone.length > 0;
+  }
+  /** Whether a cached page's changes are neither stored nor in its journal; tried once more for the journal. And where no
+   *  storage keeps anything, all its chats are in it alone. */
+  private unkept(): boolean {
+    const o = this.over!, waits = this.waits();
+    if (this.env.backend.fleeting && (waits || this.base.size)) return true;
+    if (!waits || o.raw !== null) return false;
+    if (this.journal()) o.raw = this.journalNow();
+    return o.raw === null;
   }
 
   /** Before the page goes (beforeunload): true when leaving now would lose changes: a write is waiting or failed, and
@@ -1066,10 +1165,11 @@ export class ChatStore {
  *  the page's start isn't shared with its open); each call waits for it (IndexedDB, as the early read found it; else
  *  what it falls back to). */
 function lazyBackend(open: () => Promise<Backend>): Backend {
-  let kind: Backend["kind"] = "idb", p: Promise<Backend> | null = null;
-  const b = () => (p ??= open().then((x) => { kind = x.kind; return x; }));
+  let kind: Backend["kind"] = "idb", fleeting = false, p: Promise<Backend> | null = null;
+  const b = () => (p ??= open().then((x) => { kind = x.kind; fleeting = !!x.fleeting; return x; }));
   return {
     get kind() { return kind; },
+    get fleeting() { return fleeting; },
     all: async () => (await b()).all(),
     get: async (ids) => (await b()).get(ids),
     update: async (ids, fn) => (await b()).update(ids, fn),
@@ -1090,7 +1190,7 @@ export function startChatStore(): Promise<Backend> {
   return (opening ??= (async (): Promise<Backend> => {
     try { if (typeof indexedDB !== "undefined") return await openIdb(); } catch {}
     const { local } = storages();
-    return local ? localBackend(local) : memoryBackend();
+    return local ? localBackend(local) : { ...memoryBackend(), fleeting: true };
   })());
 }
 const made1 = (s: ChatStore) => {

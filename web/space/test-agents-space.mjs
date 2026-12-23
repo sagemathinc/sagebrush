@@ -251,6 +251,26 @@ await press("edit");
 // ---- a space closed right after a selection, before its delayed write: it is written
 const chosen = async () => JSON.parse(textOf(await call("workspace.read", { path }))).selected;
 const [one, two] = latest.nodes.filter((x) => x.kind === "note" && x.id !== held).map((x) => x.id);
+// (the write of it slow, and an edit made in the view meanwhile: looked at again once it is written, and it stays open)
+await ev(`(async () => {
+  const m = await import(new URL("/sagebrush-space3d.js", location.href).href);
+  window.__held = false;
+  m.SPACE3D_TESTING.beforeSelectionWrite = () => new Promise((r) => { window.__held = true; window.__release = () => { m.SPACE3D_TESTING.beforeSelectionWrite = null; r(); }; });
+  (${W}).select(${JSON.stringify(one)});
+  setTimeout(() => document.querySelector('#artifacts [data-close]').click(), 130);
+  return true;
+})()`);
+await until(`window.__held === true`, 10000);
+if (await ev(`${DOC}.querySelector('[data-c="tools"]').hidden`)) await press("edit");
+await press("add");
+await press("note");
+await ev(`(window.__release(), true)`);
+await sleep(1500);
+const left = await ev(`({ open: !!${W}, nodes: (${W})?.space.nodes.length, unsaved: !!(${W})?.unsaved, bar: document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "" })`).catch((e) => ({ error: String(e) }));
+ok(left.open && left.unsaved && left.nodes === latest.nodes.length + 1 && /Unsaved changes in the 3D view/.test(left.bar) && (await chosen()) === one, "a space closed as its selection is still being written, an edit made meanwhile: it stays open with the edit, and says so", left);
+await press("undo");
+await until(`!(${W}).unsaved`, 10000);
+await press("edit");
 await ev(`((${W}).select(${JSON.stringify(two)}), setTimeout(() => document.querySelector('#artifacts [data-close]').click(), 130), true)`);
 await until(`!document.querySelector('#artifacts .pane-host:not([hidden]) .space-frame')`);
 await sleep(300);
