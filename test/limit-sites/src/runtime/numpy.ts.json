@@ -459,6 +459,11 @@
   "owner": "NumPy shim",
   "reason": "argmax is the reduction name."
  },
+ "src/runtime/numpy.ts :: ownArray :: if (!Obj.isinstance(e, T.NotImplementedError) && !(way === ways[2] && Obj.isinstance(e, T.AttributeError))) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: an object whose own __array__ isn't supported here is asked another way, or stays the element it is"
+ },
  "src/runtime/numpy.ts :: pastDouble :: if (typeof v === \"bigint\" && !Number.isFinite(Number(v))) raise(T.OverflowError, \"int too large to convert to float\"); #0": {
   "class": "none",
   "owner": "NumPy shim",

@@ -9500,6 +9500,26 @@ function elemObj(a: any, p: number): any {
   return pyPlain(a.dt, a.data, p);
 }
 
+// the array an item of the data makes of itself (__array__), if it has dimensions; null for any other item, and for one
+// whose array isn't supported here (a pandas column of dates), which stays the element it is
+function ownArray(v: any, discovered: boolean): any {
+  const m = arrayMethod(v);
+  if (m === undefined) return null;
+  // (asked for an object array first, when that is the dtype given, as NumPy asks; then for the array it has; then, a
+  // pandas column of text, by to_numpy alone)
+  const ways = [() => viaArrayProtocol(v, OBJ_DT, undefined, true, m, true, [], true), () => viaArrayProtocol(v, null, undefined, true, m, true, [], true),
+    () => Obj.callObj(Obj.getattr(v, "to_numpy"), [])];
+  for (const way of discovered ? ways.slice(1) : ways) {
+    try {
+      const a = way();
+      return anyArray(a) && a.ndim > 0 ? a : null;
+    } catch (e) {
+      if (!Obj.isinstance(e, T.NotImplementedError) && !(way === ways[2] && Obj.isinstance(e, T.AttributeError))) throw e;
+    }
+  }
+  return null;
+}
+
 // Python data -> an object array, as np.array(x, dtype=object): the shape is
 // the deepest one where every item at each depth is a list or tuple (or an
 // array) of the same length; what lies below is an element as it is (a
@@ -9574,20 +9594,30 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
         len = v.ndim === 0 ? -1 : v.shape[0];
         if (v.ndim > 1) views += len;
         else if (v.ndim === 1) values += len;
-      } else if (isSeq(v) && !strLike(v)) {
+      } else if (isSeq(v) && !strLike(v) && (k > 0 && n < 0 || !protocolSeq(v))) {
         len = seqLen(v);
         if (!Array.isArray(v)) rangeBytes += len * rangeItemBytes(v);
       } else {
-        const items = k > 0 && n < 0 ? null : bufferItems(v) !== null ? O.toArray(v) : userSeq(v);
-        len = items === null ? -1 : items.length;
-        if (items !== null) {
+        const own = k > 0 && n < 0 ? null : ownArray(v, discovered);
+        const items = own !== null || (k > 0 && n < 0) ? null : bufferItems(v) !== null ? O.toArray(v) : userSeq(v);
+        len = own !== null ? own.shape[0] : items === null ? -1 : items.length;
+        if (own !== null) {
+          (read ??= []).push([k, v]);
+          level[k] = own;
+          inArr[k] = 1;
+          if (own.ndim > 1) views += len;
+          else values += len;
+        } else if (items !== null) {
           (read ??= []).push([k, v]);
           level[k] = items;
         }
       }
       if (len < 0 || (n >= 0 && len !== n)) {
         // (the sequences read stay the elements they are)
-        for (const [i, v0] of read ?? []) level[i] = v0;
+        for (const [i, v0] of read ?? []) {
+          level[i] = v0;
+          inArr[i] = 0;
+        }
         ok = false;
         break;
       }
