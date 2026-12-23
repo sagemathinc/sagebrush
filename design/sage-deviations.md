@@ -413,6 +413,19 @@ Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's nume
 
 **Proof.** Over GF(49), 1/3 = 5, so the modulus is 5*x + 1, whose root is x = 4. Since f(4) = 64 + 8 + 1 = 3 in GF(7), the inverse is 1/3 = 5, and 5*f - 1 is divisible by the modulus. Zero can't be an inverse modulo a polynomial of positive degree. Over GF(8), 1/3 = 1, so the modulus is x + 1, and f(1) = 1 + 0 + 1 = 0: f is divisible by it and has no inverse. The first case is pinned by a doctest of `inverse_mod`.
 
+## Roots that Sage rounds below its own precision
+
+For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `x = QQ['x'].gen(); (x - QQ(1)/2**125).roots(RR)` | `[(0.000000000000000, 1)]` | `[(2.35098870164458e-38, 1)]` |
+| the same with `CC` | `[(0.000000000000000, 1)]` | `[(2.35098870164458e-38, 1)]` |
+
+The proof: $2^{-125}$ is exactly representable in `RR` (53-bit), and it is the polynomial's only root.
+
+Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
+
 ## Square roots modulo n
 
 When `Mod(a, n)` has several square roots, `sqrt()` returns one of them, and Sage's choice is not documented.
