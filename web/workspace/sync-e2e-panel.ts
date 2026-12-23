@@ -88,7 +88,7 @@ function enrollWords(e: unknown): string {
   if (code === "no_chain") return "End-to-end encryption isn't on for this account yet.";
   if (code === "wrong_account") return WRONG_ACCOUNT;
   if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") return FORKED;
-  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so it can't be set up here.";
+  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so it can't be set up here. Update it or use the desktop app.";
   return "The setup couldn't finish. Check your connection and start again.";
 }
 
@@ -116,7 +116,7 @@ function failWords(e: unknown): string {
   if (code === "exists") return "End-to-end encryption is already on for this account.";
   if (code === "plaintext_log") return USED_LINE;
   if (code === "wrong_account") return WRONG_ACCOUNT;
-  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so encryption can't be turned on here.";
+  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so encryption can't be turned on here. Update it or use the desktop app.";
   // (the server's answer lost: whether it was turned on isn't known until the page reads the account again)
   if (code === "server" && /reload/.test(message)) return "It isn't known whether end-to-end encryption was turned on. Reload the page to see.";
   if (code === "server") return "End-to-end encryption couldn't be turned on. Try again.";

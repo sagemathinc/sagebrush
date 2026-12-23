@@ -463,6 +463,20 @@ try {
     const r = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("LOST"), transport("LOST")); await k.epochKeys(0); return Object.keys(k).sort(); })()`);
     ok(!r.some((x) => /secret|current|derived|seen/i.test(x)), `no epoch secret or key cache is an ordinary property of the object (${J(r)})`);
   }
+  // ---- the browser floor (e2e/floor.ts) runs before a device's first keys: with one primitive giving a wrong answer
+  // (HMAC here), turning encryption on is refused, nothing is stored and nothing is appended; the
+  // same page then turns it on for the same account once the primitive is right (the next row)
+  {
+    const r = await P.ev(`(async () => {
+      const f = {}, acct = await idOf("ZOK"), S = crypto.subtle;
+      S.sign = async (...a) => { const out = await SubtleCrypto.prototype.sign.apply(S, a); if (a[0] === "HMAC" || a[0]?.name === "HMAC") new Uint8Array(out)[0] ^= 1; return out; };
+      let code = null, message = null;
+      try { await K.DeviceKeys.create("z", acct, transport("ZOK", f)); } catch (e) { code = e.code; message = e.message; } finally { delete S.sign; }
+      return { code, message, posted: f.posted === true, device: (await deviceOf(acct)) ?? null, pin: (await pinOf(acct)) ?? null };
+    })()`);
+    ok(r.code === "no_crypto" && /update it/.test(r.message), "a browser below the floor: turning encryption on is refused, with what to do", r);
+    ok(!r.posted && r.device === null && r.pin === null, "... and nothing was stored here or appended to the chain", r);
+  }
   // ---- the recovery seed is zeroed once its keys and code are made, on success and on a failed genesis (and the epoch
   // secret too, when genesis fails): every 32-byte buffer the CSPRNG filled during create is watched
   {

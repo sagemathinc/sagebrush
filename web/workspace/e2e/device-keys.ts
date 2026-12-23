@@ -16,6 +16,7 @@
 import { e2eCore } from "./core-ready.ts";
 import { hpke } from "./hpke.ts";
 import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
+import { checkFloor } from "./floor.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
 import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type WaitOpts } from "./enroll-mailbox.ts";
@@ -102,8 +103,11 @@ async function get<T>(store: string, key: string): Promise<T | undefined> {
   return (await req(tx.objectStore(store).get(key))) as T | undefined;
 }
 
-/** A new device's keys, non-extractable (refused in a browser that can't make them so). */
+/** A new device's keys, non-extractable: made only in a browser that passes the floor (floor.ts: every primitive the
+ * encryption uses gives its standard's known answer), else refused with what to do, and nothing is stored or sent. */
 async function newDeviceKeys(): Promise<Omit<DeviceRecord, "id" | "created">> {
+  const floor = await checkFloor();
+  if (!floor.ok) throw new DeviceKeysError("no_crypto", floor.message);
   let sign: CryptoKeyPair, kem: CryptoKeyPair;
   try {
     sign = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
