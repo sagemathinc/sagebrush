@@ -19,7 +19,7 @@ test("titles, labels and texts are drawn with the place, color, alpha, turn, sty
     // (each side within 4 pixels; a title in its usual place is drawn up to 7 higher)
     const title = /title|math/.test(line);
     for (let k = 2; k < 6; k++) assert.ok(Math.abs(Number(g[k]) - Number(w[k])) <= (title && k % 2 ? 7 : 4), says);
-    // (the darkest color and the most frequent one, each channel within 48: antialiasing)
+    // (the darkest color and the one most pixels have, a box's, each channel within 48: antialiasing)
     const channels = (h: string) => [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16));
     for (const k of [6, 7]) channels(g[k]).forEach((v, c) => assert.ok(Math.abs(v - channels(w[k])[c]) <= 48, says));
   });

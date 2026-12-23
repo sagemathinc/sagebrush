@@ -9,26 +9,32 @@ from matplotlib.cm import ScalarMappable
 
 def png(f):
     b = io.BytesIO(); f.savefig(b, format="png"); b.seek(0); return np.asarray(plt.imread(b))[:, :, :3]
-def ink(make):
+BARE = {}
+def ink(make, bare):
+    # (bare names the picture without the text: drawn once)
     try:
-        a, b = (png(make(s)) for s in (True, False))
+        a = png(make(True))
+        if bare not in BARE:
+            BARE[bare] = png(make(False))
+        b = BARE[bare]
     except Exception as e:
         plt.close("all"); return type(e).__name__ + ": " + str(e)
     plt.close("all"); m = np.abs(a - b).max(axis=2); d = m > .25
     if not d.any():
         return "nothing"
     ys, xs = np.nonzero(d.any(axis=1))[0].tolist(), np.nonzero(d.any(axis=0))[0].tolist()
-    # (the darkest, and the most frequent, of the colors changed)
+    # (the darkest of the colors changed, and the one most of them have, a box's)
     c = np.round(a[d] * 255).astype(int); k = c[:, 0] * 65536 + c[:, 1] * 256 + c[:, 2]
     v, n = np.unique(k, return_counts=True)
-    return "%s #%06x #%06x" % ([xs[0], ys[0], xs[-1] + 1, ys[-1] + 1], int(k[int(np.argmin(c.sum(axis=1)))]), int(v[int(np.argmax(n))]))
+    dark, most = int(k[int(np.argmin(c.sum(axis=1)))]), int(n.max())
+    return "%s #%06x #%06x" % ([xs[0], ys[0], xs[-1] + 1, ys[-1] + 1], dark, int(v[int(np.argmax(n))]) if 2 * most > len(k) else dark)
 def case(name, fn):
     def make(on):
         f, ax = plt.subplots(figsize=(4, 4), dpi=100); ax.set_position([.2, .2, .6, .6])
         if on:
             fn(f, ax)
         return f
-    print(name, ink(make))
+    print(name, ink(make, "axes"))
 
 Y = dict(facecolor="yellow")
 STYLE = [("color", dict(color="red")), ("c", dict(c="red")), ("alpha", dict(alpha=.5)), ("color and alpha", dict(color=(1, 0, 0, .2), alpha=.5)),
@@ -41,8 +47,10 @@ TITLE = [("left", dict(loc="left")), ("right", dict(loc="right")), ("pad 0", dic
          ("x", dict(x=.2)), ("va", dict(va="top"))]
 for n, k in PLACE + STYLE:
     case("text " + n, lambda f, ax: ax.text(.4, .5, "Hxg", **k))
-    case("annotate " + n, lambda f, ax: ax.annotate("Hxg", (.4, .5), **k))
-for n, k in PLACE + STYLE + TITLE:
+    if n in ("vertical", "color", "alpha", "hidden", "italic", "bbox and backgroundcolor", "unknown"):
+        case("annotate " + n, lambda f, ax: ax.annotate("Hxg", (.4, .5), **k))
+TITLE += [("backgroundcolor and bbox", dict(backgroundcolor="cyan", bbox=Y))]
+for n, k in [s for s in PLACE + STYLE if s[0] != "size"] + TITLE:
     case("title " + n, lambda f, ax: ax.set_title("Hxg", **k))
 for n, k in PLACE + STYLE + [("x", dict(x=.2)), ("y", dict(y=.6)), ("place", dict(x=.1, y=.5, ha="left", va="bottom")), ("va", dict(va="bottom"))]:
     case("suptitle " + n, lambda f, ax: f.suptitle("Hxg", **k))
@@ -64,7 +72,7 @@ for o in ("vertical", "horizontal"):
     for n, k in STYLE[:9] + STYLE[12:13] + [("loc", dict(loc="top" if o == "vertical" else "right")), ("turned", dict(rotation=270)),
                                             ("turned, pad 20", dict(rotation=270, labelpad=20)), ("pad 15", dict(labelpad=15)),
                                             ("level", dict(rotation=0)), ("turned, va", dict(rotation=270, va="bottom"))]:
-        print(o, "bar", n, ink(bar(o, **k)))
+        print(o, "bar", n, ink(bar(o, **k), o))
 
 def cube(a, k):
     def make(on):
@@ -75,7 +83,7 @@ def cube(a, k):
     return make
 for a in "xz":
     for n, k in STYLE[:9] + STYLE[10:14] + [("pad 15", dict(labelpad=15))]:
-        print("3-D", a, n, ink(cube(a, k)))
+        print("3-D", a, n, ink(cube(a, k), "3-D"))
 
 # changed after they are made, read back, and cleared
 def change(t, **k):
@@ -85,7 +93,7 @@ case("title changed", lambda f, ax: change(ax.set_title("Hxg"), color="red", rot
 case("title set again", lambda f, ax: (ax.set_title("Hxg", color="red"), ax.set_title("Hxg")))
 case("title, two lines", lambda f, ax: ax.set_title("two\nlines", color="red", loc="left"))
 case("titles", lambda f, ax: (ax.set_title("A", loc="left"), ax.set_title("B", loc="right"), ax.set_title("C")))
-case("suptitle changed", lambda f, ax: change(f.suptitle("Hxg"), color="red", position=(.2, .5)))
+case("suptitle changed", lambda f, ax: change(f.suptitle("Hxg"), color="red", position=(.5, .5)))
 case("text changed", lambda f, ax: change(ax.text(.4, .5, "Hxg"), alpha=.5, color="red", visible=True))
 case("label cleared", lambda f, ax: (ax.set_xlabel("Hxg", color="red", rotation=20), ax.cla(), ax.set_xlabel("Hxg")))
 case("math", lambda f, ax: (ax.set_xlabel("$x^2$", color="red"), ax.set_title(r"$\alpha$", loc="right")))

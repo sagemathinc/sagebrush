@@ -6849,7 +6849,7 @@ class Axes:
         t._ha, t._va, t._size, t._weight = loc, "baseline", pt, weight
         for d in (fontdict, {k: v for k, v in kw.items() if k not in ("pad", "y")}):
             if isinstance(d, dict):
-                _set_props(t, d, "Text.set() got an unexpected keyword argument %r")
+                _set_props(t, d, "Text.set() got an unexpected keyword argument %r", box_last=d is fontdict)
         return t
 
     def _label_text(self, a, s, fontdict, labelpad, kw):

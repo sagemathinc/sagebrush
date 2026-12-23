@@ -163,9 +163,9 @@ _PROPS = frozenset("""agg_filter animated antialiased clip_box clip_on clip_path
     text transform transform_rotates_text url usetex variant weight wrap zorder""".split())
 
 
-def _set_props(t, kw, error):
+def _set_props(t, kw, error, box_last=True):
     """a title's or label's Text given the properties in kw (its size and weight set by its caller), as matplotlib's
-    Text.update; error % the name for one it hasn't"""
+    Text.update; error % the name for one it hasn't; box_last False for a title's own, set in the order given"""
     kw = dict(kw)
     for names in (("horizontalalignment", "ha"), ("verticalalignment", "va"), ("color", "c"), ("style", "fontstyle")):
         _both_weights(kw, names)
@@ -173,7 +173,7 @@ def _set_props(t, kw, error):
             kw[names[0]] = kw.pop(names[1])
     if "position" in kw:
         kw["x"], kw["y"] = kw.pop("position")
-    if kw.get("bbox") is not None:
+    if box_last and kw.get("bbox") is not None:
         kw.pop("backgroundcolor", None)  # (the box set after it, as matplotlib's Text.update)
     for k, v in kw.items():
         if k in ("x", "y"):

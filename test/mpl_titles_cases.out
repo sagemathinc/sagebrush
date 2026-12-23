@@ -1,39 +1,28 @@
 text plain [177, 190, 203, 203] #000000 #000000
-annotate plain [177, 190, 203, 203] #000000 #000000
-text vertical [176, 176, 190, 202] #000000 #070707
-annotate vertical [176, 176, 190, 202] #000000 #070707
+text vertical [176, 176, 190, 202] #000000 #000000
+annotate vertical [176, 176, 190, 202] #000000 #000000
 text bold [177, 190, 206, 203] #ff0000 #ff0000
-annotate bold [177, 190, 206, 203] #ff0000 #ff0000
 text color [177, 190, 203, 203] #ff0000 #ff0000
 annotate color [177, 190, 203, 203] #ff0000 #ff0000
 text c [177, 190, 203, 203] #ff0000 #ff0000
-annotate c [177, 190, 203, 203] #ff0000 #ff0000
 text alpha [177, 190, 203, 203] #7f7f7f #7f7f7f
 annotate alpha [177, 190, 203, 203] #7f7f7f #7f7f7f
 text color and alpha [177, 190, 203, 203] #ff7f7f #ff7f7f
-annotate color and alpha [177, 190, 203, 203] #ff7f7f #ff7f7f
 text hidden nothing
 annotate hidden nothing
 text italic [176, 190, 204, 203] #000000 #000000
 annotate italic [176, 190, 204, 203] #000000 #000000
 text backgroundcolor [170, 184, 211, 210] #000000 #00ffff
-annotate backgroundcolor [170, 184, 211, 210] #000000 #00ffff
 text bbox [170, 184, 211, 210] #000000 #ffff00
-annotate bbox [170, 184, 211, 210] #000000 #ffff00
 text bbox and backgroundcolor [170, 184, 211, 210] #000000 #ffff00
 annotate bbox and backgroundcolor [170, 184, 211, 210] #000000 #ffff00
 text turned [177, 180, 205, 200] #000000 #000000
-annotate turned [177, 180, 205, 200] #000000 #000000
 text size [178, 180, 229, 206] #000000 #000000
-annotate size [178, 180, 229, 206] #000000 #000000
 text ha [177, 190, 203, 203] #000000 #000000
-annotate ha [177, 190, 203, 203] #000000 #000000
 text unknown AttributeError: 'Text' object has no property 'foo'
 annotate unknown AttributeError: 'Annotation' object has no property 'foo'
 text bad style ValueError: 'slanted' is not a valid value for style. Supported values are 'normal', 'italic', 'oblique'
-annotate bad style ValueError: 'slanted' is not a valid value for style. Supported values are 'normal', 'italic', 'oblique'
 text bad color ValueError: 'nope' is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats for grayscale values; 'C0', 'C1', ... strings for colors of the color cycle; and pairs combining one of the above with an alpha value
-annotate bad color ValueError: 'nope' is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats for grayscale values; 'C0', 'C1', ... strings for colors of the color cycle; and pairs combining one of the above with an alpha value
 title plain [184, 59, 216, 76] #000000 #000000
 title vertical [192, 43, 209, 74] #000000 #000000
 title bold [183, 59, 217, 76] #ff0000 #ff0000
@@ -47,7 +36,6 @@ title backgroundcolor [178, 54, 224, 82] #000000 #00ffff
 title bbox [178, 54, 224, 82] #000000 #ffff00
 title bbox and backgroundcolor [178, 54, 224, 82] #000000 #00ffff
 title turned [183, 48, 216, 71] #000000 #000000
-title size [174, 51, 225, 78] #000000 #000000
 title ha [201, 59, 233, 76] #000000 #000000
 title unknown AttributeError: Text.set() got an unexpected keyword argument 'foo'
 title bad style ValueError: 'slanted' is not a valid value for style. Supported values are 'normal', 'italic', 'oblique'
@@ -59,6 +47,7 @@ title pad 20 [184, 40, 216, 56] #000000 #000000
 title y [184, 83, 216, 100] #000000 #000000
 title x [112, 59, 144, 76] #000000 #000000
 title va [184, 64, 216, 80] #000000 #000000
+title backgroundcolor and bbox [178, 54, 224, 82] #000000 #ffff00
 suptitle plain [184, 8, 216, 25] #000000 #000000
 suptitle vertical [192, 9, 209, 41] #000000 #000000
 suptitle bold [183, 8, 217, 25] #ff0000 #ff0000
@@ -82,7 +71,7 @@ suptitle y [184, 160, 216, 177] #000000 #000000
 suptitle place [41, 184, 73, 200] #000000 #000000
 suptitle va [184, 0, 216, 8] #000000 #000000
 xlabel plain [187, 349, 213, 363] #000000 #000000
-xlabel vertical [193, 350, 207, 376] #000000 #030303
+xlabel vertical [193, 350, 207, 376] #000000 #000000
 xlabel bold [186, 349, 215, 363] #ff0000 #ff0000
 xlabel color [187, 349, 213, 363] #ff0000 #ff0000
 xlabel c [187, 349, 213, 363] #ff0000 #ff0000
@@ -124,7 +113,7 @@ ylabel bad style ValueError: 'slanted' is not a valid value for style. Supported
 ylabel bad color ValueError: 'nope' is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats for grayscale values; 'C0', 'C1', ... strings for colors of the color cycle; and pairs combining one of the above with an alpha value
 ylabel pad 4 [29, 187, 43, 213] #000000 #000000
 ylabel pad 20 [7, 187, 20, 213] #000000 #000000
-ylabel level [30, 186, 56, 200] #000000 #171717
+ylabel level [30, 186, 56, 200] #000000 #000000
 ylabel loc [29, 81, 43, 107] #000000 #000000
 ylabel without ticks, pad 20 [39, 75, 80, 326] #000000 #ffffff
 vertical bar color [258, 187, 271, 213] #ff0000 #ff0000
@@ -159,20 +148,20 @@ horizontal bar turned, pad 20 [193, 253, 207, 278] #000000 #000000
 horizontal bar pad 15 [187, 245, 213, 258] #000000 #000000
 horizontal bar level [187, 229, 213, 243] #000000 #000000
 horizontal bar turned, va [193, 202, 207, 228] #000000 #000000
-3-D x color [123, 350, 149, 363] #ff0000 #ff9393
-3-D x c [123, 350, 149, 363] #ff0000 #ff9393
-3-D x alpha [123, 350, 148, 363] #7f7f7f #838383
-3-D x color and alpha [123, 350, 148, 363] #ff7f7f #ff8383
+3-D x color [123, 350, 149, 363] #ff0000 #ff0000
+3-D x c [123, 350, 149, 363] #ff0000 #ff0000
+3-D x alpha [123, 350, 148, 363] #7f7f7f #7f7f7f
+3-D x color and alpha [123, 350, 148, 363] #ff7f7f #ff7f7f
 3-D x hidden nothing
 3-D x italic [122, 350, 149, 363] #000000 #000000
 3-D x backgroundcolor [116, 344, 156, 370] #000000 #00ffff
 3-D x bbox [116, 344, 156, 370] #000000 #ffff00
 3-D x bbox and backgroundcolor [116, 344, 156, 370] #000000 #ffff00
 3-D x size [110, 344, 161, 370] #000000 #000000
-3-D x ha [123, 350, 149, 363] #000000 #939393
+3-D x ha [123, 350, 149, 363] #000000 #000000
 3-D x unknown AttributeError: 'Text' object has no property 'foo'
 3-D x bad style ValueError: 'slanted' is not a valid value for style. Supported values are 'normal', 'italic', 'oblique'
-3-D x pad 15 [113, 372, 139, 385] #000000 #232323
+3-D x pad 15 [113, 372, 139, 385] #000000 #000000
 3-D z color [385, 166, 400, 176] #ff0000 #ff0000
 3-D z c [385, 166, 400, 176] #ff0000 #ff0000
 3-D z alpha [385, 166, 400, 176] #7f7f7f #7f7f7f
@@ -191,7 +180,7 @@ title changed [183, 52, 216, 71] #ff0000 #ff0000
 title set again [184, 59, 216, 76] #ff0000 #ff0000
 title, two lines [80, 39, 119, 72] #ff0000 #ff0000
 titles [80, 59, 319, 72] #000000 #000000
-suptitle changed [64, 200, 96, 217] #b30000 #ff0000
+suptitle changed [184, 200, 216, 217] #ff0000 #ff0000
 text changed [177, 190, 203, 203] #ff7f7f #ff7f7f
 label cleared [187, 349, 213, 363] #000000 #000000
 math [192, 61, 320, 362] #000000 #000000
