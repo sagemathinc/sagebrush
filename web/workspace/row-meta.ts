@@ -19,7 +19,7 @@ export function isElsewhere(e: Entry, here: ContentHere): boolean {
  * and for a file or document its last-modified time (`when`: how it is written), so the time is there even where the
  * list is too narrow to show its column, and duplicates can be told apart. */
 export function fileRowTitle(e: Entry, here: ContentHere, when: (t: number) => string): string {
-  const why = isElsewhere(e, here) ? `${e.path}: on another device; its content arrives once that device syncs it` : e.renamed?.to === e.path ? `${e.path}: renamed from ${e.renamed.from.slice(e.renamed.from.lastIndexOf("/") + 1)}: another device has one with that name` : e.path;
+  const why = isElsewhere(e, here) ? e.fetchFailed?.room ? `${e.path}: another device has a newer version; this browser has no room for both, so what this device has stays until there is` : `${e.path}: on another device; its content arrives once that device syncs it` : e.renamed?.to === e.path ? `${e.path}: renamed from ${e.renamed.from.slice(e.renamed.from.lastIndexOf("/") + 1)}: another device has one with that name` : e.path;
   return e.kind === "folder" ? why : `${why}\nLast modified ${when(e.updated)}`;
 }
 
@@ -28,7 +28,7 @@ export function fileRowTitle(e: Entry, here: ContentHere, when: (t: number) => s
 export function fileRowMeta(e: Entry, here: ContentHere): string {
   if (e.missing) return "missing";
   // (a data file whose downloads fail says so, B5: never "on another device" in silence)
-  if (isElsewhere(e, here)) return e.fetchFailed ? (e.fetchFailed.final ? `not downloaded: ${e.fetchFailed.why}` : "download failed, retrying") : "on another device";
+  if (isElsewhere(e, here)) return e.fetchFailed ? (e.fetchFailed.room ? "not synced: no room in this browser for both versions" : e.fetchFailed.final ? `not downloaded: ${e.fetchFailed.why}` : "download failed, retrying") : "on another device";
   if (e.renamed?.to === e.path) return "(renamed)";
   if (e.kind === "file") return fmtSize(e.size ?? 0);
   if (e.kind === "folder") return "";
