@@ -169,3 +169,17 @@ do("reset, the other kind's lines", g(True, which="both", lw=3), tp(which="major
 do("reset, the other kind's color", g(True, which="both", lw=3, color="red"), tp(which="major", reset=True), get=lambda f: [pixel(f, 230, 100), pixel(f, 230, 150)], minor=True, rc={"grid.color": "lime"})
 # (many decades, a label on each here: a line on each label)
 f = plt.figure(figsize=(4, 4)); a = f.add_axes([.2, .2, .6, .6]); a.semilogy(range(63), 10. ** np.linspace(0, -10.4, 63)); a.grid(True); print("many decades", cuts(f, y=300) >= 5)
+# (minor ticks set by hand on a log axis: only a decade takes one's place)
+def fixed(lim, ticks, which, a="x", major=None):
+    f = plt.figure(figsize=(4, 4)); ax = f.add_axes([.125, .125, .75, .75]); getattr(ax, "set_%sscale" % a)("log"); getattr(ax, "set_%slim" % a)(*lim)
+    getattr(ax, "set_%sticks" % ("y" if a == "x" else "x"))([])
+    getattr(ax, "set_%sticks" % a)(ticks, minor=True)
+    if major: getattr(ax, "set_%sticks" % a)(major)
+    ax.grid(True, which=which, axis=a, color="red", lw=3)
+    im = np.round(draw(f) * 255).astype(int); cut = im[230, 53:347] if a == "x" else im[53:347, 230]; on = (cut < 250).any(axis=1)
+    print("minor set", lim, ticks, which, a, major, int(on[0]) + int((on[1:] & ~on[:-1]).sum())); plt.close("all")
+for lim, ticks in (((2, 8), [3, 4, 5, 6, 7]), ((1.1, 1.9), [1.5]), ((1.01, 4), [2, 3]), ((1.01, 1.7), [1.2, 1.5]), ((.05, .45), [.1, .15]), ((8, 2), [3, 4, 5]), ((3, 70), [10, 20, 100])):
+    for which in ("both", "minor"): fixed(lim, ticks, which)
+    fixed(lim, ticks, "both", "y")
+fixed((2, 8), [3, 4, 5], "both", major=[4]); fixed((2, 8), [3, 4, 5], "minor", major=[4])
+fixed((1, 4), [2, 3], "minor"); fixed((1, 1.7), [1.2, 1.5], "minor")
