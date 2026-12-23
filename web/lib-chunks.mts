@@ -126,6 +126,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_funfun") return "matlab-funfun";
   // (and the figures and plots, the same way: matlab-plot)
   if (top === "_matlab_plot") return "matlab-plot";
+  // (and the sparse matrices, the same way: matlab-sparse)
+  if (top === "_matlab_sparse") return "matlab-sparse";
+  // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
+  if (/^_matlab_(linalg|poly)$/.test(top)) return "matlab-numeric";
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)

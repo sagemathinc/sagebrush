@@ -112,3 +112,13 @@ test("validators and formats: complex, sparse, missing and empty values", () => 
     ["mustBeInteger(1.5i)", "Value must be integer."],
   ]);
 });
+
+test("engineering formats, and sparse matrices in them and in format +", () => {
+  rows([
+    ["format shortEng; disp(5.123456789); disp(51.23456789); disp([0.8147237 1000]); disp(999.99996); disp(-1e-5); disp(0)", "5.1235e+000 51.2346e+000 814.7237e-003 1.0000e+003 1.0000e+003 -10.0000e-006 0.0000e+000"],
+    ["format longEng; disp(5.123456789); disp(512.3456789); disp(5e-324); disp(realmax); disp(Inf)", "5.12345678900000e+000 512.345678900000e+000 4.94065645841247e-324 179.769313486232e+306 Inf"],
+    ["format short eng; f=format; disp(f.NumericFormat); disp(1-2i); disp(sparse(pi))", "shortEng 1.0000e+000 - 2.0000e+000i (1,1) 3.1416e+000"],
+    ["format +; disp(sparse([2 0 -3]))", "(1,1) + (1,3) -"],
+    ["format rat; f=format; disp(f.NumericFormat); disp(0.5); disp(sparse(0.5))", "rational 1/2 (1,1) 1/2"],
+  ]);
+});

@@ -913,6 +913,11 @@ def _matrix_op(name, a, b, cls, keep):
         return binop("ldivide", a, b)
     if name == "mldivide" and type(a) is Sparse:
         return _finish(mldivide(a, b), cls)
+    if name == "mrdivide" and type(b) is Sparse and b.m == b.n and b.n > MAX_DENSE_SOLVE:
+        # (a / b is (b.' \\ a.').', by the sparse factorizations of \\: b is too large to be made full)
+        if _m._dims(a)[1] != b.n:
+            raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
+        return _finish(_m.transpose(mldivide(_m.transpose(b), _m.transpose(a))), cls)
     if name == "mpower" and _is_scalar(b) and not _is_scalar(a):
         p = _m._scalar(b)
         if p == _math.floor(p) and p >= 0:
@@ -968,7 +973,7 @@ acoth gamma mod rem atan2 double logical single""".split())
 
 
 def _elementwise_fn(name):
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if not _has_sparse(args):
@@ -1272,7 +1277,7 @@ def _chol_partial_rows(R11, S, q, lower):
 
 
 def _sparse_out(name):
-    f = _FULL[name]
+    f = _full_fn(name)
     which = _SPARSE_OUT[name]
 
     def g(nargout, *args):
@@ -1323,7 +1328,7 @@ def _fft_sizes_first(name):
     """fft2, ifft2, fftn and ifftn of a sparse X: the full transform, every argument after X
     checked as sizes before X is made full (only the inverses' text flags, such as
     'symmetric', are left to the full function), so a bad size of any class is refused at once"""
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if _has_sparse(args):
@@ -2111,20 +2116,27 @@ def _normest_b(nargout, S, tol=None):
 
 
 def _condest_b(nargout, A, *args):
-    """the 1-norm condition number, estimated: norm(A, 1) times Hager's estimate
-    of norm(inv(A), 1), which takes a few solves with A and A' (never inv(A);
-    a large sparse A by its sparse LU factorization)"""
+    """condest(A), condest(A, t), [c, v] = condest(...): the 1-norm condition number, estimated from below: norm(A, 1)
+    times norm1est's estimate of norm(inv(A), 1), which takes a few solves with A and A' (never inv(A); a large sparse
+    A by its sparse LU factorization), exactly for n up to 4 or t; norm(A*v, 1) is norm(A, 1)*norm(v, 1)/c"""
     d = _m._dims(A)
     if len(d) != 2 or d[0] != d[1]:
         raise _err("Matrix must be square.")
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    t = _m._scalar(args[0]) if args else 2.0
+    if not (t >= 1 and t == _math.floor(t)):
+        raise _err("condest: t must be a positive integer.")
     n = d[0]
     if n == 0:
-        return 0.0
-    At = _m.ctranspose(A)
+        return [0.0, np.zeros((0, 0))] if nargout > 1 else 0.0
     if type(A) is Sparse:
         norm1 = float(np.max(_group_sum(_cols(A), np.abs(_fvals(A)), A.n))) if A.pr.size else 0.0
     else:
         norm1 = float(np.max(np.sum(np.abs(_m._mat(A)), axis=0)))
+    if norm1 == 0:
+        return [_math.inf, _m._unmat(np.full((n, 1), 1.0 / n))] if nargout > 1 else _math.inf
+    At = _m.ctranspose(A)
 
     if type(A) is Sparse and n > MAX_DENSE_SOLVE:
         # (one factorization, for the solves with A and with A')
@@ -2140,26 +2152,85 @@ def _condest_b(nargout, A, *args):
     warn = _m.warning_
     _m.warning_ = lambda *a, **k: None  # (the solves' own warnings: the estimate says it)
     try:
-        x = np.full(n, 1.0 / n)
-        est = 0.0
-        for k in range(5):
-            y = solve(A, x)
-            new = float(np.sum(np.abs(y)))
-            if not np.isfinite(new):
-                return _math.inf
-            if k > 0 and new <= est:
-                break
-            est = new
-            xi = np.where(np.real(y) < 0, -1.0, 1.0)
-            z = np.abs(solve(At, xi))
-            j = int(np.argmax(z))
-            if k > 0 and z[j] <= float(np.real(np.dot(z, x))):
-                break
-            x = np.zeros(n)
-            x[j] = 1.0
+        est, w = _norm1est(lambda X: np.stack([solve(A, X[:, j]) for j in range(X.shape[1])], axis=1),
+                           lambda X: np.stack([solve(At, X[:, j]) for j in range(X.shape[1])], axis=1), n, int(min(t, n)))
     finally:
         _m.warning_ = warn
-    return norm1 * est
+    if nargout <= 1:
+        return norm1 * est
+    if not np.isfinite(est):
+        # (singular: the direction of the smallest singular value)
+        M = _m._mat(full(A) if type(A) is Sparse else A)
+        M = _m._scale2(M, _m._extreme(M, -459, 459))
+        if M.dtype.kind == "c":
+            w = np.linalg.svd(_m._realified(M))[2][-1]
+            w = w[:n] + 1j * w[n:]
+        else:
+            w = np.linalg.svd(M)[2][-1]
+    return [norm1 * est, _m._unmat((w / np.sum(np.abs(w))).reshape((-1, 1)))]
+
+
+def _norm1est(apply, apply_t, n, t):
+    """(a lower bound of norm(B, 1), B x of a unit vector x that reaches it), from products B X and B' X alone: the block
+    1-norm estimator with t columns (Higham and Tisseur, SIAM J. Matrix Anal. Appl. 21, 2000, Algorithm 2.4); exact for
+    n up to 4 or t.  inf when a product isn't finite"""
+    def best(Y):
+        s = np.sum(np.abs(Y), axis=0)
+        j = int(np.argmax(np.where(np.isnan(s), _math.inf, s)))
+        return float(s[j]), j
+    if n <= max(4, t):
+        Y = apply(np.eye(n))
+        e, j = best(Y)
+        return (e, Y[:, j]) if np.isfinite(e) else (_math.inf, None)
+    import random as _random
+    rng = _random.Random(1)  # (its own numbers: the same estimate each time, and the program's rand left alone)
+    signs = lambda: np.array([1.0 if rng.random() < 0.5 else -1.0 for _ in range(n)])
+
+    def distinct(S, old):
+        # (columns parallel to another, or to one of the last step's, tell nothing new)
+        if np.iscomplexobj(S):
+            return S
+        for j in range(S.shape[1]):
+            for _ in range(10):
+                other = S[:, :j] if old is None else np.concatenate([S[:, :j], old], axis=1)
+                if not (other.size and np.any(np.abs(other.T @ S[:, j]) == n)):
+                    break
+                S[:, j] = signs()
+        return S
+    X = np.ones((n, t))
+    if t > 1:
+        X = distinct(X, None)
+    X = X / n
+    est, w, at, seen, old, where = 0.0, None, -1, set(), None, None
+    for k in range(6):
+        Y = apply(X)
+        e, j = best(Y)
+        if not np.isfinite(e):
+            return _math.inf, None
+        if k > 0 and e <= est:
+            break
+        est, w = e, Y[:, j]
+        at = -1 if where is None else where[j]
+        if k == 5:
+            break
+        a = np.abs(Y)
+        S = np.where(a == 0, 1.0, Y / np.where(a == 0, 1.0, a))
+        if old is not None and not np.iscomplexobj(S) and np.all(np.max(np.abs(old.T @ S), axis=0) == n):
+            break
+        if t > 1:
+            S = distinct(S, old)
+        old = S
+        h = np.max(np.abs(apply_t(S)), axis=1)
+        if at >= 0 and np.max(h) == h[at]:
+            break
+        order = [int(i) for i in np.argsort(-h, kind="stable")]
+        if all(i in seen for i in order[:t]):
+            break
+        where = [i for i in order if i not in seen][:t]
+        seen.update(where)
+        X = np.zeros((n, len(where)))
+        X[np.array(where), np.arange(len(where))] = 1.0
+    return est, w
 
 
 # ------------------------------------------------------------------ the sparse functions
@@ -2183,6 +2254,23 @@ def _diag_index(m, n, d):
     return i, j, (j if m >= n else i)
 
 
+def _diag_numbers(v):
+    """spdiags' diagonal numbers: integers"""
+    a = _m._arr(full(v) if type(v) is Sparse else v).reshape(-1) if _m._isnumlike(v) or type(v) is Sparse else None
+    if a is None or a.dtype.kind == "c" or not np.all(np.isfinite(a.astype(np.float64))) or np.any(a != np.floor(a)):
+        raise _err("spdiags: the diagonals must be numbered by integers.")
+    return [int(float(x)) for x in a]
+
+
+def _as_class(v, cls):
+    """values v in the class of a sparse matrix"""
+    if cls == "logical":
+        return v != 0
+    if cls == "single":
+        return v.astype(np.complex64 if v.dtype.kind == "c" else np.float32)
+    return v.astype(np.float64) if v.dtype.kind not in "fc" else v
+
+
 def _spdiags_b(nargout, *args):
     if len(args) > 4:
         raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
@@ -2191,7 +2279,7 @@ def _spdiags_b(nargout, *args):
         A = _as_sparse(args[0])
         m, n = A.m, A.n
         if len(args) == 2:
-            ds = [int(float(x)) for x in _m._arr(args[1]).reshape(-1)]
+            ds = _diag_numbers(args[1])
         else:
             ds = sorted(set(int(x) for x in (_cols(A) - A.ir)[_fvals(A) != 0]))
         k = min(m, n)
@@ -2212,10 +2300,12 @@ def _spdiags_b(nargout, *args):
             return [B, _m._box(np.array([[float(d) for d in ds]]))]
         return B
     B = _m._mat(full(args[0]) if type(args[0]) is Sparse else args[0])
-    ds = [int(float(x)) for x in _m._arr(args[1]).reshape(-1)]
+    ds = _diag_numbers(args[1])
+    cls = _m.class_(args[0])
     if len(args) == 3:
-        # S = spdiags(B, d, A): A with diagonals d replaced
+        # S = spdiags(B, d, A): A with diagonals d replaced, of A's class
         A = _as_sparse(args[2])
+        cls = _m.class_(A)
         m, n = A.m, A.n
         drop = np.isin(_cols(A) - A.ir, np.array(ds, dtype=_I))
         rows, cols, vals = [A.ir[~drop]], [_cols(A)[~drop]], [_fvals(A)[~drop]]
@@ -2250,13 +2340,22 @@ def _spdiags_b(nargout, *args):
     if B.shape[0] == 1 and B.shape[1] in (1, len(ds)):
         # (a scalar or a row, one element per diagonal: each diagonal constant, as spdiags's page
         # allows Bin to be a scalar or vector, only a column or matrix needing min(m, n) rows)
-        B = np.repeat(B, max(m, n), axis=0)
+        constant = True
+    else:
+        constant = False
+        if B.shape[0] < min(m, n):
+            raise _err("spdiags: a column of the first input must have at least min(m,n) = %d elements." % min(m, n))
     for c, d in enumerate(ds):
         i, j, b = _diag_index(m, n, d)
-        ok = b < B.shape[0]
-        rows.append(i[ok])
-        cols.append(j[ok])
-        vals.append(B[b[ok], c if B.shape[1] > 1 else 0])
+        col = B[:, c if B.shape[1] > 1 else 0]
+        rows.append(i)
+        cols.append(j)
+        # (a value past its column's end is not stored)
+        ok = np.ones(b.size, dtype=bool) if constant else b < B.shape[0]
+        if not constant and not np.all(ok):
+            rows[-1], cols[-1], b = i[ok], j[ok], b[ok]
+        vals.append(np.full(i.size, col[0], dtype=col.dtype) if constant else col[b])
+    vals = [_as_class(v, cls) for v in vals]
     return make(m, n, np.concatenate(rows) if rows else np.zeros(0, dtype=_I), np.concatenate(cols) if cols else np.zeros(0, dtype=_I),
                 np.concatenate(vals) if vals else np.zeros(0))
 
@@ -2358,7 +2457,7 @@ def _like_proto(args):
 
 
 def _like_fn(name, ok):
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         proto = _like_proto(args)
@@ -2510,11 +2609,24 @@ def sparse_(nargout, *args):
     n = len(args)
     if n == 1:
         return from_full(args[0])
-    if n == 2:
-        return zeros(_int(args[0]), _int(args[1]))
+    typename = _m._text(args[2]) if n == 3 and _m._istext(args[2]) else None
+    if n == 2 or typename is not None:
+        # (sparse(m, n) and sparse(m, n, typename): all zero)
+        if typename not in (None, "double", "single", "logical"):
+            raise _err("sparse: the data type must be \"double\", \"single\" or \"logical\".")
+        m, nn = _int(_scalar_arg(args[0], "Sparse matrix sizes"), "Sparse matrix sizes"), _int(_scalar_arg(args[1], "Sparse matrix sizes"), "Sparse matrix sizes")
+        _size_limit(m, nn)
+        S = zeros(m, nn)
+        if typename == "logical" or typename == "single":
+            S.pr = S.pr.astype(bool if typename == "logical" else np.float32)
+        return S
     if n not in (3, 5, 6):
         raise _err("Too many input arguments." if n > 6 else "Not enough input arguments.")
+    if _m.class_(args[0]) != _m.class_(args[1]):
+        raise _err("sparse: the row and column subscripts must have the same class, not %s and %s."
+                   % (_m.class_(args[0]), _m.class_(args[1])), "MATLAB:sparsfcn:subscriptClassMismatch")
     iv, jv, vv = (_ijv(a) for a in args[:3])
+    room = max(iv.size, jv.size, vv.size, 1)
     vcls = _m.class_(args[2])
     # (sparse's page: the values are double, single or logical; single values give a single sparse matrix, #16572)
     if vcls not in ("double", "single", "logical"):
@@ -2551,14 +2663,21 @@ def sparse_(nargout, *args):
     else:
         m = int(np.max(iv)) if iv.size else 0
         nn = int(np.max(jv)) if jv.size else 0
-    if m * nn > 2 ** 48 - 1:
-        raise _err("Requested %dx%d sparse matrix exceeds the maximum allowed size." % (m, nn))
+    _size_limit(m, nn)
     if vv.dtype.kind == "c" and not np.any(vv.imag):
         vv = np.array(vv.real)
     S = make(m, nn, iv.astype(_I) - 1, jv.astype(_I) - 1, vv)
     if n == 6:
         S.cap = _int(args[5], "nzmax")
+    else:
+        # (room for every triplet given, zeros and repeated ones too: nzmax's default on sparse's page)
+        S.cap = room
     return S
+
+
+def _size_limit(m, n):
+    if m * n > 2 ** 48 - 1 or max(m, n) > 2 ** 48 - 1:
+        raise _err("Requested %dx%d sparse matrix exceeds the maximum allowed size." % (m, n))
 
 
 def full_b(nargout, x):
@@ -2625,6 +2744,14 @@ def S_vals(S):
     return S.pr.astype(np.float64) if S.pr.dtype.kind == "b" else S.pr
 
 
+def _scalar_arg(v, what):
+    """a count or a size as one real number: neither a vector's first element nor a complex number's real part"""
+    a = _m._arr(full(v) if type(v) is Sparse else v) if _m._isnumlike(v) or type(v) is Sparse else None
+    if a is None or a.size != 1 or a.dtype.kind == "c" and np.any(a.imag):
+        raise _err("%s must be a real scalar." % what)
+    return v
+
+
 def find_(nargout, x, k=None, direction=None):
     if type(x) is not Sparse:
         return _FULL["find"](nargout, x, *[a for a in (k, direction) if a is not None])
@@ -2633,7 +2760,7 @@ def find_(nargout, x, k=None, direction=None):
     vals = S.pr
     sel = np.arange(key.size, dtype=_I)
     if k is not None:
-        kk = _int(k, "Second argument")
+        kk = _int(_scalar_arg(k, "Second argument"), "Second argument")
         d = "first" if direction is None else _m._text(direction, "direction").lower()
         if d not in ("first", "last"):
             raise _err('Invalid search direction. Use "first" or "last".', "MATLAB:find:InvalidDirection")
@@ -2644,18 +2771,22 @@ def find_(nargout, x, k=None, direction=None):
 
     def shaped(a):
         a = np.array(a, dtype=np.float64)
+        if a.size == 0 and (S.m, S.n) in ((0, 0), (1, 1)):
+            # ([] and a zero scalar give [], find's page)
+            return np.zeros((0, 0))
         return _m._box(a.reshape((a.size, 1)) if row else a.reshape((1, a.size)))
     if nargout <= 1:
         return shaped(key + 1)
     out = [shaped(key % S.m + 1 if S.m else key), shaped(key // S.m + 1 if S.m else key)]
     if nargout >= 3:
         v = vals
-        out.append(_m._box(np.array(v.reshape((v.size, 1)) if row else v.reshape((1, v.size)))))
+        none = v.size == 0 and (S.m, S.n) in ((0, 0), (1, 1))
+        out.append(_m._box(np.array(v.reshape((0, 0) if none else (v.size, 1) if row else (1, v.size)))))
     return out
 
 
 def _operator_fn(name):
-    f = _FULL[name]
+    f = _full_fn(name)
     op = getattr(_m, name)
 
     def g(nargout, *args):
@@ -2673,7 +2804,7 @@ def _xor(nargout, a, b):
 
 def _refusing(name, msg, ident):
     """a built-in MATLAB does not take sparse arguments to"""
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if _has_sparse(args):
@@ -2700,7 +2831,7 @@ isnumeric isfloat islogical isinteger mustBeReal mustBeNonmissing ischar iscell 
 disp display feval struct cell deal isfield whos exist clear jsonencode
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
-pcg minres gmres bicgstab lsqr""".split())
+pcg minres gmres bicgstab lsqr eigs""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
 # (complex of sparse parts is sparse; the two validators ask whether the value is)
@@ -2712,6 +2843,15 @@ def _has_sparse(args):
         if type(a) is Sparse:
             return True
     return False
+
+
+def _full_fn(name):
+    """the built-in for full arguments; a lazy family's stub is looked up at each call, since late() puts the real one
+    in its place"""
+    f = _FULL[name]
+    if getattr(f, "_lazy_family", False):
+        return lambda nargout, *args: _FULL[name](nargout, *args)
+    return f
 
 
 def _expanding(b):
@@ -2748,6 +2888,12 @@ def late(names):
     """a lazily loaded family's built-ins, registered after activate(): wrapped as activate() wraps the start's,
     so that a family moved out of the start (_matlab._lazy_family) sees sparse arguments as it did there, on its
     first call and after (Codex on #17162: eigs's sparse B meant one thing through the stub, another after)"""
+    for name in names:
+        # (one that this file computes for sparse arguments: the family's file registered the full matrices' over it)
+        b = _m._B.get(name)
+        if b is not None and name in _NATIVE and b.f is not _NATIVE[name]:
+            _FULL[name] = b.f
+            b.f = _NATIVE[name]
     if not _active[0]:
         return
     for name in names:
@@ -2759,12 +2905,14 @@ def late(names):
 
 
 def _register():
+    # (as in MATLAB mode's start, whenever this module is imported: over the built-ins of that point)
+    start = _m._SPARSE_START
     _m._B["blkdiag"] = _m.Builtin(blkdiag_b, "blkdiag")
     for name, f in (("spfun", _spfun_b), ("spdiags", _spdiags_b), ("sprand", _sprand_b), ("sprandn", _sprandn_b),
                     ("sprandsym", _sprandsym_b), ("normest", _normest_b), ("condest", _condest_b), ("cast", _cast_b),
                     ("issymmetric", _issymmetric_b), ("ishermitian", _ishermitian_b), ("bandwidth", _bandwidth_b),
                     ("isbanded", _isbanded_b), ("istril", _istril_b), ("istriu", _istriu_b), ("isdiag", _isdiag_b)):
-        if name not in _m._B:
+        if name not in start:
             _m._B[name] = _m.Builtin(f, name)
             _PASS.add(name)
     for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("cond", _cond_b), ("accumarray", _accumarray_b)):
@@ -2775,11 +2923,11 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _like_fn(name, ok)
     for name in sorted(_ZERO_KEEPING | _SPARSE_FULL):
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _NATIVE[name] = _elementwise_fn(name)
     for name in _SPARSE_OUT:
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _SPARSE_OUT_FN[name] = _sparse_out(name)
             _NATIVE[name] = _SPARSE_OUT_FN[name]
@@ -2787,7 +2935,7 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _fft_sizes_first(name)
     for name, f in _SPECIAL.items():
-        if name in _m._B:
+        if name in start:
             _FULL.setdefault(name, _m._B[name].f)
             _NATIVE[name] = f
     for name in ("plus", "minus", "times", "rdivide", "power"):
@@ -2804,7 +2952,7 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _refusing(name, "Function is not defined for sparse inputs.", "MATLAB:printf:invalidInputAttribute")
     for name, f in _NATIVE.items():
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _m._B[name].f = f
         else:
