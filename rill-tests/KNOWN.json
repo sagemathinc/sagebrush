@@ -1482,37 +1482,37 @@
   },
   "rill-tests/graphics/test_7.R#plot-no-arguments": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/graphics/test_7.R#plot-only-named": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/graphics/test_7.R#plot-y-only": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/graphics/test_2.R#curve-bare-name-not-function": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/graphics/test_2.R#curve-bare-name-unbound": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/graphics/test_2.R#curve-type-kept": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/graphics/test_5.R#qqline-probs": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/graphics/test_4.R#legend-columns": {
