@@ -197,13 +197,18 @@ const html = (r) => r.chunks.join("");
     is("[onlytextwidth]", x + "\\begin{columns}" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row100.000% 50.000% row 39.83pt 30.00% 40.000%", "a row without a width in one with");
   }
   // (a row with a length: its columns' parts are of what the row is in, a minipage or a column, one of no width too)
-  const inner = (x) => [...html(deck("", "\\begin{frame}" + x + "\\end{frame}")).matchAll(/style="width:([\d.]+(?:%|cqw|pt))/g)].map((m) => m[1]).join(" ");
+  const widths = (x) => [...html(deck("", x)).matchAll(/style="width:([\d.]+(?:%|cqw|pt))/g)].map((m) => m[1]).join(" ");
+  const inner = (x) => widths("\\begin{frame}" + x + "\\end{frame}");
   const of5 = "\\begin{columns}[totalwidth=5cm]" + cm(".4\\textwidth", "1cm") + "\\end{columns}", mini = (x) => "\\begin{minipage}{.5\\textwidth}" + x + "\\end{minipage}";
   const same = (x, want, what) => check(inner(x) === want, what, [inner(x), want]);
   same(of5, "33.808cqw 37.866cqw 6.761cqw", "a part of the text in a row with a length");
   same(mini(of5), "50.00% 33.808cqw 18.933cqw 6.761cqw", "a part of a minipage");
   same("\\begin{columns}\\column{.5\\textwidth}" + mini(of5) + "\\end{columns}", "50.00% 50.00% 33.808cqw 9.466cqw 6.761cqw", "a part of a minipage in a column");
   same("\\begin{columns}[onlytextwidth]\\column{0pt}" + of5 + "\\end{columns}", "100.000% 0.000cqw 33.808cqw 0.000cqw 6.761cqw", "a part of a column of no width");
+  // (outside a frame there is no slide to be a share of: a share of what the row is in)
+  const out = (x, want, what) => check(widths(x + "\\begin{frame}F\\end{frame}") === want, what, [widths(x + "\\begin{frame}F\\end{frame}"), want]);
+  out(of5, "35.713% 112.003% 19.999%", "outside a frame: a length a share of the text");
+  out("\\begin{columns}[onlytextwidth]\\column{0pt}" + of5 + "\\end{columns}", "100.000% 0.000% 0.000% 0.000% 19.999%", "outside a frame, in a column of no width");
   const sp = row("[onlytextwidth]", "\\column<only@2>{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta");
   check(/class="bcols spread" style="width:100\.000%"><span style="font-size:0"> <\/span><div class="minipage col-c ov"[^>]*>.*?<\/div><\/div><span style="font-size:0"> <\/span><div class="minipage col-c"/.test(sp), "a space of no width before each column", at(sp));
   const cent = html(deck("", "\\begin{frame}{F}\\centering\\begin{columns}[onlytextwidth]" + two + "\\end{columns}\\end{frame}"));
