@@ -22,7 +22,7 @@ import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, typ
 import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
-import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
@@ -3978,6 +3978,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       send(ws, { t: "revoked" });
       ws.close(4401, "session ended");
     }
+    this.feedsCheck();
     // (a test seam: the revoke recorded, its fences not yet delivered)
     if (a.testNoFence && testMode(this.env)) return { complete: false };
     // (the first FENCES_AT_ONCE now, the rest from the alarm; complete only when none is due)
@@ -4079,6 +4080,31 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const devices = JSON.parse(String(this.one("SELECT devices FROM e2e_head WHERE id = 1")!.devices)) as string[];
     return a.device !== null && devices.includes(a.device) ? "current" : "none";
   }
+  /**
+   * Whether `device`, by `session`, may be told of a volume's changes (volume.ts, the feed): it is the account's now, and
+   * the session wasn't revoked here.  `feed`: the volume has a socket of theirs open until then, so it is asked to look
+   * again (feedCheck) when a device or a session may have ended.
+   */
+  async cloudFeed(a: { device: string; session: string; feed?: { vid: string; until: number } }): Promise<boolean> {
+    if (a.feed) {
+      this.feedsTable();
+      this.sql.exec("DELETE FROM cloud_feeds WHERE until <= ?", Date.now());
+      this.sql.exec("INSERT INTO cloud_feeds (vid, until) VALUES (?, ?) ON CONFLICT(vid) DO UPDATE SET until = max(until, excluded.until)", a.feed.vid, a.feed.until);
+    }
+    if ((await this.cloudDevice(a)) === "none") return false;
+    return !this.exists() || !this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", a.session);
+  }
+  private feedsTable() {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS cloud_feeds (vid TEXT PRIMARY KEY, until INTEGER NOT NULL)");
+  }
+  /** The volumes with feed sockets open look at them again: after a change of the key chain, or a session's end.  Never
+   * awaited by what made it so: a volume that can't be asked now asks before it next sends anything. */
+  private feedsCheck() {
+    const ns = (this.env as { SYNC_VOLUME?: Namespace<{ feedCheck(): Promise<void> }> }).SYNC_VOLUME;
+    if (!ns || !this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'cloud_feeds'")) return;
+    const open = this.sql.exec("SELECT vid FROM cloud_feeds WHERE until > ?", Date.now()).toArray() as Row[];
+    this.ctx.waitUntil(Promise.allSettled(open.map((r) => ns.get(ns.idFromName("vol:" + r.vid)).feedCheck())));
+  }
   /** Whether a device proved itself for a cloud token (web/workspace/e2e/cloud-token.mjs). */
   async cloudProof(a: { account: string; device: unknown; challenge: unknown; sig: unknown }): Promise<Result<boolean>> {
     return attemptAsync(async () => {
@@ -4127,7 +4153,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         const wait = this.e2eAppends.take(1, this.e2eNow());
         if (wait) throw new SyncError("rate", "too many key-chain changes; wait", { retry_after: wait });
       }
-      return store.append(a, {
+      const out = await store.append(a, {
         // (an account's index log is either plaintext or sealed, never both: no chain begins over changes already in the
         // clear, decided in the append's own transaction, so a plaintext op can't land between this check and the chain)
         genesis: () => {
@@ -4148,6 +4174,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           if (wait) throw new SyncError("rate", "too many resets; wait", { retry_after: wait });
         },
       });
+      this.feedsCheck();
+      return out;
     });
   }
 

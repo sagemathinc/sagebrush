@@ -8,14 +8,9 @@
 //   node web/cloud/sync/test-cloud-device.mjs
 import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
-import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
-import { keyFromSeed } from "../../workspace/fleet/core/ed25519.mjs";
-import { b64 as b64u, idOfBytes, newId, random } from "../../workspace/fleet/core/bytes.mjs";
-import * as E from "../../workspace/e2e/core/index.mjs";
+import { b64u, chainOf, e2eIdOf, hashOf } from "./test-chain.mjs";
 import { cloudTokenMessage } from "../../workspace/e2e/cloud-token.mjs";
-import { hpkeDouble as hpke } from "../../workspace/e2e/hpke-double.mjs";
 
-useCrypto(webCrypto());
 const page = (f) => import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/" + f)));
 const [{ CloudClient, CloudError }, { pageDevice }] = await Promise.all([page("cloud-client.ts"), page("cloud-device.ts")]);
 
@@ -28,8 +23,6 @@ function ok(cond, what) {
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const b64 = (s) => Buffer.from(s).toString("base64");
 const text = (b) => new TextDecoder().decode(b);
-const hashOf = (id) => sha("sagebrush-account\n" + id);
-const e2eIdOf = (id) => idOfBytes(Uint8Array.from(Buffer.from(hashOf(id).slice(0, 32), "hex")));
 
 const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { SYNC_E2E: "1" } });
 try {
@@ -46,42 +39,8 @@ try {
   const cA1 = await h.signIn(A), cA2 = await h.signIn(A), cB = await h.signIn(B);
   for (const c of [cA1, cA2, cB]) ok((await h.enable(c)).status === 200, "sync on");
 
-  // ---- the key chain's side, with the E2E core
-  const ctx = { aud: "https://dev.sagebrush.space", account: e2eIdOf(A) };
-  const secrets = new Map();
-  const device = async (name) => {
-    const id = newId(), sign = await keyFromSeed(random(32)), kem = await E.newKem();
-    return { id, sign, kem, rec: { id, name, kind: "browser", sign: b64u(sign.raw), kem: b64u(kem.publicRaw) }, signer: E.deviceSigner(id, sign) };
-  };
-  const epoch = async (state) => {
-    const n = state ? state.epoch.n + 1 : 0, S = E.newEpochSecret();
-    const ring = n ? await E.sealKeyring({ S, account: ctx.account, meta: { epoch: n, generation: state.generation, suite: 1, prev: state.head, prev_ring: state.epoch.keyring?.hash ?? "" }, secret: secrets.get(n - 1) }) : null;
-    return { n, S, ring, epoch: { n, suite: 1, commit: await E.epochCommit(S, ctx.account, n), keyring: ring ? { hash: ring.hash } : null } };
-  };
-  let state = null;
-  const append = async (entry, by, who, S, n, ring = null) => {
-    const next = (await E.applyChainEntry(state, entry, ctx)).state, wrappers = [];
-    for (const r of who) wrappers.push(text(await E.wrapEpoch({ hpke, state: next, ctx, sender: by, recipient: r, n, S })));
-    const r = await req(cA1, "POST", "/api/sync/v1/e2e/chain", { json: { entry: text(entry), keyring: ring ? b64u(ring.bytes) : null, wrappers } });
-    ok(r.status === 201, `chain append: ${r.status} ${JSON.stringify(r)}`);
-    secrets.set(n, S);
-    state = next;
-  };
-  const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
-  const toRecovery = { kind: "recovery", id: ctx.account };
-  const genesis = async (d) => {
-    const ep = await epoch(null);
-    await append(await E.sealEntry(d.signer, E.nextBody(null, ctx, "genesis", { device: d.rec, recovery: { sign: b64u(rk.sign.raw), kem: b64u(rk.kem.publicRaw) }, epoch: ep.epoch }), d.sign, { recovery: rk.sign }), d, [{ kind: "device", id: d.id }, toRecovery], ep.S, 0);
-  };
-  const add = async (by, d) => {
-    const draft = E.nextBody(state, ctx, "add", { device: d.rec, pop: null }), pre = await E.preEntryHash(draft);
-    const ch = await E.challenge(hpke, d.kem.publicRaw, pre), mac = await E.respond(hpke, d.kem, ch.enc, pre);
-    await append(await E.sealEntry(by.signer, { ...draft, pop: { enc: b64u(ch.enc), mac: b64u(mac) } }, by.sign, { device: d.sign }), by, [{ kind: "device", id: d.id }], secrets.get(state.epoch.n), state.epoch.n);
-  };
-  const remove = async (by, d) => {
-    const ep = await epoch(state);
-    await append(await E.sealEntry(by.signer, E.nextBody(state, ctx, "remove", { remove: d.id, epoch: ep.epoch }), by.sign), by, [{ kind: "device", id: by.id }, toRecovery], ep.S, ep.n, ep.ring);
-  };
+  // ---- the key chain's side
+  const { ctx, device, genesis, add, remove } = await chainOf(e2eIdOf(A), (json) => req(cA1, "POST", "/api/sync/v1/e2e/chain", { json }), ok);
 
   // ---- a device's proof for a session, and the token it gets
   const sign = async (d, challenge, o = {}) => b64u(await (o.by ?? d).sign.sign(cloudTokenMessage({ ...ctx, challenge, signer: d.id, ...(o.signed ?? {}) })));

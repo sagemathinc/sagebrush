@@ -170,6 +170,9 @@ export class SyncVolume extends Volume {
   async testFailCopy() { this.failCopy = true; }
   // (the next get throws, as a transient bucket failure)
   async testFailGet() { this.failGet = true; }
+  /** (told that a device or a session may have ended, it does nothing: as when that call never arrives) */
+  async testDeaf(a) { this.deaf = a.deaf; }
+  async feedCheck() { if (!this.deaf) return super.feedCheck(); }
   // (the object stopped where it is, what it stored kept: its next call starts it again)
   async testRestart() { await this.ctx.storage.sync(); this.ctx.abort("restarted by a test"); }
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in

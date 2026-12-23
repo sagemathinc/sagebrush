@@ -31,6 +31,9 @@
 //   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config   (one Range at most)
 //   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
 //                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}
+//   WS   /api/cloud/v1/volumes/<vid>/feed?since=<generation>   {type: "head", generation, snapshot, device, time_ms}: each
+//                                                              new HEAD, and HEAD as it is if since is another (or absent).
+//                                                              The token is the second subprotocol, after FEED_PROTOCOL
 //   GET  /api/cloud/v1/own                                     {vid: the account's own volume ("My files"), or null}
 //   POST /api/cloud/v1/own                                     {vid: one of the account's volumes} -> {vid}: claimed as
 //                                                              its own if it has none, else the one it has (set once)
@@ -38,7 +41,7 @@ import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
 import { allowed, testMode } from "../../sync/env.ts";
 import { r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
-import { HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
+import { FEED_PROTOCOL, HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
 import type { SyncAccount } from "./account.ts";
 
@@ -99,12 +102,13 @@ async function sealOk(key: string, kind: string, session: string, v: string, lif
 /** A cloud token's kind: a session's (device null) or, `<device>.` before it, one of the account's devices'. */
 const tokenKind = (device: string | null) => (device === null ? "cloud-v1" : `cloud-device-v1\n${device}`);
 const tokenFor = async (key: string, session: string, device: string | null, expires: number) => (device === null ? "" : device + ".") + (await sealFor(key, tokenKind(device), session, expires));
-/** The device a request's cloud token names (null: a session's own token), or false when it isn't this session's. */
-async function tokenOf(key: string, session: string, header: string | null): Promise<string | null | false> {
+/** The device a request's cloud token names (null: a session's own token) and when it lapses, or false when it isn't
+ *  this session's. */
+async function tokenOf(key: string, session: string, header: string | null): Promise<{ device: string | null; expires: number } | false> {
   const m = /^Bearer (?:([a-z2-7]{26})\.)?(\d{1,16}\.[0-9a-f]{64})$/.exec(header ?? "");
   if (!m) return false;
   const device = m[1] ?? null;
-  return (await sealOk(key, tokenKind(device), session, m[2], CLOUD.tokenMs)) ? device : false;
+  return (await sealOk(key, tokenKind(device), session, m[2], CLOUD.tokenMs)) ? { device, expires: Number(m[2].split(".")[0]) } : false;
 }
 
 const accountOf = (env: CloudEnv, owner: string) => {
@@ -207,18 +211,21 @@ async function body(req: Request, allowEmpty = false): Promise<Record<string, un
  * session's cloud token, and the device-membership hook; the account's hash, which each volume call checks against the
  * volume's owner.  A Response when it fails.
  */
-export async function authed(req: Request, env: CloudEnv, url: URL): Promise<{ who: { id: string; session: string }; owner: string; device: string } | Response> {
+export async function authed(req: Request, env: CloudEnv, url: URL): Promise<{ who: { id: string; session: string }; owner: string; device: string; until: number } | Response> {
   if (!sameOrigin(req, url)) return no(403, "forbidden", "this site's pages only");
   const who = await sessionOf(req, env);
   if (!who) return no(401, "forbidden", "sign in");
   if (!allowed(env, who.id)) return no(404, "missing", "not found");
-  const device = await tokenOf(env.SYNC_URL_KEY!, who.session, req.headers.get("authorization"));
-  if (device === false) return no(401, "forbidden", "a cloud token is required");
+  // (a browser's WebSocket can't send Authorization: its token is offered as a subprotocol, and only there)
+  const offered = req.headers.get("upgrade")?.toLowerCase() === "websocket" ? (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim()) : null;
+  const bearer = offered ? (offered.length === 2 && offered[0] === FEED_PROTOCOL ? "Bearer " + offered[1] : null) : req.headers.get("authorization");
+  const token = await tokenOf(env.SYNC_URL_KEY!, who.session, bearer);
+  if (token === false) return no(401, "forbidden", "a cloud token is required");
   const owner = await accountHash(who.id);
-  const member = await memberOf(env, { session: who.session, owner, device });
+  const member = await memberOf(env, { session: who.session, owner, device: token.device });
   if (member === "stale") return no(401, "forbidden", "a new cloud token is required");
   if (member === "removed") return no(403, "removed", "this device was removed from the account");
-  return { who, owner, device: member.device };
+  return { who, owner, device: member.device, until: Math.min(token.expires, who.expires * 1000) };
 }
 
 /** /api/cloud/v1/*, or null for any other path. */
@@ -290,6 +297,14 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   const vid = path[1];
   if (!VID.test(vid)) return no(404, "missing", "not found");
   const rest = path.slice(2).join("/");
+  if (req.method === "GET" && rest === "feed") {
+    if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return no(426, "invalid", "a WebSocket upgrade");
+    const since = url.searchParams.get("since");
+    if (since !== null && !/^\d{1,15}$/.test(since)) return no(400, "invalid", "since: a generation");
+    // (whose the socket is, checked above; the volume trusts only these, which only this Worker can send it)
+    const h = { upgrade: "websocket", "x-cloud-owner": owner, "x-cloud-account": a.who.id, "x-cloud-session": a.who.session, "x-cloud-device": member.device, "x-cloud-until": String(a.until), "x-cloud-since": since ?? "-1" };
+    return vol(vid).fetch(new Request("https://volume/feed", { headers: h }));
+  }
   if (req.method === "GET" && rest === "head") return fromVol(await vol(vid).head({ owner }), (v) => json(200, v));
   if (req.method === "GET" && rest === "keys") return fromVol(await vol(vid).keyIds({ owner }), (v) => json(200, v));
   if (req.method === "POST" && rest === "pushes") {

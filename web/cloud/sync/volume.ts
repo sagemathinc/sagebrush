@@ -4,17 +4,18 @@
 // object's SHA-256, copies them all to keys not yet there, and then moves HEAD by a conditional PUT (compare-and-swap),
 // at generation base + 1.  A stale base, or a commit that lost the race, is answered 409 with HEAD as it is.
 //
-// DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the feed WebSocket and its
-// replay, locator objects and their compaction, the prune lease, the calls to sweep and
+// DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): locator objects and their compaction, the prune lease, the calls to sweep and
 // purge, and billing beyond recording declared_bytes.
 import { DurableObject } from "cloudflare:workers";
 import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
 import { R2_AUTH, r2Config } from "./r2-auth.mjs";
+import { pastEnd, sessionEnd, SESSION_CHECK_DUE } from "./session-end.ts";
 import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
 
-/** The account object's one method a commit calls (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
-/** what a volume asks of its account's object: what a device is to it now, and to tell its sockets of a new HEAD */
-type VolumeAccount = { cloudDevice(a: { device: string }): Promise<"session" | "current" | "none">; volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
+/** The account object's methods called here (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
+/** what a volume asks of its account's object: what a device is to it now (and, for the feed, its session; with
+ *  `feed`, the account calls feedCheck here when either may have ended), and to tell its sockets of a new HEAD */
+type VolumeAccount = { cloudDevice(a: { device: string }): Promise<"session" | "current" | "none">; cloudFeed(a: { device: string; session: string; feed?: { vid: string; until: number } }): Promise<boolean>; volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
 
 export const VOLUME = {
   /** a push's lease, renewed while it uploads */
@@ -45,7 +46,27 @@ export const VOLUME = {
   packsMax: 1000,
   /** a HEAD's locator, kept as given (no locator objects in this subset) */
   locatorMax: 64 * 1024,
+  /** feed sockets open at once on a volume: past it the oldest is closed */
+  feedSockets: 64,
 };
+/** The feed's subprotocol (a browser's WebSocket sends no Authorization: its token is the second protocol it offers,
+ *  never in the address, which is logged) */
+export const FEED_PROTOCOL = "sagebrush-cloud";
+/** Why the server closed a feed socket, beside SESSION_CHECK_DUE (connect again, with a fresh token) */
+export const FEED_CLOSED = {
+  /** the client sent something: the feed takes only "ping" */
+  bad: 4400,
+  /** the session ended, or the device was removed */
+  ended: 4401,
+  /** too many sockets on this volume: the oldest goes */
+  many: 4408,
+  /** the volume was deleted */
+  deleted: 4410,
+};
+/** What a feed socket carries across hibernation: whose it is, when its token lapses, and the generation it was last
+ *  told (`told`: by this socket, not the one the client connected with) */
+type Feed = { account: string; owner: string; device: string; session: string; until: number; generation: number; told: boolean };
+type FeedHead = Pick<Head, "generation" | "snapshot" | "device" | "time_ms">;
 export const HEX64 = /^[0-9a-f]{64}$/;
 /** a volume id: 26 lowercase base32 characters, random, never derived from a name (§1) */
 export const VID = /^[a-z2-7]{26}$/;
@@ -448,17 +469,118 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     }
     this.sql.exec("DELETE FROM pushes WHERE push_id = ?", a.push_id);
     this.set("declared_bytes", String(a.declared_bytes));
+    this.ctx.waitUntil(this.feedTell(next));
     // (the account's sockets are told; a failure to tell is a later pull's, never the commit's)
     try {
-      const ns = this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
+      const ns = this.accounts();
       if (ns) await ns.get(ns.idFromName("acct:" + a.owner)).volumeHead({ vid, generation: next.generation, snapshot: a.snapshot, device: a.device });
     } catch {}
     return { ok: { generation: next.generation } };
   }
 
+  private accounts() {
+    return this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
+  }
+
+  // ---- the change feed (§3): a socket is told each new HEAD, {type: "head", generation, snapshot, device, time_ms},
+  // each generation at most once and never an older one after a newer. A client connects with the generation it has
+  // (`since`); if HEAD is another, HEAD is the first thing it is told. HEAD alone, not the generations between: each is
+  // the whole volume, so the newest is all there is to pull (and its snapshot's parents say what came before).
+  //
+  // Nothing is sent before asking that the device is still the account's and its session still live. Both are also asked
+  // when the account says either may have ended (feedCheck), and a socket lasts no longer than the token it came with
+  // (15 minutes). A client pings when it connects, and to find a connection that died. No alarm ends it then: a quiet one past its end is told nothing, and is closed when next looked at.
+
+  /** The feed's upgrade, from the Worker, which checked the origin, the session, the token and the device. */
+  async fetch(req: Request): Promise<Response> {
+    const h = (k: string) => req.headers.get("x-cloud-" + k) ?? "";
+    const no = (status: number, code: string) => Response.json({ error: { code, message: code } }, { status });
+    const att: Feed = { account: h("account"), owner: h("owner"), device: h("device"), session: h("session"), until: Number(h("until")), generation: Number(h("since")), told: false };
+    if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return no(426, "invalid");
+    const o = this.own(att.owner);
+    if ("error" in o) return no(o.error.status, o.error.code);
+    // (the account keeps that this volume has a socket open until then: what may end one is told here at once)
+    const ns = this.accounts();
+    const live = ns ? await ns.get(ns.idFromName("acct:" + att.owner)).cloudFeed({ device: att.device, session: att.session, feed: { vid: o.ok, until: att.until } }).catch(() => null) : null;
+    if (live === null) return no(503, "unavailable");
+    if (!live) return no(403, "removed");
+    const again = this.own(att.owner);
+    if ("error" in again) return no(again.error.status, again.error.code);
+    // ---- from here to acceptWebSocket, nothing awaits
+    const open = this.ctx.getWebSockets();
+    if (open.length >= VOLUME.feedSockets) open.reduce((a, b) => ((a.deserializeAttachment() as Feed).until <= (b.deserializeAttachment() as Feed).until ? a : b)).close(FEED_CLOSED.many, "too many sockets on this volume");
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    server.serializeAttachment(att);
+    // (asked again now that the socket is among those feedCheck looks at: an end told before that is not missed)
+    this.ctx.waitUntil(this.feedCatchUp(server, o.ok));
+    return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": FEED_PROTOCOL } });
+  }
+  async webSocketMessage(ws: WebSocket) {
+    ws.close(FEED_CLOSED.bad, "the feed takes only ping");
+  }
+  async webSocketClose(ws: WebSocket) {
+    try { ws.close(); } catch {}
+  }
+
+  /** The sockets among `list` that may be told something now; the others are closed. */
+  private async feedLive(list: WebSocket[]): Promise<WebSocket[]> {
+    const asked = new Map<string, Promise<"live" | "ended" | "unknown">>();
+    const ask = async (f: Feed): Promise<"live" | "ended" | "unknown"> => {
+      const ns = this.accounts();
+      if (!ns) return "unknown";
+      try {
+        const [device, session] = await Promise.all([ns.get(ns.idFromName("acct:" + f.owner)).cloudFeed({ device: f.device, session: f.session }), sessionEnd(this.env, f.session, f.account, false)]);
+        return !device || session === "gone" ? "ended" : session === "unknown" ? "unknown" : "live";
+      } catch {
+        return "unknown";
+      }
+    };
+    const out = await Promise.all(list.map(async (ws) => {
+      const f = ws.deserializeAttachment() as Feed;
+      if (pastEnd(f.until)) { ws.close(SESSION_CHECK_DUE, "connect again"); return null; }
+      const k = f.device + " " + f.session;
+      if (!asked.has(k)) asked.set(k, ask(f));
+      const is = await asked.get(k)!;
+      if (is === "live" && !pastEnd(f.until)) return ws;
+      // (one that can't be asked about is told nothing: it connects again, and is asked about afresh)
+      if (is === "ended") ws.close(FEED_CLOSED.ended, "this device or its session ended");
+      else ws.close(SESSION_CHECK_DUE, "connect again");
+      return null;
+    }));
+    return out.filter((ws) => ws !== null);
+  }
+  private feedSend(ws: WebSocket, h: FeedHead) {
+    const f = ws.deserializeAttachment() as Feed;
+    // (told already, by a commit that came while this one was asking. A client's own `since` is only what it says: one
+    // ahead of HEAD is told HEAD as well)
+    if (f.told ? h.generation <= f.generation : h.generation === f.generation) return;
+    try {
+      ws.send(JSON.stringify({ type: "head", generation: h.generation, snapshot: h.snapshot, device: h.device, time_ms: h.time_ms }));
+      ws.serializeAttachment({ ...f, generation: h.generation, told: true } satisfies Feed);
+    } catch {
+      // (closed meanwhile)
+    }
+  }
+  private async feedTell(h: FeedHead) {
+    for (const ws of await this.feedLive(this.ctx.getWebSockets())) this.feedSend(ws, h);
+  }
+  private async feedCatchUp(ws: WebSocket, vid: string) {
+    if (!(await this.feedLive([ws])).length) return;
+    const h = await this.readHead(vid).catch(() => null);
+    if (h) this.feedSend(ws, h.head);
+    // (HEAD couldn't be read: the client connects again rather than wait for the next commit to learn of this one)
+    else ws.close(SESSION_CHECK_DUE, "connect again");
+  }
+  /** A device or a session of the account may have ended: the sockets it had here are closed. */
+  async feedCheck(): Promise<void> {
+    await this.feedLive(this.ctx.getWebSockets());
+  }
+
   /** Null if `device` is still one of account `owner`'s; else the refusal (also when its account can't say). */
   private async stillDevice(owner: string, device: string): Promise<VolErr | null> {
-    const ns = this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
+    const ns = this.accounts();
     const is = ns ? await ns.get(ns.idFromName("acct:" + owner)).cloudDevice({ device }).catch(() => null) : null;
     if (is === null) return err(503, "unavailable", "this device's membership couldn't be checked; nothing was committed");
     return is === "none" ? err(403, "removed", "this device isn't one of the account's now: nothing was committed") : null;
@@ -575,6 +697,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
   /** The delete itself, decided already ("deleting" holds the time before which it isn't called done, see settleMs). */
   private async deleteNow(vid: string): Promise<VolResult<Deleted>> {
+    for (const ws of this.ctx.getWebSockets()) ws.close(FEED_CLOSED.deleted, "this volume was deleted");
     const c = r2Config(this.env);
     if ("missing" in c) return err(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
     const quiet = Date.now() + this.ahead >= Number(this.get("deleting"));
