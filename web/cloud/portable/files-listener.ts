@@ -11,9 +11,9 @@ import { pipeline } from "node:stream/promises";
 const KEEP_ALIVE_MS = 150_000;
 
 /** How long a reader may take nothing of what waits for it before it's cut off: one that stopped reading would hold its
- * file and some memory for good.  Whatever its computer takes starts it again (in steps of up to 64 KB, so about 0.5 KB/s
- * is enough), and it doesn't run while the file is read */
-const STALL_MS = 120_000;
+ * file and some memory for good.  It doesn't run while the file is read.  Behind a proxy the reader is the proxy, and that
+ * takes nothing until about 1 MB of what it holds has gone to the visitor: hence the long time, enough at 0.6 KB/s */
+const STALL_MS = 30 * 60_000;
 /** Answers under way at once, from one address and in all.  Past the first the address is refused (503); past the second
  * the address with the most loses its oldest, so strangers who hold files open can't keep everyone else out.  One held
  * open takes about 2 MB.  An answer is one file and lasts as long as its download, so many people fit behind one address */
@@ -26,7 +26,8 @@ export interface FilesListener { hostname: string; port: number; stop(force?: bo
 interface Under { s: ServerResponse; port: number | undefined; who: string; waits: string | null; since: number }
 
 /** What the kernel still holds for the readers of our connections, by the reader's port (/proc/net/tcp).  Only this shows a
- * slow reader taking some: the stream asks for more only once about 1 MB has gone, and bytesWritten counts what waits.
+ * slow reader taking some: the stream asks for more only once about 1 MB has gone, and under Bun socket.bytesWritten
+ * counts what is queued, not what has left.
  * (Two readers with one port, at two addresses, show as one: either's progress then counts for both) */
 function unsent(ours: number): Map<number, string> {
   const m = new Map<number, string>();
@@ -54,9 +55,9 @@ type Who = (req: Request, peer: string) => string;
 type Enter = (s: ServerResponse, port: number | undefined, who: string) => (() => void) | null;
 
 /** `handle` gets each request without a body (the files origin takes none) and its peer's address; `who`: the address a
- * request counts for */
+ * request counts for (network()) */
 export async function listenFiles(hostname: string, port: number, handle: Handle, who: Who = (_, peer) => peer, limits: FilesLimits = {}): Promise<FilesListener> {
-  const { stallMs = STALL_MS, perAddress = PER_ADDRESS, inAll = IN_ALL } = limits;
+  const { stallMs = STALL_MS, perAddress = PER_ADDRESS, inAll = Math.max(IN_ALL, 3 * perAddress) } = limits;
   // (oldest first)
   const under = new Set<Under>();
   const enter: Enter = (s, port, who) => {
@@ -112,6 +113,23 @@ export async function listenFiles(hostname: string, port: number, handle: Handle
   };
 }
 
+/** What an address counts as: itself, or an IPv6 one's first 64 bits, which one home or one machine usually has all of */
+export function network(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  let h: string;
+  try {
+    // (one spelling for each address, "::" for its zeros)
+    h = new URL(`http://[${ip.replace(/%.*$/, "")}]`).hostname.slice(1, -1);
+  } catch {
+    return ip;
+  }
+  const [head, tail] = h.split("::").map((x) => (x ? x.split(":") : []));
+  const g = tail ? [...head, ...Array<string>(8 - head.length - tail.length).fill("0"), ...tail] : head;
+  // (an IPv4 address written as IPv6)
+  if (g.slice(0, 6).join() === "0,0,0,0,0,ffff") return [g[6], g[7]].flatMap((x) => [parseInt(x, 16) >> 8, parseInt(x, 16) & 255]).join(".");
+  return `${g.slice(0, 4).join(":")}::/64`;
+}
+
 /** Passes a body on, and fails it when its bytes turn out more or fewer than the length stated */
 function exactly(stated: string | null): (body: AsyncIterable<Uint8Array>) => AsyncIterable<Uint8Array> {
   return async function* (body) {
@@ -138,9 +156,9 @@ async function answer(q: IncomingMessage, s: ServerResponse, handle: Handle, who
       return;
     }
     const peer = q.socket.remoteAddress ?? "unknown";
-    leave = enter(s, q.socket.remotePort, who(req, peer));
+    leave = enter(s, q.socket.remotePort, network(who(req, peer)));
     if (!leave) {
-      s.writeHead(503, { "retry-after": "5" }).end("too many downloads at once from this address\n");
+      s.writeHead(503, { "retry-after": "5", "content-type": "text/plain; charset=utf-8" }).end("This site is sending many files to your network right now. Please try again in a few seconds.\n");
       return;
     }
     r = await handle(req, peer);

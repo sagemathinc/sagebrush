@@ -3,7 +3,7 @@
 //
 //   bun web/cloud/portable/test/files-limits.ts
 import { readdirSync } from "node:fs";
-import { listenFiles, type FilesLimits } from "../files-listener";
+import { listenFiles, network, type FilesLimits } from "../files-listener";
 
 let count = 0, failures = 0;
 const ok = (c: unknown, what: string) => {
@@ -114,6 +114,39 @@ const listen = (limits: FilesLimits) =>
   const again = [...(await readers(one.port, "/big")), ...(await readers(one.port, "/big"))];
   ok(whole(again) === 2, `and a place is given back: with one for each address, two downloads after each other (${whole(again)} of 2)`);
   one.stop(true);
+}
+
+// ---- an IPv6 address counts by its first 64 bits, an IPv4 one as itself however it is written
+{
+  const same = [["2001:db8:1:2::5", "2001:db8:1:2:ffff:1:2:3"], ["2001:DB8:1:2:0:0:0:5", "2001:db8:1:2::"], ["::ffff:192.0.2.7", "192.0.2.7"], ["fe80::1%eth0", "fe80::2"]];
+  const other = [["2001:db8:1:2::5", "2001:db8:1:3::5"], ["192.0.2.7", "192.0.2.8"], ["::ffff:192.0.2.7", "::ffff:192.0.2.8"], ["::1", "2001:db8::1"]];
+  ok(same.every(([a, b]) => network(a) === network(b)) && other.every(([a, b]) => network(a) !== network(b)) && network("unknown") === "unknown", `what counts as one address (${[...same, ...other].map(([a, b]) => `${network(a)} ${network(b)}`).join("; ")})`);
+  const l = await listen({ perAddress: 2 });
+  open = 0;
+  const two = [readers(l.port, "/big", { who: "2001:db8::1", secs: 1.5 }), readers(l.port, "/big", { who: "2001:db8::2", secs: 1.5 })];
+  await until(() => open === 2);
+  const [third, away] = [await readers(l.port, "/big", { who: "2001:db8::3" }), await readers(l.port, "/big", { who: "2001:db8:0:1::3" })];
+  ok(third[0][0] === 503 && away[0][0] === 200, `with two each, a third from one /64 is refused, one from the next isn't (${third[0][0]}, ${away[0][0]})`);
+  await Promise.all(two);
+  l.stop(true);
+}
+
+// ---- a classroom behind one address, with the listener's own numbers; and the number the site's owner sets
+{
+  const l = await listen({});
+  open = 0;
+  const room = readers(l.port, "/big", { who: "school", n: 90, secs: 2 });
+  ok(await until(() => open === 90), `90 people behind one address download at the same moment (${open} under way)`);
+  const other = await readers(l.port, "/big", { who: "home" });
+  const got = await room;
+  ok(got.length === 90 && got.every((x) => x.join() === `200,${SIZE}`) && other.join() === `200,${SIZE}`, `…and each gets the whole file, as does someone elsewhere (${got.filter((x) => x.join() === `200,${SIZE}`).length} of 90)`);
+  l.stop(true);
+  const small = await listen({ perAddress: 4 }), large = await listen({ perAddress: 130 });
+  const [a, b] = await Promise.all([readers(small.port, "/big", { n: 5, secs: 1 }), readers(large.port, "/big", { n: 130, secs: 1 })]);
+  const refused = (x: [number, number][]) => x.filter(([s]) => s === 503).length;
+  ok(refused(a) === 1 && refused(b) === 0, `the owner's number counts: of 5 at once ${refused(a)} is refused with 4, of 130 none with 130 (${refused(b)})`);
+  small.stop(true);
+  large.stop(true);
 }
 console.log(`${count - failures}/${count} checks passed`);
 process.exit(failures ? 1 : 0);

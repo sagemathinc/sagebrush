@@ -195,6 +195,7 @@ mutant slow-source-cut-off files-limits 'if (u.s.writableLength > 0) waiting' 'i
 mutant one-address-takes-all files-limits '(by.get(who)?.length ?? 0) >= perAddress' 'false'
 mutant no-limit-in-all files-limits 'under.size >= inAll' 'false'
 mutant another-address-loses files-limits 'b.length > a.length ? b : a' 'b'
+mutant ipv6-each-its-own files-limits 'network(who(req, peer))' 'who(req, peer)'
 mutant place-never-given-back files-limits '    leave();' ''
 echo "mutants surviving: $failures"
 exit $failures

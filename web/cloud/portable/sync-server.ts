@@ -72,6 +72,8 @@ export interface SyncServerOptions {
     engines: PortableR2Bucket;
     filesHostname?: string;
     filesPort?: number;
+    /** answers the files listener may have under way for one address (files-listener.ts); its own number otherwise */
+    downloadsPerAddress?: number;
     /** the UTC hour the daily jobs run at or after (daily.ts); default 9; 24 or more: never (tests) */
     dailyHourUtc?: number;
     /** tests only: each request as the files Worker receives it */
@@ -389,7 +391,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
       if (e instanceof ActorRefused || (e as { retryable?: boolean }).retryable) return new Response("try again later", { status: 503, headers: { "retry-after": "5" } });
       throw e;
     }
-  }, clientIp) : null;
+  }, clientIp, { perAddress: opts.site.downloadsPerAddress }) : null;
   runtime.start();
   // (the site's daily jobs, under their durable claim: daily.ts)
   const daily = scheduled && (opts.site?.dailyHourUtc ?? 9) < 24 ? startDaily(d1.db, "site", scheduled, { hourUtc: opts.site?.dailyHourUtc ?? 9 }) : null;

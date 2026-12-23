@@ -371,6 +371,13 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
     const all = [run("check", "--data", bdir, "--share", share), run("serve", "--data", bdir, "--share", share), run("admin", "--data", bdir, "relay-token", "user@example.org")];
     ok(all.every((x) => x.status !== 0 && /config\.json: relay\.accounts/.test(x.stdout + x.stderr) && !/TypeError/.test(x.stdout + x.stderr)), `config.json with relay ${JSON.stringify(relay)}: check, serve and relay-token say what's wrong with it (${all.map((x) => (x.stdout + x.stderr).slice(-160).trim()).join(" | ")})`);
   }
+  for (const n of [0, -1, 1.5, "100", null]) {
+    writeFileSync(join(bdir, "config.json"), JSON.stringify({ ...base, downloads_per_address: n }), { mode: 0o600 });
+    const all = [run("check", "--data", bdir, "--share", share), run("serve", "--data", bdir, "--share", share)];
+    ok(all.every((x) => x.status !== 0 && /config\.json: downloads_per_address is a whole number/.test(x.stdout + x.stderr)), `config.json with downloads_per_address ${JSON.stringify(n)}: check and serve say what's wrong with it`);
+  }
+  writeFileSync(join(bdir, "config.json"), JSON.stringify({ ...base, relay: {}, downloads_per_address: 400 }), { mode: 0o600 });
+  ok(!/downloads_per_address/.test(run("check", "--data", bdir, "--share", share).stdout), "…and 400 is fine");
   ok(run("relay", "--data", bdir, "off").status === 0 && !("relay" in JSON.parse(readFileSync(join(bdir, "config.json"), "utf8"))), "…and relay off mends it");
 }
 server.kill("SIGTERM");
