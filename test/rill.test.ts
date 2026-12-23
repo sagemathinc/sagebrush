@@ -1764,7 +1764,7 @@ test("§8.5: numbers turned into strings admit their long text at a large scipen
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
-import _rill
+import _rill, _rill.vecops, _rill.mkfactor  # (loaded before the measure: compiling a module isn't the value's memory)
 from _rill import mem
 from _rill.eval import Session
 reserved = [0]

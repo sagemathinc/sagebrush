@@ -32,6 +32,9 @@ BY_ARGS = {True: Lang(sym("["), [(None, sym("data")), (None, sym("x")), (None, M
            False: Lang(sym("["), [(None, sym("dd")), (None, sym("x")), (None, MISSING)])}
 
 
+INT_MAX = 2147483647  # R's .Machine$integer.max, 2^31 - 1
+
+
 class _Run:
     """One call of a grouping builtin: the frames what it evaluates runs under, and the errors it raises."""
     __slots__ = ("sess", "call", "name", "callback")
@@ -237,6 +240,14 @@ def _take_need(v):
 
 # ---------------------------------------------------------------- interaction
 
+def _missing_dropped(f):
+    """f's codes with those at an NA level missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
+    if None not in levels_of(f):
+        return f
+    levels = list(levels_of(f))
+    return RVector(f.type, [None if c is None or levels[c - 1] is None else c for c in f.data], f.attrs)
+
+
 def _unused_dropped(sess, f):
     return droplevels(sess, None, [("x", RVector(f.type, f.data, {k: a for k, a in f.attrs.items() if k != "names"}))])
 
@@ -366,8 +377,8 @@ def _split(run, args):
             # (R asks for drop only where f is a factor already: split(1:2, 1:2, drop = stop("d")) is no error)
             with run.under(at, *inner):
                 if _truth((yield from _force(vals["drop"], run.call)), "split(drop =)"):
-                    g = _unused_dropped(run.sess, g)
-    _check_lengths(run, n, g, at, inner)
+                    g = _unused_dropped(run.sess, _missing_dropped(g))
+    _check_lengths(run, n, g.data, at, inner)
     names = levels_of(g)
     temporaries, extra = _deal_need(n, len(names))
     # (each part's own attributes, and a data frame's part its list of columns)
@@ -377,9 +388,9 @@ def _split(run, args):
         return RList([take(rows) for rows in _deal(g, n)], {"names": chr_(list(names))})
 
 
-def _check_lengths(run, n, g, at, inner):
+def _check_lengths(run, n, codes, at, inner):
     """split()'s error for no groups to n values, and its warning where the groups aren't recycled whole."""
-    m = len(g.data)
+    m = len(codes)
     if n and not m:
         raise run.error("group length is 0 but data length > 0", at, *inner)
     if n and n % m:
@@ -439,7 +450,7 @@ def _unsplit(run, args):
             raise NotSupported("unsplit() by vectors of different lengths")
     else:
         g = _grouping(run.sess, f)
-        g = _unused_dropped(run.sess, g) if drop else g
+        g = _unused_dropped(run.sess, _missing_dropped(g)) if drop else g
     n = len(g.data)
     temporaries, extra = _deal_need(n, len(levels_of(g)))
     widths = [(2 * n, c.type) for c in parts[0].data] if is_df(parts[0]) else [(2 * n, "character")]
@@ -514,19 +525,31 @@ def _plain_scalar(v):
     return RVector(v.type, v.data)
 
 
-def _cells(run, fs, titles, n, every, each, vals):
-    """tapply()'s array: each(rows) (steps giving FUN's value) for every combination of fs's levels with rows (every:
-    for those without rows too), the first factor varying fastest."""
-    from .base import coerce_elt
-    extents = [len(levels_of(f)) for f in fs]
+def _count_cells(run, extents, at):
+    """The number of combinations of so many levels, or tapply()'s error at the call given."""
     count = 1
     for e in extents:
         count *= e
+    if count > INT_MAX:
+        raise run.error("total number of levels >= 2^31", at)
+    return count
+
+
+def _cells(run, fs, titles, n, every, each, vals, at):
+    """tapply()'s array: each(rows) (steps giving FUN's value) for every combination of fs's levels with rows (every:
+    for those without rows too), the first factor varying fastest.  at: tapply()'s own call, for its errors."""
+    from .base import coerce_elt
+    extents = [len(levels_of(f)) for f in fs]
+    count = _count_cells(run, extents, at)
     temporaries, extra = _deal_need(n, count)
     names = sum(extents)
     with mem.reserve(count, "character", *temporaries, (2 * count, "list"), (names, "character"), extra_bytes=extra):
         rows_of = [[] for _ in range(count)]
-        for i, c in enumerate(_combined(fs, n)):
+        codes = _combined(fs)
+        # (split() deals the rows, recycling the groups; tapply() has let other lengths through for a classed value only)
+        _check_lengths(run, n, codes, PLAIN, ("lapply", "split", *(("split.data.frame",) if every else ()), "split.default"))
+        for i in range(n):
+            c = codes[i % len(codes)]
             if c is not None:
                 rows_of[c].append(i)
         found = {}
@@ -553,11 +576,12 @@ def _cells(run, fs, titles, n, every, each, vals):
             return RList([found[c].data[0] if isinstance(found[c], RList) else _plain_scalar(found[c])
                           for c in range(count)], attrs)
         found = {c: _plain_scalar(v) for c, v in found.items()}
-        top = max((v.type for v in found.values()), key=RANK.get, default="logical")
-        top = max(top, kind, key=RANK.get) if fill is not None else top
+        own = max((v.type for v in found.values()), key=RANK.get, default="logical")
+        top = max(own, kind, key=RANK.get) if fill is not None else own
         data = [None if fill is None else coerce_elt(fill, kind, top)] * count
         for c, v in found.items():
-            data[c] = coerce_elt(v.data[0], v.type, top)
+            # (the values are first made one type among themselves, then the default's: TRUE beside 2 is "1", R 4.5.3)
+            data[c] = coerce_elt(coerce_elt(v.data[0], v.type, own), own, top)
         return RVector(top, data, attrs)
 
 
@@ -579,12 +603,21 @@ def _tapply_options(run, vals, found):
     return simplify, default
 
 
-def _combined(fs, n):
-    """Each row's combination of fs's levels, from 0, the first factor varying fastest; None where one is missing."""
+def _combined(fs):
+    """Each row's combination of fs's levels, from 0, the first factor varying fastest; None where one is missing.
+    Shorter factors are recycled along the longest."""
+    n = len(fs[0].data)
+    for f in fs:
+        m = len(f.data)
+        if n and m and max(n, m) % min(n, m):
+            raise NotSupported("tapply() of factors whose lengths aren't multiples of one another")
+        n = max(n, m) if n and m else 0
     out = [0] * n
     stride = 1
     for f in fs:
-        for i, c in enumerate(f.data):
+        data, m = f.data, len(f.data)
+        for i in range(n):
+            c = data[i % m]
             if c is None or out[i] is None:
                 out[i] = None
             else:
@@ -624,18 +657,23 @@ def _tapply(run, args):
         n, take = 0, None
     else:
         n, take = _taker(x, "tapply()")
-    if any(len(f.data) != n for f in fs):
+    # (the groups of a value with a class, a data frame, a factor or a Date, may have any length, R 4.5.3; a data frame's
+    # empty ones are data frames of no rows, and FUN is called on them)
+    every = is_df(x)
+    recycled = every or x is not NULL and "class" in (x.attrs or {})
+    if not recycled and any(len(f.data) != n for f in fs):
         raise run.error("arguments must have same length", call)
     if x is NULL:
         raise NotSupported("tapply() of NULL")
     if target is None:
-        with mem.reserve(n, "integer", (n, "integer")):
-            return int_([None if c is None else c + 1 for c in _combined(fs, n)])
-    # (a data frame's empty groups are data frames of no rows, and FUN is called on them too)
-    every = is_df(x)
+        _count_cells(run, [len(levels_of(f)) for f in fs], call)
+        longest = max(len(f.data) for f in fs)
+        with mem.reserve(longest, "integer", (longest, "integer")):
+            return int_([None if c is None else c + 1 for c in _combined(fs)])
     with run.under(PLAIN, "lapply"):
         with mem.reserve(0, "list", *_take_need(x)):
-            return (yield from _cells(run, fs, titles, n, every, lambda rows: _call_fun(target, take(rows), extra), vals))
+            return (yield from _cells(run, fs, titles, n, every, lambda rows: _call_fun(target, take(rows), extra), vals,
+                                      call))
 
 
 def _call_fun(target, part, extra):
@@ -697,7 +735,7 @@ def _by(run, args):
     with run.under(FUN_CALL, method, "structure", "eval", "eval", "tapply", "lapply", "FUN"):
         with mem.reserve(0, "list", *_take_need(x)):
             out = yield from _cells(run, fs, titles, n, False, each,
-                                    {k: v for k, v in vals.items() if k == "simplify"})
+                                    {k: v for k, v in vals.items() if k == "simplify"}, PLAIN)
     if len(target) == 2 and isinstance(out, RList) and not any(v is target[1] for v in out.data):
         # (lists of one element, given up for the element: R prints that value without its groups)
         raise NotSupported("by() simplifying lists")
@@ -718,12 +756,12 @@ BY_BUILTINS = frozenset(("print", "invisible", "length", "dim", "names", "class"
 
 # those an array of one dimension with names (tapply()'s) may reach besides base.ARRAY_BUILTINS: first those that take
 # it as the named vector it is, then those that give an array of one dimension again
-STRIPPED = frozenset(("[[", "rbind", "cbind", "matrix", "c", "which", "unlist", "sd", "var", "cumsum", "seq_along",
-                      "as.list", "rank", "range"))
+STRIPPED = frozenset(("[[", "rbind", "cbind", "matrix", "c", "which", "sd", "var", "cumsum", "seq_along", "rank",
+                      "range"))
 RESHAPED = frozenset(("sort", "head", "tail"))
 EXTENT_BUILTINS = STRIPPED | RESHAPED | {
     "[", "list", "round", "cat", "is.na", "paste0", "sprintf", "%in%", "signif", "abs", "sqrt", "log", "exp", "quantile",
-    "format", "is.vector", "rep", "Reduce"}
+    "format", "is.vector", "rep", "Reduce", "unlist", "as.list"}
 # and those a factor with an NA level may reach
 NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "length", "names", "class", "typeof", "is.na",
                                "is.factor", "is.ordered", "is.null", "as.integer", "as.character", "as.vector", "c", "list",
@@ -738,7 +776,7 @@ def print_grouped(sess, v, digits=None):
         _print_by(sess, v, digits)
         return True
     if isinstance(v, RList) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
-        print_value(sess, without_dim(v), digits)
+        print_value(sess, without_dim(v) if v.data else RList([]), digits)
         return True
     return False
 
@@ -800,13 +838,56 @@ def one_extent_call(sess, f, e, args):
             raise NotSupported("this call of a table and another array")
     if single and any(name in STRIPPED for name in known):
         return f, [(name, without_dim(v)) for name, v in args]
-    if single and "[" in known:
+    reshaped = any(name in RESHAPED for name in known)
+    if not single or not (reshaped or "[" in known or "unlist" in known or "as.list" in known or "rep" in known):
+        return f, args
+    x = _first_formal(args)
+    bare = [(name, without_dim(v)) for name, v in args]
+    if not one_extent(x):
+        # (only an index or a count is an array: tapply(1:2, 1:2, sum) picks letters as 1:2 does)
+        return f, bare
+    if "[" in known:
         return (lambda sess, call, args: index_one_extent(sess, call, args[0][1], args[1:])), args
-    if single and any(name in RESHAPED for name in known):
-        x = args[0][1]
-        return (lambda sess, call, args: with_dim_of(x, f(sess, call, args), "sort" in known)), \
-            [(name, without_dim(v)) for name, v in args]
-    return f, args
+    if "unlist" in known:
+        # (an atomic value is itself, its dimension kept)
+        return (f, bare) if isinstance(x, RList) else (lambda sess, call, args: x, args)
+    if "as.list" in known:
+        return (lambda sess, call, args: x, args) if isinstance(x, RList) else (f, bare)
+    if "rep" in known:
+        return f, bare if isinstance(x, RList) else args
+    if "sort" in known:
+        return (lambda sess, call, args: _sorted_extent(x, args, f(sess, call, args))), bare
+    return (lambda sess, call, args: with_dim_of(x, f(sess, call, args), False)), bare
+
+
+def _first_formal(args):
+    """The argument a builtin whose first formal is x takes for it."""
+    for name, v in args:
+        if name == "x":
+            return v
+    return next((v for name, v in args if name is None), None)
+
+
+class _Ascending(list):
+    """The doubles of a sort()ed array.  R 4.5.3 keeps that they are in order beside them, until some other call loses
+    it: its next sort() is a named vector or an array accordingly, so Rill refuses that one (_sorted_extent)."""
+
+
+def _sorted_extent(x, args, out):
+    """sort()'s result for an array of one dimension: an array again; but one element, or integers in
+    order already, without NA, are a named vector (R 4.5.3)."""
+    down = any(isinstance(v, RVector) and v.data[:1] == [True] for name, v in args if name == "decreasing")
+    if len(out.data) < 2:
+        return out
+    if not down:
+        if x.type == "integer" and None not in x.data and all(a <= b for a, b in zip(x.data, x.data[1:])):
+            return out
+        if isinstance(x.data, _Ascending):
+            raise NotSupported("sort() of an array that sort() has made")
+    out = with_dim_of(x, out)
+    if x.type == "double" and not down:
+        out.data = _Ascending(out.data)
+    return out
 
 
 def one_extent(v):
@@ -837,9 +918,9 @@ def index_one_extent(sess, call, x, rest):
     from .access import index
     drop = [v for name, v in rest if name == "drop"]
     rest = [(name, v) for name, v in rest if name != "drop"]
-    if is_by(x) or len(rest) != 1 or rest[0][0] is not None or len(drop) > 1:
+    if is_by(x) or len(rest) > 1 or rest and rest[0][0] is not None or len(drop) > 1:
         raise NotSupported("indexing an array")
-    if rest[0][1] is MISSING:
+    if not rest or rest[0][1] is MISSING:
         return x
     i = rest[0][1]
     if isinstance(i, RVector) and i.attrs and "dim" in i.attrs and not one_extent(i):
@@ -853,9 +934,7 @@ def with_dim_of(x, out, drop=True):
     has two elements or more, or drop is FALSE."""
     if drop and len(out.data) < 2:
         return out
-    if not out.data:
-        return RVector(out.type, [], {"dim": int_([0])}) if isinstance(out, RVector) else RList([])
-    dn = RList([out.attrs["names"]], x.attrs["dimnames"].attrs)
+    dn = RList([out.attrs["names"] if out.data else NULL], x.attrs["dimnames"].attrs)
     attrs = {"dim": int_([len(out.data)]), "dimnames": dn}
     return RList(out.data, attrs) if isinstance(out, RList) else RVector(out.type, out.data, attrs)
 
@@ -877,14 +956,19 @@ def _ave(run, args):
         if not isinstance(f, (RClosure, RBuiltin)):
             raise NotSupported("ave(FUN =) other than a function")
         target = f
-    with run.under(PLAIN if rest else CALL_OF_FUN, *(("lapply", "split") if rest else ("FUN",))):
+    if not rest:
+        # (x is FUN's own argument, read when FUN reads it: i <- 0; ave({ i <- 1; 1:2 }, FUN = function(v) i) is 0 0)
+        with run.under(run.call):
+            v = yield _invoke(target, [(None, vals["x"])], (), CALL_OF_FUN, (sym("x"),))
         x = yield from _force(vals["x"], run.call)
+    else:
+        with run.under(PLAIN, "lapply", "split"):
+            x = yield from _force(vals["x"], run.call)
     if not isinstance(x, RVector) or (x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}):
         raise NotSupported("ave() of this kind of value")
     n = len(x.data)
     if not rest:
         with run.under(run.call), mem.reserve(n, "character", (n, x.type)):
-            v = yield _invoke(target, [(None, x)], (), CALL_OF_FUN, (sym("x"),))
             if not isinstance(v, RVector) or not v.data or n % len(v.data):
                 raise NotSupported("ave() without groups and with this result")
             out = _Filled(run, x.type, list(x.data))
@@ -899,13 +983,13 @@ def _ave(run, args):
     temporaries, extra = _deal_need(n, k)
     _, take = _taker(RVector(x.type, x.data, {"names": names_of(x)} if names_of(x) is not None else None), "ave()")
     with mem.reserve(n, "character", *_take_need(x), *temporaries, (k, "list"), extra_bytes=extra):
-        _check_lengths(run, n, g, PLAIN, ("lapply", "split", "split.default"))
+        _check_lengths(run, n, g.data, PLAIN, ("lapply", "split", "split.default"))
         groups = _deal(g, n)
         values = []
         with run.under(PLAIN, "lapply"):
             for rows in groups:
                 values.append((yield _invoke(target, [(None, take(rows))], (), FUN_CALL, FUN_ARGS)))
-        _check_lengths(run, n, g, PLAIN, ("split<-", "split<-.default", "split", "split.default"))
+        _check_lengths(run, n, g.data, PLAIN, ("split<-", "split<-.default", "split", "split.default"))
         out = _Filled(run, x.type, list(x.data))
         for rows, v in zip(groups, values):
             out.put(rows, v)
@@ -913,9 +997,6 @@ def _ave(run, args):
 
 
 # ---------------------------------------------------------------- rowsum
-
-INT_MAX = 2147483647
-
 
 def _rowsum(run, args):
     vals, rest = _args(args, ("x", "group", "reorder", "na.rm"))
@@ -925,22 +1006,22 @@ def _rowsum(run, args):
     frame = is_df(x)
     method = "rowsum.data.frame" if frame else "rowsum.default"
     head = run.method(method)
+    if not frame:
+        # (checked before group is read, R 4.5.3: rowsum("a", stop("group")))
+        if x is not NULL and not isinstance(x, (RVector, RList)):
+            raise NotSupported("rowsum() of this kind of value")
+        if not isinstance(x, RVector) or x.type not in ("integer", "double") or is_factor(x):
+            raise run.error("'x' must be numeric", head, method)
     if "group" not in vals:
         raise run.error('argument "group" is missing, with no default', head, method)
     with run.under(head, method):
         group = yield from _force(vals["group"], run.call)
-        reorder = "reorder" not in vals or _truth((yield from _force(vals["reorder"], run.call)), "rowsum(reorder =)")
-        na_rm = "na.rm" in vals and _truth((yield from _force(vals["na.rm"], run.call)), "rowsum(na.rm =)")
     from .mat import _make, dimnames, dims
     names = None
     if frame:
         _frame_taker(x, "rowsum()")
         n, cols, names = nrow_of(x), list(x.data), list(x.attrs["names"].data)
     else:
-        if not isinstance(x, (RVector, RList)):
-            raise NotSupported("rowsum() of this kind of value")
-        if isinstance(x, RList) or x.type not in ("integer", "double") or is_factor(x):
-            raise run.error("'x' must be numeric", head, method)
         shape = dims(x)
         if x.attrs and not set(x.attrs) <= ({"names"} if shape is None else {"dim", "dimnames"}):
             raise NotSupported("rowsum() of this kind of value")
@@ -951,6 +1032,13 @@ def _rowsum(run, args):
         raise NotSupported("rowsum() by this kind of value")
     if (0 if group is NULL else len(group.data)) != n:
         raise run.error("incorrect length for 'group'", head, method)
+    if n and None in group.data:
+        if frame:
+            raise NotSupported("rowsum() of a data frame with a missing group")
+        run.sess.warn("missing values for 'group'", head)
+    with run.under(head, method):
+        reorder = "reorder" not in vals or _truth((yield from _force(vals["reorder"], run.call)), "rowsum(reorder =)")
+        na_rm = "na.rm" in vals and _truth((yield from _force(vals["na.rm"], run.call)), "rowsum(na.rm =)")
     if frame:
         if any(c.type == "character" for c in cols):
             raise run.error("non-numeric data frame in rowsum", head, method)
@@ -960,10 +1048,6 @@ def _rowsum(run, args):
         raise NotSupported("rowsum() of no rows")
     with mem.reserve(n * len(cols), "double", (3 * n, "integer"), (n, "character"), extra_bytes=n * GROUP_BYTES):
         groups, labels = _row_groups(run, group, n, reorder)
-        if None in labels:
-            if frame:
-                raise NotSupported("rowsum() of a data frame with a missing group")
-            run.sess.warn("missing values for 'group'", head)
         sums = [_group_sums(c, groups, na_rm) for c in cols]
         if frame:
             return make_df([RVector(c.type, s) for c, s in zip(cols, sums)], names, chr_(labels))
@@ -1132,7 +1216,10 @@ def _levels_from_list(x, old, value):
             or any(l is None for l in old):
         raise NotSupported("levels<- with this list")
     at = {}
-    for k, part in enumerate(value.data):
+    # (a name with nothing in it makes no level, R 4.5.3)
+    filled = [(name, part) for name, part in zip(names.data, value.data)
+              if part is not NULL and not (isinstance(part, RVector) and part.type == "character" and not part.data)]
+    for k, (_, part) in enumerate(filled):
         if not isinstance(part, RVector) or part.type != "character" or part.attrs or None in part.data:
             raise NotSupported("levels<- with this list")
         for s in part.data:
@@ -1141,8 +1228,8 @@ def _levels_from_list(x, old, value):
             at[s] = k + 1
     with mem.reserve(len(x.data), "integer", (len(old), "integer")):
         new = [at.get(l) for l in old]
-        return make([None if c is None else new[c - 1] for c in x.data], list(names.data), has_class(x, "ordered"),
-                    names_of(x))
+        return make([None if c is None else new[c - 1] for c in x.data], [name for name, _ in filled],
+                    has_class(x, "ordered"), names_of(x))
 
 
 # ---------------------------------------------------------------- c() and the comparisons
@@ -1214,6 +1301,10 @@ def compare_factors(sess, call, args):
     if nx and ny and max(nx, ny) % min(nx, ny):
         # (R warns twice, of calls of its own)
         raise NotSupported("comparing a factor with a value whose length doesn't divide")
+    single = None if both or ranked else x if not is_factor(x) and nx == 1 else y if not is_factor(y) and ny == 1 else None
+    if single is not None and single.attrs and "dim" in single.attrs:
+        # (R compares it with the levels, whose number the array then has to have, R 4.5.3)
+        raise NotSupported("comparing a factor with an array of one element")
     if both:
         a, b = list(levels_of(x)), list(levels_of(y))
         # (== and != of a first operand of one element take any second one, R 4.5.3: factor("a") == factor("b") is FALSE)
@@ -1233,7 +1324,20 @@ def compare_factors(sess, call, args):
                 if both:
                     raise NotSupported("comparing two factors with an NA level")
                 _na_level_compared(out, v[1], w, op)
-        return out
+        return out if single is None or single.type != "character" else _spread(out, x if single is y else y, single)
+
+
+def _spread(out, f, single):
+    """== or != of factor f and one string, its names as R 4.5.3 gives them: the string is compared with the levels, and the
+    result spread over the codes, so only a named string beside a factor of one level leaves its name, on each element
+    that isn't missing."""
+    levels, name = levels_of(f), names_of(single)
+    out.attrs = None
+    if name is not None and len(levels) == 1:
+        if None in levels:
+            raise NotSupported("comparing a factor with an NA level with this value")
+        out.attrs = {"names": chr_([None if c is None else name.data[0] for c in f.data])}
+    return out
 
 
 def _levels_differ(method, call, frames):
@@ -1255,7 +1359,11 @@ def _as_strings(v):
     from .base import coerce
     if v.type == "character":
         return v
-    return chr_(coerce(v, "character"), v.attrs)
+    out = coerce(v, "character")
+    if v.type in ("double", "complex"):
+        # (a NaN is missing here, never the label "NaN": factor("NaN") == NaN is NA, R 4.5.3)
+        out = [None if e is not None and e != e else s for e, s in zip(v.data, out)]
+    return chr_(out, v.attrs)
 
 
 def _na_level_compared(out, at, other, op):
@@ -1263,7 +1371,7 @@ def _na_level_compared(out, at, other, op):
     if other is NULL or not k:
         return
     m, n = len(other.data), max(at) + 1
-    if k % m or n > k or any(e is None for e in other.data) or m > 1:
+    if k % m or n > k or any(e is None or e != e for e in other.data) or m > 1:
         raise NotSupported("comparing a factor with an NA level with this value")
     for i in at:
         out.data[i] = op == "!="
