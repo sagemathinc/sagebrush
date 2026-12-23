@@ -1,0 +1,12 @@
+{
+ "lib/_sage_vectors.py :: _RingVector.__setitem__ :: raise NotImplementedError(\"slice assignment in vectors over %r is not available in sagebrush yet\" % (self._ring,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "no slice assignment in these vectors, as in those over power series rings: a named refusal, never a list's splice"
+ },
+ "lib/_sage_vectors.py :: _refuse :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, sa.parent(u), sa.parent(v))) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Sage's TypeError for vectors, matrices and scalars with no common parent or of incompatible shapes; not a cap"
+ }
+}

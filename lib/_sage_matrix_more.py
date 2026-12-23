@@ -193,3 +193,26 @@ def smith_from_columns(A):
             diag[i], diag[j] = g, u * b
     D = [[diag[i] if i == j else 0 for j in range(n)] for i in range(m)]
     return D, U, list(zip(*Vt))
+
+
+def residue_lift(self, other, op, left=False):
+    """self over the ring of other, an element of GF(q) or Z/n, as Sage: a
+    matrix over ZZ, and for a product one over QQ with GF(q) (their
+    entries were residues in a matrix said to be over QQ); Sage's
+    TypeError for any other base (left: other op self). 
+
+    EXAMPLES::
+
+        sage: (GF(7)(3)*matrix(ZZ, 1, [3, 4])).base_ring(), matrix(QQ, 1, [1/2, 4])*GF(7)(3)
+        (Finite Field of size 7, [5 5])
+        sage: Zmod(6)(4)*matrix(QQ, 1, [1, 2])
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Full MatrixSpace of 1 by 2 dense matrices over Rational Field'
+    """
+    import _sage_ffmat, sage_all
+    P = other.parent()
+    if self._base is sage_all.ZZ or op == "*" and self._base is sage_all.QQ and P.is_field():
+        return _sage_ffmat.FFMatrix(P, self._rows, self.ncols())
+    a, b = (P, self.parent()) if left else (self.parent(), P)
+    raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, a, b))

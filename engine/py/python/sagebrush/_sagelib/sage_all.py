@@ -24,7 +24,7 @@ __all__ = [
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
     "AffineSpace", "Curve",
     # modular forms and elliptic curves (Sagebrush's engines)
-    "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
+    "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Gamma1", "Cusp", "DirichletGroup", "EllipticCurve", "EllipticCurve_from_j",
     "Newforms", "newform_orbits",
     # Hilbert modular forms over Q(sqrt(5)) (engine/hmf; PSAGE's names)
     "HilbertModularForms",
@@ -3021,6 +3021,11 @@ def _factor_into(n, out):
     _factor_into(n // d, out)
 
 
+def _is_real_number(p):
+    """Whether p is a real number (of ZZ, QQ, RR or RDF)."""
+    return isinstance(p, (int, float, _Fraction)) or type(p).__name__ == "RealNumberMP"
+
+
 class Factorization(list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
@@ -3037,11 +3042,55 @@ class Factorization(list):
         super().__init__(pairs)
         self.unit = unit
 
+    def _parts(self, show, power):
+        """The printed unit and factors: show(p) is a factor's text, and
+        power(s, e) the text of the power s^e.
+
+        As Sage: among real numbers the unit and the factors stand bare;
+        among other factors the unit is in parentheses, and so is a factor
+        whose text has a sign or a space.  Where that text would mean another
+        value, the base of a power is in parentheses too: (-3)^2 and
+        (a*b)^2, which Sage prints as -3^2 and a*b^2.
+        """
+        real = all(_is_real_number(p) for p, _ in self)
+        parts = []
+        for p, e in self:
+            s = show(p)
+            if e != 1:
+                if any(c in s for c in "+-*/^\\ "):
+                    s = "(%s)" % s
+                s = power(s, e)
+            elif not real and any(c in s for c in "+- "):
+                s = "(%s)" % s
+            parts.append(s)
+        unit = None if bool(self.unit == 1) else show(self.unit)
+        return unit, parts, real and _is_real_number(self.unit)
+
     def __repr__(self):
+        """The factorization, as Sage prints it.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: Factorization([(-x, 2)]), Factorization([(-x, 1), (x + 1, 2)])
+            ((-x)^2, (-x) * (x + 1)^2)
+            sage: Factorization([(-x, 1)]), Factorization([(x, 2)], unit=1/2)
+            (-x, (1/2) * x^2)
+
+        A power is printed with its base in parentheses where it needs them
+        (Sage prints -3^2, which is -9)::
+
+            sage: Factorization([(-3, 2)]), Factorization([(1/2, 3)])
+            ((-3)^2, (1/2)^3)
+        """
         if not self:
             return str(self.unit)
-        s = " * ".join(f"{p}^{e}" if e != 1 else str(p) for p, e in self)
-        return ("-1 * " if self.unit == -1 else "") + s
+        if len(self) == 1 and self[0][1] == 1 and bool(self.unit == 1):
+            return str(self[0][0])
+        unit, parts, bare = self._parts(str, lambda s, e: "%s^%s" % (s, e))
+        if unit is not None:
+            parts.insert(0, unit if bare else "(%s)" % unit)
+        return " * ".join(parts)
 
     __str__ = __repr__
 
@@ -3052,12 +3101,16 @@ class Factorization(list):
 
             sage: latex(factor(2^10*3^15*7)), latex(factor(-12)), latex(factor(-1))
             (2^{10} \\cdot 3^{15} \\cdot 7, -1 \\cdot 2^{2} \\cdot 3, -1)
+            sage: R.<x> = ZZ[]
+            sage: latex(Factorization([(-x, 2)]))
+            (-x)^{2}
         """
-        from _sage_poly import _latex_factorization
         if not self:
             return str(latex(self.unit))
-        return _latex_factorization([(str(latex(p)), e) for p, e in self],
-                                    "-1" if self.unit == -1 else None, bare_unit=True)
+        unit, parts, bare = self._parts(lambda p: str(latex(p)), lambda s, e: "%s^{%s}" % (s, e))
+        if unit is not None:
+            parts.insert(0, unit if bare else "\\left(%s\\right)" % unit)
+        return " \\cdot ".join(parts)
 
     def prod(self):
         """The product of the factorization: value() (as Sage's prod(F)).
@@ -5261,36 +5314,8 @@ def _cf_convergent(qs, n):
 
 
 def _cf_compare(a, b, order=None):
-    """-1, 0 or 1 by the values of two continued fractions; None when b is
-    not one (a tuple of the same quotients is not equal to a, as in Sage)."""
-    if not isinstance(b, (_ContinuedFraction, _ContinuedFractionReal)):
-        if order and isinstance(b, (tuple, list)):
-            # (not NotImplemented: b's own order would compare the items)
-            raise TypeError("'%s' not supported between a continued fraction and a %s" % (order, type(b).__name__))
-        return None
-    if isinstance(a, _ContinuedFractionReal) and isinstance(b, _ContinuedFractionReal):
-        if a is b:
-            return 0
-        x, y = a._algebraic(), b._algebraic()
-        if (x is None) != (y is None):
-            x, y = a._x, b._x  # (one algebraic, one not proved so)
-        else:
-            x, y = (x[0], y[0]) if x is not None else (a._x, b._x)
-        if bool(x == y):
-            return 0
-    elif isinstance(a, _ContinuedFraction) and isinstance(b, _ContinuedFraction):
-        if tuple.__eq__(a, b):
-            return 0
-    # different numbers: at the first quotient that differs, the larger one
-    # is the larger number at an even place and the smaller at an odd one (a
-    # finite fraction ends in an infinite quotient)
-    k = 0
-    while k <= _CF_MAX_INDEX:
-        p, q = (c[k] if not isinstance(c, _ContinuedFraction) or k < len(c) else None for c in (a, b))
-        if p != q:
-            return (-1 if q is None or p is not None and p < q else 1) * (-1 if k % 2 else 1)
-        k += 1
-    raise NotImplementedError("two continued fractions with the same first %d quotients" % _CF_MAX_INDEX)
+    from _sage_nt_more import cf_compare
+    return cf_compare(a, b, order)
 
 
 class _CFOrder:

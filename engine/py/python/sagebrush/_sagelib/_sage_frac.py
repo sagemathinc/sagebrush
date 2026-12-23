@@ -225,8 +225,9 @@ def _times_vector(f, v):
         f = FractionFieldElement(S(f._num), S(f._den))
     elif not isinstance(f*B.one(), type(f)):
         return NotImplemented
-    import _sage_matrix
-    return _sage_matrix._fraction_vector([f*a for a in v], None if len(v) else f.parent())
+    from _sage_vectors import ring_vector
+    z = f - f
+    return ring_vector([f*a for a in v], (z + B(0) if B is not _sa().ZZ and B is not _sa().QQ else z).parent())
 
 
 def _lifted(a, b, op):

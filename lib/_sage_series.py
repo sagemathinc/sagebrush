@@ -1126,6 +1126,10 @@ class Series:
         """
         return self._R
 
+    def base_ring(self):
+        """The coefficient ring of the series."""
+        return self._R.base_ring()
+
     def prec(self):
         """The absolute precision (+Infinity for an exact series).
 
@@ -1650,10 +1654,10 @@ class Series:
             return self._poly_target(o, op)
         if not isinstance(o, Series):
             if type(o).__name__ in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement") and o.parent() != B:
-                # (QQ and GF(p) meet in GF(p), Z/6 and GF(3) in GF(3), as Sage)
+                # (a product of QQ and GF(p) is in GF(p), but no sum, and Z/6 and GF(3) meet in GF(3), as Sage)
                 k = o.parent()
                 q = _characteristic(B)
-                if B is _sa().QQ and k.is_field() or type(B).__name__ == "IntegerModRing_" and q % k.characteristic() == 0:
+                if B is _sa().QQ and k.is_field() and op not in ("+", "-") or type(B).__name__ == "IntegerModRing_" and q % k.characteristic() == 0:
                     return k
             if self._unrelated(o) and B is not _sa().ZZ:
                 return B
@@ -1908,24 +1912,12 @@ class Series:
             return NotImplemented
         return o + (-self)
 
-    def _times_vector(self, v):
-        """The vector of the self*a for the entries a of v, a vector over ZZ,
-        QQ, Z/n or a finite field, over the series ring the products are in."""
-        B, k = v.base_ring(), self._R._base
-        if k is _sa().QQ and _characteristic(B):
-            return NotImplemented
-        larger = k is _sa().ZZ and (B is _sa().QQ or _number_field(B)) or k is _sa().QQ and _number_field(B)
-        one = self._over(B) if larger else self*B(1)
-        if not isinstance(one, Series):
-            return NotImplemented
-        if one._R._laurent:
-            return NotImplemented
-        from _sage_matrix import SeriesVector
-        return SeriesVector(one._R, [one*a for a in v])
-
     def __mul__(self, o):
+        if type(o).__name__ in ("SeriesVector", "FractionVector"):
+            return NotImplemented
         if type(o).__name__ == "FFVector" or type(o).__name__ == "Vector" and o.base_ring() is not _sa().SR:
-            return self._times_vector(o)
+            from _sage_vectors import times
+            return times(self, o)
         self._check_var(o, "*")
         lifted = self._lift_base(o, "*")
         if lifted is not self:
