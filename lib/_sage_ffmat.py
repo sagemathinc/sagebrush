@@ -1258,6 +1258,9 @@ def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
+    groups = _sys.modules.get("_sage_groups")
+    if groups is not None and isinstance(y, groups._MatrixGroupElement):
+        return y == x
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.
     import _sage_matrix
