@@ -18,7 +18,9 @@ const origin = process.env.PROBE_ORIGIN ?? "https://dev.sagebrush.space";
 const expectVersion = process.env.EXPECT_VERSION ?? "";
 const cloudSha = process.env.CLOUD_SHA ?? "";
 const outDir = process.env.OUT_DIR ?? "probe-out";
-const POLL_MS = Number(process.env.POLL_MS ?? 150), WATCH_MS = Number(process.env.WATCH_MS ?? 120_000);
+// (the route takes 60 requests a minute from one address, and the size probe's own come right before: a poll every 2 s
+//  stays under it with them.  The object logs its pages itself, so no poll has to catch one)
+const POLL_MS = Number(process.env.POLL_MS ?? 2000), WATCH_MS = Number(process.env.WATCH_MS ?? 120_000);
 if (!token || !expectVersion || !/^[0-9a-f]{40}$/.test(cloudSha)) {
   console.error("needs DEV_AUTH_TOKEN, EXPECT_VERSION and CLOUD_SHA (40 hex digits) in the environment");
   process.exit(2);

@@ -1,0 +1,28 @@
+(zeta5 + 1,) [-zeta5, zeta5 + 1] (6, 0)
+-34*zeta5^3 - 34*zeta5^2 - 55 (7, -9) True
+zeta5^3 + 1 (7, -1) True
+-zeta5^3 - zeta5^2 (7, 1) True
+233*zeta5^3 + 610*zeta5^2 + 610*zeta5 + 233 (7, 14) True
+(zeta8^2 + zeta8 + 1,) [zeta8, zeta8^2 + zeta8 + 1] (1, 0)
+985*zeta8^3 - 985*zeta8 + 1393 (5, -9) True
+zeta8^3 - zeta8 + 1 (5, -1) True
+-zeta8^3 - zeta8^2 - zeta8 (5, 1) True
+114243*zeta8^3 + 80782*zeta8^2 - 80782 (5, 14) True
+(-zeta10 + 1,) [zeta10, -zeta10 + 1] (1, 0)
+34*zeta10^3 - 34*zeta10^2 - 55 (7, -9) True
+-zeta10^3 + 1 (7, -1) True
+zeta10^3 - zeta10^2 (7, 1) True
+-233*zeta10^3 + 610*zeta10^2 - 610*zeta10 + 233 (7, 14) True
+(zeta12 - 1,) [zeta12, zeta12 - 1] (1, 0)
+56*zeta12^3 + 153*zeta12^2 + 153*zeta12 + 56 (9, -9) True
+zeta12^3 - zeta12 - 1 (9, -1) True
+zeta12^3 - zeta12^2 + 1 (9, 1) True
+5822*zeta12^3 - 5042*zeta12^2 - 2911*zeta12 + 5042 (9, 14) True
+(a^2 + a + 1,) [a, a^2 + a + 1] (1, 0)
+985*a^3 - 985*a + 1393 (5, -9) True
+a^3 - a + 1 (5, -1) True
+-a^3 - a^2 - a (5, 1) True
+114243*a^3 + 80782*a^2 - 80782 (5, 14) True
+Trivial Abelian group
+a (0, 0, 1)
+a (0, 0, 0, 1)
