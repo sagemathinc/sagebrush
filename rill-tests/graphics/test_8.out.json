@@ -395,6 +395,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] \"2\" \"2\"\n[1] \"2\"     \"FALSE\"\n[1] \"0\" \"0\" \"2\" \"z\" \"a\" \"b\"\n[1] \"1\" \"b\"\n[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] \"2\" \"2\"\n[1] \"2\"     \"FALSE\"\n[1] \"0\" \"0\" \"2\" \"z\" \"a\" \"b\"\n[1] \"1\" \"b\"\n[1] 0.42 2.58 0.96 2.04\n[1] 0.42 2.58 0.96 2.04\n[1] 0.46 1.54 0.96 2.04\n[1] 0.42 2.58 0.96 2.04\n[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] 0 0\n"
+  },
+  {
+   "id": "formula-one-variable",
+   "status": 0,
+   "stderr": "Warning message:\nIn plot.formula(x ~ x) : the formula 'x ~ x' is treated as 'x ~ 1'\nWarning message:\nIn plot.formula(x ~ x, d, subset = 2:3) :\n  the formula 'x ~ x' is treated as 'x ~ 1'\nWarning message:\nIn plot.formula(x ~ x, log = \"y\") :\n  the formula 'x ~ x' is treated as 'x ~ 1'\nWarning message:\nIn plot.formula(x ~ x, xlab = NULL, ylab = NULL, ylim = c(0, 9)) :\n  the formula 'x ~ x' is treated as 'x ~ 1'\nWarning message:\nIn plot.formula(x ~ x) : the formula 'x ~ x' is treated as 'x ~ 1'\n",
+   "stdout": "[1] 0.92 3.08 3.88 7.12\n[1] 0.96 2.04 4.92 7.08\n[1] 0.9200000 3.0800000 0.5923385 0.8548196\n[1]  0.92  3.08 -0.36  9.36\n[1] 0.38 3.62 3.88 7.12\n[1] 0.92 3.08 0.92 3.08\nerror: need finite 'ylim' values \nerror: need finite 'xlim' values \n"
   }
  ],
  "file": "rill-tests/graphics/test_8.R",

@@ -129,7 +129,7 @@ for src in ('plot(1:10, log = "y"); boxplot(1:5, add = TRUE)', 'boxplot(1:3, yax
             'boxplot(1:3, las = 1)', 'boxplot(1:3, ann = FALSE)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
             'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
             'print(barplot(matrix(1:4, 2), beside = 2))', 'barplot(1:3, horiz = NA)', 'barplot(1:3, horiz = "TRUE")', 'barplot(1:3, width = NULL)',
-            'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
+            'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'layout(matrix(1:2, 2), heights = as.Date(c("2026-01-01", "2026-01-02")))', 'plot(1:3); abline(as.Date("2026-01-01"))', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
             'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(c(a = 1, b = 2), plot = FALSE))', 'do.call(hist, list(1:200 / 7, plot = FALSE))',
             'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
     out[src] = _rill.run_cell(src) != 0 and "t support" in _rill.cell_error()[0]
@@ -353,7 +353,7 @@ labels = [[p.xlab or "", p.ylab or ""] for p in (page(D + c) for c in (
     'plot(d$f, 1:3, xlab = "XX")', 'plot(d$f, 1:3, ylab = "YY")', 'plot(d$f, 1:3, xlab = "XX", horizontal = TRUE)',
     'plot(d$f, 1:3, horizontal = TRUE)', 'plot(d$f, 1:3, xlab = NULL)', 'plot(y ~ f, d, xlab = "XX", ylab = "YY")',
     'plot(y ~ f, d, xlab = "XX", horizontal = TRUE)', 'plot(y ~ f, d, ylab = "YY", horizontal = TRUE)', 'plot(y ~ f, d, xlab = NULL)',
-    'plot(y ~ x, d, xlab = NULL)', 'plot(y ~ x, d, ylab = NULL)', 'plot(w ~ v, xlab = NULL)', 'plot(4:1)'))]
+    'plot(y ~ x, d, xlab = NULL)', 'plot(y ~ x, d, ylab = NULL)', 'plot(x ~ x, d)', 'plot(x ~ x, d, xlab = NULL, ylab = NULL)', 'plot(w ~ v, xlab = NULL)', 'plot(4:1)'))]
 none = [len(page(c).items) for c in ('plot(1:3, col = NULL)', 'plot(1:3, type = "l", col = NULL)',
                                      'plot(1:3, type = "n"); points(1:3, col = NULL); lines(1:3, col = NULL)')]
 rows = len(page(D + 'plot(y ~ x, d, subset = NULL, xlim = c(0, 4), ylim = c(0, 4))').items[0][1])
@@ -382,7 +382,7 @@ print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings
   // (the labels, axes and colours read from R 4.5.3's pdf(compress = FALSE) output of the same calls)
   assert.deepEqual(got[0], [
     ["XX", "y"], ["x", "YY"], ["XX", "x"], ["y", "x"], ["", "y"], ["XX", "YY"], ["y", "XX"], ["YY", "f"], ["", "y"],
-    ["1:3", "y"], ["x", "4:6"], ["c(1.5, 2)", "w"], ["Index", "4:1"],
+    ["1:3", "y"], ["x", "4:6"], ["Index", "x"], ["Index", "1:3"], ["c(1.5, 2)", "w"], ["Index", "4:1"],
   ]);
   assert.deepEqual(got[1], [0, 0, 0], "col = NULL draws nothing");
   assert.equal(got[2], 0, "subset = NULL keeps no row");

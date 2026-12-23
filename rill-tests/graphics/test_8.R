@@ -306,3 +306,10 @@ d <- data.frame(y = c(NA, 1, 2), g = c("a", "b", "b"), f = factor(c("a", "b", "b
 plot(y ~ f, d); print(par("usr")); plot(d$f, d$y); print(par("usr")); boxplot(y ~ g, d); print(par("usr")); boxplot(y ~ f, d); print(par("usr"))
 stats(boxplot(y ~ g, d, subset = 2:3, plot = FALSE)); stats(boxplot(split(d$y, d$g), plot = FALSE))
 d$y <- NA_real_; print(boxplot(y ~ f, d, plot = FALSE)$n)
+#-- formula-one-variable
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+x <- c(4, 5, 7); d <- data.frame(x = x); plot(x ~ x); print(par("usr")); plot(x ~ x, d, subset = 2:3); print(par("usr"))
+plot(x ~ x, log = "y"); print(par("usr")); plot(x ~ x, xlab = NULL, ylab = NULL, ylim = c(0, 9)); print(par("usr"))
+plot(x ~ factor(x)); print(par("usr")); x <- c(1, NA, 3); plot(x ~ x); print(par("usr"))
+x <- c(NA_real_, NA); tryCatch(suppressWarnings(plot(x ~ x)), error = say)
+tryCatch(suppressWarnings(plot(x ~ x, d, subset = NULL)), error = say)

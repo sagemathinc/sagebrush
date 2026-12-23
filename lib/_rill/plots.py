@@ -544,13 +544,16 @@ def _plot_formula(sess, call, args):
                 # (subset = NULL keeps no row, R 4.5.3)
                 rows = [] if subset is NULL else _formula_rows(len(x.data), args)
                 x, y = (RVector(v.type, [v.data[i] for i in rows]) for v in (x, y))
-            for axis, v, name in (("xlab", x, fmt.deparse(rhs)), ("ylab", y, lhs.name)):
+            alone = predictor.name == lhs.name
+            # (y ~ y is one variable: drawn against its index, R 4.5.3)
+            labels = [("xlab", x, fmt.deparse(rhs)), ("ylab", y, lhs.name)]
+            for axis, v, name in labels[1:] if alone else labels:
                 if _arg(dots, axis) is MISSING:
                     dots.append((axis, _cv(name)))
                 elif _arg(dots, axis) is NULL:
                     # (the values themselves are the label then, R 4.5.3)
                     dots = _without(dots, axis) + [(axis, _cv(_deparsed(v)))]
-            _plot_default(sess, call, [("x", x), ("y", y)] + _without(dots, "subset"))
+            _plot_default(sess, call, ([("x", y)] if alone else [("x", x), ("y", y)]) + _without(dots, "subset"))
     sess.visible = False
     return NULL
 

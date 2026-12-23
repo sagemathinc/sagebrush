@@ -961,6 +961,9 @@ def abline(sess, call, args, dashed=False):
             sess.warn("only using the first two of %d regression coefficients" % k, call)
         lines.append(("ab", a, b))
     elif a is not MISSING and a is not NULL:
+        if b in (MISSING, NULL) and isinstance(a, RVector) and a.attrs and "class" in a.attrs:
+            # (an object alone is asked for its coefficients: an error for a date, R 4.5.3)
+            raise NotSupported("abline() of an object of class \"%s\"" % a.attrs["class"].data[0])
         av = _numbers(a, "abline(a =)")
         if len(av) == 2 and b in (MISSING, NULL):
             lines.append(("ab", av[0], av[1]))
@@ -1546,6 +1549,9 @@ def _matrix_size(v, fn):
 
 
 def _edges(v, n, name):
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs:
+        # (R 4.5.3 takes dates here and stops at the next plot)
+        raise NotSupported("layout(%s =) of an object of class \"%s\"" % (name, v.attrs["class"].data[0]))
     weights = [1] * n if v is MISSING else _numbers(v, "layout(%s =)" % name)
     if len(weights) != n or any(w is None or not math.isfinite(w) or w <= 0 for w in weights):
         raise NotSupported("layout(%s =) without one positive weight per cell" % name)
