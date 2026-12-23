@@ -1872,9 +1872,10 @@ class MPolynomial:
             raise ValueError("n (=%d) must be positive" % n)
         if n == 1 or not self._d:
             return self
+        import _sage_mpoly_more
         if self.is_constant():
-            return R(_scalar_root(R, self._leading()[1], n))
-        return _nth_root(self, n)
+            return R(_sage_mpoly_more._scalar_root(R, self._leading()[1], n))
+        return _sage_mpoly_more._nth_root(self, n)
 
     def __truediv__(self, o):
         R = self._ring
@@ -2996,94 +2997,6 @@ def _exponent(R, n):
     if q.denominator != 1 and R._dom.generic and not R._dom._ext() and R._base.is_field() and not _is_number_field(R._base):
         raise TypeError("fractional powers of polynomials over %r are not defined" % (R._base,))
     return q.numerator, q.denominator
-
-
-def _nth_root(f, n):
-    """The n-th root of a nonconstant f over an integral domain, from the
-    squarefree layers: f is an n-th power when every multiplicity is a
-    multiple of n and its scalar is an n-th power in the base ring."""
-    R = f._ring
-    dom = R._dom
-    sfx = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-    # (the trailing term, last variable first: it fixes the choice of root)
-    first = lambda t: t[::-1]
-    e = min(f._d, key=first)
-    # (cheap necessary conditions first)
-    if any(k % n for k in e) or any(k % n for k in f._leading()[0]):
-        raise ValueError("not a %d%s power" % (n, sfx))
-    if dom.generic:
-        layers = _generic_layers(f)
-    else:
-        layers = list(f.squarefree_decomposition())
-    if any(m % n for _, m in layers):
-        raise ValueError("not a %d%s power" % (n, sfx))
-    c, c0 = f._d[e], f._d[e]
-    c = c if c == dom.one else _scalar_root(R, c, n)
-    if _ring_kind(R._base) in ("real", "complex") and _mul_power(R._base(c), n) != c0:
-        # (2*x^2 over RR: the square of 1.4142135623731*x is another
-        # polynomial)
-        raise ValueError("not a %d%s power" % (n, sfx))
-    # Up to a scalar over the fraction field first (over ZZ the scaled
-    # product is integral by Gauss's lemma).
-    S = R.change_ring(_sa().QQ) if R._base is _sa().ZZ else R
-    r = S.one()
-    for h, m in layers:
-        r = r * MPolynomial(S, h._d) ** (m // n)
-    s = S._dom._mul(S._dom._conv(c), S._dom._inv(r._d[min(r._d, key=first)]))
-    return MPolynomial(R, _integral(R, {t: S._dom._mul(v, s) for t, v in r._d.items()}))
-
-
-def _scalar_root(R, c, n):
-    """An n-th root of the raw coefficient c, by the base ring's own choice."""
-    K = R._base
-    c = K(R._dom._out(c))
-    if _ring_kind(K) in ("real", "complex"):
-        return _inexact_root(K, c, n)
-    if not _is_number_field(K):
-        return c.nth_root(n)
-    from _sage_poly import PolynomialRing
-    t = PolynomialRing(K, "t").gen()
-    roots = (t ** n - c).roots(multiplicities=False)
-    if not roots:
-        raise ValueError("%s not a %d-th root in %s" % (c, n, K))
-    return roots[0]
-
-
-def _mul_power(c, n):
-    """c^n by multiplications, as a polynomial's (CDF's own power goes through
-    logarithms: 1.4142135623730951^2 was 2.0; RR's rounds once)."""
-    r = None
-    while n:
-        if n & 1:
-            r = c if r is None else r * c
-        n >>= 1
-        if n:
-            c = c * c
-    return r
-
-
-def _inexact_root(K, c, n):
-    """The n-th root of c in RR, RDF, CC or CDF (rounded): the real one over
-    the reals, the principal one over the complex numbers."""
-    sa = _sa()
-    from _sage_rpoly import _info
-    cplx, prec = _info(K)[1:]
-    F = sa.RealField(int(prec) + 64)
-    if not cplx:
-        # (a real field's own nth_root rounds once; an RDF element has none)
-        return c.nth_root(n) if hasattr(c, "nth_root") else K(sa.RealField(53)(c).nth_root(n))
-    a, b = F(c.real()), F(c.imag())
-    r = (a * a + b * b).sqrt().nth_root(n)
-    if b:
-        t = 2 * (b / ((a * a + b * b).sqrt() + a)).arctan()
-    else:
-        # (the argument of -1 - 0.0*I is -pi)
-        t = F(0) if a > 0 else -F.pi() if math.copysign(1.0, float(c.imag())) < 0 else F.pi()
-    t = t / n
-    x, y = r * t.cos(), r * t.sin()
-    # (cos(pi/2) is zero, not 1e-36)
-    tiny = r * F(2) ** (-int(prec) - 32)
-    return K(F(0) if abs(x) < tiny else x, F(0) if abs(y) < tiny else y)
 
 
 def _generic_layers(f):
@@ -4264,6 +4177,7 @@ def _factor(f):
         if g.degree() == 1:
             out.append((x + g[0] / g[1], 1))
         elif g.degree() > 1 and _ring_kind(R._base) == "real":
+            from _sage_mpoly_more import _factor_real
             out += _factor_real(f._new({e[:vs[0]] + (e[vs[0]] - k,) + e[vs[0] + 1:]: c for e, c in f._d.items()}), vs[0])
         elif g.degree() > 1:
             roots = [(r, int(e)) for r, e in g.roots()]
@@ -4352,67 +4266,6 @@ def _inexact_factor_key(t):
     c = [complex(v) for m, v in g._terms()[1:]]
     low = [m for m in g._d if not any(m)]
     return (g.degree(), e, bool(low), len(g._d) == 3 and c[0].real or 0.0, c[-1].real if low else 0.0, c[-1].imag if low else 0.0)
-
-
-def _resolved_roots(g, prec):
-    """The roots of the irreducible integer polynomial g (its coefficients,
-    degree at least 2) as pairs of rational numbers (x, y), each coordinate
-    zero exactly or within 2^-(prec + 10) of itself."""
-    from _sage_qqbar import _separated_roots, _meets
-    d = int(prec * 0.302) + 20
-    even = not any(g[1::2])
-    while d <= 6000:
-        rs, d = _separated_roots(g, d)
-        out = []
-        for z in rs:
-            x, y, r = z
-            r = _F(r) * 2 ** (prec + 10)
-            if abs(x) <= r:
-                # (-conjugate(z) is a root when g(-t) = g(t); it is z if its
-                # disk meets no other one: x = 0.  Otherwise x is not 0)
-                if not even or sum(_meets((-x, y, z[2]), t) for t in rs) != 1:
-                    break
-                x = _F(0)
-            if y and abs(y) <= r:
-                break
-            out.append((x, y))
-        else:
-            return out
-        d *= 2
-    raise ArithmeticError("could not compute the roots")
-
-
-def _factor_real(f, i):
-    """The monic linear and quadratic factors of f, over RR or RDF, in its
-    one variable x_i.  The coefficients are rational numbers, so f is
-    factored over QQ, which gives the multiplicities, and each factor's roots
-    are algebraic numbers: only the results are rounded."""
-    R = f._ring
-    K = R._base
-    sa = _sa()
-    from _sage_poly import PolynomialRing
-    from _sage_rpoly import _info
-    cs = [sa.QQ(0)] * (_deg(f, i) + 1)
-    for e, c in f._d.items():
-        try:
-            cs[e[i]] = sa.QQ(c.exact_rational() if hasattr(c, "exact_rational") else _F(float(c)))
-        except (TypeError, ValueError, OverflowError):
-            raise ValueError("cannot factor a polynomial with the coefficient %s" % c) from None
-    prec = int(_info(K)[2])
-    out = []
-    for h, m in PolynomialRing(sa.QQ, "t", _internal=True)(cs).factor():
-        if h.degree() == 1:
-            out.append((1, int(m), (K(h[0] / h[1]),)))
-            continue
-        hs = [_F(c) for c in h.list()]
-        den = math.lcm(*(c.denominator for c in hs))
-        for x, y in _resolved_roots([int(c * den) for c in hs], prec):
-            if not y:
-                out.append((1, int(m), (K(sa.QQ(-x)),)))
-            elif y > 0:
-                out.append((2, int(m), (K(sa.QQ(-2 * x)), K(sa.QQ(x * x + y * y)))))
-    gen = lambda k: (0,) * i + (k,) + (0,) * (R._n - i - 1)
-    return [(MPolynomial(R, dict([(gen(d), R._dom.one)] + [(gen(d - 1 - j), c) for j, c in enumerate(cs)])), m) for d, m, cs in out]
 
 
 def _factor_nf(f):

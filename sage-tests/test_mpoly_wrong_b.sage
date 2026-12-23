@@ -302,6 +302,9 @@ for B in (RR, CC, RDF, CDF, RealField(100)):
               lambda: (16*p^2).nth_root(2), lambda: (2*p^2 + p).nth_root(2), lambda: (p^3).nth_root(2), lambda: P(4).nth_root(2),
               lambda: (4*p^2)^(1/2), lambda: (2*p^2)^(1/2)]:
         refused(f)
+    # (the whole root is checked, not only its trailing coefficient)
+    for base, order in [(5*p + 2, 2), (5*p + 1/2, 2), (3*p + 2, 4), (3*p + 2, 3), (5*p + 2, 3)]:
+        refused(lambda: ((base^order).nth_root(order) == base, (base^order).nth_root(order)^order - base^order))
 
 print("# gcd and lcm over number fields")
 f = 2*m + 3*n

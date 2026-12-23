@@ -951,6 +951,11 @@ ValueError
 2.00000000000000
 TypeError
 TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
 ValueError
 2.00000000000000*p
 p
@@ -961,6 +966,11 @@ ValueError
 2.00000000000000
 TypeError
 TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
 ValueError
 2.0*p
 p
@@ -971,6 +981,11 @@ ValueError
 2.0
 TypeError
 TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
 ValueError
 2.0*p
 p
@@ -981,6 +996,11 @@ ValueError
 2.0
 TypeError
 TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
 ValueError
 2.0000000000000000000000000000*p
 p
@@ -991,6 +1011,11 @@ ValueError
 2.0000000000000000000000000000
 TypeError
 TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
 # gcd and lcm over number fields
 2*m + 3*n | 2*m + 3*n | 2*m + 3*n | 2*m + 3*n | 2*m^2 + 3*m*n | 8*m*n | m | d*m
 d*m + n | d*m^2 + m*n + d*m + n | (-d)*m + 2*n | (-1/2*d)*m^2 + d*n^2 | 1 | 2*m

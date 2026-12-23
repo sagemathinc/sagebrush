@@ -14,6 +14,8 @@ const ROWS: [string, string, string][] = [
   ["(3*p^6).nth_root(6)", "1.20093695517600*p", "ValueError"],
   ["(2.25*p^2).nth_root(2)", "ValueError", "1.50000000000000*p"],
   ["((p + q)^2).nth_root(2)", "TypeError", "p + q"],
+  ["((p + 0.1)^3).nth_root(3)", "ValueError", "p + 0.100000000000000"],
+  ["((5*p + q + 1)^2).nth_root(2) - (5*p + q + 1)", "ValueError", "0"],
   ["(4*u^2*v^2)^(1/2)", "ValueError", "2*u*v"],
   ["(u^7 + v^7).nth_root(7)", "AttributeError", "u + v"],
   ["(1e300*p^2 + 1).factor().value() == 1e300*p^2 + 1", "False", "True"],
