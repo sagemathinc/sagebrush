@@ -260,6 +260,8 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 `npy_aquicksort`, `npy_heapsort` and `npy_aheapsort` in
 `numpy/_core/src/npysort/quicksort_generic.cpp` and `heapsort.cpp`, with the
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
+the shape that an inhomogeneous array's error names, `raggedAgain`, from `update_shape` and
+`PyArray_DiscoverDTypeAndShape_Recursive` in `numpy/_core/src/multiarray/array_coercion.c`;
 `searchsorted`'s search, `searchF64` there and `_search_numeric` in `lib/numpy/__init__.py`, from
 `numpy/_core/src/npysort/binsearch.cpp`;
 and the
@@ -267,7 +269,11 @@ size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
 `mayShareMemory` and `mayHaveInternalOverlap`, from `solve_may_share_memory`, `solve_may_have_internal_overlap` and
 their bounded Diophantine solver in `numpy/_core/src/common/mem_overlap.c`, by Pauli Virtanen),
-`src/runtime/numpy_random.ts`,
+`lib/numpy/_vectorize.py` (`np.vectorize`, from `vectorize` and its helpers in `numpy/lib/_function_base_impl.py`; its
+order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy/_core/src/multiarray/nditer_constr.c`),
+`lib/numpy/_creation.py` (`linspace` of objects, from `numpy/_core/function_base.py`; `eye`, from
+`numpy/lib/_twodim_base_impl.py`; `arange` of NumPy scalars and objects, from `_calc_length` and `PyArray_ArangeObj` in
+`numpy/_core/src/multiarray/ctors.c`), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
 NumPy's code so that their output and random streams match NumPy's
