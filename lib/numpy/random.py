@@ -97,14 +97,15 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
         # (the bounds need only broadcast together with size, as NumPy's iterator over the three: where that is a larger
         # shape, the draws use its first places in order, and every bound is still checked)
         full = _np.broadcast_shapes(tuple(shape), *shapes)
+        for x in (low, high):
+            if not isinstance(x, int) and x.dtype.kind not in "biuf":
+                raise TypeError("integer bounds must be real numeric arrays")
         if full != tuple(shape):
             _r.bounded(g, *(x if isinstance(x, int) else _np.broadcast_to(x, full) for x in (low, high)), list(full), lemire,
                        dt.name, bool(endpoint), True)
         def bound(x):
             if isinstance(x, int):
                 return x
-            if x.dtype.kind not in "biuf":
-                raise TypeError("integer bounds must be real numeric arrays")
             x = _np.broadcast_to(x, full)
             return x if full == tuple(shape) else x.ravel()[:_math.prod(shape)].reshape(tuple(shape))
         low, high = bound(low), bound(high)

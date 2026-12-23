@@ -9794,11 +9794,19 @@ function flatSelection(f: FlatIter, key: any, set = false) {
   flatIndexCheck(f, key, set);
   if (Array.isArray(key) && (key as any).$t) key = key.length ? key[0] : Obj.Ellipsis;
   key = unflat(key);
-  if (Array.isArray(key)) {
-    key = seqIndex(key);
+  // (a list or tuple, and any other sequence, a range or a deque, or an object with __array__: seqIndex's reading of
+  // one, its elements an array)
+  const seq = seqIndex(key, 1);
+  if (seq !== key || Array.isArray(key)) {
+    key = anyArray(seq) ? seq : fromPy(seq, null, undefined, true);
+    if (key.size === 0 && !key.dt.isInt && key.dt.kind !== "b") key = empty(key.shape, D.int64);
     if (key.dt.kind === "b") raise(T.IndexError, FLAT_BOOL);
-    // NumPy 2.5 still casts a non-array list of floats to indices.
-    if (key.dt.kind === "f") key = copy(key, D.int64);
+    // NumPy 2.5 still casts a non-array list of floats (or complex numbers) to indices, with this warning.
+    if (key.dt.kind === "f" || key.dt.cplx) {
+      key = copy(key, D.int64);
+      const msg = "Invalid non-array indices for iterator objects are deprecated and will be removed in a future version. (Deprecated NumPy 2.4)";
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 1]);
+    }
   }
   const b = boolScalarIndex(key);
   if (b !== undefined) {

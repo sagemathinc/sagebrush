@@ -252,3 +252,27 @@ print(np.einsum("ij->i", [[1.0, 2.0]]), np.block([[np.ones(2)]]))
 np.load
 del np.load
 print(hasattr(np, "load"), hasattr(np, "save"), "load" in dir(np), "save" in dir(np))
+
+# ---- .flat indexed by a sequence that is no list: a range, a deque, an object with the sequence's or the array's methods
+import collections
+class Seq:
+    def __init__(s, v): s.v = v
+    def __len__(s): return len(s.v)
+    def __getitem__(s, i): return s.v[i]
+class Index(Seq):
+    def __index__(s): return 2
+class Arr:
+    def __init__(s, v): s.v = v
+    def __array__(s, dtype=None, copy=None): return np.array(s.v)
+for name, k in {"range": range(0, 12, 5), "empty range": range(0), "back": range(-1, -4, -1), "past the end": range(10, 14),
+                "deque": collections.deque([0, 3]), "UserList": collections.UserList([1, 2]), "bytearray": bytearray(b"\1\2"),
+                "memoryview": memoryview(b"\1\2"), "sequence": Seq([1, 2]), "no items": Seq([]), "floats": Seq([1.0, 2.5]),
+                "bools": Seq([True, False]), "array": Arr([1, 2]), "0-d": Arr(3), "2-d": Arr([[1, 2], [3, 4]]), "empty": Arr([]),
+                "index": Index([0, 1]), "ranges": [range(2), range(2)], "in a tuple": (range(3),), "None": None, "list of floats": [1.0, 2.7],
+                "complex": [1j, 2], "0-d float": Arr(1.5), "uint64": [np.uint64(3)]}.items():
+    def store():
+        a = np.arange(12).reshape(3, 4)
+        a.flat[k] = 0
+        return a.tolist()
+    show(f"flat[{name}]", lambda: np.arange(12).reshape(3, 4).flat[k])
+    show(f"flat[{name}] = 0", store)
