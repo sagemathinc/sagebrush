@@ -4123,12 +4123,12 @@ def matrix(base, *args, **kwds):
             r = [base(entries(i, j)) for j in range(n)]
             rows.append(charge.row(r) if charge is not None else r)
         return FFMatrix(base, rows, n, sparse)
-    _admit_size(base, m, n)
     c = base(entries)
     zero = base.zero()
     if c != zero and m != n:
         # (matrix(GF(5), 2, 3, 1) was a 2 x 3 "diagonal" matrix)
         raise TypeError("nonzero scalar matrix must be square")
+    _admit_size(base, m, n)
     return FFMatrix(base, [[c if i == j else zero for j in range(n)] for i in range(m)], n, sparse)
 
 
