@@ -18,6 +18,7 @@ export const LATEX_LAZY = {
   BEAMER: "dist/sagebrush-latex-beamer.js",
   ALGORITHMS: "dist/sagebrush-latex-algorithms.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  MATH: "dist/sagebrush-latex-math.js",
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
   JOURNALS: "dist/sagebrush-latex-journals.js",
@@ -236,6 +237,15 @@ export const LATEX_LAZY_CAPS = {
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
   // (Dec 22 2026: 9,399 / 3,673 measured + 64)
   FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 9463, gzip: 3737 },
+  // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
+  //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
+  //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
+  //  3,313 / 1,489: Dec 18, the Codex review's fixes (only what keeps a formula's meaning, bounded repeats, the
+  //  document's own commands, \ensuremath in text, the double-struck digits): 3,249 / 1,425 measured + 64)
+  //  3,363 / 1,511: Dec 18, Codex round 2 (an \ensuremath in nested text once; \cmidrule a \relax): 3,299 / 1,447
+  //  measured + 64)
+  //  3,363 / 1,521: Dec 22, gzip by Node's zlib, as the budget test measures (1,457 + 64; 1,447 was Bun's)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 3363, gzip: 1521 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
