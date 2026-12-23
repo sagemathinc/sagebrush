@@ -92,3 +92,40 @@ for alternative in ("two-sided", "less", "greater"):
     assert np.isnan([omitted.statistic, omitted.pvalue, dropped.statistic, dropped.pvalue]).all()
 `);
 });
+
+test("scipy.special and scipy.stats give the value at the edges of the doubles", () => {
+  // (each true value from mpmath at 400 digits)
+  run(`
+import numpy as np
+import scipy.special as sp
+from scipy import stats
+from scipy.integrate import trapezoid
+inf = np.inf
+def near(a, b, tol=1e-13):
+    assert abs(a - b) <= tol * abs(b), (a, b)
+near(stats.binom.logpmf(1, 1e15, 5e-324), -709.90129552647058)
+near(stats.binom.logpmf(667, 1e15, 5e-324), -477178.6955352755)
+near(stats.binom.logpmf(1, 1e308, 0.5), -6.9314718055994532e307)
+near(stats.binom.logpmf(1, 1e308, 5e-324), -35.243863279215192)
+near(stats.chi2.logpdf(1e4, 1e4), -5.8706989761393812)
+near(stats.chi2.logpdf(1e308, 1e308), -355.86361644456768)
+assert sp.betainc(1e-313, 1e-313, 0.3) == 0.5 and sp.betainc(1e-300, 1e-300, 0.3) == 0.5
+near(sp.binom(1e5, 2.5), 951515020755.30316)
+near(sp.binom(-0.5, 1e5), 0.0017841218859990198, 1e-11)
+near(sp.binom(-0.5, 1e300), 5.6418958354775627e-151)
+assert sp.binom(0, 1e300) == 0 and sp.binom(1e5, 1e300) == 0 and sp.binom(inf, 1e5) == inf
+assert sp.poch(0, -1e5) == 0 and sp.poch(-1e5, 1e5) == inf and sp.poch(inf, -3) == 0 and np.isnan(sp.poch(0, np.nan))
+for n in (3, 3.0, 5.0):
+    assert sp.eval_legendre(n, inf) == inf and sp.eval_legendre(n, -inf) == -inf
+assert sp.eval_legendre(2, -inf) == inf and sp.eval_legendre(2.0, -inf) == inf and sp.eval_legendre(-3.0, -inf) == inf
+for x, y, re in ((1e-310, 27, 4499169.622955824), (1e-310, 30, 8.26968128796497e80), (1e-200, 27, 4.4991696229558376e116)):
+    v, w, u = complex(sp.erf(complex(x, y))), complex(sp.erfc(complex(x, y))), complex(sp.erfi(complex(y, x)))
+    near(v.real, re)
+    near(w.real, 1 - re)
+    near(u.imag, re)
+    assert v.imag == inf and w.imag == -inf and u.real == inf
+v = trapezoid([1.0, 2.0, 3.0], x=[0j, 1j, 2j])
+assert v == 4j and v.dtype == np.complex128
+assert trapezoid(np.array([1, 2, 3], "F"), x=[0.0, 1.0, 2.0]).dtype == np.complex64
+`);
+});

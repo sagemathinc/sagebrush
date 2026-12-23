@@ -190,8 +190,11 @@ def _cotpi_c(z):
         # digits, where the quotient below rounds it to an eps of the real part)
         s, c, sh = _sinpi(r), _cospi(r), _math.sinh(_PI * y)
         d = s * s + sh * sh
-        if d > 0:
+        if d > 1e-280:
             return complex(s * c / d, -sh * _math.cosh(_PI * y) / d)
+        h = _math.hypot(s, sh)  # (the squares underflow)
+        if h > 0:
+            return complex(s / h * (c / h), -(sh / h) * (_math.cosh(_PI * y) / h))
     return -1j * _one_minus_q(r, y, plus=True) / _one_minus_q(r, y)
 
 
@@ -1836,13 +1839,15 @@ def _erf_c(z, name="erf"):
     if _cabs(z) < 0.5:
         return _erf_taylor(z)
     x, y = z.real, z.imag
-    if abs(x) < 5e-3 and abs(x * y) < 2.5e-3 and abs(y) < 26:
+    if abs(x) < 5e-3 and abs(x * y) < 2.5e-3 and abs(y) < 37:
         # (near the imaginary axis, Taylor's series in x about iy, as Faddeeva.cc's taylor_erfi (S. G. Johnson, MIT
         # license; SciPy's), whose real part is about 2 x e^(y^2) / sqrt(pi) however small x is)
-        x2, y2 = x * x, y * y
-        e, c = _math.exp(y2), 2 / _math.sqrt(_PI)
-        return complex(e * x * c * (1 - x2 * (1 / 3 + 2 / 3 * y2) + x2 * x2 * (0.1 + y2 * (0.4 + 2 / 15 * y2))),
-                       _erfi1(y) - e * x2 * y * c * (1 - x2 * (0.5 + y2 / 3)))
+        # (e^(y^2) with y^2 exact, and as a square, as it may overflow where its product with x doesn't)
+        x2, (y2, err) = x * x, _two_prod(y, y)
+        h, c = _math.exp(y2 / 2), 2 / _math.sqrt(_PI) * (1 + err)
+        ex, im = h * x * c * h, _erfi1(y)
+        return complex(ex * (1 - x2 * (1 / 3 + 2 / 3 * y2) + x2 * x2 * (0.1 + y2 * (0.4 + 2 / 15 * y2))),
+                       im if _math.isinf(im) else im - ex * x * y * (1 - x2 * (0.5 + y2 / 3)))
     if z.real >= 0:
         v = _erfc_right(z, name)
         return complex(1.0, -0.0) if v is None else 1 - v
@@ -1881,6 +1886,8 @@ def _erfc1(z):
             return complex(1.0, -_erfi1(z.imag))
         if z.imag == 0:
             return complex(_math.erfc(z.real), -z.imag)
+        if abs(z.imag) >= 26 and abs(z.real) < 5e-3 and abs(z.real * z.imag) < 2.5e-3:
+            return 1 - _erf_c(z, "erfc")  # (near the imaginary axis, where |erfc z| may be beyond the doubles)
         return _erfc_c(z)
     return _math.erfc(z)
 

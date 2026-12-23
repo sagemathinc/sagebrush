@@ -1033,7 +1033,8 @@ class chi2_gen(rv_continuous):
 
     def _logpdf(self, z, df):
         out = _sc.xlogy(df / 2 - 1, z) - z / 2 - _sc.gammaln(df / 2) - (_math.log(2) * df / 2)
-        big = (df >= 1e4) & np.isfinite(df) & (z > 0) & np.isfinite(z)
+        # (z not so small, itself or beside df, that halving it or their ratio loses digits: nothing cancels there)
+        big = (df >= 1e4) & np.isfinite(df) & (z > np.maximum(1e-290, 1e-290 * df)) & np.isfinite(z)
         if np.any(big):
             # (those terms, of size df log df, cancel to a few units near the mean; the density of P(df/2, z/2) in
             # Temme's form, DLMF 8.12, doesn't form them)
@@ -1397,7 +1398,8 @@ def _binom_logpmf(k, n, p):
     mean as x (log(1 + u) - u), plus log(n / (2 pi k (n - k))) / 2 and Stirling's corrections"""
     from _special import _log1pmx, _stirling_mu, _two_prod
     m = n - k
-    np_, err = _two_prod(n, p)
+    c = 2.0 ** -60 if n > 1e290 else 1.0  # (the splitting of a huge n would overflow)
+    np_, err = (v / c for v in _two_prod(n * c, p))
     d = (k - np_) - err
 
     def mu(x):
@@ -1434,7 +1436,8 @@ class binom_gen(rv_discrete):
         # (log C(n, k) exactly 0 at k = 0 and k = n, so a pmf of 1 there, p = 0 or 1, is exactly 1)
         logc = np.where((k == 0) | (k == n), 0.0, -np.log1p(n) - _sc.betaln(n - k + 1, k + 1))
         out = logc + _sc.xlogy(k, p) + _sc.xlog1py(n - k, -p)
-        big = (n >= 1000) & np.isfinite(n) & (k > 0) & (k < n) & (p > 0) & (p < 1)
+        # (p so small that k log p is all there is: nothing cancels, and n p would lose digits)
+        big = (n >= 1000) & np.isfinite(n) & (k > 0) & (k < n) & (p > 1e-280) & (p < 1)
         if np.any(big):
             out[big] = [_binom_logpmf(*v) for v in zip(k[big].tolist(), n[big].tolist(), p[big].tolist())]
         return out

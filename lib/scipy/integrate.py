@@ -2872,8 +2872,9 @@ def trapezoid(y, x=None, dx=1.0, axis=-1):
             x = np.broadcast_to(x, y.shape)
             d = x[sl(slice(1, None))] - x[sl(slice(None, -1))]
     r = d * (y[sl(slice(1, None))] + y[sl(slice(None, -1))]) / 2.0
-    # (a float32 y's integral is float32 whatever x and dx are, as SciPy's; a complex x keeps its imaginary part)
-    return r.sum(axis) if r.dtype.kind == "c" else r.sum(axis, dtype=y.dtype)
+    # (y's own type whatever x and dx are, as SciPy's; but real samples along complex points keep the imaginary part,
+    # which SciPy drops: design/python-deviations.md)
+    return r.sum(axis) if r.dtype.kind == "c" and y.dtype.kind != "c" else r.sum(axis, dtype=y.dtype)
 
 
 def cumulative_trapezoid(y, x=None, dx=1.0, axis=-1, initial=None):
@@ -2941,6 +2942,7 @@ def simpson(y, x=None, *, dx=1.0, axis=-1):
     if dt.kind not in "fc":
         dt = np.dtype(float)
     y = y.astype(dt)
+    dx = np.asarray(dx, dtype=dt)[()]
     sl, axis = _along(y, axis)
     nd = y.ndim
     N = y.shape[axis]

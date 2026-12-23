@@ -739,18 +739,27 @@ def lambertw(z, k=0, tol=1e-8):
     """lambertw(z, k=0, tol=1e-8): the branch k of the Lambert W function,
     always complex, as SciPy's (tol is accepted; the result is accurate to
     double precision)."""
-    zs, ks, _ = np.broadcast_arrays(np.asarray(z), np.asarray(k), np.asarray(tol))
+    z, tol = np.asarray(z), np.asarray(tol)
+    if z.dtype.kind not in "biufc" or tol.dtype.kind not in "biuf":
+        raise TypeError("ufunc '_lambertw' not supported for the input types, and the inputs could not be safely "
+                        "coerced to any supported types according to the casting rule ''safe''")
+    # (SciPy's: the branch truncated to a C long; single precision only where both z and tol are)
+    ks = np.asarray(k)
+    ks = np.asarray([int(v) for v in ks.ravel().tolist()], dtype="l").reshape(ks.shape)
+    dt = "F" if z.dtype.char == "F" and np.can_cast(tol.dtype, "f") else "D"
+    zs, ks, _ = np.broadcast_arrays(z, ks, tol)
     out = []
     for zv, kv in zip(zs.astype("D").ravel().tolist(), ks.ravel().tolist()):
         zv = complex(zv)
-        if zv != zv:
-            out.append(complex(_NAN, _NAN))
+        if zv != zv or zv == 0 and kv == 0:
+            out.append(zv)
             continue
-        if zv.real == _INF and zv.imag == 0:
-            # (SciPy: inf + 2 pi k i)
-            out.append(complex(_INF, 2 * _math.pi * int(kv)))
+        if _math.isinf(zv.real):
+            # (log z + 2 pi k i, as SciPy: arg z is taken from the finite imaginary part)
+            out.append(complex(_INF, zv.imag + 2 * _math.pi * kv if zv.real > 0 else
+                               -zv.imag + (2 * _math.pi * kv + _math.pi)))
             continue
-        if zv == 0 and kv != 0:
+        if zv == 0:
             out.append(complex(-_INF, 0.0))
             continue
         if kv == -1 and zv.imag == 0 and -1 / _math.e < zv.real < 0:
@@ -762,7 +771,7 @@ def lambertw(z, k=0, tol=1e-8):
             raise NotImplementedError("scipy.special.lambertw(%r, %r): %s" % (zv, kv, e)) from None
         except (ValueError, OverflowError, ZeroDivisionError):
             out.append(complex(_NAN, _NAN))
-    res = np.array(out, dtype="D").reshape(zs.shape)
+    res = np.array(out, dtype=dt).reshape(zs.shape)
     return res[()] if zs.shape == () else res
 
 
@@ -1317,6 +1326,8 @@ def _legendre(n, x):
         return 1.0
     if n == 1:
         return x
+    if _math.isinf(x):
+        return _INF if x > 0 or n % 2 == 0 else -_INF
     if abs(x) < 1e-5:
         a = n // 2
         d = 1.0 if a % 2 == 0 else -1.0
@@ -1364,8 +1375,8 @@ def _legendre_work(n, x):
 
 
 _legendre_real = _guard("eval_legendre", _legendre)
-# (P_0 = P_-1 = 1 at every x, a NaN too, as SciPy's)
-eval_legendre = _ufunc("eval_legendre", 2, lambda n, x: 1.0 if n in (0, -1) else _legendre_real(n, x), work=_legendre_work)
+# (P_0 = P_-1 = 1 at every x, a NaN too, and P_n(1) = 1 for every n, as SciPy's)
+eval_legendre = _ufunc("eval_legendre", 2, lambda n, x: 1.0 if x == 1 or n in (0, -1) else _legendre_real(n, x), work=_legendre_work)
 lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv))
 
 
@@ -1920,7 +1931,7 @@ def roots_sh_chebyu(n, mu=False):
 
 def _binom(n, k):
     # (xsf's binom: the product for small integer k, the beta function otherwise)
-    if n < 0 and n == _math.floor(n):
+    if n < 0 and (n == -_INF or n == _math.floor(n)):
         return _NAN
     if _math.isinf(k):
         return 0.0 if k < 0 else _NAN
@@ -1944,8 +1955,13 @@ def _binom(n, k):
     if n >= 1e10 * k and k > 0:
         return _math.exp(-float(_S.betaln(1 + n - k, 1 + k)) - _math.log(n + 1))
     if k > 1e8 * abs(n):
-        num = _gamma_real(1 + n) / abs(k) + _gamma_real(1 + n) * n / (2 * k * k)
-        num /= _math.pi * abs(k) ** n
+        try:
+            num = _gamma_real(1 + n) / abs(k) + _gamma_real(1 + n) * n / (2 * k * k)
+            num /= _math.pi * abs(k) ** n
+        except OverflowError:
+            if n > 0:
+                return 0.0  # (|binom(n, k)| < (n / |k|)^n, and |k|^n is past every double)
+            raise
         if k > 0:
             kx = _math.floor(k)
             if kx == k:
@@ -2006,6 +2022,10 @@ def _poch(a, m):
     # exp(lgamma(a + m) - lgamma(a)) with the gamma functions' signs, as before)
     if m == 0:
         return 1.0
+    if _math.isinf(a) and _math.isinf(m) and a * m < 0 or a == m == -_INF:
+        return _NAN  # (no limit; SciPy's)
+    if a == _INF and m < 0:
+        return 0.0  # (the limit, 1 / ((a - 1) ... (a + m)))
     if _math.isinf(m) or _math.isinf(a) or m == _math.floor(m):
         if _math.isfinite(a) and _math.isfinite(m) and abs(m) < 1e9:
             v = _poch_exact(a, m)
@@ -2013,6 +2033,10 @@ def _poch(a, m):
                 return v
         if _math.isfinite(a) and _math.isfinite(m) and _is_nonpos_int(a) and a + m > 0:
             return 0.0  # (0 is among the factors a, a + 1, ..., a + m - 1)
+        if m < 0 < a and a == _math.floor(a) and _math.isfinite(m) and a + m <= 0:
+            return _INF  # (0 is among the divisors a - 1, ..., a + m, as SciPy's)
+        if m == -_INF and _is_nonpos_int(a):
+            return 0.0  # (1 / ((a - 1) (a - 2) ...), as SciPy's)
         return _poch_cephes(a, m)
     if a > 1e4:
         # (Cephes's steps and asymptotic series, where the gamma ratio of large arguments would cancel:
@@ -2522,13 +2546,15 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
     the largest term is taken out and the rest summed through log1p (real
     arguments; a complex one is not supported in Sagebrush)."""
     a = np.asarray(a)
+    dt = a.dtype
     if b is not None:
+        # (a Python number leaves a's type alone, as NumPy's promotion)
+        dt = np.result_type(a, b if isinstance(b, (int, float, complex)) and not isinstance(b, np.generic) else np.asarray(b))
         b = np.asarray(b)
     if a.dtype.kind == "c" or (b is not None and b.dtype.kind == "c"):
         raise NotImplementedError("scipy.special.logsumexp: complex arguments are not supported in Sagebrush")
     # (SciPy's xp_promote(a, b, force_floating=True): their common type, a
     # floating one kept as it is, an integer or bool one as float64)
-    dt = np.result_type(a, b) if b is not None else a.dtype
     if dt.kind not in "fc":
         dt = np.dtype(np.float64)
     a = a.astype(dt)

@@ -342,3 +342,38 @@ same data.  Sagebrush returns NaN in both.
 | `spearmanr([1, 3, 4, 6], [2, 2, 2, 2])` | `nan`, `nan` | the same |
 
 Pinned by `test/scipy-deviations.test.ts`.
+
+## scipy.special and scipy.stats at the edges of the doubles
+
+SciPy's formulas overflow, underflow or cancel at some extreme arguments.  Sagebrush gives the value of the function
+there, rounded, or its limit at an infinite argument.  Each value below was checked against mpmath at 400 digits.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `binom.logpmf(1, 1e15, 5e-324)` | `-712.44` | `-709.9012955264706` |
+| `binom.logpmf(1, 1e308, 0.5)`, `chi2.logpdf(1e308, 1e308)` | `nan`, `nan` | `-6.931471805599452e+307`, `-355.86361644456764` |
+| `betainc(1e-313, 1e-313, 0.3)` | `0.0` | `0.5` |
+| `binom(1e5, 2.5)` | `951515020864.0624` | `951515020755.3062` |
+| `binom(-0.5, 1e300)`, `binom(0, 1e300)` | `-5.09e-151`, `-2.87e-301` | `5.6418958354775615e-151`, `0.0` |
+| `poch(0, -1e5)`, `poch(-1e5, 1e5)`, `poch(inf, -3)` | `nan`, `nan`, `nan` | `0.0`, `inf`, `0.0` |
+| `eval_legendre(3.0, inf)`, `eval_legendre(2.0, -inf)` | `nan`, `-inf` | `inf`, `inf` |
+| `erf(1e-310 + 27j)`, `erfc(1e-310 + 27j)` | `inf+infj`, `inf-infj` | `4499169.622955824+infj`, `-4499168.622955824-infj` |
+
+- $e^{y^2}$ is past the doubles at $y = 27$, but its product with $x = 10^{-310}$ is not: the real part of the error
+  function is about $2 x e^{y^2} / \sqrt{\pi}$ beside the imaginary axis.  The imaginary part, $8.3 \cdot 10^{314}$, is
+  past them.
+- `poch(0, nan)` is NaN; SciPy gives 0.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## scipy.integrate.trapezoid keeps a complex path's imaginary part
+
+SciPy returns the integral in the samples' own type, so real samples at complex points lose the imaginary part of
+$\sum (x_{i+1} - x_i)(y_i + y_{i+1}) / 2$, with a `ComplexWarning`.  Sagebrush returns the sum.  Complex samples keep
+their type, as SciPy's do.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `trapezoid([1.0, 2.0, 3.0], x=[0j, 1j, 2j])` | `0.0` | `4j` |
+
+Pinned by `test/scipy-deviations.test.ts`.

@@ -460,14 +460,14 @@ def _betainc_tiny(a, b, x):
     complement about a.  Cephes's series (_betainc_series) is e^L (1 + a S) with e^L = x^a / (a B(a, b)) and
     S = sum_{n >= 1} (1 - b)_n x^n / (n! (a + n)), so the complement is -expm1(L) - a e^L S; L, of order a, is formed
     without cancellation: log Gamma(a + b) - log Gamma(b) by its Taylor series in a, the polygamma functions'"""
-    c, d = b, 0.0
+    c, r, d = b, 1.0, 0.0
     if b < 1:
-        # (DLMF 5.5.1: Gamma(b) = Gamma(b + 1) / b)
-        c, d = b + 1, -_math.log1p(a / b)
+        # (DLMF 5.5.1: Gamma(b) = Gamma(b + 1) / b, the factor b / (a + b) kept out of the logs)
+        c, r, d = b + 1, b / (a + b), a / (a + b)
     s = 0.0
     for n in range(5, 0, -1):
         s = a * (polygamma(n, c) + s) / (n + 1)
-    L = a * _math.log(x) + d + a * (psi(c) + s) - _lgamma1p(a)
+    L = a * _math.log(x) + a * (psi(c) + s) - _lgamma1p(a)
     t, S, n = 1.0, 0.0, 0
     while n < 100000:
         n += 1
@@ -476,8 +476,8 @@ def _betainc_tiny(a, b, x):
         S += v
         if abs(v) <= 1e-17 * abs(S):
             break
-    p = _math.exp(L)
-    return p * (1 + a * S), -_math.expm1(L) - a * p * S
+    p = r * _math.exp(L)
+    return p * (1 + a * S), d - r * _math.expm1(L) - a * p * S
 
 
 def _betainc_direct(a, b, x, y, log=False):
