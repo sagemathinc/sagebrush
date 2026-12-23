@@ -306,6 +306,28 @@ for (const says of [false, true]) {
   else check(!sent.length && b.msg("m2").unsent, "a cut log, the rest of it asked for by another tab: what waited is left to the person", { sent, t: b.t() });
 }
 
+// ---- the person's Send in one tab, with no one connected, then the message given to the other agent in the other tab: the
+// first choice says nothing of another run of that agent
+{
+  const { c1, c2, a, b } = await two();
+  a.s.submit("m2", "queued");
+  await pass(1000);
+  c1.drop(); c2.drop();
+  await pass(1000);
+  const e = b.msg("m2");
+  a.s.sendUnsent(a.t(), a.msg("m2").id);
+  await pass(3000);
+  // (as b's page gives it to its agent: sent from there as its connection is lost)
+  Object.assign(e, { to: { agent: "Other agent", run: R2 }, v: (e.v ?? 0) + 1 });
+  b.s.save();
+  await pass(3000);
+  b.close();
+  c2.again(R3);
+  c2.connect(a);
+  await pass(5000);
+  check(!c2.got.length && a.msg("m2").unsent, "a message the person sent to one agent, then given to another in another tab: not sent to a later run of it", { got: c2.got, e: a.msg("m2") });
+}
+
 // ---- a message that waits in another tab, at work in the chat, and is in the agent's log: it waits in no copy of the chat
 {
   now = 0; timers = new Map();

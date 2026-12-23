@@ -78,6 +78,7 @@ export interface SessionHost {
 
 /** What says that a message waiting hasn't gone, beside a connection (ChatSession.sure). */
 const HERE = { here: true }, CHOSEN = { chosen: true }, WRITTEN = { written: true };
+const bound = (e: UserEntry) => JSON.stringify([e.v ?? 0, e.to?.agent, e.to?.run, e.to?.here]);
 const agentName = (p: AgentPairing) => p.hello?.agent?.name ?? "agent";
 const id = () => Math.random().toString(36).slice(2, 10);
 /** Live messages kept back for one thread while its log is asked for, at most; how long they wait for it (ms); how long
@@ -162,6 +163,8 @@ export class ChatSession {
   private readonly sure = new Map<string, object>();
   /** what `sure` said of a message as the person wrote it, or sent it, in this tab */
   private readonly fresh = new WeakMap<UserEntry, object>();
+  /** what the person chose with Send (CHOSEN), by message: whom it was for then, as last said (bound) */
+  private readonly chose = new Map<string, string>();
   private readonly logged = new Set<string>(); // (threads whose log is in, or given up, over this connection)
   private together = 0; // (changes under way that are kept as one, atOnce)
   private unkept = false;
@@ -336,6 +339,8 @@ export class ChatSession {
         for (const e of was) if (!waiting.includes(e)) this.sure.delete(e.id);
         this.queues.set(id, waiting);
       }
+      // (nor does the person's Send here say anything of one that tab has since given another agent, or run)
+      for (const e of waiting) if (this.sure.get(e.id) === CHOSEN && this.chose.get(e.id) !== bound(e)) { this.sure.delete(e.id); this.fresh.delete(e); }
       // (the agent's turn here has ended, by that tab's copy, further on in the agent's log than this one: its own end,
       //  should it still come, says nothing new)
       const r = this.runningId.get(id);
@@ -958,6 +963,7 @@ export class ChatSession {
       // (the person's choice: it goes, whatever a log says later)
       const by = now?.to.here ? HERE : CHOSEN;
       this.sure.set(entry.id, by);
+      this.chose.set(entry.id, bound(entry));
       // (with no one connected here, another tab may send it first)
       if (now) this.fresh.set(entry, by); else this.fresh.delete(entry);
       this.setQueue(thread, [...this.waiting(thread).filter((e) => e !== entry), entry]);
