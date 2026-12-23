@@ -1221,6 +1221,10 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     ["nested-heading-foot", "\\section*{A\\footnote{\\def\\x{new}B\\aftergroup\\x} \\x} \\x", "old old old"],
     ["semi-in-braces", "\\def\\x{mid}{\\begingroup\\def\\x{new}\\egroup\\x\\endgroup{} \\x} \\x", "new mid mid"],
     ["semi-in-braces-2", "\\def\\x{mid}{\\def\\x{new}\\begingroup a}\\x\\endgroup} \\x", "new mid"], ["arg-loop", "\\def\\a{\\aftergroup\\a}\\section*{A\\a} \\x", "old"]]) { const h = text2(b), got = (h.match(/old|new|mid/g) || []).join(" "); check("group-end-" + n, got === want && !/not closed|\\crcr/.test(h), h.slice(0, 200)); }
+  // (amsmath's \] is an environment's end, wherever amsmath comes from)
+  for (const [cls, pkg, want] of [["article", "", "new"], ["article", "amsmath", "old"], ["article", "mathtools", "old"], ["article", "empheq", "old"], ["amsart", "", "old"], ["amsbook", "", "old"], ["amsproc", "", "old"], ["beamer", "", "old"], ["acmart", "", "old"], ["article", "amssymb", "new"]]) {
+    const h = new Engine().update(`\\documentclass{${cls}}${pkg ? `\\usepackage{${pkg}}` : ""}\n\\begin{document}\n\\def\\x{old}\\def\\setx{\\def\\x{new}}\\[A\\aftergroup\\setx\\] B\\x.\n\\end{document}\n`, { cold: true }).chunks.join("");
+    check(`group-end-brackets-${cls}-${pkg || "alone"}`, h.includes("B" + want), h.slice(0, 200)); }
   // (the deferred letter after the display, not in it; and tokens that defer themselves again end)
   { const h = text2("$$A\\aftergroup Z$$ B"), l = text2("\\def\\a{\\aftergroup\\a}\\begin{tabular}{ll}A\\a&\\x\\\\ B\\end{tabular} \\begin{figure}\\caption{A\\a} \\x\\end{figure} \\x"); check("group-end-aftergroup-display", /A\s+Z\s+B/.test(h) && !/\$/.test(h), h); check("group-end-aftergroup-itself", (l.match(/old/g) || []).length === 3, l); }
   { const html = (b) => new Engine().update(doc2(b), { cold: true }).chunks.join(""), nrows = (b) => (html(b).match(/<tr\b/g) || []).length;

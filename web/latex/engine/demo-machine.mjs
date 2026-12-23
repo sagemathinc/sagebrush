@@ -144,20 +144,22 @@ const INPUT_NEST = 16;
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const CELL_ENDS = new Set(["\\", "tabularnewline", "cr", "crcr"]);
 // (commands whose argument is rows, and commands whose argument is one line of text: how many arguments come before it)
-const CELL_COMMANDS = new Map(["substack", "shortstack", "makecell", "thead", "matrix", "pmatrix", "cases"].map((n) => [n, 0]));
-const BOX_COMMANDS = new Map([...["mbox", "makebox", "fbox", "framebox", "hbox", "text", "llap", "rlap", "clap"].map((n) => [n, 0]), ...["raisebox", "colorbox", "scalebox", "rotatebox", "sbox", "savebox"].map((n) => [n, 1]), ["fcolorbox", 2], ["resizebox", 2]]);
+const CELL_COMMANDS = new Map("substack shortstack makecell thead matrix pmatrix cases".split(" ").map((n) => [n, 0]));
+const BOX_COMMANDS = new Map([..."mbox makebox fbox framebox hbox text llap rlap clap".split(" ").map((n) => [n, 0]), ..."raisebox colorbox scalebox rotatebox sbox savebox".split(" ").map((n) => [n, 1]), ["fcolorbox", 2], ["resizebox", 2]]);
 const ROW_RULES = new Set(["hline", "toprule", "midrule", "bottomrule"]);
 // (what loads amsmath)
-const AMSMATH = ["amsmath", "mathtools", "empheq"].map((n) => ["pkg", n]).concat(["amsart", "amsbook", "amsproc", "beamer", "acmart"].map((n) => ["cls", n]));
+const AMSMATH = "pkg:amsmath pkg:mathtools pkg:empheq cls:amsart cls:amsbook cls:amsproc cls:beamer cls:acmart".split(" ");
 // (an event that shows nothing: a space, a source line's start)
 const blank = (e) => e === SPACE_TOK || e?.k === "pos";
 // (a group that is part of a formula and ends with it at the latest: the formula, \left...\right, and \bgroup in it)
-const inFormula = (g) => g !== undefined && (g.kind === "math" || g.kind === "left" || g.let === true);
+const isMath = (g) => g?.kind === "math" || g?.kind === "left", inFormula = (g) => isMath(g) || g?.let === true;
 const PAR_COMMANDS = new Map([["parbox", 1]]);
 const AT_TOK = mkChar(CAT.OTHER, 64), OPEN_TOK = mkChar(CAT.OTHER, 91), CLOSE_TOK = mkChar(CAT.OTHER, 93);
-const CELL_ENVS = new Set(["tabular", "tabular*", "tabularx", "tabulary", "longtable", "array", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "cases",
-  "align", "align*", "alignat", "alignat*", "flalign", "flalign*", "aligned", "alignedat", "split", "gather", "gather*", "gathered", "multline", "multline*", "eqnarray", "eqnarray*",
-  "subarray", "CD", "dcases", "dcases*", "rcases", "rcases*", "drcases", "drcases*", "cases*", "matrix*", "pmatrix*", "bmatrix*", "Bmatrix*", "vmatrix*", "Vmatrix*"]);
+const CELL_ENVS = /^(?:tabular[xy]?|longtable|array|smallmatrix|(?:align|gather)ed|alignedat|split|subarray|CD|(?:tabular|[pbBvV]?matrix|(?:d?r|d)?cases|(?:fl)?align|alignat|gather|multline|eqnarray)\*?)$/;
+// (how many arguments come before a table's columns: a width)
+const specAt = (g) => +/^tabular[*xy]/.test(g.env);
+// (a table's, whose cells are text)
+const TEXT_CELLS = /^(?:tabular|longtable$)/;
 // (environments that begin a paragraph or a display of their own: a formula left open before one ends there)
 const NOT_IN_MATH = /^(?:itemize|enumerate|description|center|quote|quotation|verse|flushleft|flushright|(?:figure|table|equation|align|alignat|flalign|gather|multline|eqnarray)\*?)$/;
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
@@ -172,8 +174,8 @@ export class Machine extends CoreMachine {
     // (the same by register: \the of an alias or of \count n reaches the register, not the name)
     this.rendererReg = (n) => { for (const c of RENDER_OWNED) if (!SECTIONS.has(c) && this.counterReg(c) === n) return true; return false; };
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
-    this.mathToks = new Map([["(", "open"], ["[", "open"], [")", "close"], ["]", "close"], ["par", "close"],
-      ["centering", "lines"], ["raggedright", "lines"], ["raggedleft", "lines"], ["Centering", "lines"], ["RaggedRight", "lines"], ["RaggedLeft", "lines"], ["arraybackslash", "rows"], ["left", "left"], ["right", "right"], ["middle", "middle"]].map(([n, k]) => [this.csTok(n), k]));
+    this.mathToks = new Map([["(", "open"], ["[", "open"], [")", "close"], ["]", "close"], ["par", "close"], ["arraybackslash", "rows"],
+      ..."centering raggedright raggedleft Centering RaggedRight RaggedLeft".split(" ").map((n) => [n, "lines"]), ..."left right middle".split(" ").map((n) => [n, n])].map(([n, k]) => [this.csTok(n), k]));
     this.installDemoPrimitives();
   }
   // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
@@ -200,7 +202,7 @@ export class Machine extends CoreMachine {
   //  cell's own text, to the cell's end or \arraybackslash)
   cellOf(t) {
     let n = this.groups.length - 1; while (inFormula(this.groups[n])) n--;   // (an unclosed formula ends with its cell)
-    const g = this.groups[n], nm = isCs(t) ? this.intern.name(t) : null;
+    const g = this.groups[n], nm = this.nameOf(t);
     if (g?.kind !== "cell" && g?.kind !== "brace") return null;
     if (nm !== null ? !CELL_ENDS.has(nm) : catOf(t) !== CAT.ALIGN && !(g.env === "CD" && t === AT_TOK)) return null;
     if (g.kind === "brace") return this.argOwner(g, CELL_COMMANDS) ? g : null;
@@ -235,8 +237,8 @@ export class Machine extends CoreMachine {
       const g = this.groups[k];
       if (g.kind === "brace") { if (this.argOwner(g, BOX_COMMANDS)) return true; if (this.argOwner(g, PAR_COMMANDS)) return false; }
       else if (g.kind === "cell") {
-        if (!/^(?:tabular|longtable$)/.test(g.env)) return false;
-        let d = 0, spec = "", n = /^tabular[*xy]/.test(g.env) ? 1 : 0;   // (n: the width before the columns)
+        if (!TEXT_CELLS.test(g.env)) return false;
+        let d = 0, spec = "", n = specAt(g);
         for (let i = g.at, end = Math.min(this.ev.length, i + 400); i < end; i++) { const e = this.ev[i]; if (e?.k === "o") { if (d++ === 0) spec = ""; } else if (e?.k === "c") { if (--d === 0 && n-- === 0) break; } else if (d === 1 && typeof e === "number" && !isCs(e)) spec += String.fromCodePoint(codeOf(e)); }
         return /^[lcr|\s@!<>]*$/.test(spec);
       } else if (g.kind !== "semi") return false;
@@ -247,12 +249,12 @@ export class Machine extends CoreMachine {
   atRowStart() {
     for (let i = this.ev.length - 1, low = Math.max(0, i - 60); i >= low; i--) {
       const e = this.ev[i], nm = this.nameOf(e);
-      if (nm !== null && CELL_ENDS.has(nm)) return true;
+      if (CELL_ENDS.has(nm)) return true;
       if (blank(e) || ROW_RULES.has(nm)) continue;
       if (e !== CLOSE_TOK) return false;
       while (i > low && this.ev[i] !== OPEN_TOK) i--;
       while (blank(this.ev[i - 1])) i--;
-      const b = this.ev[i - 1]; return CELL_ENDS.has(this.nameOf(b));
+      return CELL_ENDS.has(this.nameOf(this.ev[i - 1]));
     }
     return false;
   }
@@ -262,17 +264,17 @@ export class Machine extends CoreMachine {
       this.endMath();
       if (g.after.length && !g.again) { this.pushList(this.reopen(g).concat([t])); return; }
       this.reopen(g, true);
-      const nm = isCs(t) ? this.intern.name(t) : "";
+      const nm = this.nameOf(t);
       if (nm === "cr" || nm === "crcr") {   // (\crcr after a row's end is nothing)
         if (nm === "crcr" && this.atRowStart()) return;
-        this.crEnd = true; t = this.csTok(/^(?:tabular|longtable$)/.test(g.env ?? "") ? "tabularnewline" : "cr");
+        this.crEnd = true; t = this.csTok(TEXT_CELLS.test(g.env) ? "tabularnewline" : "cr");
       }
     }
     else if (this.crEnd && t !== SPACE_TOK) { this.crEnd = false; if (t === OPEN_TOK) this.emitTok(this.csTok("relax")); }   // (\cr takes no [length]: this is the cell's text)
     let math = isCs(t) ? this.mathToks.get(t) : catOf(t) === CAT.MATH ? "$" : undefined;
-    if (math === "lines" || math === "rows") { let n = this.groups.length - 1; while (this.groups[n]?.kind === "math") n--; if (this.groups[n]?.kind === "cell") this.groups[n].lines = math === "lines"; math = undefined; }
+    if (math === "lines" || math === "rows") { let n = this.groups.length - 1; while (this.groups[n]?.kind === "math") n--; const g = this.groups[n]; if (g?.kind === "cell") g.lines = math === "lines"; math = undefined; }
     const delim = this.delim; if (t !== SPACE_TOK) this.delim = null;
-    if (math === "left" || math === "right" || math === "middle") { this.emitTok(t); if (math === "left") this.beginGroup("left"); else this.delim = math; return; }
+    if (/^(?:left|right|middle)$/.test(math)) { this.emitTok(t); if (math === "left") this.beginGroup("left"); else this.delim = math; return; }
     // (\char`$ is the character, as \char`\$)
     if (math === "$" && this.ev[this.ev.length - 1] === mkChar(CAT.OTHER, 96) && this.ev[this.ev.length - 2] === this.csTok("char")) { t = this.csTok("$"); math = undefined; }
     if (math) this.mathTok(math, t);
@@ -306,7 +308,7 @@ export class Machine extends CoreMachine {
       this.endGroup("math");
       if (after.length) { this.beginGroup("semi"); this.pushList(after.concat([this.csTok("sb@endsemi")])); }
     } else if (k === "$" && this.nextIsDollar()) { this.mathPair = true; if (!this.oneLine()) { this.beginGroup("math"); this.top().display = true; } }
-    else if (k === "$" || k === "open") { this.beginGroup("math"); if (t === this.csTok("[")) this.top().ams = AMSMATH.some(([kind, name]) => this.loaded(kind, name)); }
+    else if (k === "$" || k === "open") { this.beginGroup("math"); if (t === this.csTok("[")) this.top().ams = AMSMATH.some((x) => this.getS("ld:" + x)); }
   }
   // (looked at in place, never read and put back: \verb and the like after a $ read their text from the file's line)
   nextIsDollar() {
@@ -338,7 +340,7 @@ export class Machine extends CoreMachine {
   inColumnSpec() {
     for (let k = this.groups.length - 1; k > 0 && this.groups[k].kind === "brace"; k--) {
       const g = this.groups[k], up = this.groups[k - 1], { e, i, n } = this.argsBefore(g);
-      if (up.kind === "cell" && i === up.at - 1) return n === (/^tabular[*xy]/.test(up.env) ? 1 : 0);
+      if (up.kind === "cell" && i === up.at - 1) return n === specAt(up);
       if (this.nameOf(e) === "multicolumn") return n === 1;
     }
     return false;
@@ -353,7 +355,7 @@ export class Machine extends CoreMachine {
     const g = this.top(), nm = this.nameOf(this.argsBefore(g).e); let n = this.groups.length - 2;
     while (/^(?:brace|semi|left|cell)$/.test(this.groups[n]?.kind)) n--;
     const { kind, env } = this.groups[n] ?? {};
-    g.let = (kind === "math" || /^(?:equation\*?|displaymath|math)$/.test(env) || (CELL_ENVS.has(env) && !/^(?:tab|long)/.test(env))) && !BOX_COMMANDS.has(nm) && !/^(?:text|v)/.test(nm);
+    g.let = (kind === "math" || /^(?:equation\*?|displaymath|math)$/.test(env) || (CELL_ENVS.test(env) && !TEXT_CELLS.test(env))) && !BOX_COMMANDS.has(nm) && !/^(?:text|v)/.test(nm);
   }
   emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
@@ -476,7 +478,7 @@ export class Machine extends CoreMachine {
   // (a } or \egroup too many, which TeX goes on without: no brace is open, or the last group is \begingroup's. In a
   //  command's argument the } is that argument's end, whatever was left open in it)
   extraBrace(byName) {
-    const past = (g) => (byName ? g?.kind === "math" || g?.kind === "left" : inFormula(g));
+    const past = (g) => (byName ? isMath : inFormula)(g);
     let n = this.groups.length - 1, lets = 0; while (past(this.groups[n])) { if (this.groups[n].let) lets++; n--; }
     if (this.groups[n]?.kind === "brace") return false;
     // (the braces open so far, counted on from where the last call stopped)
@@ -492,7 +494,7 @@ export class Machine extends CoreMachine {
   //  before it, marked for the renderer, null being LaTeX's own. A formula not closed ends with the group around it)
   endGroup(kind, row = false, byName = false) {   // (row: a \substack's row, not its braces; byName: \egroup, not })
     if (kind === "brace" && !row && this.inBody && this.extraBrace(byName)) { this.d("E-EXTRA-ENDGROUP"); return; }
-    if (kind !== "math" && kind !== "left") for (let t; (t = this.top()) && (byName ? t.kind === "math" || t.kind === "left" : inFormula(t) && !row); ) this.endPart();
+    if (kind !== "math" && kind !== "left") while ((byName ? isMath : inFormula)(this.top()) && !row) this.endPart();
     // (the last row of a \shortstack: what \aftergroup kept is read in it)
     const g = this.top();
     if (kind === "brace" && !row && g?.after.length && !g.again && this.argOwner(g, CELL_COMMANDS)) { this.pushList(this.reopen(g).concat([mkChar(CAT.EGROUP, 125)])); return; }
@@ -785,7 +787,7 @@ export class Machine extends CoreMachine {
       if (env !== "document") this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
-      if (CELL_ENVS.has(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
+      if (CELL_ENVS.test(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
