@@ -10,11 +10,15 @@
 //! Matrices are by columns and indices start at 1, as in LAPACK.
 
 #![no_std]
-use core::arch::wasm32::*;
 
-extern "C" {
-    /// The matrix product of kernels/src/lib.rs, which this crate is linked into
-    fn dgemm(a: *const f64, b: *const f64, c: *mut f64, m: usize, n: usize, k: usize, bp: *mut f64);
+#[path = "../../src/simd.rs"]
+mod simd;
+use core::arch::wasm32::*;
+use simd::{abs, axpy, axpy_neg, dgemm, ld, rot, sqrt, st};
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    core::arch::wasm32::unreachable()
 }
 
 type P = *mut f64;
@@ -32,66 +36,6 @@ const NL: I = 49;
 const CHUNK: I = 256;
 /// eigenvectors transformed back at a time
 const BACK: I = 64;
-
-// (ld, st, abs, sqrt, axpy, axpy_neg and rot: as in kernels/src)
-#[inline(always)]
-unsafe fn ld(p: *const f64) -> v128 {
-    v128_load(p as *const v128)
-}
-#[inline(always)]
-unsafe fn st(p: *mut f64, v: v128) {
-    v128_store(p as *mut v128, v)
-}
-#[inline(always)]
-fn abs(x: f64) -> f64 {
-    f64::from_bits(x.to_bits() & !(1u64 << 63))
-}
-#[inline(always)]
-fn sqrt(x: f64) -> f64 {
-    f64x2_extract_lane::<0>(f64x2_sqrt(f64x2_splat(x)))
-}
-/// y[0..len] += t * x[0..len]
-#[inline(always)]
-unsafe fn axpy(y: *mut f64, x: *const f64, t: f64, len: usize) {
-    let tv = f64x2_splat(t);
-    let mut i = 0;
-    while i + 2 <= len {
-        st(y.add(i), f64x2_add(ld(y.add(i)), f64x2_mul(tv, ld(x.add(i)))));
-        i += 2;
-    }
-    if i < len {
-        *y.add(i) += t * *x.add(i);
-    }
-}
-/// y[0..len] -= f * x[0..len]
-#[inline(always)]
-unsafe fn axpy_neg(y: *mut f64, x: *const f64, f: f64, len: usize) {
-    let fv = f64x2_splat(f);
-    let mut t = 0;
-    while t + 2 <= len {
-        st(y.add(t), f64x2_sub(ld(y.add(t)), f64x2_mul(fv, ld(x.add(t)))));
-        t += 2;
-    }
-    if t < len {
-        *y.add(t) -= f * *x.add(t);
-    }
-}
-/// x' = cs x + sn y, y' = -sn x + cs y
-unsafe fn rot(x: *mut f64, y: *mut f64, len: usize, cs: f64, sn: f64) {
-    let (c, s, ms) = (f64x2_splat(cs), f64x2_splat(sn), f64x2_splat(-sn));
-    let mut i = 0;
-    while i + 2 <= len {
-        let (xv, yv) = (ld(x.add(i)), ld(y.add(i)));
-        st(x.add(i), f64x2_add(f64x2_mul(c, xv), f64x2_mul(s, yv)));
-        st(y.add(i), f64x2_add(f64x2_mul(ms, xv), f64x2_mul(c, yv)));
-        i += 2;
-    }
-    if i < len {
-        let (xv, yv) = (*x.add(i), *y.add(i));
-        *x.add(i) = cs * xv + sn * yv;
-        *y.add(i) = -sn * xv + cs * yv;
-    }
-}
 
 /// a(i, j) of a matrix with leading dimension ld
 macro_rules! at {
@@ -2433,7 +2377,8 @@ unsafe fn trevc(n: I, t: P, z: P, work: P) {
 }
 
 /// The scratch dgeev takes for a matrix of order n, in doubles
-pub fn dgeev_work(n: usize) -> usize {
+#[no_mangle]
+pub extern "C" fn dgeev_work(n: usize) -> usize {
     let n = n as I;
     let back = 2 * BACK * n + 4 * n;
     let qr = if n < NL { NL * NL + need(NL, true) } else { need(n, true) };
@@ -2446,7 +2391,8 @@ pub fn dgeev_work(n: usize) -> usize {
 /// by columns, destroyed), whose rows and columns outside lo..hi (from 1) are
 /// already triangular.  work: dgeev_work(n).  0, or 1 if the QR algorithm did
 /// not converge.
-pub unsafe fn dgeev(h: *mut f64, n: usize, lo: usize, hi: usize, z: *mut f64, vectors: i32, d: *mut f64, e: *mut f64, work: *mut f64) -> i32 {
+#[no_mangle]
+pub unsafe extern "C" fn dgeev(h: *mut f64, n: usize, lo: usize, hi: usize, z: *mut f64, vectors: i32, d: *mut f64, e: *mut f64, work: *mut f64) -> i32 {
     let (n, ilo, ihi, want) = (n as I, lo as I, hi as I, vectors != 0);
     let (tau, w) = (work, work.offset(n));
     macro_rules! h {

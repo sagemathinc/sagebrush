@@ -1,11 +1,11 @@
 //! Householder QR, the symmetric eigenproblem (tred2 + tql2) and the SVD
 //! (Golub-Kahan-Reinsch), ported operation for operation from
 //! src/runtime/numpy_linalg.ts (which follows JAMA, public domain); the
-//! general eigenproblem is in geev.rs.  Matrices whose columns the algorithms walk are
+//! general eigenproblem is in kernels/geev.  Matrices whose columns the algorithms walk are
 //! stored transposed, so that those walks are contiguous and the
 //! elementwise ones run two lanes at a time.
 
-use crate::{abs, axpy, axpy_neg, dot4, hypot, jsmax, ld, sqrt, st};
+use crate::{abs, axpy, axpy_neg, dot4, hypot, jsmax, ld, rot, sqrt, st};
 use core::arch::wasm32::*;
 
 /// Euclidean norm of x[0..n], scaled to avoid overflow (nrm2 in the TS).
@@ -47,23 +47,6 @@ fn ilogb(x: f64) -> i32 {
 /// 2^n for -1022 <= n <= 1023.
 fn pow2(n: i32) -> f64 {
     f64::from_bits(((n + 1023) as u64) << 52)
-}
-
-/// x' = cs x + sn y, y' = -sn x + cs y
-unsafe fn rot(x: *mut f64, y: *mut f64, len: usize, cs: f64, sn: f64) {
-    let (c, s, ms) = (f64x2_splat(cs), f64x2_splat(sn), f64x2_splat(-sn));
-    let mut i = 0;
-    while i + 2 <= len {
-        let (xv, yv) = (ld(x.add(i)), ld(y.add(i)));
-        st(x.add(i), f64x2_add(f64x2_mul(c, xv), f64x2_mul(s, yv)));
-        st(y.add(i), f64x2_add(f64x2_mul(ms, xv), f64x2_mul(c, yv)));
-        i += 2;
-    }
-    if i < len {
-        let (xv, yv) = (*x.add(i), *y.add(i));
-        *x.add(i) = cs * xv + sn * yv;
-        *y.add(i) = -sn * xv + cs * yv;
-    }
 }
 
 unsafe fn swap(x: *mut f64, y: *mut f64, len: usize) {

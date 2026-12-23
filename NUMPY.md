@@ -136,7 +136,8 @@ pass, and CI runs them.
     the order of a larger matrix's eigenvalues depends on the BLAS, in NumPy too: on 1,075 test matrices the order was
     NumPy's (Haswell kernels) for all up to 12×12, 93% at 40×40 and 83% at 75×75. NumPy with its Nehalem kernels agrees
     with its Haswell ones as often (93% and 83%), and with neither is the order kept from about 200×200.
-  - Where `dgeev` would scale a matrix of very large entries down and lose its small ones, `eig` and `eigvals` keep them:
+  - `dgeev` scales a matrix of very large entries down and loses small ones beside them. An eigenvalue that is a diagonal
+    entry (its row or column is zero beside it, or permutations make it so) is that entry in `eig` and `eigvals` here:
     `eigvals(diag([1e300, 1e-300]))` is `[1e300, 1e-300]`, where NumPy gives `[1e300, 0]`.
   - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly or nearly
     rank-deficient matrix's smallest singular value is computed as a rounding
@@ -252,14 +253,15 @@ Dense linear algebra, the FFT, `exp`, `log`, `sin`, `cos`, sorting and random
 number generation run in Rust
 ([kernels/src](kernels/src)). They are compiled for
 `wasm32-unknown-unknown` with `simd128`, `no_std` and without wasm-bindgen,
-to a 150 KB module:
+to a 109 KB module:
 
 - `dgemm`: matmul, register-blocked 4×4 with `f64x2`;
 - `dgetrf`/`dgetrs`: LU with partial pivoting (`det`, `slogdet`, `solve`,
   `inv`);
 - `dgeqr`: Householder QR (`qr`, and tall matrices before the SVD);
 - `dsyev`: tred2 + tql2 (`eigh`, `eigvalsh`);
-- `dgeev`: LAPACK's (`eig`, `eigvals`, `roots`), in `kernels/geev`;
+- `dgeev`: LAPACK's (`eig`, `eigvals`, `roots`), in `kernels/geev`, a 39 KB module of its own
+  (`lib/numpy/_geev_wasm.py`), loaded at the first call for 4 rows or more;
 - `dgesvd`: Golub–Kahan–Reinsch (`svd`, `pinv`, `lstsq`, `matrix_rank`,
   `polyfit`);
 - `fft_stockham`/`rfft_rows`: the mixed-radix Stockham FFT (radix 4, 2, 3,
@@ -329,7 +331,7 @@ into the same cache sets, which made the FFT slower than JavaScript.
 
 `scripts/build-kernels.mjs` embeds the module as base64 in
 `src/runtime/kernels_wasm.ts`, which is committed, so building sagebrush
-does not need Rust. `src/runtime/kernels.ts` compiles it synchronously on
+does not need Rust (`kernels/geev` in `lib/numpy/_geev_wasm.py`). `src/runtime/kernels.ts` compiles it synchronously on
 first use and copies operands into its linear memory. Copying is O(n²)
 against O(n³) work.
 

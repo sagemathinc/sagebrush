@@ -23,7 +23,7 @@
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial and scipy.signal are mod-scipy-special,
-// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
+// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._geev_wasm is mod-numpy-geev-wasm;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
@@ -153,6 +153,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
   // neither's users fetch the other)
   if (path === "numpy/_ufunc_loops.py") return "mod-numpy-ufunc-loops";
+  // (numpy._geev_wasm, the compiled kernel of eig and eigvals, imported by their first call for 4 rows or more: its own)
+  if (path === "numpy/_geev_wasm.py") return "mod-numpy-geev-wasm";
   return modGroup(top);
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,

@@ -1432,8 +1432,8 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
 // rows and columns of comparable size. LAPACK's dgeev, so NumPy's eig, and MATLAB's eig balance by default; without it
 // a badly scaled companion matrix loses its small eigenvalues ((x^2 + 1e20 x + 1)(x^2 + 3x + 2) gave 0 for -1e-20).
 // a: n x n by columns, overwritten. Returns lo, hi (from 1) and scale: D(j) for j in lo..hi, else the row and column
-// exchanged with j. At most BALANCE_SWEEPS sweeps; interrupts are polled at each row or column searched and scaled.
-const BALANCE_SWEEPS = 100;
+// exchanged with j. A sweep that changes nothing ends it, as dgebal (each change makes a row and its column together 5%
+// smaller, so one comes); interrupts are polled at each row or column searched and scaled.
 function balance(a: Float64Array, n: number): { lo: number; hi: number; scale: Float64Array } {
   const scale = new Float64Array(n + 1).fill(1), o = -1 - n;
   // (columns i and m of rows 1..l, rows i and m of columns k..n)
@@ -1480,7 +1480,7 @@ function balance(a: Float64Array, n: number): { lo: number; hi: number; scale: F
     }
   }
   const sfmin1 = 2 ** -970, sfmax1 = 2 ** 970, sfmin2 = 2 ** -969, sfmax2 = 2 ** 969;
-  for (let sweep = 0, again = true; again && sweep < BALANCE_SWEEPS; sweep++) {
+  for (let again = true; again;) {
     again = false;
     for (let i = k; i <= l; i++) {
       pollInterrupt();
@@ -1526,32 +1526,19 @@ function balance(a: Float64Array, n: number): { lo: number; hi: number; scale: F
 // 1 (a pair's two columns are the real and the imaginary part of the vector of the eigenvalue above the axis, its
 // largest component made real).
 function genEig(A: Float64Array, n: number, nobalance: boolean, vectors: boolean): { d: Float64Array; e: Float64Array; z: Float64Array | null } {
-  let anrm = 0, least = Infinity;
-  for (const v of A) {
-    const x = Math.abs(v);
-    anrm = Math.max(anrm, x);
-    if (x !== 0 && x < least) least = x;
+  const h = new Float64Array(n * n);
+  let anrm = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = A[i * n + j];
+    h[j * n + i] = x;
+    anrm = Math.max(anrm, Math.abs(x));
   }
   const smlnum = 2 ** -459, bignum = 2 ** 459;
   const cscale = anrm > 0 && anrm < smlnum ? smlnum : anrm > bignum ? bignum : 0;
-  // (dgeev scales a matrix of very large entries down, and small ones beside them are lost: eigvals(diag([1e300,
-  // 1e-300])) is [1e300, 0] in NumPy. Where that would happen the matrix as it is comes first, and is the answer where
-  // it gives finite numbers)
-  if (anrm > bignum && (bignum / anrm) * least < LS_SAFMIN) {
-    const r = genEigScaled(A, n, nobalance, vectors, anrm, 0);
-    if (r && [r.d, r.e, ...(r.z ? [r.z] : [])].every((l) => l.every(Number.isFinite))) return r;
-  }
-  return genEigScaled(A, n, nobalance, vectors, anrm, cscale) ?? linalgError("Eigenvalues did not converge");
-}
-
-// (genEig on A scaled from a largest entry of anrm to one of cscale, 0 for as it is; null if it did not converge)
-function genEigScaled(A: Float64Array, n: number, nobalance: boolean, vectors: boolean, anrm: number, cscale: number): { d: Float64Array; e: Float64Array; z: Float64Array | null } | null {
-  const h = new Float64Array(n * n);
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) h[j * n + i] = A[i * n + j];
   if (cscale) lascl(h, anrm, cscale);
   const { lo, hi, scale } = nobalance ? { lo: 1, hi: n, scale: null } : balance(h, n);
   const g = wasmGenEig(h, n, lo, hi, vectors) ?? geev(h, n, lo, hi, vectors);
-  if (!g || g === "noconv") return null;
+  if (!g || g === "noconv") return linalgError("Eigenvalues did not converge");
   const { d, e, z } = g;
   if (z) {
     const times = (j: number, s: number) => {
@@ -1606,6 +1593,15 @@ function genEigScaled(A: Float64Array, n: number, nobalance: boolean, vectors: b
   if (cscale) {
     lascl(d, cscale, anrm);
     lascl(e, cscale, anrm);
+    // (an eigenvalue the exchanges isolate is a diagonal entry: that entry, not what the scaling and back leave of it,
+    // which can be 0: NumPy's eigvals(diag([1e300, 1e-300])) is [1e300, 0])
+    if (scale && hi - lo + 1 < n) {
+      const at = Array.from({ length: n + 1 }, (_, i) => i);
+      const swap = (i: number) => { [at[i], at[scale[i]]] = [at[scale[i]], at[i]]; };
+      for (let i = n; i > hi; i--) swap(i);
+      for (let i = 1; i < lo; i++) swap(i);
+      for (let i = 1; i <= n; i++) if (i < lo || i > hi || lo === hi) d[i - 1] = A[(at[i] - 1) * (n + 1)];
+    }
   }
   return { d, e, z };
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { nrm2x87 } from "../src/runtime/geev";
 
 // The norm of LAPACK's reflectors as NumPy's OpenBLAS computes it, in the x87's 80-bit registers: scipy.linalg.blas.dnrm2's
@@ -30,21 +30,89 @@ test("nrm2x87 is OpenBLAS's dnrm2 to the bit", () => {
   }
 });
 
-// Where dgeev scales a matrix of very large entries down it loses the small ones (NumPy gives 0 for each small eigenvalue
-// here); Sagebrush keeps them. The values are the exact ones: a triangular matrix's diagonal, and for the others
-// lambda^2 - (a + d) lambda + (a d - b c) = 0, whose small root is d - b c / a and, in the last, +-sqrt(b c).
-test("eig and eigvals keep small eigenvalues beside very large entries", () => {
-  const src = `
+const run = (src: string, want: string) => {
+  for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
+    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8", env: { ...process.env, ...env } });
+    assert.equal(r.stderr, "");
+    assert.equal(r.stdout, want);
+  }
+};
+
+// dgeev scales a matrix of very large entries down, which loses small ones beside them (NumPy gives 0 for each small
+// eigenvalue here). An eigenvalue that permutations isolate is a diagonal entry, and Sagebrush gives that entry.
+test("eig and eigvals keep a diagonal's small eigenvalues beside very large entries", () => {
+  run(`
 import numpy as np
 for a, want in [(np.diag([1e300, 1e-300]), [1e300, 1e-300]), (np.diag([1e-300, 1e300]), [1e-300, 1e300]),
-                ([[1e300, 1], [1, 1e-170]], [1e300, 1e-170]), ([[1e300, 1, 0], [0, 1e-300, 0], [0, 1, 5]], [1e300, 1e-300, 5]),
-                ([[0, 1e286], [1e-227, 1e-131]], [-(1e59 ** 0.5), 1e59 ** 0.5])]:
+                ([[1e300, 1, 0], [0, 1e-300, 0], [0, 1, 5]], [1e300, 1e-300, 5]), (np.diag([1e308, 1e-308, 3.0]), [1e308, 1e-308, 3]),
+                ([[1e308, 1e308, 0], [0, -1e308, 0], [0, 0, 1e-300]], [1e308, -1e308, 1e-300]),
+                ([[1e308, 1e308, 1e308, 0], [0, -1e308, 1e308, 0], [0, 0, 0, 0], [0, 0, 0, 1e-300]], [1e308, -1e308, 0, 1e-300])]:
     a = np.array(a, float)
-    for w in (np.linalg.eigvals(a), np.linalg.eig(a)[0]):
-        print(not np.any(w.imag) and all(abs(x / y - 1) < 1e-15 for x, y in zip(sorted(w.real.tolist()), sorted(want))))
+    w, v = np.linalg.eig(a)
+    m = np.abs(a).max()
+    print(sorted(w.tolist(), key=abs) == sorted(np.array(want, w.dtype).tolist(), key=abs) or sorted(w.real.tolist()) == sorted(want),
+          w.tobytes() == np.linalg.eigvals(a).tobytes(), np.abs((a / m) @ v - v * (w / m)).max() < 1e-15)
+w = np.linalg.eigvals(np.array([[1e308, 1e308, 0], [-1e308, 1e308, 0], [0, 0, 1e-300]]))
+print(abs(w[0] / 1e308 - (1 + 1j)) < 1e-15, w[1] == w[0].conjugate(), w[2] == 1e-300)
+`, "True True True\n".repeat(7));
+});
+
+// Iterating on such a matrix unscaled overflows on the way: it took 14 s for 100 rows, and gave finite wrong values.
+test("eig of entries near the largest double with tiny ones beside them is scaled, quick and right", () => {
+  const start = performance.now();
+  run(`
+import numpy as np
+for n in (8, 100, 200):
+    a = np.random.RandomState(3).uniform(-1.7, 1.7, (n, n)) * 1e308
+    a[0, n - 1] = 1e-300
+    u, w = np.linalg.eigvals(a / 2 ** 20), np.linalg.eigvals(np.ldexp(a, -1000) if hasattr(np, "ldexp") else a * 2.0 ** -1000)
+    print(n, bool(np.abs(np.sort(np.abs(u)) / 2.0 ** 980 - np.sort(np.abs(w))).max() < 1e-12 * np.abs(w).max()), len(np.linalg.eigvals(a)))
+w = np.linalg.eigvals([[-1.798123900038895e-300, -1.1532553047190774, -4.945357394429918e+299, 2.3092242819578924e+299],
+                       [2.0083249638517496e+306, -1.8803015480738619, -1.515881991389924e+307, 1.0525604367575422e+300],
+                       [2.89315332596131e+306, 3.0080898376567063e+298, 2.4373883577692852e-301, 3.903421000532331e+306],
+                       [1.172521820715184e-300, -1.3389415109974729e-300, 3.971358263481389e+299, 1.1692120410298135e+300]])
+print(["%.5e" % z.real for z in w[w.imag == 0]])
+`, "8 True 8\n100 True 100\n200 True 200\n['7.26955e+300', '-1.65390e+298']\n");
+  assert.ok(performance.now() - start < 40000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1), "each run takes about 1 s");
+});
+
+// Skew blocks in a rotated basis: their eigenvalues +-i, each several times, are where dlahqr can fail to converge (about
+// one matrix in 100 of order 4 and 5), and dhseqr goes on with dlaqr0 on a copy of 49 rows.
+test("eig converges for rotated block matrices of repeated conjugate eigenvalues", () => {
+  run(`
+import numpy as np
+rs = np.random.RandomState(5)
+for n in (4, 5, 6, 9, 14):
+    good = 0
+    for k in range(300):
+        b = np.zeros((n, n))
+        for i in range(0, n - 1, 2):
+            b[i, i + 1], b[i + 1, i] = 1, -1
+        q = np.linalg.qr(rs.standard_normal((n, n)))[0]
+        a = q @ b @ q.T
+        w, v = np.linalg.eig(a)
+        good += (w.tobytes() == np.linalg.eigvals(a).tobytes() and np.abs(a @ v - v * w).max() < 1e-13
+                 and np.abs(np.sort(np.abs(w.imag))[n % 2:] - 1).max() < 1e-7 and np.abs(w.real).max() < 1e-7)
+    print(n, good)
+`, "4 300\n5 300\n6 300\n9 300\n14 300\n");
+});
+
+// The compiled kernel is a library file of its own, imported by the first eig of 4 rows or more (in the browser a chunk
+// of its own, mod-numpy-geev-wasm), so that a start and the other functions of numpy.linalg don't load it.
+test("numpy._geev_wasm is imported by the first eig or eigvals of 4 rows or more, and not before", () => {
+  for (const f of ["eig", "eigvals"]) {
+    const src = `
+import sys
+import numpy as np
+M = "numpy._geev_wasm"
+a = np.arange(25.0).reshape(5, 5) + np.eye(5)
+seen = [M in sys.modules]
+np.linalg.eigvals(a[:3, :3]), np.linalg.eigh(a + a.T), np.linalg.svd(a), np.linalg.solve(a, a), np.linalg.qr(a), a @ a
+seen.append(M in sys.modules)
+np.linalg.${f}(a)
+print(seen, M in sys.modules)
 `;
-  for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
-    const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8", env: { ...process.env, ...env } });
-    assert.equal(out, "True\n".repeat(10));
+    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" });
+    assert.equal(r.stdout, "[False, False] True\n", r.stderr);
   }
 });
