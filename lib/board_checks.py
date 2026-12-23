@@ -30,6 +30,8 @@ __all__ = ["Verdict", "CannotDecide", "close", "same_set", "same_multiset", "sam
 MAX_ITEMS = 100000
 # items named in a reason
 SHOWN = 3
+# pairs of items of different kinds compared by ==
+MAX_PAIRS = 20000
 
 
 class CannotDecide(Exception):
@@ -782,28 +784,40 @@ def _key(v):
     """What v is matched by in a set or multiset: a number with an exact
     rational value by that value, whatever its type, so that an answer 0.5 or
     "1/2" is the expected 1/2 (Sage's hashes differ there, and a set of them
-    has two elements); a tuple or frozenset item by item; else v itself."""
-    if isinstance(v, (str, bool)):
+    has two elements); a tuple or a set item by item; else v itself."""
+    if type(v) is int or isinstance(v, (str, bool)):
         return v
-    if type(v) is tuple:
-        return tuple([_key(x) for x in v])
-    if type(v) is frozenset:
+    if isinstance(v, tuple):
+        return tuple([_key(x) for x in v]) if type(v).__eq__ is tuple.__eq__ else v
+    if isinstance(v, frozenset):
         return frozenset([_key(x) for x in v])
-    S = sys.modules.get("sage_all")
     t = type(v).__name__
+    if t.startswith("Set_object"):
+        return (t, frozenset([_key(x) for x in v]))
+    S = sys.modules.get("sage_all")
+    w = v
     try:
         if t == "Expression":
-            v = v.pyobject()
-        if t.startswith("Algebraic") or type(v).__name__.startswith("Algebraic"):
-            v = S.QQ(v)
+            w = v.pyobject()
+        if type(w).__name__.startswith("Algebraic"):
+            w = S.QQ(w)
+        elif type(w).__name__ in ("RealDoubleElement", "ComplexDoubleElement"):
+            w = complex(w)
+        elif t == "Decimal":
+            w = Fraction(v)
+        elif t == "mpf":
+            sign, man, ex, _ = v._mpf_
+            if man:
+                w = (-1) ** sign * int(man) * Fraction(2) ** int(ex)
     except Exception:
         return v  # (not a constant, or not rational)
-    q = _exact_complex(complex(v) if t in ("RealDoubleElement", "ComplexDoubleElement") else v)
+    q = _exact_complex(w)
     if q is None or q[1] != 0:
         return v
     if q[0].denominator == 1:
         # (itself if it hashes as the integer: GF(5)(1) == 1, but not 1.0)
-        return v if hash(v) == hash(q[0].numerator) else q[0].numerator
+        n = q[0].numerator
+        return v if hash(v) == hash(n) else n
     return q[0] if S is None else _qq(S, q)
 
 
@@ -811,9 +825,62 @@ def _counted(xs):
     """The items by _key, each as [how often, the first one as given]."""
     out = {}
     for x in xs:
-        {x}  # (its TypeError, if it has no hash)
-        out.setdefault(_key(x), [0, x])[0] += 1
+        try:
+            out.setdefault(_key(x), [0, x])[0] += 1
+        except TypeError:
+            {x}  # (its TypeError, if it has no hash)
+            raise
     return out
+
+
+def _kind(k, v):
+    """What decides how v hashes, so that equal items of one kind have equal
+    keys: its parent, else its type; None for what _key has settled."""
+    if isinstance(k, (int, str, bool)) or type(k).__name__ in ("Fraction", "Rational"):
+        return None
+    f = getattr(v, "parent", None)
+    try:
+        return f() if callable(f) else type(v)
+    except Exception:
+        return type(v)
+
+
+def _matched(a, e):
+    """The items of a and of e counted, equal ones under one key: also those
+    == with different hashes, x + 1 over QQ and over AA. (A symbolic
+    expression is matched by its hash only, never by a proof.)"""
+    ca, ce = _counted(a), _counted(e)
+    pairs = 0
+    for c, d in ((ca, ce), (ce, ca)):
+        left = [k for k in c if k not in d]
+        others = [(j, _kind(j, w[1]), w[1]) for j, w in d.items() if type(w[1]).__name__ != "Expression"] if left else []
+        for k in left:
+            n, x = c[k]
+            if type(x).__name__ == "Expression":
+                continue
+            p = _kind(k, x)
+            for j, r, y in others:
+                if p is None and r is None or not isinstance(x, tuple) and p is not None and r is not None and p == r:
+                    continue
+                if isinstance(x, tuple) and (not isinstance(y, tuple) or len(x) != len(y) or not _opaque(k)):
+                    continue
+                pairs += 1
+                if pairs > MAX_PAIRS:
+                    raise CannotDecide("too many items of different kinds to compare")
+                try:
+                    same = _eq(x, y)
+                except Exception:
+                    same = False
+                if same:
+                    c.setdefault(j, [0, x])[0] += n
+                    del c[k]
+                    break
+    return ca, ce
+
+
+def _opaque(k):
+    """whether a tuple's key holds an item that isn't a number or text"""
+    return any(_opaque(x) if isinstance(x, tuple) else _kind(x, x) is not None for x in k) if isinstance(k, tuple) else True
 
 
 def same_set(answer, expected):
@@ -832,7 +899,7 @@ def same_set(answer, expected):
     a = _items(answer, "same_set: the answer")
     e = _items(expected, "same_set: the expected set")
     try:
-        sa, se = _counted(a), _counted(e)
+        sa, se = _matched(a, e)
     except TypeError as err:
         raise TypeError("same_set: items must be hashable (%s)" % err)
     if sa.keys() == se.keys():
@@ -852,7 +919,7 @@ def _diff(missing, extra):
 def _sorted(vs):
     try:
         return sorted(vs)
-    except TypeError:
+    except Exception:  # (no order, or one that fails between two rings)
         return sorted(vs, key=repr)
 
 
@@ -870,7 +937,7 @@ def same_multiset(answer, expected):
     a = _items(answer, "same_multiset: the answer")
     e = _items(expected, "same_multiset: the expected multiset")
     try:
-        ca, ce = _counted(a), _counted(e)
+        ca, ce = _matched(a, e)
     except TypeError as err:
         raise TypeError("same_multiset: items must be hashable (%s)" % err)
     count = lambda c, k: c[k][0] if k in c else 0
@@ -913,7 +980,21 @@ def same_sequence(answer, expected, ordered=True):
 
 def _eq(x, y):
     r = x == y
-    if r is True or r is False:
+    if r is True:
+        return r
+    # (a set or a dict finds its items by hash: here equal numbers of different types are one)
+    for t in (set, frozenset):
+        if isinstance(x, t) and isinstance(y, (set, frozenset)):
+            ca, ce = _matched(x, y)
+            return ca.keys() == ce.keys()
+    if isinstance(x, dict) and isinstance(y, dict):
+        cx, cy = {_key(k): v for k, v in x.items()}, {_key(k): v for k, v in y.items()}
+        return cx.keys() == cy.keys() and all(_eq(v, cy[k]) for k, v in cx.items())
+    if type(x) is type(y) and type(x) in (list, tuple):
+        return len(x) == len(y) and all(_eq(v, w) for v, w in zip(x, y))
+    if type(x).__name__.startswith("Set_object") and type(y) is type(x):
+        return _key(x) == _key(y)
+    if r is False:
         return r
     # (a Sage relation, an array: decided, or refused)
     try:

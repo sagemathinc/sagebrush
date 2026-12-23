@@ -174,3 +174,13 @@ print(AA(big.exact_rational()) == big, big == AA(big.exact_rational()), AA(tiny.
 # rounds to it isn't)
 print([same_set([v, 3], [3, 1/2]).ok and same_multiset([3, 1/2], [v, 3]).ok for v in (0.5, float(0.5), RR(1/2), CC(1/2), RealField(100)(1/2), AA(1/2), SR(1/2), RDF(1/2), CDF(1/2), QQ(1/2), Fraction(int(1), int(2)), complex(0.5, 0))])
 print(same_set("1/2, 3/4", [1/2, 3/4]).ok, same_multiset("0.5, 1/2", [1/2, 1/2]).ok, same_set("0.5, 1/2", [1/2]).ok, same_set([RR(1/3)], [1/3]).ok, same_set([1/2, 5], [0.5, 2]).verdict(), same_multiset([0.5, 1/2], [1/2]).verdict())
+# (so are equal polynomials, matrices, sets, named tuples, Decimals over different rings; items of a sequence too)
+from collections import namedtuple
+from decimal import Decimal
+Pt = namedtuple("Pt", "x y"); R1.<x1> = QQ[]; R2.<u2, v2> = QQ[]; nan1 = SR(float("nan"))
+m1, m2 = matrix(RDF, [[1/2, 1]]), matrix(QQ, [[1/2, 1]]); m3 = 2*m2; m1.set_immutable(); m2.set_immutable(); m3.set_immutable()
+P1 = [(AA['x1'].gen() + 1, x1 + 1), (0.5*x1 + 1, x1/2 + 1), (m1, m2), (Set([0.5, 2]), Set([1/2, 2])), (Set([AA(2)]), Set([2])), (Decimal("0.5"), 1/2), (Pt(0.5, 2), (1/2, 2)), (RR['x1'](0.5), 1/2), (AA['u2,v2'].gen(0), u2), ((AA['x1'].gen(), 1), (x1, 1)), (nan1, nan1)]
+print([same_set([a], [b]).ok and same_set([b, a], [a]).ok and same_multiset([a, 7], [7, b]).ok and same_multiset([b, a], [a, a]).ok for a, b in P1])
+print([same_set([a], [b]).ok or same_multiset([a, 7], [7, b]).ok for a, b in [(AA['x1'].gen() + 1, x1 + 2), (m1, m3), (Set([0.5]), Set([1/2, 2])), (Decimal("0.1"), 0.1), (Pt(0.5, 2), (2, 1/2)), (AA['u2,v2'].gen(0), v2), ("1", 1)]])
+print([same_sequence([a], [b]).ok for a, b in [({0.5}, {1/2}), ({0.5: 1}, {1/2: 1}), ({AA(1)}, {1}), ([{0.5}], [{1/2}]), (Set([0.5]), Set([1/2])), ({0.5}, {1/3}), ({0.5: 1}, {1/2: 2})]])
+print(same_multiset([QuadraticField(-1)(1/2), 7], [7, R2(1/2)]).ok, same_set([RR['u2,v2'].gen(0)], [AA['u2,v2'].gen(0)]).ok)

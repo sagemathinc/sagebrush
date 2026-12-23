@@ -5533,16 +5533,15 @@ class _VarietyPoint(dict):
     _latex_container = True
 
     def _key(self, key):
-        if isinstance(key, str):
-            for g in self:
-                if str(g) == key:
-                    return g
-            return key
         for g in self:
-            try:
-                return g.parent()(key)
-            except (TypeError, ValueError):
-                return key
+            if str(g) == key if isinstance(key, str) else g == key:
+                return g
+        if not isinstance(key, str):
+            for g in self:
+                try:
+                    return g.parent()(key)
+                except (TypeError, ValueError, AttributeError):
+                    break
         return key
 
     def __getitem__(self, key):
@@ -5550,6 +5549,22 @@ class _VarietyPoint(dict):
 
     def __contains__(self, key):
         return dict.__contains__(self, self._key(key))
+
+    def __setitem__(self, key, value):
+        dict.__setitem__(self, self._key(key), value)
+
+    def __delitem__(self, key):
+        dict.__delitem__(self, self._key(key))
+
+    def pop(self, key, *default):
+        return dict.pop(self, self._key(key), *default)
+
+    def setdefault(self, key, default=None):
+        return dict.setdefault(self, self._key(key), default)
+
+    def update(self, *args, **kwds):
+        for k, v in dict(*args, **kwds).items():
+            self[k] = v
 
 
 def _order_branches(G, gens, points):
