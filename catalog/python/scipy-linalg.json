@@ -735,7 +735,7 @@
     "kind": "function",
     "signature": "(A, B, output='real', lwork=None, sort=None, overwrite_a=False, overwrite_b=False, check_finite=True)",
     "summary": "The QZ (generalized Schur) decomposition of a pair of square matrices.",
-    "doc": "Returns `AA, BB, Q, Z` with `A = Q @ AA @ Z*` and `B = Q @ BB @ Z*`, `Q` and `Z` unitary, `BB` upper triangular with a nonnegative diagonal, and `AA` upper triangular, or for real output with 2 x 2 diagonal blocks for the pairs of complex eigenvalues. The generalized eigenvalues are the ratios of the diagonals; a zero in `BB` stands for an infinite one. `B` may be singular. Two zeros at one place show a pencil `A - w B` that is singular for every `w`; as in SciPy that is not an error, and the other ratios then mean nothing.",
+    "doc": "Returns `AA, BB, Q, Z` with `A = Q @ AA @ Z*` and `B = Q @ BB @ Z*`, `Q` and `Z` unitary, `BB` upper triangular with a nonnegative diagonal, and `AA` upper triangular, or for real output with 2 x 2 diagonal blocks for the pairs of complex eigenvalues. The generalized eigenvalues are the ratios of the diagonals, `np.diag(AA) / np.diag(BB)`, except in a 2 x 2 block: its two eigenvalues are those of the 2 x 2 pencil that `AA` and `BB` have there. With `output='complex'` there are no such blocks, and `ordqz` returns every eigenvalue as `alpha / beta` in either form. A zero on the diagonal of `BB` stands for an infinite eigenvalue. `B` may be singular. Two zeros at one place show a pencil `A - w B` that is singular for every `w`; as in SciPy that is not an error, and the other ratios then mean nothing.",
     "examples": [
       {
         "code": "from scipy import linalg\nA = np.array([[1, 2, -1], [5, 5, 5], [2, 4, -8]])\nB = np.array([[1, 1, -3], [3, 1, -1], [5, 6, -2]])\nAA, BB, Q, Z = linalg.qz(A, B)\nprint(np.allclose(Q @ AA @ Z.T, A), np.allclose(Q @ BB @ Z.T, B))\nprint((AA[2, 0], AA[1, 0]) == (0, 0), (np.diag(BB) >= 0).all())",
@@ -744,6 +744,10 @@
       {
         "code": "from scipy import linalg\n# B is singular: one eigenvalue is infinite\nAA, BB, Q, Z = linalg.qz([[1., 2.], [3., 4.]], [[1., 0.], [0., 0.]])\nint((np.diag(BB) == 0).sum())",
         "expected": "1\n"
+      },
+      {
+        "code": "from scipy import linalg\n# the eigenvalues are 1j and -1j: a 2 x 2 block in real form\nA = [[0., -1.], [1., 0.]]\nAA, BB, Q, Z = linalg.qz(A, np.eye(2), output='complex')\nnp.sort(np.round((np.diag(AA) / np.diag(BB)).imag, 12))",
+        "expected": "array([-1.,  1.])\n"
       }
     ],
     "differs": [

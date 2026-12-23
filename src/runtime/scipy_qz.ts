@@ -41,6 +41,10 @@ function distance(x: Vec, y: Vec): number {
   return fro(d);
 }
 
+// The factor by which LARFG first multiplies a column of largest entry size, so that a subnormal one doesn't round its
+// own norm: the reflector would not be orthogonal then.
+const lifted = (size: number) => (size < 2 ** -400 ? 2 ** 500 : 1);
+
 const lapy3 = (x: number, y: number, z: number) => fro([x, y, z]);
 
 // ---------------------------------------------------------------- real kernels
@@ -104,6 +108,8 @@ function larfg3(alpha: number, x: number, y: number): [number, number, number, n
 
 // LAG2: the eigenvalues of a 2 x 2 pencil with B upper triangular, scaled
 // against overflow: [scale1, scale2, wr1, wr2, wi]. a and b start at p and q.
+// It adds two entries of a column, so none may be near the largest number:
+// GGES's scaling, and pairValues', see to that.
 function lag2(a: Vec, p: number, la: number, b: Vec, q: number, lb: number, safmin: number): number[] {
   const rtmin = sqrt(safmin), rtbig = 1 / rtmin, huge = 1 / safmin;
   const anorm = Math.max(abs(a[p]) + abs(a[p + la]), abs(a[p + 1]) + abs(a[p + la + 1]), safmin);
@@ -371,6 +377,45 @@ function balance({ n, d, a, b }: Pencil, lscale: Int32Array, rscale: Int32Array)
   }
 }
 
+function negateColumn({ n, a, b, z }: Pencil, j: number) {
+  for (let p = j; p <= j * n + j; p += n) {
+    a[p] = -a[p];
+    b[p] = -b[p];
+  }
+  for (let p = j * n; p < (j + 1) * n; p++) z[p] = -z[p];
+}
+
+// Make B's diagonal entry in column j real and nonnegative, by a factor of modulus one for the column.
+function normalizeColumn(m: Pencil, j: number) {
+  const { n, d, a, b, z } = m, p = d * j * (n + 1);
+  if (d === 1) {
+    if (b[p] < 0) negateColumn(m, j);
+    return;
+  }
+  // (ZHGEQZ sets an entry of modulus up to safmin to zero; it is a value like any other)
+  const phase = polar(b, p);
+  if (!phase) return;
+  const [r, x, y] = phase;
+  b[p] = r;
+  b[p + 1] = 0;
+  zscale(b, 2 * j, 2 * n, j, x, -y);
+  zscale(a, 2 * j, 2 * n, j + 1, x, -y);
+  zscale(z, 2 * j * n, 2, n, x, -y);
+}
+
+// What triangularize does to an active window of order one, a complex number to make real, without its sums: they could
+// overflow or round a subnormal entry.
+function realRow({ n, d, a, b, q }: Pencil, k: number) {
+  const p = d * k * (n + 1);
+  if (d === 1 || b[p + 1] === 0) return;
+  const beta = -sign(1, b[p]), [r, u, v] = polar(b, p)!, x = beta * u, y = beta * v;
+  b[p] = beta * r;
+  b[p + 1] = 0;
+  zscale(b, p + 2, 2, n - k - 1, x, -y);
+  zscale(a, p, 2, n - k, x, -y);
+  zscale(q, 2 * k * n, 2, n, x, y);
+}
+
 // The Householder QR factorization of B's active rows, applied to A and
 // accumulated in Q (GEQRF, ORMQR and ORGQR).
 function triangularize({ n, d, a, b, q }: Pencil, ilo: number, ihi: number) {
@@ -411,22 +456,19 @@ function triangularize({ n, d, a, b, q }: Pencil, ilo: number, ihi: number) {
       for (let h = 0; h < d; h++) tail[d * (i - k - 1) + h] = b[d * ((ilo + i) * n + col) + h];
     // LARFG. The pencil was scaled away from the ends of the range, but one column can still be tiny.
     let x = b[p], y = d === 2 ? b[p + 1] : 0;
-    let r = fro(tail);
-    if (r === 0 && y === 0) continue;
-    let f = 1;
-    const top = Math.max(abs(x), abs(y), r);
-    if (top < 2 ** -400) {
-      f = 2 ** 500;
-      x *= f;
-      y *= f;
-      r *= f;
-    }
+    const big = largest(tail);
+    if (big === 0 && y === 0) continue;
+    const f = lifted(Math.max(abs(x), abs(y), big));
+    x *= f;
+    y *= f;
+    for (let i = 0; i < tail.length; i++) tail[i] *= f;
+    const r = fro(tail);
     const beta = -sign(lapy3(x, y, r), x), tr = (beta - x) / beta, ti = -y / beta;
     const [ur, ui] = cdiv([1, 0], [x - beta, y]);
     v.fill(0);
     v[d * k] = 1;
     for (let i = 0; i < tail.length; i += d) {
-      const s = f * tail[i], t = d === 2 ? f * tail[i + 1] : 0, o = d * (k + 1) + i;
+      const s = tail[i], t = d === 2 ? tail[i + 1] : 0, o = d * (k + 1) + i;
       v[o] = s * ur - t * ui;
       if (d === 2) v[o + 1] = s * ui + t * ur;
     }
@@ -507,20 +549,14 @@ function windowScale(H: Vec, n: number, d: number, first: number, last: number, 
 }
 
 // DHGEQZ('S', 'V', 'V'). Returns 0, or how many leading eigenvalues didn't converge.
-function realQZ({ n, a: H, b: T, q: Q, z: Z, alpha, beta }: Pencil, ilo: number, ihi: number): number {
+function realQZ(pencil: Pencil, ilo: number, ihi: number): number {
+  const { n, a: H, b: T, q: Q, z: Z, alpha, beta } = pencil;
   const anorm = windowNorm(H, n, 1, ilo, ihi), bnorm = windowNorm(T, n, 1, ilo, ihi);
   const atol = Math.max(SAFMIN, ULP * anorm), btol = Math.max(SAFMIN, ULP * bnorm);
   const ascale = 1 / Math.max(SAFMIN, anorm), bscale = 1 / Math.max(SAFMIN, bnorm);
 
-  function negateColumn(j: number) {
-    for (let p = j; p <= j * n + j; p += n) {
-      H[p] = -H[p];
-      T[p] = -T[p];
-    }
-    for (let p = j * n; p < (j + 1) * n; p++) Z[p] = -Z[p];
-  }
   function store(j: number) {
-    if (T[j * n + j] < 0) negateColumn(j);
+    normalizeColumn(pencil, j);
     alpha[2 * j] = H[j * n + j];
     alpha[2 * j + 1] = 0;
     beta[j] = T[j * n + j];
@@ -662,7 +698,7 @@ function realQZ({ n, a: H, b: T, q: Q, z: Z, alpha, beta }: Pencil, ilo: number,
     T[p + 1] = T[p + n] = 0;
     T[p + n + 1] = b22;
     if (b22 < 0) {
-      negateColumn(m);
+      negateColumn(pencil, m);
       b22 = -b22;
     }
     const [s1, , wr, , wi] = lag2(H, p, n, T, p, n, SAFMIN * 100);
@@ -818,7 +854,8 @@ function realQZ({ n, a: H, b: T, q: Q, z: Z, alpha, beta }: Pencil, ilo: number,
 }
 
 // ZHGEQZ('S', 'V', 'V')
-function complexQZ({ n, a: H, b: T, q: Q, z: Z, alpha, beta }: Pencil, ilo: number, ihi: number): number {
+function complexQZ(pencil: Pencil, ilo: number, ihi: number): number {
+  const { n, a: H, b: T, q: Q, z: Z, alpha, beta } = pencil;
   const anorm = windowNorm(H, n, 2, ilo, ihi), bnorm = windowNorm(T, n, 2, ilo, ihi);
   const atol = Math.max(SAFMIN, ULP * anorm), btol = Math.max(SAFMIN, ULP * bnorm);
   const ascale = 1 / Math.max(SAFMIN, anorm), bscale = 1 / Math.max(SAFMIN, bnorm);
@@ -826,16 +863,8 @@ function complexQZ({ n, a: H, b: T, q: Q, z: Z, alpha, beta }: Pencil, ilo: numb
   const row = 2 * n, diag = 2 * (n + 1);
 
   function store(j: number) {
-    // (ZHGEQZ sets an entry of modulus up to safmin to zero; it is a value like any other)
-    const p = j * diag, phase = polar(T, p);
-    if (phase) {
-      const [r, x, y] = phase;
-      T[p] = r;
-      T[p + 1] = 0;
-      zscale(T, 2 * j, row, j, x, -y);
-      zscale(H, 2 * j, row, j + 1, x, -y);
-      zscale(Z, j * row, 2, n, x, -y);
-    }
+    normalizeColumn(pencil, j);
+    const p = j * diag;
     alpha[2 * j] = H[p];
     alpha[2 * j + 1] = H[p + 1];
     beta[2 * j] = T[p];
@@ -1034,10 +1063,25 @@ export function generalizedSchur(a: Vec, b: Vec, n: number, d: number): Pencil &
     alpha: new Float64Array(2 * n).fill(NaN), beta: new Float64Array(d * n).fill(NaN),
   };
   const [asize, ato] = safeRange(a), [bsize, bto] = safeRange(b);
-  rescale(a, asize, ato);
-  rescale(b, bsize, bto);
+  const scale = () => {
+    rescale(a, asize, ato);
+    rescale(b, bsize, bto);
+  };
+  const infinite = asize === Infinity || bsize === Infinity;
+  if (infinite) scale();
   const left = new Int32Array(n), right = new Int32Array(n);
   const [ilo, ihi] = balance(m, left, right);
+  // The eigenvalues isolated so are entries of A and B. GGES's scaling, which it does first of all, would round them, to
+  // zero in the worst case; only the other rows and columns need it. A window of order one is finished too.
+  const alone: number[] = [];
+  if (!infinite) {
+    if (ilo === ihi) realRow(m, ilo);
+    for (let j = 0; j < n; j++) if (ilo === ihi || j < ilo || j > ihi) alone.push(j);
+  }
+  for (const j of alone) normalizeColumn(m, j);
+  const entries = alone.map((j) => [a, b].map((x) => x.slice(d * j * (n + 1), d * (j * (n + 1) + 1))));
+  const scaled = !infinite && ilo < ihi;
+  if (scaled) scale();
   triangularize(m, ilo, ihi);
   hessenbergTriangular(m, ilo, ihi);
   const info = (d === 1 ? realQZ : complexQZ)(m, ilo, ihi);
@@ -1046,10 +1090,20 @@ export function generalizedSchur(a: Vec, b: Vec, n: number, d: number): Pencil &
     for (let i = ilo - 1; i >= 0; i--) swapCols(v, n, d, i, scale[i], n);
     for (let i = ihi + 1; i < n; i++) swapCols(v, n, d, i, scale[i], n);
   }
-  rescale(a, ato, asize);
-  rescale(b, bto, bsize);
-  rescale(m.alpha, ato, asize);
-  rescale(m.beta, bto, bsize);
+  if (scaled || infinite) {
+    rescale(a, ato, asize);
+    rescale(b, bto, bsize);
+    rescale(m.alpha, ato, asize);
+    rescale(m.beta, bto, bsize);
+  }
+  alone.forEach((j, i) => {
+    const [x, y] = entries[i];
+    a.set(x, d * j * (n + 1));
+    b.set(y, d * j * (n + 1));
+    if (m.beta[d * j] !== m.beta[d * j]) return; // (not reached, as info says)
+    m.alpha.set(x, 2 * j);
+    m.beta.set(y, d * j);
+  });
   // (the zeros below the diagonal blocks, where a scale factor was infinite)
   if (!info)
     for (let i = 1; i < n; i++) {
@@ -1080,10 +1134,13 @@ const times = (x: Small, y: Small) =>
 function smallQR(x: Small): [Small, Small] {
   const { m, n } = x, r = small(m, n, (i, j) => x.v[i * n + j]), q = small(m, m, (i, j) => +(i === j));
   for (let k = 0; k < Math.min(m - 1, n); k++) {
-    const tail: number[] = [];
+    let tail: number[] = [], alpha = r.v[k * n + k];
     for (let i = k + 1; i < m; i++) tail.push(r.v[i * n + k]);
-    const u = fro(tail), alpha = r.v[k * n + k];
-    if (u === 0) continue;
+    const big = largest(tail), f = lifted(Math.max(abs(alpha), big));
+    if (big === 0) continue;
+    alpha *= f;
+    tail = tail.map((t) => t * f);
+    const u = fro(tail);
     const beta = -sign(lapy2(alpha, u), alpha), tau = (beta - alpha) / beta;
     const v = [1, ...tail.map((t) => t / (alpha - beta))];
     for (let j = k; j < n; j++) {
@@ -1218,6 +1275,32 @@ function shift(x: Vec, e: number) {
   for (let i = 0; i < x.length; i++) x[i] = x[i] * f * g;
 }
 
+// The exchange of two eigenvalues x[0] / y[0] and x[2] / y[2] of [x0 x1; 0 x2] - w [y0 y1; 0 y2], for the case that one
+// of them has entries so small beside the block's largest that the products below, and the rotations with them, would
+// vanish and leave the two where they are. A power of two for x0 and y0, and one for x2 and y2, changes neither
+// eigenvalue. Returns [f, g] whose rotation orders the columns, then the pair whose rotation orders the rows; null when
+// nothing is that small. x and y are entries of A and B, with ex and ey the exponents that normalize their blocks.
+function faintExchange(x: Vec[], ex: number, y: Vec[], ey: number): [Vec, Vec, Vec, Vec] | null {
+  const exponent = (v: Vec, by: number) => (largest(v) > 0 ? Math.floor(Math.log2(largest(v))) + by : -Infinity);
+  const up = [0, 2].map((i) => -Math.max(exponent(x[i], ex), exponent(y[i], ey)));
+  if (!(Math.max(...up) > 400 && Math.max(...up) < Infinity)) return null;
+  const by = (v: Vec, e: number) => {
+    const w = v.slice();
+    shift(w, e);
+    return w;
+  };
+  // p q - r s
+  const cross = (p: Vec, q: Vec, r: Vec, s: Vec) =>
+    p.length === 1 ? Float64Array.of(p[0] * q[0] - r[0] * s[0]) : Float64Array.from(csub(cmul(at(p, 0), at(q, 0)), cmul(at(r, 0), at(s, 0))));
+  const x0 = by(x[0], ex + up[0]), y0 = by(y[0], ey + up[0]), x2 = by(x[2], ex + up[1]), y2 = by(y[2], ey + up[1]);
+  const x1 = by(x[1], ex), y1 = by(y[1], ey);
+  const f = cross(x2, y0, y2, x0), g = cross(x2, y1, y2, x1), h = cross(y1, x0, x1, y0);
+  // f carries both factors, g only the second and h the first
+  const rows = largest(h) ? by(f, -up[1]) : f.slice();
+  for (let i = 0; i < rows.length; i++) rows[i] = -rows[i];
+  return [largest(g) ? by(f, -up[0]) : f, g, h, rows];
+}
+
 // DTGEX2: exchange the adjacent diagonal blocks of order n1 and n2 at j. False,
 // with nothing changed, when the result would be too far from Schur form.
 function swapReal({ n, a, b, q, z }: Pencil, j: number, n1: number, n2: number): boolean {
@@ -1229,15 +1312,17 @@ function swapReal({ n, a, b, q, z }: Pencil, j: number, n1: number, n2: number):
     const s = s0.v, t = t0.v;
     const f = s[3] * t[0] - t[3] * s[0], g = s[3] * t[1] - t[3] * s[1];
     const byA = abs(s[3]) * abs(t[0]) >= abs(s[0]) * abs(t[3]);
-    const [y, x] = lartg(f, g), cr = x, sr = -y;
+    const entry = (w: Vec) => [0, 1, n + 1].map((o) => w.slice(p + o, p + o + 1));
+    const faint = faintExchange(entry(a), es, entry(b), et);
+    let cr = 1, sr = 0;
     const turned = (w: Vec) => {
       const v = w.slice();
       rotCol(v, 2, 0, 1, cr, sr, 2);
       return v;
     };
     // The rotation from the left that clears first's lower entry, if it clears the other's too.
-    const attempt = (first: Vec): [number, number] | null => {
-      const v = turned(first), [cl, sl] = lartg(v[0], v[2]);
+    const attempt = (first: Vec, rows?: Vec[]): [number, number] | null => {
+      const v = turned(first), [cl, sl] = rows ? lartg(rows[0][0], rows[1][0]) : lartg(v[0], v[2]);
       for (const [w0, tol] of [[s, ta], [t, tb]] as const) {
         const w = turned(w0);
         rotRow(w, 2, 0, 1, cl, sl, 0, 2);
@@ -1249,7 +1334,19 @@ function swapReal({ n, a, b, q, z }: Pencil, j: number, n1: number, n2: number):
       return [cl, sl];
     };
     // (LAPACK tries only the first matrix, and so refuses where that one's column is zero, as for A = 0)
-    const left = attempt(byA ? s : t) ?? attempt(byA ? t : s);
+    const right = (f: number, g: number) => {
+      const [y, x] = lartg(f, g);
+      [cr, sr] = [x, -y];
+    };
+    let left: [number, number] | null = null;
+    if (faint) {
+      right(faint[0][0], faint[1][0]);
+      left = attempt(s, faint.slice(2));
+    }
+    if (!left) {
+      right(f, g);
+      left = attempt(byA ? s : t) ?? attempt(byA ? t : s);
+    }
     if (!left) return false;
     const [cl, sl] = left;
     for (const w of [a, b]) {
@@ -1345,20 +1442,25 @@ function swapComplex({ n, a, b, q, z }: Pencil, j: number): boolean {
   const p = 2 * (j * n + j);
   const block = (x: Vec) => Float64Array.of(...x.subarray(p, p + 4), ...x.subarray(p + 2 * n, p + 2 * n + 4));
   const s = block(a), t = block(b);
-  normalize(s);
-  normalize(t);
+  const entry = (w: Vec) => [0, 2, 2 * n + 2].map((o) => w.slice(p + o, p + o + 2));
+  const faint = faintExchange(entry(a), normalize(s), entry(b), normalize(t));
   const ta = 20 * ULP * fro(s), tb = 20 * ULP * fro(t);
   const f = csub(cmul(at(s, 6), at(t, 0)), cmul(at(t, 6), at(s, 0)));
   const g = csub(cmul(at(s, 6), at(t, 2)), cmul(at(t, 6), at(s, 2)));
   const byA = cmod(at(s, 6)) * cmod(at(t, 0)) >= cmod(at(s, 0)) * cmod(at(t, 6));
-  const [cz, x, y] = zlartg(g[0], g[1], f[0], f[1]), zr = -x, zi = y; // conj(-s)
+  const pair = (u: ArrayLike<number>, v: ArrayLike<number>) => zlartg(u[0], u[1], v[0], v[1]);
+  let cz = 1, zr = 0, zi = 0;
+  const right = (f: ArrayLike<number>, g: ArrayLike<number>) => {
+    const [c, x, y] = pair(g, f);
+    [cz, zr, zi] = [c, -x, y]; // conj(-s)
+  };
   const turned = (w: Vec) => {
     const v = w.slice();
     zrotCol(v, 2, 0, 1, cz, zr, zi, 2);
     return v;
   };
-  const attempt = (first: Vec): [number, number, number] | null => {
-    const v = turned(first), [cq, qr, qi] = zlartg(v[0], v[1], v[4], v[5]);
+  const attempt = (first: Vec, rows?: Vec[]): [number, number, number] | null => {
+    const v = turned(first), [cq, qr, qi] = rows ? pair(rows[0], rows[1]) : pair(v, v.subarray(4));
     for (const [w0, tol] of [[s, ta], [t, tb]] as const) {
       const w = turned(w0);
       zrotRow(w, 2, 0, 1, cq, qr, qi, 0, 2);
@@ -1369,7 +1471,15 @@ function swapComplex({ n, a, b, q, z }: Pencil, j: number): boolean {
     }
     return [cq, qr, qi];
   };
-  const left = attempt(byA ? s : t) ?? attempt(byA ? t : s);
+  let left: [number, number, number] | null = null;
+  if (faint) {
+    right(faint[0], faint[1]);
+    left = attempt(s, faint.slice(2));
+  }
+  if (!left) {
+    right(f, g);
+    left = attempt(byA ? s : t) ?? attempt(byA ? t : s);
+  }
   if (!left) return false;
   const [cq, qr, qi] = left;
   for (const m of [a, b]) {
@@ -1419,13 +1529,14 @@ function lift(x: Vec): number {
 // The eigenvalues of the pencil's 2 x 2 block at p as [re alpha, im alpha, the same of its conjugate, beta, beta].
 function pairValues(a: Vec, b: Vec, p: number, n: number): number[] {
   const b0 = abs(b[p]), b1 = abs(b[p + n + 1]);
-  if (!(Math.min(b0, b1) > 0 && Math.min(b0, b1) < Math.max(SAFMIN, 2 ** -511 * Math.max(b0, b1)))) {
+  const huge = Math.max(abs(a[p]), abs(a[p + 1]), abs(a[p + n]), abs(a[p + n + 1]), b0, b1) > 2 ** 1000;
+  if (!(huge || (Math.min(b0, b1) > 0 && Math.min(b0, b1) < Math.max(SAFMIN, 2 ** -511 * Math.max(b0, b1))))) {
     const [s1, s2, w1, w2, wi] = lag2(a, p, n, b, p, n, SAFMIN);
     return [w1, wi, w2, -wi, s1, s2];
   }
-  // LAG2 would raise so small an entry of B. The block of B is diagonal, so scaling the rows brings it near one, and
-  // a diagonal similarity then makes the off-diagonal entries of A alike: neither changes the eigenvalues. Each entry
-  // is x * 2 ** k with x near one; the common factor 2 ** e of what becomes of A is put back into the eigenvalues.
+  // LAG2 would raise so small an entry of B, and its sums overflow for so large a one. The block of B is diagonal, so
+  // scaling the rows brings it near one, and a diagonal similarity then makes the off-diagonal entries of A alike:
+  // neither changes the eigenvalues. Each entry is x * 2 ** k with x near one; the common factor 2 ** e of what becomes of A is put back into the eigenvalues.
   const parts = [a[p], a[p + 1], a[p + n], a[p + n + 1], b[p], b[p + n + 1]].map((v) => {
     const x = Float64Array.of(v), k = -normalize(x);
     return { x: x[0], k };
@@ -1441,7 +1552,8 @@ function pairValues(a: Vec, b: Vec, p: number, n: number): number[] {
   });
   const [s, , w, , wi] = lag2(A, 0, 2, B, 0, 2, SAFMIN);
   // alpha / beta = w / s * 2 ** e, the factor shared out so that neither overflows
-  const up = Math.min(Math.trunc(e / 2), 1020, 1020 + e), alpha = Float64Array.of(w, wi), beta = Float64Array.of(s);
+  const top = (v: number) => (v > 0 ? 1023 - Math.floor(Math.log2(v)) : Infinity);
+  const up = Math.min(Math.trunc(e / 2), top(Math.max(abs(w), abs(wi))), e + top(abs(s))), alpha = Float64Array.of(w, wi), beta = Float64Array.of(s);
   shift(alpha, up);
   shift(beta, up - e);
   return [alpha[0], alpha[1], alpha[0], -alpha[1], beta[0], beta[0]];

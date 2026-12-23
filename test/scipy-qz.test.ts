@@ -60,8 +60,8 @@ test("scipy.linalg.qz and ordqz against SciPy 1.18.1: arguments, types, errors, 
 
 test("scipy.linalg.qz and ordqz: backward error, orthogonality, form and order", () => {
   const counts = run("scipy_qz_properties.py").map((line) => Number(line.slice(line.lastIndexOf(" "))));
-  assert.equal(counts.length, 24);
-  assert.equal(counts.reduce((x, y) => x + y), 358);
+  assert.equal(counts.length, 25);
+  assert.equal(counts.reduce((x, y) => x + y), 454);
 });
 
 // I + C, C the cyclic shift: upper Hessenberg, as an unfinished iteration can leave AA

@@ -1594,21 +1594,33 @@ def rsf2csf(T, Z, check_finite=True):
 # ---------------------------------------------------------------- generalized Schur form
 
 def _c_int(value, what):
-    """value as the C int an f2py wrapper makes of it: a string is parsed, a number truncated, a complex number's
-    real part taken, and a sequence's first item."""
+    """value as the C int an f2py wrapper makes of it: an int as it is, then whatever int() takes, a complex number's
+    real part, and a sequence's first item, in this order."""
+    message = "%s can't be converted to int" % what
     x = value
-    try:
-        while True:
-            if isinstance(x, np.ndarray) and x.ndim == 0:
-                x = x[()]
-            if isinstance(x, (str, bytes)) or not hasattr(x, "__getitem__") or isinstance(x, (dict, np.generic)):
-                break
-            x = x[0]
-        n = int(x.real if isinstance(x, (complex, np.complexfloating)) else x)
-    except (TypeError, ValueError, OverflowError, IndexError) as e:
-        raise type(e)("%s can't be converted to int" % what) from None
+    for depth in range(10000):
+        if isinstance(x, int):
+            n = int.__index__(x)
+            break
+        try:
+            n = int(x)
+            break
+        except Exception as e:
+            error = e
+        if isinstance(x, complex):
+            x = x.real
+        elif isinstance(x, (str, bytes, dict, np.generic)) or not hasattr(x, "__getitem__"):
+            raise type(error)(message) from None
+        else:
+            try:
+                x = x[0]
+            except Exception as e:
+                raise type(e)(message) from None
+    else:
+        # (its own first item, say, which f2py follows until the stack runs out)
+        raise RecursionError(message)
     if not -2**31 <= n < 2**31:
-        raise OverflowError("Python int too large to convert to C int")
+        raise OverflowError(message if depth else "Python int too large to convert to C int")
     return n
 
 
@@ -1710,29 +1722,41 @@ def _pencil_selector(sort):
 
 def _selection(select, n, name):
     """The callable's answer as one integer per eigenvalue, refused as SciPy's LAPACK wrapper refuses it."""
-    select = np.asarray(select)
-    if select.dtype != bool:
-        select = select.astype(np.int32)
+    # An array is cast, but only once its shape is right. Anything else is converted item by item before that, and an item
+    # that is no 32-bit integer is an error.
+    given = isinstance(select, np.ndarray)
+    if not given:
+        items = np.asarray(select)
+        if items.dtype.kind == "c":
+            for x in np.array(select, dtype=object).flat:
+                # (only a NumPy complex number loses its imaginary part)
+                if type(x) is complex:
+                    int(x)
+                elif not isinstance(x, np.complexfloating):
+                    np.array(x, dtype=np.int32)
+        select = items.astype(np.int32) if items.dtype.kind in "cO" else np.array(select, dtype=np.int32)
     fixed = ("_flapack._flapack.%s: failed to create array from the 1st argument `select` -- 0-th dimension must be "
              "fixed to %d but got %d")
     if select.ndim == 0 and n > 1:
         raise ValueError("0-th dimension must be %d but got 0 (not defined).\n" % n)
     if select.ndim == 1:
-        if len(select) < n:
-            raise ValueError("unexpected array size: new_size=%d, got array with arr_size=%d\n" % (n, len(select)))
-        if len(select) > n:
+        if len(select) > 1 and len(select) != n:
             raise ValueError(fixed % (name, n, len(select)))
+        if len(select) != n:
+            raise ValueError("unexpected array size: new_size=%d, got array with arr_size=%d\n" % (n, len(select)))
     if select.ndim > 1:
         # one axis longer than 1 is as good as a vector
         long = [i for i, k in enumerate(select.shape) if k > 1]
         if len(long) > 1:
             raise ValueError("too many axes: %d (effrank=%d), expected rank=1\n" % (select.ndim, len(long)))
-        if long and select.shape[long[0]] != n and select.size:
+        if long and select.shape[long[0]] != n:
             raise ValueError((fixed + " (real index=%d)\n") % (name, n, select.shape[long[0]], long[0]))
         if select.size != n:
             raise ValueError("unexpected array size: size=%d, arr_size=%d, rank=1, effrank=%d, arr.nd=%d, dims=[ %d ], "
                              "arr.dims=[ %s ]\n" % (n, select.size, len(long), select.ndim, n,
                                                    " ".join(str(k) for k in select.shape)))
+    if given and select.dtype != bool:
+        select = select.astype(np.int32)
     return (select.reshape(n) != 0).astype(np.float64)
 
 

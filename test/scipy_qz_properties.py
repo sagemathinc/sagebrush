@@ -227,6 +227,14 @@ for kind in "fc":
         check("one tiny entry", np.triu(R(n)), y, lead=False)
         if "count" not in sys.argv[1:]:
             assert ordqz(np.triu(R(n)), y, sort=lambda x, y: [0] * n, output="complex")[3][n-1] == 3e-310
+        # a column of B in the subnormal range, where a norm has few digits, with and without the diagonal in it
+        for e in (-1074, -1060, -1030):
+            for column in {0, n // 2, n - 1}:
+                y = R(n)
+                y[:, column] = shift(np.round(3 * unit(y[:, column])) + (y[:, column] == 0), e)
+                check("subnormal column", R(n), y, lead=False)
+                y[:, column] = shift(np.ones(n), e) * (1 + 1j if kind == "c" else 1)
+                check("subnormal column", R(n), y, lead=False)
         # isolated eigenvalues that different exchanges of rows and columns bring to the diagonal
         rows, columns = rng.permutation(n), rng.permutation(n)
         check("permuted triangular", np.triu(R(n))[rows][:, columns], np.triu(R(n))[rows][:, columns])
@@ -380,6 +388,83 @@ for c, a, b in () if _nplinalg is None else (
     for k, sign in ((0, 1), (1, -1)):
         w = [Fraction(float(v)) / Fraction(float(beta[k])) for v in (alpha[k].real, alpha[k].imag)]
         assert max(abs(w[0] - c), abs(w[1] - sign * c)) <= Fraction(1, 2 ** 48), (alpha, beta)
+# The entries of eigenvalues that permutations isolate, exactly, whatever the scale of the others. The rest is one active
+# window, or nothing. (SciPy scales the matrix first and loses small ones.)
+sizes = np.array([5e-324, 1e-320, 1e-309, 1e-290, 1e-160, 1., 1e160, 1e290, 1e307])
+
+
+def near(x, y):
+    # to a few roundings, of subnormal numbers too; the products inside overflow for none of these
+    return abs(x.real - y.real) <= 1e-14 * abs(y) + 1e-323 and abs(x.imag - y.imag) <= 1e-14 * abs(y) + 1e-323
+
+
+for trial in range(160):
+    n = rng.randint(2, 6)
+    k = n if trial % 2 else rng.randint(1, max(n - 1, 2))
+    ab = []
+    for m in range(2):
+        x = np.triu(rng.randint(-9, 10, (n, n)) * sizes[rng.randint(0, 9, (n, n))])
+        x[k:, k:] = rng.standard_normal((n - k, n - k)) * sizes[rng.randint(3, 8)]
+        x[np.arange(k), np.arange(k)] = rng.randint(1, 9, k) * sizes[rng.randint(0, 9, k)]
+        ab.append(x)
+    a, b = ab
+    if trial % 4 > 1:
+        # (an active window's phases don't reach these)
+        a = a * (1 + 0j)
+        a[np.arange(k), np.arange(k)] *= 1j
+    want = [(complex(a[i, i]), float(b[i, i])) for i in range(k)]
+    rows, columns = rng.permutation(n), rng.permutation(n)
+    a, b = a[rows][:, columns], b[rows][:, columns]
+    for output in ("real", "complex"):
+        aa, bb, alpha, beta, q, z = ordqz(a, b, sort=lambda x, y: [0] * n, output=output)
+        assert max(error(a, aa, q, z), error(b, bb, q, z)) < LIMIT * n * U
+        check_form(aa, bb)
+        check_pairs(aa, bb, alpha, beta)
+        got = [(complex(x), float(y.real)) for x, y in zip(alpha, beta)]
+        assert all(got.count(w) >= want.count(w) for w in want), (want, got)
+# A window of order one with a complex entry of B: phases only
+for x, y, r in ((1., 3e-320 + 4e-320j, 5e-320), (1e160j, 3e307 + 4e307j, 5e307), (1e-309, -3e160 - 4e160j, 5e160)):
+    for c in (0., 1.):
+        a, b = np.array([[x, c], [0, 1e160]]), np.array([[y, c], [0, 1e-309]])
+        aa, bb, q, z = qz(a, b)
+        assert max(error(a, aa, q, z), error(b, bb, q, z)) < LIMIT * U and norm(q @ q.conj().T - np.eye(2)) < 1e-15
+        assert near(complex(bb[0, 0]), r) and complex(bb[1, 1]) == 1e-309 and near(abs(complex(aa[0, 0])) + 0j, abs(x))
+# Diagonal pencils: the exchange is a permutation, and the selected pairs lead in their old order. (Where both entries of
+# one are far below the others, SciPy's rotations vanish: it leaves the pair in place or makes it (0, 0).)
+for trial in range(300):
+    n = rng.randint(2, 6)
+    a, b = (np.diag(rng.randint(1, 9, n) * sizes[rng.randint(0, 9, n)] * rng.choice([-1, 1], n)) for _ in range(2))
+    if trial % 2:
+        a = a * np.array([1, 1j, -1, -1j])[rng.randint(0, 4, n)]
+    chosen, seen = rng.randint(0, 2, n), []
+    for output in ("real", "complex"):
+        alpha, beta = ordqz(a, b, output=output, sort=lambda x, y: seen.append((x.copy(), y.copy())) or chosen.tolist())[2:4]
+        x, y = seen.pop()
+        order = np.argsort(1 - chosen, kind="stable")
+        for i, j in enumerate(order):
+            assert near(complex(alpha[i]), complex(x[j])) and near(complex(beta[i]), complex(y[j])), (np.diag(a), np.diag(b), chosen)
+# alpha and beta of a complex pair at any scale, the ends of the range included, before and after an exchange
+for p in (-323, -315, -308, -300, 0, 300, 307, 308):
+    for q in (-323, -315, -308, -300, 0, 300, 307, 308):
+        for w in ([[1., -1.], [1., 1.]], [[0., -1.], [1., 0.]], [[1., 1.], [-.5, 1.]], [[1.5, -1.5], [1.5, 1.5]]):
+            a, b = np.array(w) * 10. ** p, np.eye(2) * 10. ** q
+            c = np.zeros((2, 2))
+            four = np.block([[a, c], [c, a]]), np.block([[b, c], [c, b / 2 if q > -323 else 3 * b]])
+            for x, y, chosen in ((a, b, [0, 0]), (*four, [0, 0, 1, 1])):
+                aa, bb, alpha, beta, _, _ = ordqz(x, y, sort=lambda s, t: chosen)
+                assert np.isfinite(alpha).all() and np.isfinite(beta).all() and (beta > 0).all(), (p, q, w, alpha, beta)
+                for k in range(len(x)):
+                    # the eigenvalues of the block in AA, to rounding, with alpha and beta each to one unit of theirs
+                    j = k // 2 * 2
+                    (r, s), (t, u) = [[Fraction(float(v)) for v in line] for line in aa[j:j+2, j:j+2]]
+                    y0, y1 = [Fraction(float(v)) for v in np.diag(bb)[j:j+2]]
+                    f, g, h = (Fraction(float(v)) for v in (alpha[k].real, abs(alpha[k].imag), beta[k]))
+                    last = Fraction(2) ** -1074
+                    size = max(abs(r), abs(s), abs(t), abs(u)) * h + max(y0, y1) * (abs(f) + g)
+                    slack = size / 10 ** 13 + 4 * last * (max(abs(r), abs(s), abs(t), abs(u)) + max(y0, y1))
+                    m0, m1 = h * r - f * y0, h * u - f * y1
+                    det = abs(m0 * m1 - g * g * y0 * y1 - h * h * s * t) + g * abs(m0 * y1 + m1 * y0)
+                    assert det <= slack * (2 * size + slack), (p, q, w, alpha, beta)
 # Rows of A so far apart that the last active ones, over the norm of A, are subnormal. Shifts computed from them so, as
 # LAPACK does, stall the iteration for these seeds, which a warning (an error here) would show.
 for seed, kind in ((2115, "f"), (2682, "f"), (3778, "f"), (1213, "c"), (1821, "c"), (455, "c"), (1718, "c")):

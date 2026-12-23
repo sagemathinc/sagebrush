@@ -180,6 +180,34 @@ for name, lwork in (("large", 2**31), ("larger", 2**40), ("list", [50]), ("list-
                     ("none-item", [None])):
     attempt("lwork-" + name, qz, E, E, lwork=lwork)
     attempt("lwork-complex-" + name, qz, E, E, output="complex", lwork=lwork)
+# An int comes first, then int(), a complex number's real part, and a sequence's first item. (Classes whose items lead
+# elsewhere, or back to themselves.)
+Own = type("Own", (int,), {"__getitem__": lambda self, i: self})
+Other = type("Other", (int,), {"__getitem__": lambda self, i: 3, "__int__": lambda self: 3})
+OwnFloat = type("OwnFloat", (float,), {"__getitem__": lambda self, i: self})
+Convertible = type("Convertible", (), {"__int__": lambda self: 50, "__getitem__": lambda self, i: 3})
+Index = type("Index", (), {"__index__": lambda self: 50, "__getitem__": lambda self, i: self})
+ListInt = type("ListInt", (list,), {"__int__": lambda self: 50})
+OwnComplex = type("OwnComplex", (complex,), {"__getitem__": lambda self, i: 3})
+Items = type("Items", (), {"__getitem__": lambda self, i: [50.5]})
+
+
+def fail(self, *args):
+    raise KeyError("mine")
+
+
+Raises = type("Raises", (), {"__getitem__": fail})
+RaisesInt = type("RaisesInt", (), {"__int__": fail})
+RaisesIntItems = type("RaisesIntItems", (), {"__int__": fail, "__getitem__": lambda self, i: 50})
+for name, lwork in (("own-item", Own(50)), ("own-item-small", Own(1)), ("own-item-large", Own(2**40)), ("other-item", Other(50)),
+                    ("float-own-item", OwnFloat(50.5)), ("convertible", Convertible()), ("index", Index()),
+                    ("list-int", ListInt([3])), ("complex-item", OwnComplex(50 + 1j)), ("items", Items()),
+                    ("own-item-listed", [Own(50)]), ("raises", Raises()), ("raises-int", RaisesInt()),
+                    ("raises-int-items", RaisesIntItems()), ("large-listed", [2**40]), ("numpy-nan", np.float64("nan")),
+                    ("complex-nan", complex("nan")), ("array-of-order-0", np.array(50)), ("nested-text", [["50"]]),
+                    ("range", range(50, 52)), ("bytes", b"50"), ("bad-bytes", [b"5x"])):
+    attempt("lwork-" + name, qz, E, E, lwork=lwork)
+    attempt("lwork-complex-" + name, qz, E, E, output="complex", lwork=lwork)
 attempt("lwork-empty", qz, np.ones((0, 0)), np.ones((0, 0)), lwork=100)
 for name, answer in (("scalar", True), ("short", [True]), ("long", [True] * 3), ("matrix", np.ones((2, 2)))):
     attempt("select-" + name, ordqz, E, E, sort=lambda a, b: answer)
@@ -188,6 +216,29 @@ for name, answer in (("column", [[0], [0], [1]]), ("row", [[0, 0, 1]]), ("three-
                      ("no-columns", np.ones((3, 0))), ("four-axes", np.ones((2, 1, 3, 1)))):
     attempt("select-" + name, ordqz, np.diag([1., 2., 3.]), three, sort=lambda a, b: answer)
 attempt("select-one-scalar", ordqz, [[2.]], [[1.]], sort=lambda a, b: True)
+# Items that are no 32-bit integers: errors in a list, a cast in an array.
+nan, inf = float("nan"), float("inf")
+for name, answer in (("nan", [0, nan]), ("nan-tuple", (nan, 0)), ("numpy-nan", [0, np.float32(nan)]), ("nested-nan", [[0, nan]]),
+                     ("inf", [0, inf]), ("minus-inf", [-inf, 0]), ("complex", [0, 1j]), ("complex-zero", [0, 0j]),
+                     ("numpy-complex", [0, np.complex128(1 + 1j)]), ("nan-first", [nan, 1j]), ("complex-first", [1j, nan]),
+                     ("large", [0, 2**32]), ("larger", [0, 2**31]), ("largest", [0, 2**31 - 1]), ("below", [-2**31 - 1, 0]),
+                     ("least", [-2**31, 0]), ("huge", [0, 2**70]), ("numpy-large", [0, np.int64(2**32)]), ("float-large", [0, 2.**32]),
+                     ("float-huge", [0, 1e300]), ("text", ["0", "1"]), ("bad-text", ["0", "x"]), ("none-item", [0, None]),
+                     ("object", [0, object()]), ("convertible", [0, Convertible()]), ("dict", {0: 1}), ("nan-long", [0, 1, nan]),
+                     ("nan-short", [nan]), ("fractions", [.5, 1.5]),
+                     ("array-nan", np.array([0, nan])), ("array-inf", np.array([0, inf])), ("array-complex", np.array([1j, 1 + 1j])),
+                     ("array-large", np.array([2**32, 2**32 + 1])), ("array-objects", np.array([0, 1], object)),
+                     ("array-object-nan", np.array([0, nan], object)), ("array-object-large", np.array([0, 2**32], object)),
+                     ("array-nan-long", np.array([0, 1, nan]))):
+    attempt("select-" + name, ordqz, np.diag([1., 2.]), E, sort=lambda a, b: answer)
+for kind, output in (("f", "real"), ("d", "real"), ("F", "complex"), ("D", "complex")):
+    for name, answer in (("nan", [0, nan]), ("complex", [0, 1j]), ("large", [0, 2**32]), ("shape", np.zeros((0, 3)))):
+        attempt("select-%s-%s" % (name, kind), ordqz, E.astype(kind), E.astype(kind), sort=lambda a, b: answer, output=output)
+# shapes: an empty array's axes are checked as another's
+for n in (1, 2, 3):
+    for shape in ((0,), (1,), (2,), (3,), (0, 0), (0, 1), (1, 0), (0, 2), (2, 0), (0, 3), (3, 0), (1, 1), (2, 2), (1, 0, 3), (0, 3, 1), (0, 2, 3),
+                  (2, 3, 0), (3, 1, 2)):
+        attempt("select-shape-%d-%s" % (n, "x".join(map(str, shape))), ordqz, np.eye(n), np.eye(n), sort=lambda a, b: np.zeros(shape))
 attempt("select-none", ordqz, E, E, sort=lambda a, b: None)
 
 # ---- the iteration gives up

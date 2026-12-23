@@ -317,6 +317,8 @@ ruling on this item.  The product is the check.  Pinned by `test/python-deviatio
 |---|---|---|
 | `ordqz([[1e-200, 2e-200], [0, -3e-200]], 1e200*np.eye(2), sort="lhp")[2].real` | `[1e-200, -3e-200]`: `alpha / beta` underflows, so nothing is selected | `[-3e-200, 1e-200]` |
 | `ordqz(np.diag([1., 2.]), np.diag([1e-309, 2.]), sort="iuc", output="complex")[3].real.min()` | `0.0`: a finite eigenvalue becomes infinite | `1e-309` |
+| `ordqz(np.diag([1., -1e-309]), np.diag([1e160, 1e-309]))[3]` | `[1e160, 0.0]`: scaling the matrix makes a finite eigenvalue, -1, infinite | `[1e-309, 1e160]`, the eigenvalue -1 first |
+| `ordqz([[1e308, -1e308], [1e308, 1e308]], 1e308*np.eye(2))[2:4]` | `alpha` and `beta` are all 0: a sum overflows | `alpha / beta` is 1+1j and 1-1j |
 | `qz([[1, 1, 0], [0, 1, 1], [1, 0, 1]], np.eye(3))` | warns that the iteration failed | converges |
 
 Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a

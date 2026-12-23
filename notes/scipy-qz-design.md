@@ -7,8 +7,9 @@ move to this kernel later, and then need not refuse a singular B.
 
 ## Method
 
-1. Scale A and B apart if their largest entries are outside [sqrt(safmin)/ulp, its inverse], as GGES does.
-2. Permute isolated eigenvalues to the ends (GGBAL 'P').
+1. Permute isolated eigenvalues to the ends (GGBAL 'P'). They are entries of A and B, and stay exactly that.
+2. Scale A and B apart if their largest entries are outside [sqrt(safmin)/ulp, its inverse], as GGES does. GGES does this
+   first, to the isolated entries too.
 3. Householder QR of B, applied to A; then rotations take A to Hessenberg form and keep B triangular (GGHRD).
 4. Implicit double-shift QZ for real pencils, single-shift for complex ones (Moler and Stewart 1973; Golub and Van Loan
    7.7), as DHGEQZ and ZHGEQZ: the same deflation tests, the zeros on B's diagonal chased to the end of the window,
@@ -37,8 +38,11 @@ ratios mean nothing. The iteration cap holds here too.
 | --- | --- | --- | --- |
 | `ordqz`, A and B of opposite scales (1e150 and 1e-150), or either near 1e160 and beyond | the exchange multiplies entries of A and B, which over- or underflow: ValueError, or wrong order | each block is first scaled by a power of two, which is exact | "scaled": backward error and orthogonality below 20 n u, and the selection leads |
 | `ordqz`, both tiny (about 1e-200 and 1e-300, and below) | the same, or silently wrong factors | the same scaling | "scaled", "tiny" |
-| `ordqz` in complex form, a diagonal entry of B at or below 2^-1022 | set to 0 once something is exchanged, so a finite eigenvalue becomes infinite. (Exact if all or none are selected) | kept. Its phase is computed from the scaled entry, as a subnormal one has too few digits for a phase of modulus one | "tiny", "tiny b", "one tiny entry"; the "tiny" rows are SciPy's own values with nothing to exchange |
-| `qz` in complex form, one diagonal entry of B that small beside larger ones | 0 | kept | "one tiny entry" |
+| `ordqz` in complex form, a diagonal entry of B at or below 2^-1022 | set to 0 once something is exchanged, so a finite eigenvalue becomes infinite. (Exact if all or none are selected) | kept, if permutations isolate the eigenvalue or the entry is above rounding for the rest (see below). Its phase is computed from the scaled entry, as a subnormal one has too few digits for a phase of modulus one | "tiny", "tiny b", "one tiny entry"; the "tiny" rows are SciPy's own values with nothing to exchange |
+| `qz` in complex form, one diagonal entry of B that small beside larger ones | 0 | kept, under the same condition | "one tiny entry" |
+| an eigenvalue that permutations isolate, with an entry far below the largest of A or B, which is itself outside 1e-138 to 1e138: `ordqz(diag([1, -1e-309]), diag([1e160, 1e-309]))` | GGES scales the whole matrix first, which rounds the entry, here to 0: a finite eigenvalue becomes infinite | the entry is not scaled, and the diagonals of AA and BB hold it exactly | "isolated beside an active window": the entries, exactly |
+| `ordqz`, two eigenvalues of which one has entries of both A and B less than about 1e-120 of their blocks' largest | the products that give the rotations vanish, and the two are left in place, or their entries set to 0 | the entries of that eigenvalue are first multiplied by a power of two, which changes the rotations only by its own factor | diagonal pencils of entries from 5e-324 to 1e307 in any order: alpha, beta and their order |
+| `ordqz`, alpha and beta of a 2 x 2 block with an entry of A or B near 1e308 | (0, 0): LAG2 adds two entries of a column, which overflows | the block is scaled first | det(beta A - alpha B) = 0 in exact arithmetic |
 | `ordqz`, alpha and beta of a 2 x 2 block with B below 2^-1022 | wrong: LAG2 raises such entries of B to 2^-1022 | the block's rows are scaled first | det(beta A - alpha B) = 0 in exact arithmetic for every block |
 | the named selections where alpha / beta leaves the range: entries of 1e-163 against 1e163, or 1e-23 against 1e23 in single precision, and subnormal ones | the quotient is 0 or infinite, so nothing or the wrong set is selected, silently | decided without a quotient: beta is not negative, so 'lhp' and 'rhp' are the sign of alpha's real part, and 'iuc' and 'ouc' compare the modulus of alpha with beta, both scaled by one power of two. beta = 0 counts as in SciPy, and a callable gets alpha and beta as they are | double and single precision, real and complex form, seven to ten pairs of scales; the predicates on single pairs |
 | alpha and beta of a 2 x 2 block whose entries of B are more than 2^511 apart | wrong: LAG2 raises the smaller | the rows are scaled, and the off-diagonal entries of A balanced, which matter only by their product | det(beta A - alpha B) = 0 in exact arithmetic |
@@ -49,6 +53,14 @@ ratios mean nothing. The iteration cap holds here too.
 | after a failed iteration (rare for a finite pencil now: see the known limits) | factors without the permutations and scaling undone; `ordqz` reorders a matrix that is not in Schur form | both are undone; the reordering is refused with SciPy's own ValueError if AA has a block larger than 2 x 2 and something is to move | the refusal on a finite 5 x 5 matrix and on NaN input. The undoing is not covered by a test |
 | a complex matrix paired with an object array, output "real" | a real result: the imaginary part is dropped | complex128 | a residual |
 | `lwork=[-1]` | a workspace query, whose unset output is returned as the factors | the decomposition | by reading |
+
+### What happens to a very small entry of B
+
+An eigenvalue that permutations alone isolate keeps its entries of A and B, whatever the size of the others. For all pencils
+that are triangular, or triangular up to an order of the rows and columns, those are all of them. In an active window the
+rule is LAPACK's: a diagonal entry of B up to ulp times the norm of the window's B is a zero, so the eigenvalue is infinite. That
+is within rounding of B, and nothing better can be had from the rotations, which mix the entry with ones of that norm. An
+exchange in `ordqz` does the same to two eigenvalues whose block has a large entry off the diagonal.
 
 ### The exceptional shift
 
