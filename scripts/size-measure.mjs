@@ -9,6 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realp
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as ownLatexRecipe from "./latex-group.mjs";
+import { gz } from "./latex-group.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const root = join(dirname(SELF), "..");
@@ -255,7 +256,8 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
 
 // The LaTeX editor's group and its lazy chunks (#14607), as scripts/latex-group.mjs reads them from web/dist: the
 // group's JS as one row (latex/group, raw bytes) and its gzip as another (latex/group.gzip, the sum of each file's own
-// zlib level 9), and each lazy chunk present as its own row (latex/sagebrush-latex-<name>). Measured on the base and
+// zlib level 9), and each lazy chunk present as two rows of its own, raw and gzip the same way
+// (latex/sagebrush-latex-<name> and ….gzip). Measured on the base and
 // the merge by the same job, so the gate compares like with like; a build without the LaTeX editor has none of them.
 // Each build is measured with its own tree's group definition (loadLatexRecipe: that tree's scripts/latex-group.mjs),
 // because which chunks are lazy is the build's own: a chunk a change removes or renames would otherwise count in the
@@ -293,9 +295,13 @@ export function latexFiles(rootDir, { latexGroup, LATEX_LAZY } = ownLatexRecipe)
   })(dist);
   const g = latexGroup(all);
   if (!g.js.length) return { files: {}, extra: {} };
-  const files = { "latex/group": g.js.map((n) => all.get(n)) };
-  for (const n of Object.values(LATEX_LAZY)) if (all.has(n)) files["latex/" + n.slice("dist/".length).replace(/\.js$/, "")] = [all.get(n)];
-  return { files, extra: { "latex/group.gzip": g.gzip } };
+  const files = { "latex/group": g.js.map((n) => all.get(n)) }, extra = { "latex/group.gzip": g.gzip };
+  for (const n of Object.values(LATEX_LAZY)) if (all.has(n)) {
+    const row = "latex/" + n.slice("dist/".length).replace(/\.js$/, "");
+    files[row] = [all.get(n)];
+    extra[row + ".gzip"] = gz(readFileSync(all.get(n)));
+  }
+  return { files, extra };
 }
 
 export async function measure(rootDir) {
@@ -356,11 +362,16 @@ export const growthLimit = (base) => Math.max(Math.floor(base / 50), ABSOLUTE_AL
 export const CONTENT_BUNDLES = ["examples/corpus", "site/examples", "examples/index.json"];
 export const CONTENT_ALLOWANCE = 256_000; // decimal KB, not KiB
 // The LaTeX editor's group (#14607): loaded whenever a LaTeX document is opened, so its own per-change limit, 1% of the
-// base with no 50,000 B floor (about 3.5 KB raw and 1.2 KB gzip at 348 KB / 120 KB). Its lazy chunks keep the general
-// limit and their own caps in scripts/latex-group.mjs. scripts/latex-group.mjs's LATEX_CAPS stays as a long-term ceiling.
+// base with no 50,000 B floor (about 3.5 KB raw and 1.2 KB gzip at 348 KB / 120 KB). scripts/latex-group.mjs's LATEX_CAPS
+// stays as a long-term ceiling.
+// Each of its lazy chunks, raw and gzip: 2% of the base, at least 1,024 B raw and 400 B gzip (most chunks are a few KB, so
+// the general 50,000 B would never stop one). Their long-term ceilings are LATEX_LAZY_CAPS, beside the group's.
 export const LATEX_BUNDLES = ["latex/group", "latex/group.gzip"];
 export const latexLimit = (base) => Math.floor(base / 100);
-export const limitOf = (bundle, base) => (CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : LATEX_BUNDLES.includes(bundle) ? latexLimit(base) : growthLimit(base));
+export const isLatexChunk = (bundle) => /^latex\/sagebrush-latex-[a-z0-9-]+(\.gzip)?$/.test(bundle);
+export const LATEX_CHUNK_FLOOR = { raw: 1024, gzip: 400 };
+export const latexChunkLimit = (bundle, base) => Math.max(Math.floor(base / 50), bundle.endsWith(".gzip") ? LATEX_CHUNK_FLOOR.gzip : LATEX_CHUNK_FLOOR.raw);
+export const limitOf = (bundle, base) => (CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : LATEX_BUNDLES.includes(bundle) ? latexLimit(base) : isLatexChunk(bundle) ? latexChunkLimit(bundle, base) : growthLimit(base));
 const fmt = (n) => n > 0 ? "+" + n : String(n);
 
 // side: a change into a track that merges master in (testedTransition's side) is also compared with that master
@@ -377,6 +388,11 @@ export function evaluate({ mode = "transition", merge, base, side }) {
     if (!R) continue;
     const has = LATEX_BUNDLES.filter((b) => Object.hasOwn(R.sizes, b));
     if (has.length && has.length !== LATEX_BUNDLES.length) problems.push(who + ": the LaTeX group is measured incompletely (" + has.join(", ") + " without " + LATEX_BUNDLES.filter((b) => !has.includes(b)).join(", ") + ")");
+    // (and each lazy chunk's two)
+    for (const b of Object.keys(R.sizes).filter(isLatexChunk)) {
+      const other = b.endsWith(".gzip") ? b.slice(0, -".gzip".length) : b + ".gzip";
+      if (!Object.hasOwn(R.sizes, other)) problems.push(who + ": a lazy LaTeX chunk is measured incompletely (" + b + " without " + other + ")");
+    }
   }
   if (problems.length) return { ok: false, problems, notes, rows };
   if (M.key.bun !== TOOLCHAIN.bun || M.key.node !== TOOLCHAIN.node)
@@ -408,7 +424,7 @@ export function evaluate({ mode = "transition", merge, base, side }) {
           continue;
         }
       }
-      if (Object.hasOwn(N.sizes, bundle) && delta > limit) problems.push(bundle + ": growth " + fmt(delta) + " exceeds " + limit + " bytes " + (CONTENT_BUNDLES.includes(bundle) ? "(the examples content limit, 256,000 B)" : LATEX_BUNDLES.includes(bundle) ? "(the LaTeX group's limit, 1% of its base: a smaller change, or a size review's size-accepted)" : "(both 2% and 50,000 B)"));
+      if (Object.hasOwn(N.sizes, bundle) && delta > limit) problems.push(bundle + ": growth " + fmt(delta) + " exceeds " + limit + " bytes " + (CONTENT_BUNDLES.includes(bundle) ? "(the examples content limit, 256,000 B)" : LATEX_BUNDLES.includes(bundle) ? "(the LaTeX group's limit, 1% of its base: a smaller change, or a size review's size-accepted)" : isLatexChunk(bundle) ? "(a lazy LaTeX chunk's limit, 2% of its base and at least 1,024 B raw or 400 B gzip: a smaller change, or a size review's size-accepted)" : "(both 2% and 50,000 B)"));
     }
   }
   return { ok: problems.length === 0, problems, notes, rows };
@@ -514,7 +530,7 @@ export function producerProblems(rec, commit, tree, job, env = process.env) {
 
 async function gate() {
   const t = testedTransition(), lines = ["## Per-change size comparison", "",
-    "Backstop: existing-bundle growth must exceed both 2% of the base and 50,000 bytes to fail; the examples gallery's content (" + CONTENT_BUNDLES.join(", ") + "), fetched only when the gallery is opened, fails above 256,000 bytes; the LaTeX editor's group (" + LATEX_BUNDLES.join(", ") + ") fails above 1% of its base, and fails when the merge no longer measures it. Equality passes. New bundles are reported, not gated.", ""];
+    "Backstop: existing-bundle growth must exceed both 2% of the base and 50,000 bytes to fail; the examples gallery's content (" + CONTENT_BUNDLES.join(", ") + "), fetched only when the gallery is opened, fails above 256,000 bytes; the LaTeX editor's group (" + LATEX_BUNDLES.join(", ") + ") fails above 1% of its base, and fails when the merge no longer measures it; each of its lazy chunks fails above 2% of its base, at least 1,024 bytes raw or 400 gzip. Equality passes. New bundles are reported, not gated.", ""];
   let result;
   try {
     if (process.argv.includes("--docs-only")) {
