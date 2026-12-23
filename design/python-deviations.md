@@ -203,6 +203,17 @@ or written.
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
+## A NumPy array over a buffer is a copy
+
+`np.asarray` of a `bytearray`, an `array.array` or a `memoryview` shares the buffer's memory in NumPy. Sagebrush's
+arrays copy its items, with the same values, dtype and shape, so a write to either is not seen in the other;
+`copy=False`, which asks for the shared memory, raises `NotImplementedError`.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `a = array.array('d', [1, 2]); np.asarray(a)[0] = 9; a[0]` | `9.0` | `1.0` |
+| `np.asarray(array.array('d', [1, 2]), copy=False)` | `array([1., 2.])` | `NotImplementedError` |
+
 ## A file not yet closed shows what it holds before its file is opened for reading
 
 CPython's reference counting closes a file object as soon as its last reference goes, so

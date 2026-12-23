@@ -30,6 +30,7 @@ import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
 import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
 import * as RKO from "./rkode";
+import { PyArray } from "./array";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -2042,7 +2043,7 @@ function flatDtype(x: any): DType | null | undefined {
 
 // (a memoryview's struct format's dtype, as NumPy reads a buffer's: 'c' (bytes) and 'e' (float16) have none here)
 const BUFFER_DTYPES: Record<string, string> = Obj.table({ B: "uint8", b: "int8", "?": "bool", h: "int16", H: "uint16", i: "int32", I: "uint32", l: "int64", L: "uint64", q: "int64", Q: "uint64", n: "int64", N: "uint64", f: "float32", d: "float64" });
-// (a bytearray's or a live memoryview's items where they lie: its bytes, the item format, the first item's byte offset,
+// (a bytearray's, an array.array's or a live memoryview's items where they lie: its bytes, the item format, the first item's byte offset,
 // the count, the step between items in items, the item size and the dtype NumPy reads them as; null for anything else,
 // a released memoryview too (NumPy's discovery takes it as one object, the buffer refusing it) and a format with no
 // dtype here)
@@ -2053,6 +2054,7 @@ function bufferItems(x: any): BufferItems | null {
     const raw = O.bufferOf(x)!;
     return { raw, fmt: "B", start: 0, n: raw.length, step: 1, size: 1, dt: D.uint8 };
   }
+  if (x instanceof PyArray && x.tc !== "u") return { raw: x.bytes(), fmt: x.tc, start: 0, n: x.n, step: 1, size: x.itemsize, dt: D[BUFFER_DTYPES[x.tc]] };
   if (Obj.typeOf(x) !== T.memoryview || x.released) return null;
   const name = BUFFER_DTYPES[x.fmt];
   if (name === undefined) return null;
@@ -2080,8 +2082,8 @@ function wideItemTo(dt: DType, v: bigint): number {
   if (BigInt(f) !== w) wideRefuse(dt);
   return f;
 }
-// A bytearray or memoryview as NumPy's buffer protocol reads it (b), a copy of its items, where NumPy's array shares the
-// memory: a bytearray's as uint8, a memoryview's as its format's dtype, each item read where it lies (a strided view's
+// A bytearray, array.array or memoryview as NumPy's buffer protocol reads it (b), a copy of its items, where NumPy's array
+// shares the memory: a bytearray's as uint8, another's as its format's dtype, each item read where it lies (a strided view's
 // too), never through a list of Python values. Then cast to dt, if given; a 64-bit item a double doesn't hold
 // exactly cast straight from its integer (int64 storage holds doubles: without a dtype, refused)
 function bufferArray(b: BufferItems, dt: DType | null): NDArray {
@@ -2125,7 +2127,7 @@ function bufferNoCopy(x: any, dtype: any) {
   const b = bufferItems(x);
   if (b === null) return;
   if (dtype !== null && dtype !== undefined && (objSpec(dtype) || strSpec(dtype) !== null || toDtype(dtype) !== b.dt)) raise(T.ValueError, NO_COPY_ERROR);
-  raise(T.NotImplementedError, "an array sharing a bytearray's or memoryview's memory (copy=False) is not supported yet: Sagebrush's arrays copy a buffer's items");
+  raise(T.NotImplementedError, "an array sharing a bytearray's, array.array's or memoryview's memory (copy=False) is not supported yet: Sagebrush's arrays copy a buffer's items");
 }
 // (np.array's ndmin as NumPy reads it, a C int: one no C long holds, or no C int, NumPy's OverflowError)
 function ndminRange(ndmin: any): void {
@@ -2174,7 +2176,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     const b = bufferItems(x);
     return (b !== null ? toObj(bufferArray(b, null)) : objFromPy(x)) as any;
   }
-  if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
+  if (strOK && given && strSpec(dtype) !== null) return strFromPy(x instanceof PyArray && x.tc === "u" ? O.toArray(x) : x, dtype) as any;
   // (a bytearray or memoryview: its buffer's items, as NumPy's buffer protocol reads them: a bytearray's as uint8, a
   // memoryview's as its format's dtype; then cast to a given dtype. A copy, where NumPy's shares the memory)
   if (copyKw === false) bufferNoCopy(x, dtype);
@@ -2206,6 +2208,8 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   } catch (e) {
     if (e === STRS) return strs();
     if (e === OBJS) return objs();
+    // (an empty array of characters is text)
+    if (e === SEQS && !given && strOK && x instanceof PyArray && x.n === 0) return strEmpty([0], strDtype(1)) as any;
     if (e === SEQS) return fromPy(readSeqs(x), dtype, copyKw, strOK);
     if (e !== PROTOCOL) throw e;
     let y: any;
@@ -9428,7 +9432,7 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
         len = seqLen(v);
         if (!Array.isArray(v)) rangeBytes += len * rangeItemBytes(v);
       } else {
-        const items = k > 0 && n < 0 ? null : userSeq(v);
+        const items = k > 0 && n < 0 ? null : bufferItems(v) !== null ? O.toArray(v) : userSeq(v);
         len = items === null ? -1 : items.length;
         if (items !== null) {
           (read ??= []).push([k, v]);
@@ -9592,6 +9596,7 @@ function objAstype(a: ObjArray, dtype: any, order = "K"): ObjArray | StrArray | 
       od[2 * k] = c.re;
       od[2 * k + 1] = c.im;
     } else {
+      if (isSeq(v) && !strLike(v)) raise(T.ValueError, "setting an array element with a sequence.");
       const value = v === null ? NaN : toNum(Obj.callObj(T.float, [v]));
       if (strLike(v) || v instanceof Obj.PyBytes) floatCastOverflow(dt, value);
       od[k] = castNum(dt, value);

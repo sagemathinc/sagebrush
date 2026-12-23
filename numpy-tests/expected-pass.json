@@ -2,6 +2,7 @@
   "test_0d_views.py",
   "test_argminmax_out_diff.py",
   "test_arith.py",
+  "test_array_array.py",
   "test_array_from_f64_scalars.py",
   "test_array_priority.py",
   "test_array_protocol.py",
