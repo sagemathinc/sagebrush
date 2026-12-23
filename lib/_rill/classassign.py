@@ -89,7 +89,8 @@ def class_value(sess, x, value, call, double=False):
             if mcall is None:
                 raise NotSupported("[<- of a factor with a value not among its levels, in this form")
             sess.warn("invalid factor level, NA generated", mcall)
-        return RVector("integer", [where.get(s) if s is not None else None for s in labels])
+        # (NA is the level NA when there is one, R 4.5.3)
+        return RVector("integer", [where.get(s) for s in labels])
     if has_class(x, "Date"):
         if has_class(value, "Date"):
             return RVector(value.type, value.data)
@@ -97,21 +98,23 @@ def class_value(sess, x, value, call, double=False):
             # (as.Date() of a factor reads its labels)
             from .factors import labels_of
             value = RVector("character", labels_of(value))
+        # (R's errors here are raised in its method's own code: their message alone)
+        from .dates import _bare
+        wrong = "do not know how to convert 'value' to class \u201cDate\u201d"
         if value.attrs and "class" in value.attrs:
-            raise NotSupported("[<- of a Date with this kind of value")
+            raise _bare(wrong) if has_class(value, "difftime") else NotSupported("[<- of a Date with this kind of value")
         if value.type == "character":
             from .dates import as_date
             try:
                 d = as_date(sess, call, [("x", RVector("character", value.data))])
-            except RError:
-                # (R's as.Date error, under `[<-.Date`'s call)
-                raise NotSupported("[<- of a Date with a string that isn't a date") from None
+            except RError as err:
+                raise _bare(err.message) from None
             return RVector(d.type, d.data)
         if value.type in ("integer", "double"):
             return RVector(value.type, value.data)
         if value.type == "logical" and all(e is None for e in value.data):
             return RVector("double", value.data)
-        raise NotSupported("[<- of a Date with this kind of value")
+        raise _bare(wrong)
     if has_class(x, "difftime"):
         if has_class(value, "difftime"):
             # (one in other units is converted to x's: 2 weeks into days is 14)

@@ -41,8 +41,8 @@ import math
 import re
 
 from . import mem
-from .eval import NotSupported, RError
-from .values import Lang, RVector, sym
+from .eval import PLAIN, NotSupported, RError
+from .values import RVector
 
 INT_MAX = 2147483647
 LOGICAL = {"T": True, "F": False, "TRUE": True, "FALSE": False}
@@ -53,9 +53,6 @@ _HEX = re.compile(r"([+-]?)0[xX]([0-9a-fA-F]+)\Z")
 _SPECIAL = {"inf": math.inf, "infinity": math.inf, "nan": math.nan}
 RESERVED = frozenset("""if else repeat while function for next break TRUE FALSE NULL Inf NaN NA NA_integer_ NA_real_
 NA_character_ NA_complex_ in""".split())
-NO_LINES_CALL = Lang(sym("read.table"), [("file", sym("file")), ("header", sym("header")), ("sep", sym("sep")),
-                                         ("quote", sym("quote")), ("dec", sym("dec")), ("fill", sym("fill")),
-                                         ("comment.char", sym("comment.char")), (None, sym("..."))])
 
 
 # ---------------------------------------------------------------- numbers
@@ -367,7 +364,7 @@ def read_csv(sess, call, args):
         src = "\n".join(lines)
         recs = _records(src, sep)
         if not recs:
-            err = RError("no lines available in input", NO_LINES_CALL)
+            err = RError("no lines available in input", PLAIN)
             err.frames = ("read.csv", "read.table")
             raise err
         if header:

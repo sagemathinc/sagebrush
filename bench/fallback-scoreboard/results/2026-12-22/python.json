@@ -1,0 +1,1337 @@
+{
+  "perf": false,
+  "started": "2026-12-22T16:28:50.899Z",
+  "sagebrush": "10aee3cb97c7a4091b271641e740c0aef400c740",
+  "chrome": "Chrome/157.0.8103.78",
+  "oracle": {
+    "generated": "2026-12-17T06:17:29.340Z",
+    "integrity": "sha384-o8SQQvpVlZnOl04+3dFTJipKxul9GbViVusA379wlOrfHSgxbzt0yPiqCTxOiYES",
+    "pyodide": "v314.0.8",
+    "browser_python": "3.14.2",
+    "versions": {
+      "numpy": "2.4.6",
+      "pandas": "3.0.2",
+      "matplotlib": "3.10.8",
+      "scipy": "1.18.0",
+      "sympy": "1.14.0"
+    },
+    "corpus_sha256": "7bdf92d6d185d1e3aa911b59d47d186823ed41ea22f5345026b0475f9b6fcad8",
+    "python": "3.14.10",
+    "ipykernel": "7.4.0",
+    "jupyter_client": "8.10.0"
+  },
+  "rows": [
+    {
+      "id": "import-numpy",
+      "category": "imports",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "2.4.6\n"
+            }
+          ],
+          [
+            {
+              "text/plain": "[0, 1, 2, 3]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5184.65,
+          9.595
+        ],
+        "first_ms": 5180.885
+      }
+    },
+    {
+      "id": "import-pandas",
+      "category": "imports",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "3.0.2\n"
+            }
+          ],
+          [
+            {
+              "text/plain": "6"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7880.83,
+          16.42
+        ],
+        "first_ms": 7876.86
+      }
+    },
+    {
+      "id": "import-matplotlib",
+      "category": "imports",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "3.10.8\n"
+            }
+          ],
+          [
+            {
+              "text/plain": "'#ff7f50'"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          6721.145,
+          10.815
+        ],
+        "first_ms": 6716.755
+      }
+    },
+    {
+      "id": "import-scipy",
+      "category": "imports",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "1.18.0\n"
+            }
+          ],
+          [
+            {
+              "text/plain": "120"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          6926.435,
+          883.75
+        ],
+        "first_ms": 6923.055
+      }
+    },
+    {
+      "id": "import-sympy",
+      "category": "imports",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "1.14.0\n"
+            }
+          ],
+          [
+            {
+              "text/plain": "{2: 3, 3: 1, 5: 1}"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          9174.015,
+          10.495
+        ],
+        "first_ms": 9170.87
+      }
+    },
+    {
+      "id": "reshape",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "array([[0, 1, 2],\n       [3, 4, 5]])"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5140.055
+        ],
+        "first_ms": 5137.545
+      }
+    },
+    {
+      "id": "broadcast",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[[1, 2, 3], [10, 11, 12]]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5199.34
+        ],
+        "first_ms": 5196.945
+      }
+    },
+    {
+      "id": "strided-view",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[0, 1, -2, 3, -4, 5, -6, 7]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5230.96
+        ],
+        "first_ms": 5228.615
+      }
+    },
+    {
+      "id": "boolean-mask",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[1, 4, 7]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5268.355
+        ],
+        "first_ms": 5264.37
+      }
+    },
+    {
+      "id": "matmul",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[0, 1, 2]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5323.705
+        ],
+        "first_ms": 5321.39
+      }
+    },
+    {
+      "id": "linear-solve",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[2.0, 3.0]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5316.045
+        ],
+        "first_ms": 5313.73
+      }
+    },
+    {
+      "id": "singular",
+      "category": "numpy",
+      "status": "fail",
+      "reason": "expected LinAlgError, got output",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "array([[nan, nan],\n       [nan, nan]])"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5303.525
+        ],
+        "first_ms": 5301.15
+      }
+    },
+    {
+      "id": "svd",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[5.4649857042190435, 0.3659661906262578]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5312.085
+        ],
+        "first_ms": 5309.82
+      }
+    },
+    {
+      "id": "seeded-random",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[8, 77, 65, 43, 43, 85]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5283.95
+        ],
+        "first_ms": 5280.93
+      }
+    },
+    {
+      "id": "seeded-normal",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[0.0012301533574825742, 0.2987455375084699, -0.2741378553622176, -0.8905918387572742]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5242.815
+        ],
+        "first_ms": 5239.51
+      }
+    },
+    {
+      "id": "int-width",
+      "category": "numpy",
+      "status": "fail",
+      "reason": "output differs",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "'int32'"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5207.88
+        ],
+        "first_ms": 5203.945
+      }
+    },
+    {
+      "id": "large-int",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[1099511627776]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5164.71
+        ],
+        "first_ms": 5162.38
+      }
+    },
+    {
+      "id": "unsigned-wrap",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[255, 0]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5179.17
+        ],
+        "first_ms": 5176.85
+      }
+    },
+    {
+      "id": "nan-mean",
+      "category": "numpy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "2.5"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5265.965
+        ],
+        "first_ms": 5263.925
+      }
+    },
+    {
+      "id": "dict-frame",
+      "category": "pandas",
+      "status": "fail",
+      "reason": "missing text/html",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "  key  n\n0   b  3\n1   a  2\n2   b  5"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7887.575
+        ],
+        "first_ms": 7884.97
+      }
+    },
+    {
+      "id": "read-csv",
+      "category": "pandas",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "{'city': ['A', 'B'], 'n': [3, 5]}"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7859.48
+        ],
+        "first_ms": 7856.58
+      }
+    },
+    {
+      "id": "groupby",
+      "category": "pandas",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "{'a': 2, 'b': 8}"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7870.585
+        ],
+        "first_ms": 7868.315
+      }
+    },
+    {
+      "id": "describe",
+      "category": "pandas",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[3.0, 3.3333333333333335, 1.5275252316519465, 2.0, 2.5, 3.0, 4.0, 5.0]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7931.195
+        ],
+        "first_ms": 7928.85
+      }
+    },
+    {
+      "id": "filter",
+      "category": "pandas",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[3, 5]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7815.485
+        ],
+        "first_ms": 7812.92
+      }
+    },
+    {
+      "id": "merge",
+      "category": "pandas",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[['a', 2, 9]]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8021.49
+        ],
+        "first_ms": 8018.865
+      }
+    },
+    {
+      "id": "nullable",
+      "category": "pandas",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[1, -1, 3]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8072.675
+        ],
+        "first_ms": 8069.2
+      }
+    },
+    {
+      "id": "dates",
+      "category": "pandas",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "['2024-02-28', '2024-02-29', '2024-03-01']"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7877.5
+        ],
+        "first_ms": 7873.875
+      }
+    },
+    {
+      "id": "write-csv",
+      "category": "pandas",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [],
+          [
+            {
+              "stdout": "key,n\nb,3\na,2\nb,5\n"
+            }
+          ]
+        ],
+        "writes": {
+          "out.csv": "9bd8c6069a966f502671c22c062f8f886dbde550999cd2a50e8688877a439cea"
+        },
+        "elapsed_ms": [
+          7955.48,
+          22.57
+        ],
+        "first_ms": 7969.115
+      }
+    },
+    {
+      "id": "line",
+      "category": "matplotlib",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "image": {
+                "width": 361,
+                "height": 274,
+                "nonblank": true
+              }
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8021.295
+        ],
+        "first_ms": 8018.255
+      }
+    },
+    {
+      "id": "scatter",
+      "category": "matplotlib",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "image": {
+                "width": 361,
+                "height": 274,
+                "nonblank": true
+              }
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8182.625
+        ],
+        "first_ms": 8179.65
+      }
+    },
+    {
+      "id": "subplots",
+      "category": "matplotlib",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "image": {
+                "width": 522,
+                "height": 274,
+                "nonblank": true
+              }
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8111.075
+        ],
+        "first_ms": 8108.445
+      }
+    },
+    {
+      "id": "savefig",
+      "category": "matplotlib",
+      "status": "fail",
+      "reason": "output count differs",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stderr": "<cell>:4: MatplotlibDeprecationWarning: The x parameter as float was deprecated in Matplotlib 3.10 and will be removed in 3.12. Use int(x) instead.\n<cell>:4: MatplotlibDeprecationWarning: The y parameter as float was deprecated in Matplotlib 3.10 and will be removed in 3.12. Use int(y) instead.\n"
+            }
+          ],
+          [
+            {
+              "text/plain": "(200, 300, 4)"
+            }
+          ]
+        ],
+        "writes": {
+          "plot.png": {
+            "width": 300,
+            "height": 200,
+            "nonblank": true
+          }
+        },
+        "elapsed_ms": [
+          8117.385,
+          20.035
+        ],
+        "first_ms": 8019.24
+      }
+    },
+    {
+      "id": "brentq",
+      "category": "scipy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "1.4142135623731364"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8565.17
+        ],
+        "first_ms": 8561.48
+      }
+    },
+    {
+      "id": "minimum",
+      "category": "scipy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "3.0"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8597.905
+        ],
+        "first_ms": 8595.435
+      }
+    },
+    {
+      "id": "quadrature",
+      "category": "scipy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "0.33333333333333337"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8646.265
+        ],
+        "first_ms": 8643.945
+      }
+    },
+    {
+      "id": "ode",
+      "category": "scipy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[0.3680900764762174]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8693.18
+        ],
+        "first_ms": 8687.425
+      }
+    },
+    {
+      "id": "normal-cdf",
+      "category": "scipy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "0.9750021048517795"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          9968.155
+        ],
+        "first_ms": 9964.945
+      }
+    },
+    {
+      "id": "ttest",
+      "category": "scipy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "0.4950253460597111"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          10024.29
+        ],
+        "first_ms": 10021.86
+      }
+    },
+    {
+      "id": "gamma",
+      "category": "scipy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "1.7724538509055159"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7755.265
+        ],
+        "first_ms": 7752.245
+      }
+    },
+    {
+      "id": "fft",
+      "category": "scipy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[10.0, 2.8284271247461903, 2.0, 2.8284271247461903]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          7876.15
+        ],
+        "first_ms": 7873.835
+      }
+    },
+    {
+      "id": "solve",
+      "category": "sympy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "[-2, 2]"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8153.02
+        ],
+        "first_ms": 8150.755
+      }
+    },
+    {
+      "id": "integral",
+      "category": "sympy",
+      "status": "fail",
+      "reason": "missing text/latex",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "-cos(x)"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8398.535
+        ],
+        "first_ms": 8395.865
+      }
+    },
+    {
+      "id": "definite",
+      "category": "sympy",
+      "status": "fail",
+      "reason": "missing text/latex",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "1/3"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8374.19
+        ],
+        "first_ms": 8371.9
+      }
+    },
+    {
+      "id": "latex",
+      "category": "sympy",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "\\frac{\\sqrt{x}}{3}\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8174.35
+        ],
+        "first_ms": 8171.305
+      }
+    },
+    {
+      "id": "factor",
+      "category": "sympy",
+      "status": "fail",
+      "reason": "missing text/latex",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "(x - 1)*(x**2 + x + 1)"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8211.41
+        ],
+        "first_ms": 8209.045
+      }
+    },
+    {
+      "id": "derivative",
+      "category": "sympy",
+      "status": "fail",
+      "reason": "missing text/latex",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "2*x*exp(x**2)"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8263.33
+        ],
+        "first_ms": 8261.205
+      }
+    },
+    {
+      "id": "matrix",
+      "category": "sympy",
+      "status": "fail",
+      "reason": "missing text/latex",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "Matrix([\n[ -2,    1],\n[3/2, -1/2]])"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8184.765
+        ],
+        "first_ms": 8182.385
+      }
+    },
+    {
+      "id": "limit",
+      "category": "sympy",
+      "status": "fail",
+      "reason": "missing text/latex",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "1"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          8395.785
+        ],
+        "first_ms": 8393.225
+      }
+    },
+    {
+      "id": "read-text",
+      "category": "files",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "π and λ\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4612.105
+        ],
+        "first_ms": 4609.495
+      }
+    },
+    {
+      "id": "path-read",
+      "category": "files",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "'sample'"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4663.72
+        ],
+        "first_ms": 4661.505
+      }
+    },
+    {
+      "id": "listdir",
+      "category": "files",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "text/plain": "['a.dat', 'b.dat']"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4592.945
+        ],
+        "first_ms": 4590.48
+      }
+    },
+    {
+      "id": "write-text",
+      "category": "files",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [],
+          [
+            {
+              "text/plain": "'42'"
+            }
+          ]
+        ],
+        "writes": {
+          "answer.txt": "73475cb40a568e8da8a045ced110137e159f890ac4da883b6b17dc651b3a8049"
+        },
+        "elapsed_ms": [
+          4826.28,
+          13.535
+        ],
+        "first_ms": 4837.98
+      }
+    },
+    {
+      "id": "append",
+      "category": "files",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [],
+          [
+            {
+              "text/plain": "'before after'"
+            }
+          ]
+        ],
+        "writes": {
+          "log.txt": "f5fbd28f77098cd3e707b7b4e5b73327fdfa7c8cf8fddaafaa2bcc1766eeac51"
+        },
+        "elapsed_ms": [
+          4683.275,
+          14.405
+        ],
+        "first_ms": 4695.75
+      }
+    },
+    {
+      "id": "binary",
+      "category": "files",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [],
+          [
+            {
+              "text/plain": "[0, 1, 2, 3, 4, 5, 6, 7]"
+            }
+          ]
+        ],
+        "writes": {
+          "bytes.bin": "8a851ff82ee7048ad09ec3847f1ddf44944104d2cbd17ef4e3db22c6785a0d45"
+        },
+        "elapsed_ms": [
+          4619.93,
+          10.28
+        ],
+        "first_ms": 4628.725
+      }
+    },
+    {
+      "id": "missing",
+      "category": "files",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "error": "FileNotFoundError",
+              "message": "[Errno 44] No such file or directory: 'absent.txt'"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4591.02
+        ],
+        "first_ms": 4588.54
+      }
+    },
+    {
+      "id": "busy-stop",
+      "category": "interrupt",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "running\n"
+            },
+            {
+              "error": "KeyboardInterrupt",
+              "message": ""
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4.925
+        ],
+        "first_ms": 4615.845,
+        "interrupted": true
+      }
+    },
+    {
+      "id": "huge-array",
+      "category": "memory",
+      "status": "fail",
+      "reason": "expected MemoryError, got ValueError",
+      "actual": {
+        "cells": [
+          [],
+          [
+            {
+              "error": "ValueError",
+              "message": "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size."
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          5208.205,
+          10.085
+        ],
+        "first_ms": 5216.68
+      }
+    },
+    {
+      "id": "uncached",
+      "category": "cold-start",
+      "status": "report",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4640.9
+        ],
+        "first_ms": 4637.385
+      }
+    },
+    {
+      "id": "cached",
+      "category": "cold-start",
+      "status": "report",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4547.145
+        ],
+        "first_ms": 4544.615
+      }
+    },
+    {
+      "id": "perf-cold",
+      "category": "perf",
+      "status": "fail",
+      "reason": "download budget",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4708.29
+        ],
+        "first_ms": 4705.27,
+        "ready_ms": 4693.56,
+        "bytes": 8992923
+      }
+    },
+    {
+      "id": "perf-cached",
+      "category": "perf",
+      "status": "fail",
+      "reason": "download budget",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4644.25
+        ],
+        "first_ms": 4641.94,
+        "ready_ms": 4630.56,
+        "bytes": 8993058
+      }
+    },
+    {
+      "id": "perf-restart",
+      "category": "perf",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ],
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4558.78,
+          4605.47
+        ],
+        "first_ms": 4605.625,
+        "ready_ms": 4594.92
+      }
+    },
+    {
+      "id": "perf-refusal",
+      "category": "perf",
+      "status": "pass",
+      "actual": {
+        "cells": [
+          [
+            {
+              "stdout": "42\n"
+            }
+          ],
+          [
+            {
+              "stdout": "refused\n"
+            }
+          ],
+          [
+            {
+              "stdout": "42\n"
+            }
+          ]
+        ],
+        "writes": {},
+        "elapsed_ms": [
+          4556.93,
+          9.79,
+          7.975
+        ],
+        "first_ms": 7.775
+      }
+    }
+  ]
+}

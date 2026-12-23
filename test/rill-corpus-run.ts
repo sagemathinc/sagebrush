@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -23,7 +23,7 @@ const CLI = join(__dirname, "..", "src", "cli.js");
 
 export type Outcome = { stdout: string; stderr: string; status: number };
 export type Known = { class: string; reason: string; sha256: string };
-export const REASON_CLASSES = ["not-implemented", "layout-undocumented", "rng-stream", "lapack-rounding", "help-system", "loop-order", "r-inexact", "libm-rounding", "internal-call"];
+export const REASON_CLASSES = ["not-implemented", "layout-undocumented", "rng-stream", "lapack-rounding", "help-system", "loop-order", "r-inexact", "libm-rounding", "internal-call", "file-safety"];
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const outcomeHash = (o: Outcome) => sha(JSON.stringify({ stdout: o.stdout, stderr: o.stderr, status: o.status }));
@@ -66,10 +66,12 @@ export function recorded(file: string): Record<string, Outcome> {
 export function runFile(file: string): Record<string, Outcome> {
   const dir = mkdtempSync(join(tmpdir(), "rill-corpus-"));
   try {
+    // The recorded cat(file =) case writes a relative path. Never replay it over a working file.
+    if (file.startsWith("rill-tests/files/")) cpSync(join(TESTS, "files/data"), join(dir, "rill-tests/files/data"), { recursive: true });
     const input = join(dir, "cases.json");
     writeFileSync(input, JSON.stringify(cases(file)));
     const py = `import json, _rill\nprint(json.dumps(_rill.run_cases(json.load(open(${JSON.stringify(input)})))))\n`;
-    const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000 });
+    const r = spawnSync(process.execPath, [CLI, "-c", py], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000 });
     assert.equal(r.status, 0, `${file}: the corpus process failed: ${(r.stderr || "").slice(0, 2000)}`);
     const out: Record<string, Outcome> = {};
     for (const x of JSON.parse(r.stdout)) out[x.id] = { stdout: x.stdout, stderr: x.stderr, status: x.status };
@@ -84,8 +86,14 @@ export function runFile(file: string): Record<string, Outcome> {
  * <temporary file>") are the host's, not R's output, and are tested on their own (test/rill.test.ts). */
 export function runAlone(src: string): Outcome {
   const env = { ...process.env, SAGEBRUSH_RILL_FIGURES: "off" };
-  const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000, env });
-  return { stdout: r.stdout, stderr: r.stderr, status: r.status ?? -1 };
+  const dir = mkdtempSync(join(tmpdir(), "rill-alone-"));
+  try {
+    if (src.includes("rill-tests/files/data")) cpSync(join(TESTS, "files/data"), join(dir, "rill-tests/files/data"), { recursive: true });
+    const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000, env });
+    return { stdout: r.stdout, stderr: r.stderr, status: r.status ?? -1 };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** The checks on SCOPE.json and KNOWN.json themselves (the test review's conditions). */

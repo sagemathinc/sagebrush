@@ -1,0 +1,31 @@
+{
+ "cases": [
+  {
+   "id": "summary-max-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median \n    1.0     1.5     2.0 \n [ reached 'max' / getOption(\"max.print\") -- omitted 3 entries ]\n   Min. 1st Qu.  Median \n    1.5   251.1   500.8 \n [ reached 'max' / getOption(\"max.print\") -- omitted 4 entries ]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+  },
+  {
+   "id": "summary-print-max",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n [ reached 'max' / getOption(\"max.print\") -- omitted 6 entries ]\n   Min. \n    1.0 \n [ reached 'max' / getOption(\"max.print\") -- omitted 5 entries ]\n   Min. 1st Qu. \n    1.0     1.5 \n [ reached 'max' / getOption(\"max.print\") -- omitted 4 entries ]\n   Min. 1st Qu.  Median    Mean \n    1.0     1.5     2.0 10001.2 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0 10001.2 15001.2 30000.5 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0 10001.2 15001.2 30000.5 \n   Mode \nlogical \n [ reached 'max' / getOption(\"max.print\") -- omitted 3 entries ]\n"
+  },
+  {
+   "id": "error-message-newline",
+   "status": 1,
+   "stderr": "Error in f() : a\nExecution halted\n",
+   "stdout": "Error in f() : a\n\n |\n"
+  },
+  {
+   "id": "error-message-newline-no-call",
+   "status": 1,
+   "stderr": "Error: a\nb\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/print/test_71.R",
+ "format": "rill-out",
+ "v": 1
+}

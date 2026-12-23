@@ -204,7 +204,7 @@ class _Mixin:
             # truncate or flush writes it: _refresh)
             r = super().write(s)
             if len(s):
-                self._pend.append(bytes(s))
+                self._pend.append(bytes(memoryview(s)))
             return r
         if self._append and len(s):
             # (a text appender writes at the end whatever its position, as O_APPEND does and as CPython's tell() and

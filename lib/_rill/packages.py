@@ -55,7 +55,8 @@ def register(name, load, depends=(), startup=None, conflicts=None, version=None)
 
 
 def is_attached(sess, name):
-    return name in DEFAULT or name in sess.attached
+    # (as R 4.5.3 reads it, by the search path's names: after attach(list(a = 1), name = "package:x"), library(x) is done)
+    return name in DEFAULT or any(n == name or getattr(n, "name", None) == "package:" + name for n in sess.attached)
 
 
 # (the arguments Rill reads: any other one R's library() or require() has is refused before any runs)

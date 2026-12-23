@@ -1,0 +1,13 @@
+{
+ "cases": [
+  {
+   "id": "zapsmall-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\ncharacter(0)\nlist()\nNULL\n"
+  }
+ ],
+ "file": "rill-tests/math/test_31.R",
+ "format": "rill-out",
+ "v": 1
+}

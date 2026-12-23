@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Forwarded, Mask, column_name, evaluate, forwarded, one_warning, pronoun_get
+from .mask import Dot, Mask, Quosure, column_name, evaluate, one_warning, pronoun_get, quosures
 from .tidyselect import Names, SelectError, select_columns
 
 
@@ -58,8 +58,7 @@ def _data_and_dots(sess, call, args, verb):
     data = (yield first.expr) if isinstance(first, LazyArg) else first
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
-    dots = [(n, forwarded(sess, a.expr if isinstance(a, LazyArg) else a, n, data, verb))
-            for i, (n, a) in enumerate(args) if i != k]
+    dots = quosures(sess, [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k], verb)
     if verb in ("filter", "mutate") or verb == "arrange" and dots:
         # (their data mask refuses a frame whose column names repeat, before any argument runs, even with none for
         # filter() and mutate(); arrange() with no keys builds none and returns the frame, as select() takes it,
@@ -108,8 +107,9 @@ def _recycled(v, n, hold=None):
     if _length(v) == n:
         return v
     if _length(v) == 1:
-        attrs = {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None
-        r = mem.reserve(n, "list" if isinstance(v, RList) else v.type)
+        attrs = dict(v.attrs or {}) or None
+        named = attrs is not None and "names" in attrs
+        r = mem.reserve(n, "list" if isinstance(v, RList) else v.type, *([(n, "character")] if named else []))
         if hold is None:
             with r:
                 return _repeated(v, n, attrs)
@@ -126,6 +126,9 @@ def _recycled(v, n, hold=None):
 
 
 def _repeated(v, n, attrs):
+    if attrs and "names" in attrs:
+        # (the one element's name with it: names(mutate(d, z = c(a = 1))$z) is "a", "a", ..., dplyr 1.2.1)
+        attrs = {**attrs, "names": RVector("character", list(attrs["names"].data) * n)}
     if isinstance(v, RList):
         return RList(v.data * n, attrs)
     # (list(): a packed value's data has no list operators, packed.py)
@@ -139,6 +142,7 @@ def filter_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "filter")
     if classed(data, "grouped_df"):
         return groups.grouped_filter(sess, call, data, dots)
+    groups.check_conditions(columns(data), dots)
     n = nrow_of(data)
     # (the whole peak, admitted before anything is built, as d[rows, , drop = FALSE] admits it: the copy of up to
     # n rows, the row mask and the row positions; each condition's own value is its expression's)
@@ -163,7 +167,7 @@ def filter_(sess, call, args):
 def select_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "select")
     cols = columns(data)
-    names = Names([k for k, _ in cols], [c for _, c in cols], sess.frame)
+    names = Names([k for k, _ in cols], [c for _, c in cols])
     try:
         chosen = select_columns(sess, dots, names)
     except SelectError as err:
@@ -194,13 +198,11 @@ def mutate_(sess, call, args):
 
 def spliced(v, n, verb):
     """The columns of an unnamed argument that gave a data frame (across()'s), which join the verb's own, each a
-    vector without names of n elements or one."""
+    vector of n elements or one."""
     out = []
     for k, c in columns(v):
         if not isinstance(c, RVector) or c.attrs and "dim" in c.attrs or len(c.data) not in (1, n):
             raise NotSupported("%s() of a data frame with these columns" % verb)
-        if c.attrs and "names" in c.attrs:
-            c = RVector(c.type, c.data, {a: b for a, b in c.attrs.items() if a != "names"} or None)
         out.append((k, c))
     return out
 
@@ -237,10 +239,8 @@ def mutate_columns(sess, call, data, dots, verb, hold=None, made=None):
             continue
         if isinstance(v, RList) or not isinstance(v, RVector):
             raise NotSupported("a mutate() value that isn't a vector")
-        if v.attrs and ("dim" in v.attrs or "names" in v.attrs and len(v.attrs) > 1):
+        if v.attrs and "dim" in v.attrs:
             raise NotSupported("a mutate() value with these attributes")
-        if v.attrs and set(v.attrs) == {"names"}:
-            v = RVector(v.type, v.data)
         mask.set(col, _recycled(v, n, hold))
         if hold is not None:
             # (after the set: a replaced buffer stays reserved while its replacement is built)
@@ -281,10 +281,11 @@ def _arranged(sess, call, data, dots, n):
     for i, (name, e) in enumerate(dots):
         if name is not None:
             raise NotSupported("arrange(%s =)" % name)
-        key = e.expr if isinstance(e, Forwarded) else e
+        key = e.expr if isinstance(e, Quosure) else e
         descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
         if descending:
-            e = Forwarded(key.args[0][1], e.env) if isinstance(e, Forwarded) else key.args[0][1]
+            e = Quosure(key.args[0][1], e.env) if isinstance(e, Quosure) else key.args[0][1]
+        # (its errors number the argument: "In argument: `..1 = x`.")
         v = evaluate(sess, mask, e, "arrange", call, "..%d" % (i + 1))
         if is_df(v):
             keys += [(_key(_recycled(c, n)), descending) for _, c in spliced(v, n, "arrange")]
@@ -390,12 +391,12 @@ def _duplicated(names):
 def tibble_(sess, call, args):
     """tibble(...): columns made in order, each seeing the ones before it; a length-one value is recycled to the
     common size as soon as one is known, so later columns see the recycled values."""
-    args = [(name, forwarded(sess, a.expr if isinstance(a, LazyArg) else a, name, None, "tibble")) for name, a in args]
+    args = quosures(sess, [(name, a.expr if isinstance(a, LazyArg) else a) for name, a in args], "tibble")
     names = []
     for name, a in args:
         if name in (".rows", ".name_repair"):
             raise NotSupported("tibble(%s =)" % name)
-        names.append(column_name(name, a))
+        names.append(column_name(name, a, True))
     dup = _duplicated(names)
     if dup is not None:
         raise RlangError(dup, call, "tibble")
@@ -406,12 +407,10 @@ def tibble_(sess, call, args):
 def _tibbled(sess, call, args, names, hold):
     mask = Mask([])
     size = None
-    for col, (_, e) in zip(names, args):
+    for i, (col, (given, e)) in enumerate(zip(names, args)):
         v = evaluate(sess, mask, e)
         if not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
             raise NotSupported("a tibble() column that isn't a vector")
-        if v.attrs and set(v.attrs) == {"names"}:
-            v = RVector(v.type, v.data)
         n = len(v.data)
         if size is None or n == size:
             size = n
@@ -423,7 +422,8 @@ def _tibbled(sess, call, args, names, hold):
             size = n
         else:
             raise RlangError("Tibble columns must have compatible sizes.\n\u2022 Size %d: Existing data.\n\u2022 Size %d: "
-                             "Column `%s`.\n\u2139 Only values of size one are recycled." % (size, n, col), call, "tibble")
+                             "Column %s.\n\u2139 Only values of size one are recycled." % (
+                                 size, n, "at position %d" % (i + 1) if given is None else "`%s`" % col), call, "tibble")
         mask.set(col, v)
         hold.prune(mask.cols.values())
     return tibble_of([(k, mask.cols[k]) for k in mask.order], size or 0)

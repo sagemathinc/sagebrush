@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "loop-list-used-whole",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nTime difference of 29 days\n\n[[2]]\nTime difference of 10 days\n\n[1] \"29\" \"10\"\n[1]  TRUE FALSE\n[1] 29 10\n[1] 29 10\n"
+  },
+  {
+   "id": "list-of-dates-compared-and-pasted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1] \"on 19727\" \"on 19763\"\n[1] \"Date\" \"Date\"\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "list-beside-a-date-string",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "ifelse-with-a-list-of-durations",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nTime difference of 29 days\n\n[[2]]\n[1] 0\n\n"
+  },
+  {
+   "id": "ifelse-null-branch",
+   "status": 1,
+   "stderr": "Error: replacement has length zero\nIn addition: Warning message:\n'x' is NULL so the result will be NULL \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "joined-from-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 19727\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "joined-onto-a-date",
+   "status": 1,
+   "stderr": "Error: do not know how to convert 'e' to class “Date”\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "logic-on-a-list-and-a-date",
+   "status": 1,
+   "stderr": "Error in Ops.Date(list(TRUE), as.Date(\"2024-01-05\")) : \n  & not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "data-frame-of-a-duration-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      v.a     v.b\n1 29 days 10 days\n"
+  },
+  {
+   "id": "data-frame-column-by-double-bracket",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] \"2024-01-05\" \"2025-01-01\"\n"
+  },
+  {
+   "id": "data-frame-column-wrong-rows",
+   "status": 1,
+   "stderr": "Error in `[[<-.data.frame`(`*tmp*`, \"v\", value = c(19727, 19763, 19783 : \n  replacement has 3 rows, data has 4\nCalls: [[<- -> [[<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-element-from-a-duration",
+   "status": 1,
+   "stderr": "Error: do not know how to convert 'value' to class “Date”\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "as-date-of-a-list",
+   "status": 1,
+   "stderr": "Error in as.Date.default(x) : \n  do not know how to convert 'x' to class “Date”\nCalls: as.Date -> as.Date.default\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/dates/test_91.R",
+ "format": "rill-out",
+ "v": 1
+}

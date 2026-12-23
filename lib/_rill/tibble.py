@@ -434,6 +434,10 @@ def type_sum(col):
         return "ord" if has_class(col, "ordered") else "fct"
     if has_class(col, "Date"):
         return "date"
+    if has_class(col, "difftime"):
+        # (pillar's drtn column, its unit in each cell: not fitted)
+        from .eval import NotSupported
+        raise NotSupported("showing a time difference in a tibble or glimpse()")
     return {"double": "dbl", "integer": "int", "character": "chr", "logical": "lgl", "complex": "cpl"}.get(col.type)
 
 
@@ -479,6 +483,10 @@ def tbl_lines(sess, df, header=None, width=None):
     names = df.attrs["names"].data
     rows = n if n <= PRINT_MAX else PRINT_MIN
     pillars = [pillar_for(nm, col, rows) for nm, col in zip(names, df.data)]
+    if n == 0:
+        # (without rows the names are listed as they are, not in backticks: "1 variable: a b <int>", pillar 1.11.1)
+        for p, name in zip(pillars, names):
+            p.title = name
     return format_table(pillars, n, sess.options["width"] if width is None else width, header)
 
 
@@ -570,7 +578,7 @@ def _kept_tibble(sess, call, args, tail):
         out = (frames.tail if tail else frames.head)(sess, call, [(None, x)] + [(None, v) for v in n_arg])
         # (a grouped tibble stays grouped even here: its groups decide what summarise() gives)
         return _regrouped(x, out) if grouped else out
-    n = frames._head_n([(None, x)] + [(None, v) for v in n_arg], call)
+    n = frames._head_n([(None, x)] + [(None, v) for v in n_arg], call)[0]
     total = frames.nrow_of(x)
     k = frames._head_count(n, total, tail)
     from .dplyr.frame import take, tibble_of
@@ -583,20 +591,57 @@ def _kept_tibble(sess, call, args, tail):
 def _regrouped(x, out):
     """out grouped again by x's grouping variables that are still columns (g$a <- NULL leaves a's grouping behind)."""
     from .dplyr.groups import group_vars_of, regroup
-    return regroup(out, [g for g in group_vars_of(x) if g in x.attrs["names"].data])
+    return regroup(out, [g for g in group_vars_of(x) if g in out.attrs["names"].data])
+
+
+def _picked_names(sess, call, x, args):
+    """The names of the columns x[...] takes, a column taken twice by its own name both times (tibble 3.3.1: names
+    g and g for x[c("g", "g")], where a data frame makes g.1), or None where no name can repeat."""
+    from .base import index
+    from .eval import MISSING, NotSupported
+    from .values import NULL, RVector
+    old = x.attrs["names"].data
+    by = [v for n, v in args[1:] if n != "drop"]
+    if any(isinstance(v, RVector) and v.type == "double" and any(e is not None and e % 1 for e in v.data) for v in by):
+        # (tibble's error: it takes whole numbers only)
+        raise NotSupported("[ on a tibble with a subscript that isn't a whole number")
+    j = by[min(len(by), 2) - 1] if by else MISSING
+    if j is MISSING:
+        return list(old) if len(set(old)) < len(old) else None
+    if not isinstance(j, RVector) or j is NULL:
+        return None
+    if len(set(old)) == len(old) and (j.type == "logical" or len(set(j.data)) == len(j.data)):
+        return None
+    where = index(sess, call, [(None, RVector("integer", list(range(len(old))), {"names": x.attrs["names"]})), (None, j)])
+    return [old[k] for k in where.data]
 
 
 def index_tbl_df(sess, call, args):
     """`[.tbl_df`: a data frame's `[`, its result kept a tibble.  x[i, j] keeps even one column a tibble, as tibble
-    3.3.1 does (a data frame's drop = TRUE default doesn't apply), unless drop = TRUE is given."""
+    3.3.1 does (a data frame's drop = TRUE default doesn't apply), unless drop = TRUE is given: then one column is
+    given itself, and more stay a tibble, even of one row.  A grouped tibble's result is grouped again by its variables
+    that are still columns, except with drop = TRUE (dplyr 1.2.1)."""
     from .base import index
     from .frames import _auto_rows, is_df
-    from .values import RVector, lgl
-    index_args = [n for n, _ in args[1:] if n != "drop"]
-    if len(index_args) >= 2 and "drop" not in dict(args):
-        args = list(args) + [("drop", lgl([False]))]
+    from .values import RList, RVector, lgl
+    x, drop = args[0][1], False
+    if len([n for n, _ in args[1:] if n != "drop"]) >= 2:
+        given = dict(args).get("drop")
+        drop = isinstance(given, RVector) and given.type == "logical" and list(given.data) == [True]
+        if given is None or drop:
+            args = [(n, v) for n, v in args if n != "drop"] + [("drop", lgl([False]))]
     out = index(sess, call, args)
-    if is_df(out):
-        out.attrs["class"] = RVector("character", list(TBL_CLASS))
-        out.attrs["row.names"] = _auto_rows(len(out.attrs["row.names"].data))
-    return out
+    if not is_df(out):
+        return out
+    if drop and len(out.data) == 1:
+        return out.data[0]
+    # (an own copy: x[] can be x itself)
+    attrs = {k: v for k, v in out.attrs.items() if k != "groups"}
+    names = _picked_names(sess, call, x, args)
+    if names is not None:
+        attrs["names"] = RVector("character", names)
+    attrs["class"] = RVector("character", list(TBL_CLASS))
+    attrs["row.names"] = _auto_rows(len(attrs["row.names"].data))
+    grouped = not drop and "grouped_df" in x.attrs["class"].data
+    out = RList(out.data, attrs)
+    return _regrouped(x, out) if grouped else out

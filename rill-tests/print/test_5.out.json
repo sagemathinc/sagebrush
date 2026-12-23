@@ -147,7 +147,7 @@
   {
    "id": "coefmat-p-out-of-range",
    "status": 1,
-   "stderr": "Error in symnum(pv, corr = FALSE, na = FALSE, cutpoints = c(0, 0.001,  : \n  'x' must be between 0 and 1\nCalls: printCoefmat -> symnum\nExecution halted\n",
+   "stderr": "Error: 'x' must be between 0 and 1\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -213,7 +213,7 @@
   {
    "id": "coefmat-zero-columns",
    "status": 1,
-   "stderr": "Error in xm[, cs.ind, drop = FALSE] : subscript out of bounds\nCalls: printCoefmat\nExecution halted\n",
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -333,7 +333,7 @@
   {
    "id": "coefmat-p-only-column",
    "status": 1,
-   "stderr": "Error in xm[, cs.ind, drop = FALSE] : \n  only 0's may be mixed with negative subscripts\nCalls: printCoefmat\nExecution halted\n",
+   "stderr": "Error: only 0's may be mixed with negative subscripts\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -351,7 +351,7 @@
   {
    "id": "coefmat-p-above-one-with-stars",
    "status": 1,
-   "stderr": "Error in symnum(pv, corr = FALSE, na = FALSE, cutpoints = c(0, 0.001,  : \n  'x' must be between 0 and 1\nCalls: printCoefmat -> symnum\nExecution halted\n",
+   "stderr": "Error: 'x' must be between 0 and 1\nExecution halted\n",
    "stdout": ""
   },
   {

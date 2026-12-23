@@ -14,12 +14,15 @@ def classed(v, name):
 
 
 def take(col, rows):
-    """Column `col` at `rows` (0-based), keeping its class and other attributes but its names."""
+    """Column `col` at `rows` (0-based), keeping its class and other attributes, its elements with their names."""
     if is_factor(col):
         return _take(col, rows)
     attrs = {k: v for k, v in (col.attrs or {}).items() if k != "names"} or None
     if isinstance(col, RList):
         return RList([col.data[r] for r in rows], attrs)
+    if col.attrs and "names" in col.attrs:
+        names = col.attrs["names"].data
+        attrs = {"names": RVector("character", [names[r] for r in rows]), **(attrs or {})}
     return RVector(col.type, [col.data[r] for r in rows], attrs)
 
 
@@ -44,8 +47,9 @@ def like(df, cols, n, rows=None, auto=False):
     else:
         row_names = _auto_rows(n)
     out = make_df([c for _, c in cols], names, row_names)
-    out.attrs["class"] = RVector("character", list(df.attrs["class"].data))
-    return out
+    # (in the order dplyr's verbs leave them, R 4.5.3 with dplyr 1.2.1)
+    return RList(out.data, {"row.names": row_names, "names": out.attrs["names"],
+                            "class": RVector("character", list(df.attrs["class"].data))})
 
 
 def tibble_of(cols, n):

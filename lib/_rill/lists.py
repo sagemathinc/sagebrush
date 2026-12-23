@@ -1,7 +1,7 @@
 """A3's lists (design/rill.md §4): list(), is.list, the list forms of length, names, `[`, `[[` and `$`, `[[` on
 atomic vectors, and unlist.  What each returns, prints and refuses is R 4.5.3's (rill-tests/list/); each result's
-whole peak is reserved before it is built (§8.5).  A list shares its elements, never copies them: values are not
-changed in place (replacement is later work), so a slot is one reference.
+whole peak is reserved before it is built (§8.5).  A list shares its elements, never copies them: values are never
+changed in place (assign.py builds a new list), so a slot is one reference.
 
 Nested lists can be as deep as the evaluator nests calls (options(expressions)), so everything that walks one
 (unlist, printing) keeps its own stack, never host recursion (§8.4).
@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, unmatched, user_marked
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -22,7 +22,14 @@ def names_of(v):
 
 # (classes whose lists R reads with a plain list's $ and [[ (no methods of their own), and prints as a plain list
 # followed by attr(,"class"): simple.list (R.version, version) and histogram (hist()'s value), R 4.5.3)
-PLAIN_CLASSES = (["simple.list"], ["histogram"])
+PLAIN_CLASSES = (["simple.list"], ["histogram"], ["summary.table"])
+
+
+def plain(v):
+    """Whether unlist() and sapply() take v by its elements and names alone: it has no other attribute, or is a Date
+    or a time difference, whose class they drop (R 4.5.3: sapply(list(as.Date(0:3)), mean) is 1.5)."""
+    return not v.attrs or set(v.attrs) <= {"names"} or (
+        set(v.attrs) <= {"names", "class", "units"} and (has_class(v, "Date") or has_class(v, "difftime")))
 
 
 def _only_names(v, what, simple_list=False):
@@ -35,6 +42,11 @@ def _only_names(v, what, simple_list=False):
             return
         if simple_list and cls is not None and list(cls.data) == ["warnings"]:
             return
+        if simple_list:
+            # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's
+            # too, R 4.5.3; a method of the user's for its class is refused before this, eval._user_attrs_checked)
+            if user_marked(v):
+                return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
 
@@ -64,6 +76,10 @@ def index_list(x, i, call):
     """x[i] for a list: the elements at the positions `[`'s rules pick, each a NULL where the position is past
     the end or NA, named <NA> there when x has names or the index is by name (R 4.5.3)."""
     from .access import _positions
+    if i is not MISSING and x.attrs and x.attrs.keys() == {"names", "class"} and \
+            x.attrs["class"].data == ["summary.table"]:
+        # (a part of a summary's list is a plain list, R 4.5.3)
+        x = RList(x.data, {"names": x.attrs["names"]})
     _only_names(x, "`[`")
     if i is MISSING:
         return x
@@ -96,7 +112,17 @@ def double_bracket(sess, call, args):
             raise NotSupported("[[ with a named argument other than exact")
         else:
             rest.append(v)
-    if len(rest) != 2:
+    if len(rest) == 3 and exact:
+        from .frames import double_bracket_df, is_df
+        if is_df(rest[0]):
+            from .dfops import frame_element
+            return frame_element(rest[0], rest[1], double_bracket_df(rest[0], rest[2], call))
+    if len(rest) > 2 and exact and isinstance(rest[0], RVector) and rest[0].attrs and "dim" in rest[0].attrs:
+        from .tablefns import one_cell
+        return one_cell(rest[0], rest[1:], call)
+    if rest[1:] in ([], [MISSING]) and "class" not in (getattr(rest[0], "attrs", None) or ()) and not isinstance(rest[0], REnv):
+        raise RError("missing subscript", call)
+    if len(rest) != 2 or rest[1] is MISSING:
         raise NotSupported("[[ with %s" % ("no subscript" if len(rest) < 2 else "several dimensions"))
     x, i = rest
     if x is NULL:
@@ -110,6 +136,7 @@ def double_bracket(sess, call, args):
         raise NotSupported("[[ on this kind of value")
     if isinstance(i, RList):
         raise RError("invalid subscript type 'list'", call)
+    x = unmatched(x)
     is_list = isinstance(x, RList)
     from .frames import double_bracket_df, is_df
     if is_df(x):
@@ -193,8 +220,12 @@ def dollar_list(x, call):
     """x$name for a list: the element of that name, else the one name it uniquely begins, else NULL (R's $ on a
     list matches partially, silently).  A model's list (classes with no $ method of their own: lm, summary.lm,
     qr) is read as a list."""
+    if x.attrs and "dim" in x.attrs:
+        from .group import without_dim
+        x = without_dim(x)
     cls = x.attrs.get("class") if x.attrs else None
-    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr", "eigen"}):
+    if not (cls is not None and set(x.attrs) <= {"names", "class"} and
+            set(cls.data) <= {"lm", "summary.lm", "qr", "eigen", "summary.table"}):
         _only_names(x, "$", simple_list=True)
     f = call.args[1][1]
     if isinstance(f, Sym):
@@ -204,7 +235,11 @@ def dollar_list(x, call):
     else:
         raise NotSupported("$ with this name")
     names = names_of(x)
-    pos = _match_name(names.data if names is not None else [], name, False)
+    names = names.data if names is not None else []
+    if None in names:
+        # (an NA name reads as "NA" here, unlike in [[, R 4.5.3)
+        names = ["NA" if nm is None else nm for nm in names]
+    pos = _match_name(names, name, False)
     return NULL if pos is None else x.data[pos]
 
 
@@ -230,7 +265,17 @@ def unlist_(sess, call, args):
         if x is NULL or isinstance(x, RVector):
             return x
         raise NotSupported("unlist() of this kind of value")
-    leaves, total, top, any_name, chars = _leaves(x)
+    if any(type(v) is RVector and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data for v in x.data):
+        # (a table's counts, under its names when it has one dimension)
+        from .tablefns import is_table, vector_of
+        x = RList([vector_of(v) if is_table(v) else v for v in x.data], x.attrs)
+    n = 0
+    if any(isinstance(v, RList) for v in x.data):
+        # (counted before they are walked: x <- list(1); for (i in 1:34) x <- list(1, x, x) holds 2^35 leaves)
+        from .listops import leaves_of
+        n = leaves_of(x)
+    with mem.reserve(n, "double"):
+        leaves, total, top, any_name, chars = _leaves(x)
     if not leaves:
         return NULL
     # (an empty result has no names, even under tags: names(unlist(list(a = integer(0)))) is NULL, R 4.5.3)
@@ -274,9 +319,10 @@ def _leaves(x):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
-        if v.attrs and set(v.attrs) != {"names"}:
+        v = unmatched(v)
+        if not plain(v):
             raise NotSupported("unlist() of a vector with attributes other than names")
-        if v.attrs:
+        if names_of(v) is not None:
             any_name = True
         leaves.append((None, v))
         k = len(v.data)

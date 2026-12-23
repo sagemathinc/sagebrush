@@ -81,7 +81,7 @@
   {
    "id": "agg-error-by-list",
    "status": 1,
-   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  'by' must be a list\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
+   "stderr": "Error: 'by' must be a list\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -93,13 +93,13 @@
   {
    "id": "agg-error-length",
    "status": 1,
-   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  arguments must have same length\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
+   "stderr": "Error: arguments must have same length\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "agg-error-fun-missing",
    "status": 1,
-   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  argument \"FUN\" is missing, with no default\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> match.fun\nExecution halted\n",
+   "stderr": "Error: argument \"FUN\" is missing, with no default\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -117,19 +117,19 @@
   {
    "id": "agg-error-by-missing",
    "status": 1,
-   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  argument \"by\" is missing, with no default\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
+   "stderr": "Error: argument \"by\" is missing, with no default\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "agg-error-fun-string",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "agg-error-fun-string-df",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: aggregate -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -141,7 +141,7 @@
   {
    "id": "agg-error-fun-number",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : '3' is not a function, character or symbol\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> match.fun\nExecution halted\n",
+   "stderr": "Error: '3' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -183,31 +183,31 @@
   {
    "id": "agg-error-variable",
    "status": 1,
-   "stderr": "Error in eval(predvars, data, env) : object 'nosuch' not found\nCalls: aggregate ... eval -> <Anonymous> -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "agg-error-variable-lengths",
    "status": 1,
-   "stderr": "Error in model.frame.default(formula = v ~ x, data = df) : \n  variable lengths differ (found for 'x')\nCalls: aggregate ... aggregate.formula -> eval -> eval -> <Anonymous> -> model.frame.default\nExecution halted\n",
+   "stderr": "Error: variable lengths differ (found for 'x')\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "agg-error-no-rows",
    "status": 1,
-   "stderr": "Error in aggregate.data.frame(lhs, mf[-1L], FUN = FUN, ...) : \n  no rows to aggregate\nCalls: aggregate -> aggregate.formula -> aggregate.data.frame\nExecution halted\n",
+   "stderr": "Error: no rows to aggregate\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "agg-error-no-rows-na",
    "status": 1,
-   "stderr": "Error in aggregate.data.frame(lhs, mf[-1L], FUN = FUN, ...) : \n  no rows to aggregate\nCalls: aggregate -> aggregate.formula -> aggregate.data.frame\nExecution halted\n",
+   "stderr": "Error: no rows to aggregate\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "agg-error-no-rows-df",
    "status": 1,
-   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  no rows to aggregate\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
+   "stderr": "Error: no rows to aggregate\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -249,7 +249,7 @@
   {
    "id": "agg-error-data",
    "status": 1,
-   "stderr": "Error in eval(m$data, parent.frame()) : object 'nosuch' not found\nCalls: aggregate -> aggregate.formula -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -297,7 +297,7 @@
   {
    "id": "agg-fun-symbol-masked-formula",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'FUN' of mode 'function' was not found\nCalls: aggregate ... aggregate.formula -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'FUN' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -381,7 +381,7 @@
   {
    "id": "aggregate-fun-lookup-fails-catchable",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'fun' of mode 'function' was not found\nCalls: aggregate -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'fun' of mode 'function' was not found\nExecution halted\n",
    "stdout": "[1] \"object 'fun' of mode 'function' was not found\"\nafter\n[1] \"object 'fun' of mode 'function' was not found\"\n"
   }
  ],

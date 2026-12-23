@@ -19,7 +19,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, PLAIN_MATCH, Lang, RList, RVector, has_class
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
@@ -59,27 +59,27 @@ def _drop0(s):
     return mant + (e + exp if e else "")
 
 
-def _numbers(vals, scipen):
-    """Numbers as str writes them (R 4.5.3): formatted together at 3 significant digits, then each trimmed; in
+def _numbers(vals, scipen, digits=3):
+    """Numbers as str writes them (R 4.5.3): formatted together at 3 significant digits (digits), then each trimmed; in
     fixed notation their trailing zeros dropped, in scientific notation kept, and a value whose exponent is 0
     written without it when it has decimals ("1.00e+00" 1.00, "2e+00" as it is)."""
-    strs = [s.strip() for s in fmt.format_real(vals, 3, scipen)]
+    strs = [s.strip() for s in fmt.format_real(vals, digits, scipen)]
     if not any("e" in s for s in strs if s not in ("Inf", "-Inf", "NaN", "NA")):
         return [_drop0(s) for s in strs]
     return [s[:-4] if s.endswith("e+00") and "." in s else s for s in strs]
 
 
-def _complexes(vals, scipen):
+def _complexes(vals, scipen, digits=3):
     """Complex numbers as str writes them (R 4.5.3): their real parts written together as _numbers writes numbers,
     and their imaginary parts' magnitudes likewise, each value the two joined with its imaginary part's sign and "i"
     ("1.23e-03+1i 1.00e+02+0.5i 0.00+3i"); NA for one with a missing part, as R prints it."""
     from .values import cplx_parts
     parts = [cplx_parts(z) for z in vals]
     present = [(a, b) for a, b in parts if a is not None and b is not None]
-    re = iter(_numbers([a for a, _ in present], scipen))
+    re = iter(_numbers([a for a, _ in present], scipen, digits))
     # (the imaginary parts written by their magnitudes, each sign apart: R 4.5.3 chooses fixed or scientific notation
     # for them unsigned, str(c(-6+89031.2749i, -6511-2.1144i)) writing 8.90e+04i and 2.11e+00i)
-    im = iter(_numbers([abs(b) for _, b in present], scipen))
+    im = iter(_numbers([abs(b) for _, b in present], scipen, digits))
     out = []
     for a, b in parts:
         if a is None or b is None:
@@ -90,7 +90,7 @@ def _complexes(vals, scipen):
     return out
 
 
-def _short(vals):
+def _short(vals, digits=3):
     """Whether each of these numbers that isn't NA is 0, or between 1e-10 and 1e10 and the same at 3 significant
     digits (R 4.5.3's str shows 10 of a vector whose first 10 are, else 5)."""
     for e in vals:
@@ -99,7 +99,7 @@ def _short(vals):
         a = abs(e)
         if a == 0:
             continue
-        if not (1e-10 < a < 1e10) or abs(a - float("%.3g" % a)) > 1e-15 * a:
+        if not (1e-10 < a < 1e10) or abs(a - float("%.*g" % (digits, a))) > 1e-15 * a:
             return False
     return True
 
@@ -131,6 +131,13 @@ def _quoted(e):
     return '"' + "".join(kept) + '"| __truncated__'
 
 
+def _clipped(text):
+    """Numbers' text joined by spaces, as str() shows it: past STRING_MAX characters (a large scipen's fixed notation),
+    its first ones and "| __truncated__", STRING_MAX in all (R 4.5.3)."""
+    cut = "| __truncated__"
+    return text if len(text) <= STRING_MAX else text[:STRING_MAX - len(cut)] + cut
+
+
 def _chr_budget(n, named, width):
     """The widths a top-level character vector's values may take: the line's width less 5 and less the words before
     them ("chr [1:n] ", with "Named " before those when it has names), as R 4.5.3 fits them (rill-tests/str/)."""
@@ -138,7 +145,7 @@ def _chr_budget(n, named, width):
     return width - 5 - len(words)
 
 
-def _values(v, nested, scipen, budget=None):
+def _values(v, nested, scipen, budget=None, digits=3):
     """The values str shows of an atomic vector, as one string, " ..." after it when some are left out.  Inside a
     list or data frame, or as an attribute, a character vector shows its first 4; at the top, its values while they
     fit the budget (_chr_budget; a value too long for what is left isn't escaped at all).  Numbers are written together, each then trimmed."""
@@ -163,15 +170,70 @@ def _values(v, nested, scipen, budget=None):
         return " ".join(out) + (" ..." if len(out) < n else "")
     k = min(n, SHOWN[t])
     if t == "complex":
-        return " ".join(_complexes(v.data[:k], scipen)) + (" ..." if k < n else "")
-    if t == "double" and not _short(v.data[:k]):
+        return _clipped(" ".join(_complexes(v.data[:k], scipen, digits))) + (" ..." if k < n else "")
+    if t == "double" and not _short(v.data[:k], digits):
         k = min(n, SHOWN_LONG)
     head = RVector(t, v.data[:k])
     if t == "double":
-        strs = _numbers(head.data, scipen)
+        strs = _numbers(head.data, scipen, digits)
     else:
         strs = [s.strip() for s in fmt.format_elements(head, False)]
-    return " ".join(strs) + (" ..." if k < n else "")
+    return _clipped(" ".join(strs)) + (" ..." if k < n else "")
+
+
+def _date_line(v, in_df, depth, width):
+    """A Date vector's line and its names line.  At the top it shows the dates whose widths, a space each, total at
+    most the line's width less 10 (16 with names); inside a list or data frame one more for each 19 columns, of at
+    most 4: 2 from 73 columns at the first level, 3 from 92, 4 from 111, 3 columns later a level (fitted to R 4.5.3
+    over widths 15 to 260, rill-tests/str/); always the first."""
+    from .dates import as_character
+    n = len(v.data)
+    if v.type != "double" or set(v.attrs) - {"names", "class"} or list(v.attrs["class"].data) != ["Date"]:
+        raise NotSupported("str() of a Date of this kind")
+    names = v.attrs.get("names")
+    if not n:
+        if names is not None:
+            raise NotSupported("str() of an empty Date with names")
+        return "'Date' num" + (" " if in_df else "(0) "), []
+    if depth:
+        k = max(1, min(NESTED_STRINGS, (width - 32 - 3 * depth) // 19))
+        shown = as_character(RVector("double", v.data[:k], {"class": v.attrs["class"]})).data
+    else:
+        shown, used = [], 0
+        for s in as_character(RVector("double", v.data[:width], {"class": v.attrs["class"]})).data:
+            used += 3 if s is None else len(s) + 3
+            if shown and used > width - (10 if names is None else 16):
+                break
+            shown.append(s)
+    line = "Date%s, format: %s%s" % ("" if in_df else "[1:%d]" % n, " ".join("NA" if s is None else '"%s"' % s for s in shown),
+                                     " ..." if len(shown) < n else "")
+    if names is None:
+        return line, []
+    return line, [_names_lead(depth) + '(*, "names")=' + _values(RVector("character", names.data), True, 0)]
+
+
+def _dim_line(v, depth, scipen, width):
+    """The line of a matrix, an array or a table, its extents where a vector's length goes, and its dimnames' lines."""
+    if set(v.attrs) - {"dim", "dimnames", "class"} or "class" in v.attrs and list(v.attrs["class"].data) != ["table"]:
+        raise NotSupported("str() of an array with other attributes")
+    dim = v.attrs["dim"].data
+    if 0 in dim or dim == [1] or v.type not in TYPE:
+        raise NotSupported("str() of an array of this shape or kind")
+    size = "[1:%d(1d)] " % dim[0] if len(dim) == 1 else "[%s] " % ", ".join("1" if d == 1 else "1:%d" % d for d in dim)
+    lead = ("'table' " if "class" in v.attrs else "") + TYPE[v.type] + " " + size
+    line = lead + _values(RVector(v.type, v.data), depth > 0, scipen, width - 5 - len(lead))
+    dn = v.attrs.get("dimnames")
+    if dn is None:
+        return line, []
+    tags = list(dn.attrs["names"].data) if dn.attrs and "names" in dn.attrs else [""] * len(dn.data)
+    if None in tags:
+        raise NotSupported("str() of an array whose dimnames' names are missing")
+    wide = max(_name_width(t) for t in tags)
+    after = [_names_lead(depth) + '(*, "dimnames")=List of %d' % len(dn.data)]
+    for t, part in zip(tags, dn.data):
+        text = "NULL" if part is NULL else _vector_line(part, False, 1, scipen, width)[0]
+        after.append("  " + ".. " * depth + "..$ " + t + " " * (wide - _name_width(t)) + ": " + text)
+    return line, after
 
 
 def _names_lead(depth):
@@ -179,7 +241,7 @@ def _names_lead(depth):
     return " - attr" if depth == 0 else "  " + ".. " * (depth - 1) + "..- attr"
 
 
-def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
+def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False, digits=3):
     """The line of an atomic vector without its leading space ("num [1:3] 1.5 2 3"), and the lines after it.  An
     attribute's values (its names) are shown as a nested vector's are, whatever the depth."""
     t = TYPE.get(v.type)
@@ -187,29 +249,52 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
         raise NotSupported("str() of a %s vector" % v.type)
     n = len(v.data)
     names = v.attrs.get("names") if v.attrs else None
-    if v.attrs and set(v.attrs) != {"names"}:
+    if v.attrs and set(v.attrs) == {"class", "units"} and list(v.attrs["class"].data) == ["difftime"]:
+        # (its first 4 numbers as as.character() writes them, then its unit, R 4.5.3)
+        from .base import coerce
+        if v.type != "double" or not n:
+            raise NotSupported("str() of an empty time difference")
+        text = " ".join("NA" if s is None else s for s in coerce(RVector("double", v.data[:4]), "character"))
+        size = "" if n == 1 else " " if in_df else " [1:%d]" % n
+        text = _clipped(text)
+        unit, _ = _vector_line(RVector("character", v.attrs["units"].data), False, depth, scipen, attribute=True)
+        return "'difftime' num%s %s%s" % (size, text, " ..." if n > 4 else ""), \
+            [_names_lead(depth) + '(*, "units")= ' + unit]
+    if v.attrs and "dim" in v.attrs:
+        return _dim_line(v, depth, scipen, width)
+    if v.attrs and has_class(v, "Date"):
+        return _date_line(v, in_df, depth, width)
+    matched = bool(v.attrs) and set(v.attrs) == PLAIN_MATCH and not in_df
+    if v.attrs and set(v.attrs) != {"names"} and not matched:
         raise NotSupported("str() of a vector with attributes other than names")
     nested = depth > 0 or attribute or in_df
     budget = _chr_budget(n, names is not None, width)
     if in_df:
-        line = t + (" " if n > 1 else "") + " " + (_values(v, nested, scipen, budget) if n else "")
+        line = t + (" " if n > 1 else "") + " " + (_values(v, nested, scipen, budget, digits) if n else "")
     elif n == 0:
         line = t + "(0) "
     elif n == 1:
-        line = t + " " + _values(v, nested, scipen, budget)
+        line = t + " " + _values(v, nested, scipen, budget, digits)
     else:
-        line = t + " [1:%d] " % n + _values(v, nested, scipen, budget)
+        line = t + " [1:%d] " % n + _values(v, nested, scipen, budget, digits)
     after = []
     if names is not None:
         line = "Named " + line
         after.append(_names_line(names, depth, scipen))
+    if matched:
+        # (regexpr()'s and gregexpr()'s value: a line for each of its attributes, R 4.5.3, rill-tests/attr/)
+        after.extend(_attribute_line(k, a, depth, scipen) for k, a in v.attrs.items())
     return line, after
 
 
 def _names_line(names, depth, scipen):
     """The names attribute's line: its first 4 names, at any depth, as R shows an attribute's strings."""
-    nm_line, _ = _vector_line(RVector("character", names.data), False, depth, scipen, attribute=True)
-    return _names_lead(depth) + '(*, "names")= ' + nm_line
+    return _attribute_line("names", names, depth, scipen)
+
+
+def _attribute_line(name, value, depth, scipen):
+    line, _ = _vector_line(RVector(value.type, value.data), False, depth, scipen, attribute=True)
+    return _names_lead(depth) + '(*, "%s")= ' % name + line
 
 
 def _factor_line(f):
@@ -221,7 +306,7 @@ def _factor_line(f):
     for l in lev:
         if shown and used >= LEVEL_BUDGET:
             break
-        q = '"' + fmt.escape_string(l) + '"'
+        q = _quoted(l)
         shown.append(q)
         # (each level counts its escaped width and its quotes and separator)
         used += fmt.width(q) + 1
@@ -253,9 +338,39 @@ def str_lines(x, scipen=0, width=WIDTH):
         if v is NULL:
             out.append(prefix + "NULL")
         elif fr.is_df(v):
-            # (at the top a header of its own; nested, right after its tag)
+            # (at the top a header of its own; nested, right after its tag, its columns then shown as a list's elements
+            # are: "int [1:2] 1 2", not "int  1 2", R 4.5.3)
+            kind = list(v.attrs["class"].data)
+            if kind == ["tbl_df", "tbl", "data.frame"]:
+                # (a tibble, its columns shown as a list's elements are, R 4.5.3 with tibble 3.3)
+                out.append("%stibble [%d \u00d7 %d] (S3: tbl_df/tbl/data.frame)" %
+                           ("" if top else prefix + " ", fr.nrow_of(v), len(v.data)))
+                if not v.data:
+                    out.append(" Named list()")
+                _push_children(stack, v, depth + 1, False)
+                continue
+            if kind != ["data.frame"]:
+                raise NotSupported("str() of a data frame of class %s" % kind[0])
             out.append(("" if top else prefix) + _df_header(v))
-            _push_children(stack, v, depth + 1, True)
+            extra = [k for k in v.attrs if k not in ("names", "class", "row.names")]
+            if extra:
+                # (the attributes follow the columns: na.omit()'s, R 4.5.3)
+                if set(extra) - {"na.action", "out.attrs"} or not top or len(extra) > 1:
+                    raise NotSupported("str() of a data frame with other attributes")
+                own = v.attrs[extra[0]]
+                if extra == ["out.attrs"]:
+                    # (expand.grid()'s, a list, each line one level in)
+                    first, *rest = str_lines(own, scipen, width)
+                    after = ["  .." + line[1:] for line in rest]
+                    first = " - attr(*, \"out.attrs\")=" + first
+                elif has_class(own, "omit"):
+                    bare = RVector(own.type, own.data, {k: a for k, a in own.attrs.items() if k != "class"} or None)
+                    first, after = _vector_line(bare, False, 1, scipen, width)
+                    first = " - attr(*, \"na.action\")= 'omit' " + first
+                else:
+                    raise NotSupported("str() of a data frame with this na.action")
+                stack.append((_TRUNCATED, "\n".join([first] + after), depth, in_df, False))
+            _push_children(stack, v, depth + 1, top)
         elif isinstance(v, RList):
             if v.attrs and set(v.attrs) != {"names"}:
                 raise NotSupported("str() of a list with attributes other than names")
@@ -276,6 +391,9 @@ def str_lines(x, scipen=0, width=WIDTH):
             line, after = _vector_line(v, in_df, depth, scipen, width)
             out.append(prefix + line)
             out.extend(after)
+        elif isinstance(v, Lang) and not v.attrs and len(fmt.deparse(v, scipen)) <= 50:
+            # (a longer call is cut to the width in a way not checked here)
+            out.append(prefix + "language " + fmt.deparse(v, scipen))
         else:
             raise NotSupported("str() of this kind of value")
     return out
@@ -285,15 +403,21 @@ def str_lines(x, scipen=0, width=WIDTH):
 _TRUNCATED = object()
 
 
+def _name_width(nm):
+    return 2 if nm is None else fmt.width(nm) if nm.isalnum() and nm.isascii() else fmt.width(fmt.escape_string(nm, ""))
+
+
 def _push_children(stack, lst, depth, in_df):
     names = lst.attrs.get("names").data if lst.attrs and lst.attrs.get("names") is not None else [""] * len(lst.data)
+    # (padded to the widest of all the names, those past LIST_SHOWN too, each as wide as its escapes, "a\\n" 3, though it
+    # is written raw, R 4.5.3)
+    w = max((_name_width(nm) for nm in names), default=0)
     names = ["NA" if nm is None else nm for nm in names[:LIST_SHOWN]]
-    w = max((fmt.width(nm) for nm in names), default=0)
     lead = " " + " .." * (depth - 1) + "$ "
     if len(lst.data) > LIST_SHOWN:
         stack.append((_TRUNCATED, "  " + ".. " * (depth - 1) + "[list output truncated]", depth, in_df, False))
     for nm, e in reversed(list(zip(names, lst.data[:LIST_SHOWN]))):
-        tag = lead + nm + " " * (w - fmt.width(nm)) + ":"
+        tag = lead + nm + " " * (w - _name_width(nm)) + ":"
         # (a vector's or factor's line begins with a space after the colon; a list's or data frame's doesn't)
         nested = isinstance(e, RList)
         stack.append((e, tag if nested else tag + " ", depth, in_df, False))
@@ -341,6 +465,22 @@ def _vector_bound(v, depth, scipen, width=WIDTH):
     else:
         chars = LINE_WORDS + SHOWN.get(v.type, 0) * (VALUE_WIDTH + min(max(scipen, 0), 400) + 1)
     extra = _names_bound(v, depth)
+    dn = v.attrs.get("dimnames") if v.attrs else None
+    if dn is not None:
+        # (its dimnames' lines, each its first 4 names)
+        titles = dn.attrs["names"].data if dn.attrs and "names" in dn.attrs else ()
+        extra += (3 * depth + 2 * LINE_WORDS) * (len(dn.data) + 1) + sum(
+            _string_bound(p, True) for p in dn.data if p is not NULL) + len(dn.data) * ESCAPED * max(
+                (len(t) for t in titles if t is not None), default=0)
+        return 2 + len(dn.data), chars + extra
+    if v.attrs and "class" in v.attrs:
+        # (a Date's: at the top as many as fit the line)
+        chars += width + VALUE_WIDTH
+    if v.attrs and "match.length" in v.attrs:
+        # (the lines of regexpr()'s attributes)
+        for a in v.attrs.values():
+            chars += 3 * depth + _vector_bound(RVector(a.type, a.data), 1, scipen, width)[1]
+        return 1 + len(v.attrs), chars + extra
     return (2 if extra else 1), chars + extra
 
 
@@ -352,8 +492,8 @@ def _factor_bound(f, depth):
     for l in lev:
         if chars > LINE_WORDS and used >= LEVEL_BUDGET:
             break
-        chars += 3 + ESCAPED * len(l)
-        used += fmt.width(l) + 3
+        chars += 3 + ESCAPED * len(l or "NA")
+        used += fmt.width(l) + 3 if l is not None else 3
     extra = _names_bound(f, depth)
     return (2 if extra else 1), chars + 10 * (VALUE_WIDTH + 1) + extra
 
@@ -387,7 +527,7 @@ def str_need(x, scipen=0, width=WIDTH):
             names = v.attrs.get("names").data if v.attrs and v.attrs.get("names") is not None else None
             # (the tags are padded to the widest name at this level)
             shown = min(len(v.data), LIST_SHOWN)
-            chars += shown * max((fmt.width(nm) for nm in names[:LIST_SHOWN] if nm is not None), default=0) if names else 0
+            chars += shown * max((ESCAPED * len(nm) for nm in names if nm is not None), default=0) if names else 0
             walk.append(((v, 0), depth + 1))
         elif fa.is_factor(v):
             n, c = _factor_bound(v, depth)

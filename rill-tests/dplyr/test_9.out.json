@@ -1,64 +1,148 @@
 {
  "cases": [
   {
-   "id": "case-when",
+   "id": "across-functions",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"low\"  \"low\"  \"mid\"  \"mid\"  \"high\" \"high\" \"high\"\n[1] \"low\"   \"low\"   \"other\" \"other\" \"other\" \"other\" \"other\"\n[1] \"low\"  \"low\"  \"high\" \"high\" \"high\" \"high\" NA    \n[1] 1 2 3 4 5 6 0\n[1] 1 5 6\n[1] \"a\" NA \n[1] 1\n [1] \"1\"        \"2\"        \"fizz\"     \"4\"        \"buzz\"     \"fizz\"    \n [7] \"7\"        \"8\"        \"fizz\"     \"buzz\"     \"11\"       \"fizz\"    \n[13] \"13\"       \"14\"       \"fizzbuzz\"\nnumeric(0)\n[1] \"2\" \"4\" \"a\" \"a\"\n[1] \"b\" \"b\" \"b\" \"a\" \"a\" \"a\" NA \n"
+   "stdout": "   x   y\n1 NA 3.5\n  x   y\n1 2 3.5\n  g  x y\n1 a  2 5\n2 b NA 7\n3 a  6 9\n  g    x         y\n1 a 0.25 0.2380952\n2 b   NA 0.3333333\n3 a 0.75 0.4285714\n  g  x    y\n1 a  1 1.25\n2 b NA 1.75\n3 a  3 2.25\n  g  x y\n1 a  2 5\n2 b NA 7\n3 a  6 9\n  g  x   y\n1 a  1 2.5\n2 b NA 3.5\n3 a  3 4.5\n"
   },
   {
-   "id": "case-when-types",
+   "id": "across-lists-of-functions",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 1.0 2.5\n[1]  1 NA\n[1] 1 5\n[1] NA  \"z\"\n[1] \"numeric\"\n[1] a b\nLevels: a b\n[1] \"a\" \"b\"\n[1] NA\n[1] \"2024-01-01\" \"2025-01-01\"\n[1] 1+2i 1+0i\n[1] NA NA\n[1] 1 2\n"
+   "stdout": "  x_mean x_sd y_mean y_sd\n1      2    1    3.5    1\n  x_1 x_2 y_1 y_2\n1   1   3 2.5 4.5\n  x_lo x_2 y_lo y_2\n1    1   3  2.5 4.5\n  x_a x_b  y_a y_b\n1   6   3 10.5   3\n  g x   y\n1 a 1 2.5\n2 b 2 3.5\n3 a 3 4.5\n  a a_1\n1 1  10\n2 2  20\n"
   },
   {
-   "id": "case-when-in-verbs",
+   "id": "across-names",
    "status": 0,
    "stderr": "",
-   "stdout": "     g  x   y     k\n1    u  1 2.5 small\n2    v NA 3.5  none\n3    u  3  NA   big\n4 <NA>  2 1.0   big\n     g  x   y  k\n1    u  1 2.5  1\n2    v NA 3.5 NA\n3    u  3  NA NA\n4 <NA>  2 1.0  1\n# A tibble: 4 × 4\n# Groups:   g [3]\n  g         x     y k    \n  <chr> <int> <dbl> <chr>\n1 u         1   2.5 other\n2 v        NA   3.5 other\n3 u         3  NA   max  \n4 <NA>      2   1   max  \n     g x  y\n1    u 3 NA\n2 <NA> 2  1\n# A tibble: 3 × 2\n  g     k    \n  <chr> <chr>\n1 u     many \n2 v     one  \n3 <NA>  one  \n     g  x  y\n1    u lo hi\n2    v  ? hi\n3    u hi  ?\n4 <NA> lo lo\n"
+   "stdout": "  g x   y x_twice y_twice\n1 a 1 2.5       2       5\n2 b 2 3.5       4       7\n3 a 3 4.5       6       9\n  g x   y xx yy\n1 a 1 2.5  2  5\n2 b 2 3.5  4  7\n3 a 3 4.5  6  9\n  min.x max.x min.y max.y\n1     1     3   2.5   4.5\n[1] \"g\" \"x\" \"y\"\n[1] \"g\"     \"x\"     \"y\"     \"a b x\" \"a b y\"\n[1] \"g\" \"x\" \"y\" \"n\"\n"
   },
   {
-   "id": "case-when-order",
+   "id": "across-selections",
    "status": 0,
    "stderr": "",
-   "stdout": "a\nc\nb\nd\n[1] 1 2\n"
+   "stdout": "  g x y\n1 a 1 2\n2 b 2 4\n3 a 3 4\n  g x   y\n1 A 1 2.5\n2 B 2 3.5\n3 A 3 4.5\n  g        x        y\n1 a 1.000000 1.581139\n2 b 1.414214 1.870829\n3 a 1.732051 2.121320\n  g         x         y\n1 a 0.1666667 0.2380952\n2 b 0.3333333 0.3333333\n3 a 0.5000000 0.4285714\n  g x   y\n1 a 0 1.5\n2 b 1 2.5\n3 a 2 3.5\n  g x y\n1 a 2 5\n2 b 4 7\n3 a 6 9\n  g x   y\n1 a 2 2.5\n2 b 4 3.5\n3 a 6 4.5\n  g x y\n1 a 2 5\n2 b 4 7\n3 a 6 9\n  g x   y\n1 a 0 2.5\n2 b 0 3.5\n3 a 0 4.5\n  g x y\n1 a 1 5\n2 b 2 7\n3 a 3 9\n[1] \"x\" \"y\"\n[1] \"g\"\n"
   },
   {
-   "id": "case-when-errors",
+   "id": "across-in-groups",
    "status": 0,
    "stderr": "",
-   "stdout": "Can't combine `..1 (right)` <integer> and `..2 (right)` <character>. \nCan't combine `..2 (right)` <double> and `..3 (right)` <character>. \nCan't combine <double> and `.default` <character>. \n`...` can't be empty. \nCan't recycle `..1 (right)` (size 2) to match `..2 (right)` (size 3). \nCan't recycle `..1 (left)` (size 2) to match `..1 (right)` (size 3). \nCan't recycle `.default` (size 3) to size 2. \nCan't recycle `..1 (left)` (size 2) to match `..2 (left)` (size 3). \n`..1 (left)` must be a logical vector, not a double vector. \n`..1 (left)` must be a logical vector, not the string \"a\". \n`..1 (left)` must be a logical vector, not the number 1.5. \n`..1 (left)` must be a logical vector, not an integer `NA`. \n`..1 (left)` must be a logical vector, not `NULL`. \n`..1 (left)` must be a logical vector, not a logical matrix. \nCase 1 (`TRUE`) must be a two-sided formula, not `TRUE`. \nCase 1 (`~1`) must be a two-sided formula, not a one-sided formula. \n`..1 (right)` must be a vector, not `NULL`.\nℹ Read our FAQ about scalar types (`?vctrs::faq_error_scalar_type`) to learn more. \nFailed to evaluate the left-hand side of formula 1.\nCaused by error:\n! x \nFailed to evaluate the right-hand side of formula 1.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = case_when(x > 1 ~ \"a\", TRUE ~ 1)`.\nCaused by error in `case_when()`:\n! Can't combine `..1 (right)` <character> and `..2 (right)` <double>. \nℹ In argument: `k = case_when(x > nosuch ~ \"a\")`.\nCaused by error in `case_when()`:\n! Failed to evaluate the left-hand side of formula 1.\nCaused by error:\n! object 'nosuch' not found \n"
+   "stdout": "# A tibble: 2 × 5\n  g     x_mean   x_n y_mean   y_n\n  <chr>  <dbl> <int>  <dbl> <int>\n1 a          2     2    3.5     2\n2 b        NaN     1    3.5     1\n# A tibble: 2 × 3\n  g         x     y\n  <chr> <int> <int>\n1 a         0     0\n2 b         1     0\n# A tibble: 3 × 5\n# Groups:   g [2]\n  g         x     y   x_c   y_c\n  <chr> <dbl> <dbl> <dbl> <dbl>\n1 a         1   2.5    -1    -1\n2 b        NA   3.5    NA     0\n3 a         3   4.5     1     1\n# A tibble: 2 × 5\n  g         n     x     y   y_l\n  <chr> <int> <dbl> <dbl> <dbl>\n1 a         2     1   2.5   2.5\n2 b         1    NA   3.5   3.5\n# A tibble: 2 × 3\n  g         y     z\n  <chr> <dbl> <dbl>\n1 a       7      14\n2 b       3.5     7\n# A tibble: 2 × 2\n  g     x      \n  <chr> <chr>  \n1 a     numeric\n2 b     numeric\n"
   },
   {
-   "id": "if-else",
+   "id": "across-everything-at-once",
    "status": 0,
    "stderr": "",
-   "stdout": "[1]  1  2 NA\n[1] \"a\" \"b\" \"m\"\n[1] 1.0 2.5\n[1] \"a\" NA \n[1] 1 5 3\n[1] 1 2\nnumeric(0)\n[1] a b\nLevels: a b\n[1] \"a\" \"b\"\n[1] \"2024-01-01\" NA          \n[1] 1 3\n[1] \"y\" \"n\"\n   x k    l\n1  1 1    b\n2 NA 0 none\n3  3 3    a\n"
+   "stdout": "  x   y\n1 2 3.5\n2 4 5.5\n3 6 7.5\n     x y\n1 -1.5 0\n2 -1.5 0\n3 -1.5 0\n    x y t\n1 3.5 5 5\n2 5.5 7 7\n3 7.5 9 9\n   x   y\n1 11 3.5\n2 21 4.5\n3 31 5.5\n  x   y\n1 k 2.5\n2 k 3.5\n3 k 4.5\n  x   y\n1 5 2.5\n2 5 3.5\n3 5 4.5\n  x   y total\n1 1 2.5   3.5\n2 2 3.5   5.5\n3 3 4.5   7.5\n  x   y total\n1 1 2.5  1.75\n2 2 3.5  2.75\n3 3 4.5  3.75\n  x   y k\n1 1 2.5 1\n2 2 3.5 2\n3 3 4.5 3\n  x   y k\n1 1 2.5 2\n2 2 3.5 4\n3 3 4.5 6\n  x   y        m\n1 1 2.5 2.581139\n2 2 3.5 3.285042\n3 3 4.5 3.853371\n"
   },
   {
-   "id": "if-else-errors",
+   "id": "across-environments",
    "status": 0,
    "stderr": "",
-   "stdout": "Can't combine `true` <integer> and `false` <character>. \nCan't recycle `false` (size 2) to size 3. \n`condition` must be a logical vector, not the number 1. \nCan't recycle `true` (size 2) to size 1. \nCan't combine `false` <double> and `missing` <character>. \n`true` must be a vector, not `NULL`.\nℹ Read our FAQ about scalar types (`?vctrs::faq_error_scalar_type`) to learn more. \n`condition` must be a vector, not `NULL`.\nℹ Read our FAQ about scalar types (`?vctrs::faq_error_scalar_type`) to learn more. \nCan't combine `true` <date> and `false` <double>. \nargument \"false\" is missing, with no default \nno \nℹ In argument: `k = if_else(x > 1, \"a\", 1)`.\nCaused by error in `if_else()`:\n! Can't combine `true` <character> and `false` <double>. \n"
+   "stdout": "   x  y\n1 10 25\n2 20 35\n3 30 45\n    x   y\n1 100 250\n2 200 350\n3 300 450\n  x    y\n1 1 52.5\n2 2 53.5\n3 3 54.5\n  x   y\n1 1 3.5\n2 2 5.5\n3 3 7.5\n  x   y x_1\n1 1 2.5   6\n2 2 3.5   7\n3 3 4.5   8\n  x   y\n1 2 3.5\n2 3 4.5\n3 4 5.5\n  x   y\n1 0 0.0\n2 2 3.5\n3 3 4.5\n   x    y\n1  8  9.5\n2  9 10.5\n3 10 11.5\n[1] 7\n"
   },
   {
-   "id": "coalesce-na-if",
+   "id": "across-a-column-named-as-the-function",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 1 0 3\n[1] 1 2 9\n[1] 1.0 2.5\n[1] \"a\" \"z\"\n[1] 1\n[1] NA NA  1\n[1] 1\n[1] a b\nLevels: a b\nnumeric(0)\nCan't combine `..1` <integer> and `..2` <character>. \nCan't recycle `..1` (size 3) to match `..2` (size 2). \n`...` can't be empty. \n`...` must contain at least 1 non-`NULL` value. \nCan't combine `..2` <double> and `..3` <character>. \n[1]   1  NA NaN\n[1] \"a\" NA  \"b\"\n[1]  1 NA  3\n[1] NA  2 NA\n a  b \n 1 NA \n[1]  1 NA NA\nCan't convert `y` <character> to match type of `x` <integer>. \nCan't recycle `y` (size 2) to size 4. \nCan't convert from `y` <double> to `x` <integer> due to loss of precision.\n• Locations: 1 \n     s x  k\n1    p 0  0\n2 none 3 NA\n"
+   "stdout": "  x   y mean\n1 2 3.5    1\n2 2 3.5    2\n3 2 3.5    3\n  x   y sum x_s x_t  y_s  y_t\n1 1 2.5   1   6   6 10.5 10.5\n2 2 3.5   1   6   6 10.5 10.5\n3 3 4.5   1   6   6 10.5 10.5\n  x y twice\n1 2 5     1\n2 4 7     1\n3 6 9     1\n  x   y sum    m\n1 1 2.5   1 16.5\n2 2 3.5   1 16.5\n3 3 4.5   1 16.5\n"
   },
   {
-   "id": "lag-lead",
+   "id": "cur-column",
    "status": 0,
    "stderr": "",
-   "stdout": "[1]  2  3  4 NA\n[1]  3  4 NA NA\n[1] \"b\" \"z\"\n[1] 0 1 2 3\n[1] 1 2 3\n[1] NA NA NA\n[1] 0 1 2\n    a \nNA  1 \n[1] b    <NA>\nLevels: a b\n[1] NA           \"2024-01-01\"\n`n` must be positive. \nCan't convert `default` <character> to match type of `x` <integer>. \n`n` must be a whole number, not the number 1.5. \n`n` must be a whole number, not `NA`. \n`default` must have size 1, not size 2. \n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     l     k\n  <chr> <int> <int> <int>\n1 u         1     3     1\n2 v         2    NA     2\n3 u         3    NA     2\n"
+   "stdout": "    x   y\n1 x 1 y 3\n2 x 2 y 4\n  x y n\n1 1 3 x\n2 2 4 x\n   x   y\n1 10 300\n2 20 400\n  x  y\n1 1 y!\n2 2 y!\n"
   },
   {
-   "id": "between-and-ranks",
+   "id": "if-any-if-all",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] FALSE  TRUE  TRUE  TRUE FALSE    NA\n[1] FALSE    NA    NA\n[1]  TRUE FALSE\n[1]  TRUE  TRUE FALSE\n[1]  4  1  2 NA  3 NA\n[1]  4  1  1 NA  3 NA\n[1]  3  1  1 NA  2 NA\n[1] 1.0000000 0.0000000 0.0000000        NA 0.6666667        NA\n[1] 1.00 0.50 0.50   NA 0.75   NA\n[1] NaN\n[1] 3 2 1\n[1]  1  3  3 NA  2 NA\n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x    id     r\n  <chr> <int> <int> <int>\n1 u         1     1     2\n2 v         2     1     1\n3 u         3     2     1\n# A tibble: 2 × 2\n# Groups:   g [2]\n  g         x\n  <chr> <int>\n1 u         1\n2 v         2\n# A tibble: 2 × 2\n# Groups:   g [2]\n  g         x\n  <chr> <int>\n1 v         2\n2 u         3\n"
+   "stdout": "  g x   y\n1 a 3 4.5\n  g  x   y\n1 b NA 3.5\n2 a  3 4.5\n  g x   y\n1 a 1 2.5\n2 a 3 4.5\n  g x   y\n1 a 1 2.5\n2 a 3 4.5\n     g  x   y\n1    b NA 3.5\n2 <NA>  2 0.0\n     g  x   y     k\n1    a  1 2.5  TRUE\n2    b NA 3.5  TRUE\n3    a  3 4.5  TRUE\n4 <NA>  2 0.0 FALSE\n     g  x   y     k\n1    a  1 2.5 FALSE\n2    b NA 3.5    NA\n3    a  3 4.5  TRUE\n4 <NA>  2 0.0 FALSE\n# A tibble: 3 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 b        NA   3.5\n2 a         3   4.5\n3 <NA>      2   0  \n"
+  },
+  {
+   "id": "arrange-group-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     g  x   y\n1    B NA 3.5\n2    b  2 1.0\n3    a  3 4.5\n4    a  1 2.5\n5 <NA>  2 0.0\n     g  x   y\n1    B NA 3.5\n2    b  2 1.0\n3    a  1 2.5\n4    a  3 4.5\n5 <NA>  2 0.0\n     g  x   y\n1    B NA 3.5\n2    a  1 2.5\n3    a  3 4.5\n4    b  2 1.0\n5 <NA>  2 0.0\n     g  x   y\n1    a  1 2.5\n2    b  2 1.0\n3 <NA>  2 0.0\n4    a  3 4.5\n5    B NA 3.5\n     g  x   y\n1    b  2 1.0\n2    a  1 2.5\n3    a  3 4.5\n4    B NA 3.5\n5 <NA>  2 0.0\n# A tibble: 4 × 2\n  g         n\n  <chr> <int>\n1 B         1\n2 a         2\n3 b         1\n4 <NA>      1\n# A tibble: 4 × 2\n  g         m\n  <chr> <dbl>\n1 B       3.5\n2 a       3.5\n3 b       1  \n4 <NA>    0  \n     g  x n\n1    B NA 1\n2    a  1 1\n3    a  3 1\n4    b  2 1\n5 <NA>  2 1\n# A tibble: 3 × 2\n  g         n\n  <chr> <int>\n1 A         2\n2 B         2\n3 <NA>      1\n     g  x   y k\n1    a  1 2.5 5\n2    B NA 3.5 5\n3    a  3 4.5 5\n4    b  2 1.0 5\n5 <NA>  2 0.0 5\n"
+  },
+  {
+   "id": "desc-of-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2 -1 NA -2 -4\n[1] -2 -1 NA\n[1] -1 -2\ninteger(0)\n"
+  },
+  {
+   "id": "group-modify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g [2]\n  g         m     n\n  <chr> <dbl> <int>\n1 a       3.5     2\n2 b       3.5     1\n# A tibble: 2 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 a         1   2.5\n2 b         2   3.5\n# A tibble: 2 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 a         3   4.5\n2 b         2   3.5\n# A tibble: 2 × 3\n# Groups:   g [2]\n  g     k         s\n  <chr> <chr> <dbl>\n1 a     a!      7  \n2 b     b!      3.5\n# A tibble: 2 × 2\n# Groups:   g [2]\n  g         z\n  <chr> <dbl>\n1 a        12\n2 b         6\n"
+  },
+  {
+   "id": "group-map-and-walk",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7.0 3.5\n[1] \"g\" \"y\" \"g\" \"y\"\na 2 \nb 1 \n"
+  },
+  {
+   "id": "errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(zz, mean)`.\nCaused by error in `across()`:\n! Can't select columns that don't exist.\n✖ Column `zz` doesn't exist. \nℹ In argument: `across(x, 5)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `across(x, ~nosuch + 1)`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `across(x, NULL)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `across(c(x, y), list(k = ~stop(\"no\")))`.\nCaused by error in `across()`:\n! Can't compute column `x_k`.\nCaused by error:\n! no \nℹ In argument: `across(zz, sum)`.\nCaused by error in `across()`:\n! Can't select columns that don't exist.\n✖ Column `zz` doesn't exist. \nℹ In argument: `pick(a = x)`.\nCaused by error in `pick()`:\n! Can't rename variables in this context. \nℹ In argument: `z = cur_column()`.\nCaused by error in `cur_column()`:\n! Must only be used inside `across()`. \nMust only be used inside `across()`. \nMust only be used inside data-masking verbs like `mutate()`, `filter()`,\nand `group_by()`. \nMust only be used inside data-masking verbs like `mutate()`, `filter()`,\nand `group_by()`. \n"
+  },
+  {
+   "id": "the-callers-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y\n1 2 3.5\n   x   y\n1 NA 3.5\n     y\n1 10.5\n# A tibble: 2 × 2\n  g         y\n  <chr> <dbl>\n1 u      107 \n2 v      104.\n  x   y\n1 2 3.5\n"
+  },
+  {
+   "id": "order-in-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "w 3 \nw 3 \ns 1 3 \ns 2 \ns 2.5 4.5 \ns 3.5 \nz\nz\n# A tibble: 2 × 4\n  g         x     y     z\n  <chr> <int> <dbl> <dbl>\n1 u         4   7       1\n2 v         2   3.5     1\ns 1 3 \ns 2 \nt\nt\ns 2.5 4.5 \ns 3.5 \nt\nt\n# A tibble: 3 × 7\n# Groups:   g [2]\n  g         x     y   x_1   x_2   y_1   y_2\n  <chr> <int> <dbl> <int> <dbl> <dbl> <dbl>\n1 u         1   2.5     4     1   7       1\n2 v         2   3.5     2     1   3.5     1\n3 u         3   4.5     4     1   7       1\nw 3 \nw 3 \nf 1 3 \nf 2.5 4.5 \nf 2 \nf 3.5 \n# A tibble: 1 × 3\n# Groups:   g [1]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         3   4.5\ns 1 3 \ns 2.5 4.5 \ns 2 \ns 3.5 \n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     y     k\n  <chr> <int> <dbl> <dbl>\n1 u         1   2.5  11  \n2 v         2   3.5   5.5\n3 u         3   4.5  11  \n# A tibble: 2 × 3\n  g         x     y\n  <chr> <dbl> <dbl>\n1 u         1     3\n2 v         2     4\n# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 u         5     7\n2 v         6     8\n3 u         5     7\n"
+  },
+  {
+   "id": "whose-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(v, f)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error:\n! bad \nℹ In argument: `across(v, h)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `f()`:\n! bad \nℹ In argument: `across(v, ~f(.x))`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `f()`:\n! bad \nℹ In argument: `k = across(v, f)[[1]]`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! bad \nℹ In argument: `k = across(v, ~nosuch)[[1]]`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! object 'nosuch' not found \nℹ In argument: `across(v, ~.x + \"a\")`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `v + \"a\"`:\n! non-numeric argument to binary operator \nℹ In argument: `..1 = across(v, f)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! bad \nℹ In argument: `across(where(f), f)`.\nCaused by error in `predicate()`:\n! bad \nℹ In argument: `across(v, ~stop(\"x\"))`.\nℹ In group 1: `g = \"u\"`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error:\n! x \nℹ In argument: `across(v, f)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error:\n! bad \n"
+  },
+  {
+   "id": "if-any-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `if_any(v, f)`.\nCaused by error:\n! bad \nℹ In argument: `if_any(v, ~stop(\"x\"))`.\nCaused by error in `stop()`:\n! x \nℹ In argument: `if_all(c(v, w), ~nosuch)`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `!if_any(v, f)`.\nCaused by error in `if_any()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! bad \nℹ In argument: `k = if_any(v, f)`.\nCaused by error in `if_any()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! bad \nℹ In argument: `if_any(v, f)`.\nℹ In group 1: `g = \"u\"`.\nCaused by error:\n! bad \n"
+  },
+  {
+   "id": "arrange-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..2 = nosuch + 1`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \n"
+  },
+  {
+   "id": "break-in-a-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \nℹ In argument: `z = { ... }`.\nCaused by error:\n! no loop for break/next, jumping to top level \n2 \n3 \n[1] 3\nℹ In argument: `{ ... }`.\nℹ In group 1: `g = \"u\"`.\nCaused by error:\n! no loop for break/next, jumping to top level \n[1] 3\nℹ In argument: `across(...)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error:\n! no loop for break/next, jumping to top level \nℹ In argument: `z = return(5)`.\nCaused by error:\n! no function to return from, jumping to top level \n[1] 9\n  g v w\n1 u 3 4\n2 v 4 5\n3 u 5 6\n"
+  },
+  {
+   "id": "assigning-a-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x y\n1 101 5\n2 101 6\n3 101 7\n"
+  },
+  {
+   "id": "inner-function-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(x, ~sapply(1:3, function(i) .x[i]))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `FUN()`:\n! object '.x' not found \n"
+  },
+  {
+   "id": "more-arguments-refused",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `summarise()`.\nℹ In argument: `across(x, mean, na.rm = TRUE)`.\nCaused by warning:\n! The `...` argument of `across()` is deprecated as of dplyr 1.1.0.\nSupply arguments directly to `.fns` through an anonymous function instead.\n\n  # Previously\n  across(a:b, mean, na.rm = TRUE)\n\n  # Now\n  across(a:b, \\(x) mean(x, na.rm = TRUE)) \n",
+   "stdout": "  x\n1 1\n"
   }
  ],
  "file": "rill-tests/dplyr/test_9.R",

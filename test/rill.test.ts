@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { runAlone } from "./rill-corpus-run";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { recorded, runAlone } from "./rill-corpus-run";
+import { appendFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -11,7 +11,7 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 
 // Rill's host pins for A1.1, its first host exposure (the hidden `--rill -c`): design/rill.md §9's baseline (the correctness review,
 // plan r2) and §8 for what A1.1 makes reachable.  The corpus (test/rill-corpus-*.test.ts) pins R's behaviour; these
-// pin Rill's boundary: gated file reads, no file writes, network or process access, the memory discipline, and
+// pin Rill's boundary: gated file reads and writes, no network or process access, the memory discipline, and
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
@@ -124,24 +124,11 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
   // (R's lines, as a black box: the frames from the innermost out while they take up at most 50 bytes, then
   // "outermost ... tail")
   for (const [source, calls] of [
-    ['with(list(x = ""), read.csv(text = x))', "with ... with.default -> eval -> eval -> read.csv -> read.table"],
-    ['with(list(), outer(1:2, 1, "rank"))', "with ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
-    ['with(list(), as.Date(1, origin = "bad"))', "with ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate"],
-    ['with(list(), aggregate(data.frame(x=1), list(g=1), FUN = "nosuch"))',
-      "with ... aggregate -> aggregate.data.frame -> match.fun -> get"],
     ["with(list(x=1:3), seq(1, 2, by = -1))", "with -> with.default -> eval -> eval -> seq -> seq.default"],
     // (a builtin called through another name is that name's frame, which counts towards the 50 bytes)
-    ['r <- read.csv; with(list(), r(text=""))', "with -> with.default -> eval -> eval -> r -> read.table"],
-    ['r <- read.csv; f <- function() r(text=""); f()', "f -> r -> read.table"],
     ["s <- seq; s(1, 2, by = -1)", "s -> seq.default"],
-    ["p <- prop.table; p(table(1:4), 2)", "p -> sweep -> aperm -> array -> marginSums -> apply"],
-    ['o <- outer; o(1:2, 1, "rank")', "o -> FUN -> stopifnot"],
-    ['w <- with; w(list(), outer(1:2, 1, "rank"))', "w ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
     ["w <- with; w(list(x=1:3), seq(1, 2, by = -1))", "w -> with.default -> eval -> eval -> seq -> seq.default"],
-    ["w <- with; w(list())", "w -> with.default -> eval -> eval"],
     // (" ... " in a function's own name is no shortening)
-    ["`a ... b` <- function() prop.table(table(1:4), 2); `a ... b`()",
-      "a ... b ... prop.table -> sweep -> aperm -> array -> marginSums -> apply"],
     ['a <- function(i) if(i) a(i-1) else stop("x"); `x ... y` <- function() a(8); z <- function() `x ... y`(); z()',
       "z ... x ... y -> a -> a -> a -> a -> a -> a -> a -> a -> a"],
     // (the frames of lapply, sapply, Map and do.call, and FUN for the function lapply applies, count too: #15925,
@@ -155,6 +142,12 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
     const result = rill(source, ROOT);
     assert.equal(result.status, 1, source);
     assert.match(result.stderr, new RegExp(`\nCalls: ${calls.replace(/[.()]/g, "\\$&")}\n`), source);
+  }
+  // (an error whose call is not the program's prints its message alone, without a Calls: line)
+  for (const source of ['with(list(x = ""), read.csv(text = x))', 'f <- function() read.csv(text = ""); f()']) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stderr, "Error: no lines available in input\n", source);
   }
   const lines = py(`
 import json
@@ -182,37 +175,37 @@ print(json.dumps([_calls_line(f) for f in [
   ]);
 });
 
-test("deferred callback arguments retain the table refusal policy", () => {
+test("callbacks over a table without dimnames, and tables as their options", () => {
   const rows = py(`
 import json, _rill
 from _rill.eval import Session
 from _rill.values import RVector
 codes = [
-    ("lapply", "lapply(t,function(x)x)"),
-    ("sapply", "sapply(t,function(x)x)"),
-    ("vapply", "vapply(t,function(x)x,0L)"),
-    ("apply", "apply(t,1L,function(x)x)"),
-    ("mapply", "mapply(function(x)x,t)"),
-    ("vapply", "vapply(1L,function(x)x,t)"),
-    ("sapply", "sapply(1L,function(x)x,simplify=t)"),
-    ("mapply", "mapply(function(x)x,integer(0),SIMPLIFY=t)")]
+    "lapply(t,function(x)x)",
+    "sapply(t,function(x)x)",
+    "vapply(t,function(x)x,0L)",
+    "apply(t,1L,function(x)x)",
+    "mapply(function(x)x,t)",
+    "sapply(1L,function(x)x,simplify=t)",
+    "mapply(function(x)x,integer(0),SIMPLIFY=t)",
+    "vapply(1L,function(x)x,t)"]
 rows = []
 for shape in ([2], [1,2]):
     table = RVector("integer", [1,1], {"dim":RVector("integer",shape),"class":RVector("character",["table"])})
-    for name, code in codes:
+    for code in codes:
         out, err = [], []
         sess = Session(out.append, err.append)
         sess.globals["t"] = table
         status = _rill._run(sess,code,err.append)
-        rows.append([name,status,"".join(out),"".join(err)])
+        rows.append([status,"".join(out),"".join(err)])
 print(json.dumps(rows))
 `);
-  assert.equal(rows.length, 16);
-  for (const [name, status, stdout, stderr] of rows) {
-    assert.equal(status, 1);
-    assert.equal(stdout, "");
-    assert.equal(stderr, `Error: Sagebrush's R doesn't support ${name}() of a table yet\n`);
-  }
+  // (R 4.5.3's output; it has an error of its own for the last, "values must be length 2", which Rill refuses)
+  const list = "[[1]]\n[1] 1\n\n[[2]]\n[1] 1\n\n", two = "[1] 1 1\n";
+  const refused = [1, "", "Error: Sagebrush's R doesn't support vapply with this kind of FUN.VALUE yet\n"];
+  const shape = (applied: string) =>
+    [...[list, two, two, applied, two, "[1] 1\n", "list()\n"].map((out) => [0, out, ""]), refused];
+  assert.deepEqual(rows, [...shape(two), ...shape("     [,1]\n[1,]    1\n[2,]    1\n")]);
 });
 
 test("table gap errors precede right/max/width errors without claiming wrapper diagnostic bytes", () => {
@@ -232,8 +225,9 @@ const ESCAPES = [
   "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
-  'readLines("https://example.invalid/")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
-  'cat("a", file = "made-by-rill")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'setwd("/")',
+  'readLines("https://example.invalid/")', 'file("made-by-rill", "wb")', 'file.rename("x", "y")',
+  'dir.create("made-by-rill")', 'unlink("x", recursive = TRUE)', 'file.remove("*.txt")',
+  'writeLines("a", "made-by-rill", useBytes = TRUE)', 'cat("a", file = "|cmd")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'setwd("/")',
   'install.packages("x")', "library(x)",
 ];
 // (Sys.getenv() and Sys.setenv() are no longer here: since X3-R they read and write only the session's synthetic
@@ -290,9 +284,19 @@ test("§9: names reach only R's variables and Rill's builtins, never the host's"
 // (the test review's T-a, the correctness review's R1) each escape as written, with an assignment as its first argument, and with an output
 // as its first argument: a refusal before any argument runs leaves x as it was and prints nothing
 const effectful = (src: string) => [src, src.replace("(", "(x <- 2, "), src.replace("(", '(cat("out"), ')];
-const VARIANTS = ESCAPES.flatMap(effectful).concat(['cat(x <- 2, file = "made-by-rill")', 'cat(cat("out"), file = "made-by-rill")']);
+const VARIANTS = ESCAPES.flatMap(effectful).concat([
+  'cat(x <- 2, file = "https://example.invalid/")', 'cat(cat("out"), file = "|cmd")',
+  'writeLines(cat("out"), "*.txt")', 'file.remove(cat("out"), "x?")',
+  'unlink(cat("out"), recursive = TRUE)', 'cat(cat("out"), file = "x", append = NA)',
+  'cat(cat("out"), file = file("x", "wb"))', 'writeLines(cat("out"), file("|bad", "w"))',
+  'writeLines(cat("out"), gzfile("x"))', 'cat(cat("out"), file = "stdin")',
+  'readLines("unused", n = cat("x"))', 'scan("unused", what = cat("x"))',
+]);
 
-test("§9: no escape, in any variant, changes the session or prints anything", () => {
+test("§9: no escape, in any variant, changes the session or files or prints anything", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-variants-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of ["x", "x.txt"]) writeFileSync(join(dir, name), "keep");
   const got = py(`
 import json, _rill
 from _rill.eval import Session, RError, NotSupported
@@ -312,8 +316,10 @@ for src in ${JSON.stringify(VARIANTS)}:
     if (sorted(s.globals), s.globals["x"].data) != before:
         results.append("changed: " + src)
 print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open_bytes(), "depth": s.depth}))
-`);
+`, dir);
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
+  assert.deepEqual(readdirSync(dir).sort(), ["x", "x.txt"]);
+  for (const name of ["x", "x.txt"]) assert.equal(readFileSync(join(dir, name), "utf8"), "keep");
 });
 
 // (design §9: read.csv reads its text = string only) a text naming a file is read as CSV text, never opened; a file,
@@ -435,7 +441,9 @@ test("a typed lookup past an attached binding refuses a dataset Rill doesn't hol
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.equal(r.stderr, "Error: Sagebrush's R doesn't support dataset 'Nile' yet\n", src);
+    // (attach()'s message first, as R prints it)
+    assert.equal(r.stderr, "The following object is masked from package:datasets:\n\n    Nile\n\n" +
+                 "Error: Sagebrush's R doesn't support dataset 'Nile' yet\n", src);
   }
   // (one Rill holds is found: exists("rivers", mode = "numeric") is TRUE, as in R)
   assert.equal(rill('attach(list(rivers = "x")); exists("rivers", mode = "numeric")', ROOT).stdout, "[1] TRUE\n");
@@ -443,8 +451,7 @@ test("a typed lookup past an attached binding refuses a dataset Rill doesn't hol
 
 test("match.call() refuses the calls whose R form Rill doesn't make, never shows them wrong", () => {
   // (R 4.5.3 shows its own code's expressions in a builtin's call: lapply's FUN(x = X[[i]]), Map's
-  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3); and a
-  // named empty argument doesn't keep its formal, f(x = , 2) is f(x = 2))
+  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3))
   for (const [src, what] of [
     ["f <- function(x) match.call(); lapply(1:2, f)[[1]]", "a call a builtin made"],
     ["f <- function(x, y) match.call(); Map(f, 1, 2)[[1]]", "a call a builtin made"],
@@ -452,12 +459,80 @@ test("match.call() refuses the calls whose R form Rill doesn't make, never shows
     ['g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)', "a call a builtin made"],
     ['f <- function(x) match.call(); do.call("f", list(1), quote = TRUE)', "a call a builtin made"],
     ['f <- function(x, y) match.call(); do.call("f", list(1:3, list(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
-    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
-    ["f <- function(x, y) match.call(); f(x = , 2)", "a call with an empty named argument"]] as const) {
+    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"]] as const) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support match\\.call\\(\\) of ${what} yet\\n$`), src);
+  }
+});
+
+test("a builtin refuses a named empty argument R would dispatch on or count", () => {
+  // (R 4.5.3 dispatches on the empty argument, and nargs() counts it: format(x = , factor("a")) is "1", diag(x = , 3)
+  // 1 by 1)
+  for (const [src, what] of [
+    ['d <- data.frame(a = 1:3, b = 4:6); subset(x = , d, a > 1)', "subset() with an empty x = and a value for it"],
+    ['d <- data.frame(a = 1:3); subset(d, x = , a > 1)', "subset() with an empty x = and a value for it"],
+    ['f <- function(...) format(...); f(x = , factor("a"))', "format() with an empty x = and a value for it"],
+    ['f <- function(...) as.Date(...); f(x = , "2024-01-02")', "as.Date() with an empty x = and a value for it"],
+    ['f <- function(...) diff(...); f(x = , c(1, 5))', "diff() with an empty x = and a value for it"],
+    ['f <- function(...) summary(...); f(object = , factor("a"))', "summary() with an empty object = and a value for it"],
+    ['f <- function(...) print(...); f(x = , 1)', "print() with an empty x = and a value for it"],
+    ['f <- function(...) str(...); f(object = , 1)', "str() with an empty object = and a value for it"],
+    ['f <- function(...) weekdays(...); f(x = , as.Date(1))', "weekdays() with an empty x = and a value for it"],
+    ['f <- function(...) months(...); f(x = , as.Date(1))', "months() with an empty x = and a value for it"],
+    ['f <- function(...) droplevels(...); f(x = , factor("a"))', "droplevels() with an empty x = and a value for it"],
+    ['f <- function(...) mean(...); f(x = , c(1, 2))', "mean() with an empty x = and a value for it"],
+    ['f <- function(...) seq(...); f(from = , 5)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(from = , 3:7)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(from = , 2.5)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(5, by = )', "seq() with a named empty argument"],
+    ['f <- function(...) diag(...); f(x = , 3)', "diag() with a named empty argument"],
+    ['f <- function(...) diag(...); f(3, nrow = )', "diag() with a named empty argument"]] as const) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, `Error: Sagebrush's R doesn't support ${what} yet\n`, src);
+  }
+});
+
+test("seq() with a factor by warns without R's internal call", () => {
+  // (R 4.5.3's warning also names a call of its own)
+  for (const [by, message] of [["factor(1)", "\u2018/\u2019 not meaningful for factors"],
+                               ["ordered(1)", "'/' is not meaningful for ordered factors"]]) {
+    const r = rill(`seq(1, 2, by = ${by})`, ROOT);
+    assert.equal(r.status, 1, by);
+    assert.equal(r.stdout, "", by);
+    assert.equal(r.stderr, `Error in seq.default(1, 2, by = ${by}) : invalid '(to - from)/by'\n` +
+      `Calls: seq -> seq.default\nIn addition: Warning message:\n${message} \n`, by);
+  }
+});
+
+test("seq() refuses the factor arguments whose NA arithmetic it doesn't make", () => {
+  // (R 4.5.3 warns and gives NA or an error; a factor is never read as its codes)
+  for (const src of ['seq(factor(1), 3, by = 1)',
+                     'seq(1, factor(3), by = 1)',
+                     'seq(1, by = factor(1), length.out = 3)',
+                     'seq(factor(5), length.out = 3)',
+                     'seq(to = factor(5), length.out = 3)',
+                     'seq(1, factor(5), length.out = 3)',
+                     'seq(factor(5), factor(5), length.out = 2)',
+                     'seq(1, 2, by = as.Date(1))']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support seq\(.* yet\n$/, src);
+  }
+});
+
+test("order(method = \"radix\") refuses a complex key beside a classed one", () => {
+  // (R 4.5.3 stops with an error)
+  for (const src of ['order(factor(c("a", "a")), c(2i, 1i), method = "radix")',
+                     'order(I(c(1, 1)), c(2i, 1i), method = "radix")']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support order\(method = "radix"\) of a complex key beside a classed one yet\n$/, src);
   }
 });
 
@@ -632,15 +707,15 @@ test("x[i] <- value keeps x's class, levels, units and dim, as R's [<- methods d
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(1, 3)] <- c(\"z\", \"b\"); f",
      "[1] <NA> b    b   \nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, c(1, 3), value = c(\"z\", \"b\")) :\n  invalid factor level, NA generated\n", 0],
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[1:2] <- c(\"z\", \"b\", \"a\")",
-     "", "Warning messages:\n1: In `[<-.factor`(`*tmp*`, 1:2, value = c(\"z\", \"b\", \"a\")) :\n  invalid factor level, NA generated\n2: In x[...] <- m :\n  number of items to replace is not a multiple of replacement length\n", 0],
+     "", "Warning messages:\n1: In `[<-.factor`(`*tmp*`, 1:2, value = c(\"z\", \"b\", \"a\")) :\n  invalid factor level, NA generated\n2: number of items to replace is not a multiple of replacement length \n", 0],
     ["d <- as.Date(c(1, 2)) - as.Date(0); d[1] <- 5; d; d[2] <- difftime(as.Date(14), as.Date(0), units = \"weeks\"); d; w <- difftime(as.Date(10), as.Date(0), units = \"weeks\"); w[2] <- 3; w",
      "Time differences in days\n[1] 5 2\nTime differences in days\n[1]  5 14\nTime differences in weeks\n[1] 1.428571 3.000000\n", "", 0],
     ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- as.Date(9); d; d[3] <- as.Date(1); d",
      "           u            v \n\"1970-01-02\" \"1970-01-10\" \n           u            v              \n\"1970-01-02\" \"1970-01-10\" \"1970-01-02\" \n", "", 0],
     ["x <- as.Date(1:3); x[c(NA, 1)] <- c(1, 2)",
-     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(NA, 1)] <- c(\"a\", \"b\")",
-     "", "Error in x[...] <- m : NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.factor\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
   ];
   for (const [src, stdout, stderr, status] of cases) {
     assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
@@ -667,15 +742,15 @@ test("x[i] <- value: one-way arrays by name, empty values and method diagnostics
     ["f <- factor(c(\"a\", \"b\")); f[rep(FALSE, 3)] <- character(0); typeof(f); f; f[] <- \"q\"",
      "[1] \"integer\"\n[1] a    b    <NA>\nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, , value = \"q\") :\n  invalid factor level, NA generated\n", 0],
     ["f <- factor(c(\"a\", \"b\")); f[1] <- character(0)",
-     "", "Error in x[...] <- m : replacement has length zero\nCalls: [<- -> [<-.factor\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["d <- as.Date(1:3) - as.Date(0); d[1] <- numeric(0)",
-     "", "Error in NextMethod(\"[<-\") : replacement has length zero\nCalls: [<- -> [<-.difftime -> NextMethod\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["f <- factor(c(\"a\", \"b\")); f[[1]] <- c(\"a\", \"z\")",
-     "", "Error in x[[...]] <- m : more elements supplied than there are to replace\nCalls: [[<- -> [[<-.factor\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
+     "", "Error: more elements supplied than there are to replace\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
     ["f <- factor(c(\"a\", \"b\")); f[[1]] <- character(0)",
-     "", "Error in x[[...]] <- m : replacement has length zero\nCalls: [[<- -> [[<-.factor\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["a <- function() b(); b <- function() g(); g <- function() h(); h <- function() j(); j <- function() { d <- as.Date(1:3); d[c(NA, 1)] <- 1:2 }; a()",
-     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
   ];
   for (const [src, stdout, stderr, status] of cases) {
     assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
@@ -766,6 +841,31 @@ test("§8.5: a vector past the allowance is refused with R's message and Sagebru
     const big = rill("x <- 1:1e10", dir);
     assert.equal(big.status, 1);
     assert.match(big.stderr, /^Error: cannot allocate vector of size 74\.5 Gb\n(Not enough memory for this computation\.|This computation is larger than Sagebrush allows\.)\nA vector of 10000000000 numbers needs about /);
+    // (rows far past a data frame's last: R 4.5.3's message for d[2e9, "a"] <- 1L, recorded under ulimit -v 8000000)
+    for (const at of ['2e9, "a"', "2e9, "]) {
+      const far = rill(`d <- data.frame(a = 1:2); d[${at}] <- 1L`, dir);
+      assert.equal(far.status, 1);
+      assert.match(far.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
+      assert.doesNotMatch(far.stderr, /Traceback/);
+    }
+    const billion = rill("d <- data.frame(a = 1:2); d[1e9, 1] <- 0", dir);
+    assert.equal(billion.status, 1);
+    assert.match(billion.stderr, /^Error: cannot allocate vector of size 3\.7 Gb\n/);
+    // (new columns count too: a million rows of a thousand of them, refused before any is made)
+    for (const at of ['paste0("n", 1:1000)', ', paste0("n", 1:1000)', ", 2:1001"]) {
+      const wide = rill(`d <- data.frame(a = 1:1000000); d[${at}] <- 0`, dir);
+      assert.equal(wide.status, 1);
+      assert.match(wide.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
+      assert.doesNotMatch(wide.stderr, /Traceback/);
+    }
+    // (a mask of the cells names no new column: 100,000 rows of 3 columns are ordinary)
+    const mask = rill("d <- data.frame(x = c(NA, 1:99999), y = 2.5, z = 'a'); d[is.na(d)] <- 0; d[d == 2.5] <- 1; sum(is.na(d)); sum(d$y); dim(d)", dir);
+    assert.equal(mask.stderr, "");
+    assert.equal(mask.stdout, "[1] 0\n[1] 1e+05\n[1] 100000      3\n");
+    // (rows past the engine's largest slice assignment)
+    const bound = rill('x <- data.frame(x = 1:150000, row.names = paste0("r", 1:150000)); dim(rbind(x, x))', dir);
+    assert.equal(bound.status, 0);
+    assert.equal(bound.stdout, "[1] 300000      1\n");
     // (a size past any host's limits is computed in Python integers, never an overflow or a host error)
     const huge = rill("1:4e15", dir);
     assert.equal(huge.status, 1);
@@ -872,7 +972,7 @@ test("print(max =) of a named matrix it doesn't shorten prints the matrix and it
   const short = rill(base + "print(m, max = 3)", ROOT);
   assert.equal(short.status, 1);
   assert.equal(short.stdout, "");
-  assert.match(short.stderr, /print\(max =\) of this kind of value/);
+  assert.match(short.stderr, /printing a matrix with element names longer than max\.print/);
 });
 
 test("matrix() and array() keep dimnames of only NULL or empty parts, so they take precedence in arithmetic (#5039)", () => {
@@ -1010,10 +1110,10 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 real_cat = B._cat
 peak = [0]
-def measured(sess, args):
+def measured(sess, args, sep):
     tracemalloc.start()
     try:
-        real_cat(sess, args)
+        return real_cat(sess, args, sep)
     finally:
         peak[0] = tracemalloc.get_traced_memory()[1]
         tracemalloc.stop()
@@ -1068,6 +1168,76 @@ print(json.dumps(out))
   for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
     assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
+// (#22751's review) Filter()'s answers and the elements as.list() makes are counted before they are built, as are a
+// list's keys in duplicated() and its elements' text: the measured peak stays within the reservation, and under a
+// small allowance each is refused before much is built
+test("§8.5: Filter(), as.list(), duplicated() and a list's text stay within their reservations (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+allowance, small = mem._allowance, mem.SMALL_BYTES
+out = {}
+for before, code in [
+        ('flags <- rep(TRUE, 1000)', 'x <- Filter(function(i) flags, 1:100)'),
+        ('flags <- rep("TRUE", 1000)', 'x <- Filter(function(i) flags, 1:100)'),
+        ('flags <- factor(rep("TRUE", 1000))', 'x <- Filter(function(i) if (i == 1) 1 else flags, 1:100)'),
+        ('d <- as.Date(1:4000)', 'x <- as.list(d)'),
+        ('d <- as.Date(setNames(1:4000, paste0("n", 1:4000)))', 'x <- as.list(d)'),
+        ('d <- 1:40000', 'x <- as.list(d)'),
+        ('d <- list(1:40000, 1:40000)', 'x <- duplicated(d)'),
+        ('d <- list(1:40000 + 0.5)', 'x <- as.character(d)')]:
+    # (run once unmeasured: a module's first use is no part of it)
+    run(before)
+    run(code)
+    run("x <- NULL")
+    reserved[0] = 0
+    tracemalloc.start()
+    run(code)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    held = reserved[0]
+    run("x <- NULL")
+    mem._allowance, mem.SMALL_BYTES = (lambda: (100000 - mem.open_bytes(), None)), 0
+    tracemalloc.start()
+    try:
+        run(code)
+        refused = False
+    except _memguard.SagebrushMemoryError:
+        refused = True
+    built = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    mem._allowance, mem.SMALL_BYTES = allowance, small
+    out[before + "; " + code] = [peak, held, refused, built, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
+  assert.equal(got.length, 8);
+  for (const [code, [peak, reserved, refused, built, open]] of got) {
+    assert.ok(peak > 400000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(refused, `${code}: refused under a 100,000-byte allowance`);
+    assert.ok(built < peak / 2, `${code}: refused before it was built (${built} of ${peak} bytes)`);
+    assert.equal(open, 0, code);
   }
 });
 
@@ -1146,6 +1316,79 @@ print(json.dumps(out))
     assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
     assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// data frames and matrices (lib/_rill/dfassign.py): new columns and the cells negative subscripts choose are reserved
+// before they are made (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: assigning new columns or past negative subscripts stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for c in ['d <- data.frame(x = 1:1000)', 'm <- matrix(TRUE, 400, 400)', 'k <- matrix(1:160000, 400)',
+          'l <- data.frame(x = c(NA, 1:39999), y = 2)',
+          # (the modules imported before measuring: their code isn't sized by the data)
+          'invisible({e <- data.frame(a = 1); e["b"] <- 0; e[, 2:3] <- 0; w <- matrix(1:4, 2); w[-1, -1] <- 0.5; '
+          'e <- data.frame(a = c(1, NA)); e[is.na(e)] <- 0; e[e == 1] <- 2})']:
+    s.evaluate(parse(c)[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['d[, 2:1001] <- 0L', 'd[paste0("n", 1:1000)] <- 0', 'm[-1, -1] <- FALSE', 'k[-1, ] <- 0.5',
+             'l[is.na(l)] <- 0', 'l[l == 2] <- 5']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// data frames and matrices: refused in words, never another answer than R 4.5.3's
+test("data frames, cor(), cov() and var() refuse what they don't follow R in", () => {
+  for (const [src, what] of [
+    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3))", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
+    ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
+    ["cov(matrix(1:6, 3), use = 'pairwise.complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
+    ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
+    ["var(matrix(1:6, 3))", "var\\(\\) of a matrix or a value with attributes \\(A3's matrices\\)"],
+    ["expand.grid(x = c(a = 1, b = 2), y = 1:2)", "expand.grid\\(\\) of a vector with element names"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- matrix(5:6, 2)', "\\[<- of a data frame's column with a matrix"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- integer()', "\\[<- of a data frame with no values"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[1, ] <- 4:6', "\\[<- of several columns of a data frame with more values than cells"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, c(0, 1)] <- 7', "\\[<- of a data frame with column 0"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[2.5, ] <- 7', "\\[<- of a data frame with a fractional subscript past its last row"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[matrix(c(Inf, 1), 1, 2)]', "selecting from a data frame with a matrix past the integer range"],
+    ['d <- data.frame(a = 1:2, b = 3:4); row.names(d) <- c(p = 1L, q = 2L)', "integer row names that have names of their own"],
+    ['!data.frame(g = factor("a"), n = 1)', "! of a data frame with a column of this kind"],
+    ['which(array(1:3, 3, dimnames = list(c("a", "b", "c"))) == 2, arr.ind = TRUE)', "which\\(\\) of an array"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`Sagebrush's R doesn't support ${what} yet\n$`), src);
   }
 });
 
@@ -1632,7 +1875,7 @@ test("§8.5: numbers turned into strings admit their long text at a large scipen
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
-import _rill
+import _rill, _rill.vecops, _rill.mkfactor  # (loaded before the measure: compiling a module isn't the value's memory)
 from _rill import mem
 from _rill.eval import Session
 reserved = [0]
@@ -1702,7 +1945,7 @@ test("§8.5: long number text is refused before it is built when it doesn't fit 
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
-import _rill
+import _rill, _rill.mkfactor  # (mkfactor.py loaded before the measure)
 from _rill import mem
 from _rill.eval import Session
 CASES = [("options(scipen = 56); x <- rep(1e60 + 1e60i, 10000)", "r <- as.character(x)", 1500000),
@@ -1713,7 +1956,11 @@ res = []
 for setup, code, cap in CASES:
     out = []
     s = Session(out.append, out.append)
+    # (the modules it loads aren't part of what it builds: compiling mkfactor.py alone takes 0.7 MB)
+    _rill._run(s, "w <- factor(1, levels = 1)", out.append)
     _rill._run(s, setup, out.append)
+    # (the modules the case imports at their first call, compiled outside the measure)
+    _rill._run(s, "w <- factor(1); w <- as.character(1i)", out.append)
     mem._allowance = lambda: (cap, None)
     tracemalloc.start()
     st = _rill._run(s, code, out.append)
@@ -1819,7 +2066,161 @@ print(json.dumps(res))
   assert.equal(open2, 0, "nothing left open");
 });
 
-test("§9: file reads use the session HOME and the working directory, and leave no write route", () => {
+// (the text functions, textfns.py) gsub, strrep and strsplit can make far more than they are given: the result is
+// measured first, reserved, then built; refused with nothing built when it doesn't fit. Measured on the host's CPython.
+test("§8.5: gsub, strrep, strsplit and gregexpr admit their whole peak, or are refused first (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.append("lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, 's <- strrep("a,", 200000); b <- strrep("b", 100000); v <- rep(c("a,b", "x"), 10000); n <- 0', out.append)
+_rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000); k <- paste0("k", 1:20000); ab <- strrep("ab", 100000); ba <- strrep("a ", 100000); wb <- strrep("😀b", 30000); A <- paste0(strrep("a", 1000000), "z")', out.append)
+_rill._run(s, 'al <- strrep(paste0(strrep("a", 300), "b"), 20000); en <- rep("a", 30000); er <- regexpr("[a]", en); eg <- gregexpr("[a]", en); n <- "ab"; regmatches(n, regexpr("[a]", n)) <- "z"', out.append)
+_rill._run(s, 'n <- sub("a", "b", "a"); n <- strtoi("1")', out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+def measure(code):
+    del out[:]
+    reserved[0] = 0
+    tracemalloc.start()
+    st = _rill._run(s, code, out.append)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return [st, peak, reserved[0], mem.open_bytes(), "".join(out)[:60]]
+res = {"ran": {}, "refused": {}}
+for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- gsub("a", "\\\\\\\\0\\\\\\\\1b", s)', 'y <- strrep("ab", 1e6)',
+             'y <- strsplit(s, ",")', 'y <- strsplit(s, "")', 'y <- strsplit(v, ",")', 'y <- gregexpr("a", s)',
+             'y <- gregexpr("a", v)', 'y <- chartr("a-z", "A-Z", v)', 'y <- chartr("a", "😀", s)',
+             'y <- grep("a", rep(v, 5))', 'y <- grep("a", rep(v, 5), invert = TRUE)', 'y <- regmatches(v, regexpr("a", v))', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)',
+             'y <- gsub("x?a|a", "-", s)', 'y <- strsplit(s, "a*,a*")', 'y <- sub("a*,?a*", "-", v)',
+             'y <- gsub("[a]", "0123456789", s)', 'y <- gsub("([a])", "<\\\\\\\\1>", s)', 'y <- gsub("x*", "-", s)', 'y <- strsplit(s, "[,]")',
+             'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- regexpr("[b]", rep(v, 5))', 'y <- regexpr("(a)(,)", v, perl = TRUE)',
+             'y <- gregexpr("[a]", s)', 'y <- gregexpr("([a])", v, perl = TRUE)', 'y <- regexec("([a]),", v)', 'y <- regexpr("(ab)*", ab, perl = TRUE)', 'y <- v; regmatches(y, regexpr("[b]", v)) <- "zz"', 'y <- A; regmatches(y, regexpr("z", y, fixed = TRUE)) <- "😀"',
+             'y <- v; regmatches(y, gregexpr("[ab]", v)) <- "zz"', 'y <- w; regmatches(y, regexpr("^.", w)) <- "z"', 'y <- gregexpr("a+", al)', 'y <- grep("[a]", rep(v, 5), value = TRUE)',
+             'y <- gsub(s, "😀", s, fixed = TRUE)', 'y <- sub("a", "😀", s)', 'y <- grepl(s, w, fixed = TRUE)', 'y <- regexpr(s, w, fixed = TRUE)', 'y <- gregexpr(s, w, fixed = TRUE)', 'y <- strsplit(w, s, fixed = TRUE)',
+             'y <- gsub("😀", s, "😀")', 'y <- strtoi(d)', 'y <- strtoi("10", rep(10, 1e5))', 'y <- regexpr("c", l)', 'y <- gregexpr("c", l)',
+             'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))',
+             'y <- grepl(factor(s), w, fixed = TRUE)', 'y <- grepl(list(s), w, fixed = TRUE)', 'y <- strsplit(w, factor(s), fixed = TRUE)',
+             'y <- sub("(?:ab|c)*", "-", ab, perl = TRUE)', 'y <- sub("(?:a(?:b|c)|d)*", "-", ab, perl = TRUE)', 'y <- sub("([ab])*", "\\\\\\\\1", ab)', 'y <- sub("^(a)(b)(a)(b)(ab)*", "\\\\\\\\1", ab)', 'y <- grepl("^(?:a(?:b)?(?:cd)?(?:ef)?)*$", ab, perl = TRUE)', 'y <- grepl("(?:a[b]{1})*", ab, perl = TRUE)', 'y <- grepl("^(?:\\\\\\\\b[ab]\\\\\\\\b\\\\\\\\b.)*$", ba, perl = TRUE)', 'y <- sub("(?:\\\\\\\\B[ab]\\\\\\\\B)+", "-", ab, perl = TRUE)', 'y <- strsplit(wb, "^a|b")', 'y <- strsplit(k, k, fixed = TRUE)']:
+    res["ran"][code] = measure(code)
+    _rill._run(s, "y <- 0", out.append)
+given, mem._allowance = mem._allowance, lambda: (None, "no memory figure")
+for code in ['y <- strsplit("ak1b", rep(k[1:4097], 130), fixed = TRUE)']:
+    res["ran"][code] = measure(code)
+mem._allowance = given
+_rill._run(s, 'q <- strrep("a", 300000); q <- list(gregexpr("a", q)[[1]] - 2L); u <- rep(1L, 300000); z <- rep(",", 300000); uz <- rep("a", 300000)', out.append)
+res["errors"] = {code: measure(code) for code in ['regmatches(strrep("a", 9), q)', 'strsplit(u, z, fixed = TRUE)']}
+mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)
+for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(rep(b, 10), 1000)', 'strsplit(rep(s, 100), "")',
+             'gregexpr("", rep(s, 100))', 'gsub("[a]", b, s)', 'strsplit(rep(s, 2), "x*")']:
+    res["refused"][code] = measure(code)
+mem._allowance = lambda: (max(0, 2000000 - mem.open_bytes()), None)
+for code in ['strsplit(uz, z, fixed = TRUE)', 'grepl("[a]", uz)', 'grepl("^$", uz)', 'regmatches(en, er) <- "z"', 'regmatches(en, eg) <- "z"']:
+    res["refused"][code] = measure(code)
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [st, peak, , open, said]] of Object.entries<any>(res.errors)) {
+    assert.equal(st, 1, `${code}: an error (${said})`);
+    assert.ok(peak < 1000000, `${code}: copied nothing before it (${peak} bytes)`);
+    assert.equal(open, 0, code);
+  }
+  for (const [code, [st, peak, reserved, open, said]] of Object.entries<any>(res.ran)) {
+    assert.equal(st, 0, `${code}: ran (${said})`);
+    assert.ok(peak > 100000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  for (const [code, [st, peak, , open, said]] of Object.entries<any>(res.refused)) {
+    assert.equal(st, 1, `${code}: refused`);
+    assert.match(said, /^Error: cannot allocate/, `${code}: ${said}`);
+    assert.ok(peak < 1000000, `${code}: refused having held ${peak} bytes`);
+    assert.equal(open, 0, `${code}: the refusal gives back its reservation`);
+  }
+});
+
+// (textfns.py, regex.py) A pattern whose work isn't bounded, or whose match could differ from R's, is refused, never
+// handed to an engine: before any argument runs where the call shows it, and when it is reached otherwise. Loaded at
+// its first call.
+test("unproved regular expressions are refused, before any argument runs when the pattern is a constant", () => {
+  const src = `
+import json, sys
+sys.path.append("lib")
+import _rill
+_rill.run_cases([["start", "paste(1)"]])
+loaded = "_rill.textfns" in sys.modules
+x = '{cat("ran"); "a"}'
+now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\\\\1", "", %s)' % x, 'grep("(a|a)*b", %s)' % x,
+       'regexpr("(a*)*", %s)' % x, 'gregexpr("a?(ab)?", %s)' % x, 'strsplit(%s, "(a*)*")' % x, 'sub("(.*?)-", "", %s, fixed = FALSE)' % x,
+       'gsub("a++", "", %s, perl = TRUE)' % x, 'regexec("(a|ab)(c|bcd)", %s, ignore.case = TRUE)' % x,
+       'grepl("a", %s, fixed = TRUE, useBytes = TRUE)' % x,
+       'grepl("é", %s, ignore.case = TRUE)' % x, 'gsub("\\\\\\\\W{2}", "é", %s)' % x, 'grepl("[^B-b]", %s, ignore.case = TRUE)' % x, 'grepl("\\\\\\\\1(a)", %s)' % x,
+       'regexec("a", %s, perl = TRUE)' % x, 'regexec("a", %s, perl = TRUE, fixed = TRUE)' % x,
+       'grepl("a++", %s, perl = TRUE)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = FALSE)' % x,
+       'sub("%s", "", %s)' % ("a" * 1464, x), 'grepl("%sa", %s)' % ("a|" * 900, x), 'sub("(%s)", "", %s)' % ("a" * 1400, x),
+       'grepl("(?:(?:ab){255}){255}", %s, perl = TRUE)' % x, 'grepl("(?<=(?:(?:a{255}){255}){255})b", %s, perl = TRUE)' % x]
+later = ['p <- "(a*)*"; grepl(p, %s)' % x, 'regexec("a", %s, perl = T)' % x, 'grepl("a++", %s, perl = T)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = F)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
+         'gsub("([a-z]+[0-9])+", "", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
+         'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'grepl("[ab]{1,60}\\\\\\\\b", {cat("ran"); strrep("a", 1e6)})',
+         'cat("ran"); P <- paste(rep(paste0(c(letters, LETTERS, 0:9), "?", collapse = ""), 4), collapse = ""); strsplit("a", c("a", paste0(P, 1:20)))', 'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
+         'i <- TRUE; regexpr("(a*)*", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "(a*)*"))',
+         'grepl(paste0(strrep("(?:b|c|d|)", 100), "Q"), {cat("ran"); rep("", 1e6)}, perl = TRUE)', 'f <- factor(rep("bb", 3), levels = c("bb", "é")); cat("ran"); grepl("\\\\\\\\W{2}", f)',
+         'grepl("(a", {cat("ran"); factor(c("a", "a"))})', 'grep("(a", {cat("ran"); factor(c("a", "a"))}, perl = TRUE)']
+print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later", c] for c in later])]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [loaded, rows] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
+  assert.equal(rows.length, 42);
+  for (const { id, stdout, stderr, status } of rows) {
+    assert.match(stderr, /^Error: Sagebrush's R doesn't support \w+\(\) with [^\n]* yet\n$|^Error: Sagebrush's R doesn't support \w+\((useBytes|perl) = TRUE\) yet\n$/);
+    assert.equal(status, 1);
+    if (id === "now") assert.equal(stdout, "", stderr);
+    else assert.match(stdout, /^ran/, stderr);
+  }
+});
+
+// (textfns.py) Match data changed after regexpr() or gregexpr() made it is refused, never read as something else and
+// never a Python error; regmatches() takes a logical invert only.
+test("regmatches() refuses match data that isn't as regexpr() and gregexpr() give it", () => {
+  const src = `
+import json, sys
+sys.path.append("lib")
+import _rill
+first = 'x <- "abcabc"; m <- regexpr("b", x); g <- gregexpr("b", x); '
+rows = ['regmatches(x, m * NaN)', 'regmatches(x, m * Inf)', 'regmatches(x, m + 0.5)', 'regmatches(x, m + 2147483645)',
+        'regmatches(x, m - 2L, invert = TRUE)', 'regmatches(x, list(g[[1]] * c(1, -1)))',
+        'regmatches(x, list(g[[1]] * c(-0.5, 1)), invert = TRUE)', 'regmatches(x, list(g[[1]] * NaN))',
+        'regmatches(x, list(6L - g[[1]]), invert = TRUE)', 'regmatches(x, list(6L - g[[1]]), invert = NA)',
+        'regmatches(x, g, invert = 1L)', 'regmatches(x, m, invert = 0)',
+        'regmatches(x, m * NaN) <- "z"', 'regmatches(x, list(g[[1]] * c(-0.5, 1))) <- "z"', 'regmatches(x, list(6L - g[[1]])) <- "z"',
+        'regmatches(x, m, invert = 0) <- "z"']
+print(json.dumps(_rill.run_cases([[r, first + r] for r in rows] + [["fine", first + 'regmatches(x, m + 1L)']])))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(rows.length, 17);
+  assert.equal(rows.pop().stdout, '[1] "c"\n');
+  for (const { id, stdout, stderr, status } of rows) {
+    assert.match(stderr, /^Error: Sagebrush's R doesn't support regmatches\(/, id);
+    assert.deepEqual([stdout, status], ["", 1], id);
+  }
+});
+
+test("§9: file reads use the session HOME and the working directory, and refuse unsupported destinations before effects", () => {
   const rows = py(String.raw`
 import json, _rill
 p = "rill-tests/files/data"
@@ -1831,9 +2232,9 @@ cases = [
     ("missing", 'readLines("' + p + '/absent")'),
     ("directory", 'scan("' + p + '")'),
     ("fields", 'scan("' + p + '/fields.csv", what = "", sep = ",", quiet = TRUE)[1:3]'),
-    ("write", 'file(cat("effect"), "w")'),
-    ("append", 'op <- "a"; f <- file("unused", op)'),
-    ("write-mode", 'f <- file("unused", "w")'),
+    ("write", 'file(cat("effect"), "w+")'),
+    ("append", 'op <- "ab"; f <- file("unused", op)'),
+    ("write-mode", 'f <- file("unused", "wb")'),
     ("encoding", 'readLines(cat("effect"), encoding = "latin1")'),
     ("conn-encoding", 'f <- file("unused", encoding = "latin1")'),
     ("fileEncoding", 'scan(cat("effect"), fileEncoding = "UTF-8")'),
@@ -1845,10 +2246,10 @@ cases = [
     ("empty-home", 'Sys.setenv(HOME = ""); file("~/unused")'),
     ("url-effect", 'readLines("file://unused", n = cat("effect"))'),
     ("scan-effect", 'scan("file://unused", what = cat("effect"))'),
-    ("count-effect", 'readLines(cat("effect"), "bad")'),
-    ("write-effect", 'writeLines(cat("effect"), "unused")'),
-    ("output", 'f <- file("unused"); writeLines("x", f)'),
-    ("path-output", 'writeLines("x", "unused")'),
+    ("count-effect", 'readLines(cat("effect"), 1e10)'),
+    ("write-effect", 'writeLines(cat("effect"), "unused", useBytes = FALSE)'),
+    ("update-mode", 'f <- file("unused", "r+")'),
+    ("path-output", 'writeLines("x", "file://unused")'),
 ]
 for name in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
     cases.append((name, name + '(cat("effect"))'))
@@ -1878,6 +2279,366 @@ print(json.dumps(_rill.run_cases(cases)))
   }
 });
 
+// Model the worker's PermissionError here too. web/test-shutil-worker.mjs exercises the actual switch.
+test("§9: denied Rill writes raise R errors and leave files alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-denied-"));
+  try {
+    writeFileSync(join(dir, "x"), "keep");
+    const rows = py(String.raw`
+import json, _rill
+from _rill import conns
+attempts = []
+def denied(path, *args):
+    attempts.append(path)
+    raise PermissionError(13, "Permission denied")
+conns.os.open = conns.os.unlink = denied
+rows = _rill.run_cases([
+    ("create", 'writeLines("a", "made-by-rill")'),
+    ("cat", 'cat("a", file = "made-by-rill")'),
+    ("file", 'file("made-by-rill", "w")'),
+    ("append", 'file("made-by-rill", "a")'),
+    ("truncate", 'writeLines("a", "x")'),
+    ("remove", 'file.remove("x")'),
+    ("unlink", 'print(unlink("x"))'),
+])
+print(json.dumps([attempts, rows]))
+`, dir);
+    assert.deepEqual(rows[0], [...Array(4).fill("made-by-rill"), "x", "x", "x"]);
+    for (const r of rows[1].slice(0, 5)) {
+      assert.equal(r.status, 1, r.id);
+      assert.equal(r.stdout, "", r.id);
+      assert.match(r.stderr, /^Error(:| in .*) cannot open the connection.*Permission denied/s, r.id);
+    }
+    assert.equal(rows[1][5].stdout, "[1] FALSE\n");
+    assert.match(rows[1][5].stderr, /cannot remove file.*Permission denied/);
+    assert.equal(rows[1][6].stdout, "[1] 1\n");
+    assert.deepEqual(readdirSync(dir), ["x"]);
+    assert.equal(readFileSync(join(dir, "x"), "utf8"), "keep");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§9: regular file writes and removal use the Python file layer", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-files-"));
+  try {
+    const run = (src: string) => {
+      const r = rill(src, dir);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stderr, "", src);
+      return r.stdout;
+    };
+    const bytes = () => readFileSync(join(dir, "x"), "utf8");
+    assert.equal(run('writeLines(c("a", NA, "🍋"), "x", sep = "|"); cat(1, 2, file = "x", append = TRUE, sep = "-")'), "");
+    assert.equal(bytes(), "a|NA|🍋|1-2");
+    assert.equal(run('cat("new", file = "x", append = FALSE); f <- file("x", "a"); writeLines("!", f); close(f)'), "");
+    assert.equal(bytes(), "new!\n");
+    assert.equal(run('f <- file("x", "w"); writeLines("é", f); cat("b", file = f); writeLines("c", f); close(f)'), "");
+    assert.equal(bytes(), "é\nbc\n");
+    assert.equal(run('writeLines(character(0), "x"); writeLines("z", file("y", "w")); writeLines("q", file("y", "a"))'), "");
+    assert.equal(bytes(), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), "z\nq\n");
+    // Route the recorded console examples through temporary files and compare the same bytes.
+    assert.equal(run('cat("a", sep = "\\n", file = file("y", "w")); cat("b\\n", file = file("y", "a"))'), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), recorded("rill-tests/core/test_4.R")["cat-sep-newline-one"].stdout);
+    assert.equal(run('writeLines(c("e1", "e2"), con = file("y", "w"))'), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), recorded("rill-tests/files/test_2.R").writelines.stderr);
+    assert.equal(run('f <- file("y", "w"); readLines("y"); writeLines("ok", f); close(f)'), "character(0)\n");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), "ok\n");
+    assert.equal(run('file.remove("x", "y"); print(unlink(c("x", "y")))'), "[1] TRUE TRUE\n[1] 0\n");
+    assert.deepEqual(readdirSync(dir), []);
+    assert.equal(run('cat("hello", file = "x"); print(unlink("x")); file.exists("x")'), "[1] 0\n[1] FALSE\n");
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (R makes tempdir() when it starts; Rill makes it at the first write into it, through the same file layer, private,
+// and removes it at exit: only its own directory and the plain files in it)
+test("§9: the session's temporary directory is made by the first write into it and removed at exit with the files the session wrote, never another's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-tempdir-"));
+  try {
+    // (the CLI's os has no symlink: the linked fixture is made here)
+    mkdirSync(join(dir, "fixture"));
+    writeFileSync(join(dir, "target"), "keep");
+    symlinkSync(join(dir, "target"), join(dir, "fixture", "link"));
+    mkdirSync(join(dir, "out"));
+    for (const name of ["dots", "dot", "slashes", "linked", "hard"]) writeFileSync(join(dir, "out", name), "keep\n");
+    symlinkSync(join(dir, "out"), join(dir, "fixture", "folder"), "dir");
+    linkSync(join(dir, "out", "hard"), join(dir, "fixture", "hard"));
+    const got = py(String.raw`
+import json, os, shutil, _rill
+from _rill import paths
+from _rill.eval import Session
+out = []
+def session(at=None):
+    s = Session(out.append, out.append)
+    if at:
+        s.r_tempdir = at
+    assert _rill._run(s, 'p <- tempfile(); q <- file.exists(c(tempdir(), p))', out.append) == 0
+    d = s.r_tempdir
+    assert s.globals["q"].data == [True, False] and not os.path.exists(d)
+    return s, d
+def write(s, code='writeLines("a", p)'):
+    out.clear()
+    return _rill._run(s, code, out.append)
+leave = lambda s: paths._remove_tempdir(s.r_tempdir, s.r_tempdir_at, s.r_tempfiles)
+res = {}
+s, d = session()
+assert write(s, 'writeLines("a", "elsewhere")') == 0 and not os.path.exists(d)
+assert write(s) == 0
+res["mode"] = oct(os.lstat(d).st_mode & 0o777)
+assert write(s, 'cat("b\\n", file = p, append = TRUE); q <- tempfile(); writeLines("q", q); file.remove(q); writeLines("r", q)') == 0
+leave(s)
+res["removed"] = not os.path.lexists(d)
+# a directory of that name that this session didn't make is neither used nor removed
+s, d = session()
+os.mkdir(d)
+res["foreign"] = [write(s), os.listdir(d)]
+os.rmdir(d)
+# replaced since: left alone, whether the new directory and a file of the old name in it get the old inodes or not
+res["replaced"] = []
+for name in ("keep", None):
+    for moved in (True, False):
+        s, d = session()
+        assert write(s) == 0
+        p = s.globals["p"].data[0]
+        if moved:
+            os.rename(d, d + "-old")
+        else:
+            shutil.rmtree(d)
+        os.mkdir(d)
+        with open(d + "/keep" if name else p, "w") as f:
+            f.write("a\n")
+        leave(s)
+        res["replaced"].append(len(os.listdir(d)))
+        shutil.rmtree(d)
+        if moved:
+            shutil.rmtree(d + "-old")
+# what others put in it stays: a file, a directory, a link and what it names, and a file of ours they changed
+s, d = session(os.path.abspath("Rtmp"))
+assert write(s) == 0
+p = s.globals["p"].data[0]
+os.mkdir(d + "/sub")
+os.rename("fixture/link", d + "/link")
+with open(p, "a") as f:
+    f.write("changed")
+leave(s)
+res["kept"] = [sorted(x if x in ("sub", "link") else "p" for x in os.listdir(d)), open("target").read()]
+os.unlink(d + "/link")
+shutil.rmtree(d)
+# a file outside is never the session's to remove, whatever its path says: there before or not, and whether that write
+# made the directory (the first one does); a name in the directory is, however it is written
+s, d = session(os.path.abspath("Rtmp"))
+def append(path):
+    return write(s, 'cat("more\\n", file = paste0(tempdir(), "%s"), append = TRUE)' % path)
+status = [append("/../out/dots"), append("/../out/new"), append("/.././/out//dot"), append("//../out/slashes")]
+os.rename("fixture/folder", d + "/folder")
+os.rename("fixture/hard", d + "/hard")
+status += [append("/folder/linked"), append("/folder/new2"), append("/hard")]
+status += [append("/./a"), append("//b"), append("/../Rtmp/c"), append("/folder/../Rtmp/e")]
+# made by another program, then only written to; and the session's own, changed by another program in between
+with open(d + "/theirs", "w") as f:
+    f.write("keep\n")
+status += [append("/theirs"), append("/both")]
+with open(d + "/both", "a") as f:
+    f.write("theirs\n")
+status += [append("/both")]
+leave(s)
+res["outside"] = [status, {x: open("out/" + x).read() for x in sorted(os.listdir("out"))}, sorted(os.listdir(d))]
+os.unlink(d + "/folder")
+shutil.rmtree(d)
+# replaced, then written to: the new directory is another's, the new file in it the session's
+s, d = session(os.path.abspath("Rtmp"))
+assert write(s) == 0
+shutil.rmtree(d)
+os.mkdir(d)
+assert write(s) == 0
+leave(s)
+res["adopted"] = os.path.isdir(d)
+shutil.rmtree(d, ignore_errors=True)
+# before the directory is made, a path that goes through it and out again isn't looked for (R's is there)
+s, d = session()
+res["early"] = [write(s, code % "paste0(tempdir(), '/../x')") for code in
+                ["file.exists(%s)", "readLines(%s)", "file(%s, 'r')", "unlink(%s)", "file.remove(%s)"]]
+res["early"].append(os.path.exists(d))
+print(json.dumps(res))
+`, dir);
+    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: [1, 1, 1, 1], kept: [["link", "p", "sub"], "keep"],
+      outside: [Array(14).fill(0), { dot: "keep\nmore\n", dots: "keep\nmore\n", hard: "keep\nmore\n", linked: "keep\nmore\n", new: "more\n", new2: "more\n", slashes: "keep\nmore\n" },
+        ["both", "folder", "hard", "theirs"]],
+      adopted: true, early: [1, 1, 1, 1, 1, false] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§9: recheck the opened file at each flush and close, refusing links and stale destinations; close touches no file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-stale-"));
+  try {
+    mkdirSync(join(dir, "folder"));
+    writeFileSync(join(dir, "folder", "keep"), "safe");
+    symlinkSync("folder/keep", join(dir, "link"));
+    symlinkSync("folder", join(dir, "parent"), "dir");
+    const results = py(String.raw`
+import json, os, _rill
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+def run(code):
+    out.clear()
+    status = _rill._run(s, code, out.append)
+    return [status, "".join(out)]
+# A directory on the way may be a link, as for Python's open (macOS's /tmp is one): the same file is written, and
+# its identity is still checked. The destination itself never is.
+assert run('f <- file("parent/new", "w"); cat("in", file = f); close(f)') == [0, ""]
+assert open("folder/new").read() == "in" and not os.path.islink("folder/new")
+assert run('file.remove("parent/new")')[0] == 0 and not os.path.exists("folder/new")
+for path in ["link", "folder"]:
+    for code in ['cat(cat("effect"), file = "%s")', 'writeLines("x", "%s")', 'file.remove("%s")', 'unlink("%s")']:
+        status, msg = run(code % path)
+        assert status == 1 and msg.startswith("Error: Sagebrush's R doesn't support"), (code, msg)
+assert run('unlink(c("folder/keep", "link"))')[0] == 1
+failures = []
+for mode in ["w", "a"]:
+    for change in ["moved", "removed", "replaced", "recreated"]:
+        assert run('f <- file("x", "' + mode + '"); writeLines("first", f)') == [0, ""]
+        if change == "removed":
+            os.unlink("x")
+        elif change == "recreated":
+            os.unlink("x")
+            with open("x", "w") as other:
+                other.write("keep")
+            os.utime("x", (0, 0))
+        elif change == "moved":
+            os.rename("x", "moved")
+        else:
+            with open("other", "w") as other:
+                other.write("keep")
+            os.replace("other", "x")
+        for code in ['writeLines("bad", f)', 'cat("bad", file = f)']:
+            failures.append(run(code))
+        # Closing has nothing left to write, so it touches no file (R 4.5.3: unlink(tmp); close(con) is no error).
+        assert run('close(f)') == [0, ""]
+        if change in ("replaced", "recreated"):
+            assert open("x").read() == "keep"
+            os.unlink("x")
+        else:
+            assert not os.path.exists("x")
+        if change == "moved":
+            assert open("moved").read() == "first\n"
+            os.unlink("moved")
+print(json.dumps(failures))
+`, dir);
+    assert.equal(results.length, 16);
+    for (const [status, message] of results) {
+      assert.equal(status, 1);
+      assert.match(message, /error writing to connection/);
+    }
+    assert.equal(readFileSync(join(dir, "link"), "utf8"), "safe");
+    assert.equal(readFileSync(join(dir, "parent", "keep"), "utf8"), "safe");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§8.5: output text and UTF-8 buffers stay within reservations, short writes and Stop release descriptors (measured)", () => {
+  const src = String.raw`
+import json, os, sys, tempfile, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import conns, mem
+from _rill.eval import Session
+from _rill.values import RVector
+out = []
+s = Session(out.append, out.append)
+s.globals["wide"] = RVector("character", ["🍋" * 400000, "abc"])
+reserved = 0
+enter = mem.Reservation.__enter__
+def spy(self):
+    global reserved
+    r = enter(self)
+    reserved = max(reserved, mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+active, requests = set(), []
+real_open, real_close, real_write = os.open, os.close, os.write
+def opened(path, flags, mode):
+    assert flags & os.O_NOFOLLOW and not active
+    fd = real_open(path, flags, mode)
+    requests.append(flags)
+    active.add(fd)
+    return fd
+def closed(fd):
+    active.remove(fd)
+    real_close(fd)
+def short(fd, data):
+    assert fd in active and mem.open_bytes() >= len(data)
+    return real_write(fd, data[:65536])
+def stop(fd, data):
+    raise KeyboardInterrupt()
+def run(code, cap):
+    global reserved
+    reserved = 0
+    out.clear()
+    requests.clear()
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    tracemalloc.start()
+    try:
+        st = _rill._run(s, code, out.append)
+        return st, tracemalloc.get_traced_memory()[1], reserved
+    finally:
+        tracemalloc.stop()
+        assert not active and not mem.open_bytes()
+ample = 32 << 20
+rows = []
+with tempfile.TemporaryDirectory() as d:
+    os.chdir(d)
+    conns.os.open, conns.os.close, conns.os.write = opened, closed, short
+    try:
+        for code in ['writeLines(wide, "x")', 'cat(wide, file = "x")']:
+            for cap in [0, 2000000]:
+                st, peak, charge = run(code, cap)
+                assert st == 1 and "cannot allocate" in "".join(out) and not requests and not os.path.exists("x")
+                if cap == 0:
+                    assert peak < 1000000
+            st, peak, charge = run(code, ample)
+            assert st == 0 and len(requests) == 1 and os.stat("x").st_size >= 1600003
+            rows.append([peak, charge])
+            os.unlink("x")
+        # A temporary file() passed directly to the writer must wait for both
+        # reservations. Refusing either one preserves existing bytes and names.
+        with open("keep", "wb") as f:
+            f.write(b"original")
+        for code in ['writeLines(wide, file("keep", "w"))', 'cat(wide, file = file("keep", "w"))',
+                     'writeLines(con = (file("x", "a")), text = wide)', 'cat(wide, file = {file("x", "a")})']:
+            for cap in [0, 2000000]:
+                st, peak, charge = run(code, cap)
+                assert st == 1 and "cannot allocate" in "".join(out) and not requests, (code, cap, requests)
+                assert not os.path.exists("x")
+                with open("keep", "rb") as f:
+                    assert f.read() == b"original"
+        assert run('f <- file("x", "w")', ample)[0] == 0 and len(requests) == 1
+        conns.os.write = stop
+        try:
+            run('writeLines(wide, f)', ample)
+            assert False
+        except KeyboardInterrupt:
+            pass
+        conns.os.write = short
+        assert run('cat("done", file = f)', ample)[0] == 0 and len(requests) == 1
+        assert not requests[0] & (os.O_CREAT | os.O_TRUNC)
+        assert run('close(f)', ample)[0] == 0 and not requests  # (nothing is left to write)
+    finally:
+        conns.os.open, conns.os.close, conns.os.write = real_open, real_close, real_write
+print(json.dumps(rows))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [peak, charge] of JSON.parse(r.stdout)) assert.ok(peak > 3000000 && peak <= charge, `${peak} allocated, ${charge} reserved`);
+});
+
 test("§8.5: file reads reserve before open, bound short reads and release descriptors (measured)", () => {
   const src = String.raw`
 import json, sys, tracemalloc
@@ -1894,21 +2655,21 @@ payload = b"1 2\n" * 30000
 size = len(payload)
 fds, requests = set(), []
 def open_read(path, flags):
-    global pos
-    assert flags == conns.os.O_RDONLY | conns.os.O_NONBLOCK
-    assert mem.open_bytes() >= size + 1 and not fds
+    global pos, held
+    assert flags == conns.os.O_RDONLY | conns.os.O_NONBLOCK and not fds
+    held = mem.open_bytes() >= size + 1  # (scan() first looks whether the file opens, and reads nothing then)
     pos = 0
     fds.add(42)
     return 42
 def read(fd, count):
     global pos
-    assert fd in fds and 0 < count <= size + 1 - pos
+    assert held and fd in fds and 0 < count <= size + 1 - pos
     requests.append(count)
     part = payload[pos:pos + min(count, 8191)]
     pos += len(part)
     return part
 def info(_):
-    return SimpleNamespace(st_mode=0o100644, st_size=size)
+    return SimpleNamespace(st_mode=0o100644, st_size=size, st_dev=1, st_ino=1)
 conns.os = SimpleNamespace(open=open_read, read=read, close=fds.remove, stat=info, fstat=info,
                            O_RDONLY=0, O_NONBLOCK=2048)
 reserved = 0
@@ -2492,6 +3253,8 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 loaded = []
+# (the attributes' module, which the first value with names loads, imported before measuring)
+import _rill.marks
 for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
              'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
     reserved[0] = 0
@@ -2801,7 +3564,7 @@ cases = {
   # (str) its reservation is made before any line is built: a line per value, bounded by its type's budget (64
   # words, then 10 values of 24 characters and a space each), and each tag
   "str(z)": 136 + 2 * (64 + 10 * 25),
-  "str(d)": 3 * 136 + 2 * (64 + 2 * 1 + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
+  "str(d)": 3 * 136 + 2 * (64 + 2 * (10 * 1) + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
   # (a top-level string too long for the budget is left out unescaped: the line is bounded by the budget, here
   # 80 - 5 - len("chr [1:2] ") = 65, and the first value, here 1 character, escaped)
   "str(lo)": 136 + 2 * (64 + 65 + (2 + 10 * 1) + 4),
@@ -3650,14 +4413,17 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
 test("§9: the gate inventory lists every route in lib/_rill, each with its decision (scripts/rill-gates.mjs)", () => {
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "rill-gates.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  // The only file routes are the specific read-only operations in conns.py.
+  // The only file routes are the specific operations in conns.py, and paths.py's for the session's temporary directory.
   const inventory = JSON.parse(readFileSync(join(ROOT, "scripts", "rill-gates.json"), "utf8")).routes;
   for (const k of Object.keys(inventory)) assert.ok(!/^call:(open|exec|eval|compile|__import__|setattr|delattr|globals|locals|vars|input|breakpoint)$/.test(k), `${k}: Rill calls no such host builtin`);
   for (const k of Object.keys(inventory)) assert.ok(!/^import:(io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: no other file, process or network modules`);
   assert.deepEqual(Object.keys(inventory).filter(k => k.startsWith("host:os.")).sort(), [
-    "host:os.O_NONBLOCK", "host:os.O_RDONLY", "host:os.close", "host:os.fstat", "host:os.open", "host:os.read", "host:os.stat",
+    "host:os.O_APPEND", "host:os.O_CREAT", "host:os.O_EXCL", "host:os.O_NOFOLLOW", "host:os.O_NONBLOCK", "host:os.O_RDONLY",
+    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.lseek",
+    "host:os.lstat", "host:os.mkdir", "host:os.open", "host:os.read", "host:os.rmdir", "host:os.stat", "host:os.unlink",
+    "host:os.write",
   ]);
-  for (const op of ["open", "read", "stat", "fstat", "close"]) assert.equal(inventory["host:os." + op].decision, "gated");
+  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink", "mkdir", "rmdir"]) assert.equal(inventory["host:os." + op].decision, "gated");
 });
 
 // (the correctness review's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must
@@ -6063,6 +6829,77 @@ test("warnings: a builtin or callback a builtin called inside a function is neve
   }
 });
 
+test("as.environment(-1) inside tryCatch(), try(), local() and suppressWarnings() is refused", () => {
+  // (R 4.5.3 evaluates those arguments in frames of its own)
+  for (const src of ['f <- function() { x <- 2; tryCatch(as.environment(-1)$x, error = function(e) 0) }; f()',
+                     'f <- function() { x <- 2; try(as.environment(-1)$x) }; f()',
+                     'f <- function() { x <- 2; local({ x <- 3; as.environment(-1)$x }) }; f()',
+                     'f <- function() { x <- 2; suppressWarnings(as.environment(-1)$x) }; f()']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support .* yet\n$/, src);
+  }
+});
+
+// A loop of tail calls keeps no frame but the running one once its arguments are forced; arguments never forced are
+// bounded by the memory allowance.  What asks about the function a tail call has replaced, an error in R 4.5.3, is
+// refused, never answered.
+test("tail calls: a loop's frames are let go, and match.arg(), Recall() and match.call() in an argument are refused", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem, eval as ev
+from _rill.parse import parse
+r = {}
+def run(name, src):
+    out = io.StringIO()
+    s = ev.Session(out.write, out.write)
+    try:
+        for e in parse(src):
+            v = s.evaluate(e)
+        r[name] = v.data[0]
+    except ev.NotSupported:
+        r[name] = "refused"
+    except Exception as e:
+        r[name] = "refused for memory" if type(e).__name__ == "SagebrushMemoryError" else type(e).__name__
+def frames(s):
+    """The frames reachable from the running one through its variables' promises and its parents."""
+    seen, todo = [], [s.frame]
+    while todo:
+        f = todo.pop()
+        if hasattr(f, "bindings") and not any(f is g for g in seen):
+            seen.append(f)
+            todo += [f.parent] + [v.env for v in f.bindings.values() if isinstance(v, ev._Promise)]
+    return len(seen)
+held = []
+from _rill import base
+base.BUILTINS["interactive"], real = (lambda s, c, a: (held.append(frames(s)), real(s, c, a))[1]), base.BUILTINS["interactive"]
+run("forced", 'f <- function(n, x) if (n <= 0) { interactive(); "done" } else { length(x); Tailcall(f, n - 1, x) }\\nf(500, 1)')
+run("exec", 'f <- function(n) if (n <= 0) { interactive(); "done" } else { e <- new.env(); Exec(quote(f(n - 1)), e) }\\nf(500)')
+base.BUILTINS["interactive"] = real
+r["frames held"] = max(held) < 5
+f = "g <- function(t) t\\nf <- function(type = c('aa', 'bb')) %s\\nf('b')"
+run("match.arg", f % "Tailcall(g, match.arg(type))")
+run("match.arg Exec", f % "Exec(quote(g(match.arg(type))))")
+run("match.arg builtin", f % "Tailcall(paste, match.arg(type), 'x')")
+f = "g <- function(v) v + 1\\nf <- function(n) if (n == 0) 0 else %s\\nf(3)"
+run("Recall", f % "Tailcall(g, Recall(n - 1))")
+run("Recall Exec", f % "Exec(quote(Recall(n - 1)))")
+run("match.call", "f <- function() Tailcall(c, match.call())\\nf()")
+real = mem._allowance
+mem._allowance = lambda: (0, None)
+run("never forced", "f <- function(n, u) if (n <= 0) 'done' else Tailcall(f, n - 1, u + 1)\\nf(3000, 0)")
+mem._allowance = real
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    forced: "done", exec: "done", "frames held": true, "match.arg": "refused", "match.arg Exec": "refused",
+    "match.arg builtin": "refused", Recall: "refused", "Recall Exec": "refused", "match.call": "refused",
+    "never forced": "refused for memory",
+  });
+});
+
 // (design §8.5, R-80 item 1) every environment result with one element per binding is reserved before it is built:
 // with 70,000 bindings under a 64 KiB allowance, ls(), names(), as.list(), mget(), eapply() and list2env() are
 // refused and leave nothing reserved; the same calls on 5 bindings are admitted
@@ -6194,7 +7031,6 @@ except Exception as e:
 V.__init__ = init
 for src in ('e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); as.list(e)',
             'e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); eapply(e, function(x) x)',
-            'f <- function(n, ...) if (n == 0) nargs() else Recall(n - 1, "foo", "bar"); f(1)',
             'local({on.exit(cat("bye")); 1})', "local(nargs())"):
     s2 = Session(out.write, out.write)
     try:
@@ -6553,18 +7389,18 @@ print(json.dumps(r))
 // cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
 // compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
 // with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
-test("cor() and cov() of a data frame alone are refused, not R's error for a vector, after R's errors for missing observations", () => {
+test("cor() and cov() of a data frame alone are its matrix's, a vector alone R's error, and missing observations R's errors", () => {
   const got = py(`
 import json
 from _rill.eval import Session, NotSupported, RError
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 out = []
-# (a data frame with no rows is R's matrix of NAs, whatever its columns' types: refused too)
+# (a data frame with no rows is R's matrix of NAs, whatever its columns' types; the values: rill-tests/df/test_79.R)
 for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
             "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
             "cor(data.frame(x = numeric(0), y = character(0)))",
-            # (R's errors for missing observations come first and stay catchable; some complete rows are refused)
+            # (R's errors for missing observations come first and stay catchable; some complete rows are used)
             "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
             "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
     try:
@@ -6576,13 +7412,13 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
         out.append(str(e.message) if hasattr(e, "message") else "error")
 print(json.dumps(out))
 `);
-  assert.deepEqual(got, ["refused", "refused", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
+  assert.deepEqual(got, ["ran", "ran", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
+    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
 });
 
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
-// 70,000-column input, all NA or all complete, allocates nothing per row or per column; measured with tracemalloc
-// around cor's and cov's check alone)
+// 70,000-column input, all NA or all complete, allocates nothing per row or per column, and 70,000 complete columns'
+// matrix is refused before it is made; measured with tracemalloc around cor's and cov's check alone)
 test("cor() and cov() of a large matrix or data frame check for missing observations without copying rows or columns", () => {
   const src = `
 import json, sys, tracemalloc
@@ -6594,7 +7430,7 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 N = 70000
 # (a complete numeric matrix is computed by _matrix, under its own reservation: only the error cases are matrices here)
-for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 4)):
+for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d))" % (N, N)):
     s.evaluate(e)
 # (and the wide shapes: one row of N columns, as a matrix and as a data frame, all NA or all complete; and no rows)
 from _rill.values import RList, RVector
@@ -6625,7 +7461,6 @@ def measuring(real):
 S._two, S._matrix = measuring(S._two), measuring(S._matrix)
 out = []
 for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, use = "all.obs")', 'cov(d, use = "complete.obs")',
-             'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")',
              'cor(w, use = "all.obs")', 'cov(w, use = "complete.obs")', 'cor(wd, use = "all.obs")', 'cov(wd, use = "complete.obs")',
              'cor(wd2, use = "all.obs")', 'cov(wd2, use = "complete.obs")',
              'cor(z, use = "all.obs")', 'cov(z, use = "complete.obs")'):
@@ -6638,6 +7473,8 @@ for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, 
         got = "refused"
     except RError as e:
         got = e.message
+    except MemoryError:
+        got = "too large"
     out.append([code, got, peak[0]])
 print(json.dumps(out))
 `;
@@ -6645,10 +7482,105 @@ print(json.dumps(out))
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.deepEqual(got.map((g: any) => g[1]), ["missing observations in cov/cor", "no complete element pairs",
-    "missing observations in cov/cor", "no complete element pairs", "refused", "refused",
+    "missing observations in cov/cor", "no complete element pairs",
     "missing observations in cov/cor", "no complete element pairs", "missing observations in cov/cor", "no complete element pairs",
-    "refused", "refused", "'x' is empty", "no complete element pairs"]);
-  for (const [code, , peak] of got) {
-    assert.ok(peak > 0 && peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
+    "too large", "too large", "'x' is empty", "no complete element pairs"]);
+  for (const [code, result, peak] of got) {
+    // (raising "too large" takes some 140 to 370 kB whatever the size; one copy of 70,000 doubles is 560,000 bytes)
+    const limit = result === "too large" ? 512 * 1024 : 64 * 1024;
+    assert.ok(peak > 0 && peak < limit, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
   }
+});
+
+test("§8.5: element assignment on a list reserves its peak first, and a refusal leaves the list as it was", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import base, mem
+from _rill.eval import Session
+SETUP = ('l <- as.list(1:20000); l2 <- as.list(1:20000); nm <- paste0("k", 1:20000); m <- setNames(l, nm); '
+         'v <- 1:20000 + 0.5; q <- list(a = m); d <- data.frame(a = 1:20000); i <- 1:20000')
+CASES = ["l[[20001]] <- 1", "l[[40000]] <- 1", "l[[3]] <- NULL", 'l[["new"]] <- 1', 'm[["new"]] <- 1', "m$k7 <- 1", "m$k7 <- NULL",
+         "l[i] <- v", "l[i] <- l2", "l[i] <- NULL", "m[nm] <- l2", "l[nm] <- l2", "l[nm] <- NULL",
+         "q$a$new <- 1", 'q[[c("a", "new")]] <- 1', 'd[["b"]] <- 1:2']
+real_enter, reserved, measured = mem.Reservation.__enter__, [0], []
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+def watched(f):
+    def g(sess, call, args):
+        reserved[0] = 0
+        tracemalloc.start()
+        try:
+            return f(sess, call, args)
+        finally:
+            measured.append((tracemalloc.get_traced_memory()[1], reserved[0]))
+            tracemalloc.stop()
+    return g
+mem.Reservation.__enter__ = spy
+real = mem._allowance
+for name in ("[<-", "[[<-", "$<-"):
+    base.BUILTINS[name] = watched(base.BUILTINS[name])
+mem.SMALL_BYTES = 0
+res = []
+# (the modules these assignments load on first use, loaded before anything is measured)
+_rill._run(Session(res.append, res.append), 'z <- list(); z[[1]] <- 1; z["a"] <- 2; z <- data.frame(a = 1); z[["b"]] <- 1; z$a <- 2', res.append)
+for code in CASES:
+    for tight in (False, True):
+        out = []
+        s = Session(out.append, out.append)
+        _rill._run(s, SETUP, out.append)
+        before = {k: (list(s.globals[k].data), s.globals[k].attrs) for k in "lmqd"}
+        mem._allowance = (lambda: (100000 - mem.open_bytes(), None)) if tight else real
+        del measured[:]
+        st = _rill._run(s, code, out.append)
+        mem._allowance = real
+        same = all(list(s.globals[k].data) == before[k][0] and s.globals[k].attrs == before[k][1] for k in "lmqd")
+        res.append([code, tight, st, max(p for p, _ in measured), max(r for _, r in measured), mem.open_bytes(), same, "".join(out)[:60]])
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res.length, 32);
+  for (const [code, tight, st, peak, reserved, open, same, said] of res) {
+    assert.equal(open, 0, `${code}: nothing left open`);
+    if (tight) {
+      assert.equal(st, 1, `${code}: refused at 100,000 bytes`);
+      assert.match(said, /^Error: cannot allocate/, `${code}: ${said}`);
+      assert.ok(peak < 50000, `${code}: refused having held ${peak} bytes`);
+      assert.equal(same, true, `${code}: the list is as it was`);
+    } else {
+      assert.equal(st, 0, `${code}: ${said}`);
+      assert.ok(peak > 100000, `${code}: the measure saw the copy (${peak})`);
+      // (a few kilobytes beside the copy: the call's own objects)
+      assert.ok(peak <= reserved + 4096, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    }
+  }
+});
+
+test("§8.5: unlist() of a list held many times over is refused before its elements are walked", () => {
+  const src = `
+import json, sys, time
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, "x <- list(1); for (i in 1:34) x <- list(1, x, x); y <- list(1); for (i in 1:9) y <- list(1, y, y)", out.append)
+mem._allowance = lambda: ((1 << 30) - mem.open_bytes(), None)
+t = time.monotonic()
+st = [_rill._run(s, code, out.append) for code in ("length(unlist(y))", "unlist(x)", "range(x)")]
+print(json.dumps([st, time.monotonic() - t, mem.open_bytes(), "".join(out)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [st, seconds, open, out] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(st, [0, 1, 1]);
+  assert.ok(seconds < 20, `refused after ${seconds} s`);
+  assert.equal(open, 0, "nothing left open");
+  assert.match(out, /^\[1\] 1023\nError: cannot allocate vector of size 256\.0 Gb/);
 });

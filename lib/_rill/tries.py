@@ -11,11 +11,8 @@ start doesn't carry it (base._lazy).
   "condition" attribute, invisible.
 Refused: outFile, and a silent that is not TRUE or FALSE.
 Not as R yet: wide characters count as one column each in the wrapping rule."""
-from .eval import Callback, Caught, LazyArg, NotSupported
-from .values import MISSING, Lang, RVector, call, sym
-
-HANDLER_CALL = call("doTryCatch", call("return", sym("expr")), sym("name"), sym("parentenv"), sym("handler"))
-ERROR_HANDLER = Lang(call("[[", sym("value"), RVector("integer", [3])), [(None, sym("cond"))])
+from .eval import PLAIN, Callback, Caught, LazyArg, NotSupported, is_plain
+from .values import MISSING, RVector
 
 
 def _flag(v):
@@ -27,7 +24,7 @@ def _flag(v):
 def _text(sess, cond):
     from . import _error_text
     # (an error without a call: "Error : <message>", with a space, R 4.5.3)
-    if cond.call is None:
+    if cond.call is None or is_plain(cond.call):
         return "Error : " + cond.message
     return _error_text(cond.message, cond.call, scipen=sess.options["scipen"])
 
@@ -54,7 +51,7 @@ def _steps(sess, callback, args):
     text = _text(sess, v)
     quiet = False
     if silent is not None:
-        callback.frame_call = ERROR_HANDLER
+        callback.frame_call = PLAIN
         callback.frame_names = ("try", "tryCatch", "tryCatchList", "tryCatchOne", "<Anonymous>")
         quiet = _flag((yield silent.expr) if isinstance(silent, LazyArg) else silent)
     if not quiet:

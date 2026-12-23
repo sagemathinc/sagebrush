@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "case-when",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"low\"  \"low\"  \"mid\"  \"mid\"  \"high\" \"high\" \"high\"\n[1] \"low\"   \"low\"   \"other\" \"other\" \"other\" \"other\" \"other\"\n[1] \"low\"  \"low\"  \"high\" \"high\" \"high\" \"high\" NA    \n[1] 1 2 3 4 5 6 0\n[1] 1 5 6\n[1] \"a\" NA \n[1] 1\n [1] \"1\"        \"2\"        \"fizz\"     \"4\"        \"buzz\"     \"fizz\"    \n [7] \"7\"        \"8\"        \"fizz\"     \"buzz\"     \"11\"       \"fizz\"    \n[13] \"13\"       \"14\"       \"fizzbuzz\"\nnumeric(0)\n[1] \"2\" \"4\" \"a\" \"a\"\n[1] \"b\" \"b\" \"b\" \"a\" \"a\" \"a\" NA \n"
+  },
+  {
+   "id": "case-when-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 2.5\n[1]  1 NA\n[1] 1 5\n[1] NA  \"z\"\n[1] \"numeric\"\n[1] a b\nLevels: a b\n[1] \"a\" \"b\"\n[1] NA\n[1] \"2024-01-01\" \"2025-01-01\"\n[1] 1+2i 1+0i\n[1] NA NA\n[1] 1 2\n"
+  },
+  {
+   "id": "case-when-in-verbs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     g  x   y     k\n1    u  1 2.5 small\n2    v NA 3.5  none\n3    u  3  NA   big\n4 <NA>  2 1.0   big\n     g  x   y  k\n1    u  1 2.5  1\n2    v NA 3.5 NA\n3    u  3  NA NA\n4 <NA>  2 1.0  1\n# A tibble: 4 × 4\n# Groups:   g [3]\n  g         x     y k    \n  <chr> <int> <dbl> <chr>\n1 u         1   2.5 other\n2 v        NA   3.5 other\n3 u         3  NA   max  \n4 <NA>      2   1   max  \n     g x  y\n1    u 3 NA\n2 <NA> 2  1\n# A tibble: 3 × 2\n  g     k    \n  <chr> <chr>\n1 u     many \n2 v     one  \n3 <NA>  one  \n     g  x  y\n1    u lo hi\n2    v  ? hi\n3    u hi  ?\n4 <NA> lo lo\n"
+  },
+  {
+   "id": "case-when-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nc\nb\nd\n[1] 1 2\n"
+  },
+  {
+   "id": "case-when-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't combine `..1 (right)` <integer> and `..2 (right)` <character>. \nCan't combine `..2 (right)` <double> and `..3 (right)` <character>. \nCan't combine <double> and `.default` <character>. \n`...` can't be empty. \nCan't recycle `..1 (right)` (size 2) to match `..2 (right)` (size 3). \nCan't recycle `..1 (left)` (size 2) to match `..1 (right)` (size 3). \nCan't recycle `.default` (size 3) to size 2. \nCan't recycle `..1 (left)` (size 2) to match `..2 (left)` (size 3). \n`..1 (left)` must be a logical vector, not a double vector. \n`..1 (left)` must be a logical vector, not the string \"a\". \n`..1 (left)` must be a logical vector, not the number 1.5. \n`..1 (left)` must be a logical vector, not an integer `NA`. \n`..1 (left)` must be a logical vector, not `NULL`. \n`..1 (left)` must be a logical vector, not a logical matrix. \nCase 1 (`TRUE`) must be a two-sided formula, not `TRUE`. \nCase 1 (`~1`) must be a two-sided formula, not a one-sided formula. \n`..1 (right)` must be a vector, not `NULL`.\nℹ Read our FAQ about scalar types (`?vctrs::faq_error_scalar_type`) to learn more. \nFailed to evaluate the left-hand side of formula 1.\nCaused by error:\n! x \nFailed to evaluate the right-hand side of formula 1.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = case_when(x > 1 ~ \"a\", TRUE ~ 1)`.\nCaused by error in `case_when()`:\n! Can't combine `..1 (right)` <character> and `..2 (right)` <double>. \nℹ In argument: `k = case_when(x > nosuch ~ \"a\")`.\nCaused by error in `case_when()`:\n! Failed to evaluate the left-hand side of formula 1.\nCaused by error:\n! object 'nosuch' not found \n"
+  },
+  {
+   "id": "if-else",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1  2 NA\n[1] \"a\" \"b\" \"m\"\n[1] 1.0 2.5\n[1] \"a\" NA \n[1] 1 5 3\n[1] 1 2\nnumeric(0)\n[1] a b\nLevels: a b\n[1] \"a\" \"b\"\n[1] \"2024-01-01\" NA          \n[1] 1 3\n[1] \"y\" \"n\"\n   x k    l\n1  1 1    b\n2 NA 0 none\n3  3 3    a\n"
+  },
+  {
+   "id": "if-else-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't combine `true` <integer> and `false` <character>. \nCan't recycle `false` (size 2) to size 3. \n`condition` must be a logical vector, not the number 1. \nCan't recycle `true` (size 2) to size 1. \nCan't combine `false` <double> and `missing` <character>. \n`true` must be a vector, not `NULL`.\nℹ Read our FAQ about scalar types (`?vctrs::faq_error_scalar_type`) to learn more. \n`condition` must be a vector, not `NULL`.\nℹ Read our FAQ about scalar types (`?vctrs::faq_error_scalar_type`) to learn more. \nCan't combine `true` <date> and `false` <double>. \nargument \"false\" is missing, with no default \nno \nℹ In argument: `k = if_else(x > 1, \"a\", 1)`.\nCaused by error in `if_else()`:\n! Can't combine `true` <character> and `false` <double>. \n"
+  },
+  {
+   "id": "coalesce-na-if",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 3\n[1] 1 2 9\n[1] 1.0 2.5\n[1] \"a\" \"z\"\n[1] 1\n[1] NA NA  1\n[1] 1\n[1] a b\nLevels: a b\nnumeric(0)\nCan't combine `..1` <integer> and `..2` <character>. \nCan't recycle `..1` (size 3) to match `..2` (size 2). \n`...` can't be empty. \n`...` must contain at least 1 non-`NULL` value. \nCan't combine `..2` <double> and `..3` <character>. \n[1]   1  NA NaN\n[1] \"a\" NA  \"b\"\n[1]  1 NA  3\n[1] NA  2 NA\n a  b \n 1 NA \n[1]  1 NA NA\nCan't convert `y` <character> to match type of `x` <integer>. \nCan't recycle `y` (size 2) to size 4. \nCan't convert from `y` <double> to `x` <integer> due to loss of precision.\n• Locations: 1 \n     s x  k\n1    p 0  0\n2 none 3 NA\n"
+  },
+  {
+   "id": "lag-lead",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  3  4 NA\n[1]  3  4 NA NA\n[1] \"b\" \"z\"\n[1] 0 1 2 3\n[1] 1 2 3\n[1] NA NA NA\n[1] 0 1 2\n    a \nNA  1 \n[1] b    <NA>\nLevels: a b\n[1] NA           \"2024-01-01\"\n`n` must be positive. \nCan't convert `default` <character> to match type of `x` <integer>. \n`n` must be a whole number, not the number 1.5. \n`n` must be a whole number, not `NA`. \n`default` must have size 1, not size 2. \n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     l     k\n  <chr> <int> <int> <int>\n1 u         1     3     1\n2 v         2    NA     2\n3 u         3    NA     2\n"
+  },
+  {
+   "id": "between-and-ranks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE  TRUE  TRUE FALSE    NA\n[1] FALSE    NA    NA\n[1]  TRUE FALSE\n[1]  TRUE  TRUE FALSE\n[1]  4  1  2 NA  3 NA\n[1]  4  1  1 NA  3 NA\n[1]  3  1  1 NA  2 NA\n[1] 1.0000000 0.0000000 0.0000000        NA 0.6666667        NA\n[1] 1.00 0.50 0.50   NA 0.75   NA\n[1] NaN\n[1] 3 2 1\n[1]  1  3  3 NA  2 NA\n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x    id     r\n  <chr> <int> <int> <int>\n1 u         1     1     2\n2 v         2     1     1\n3 u         3     2     1\n# A tibble: 2 × 2\n# Groups:   g [2]\n  g         x\n  <chr> <int>\n1 u         1\n2 v         2\n# A tibble: 2 × 2\n# Groups:   g [2]\n  g         x\n  <chr> <int>\n1 v         2\n2 u         3\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}

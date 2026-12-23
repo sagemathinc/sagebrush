@@ -18,7 +18,7 @@ reads outside the state (negative or NA).
 
 import math
 
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError, plain_call
 from .values import MISSING, NULL, PartNA, RList, RVector
 from . import mem
 
@@ -359,12 +359,10 @@ _INT_MAX = 2147483647
 
 
 def _sample_error(message, call, via):
-    """R's error from sample.int: through sample(), it names sample.int's call in sample's body, with both
-    frames on the "Calls:" line."""
+    """R's error from sample.int: through sample(), it is under a call of R's own code, so none is shown."""
     if via is None:
         return RError(message, call)
-    from .parse import parse
-    err = RError(message, parse("sample.int(%s, size, replace, prob)" % via)[0])
+    err = RError(message, PLAIN)
     err.frames = ("sample", "sample.int")
     return err
 
@@ -547,10 +545,6 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
         return RVector(kind, [float(x) for x in out] if kind == "double" else out)
 
 
-_USE_HASH_IF = ("if (useHash) {\n    stopifnot(is.null(prob), !replace)\n    .Internal(sample2(n, size))\n} else "
-                ".Internal(sample(n, size, replace, prob))")
-
-
 def _forced(sess, call, a, n, via=None):
     """Force size, replace and prob in the order R's sample.int does: its default useHash is
     n > 1e7 && !replace && is.null(prob) && !is.null(size) && size <= n/2, so a population over 1e7 (or NA) forces
@@ -587,7 +581,6 @@ def _forced(sess, call, a, n, via=None):
     return out.get("size", MISSING), out.get("replace", MISSING), out.get("prob", MISSING), na_hash, use_hash
 
 
-_CHAIN = "n > 1e+07 && !replace && is.null(prob) && size <= n/2"
 
 
 def _and3(a, b):
@@ -597,61 +590,55 @@ def _and3(a, b):
     return None if a is None or b is None else True
 
 
-def _hash_one(v, where, via):
+def _hash_one(v, via):
     """The one element && reads of a logical result: NA (None) for none, &&'s error for more than one."""
     if len(v.data) > 1:
-        raise _hash_error("'length = %d' in coercion to 'logical(1)'" % len(v.data), where, via)
+        raise _hash_error("'length = %d' in coercion to 'logical(1)'" % len(v.data), via)
     return v.data[0] if v.data else None
 
 
 def _hash_not(sess, rep, via):
     """!replace, R's (Rill's): "invalid argument type" for NULL, a list or a string."""
     from . import base
-    from .parse import parse
     if rep is NULL or not isinstance(rep, RVector):
-        raise _hash_error("invalid argument type", "!replace", via)
-    where = parse("!replace")[0]
+        raise _hash_error("invalid argument type", via)
     try:
-        v = base.logic(sess, where, [(None, rep)])
+        v = base.logic(sess, plain_call("!"), [(None, rep)])
     except RError as err:
-        raise _hash_error(err.message, "!replace", via)
-    return _hash_one(v, "n > 1e+07 && !replace", via)
+        raise _hash_error(err.message, via)
+    return _hash_one(v, via)
 
 
 def _hash_compare(sess, size, n, via):
     """size <= n/2, R's (Rill's): a string compared as R compares strings, complex refused with R's error."""
     from . import base
-    from .parse import parse
     if size is NULL:
         return None
     if isinstance(size, RList):
         if len(size.data) > 1:
-            raise _hash_error("'length = %d' in coercion to 'logical(1)'" % len(size.data), _CHAIN, via)
+            raise _hash_error("'length = %d' in coercion to 'logical(1)'" % len(size.data), via)
         if not size.data:
             return None
         raise NotSupported("sample.int() with a list as size over 1e7")
     if not isinstance(size, RVector):
         raise NotSupported("sample.int() with this kind of size over 1e7")
-    where = parse("size <= n/2")[0]
     try:
-        v = base.compare(sess, where, [(None, size), (None, RVector("double", [n / 2]))])
+        v = base.compare(sess, plain_call("<="), [(None, size), (None, RVector("double", [n / 2]))])
     except RError as err:
-        raise _hash_error(err.message, "size <= n/2", via)
-    return _hash_one(v, _CHAIN, via)
+        raise _hash_error(err.message, via)
+    return _hash_one(v, via)
 
 
-def _hash_error(message, where, via):
-    """An error from sample.int's default useHash (n > 1e7 && !replace && is.null(prob) && size <= n/2), its call
-    the part of that chain that failed, inside sample.int (and sample)."""
-    from .parse import parse
-    err = RError(message, parse(where)[0])
+def _hash_error(message, via):
+    """An error from sample.int's default useHash, inside sample.int (and sample): R names a part of its own code, so
+    no call is shown."""
+    err = RError(message, PLAIN)
     err.frames = ("sample", "sample.int") if via is not None else ("sample.int",)
     return err
 
 
 def _use_hash_na(via):
-    from .parse import parse
-    err = RError("missing value where TRUE/FALSE needed", parse(_USE_HASH_IF)[0])
+    err = RError("missing value where TRUE/FALSE needed", PLAIN)
     err.frames = ("sample", "sample.int") if via is not None else ("sample.int",)
     return err
 

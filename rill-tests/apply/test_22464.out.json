@@ -141,7 +141,7 @@
   {
    "id": "reduce-warning-w-sum-1-2-24",
    "status": 0,
-   "stderr": "Warning message:\nIn match.fun(f) : w\n",
+   "stderr": "Warning message:\nw \n",
    "stdout": "[1] 3\n"
   },
   {
@@ -387,7 +387,7 @@
   {
    "id": "outer-1-2-1-2-pretty-65",
    "status": 1,
-   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 4] do not match the length of object [2]\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: dims [product 4] do not match the length of object [2]\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -507,7 +507,7 @@
   {
    "id": "sum-na-character-outer-1-2-sum-86",
    "status": 1,
-   "stderr": "Error in if (is.character(FUN) && FUN == \"*\") { : \n  missing value where TRUE/FALSE needed\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -711,43 +711,43 @@
   {
    "id": "map-warning-w-sum-1-120",
    "status": 0,
-   "stderr": "Warning message:\nIn match.fun(f) : w\n",
+   "stderr": "Warning message:\nw \n",
    "stdout": "[[1]]\n[1] 1\n\n"
   },
   {
    "id": "filter-warning-w-is-numeric-1-121",
    "status": 0,
-   "stderr": "Warning message:\nIn match.fun(f) : w\n",
+   "stderr": "Warning message:\nw \n",
    "stdout": "[1] 1\n"
   },
   {
    "id": "outer-1-2-1-2-122",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : '1 + 2' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: '1 + 2' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-1-2-c-1-2-123",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : \n  'c(1, 2)' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'c(1, 2)' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-1-2-3-124",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : '3' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: '3' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-1-2-true-125",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : 'TRUE' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'TRUE' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-1-2-null-126",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : 'NULL' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'NULL' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -789,7 +789,7 @@
   {
    "id": "map-sum-1-3-1-2-1-2-133",
    "status": 0,
-   "stderr": "Warning messages:\n1: In mapply(FUN = f, ..., SIMPLIFY = FALSE) :\n  longer argument not a multiple of length of shorter\n2: In mapply(FUN = f, ..., SIMPLIFY = FALSE) :\n  longer argument not a multiple of length of shorter\n",
+   "stderr": "Warning messages:\n1: longer argument not a multiple of length of shorter \n2: longer argument not a multiple of length of shorter \n",
    "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 6\n\n[[3]]\n[1] 5\n\n"
   },
   {
@@ -801,13 +801,13 @@
   {
    "id": "outer-1-2-1-pretty-n-1-135",
    "status": 1,
-   "stderr": "Error in pretty.default(X, Y, ...) : invalid 'n' argument\nCalls: outer -> FUN -> pretty.default\nExecution halted\n",
+   "stderr": "Error: invalid 'n' argument\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-a-1-pretty-136",
    "status": 1,
-   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 1] do not match the length of object [0]\nCalls: outer\nIn addition: Warning message:\nIn pretty.default(X, Y, ...) : NAs introduced by coercion\nExecution halted\n",
+   "stderr": "Error: dims [product 1] do not match the length of object [0]\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
    "stdout": ""
   },
   {
@@ -891,7 +891,7 @@
   {
    "id": "sum-nosuch-outer-3-2-sum-151",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: outer -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -909,37 +909,37 @@
   {
    "id": "outer-3-2-quote-1-2-154",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : \n  'quote(1 + 2)' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'quote(1 + 2)' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-3-2-list-1-155",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : \n  'list(1)' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'list(1)' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-3-2-1-156",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : '-1' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: '-1' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-3-2-1-2-158",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : '1:2' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: '1:2' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-3-2-c-a-1-159",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : \n  'c(a = 1)' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'c(a = 1)' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-3-2-fun-c-1-2-1-160",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : \n  'c(1, 2) + 1' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'c(1, 2) + 1' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -1041,7 +1041,7 @@
   {
    "id": "map-sum-1-3-1-2-177",
    "status": 0,
-   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) :\n  longer argument not a multiple of length of shorter\n",
+   "stderr": "Warning message:\nlonger argument not a multiple of length of shorter \n",
    "stdout": "[[1]]\n[1] 2\n\n[[2]]\n[1] 4\n\n[[3]]\n[1] 4\n\n"
   },
   {
@@ -1119,25 +1119,25 @@
   {
    "id": "map-as-integer-a-191",
    "status": 0,
-   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "$a\n[1] NA\n\n"
   },
   {
    "id": "filter-as-integer-a-192",
    "status": 0,
-   "stderr": "Warning message:\nIn lapply(x, f) : NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "character(0)\n"
   },
   {
    "id": "filter-is-numeric-as-integer-a-193",
    "status": 0,
-   "stderr": "Warning message:\nIn lapply(x, f) : NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "[1] NA\n"
   },
   {
    "id": "do-call-outer-list-1-2-c-1-2-194",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : \n  'c(1, 2)' is not a function, character or symbol\nCalls: do.call -> outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'c(1, 2)' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -1239,8 +1239,8 @@
   {
    "id": "x-map-warning-1-warnings-1-207",
    "status": 0,
-   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : 1\n",
-   "stdout": "mapply(FUN = f, ..., SIMPLIFY = FALSE)\n"
+   "stderr": "Warning message:\n1 \n",
+   "stdout": "[1] \"1\"\n"
   },
   {
    "id": "mapply-median-list-1-3-4-6-morea-208",

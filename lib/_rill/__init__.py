@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError, Session, Shortened
+from .eval import NotSupported, RError, Session, Shortened, is_plain
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -34,9 +34,13 @@ def _error_text(message, call, frames=None, scipen=None):
     """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
     first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
-    if call is None or call is PLAIN:
+    if call is None or is_plain(call):
         return "Error: " + message
-    head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
+    line = fmt.deparse_call_line(call, scipen=scipen)
+    if ("<vector>" in line or "<object>" in line) and fmt.warning_call(call) is None:
+        # (a value R writes and Rill doesn't deparse yet: refused, never a placeholder for it)
+        raise NotSupported("an error that names a call with this kind of value")
+    head = "Error in %s : " % line
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
     if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
@@ -175,7 +179,8 @@ def run_cell(src):
         write_err(text + "\n")
         status = 1
     finally:
-        if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_page", None) is not None:
+        # (an open device without a page too: a first plot without room leaves its margins, not the next cell's)
+        if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_open", False):
             from .graphics import end_cell, show_figure
             # (a console keeps its page, as R's does: a later input's points() draws on it, and shows it again)
             (show_figure if _HOST_CONSOLE[0] else end_cell)(sess)
@@ -322,7 +327,7 @@ def run(src, write_out=None, write_err=None):
         write_err(_memory_text(e) + "\n")
         return 1
     finally:
-        if sess.shows_figures and getattr(sess, "graphics_page", None) is not None:
+        if sess.shows_figures and getattr(sess, "graphics_open", False):
             from .graphics import end_cell
             end_cell(sess)
 
@@ -351,7 +356,7 @@ def _run_statements(sess, src, write_err, error):
         try:
             expr = parser.statement()
         except ParseError as e:
-            return fail(e.message, _error_text(e.message, e.call, scipen=sess.options["scipen"]) + "\n")
+            return fail(e.message, _error_text(e.message.removesuffix("\n"), e.call, scipen=sess.options["scipen"]) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:
@@ -363,13 +368,16 @@ def _run_statements(sess, src, write_err, error):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            if not hasattr(e, "top_level") and e.call is not None and e.call is not PLAIN and fmt.warning_call(e.call) is None:
+            if not hasattr(e, "top_level") and e.call is not None and not is_plain(e.call) and fmt.warning_call(e.call) is None:
                 # (a call of values, do.call(data.frame, list(1:2, 1:3)): R shows the function's own source there)
                 what = _not_supported("an error in a call made with values")
                 return fail(what[len("Error: "):], what + "\n")
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
-            text = (e.top_level() if hasattr(e, "top_level") else
-                    _error_text(_shown_message(e), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+            try:
+                text = (e.top_level() if hasattr(e, "top_level") else
+                        _error_text(_shown_message(e), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+            except NotSupported as n:
+                return fail(_not_supported(n.what)[len("Error: "):], _not_supported(n.what) + "\n")
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning

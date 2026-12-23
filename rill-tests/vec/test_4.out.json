@@ -141,7 +141,7 @@
   {
    "id": "diff-integer-overflow",
    "status": 0,
-   "stderr": "Warning message:\nIn r[i1] - r[-length(r):-(length(r) - lag + 1L)] :\n  NAs produced by integer overflow\n",
+   "stderr": "Warning message:\nNAs produced by integer overflow \n",
    "stdout": "[1] NA NA NA\n"
   },
   {
@@ -345,19 +345,19 @@
   {
    "id": "order-error-method",
    "status": 1,
-   "stderr": "Error in match.arg(method) : \n  'arg' should be one of “auto”, “shell”, “radix”\nCalls: order -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' should be one of “auto”, “shell”, “radix”\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "order-error-method-na",
    "status": 1,
-   "stderr": "Error in match.arg(method) : 'arg' must be NULL or a character vector\nCalls: order -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be NULL or a character vector\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "order-error-method-length",
    "status": 1,
-   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be of length 1\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -387,25 +387,25 @@
   {
    "id": "order-error-method-two",
    "status": 1,
-   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be of length 1\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "order-error-method-named-choices",
    "status": 1,
-   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be of length 1\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "order-error-method-empty-names",
    "status": 1,
-   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be of length 1\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "order-error-method-matrix",
    "status": 1,
-   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be of length 1\nExecution halted\n",
    "stdout": ""
   },
   {

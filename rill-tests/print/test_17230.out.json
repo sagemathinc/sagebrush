@@ -21,7 +21,7 @@
   {
    "id": "fmtc-17230-d-of-nonfinite",
    "status": 0,
-   "stderr": "Warning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\nWarning message:\nIn storage.mode(x) <- \"integer\" :\n  NAs introduced by coercion to integer range\n",
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \nWarning message:\nNAs introduced by coercion to integer range \nWarning message:\nNAs introduced by coercion to integer range \nWarning message:\nNAs introduced by coercion to integer range \nWarning message:\nNAs introduced by coercion to integer range \nWarning message:\nNAs introduced by coercion to integer range \n",
    "stdout": "[1] \"NA\"\n[1] \"NA\" \"NA\" \"NA\" \"2\" \n[1] \"   NA\" \"    1\"\n[1] \"NA\"\n[1] \"  NA\" \"   1\"\n[1] \"1234567890\" \"NA\"        \n[1] \"1,234,567,890\" \"NA\"           \n[1] \"2\"  \"-2\" \"3\"  \"2\"  \"-2\"\n[1] \"2147483647\"\n[1] \"NA\"\n"
   },
   {

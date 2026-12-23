@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "unary-minus-null",
+   "status": 1,
+   "stderr": "Error in -NULL : invalid argument to unary operator\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unary-plus-null",
+   "status": 1,
+   "stderr": "Error in +x : invalid argument to unary operator\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unary-minus-null-in-function",
+   "status": 1,
+   "stderr": "Error in -x : invalid argument to unary operator\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/arith/test_31.R",
+ "format": "rill-out",
+ "v": 1
+}

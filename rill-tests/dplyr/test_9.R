@@ -1,53 +1,133 @@
-# Rill corpus: dplyr's vector functions of cases and ranks: case_when(), if_else(), coalesce(), na_if(), lag(), lead(),
-# between(), row_number(), min_rank(), dense_rank(), percent_rank() and cume_dist().
-#-- case-when
+# Rill corpus: dplyr's across(), pick(), if_any(), if_all(), cur_column(), where(), and group_modify(), group_map() and
+# group_walk(): the columns they select, the functions they take, the names they give, and what a function written in
+# the call sees.
+#-- across-functions
 library(dplyr, warn.conflicts = FALSE)
-x <- c(1:6, NA); case_when(x < 3 ~ "low", x < 5 ~ "mid", TRUE ~ "high"); case_when(x < 3 ~ "low", .default = "other"); case_when(x < 3 ~ "low", x >= 3 ~ "high")
-case_when(is.na(x) ~ 0, .default = x); case_when(c(TRUE, FALSE, NA) ~ 1:3, TRUE ~ 4:6); case_when(c(TRUE, FALSE) ~ "a", c(FALSE, NA) ~ "b"); case_when(NULL, TRUE ~ 1)
-case_when(1:15 %% 15 == 0 ~ "fizzbuzz", 1:15 %% 5 == 0 ~ "buzz", 1:15 %% 3 == 0 ~ "fizz", TRUE ~ as.character(1:15)); case_when(logical(0) ~ 1)
-f <- function(v, lim) { z <- v * 2; case_when(z > lim ~ "a", .default = as.character(z)) }; f(1:4, 5); case_when((x > 3) ~ "a", !(x > 3) ~ "b")
-#-- case-when-types
+d <- data.frame(g = c("a", "b", "a"), x = c(1, NA, 3), y = c(2.5, 3.5, 4.5))
+summarise(d, across(c(x, y), mean)); summarise(d, across(c(x, y), ~ mean(.x, na.rm = TRUE)))
+mutate(d, across(c(x, y), function(v) v * 2)); mutate(d, across(c(x, y), \(v) v / sum(v, na.rm = TRUE)))
+half <- function(v) v / 2; mutate(d, across(y, half)); mutate(d, across(c(x, y), ~ . + ..1)); mutate(d, across(c(x, y)))
+#-- across-lists-of-functions
 library(dplyr, warn.conflicts = FALSE)
-case_when(c(TRUE, FALSE) ~ 1L, TRUE ~ 2.5); case_when(c(TRUE, FALSE) ~ 1L, TRUE ~ NA); case_when(c(TRUE, FALSE) ~ TRUE, TRUE ~ 5L); case_when(c(TRUE, FALSE) ~ NA, TRUE ~ "z")
-class(case_when(FALSE ~ 1L, .default = 2.5)); case_when(c(TRUE, NA) ~ factor("a"), TRUE ~ factor("b")); case_when(c(TRUE, NA) ~ factor("a"), TRUE ~ "b"); case_when(FALSE ~ 1)
-case_when(c(TRUE, NA) ~ as.Date("2024-01-01"), TRUE ~ as.Date("2025-01-01")); case_when(c(TRUE, FALSE) ~ 1+2i, TRUE ~ 1); case_when(c(TRUE, FALSE) ~ NA); case_when(c(a = TRUE, b = FALSE) ~ 1, TRUE ~ 2)
-#-- case-when-in-verbs
+d <- data.frame(g = c("a", "b", "a"), x = c(1, 2, 3), y = c(2.5, 3.5, 4.5))
+summarise(d, across(c(x, y), list(mean = mean, sd = sd))); summarise(d, across(c(x, y), list(min, max)))
+summarise(d, across(c(x, y), list(lo = min, ~ max(.x)))); fs <- list(a = sum, b = length); summarise(d, across(c(x, y), fs))
+mutate(d, across(c(x, y), list())); e <- data.frame(a = 1:2, a_1 = 3:4); mutate(e, across(a, list(~ .x * 10)))
+#-- across-names
 library(dplyr, warn.conflicts = FALSE)
-d <- data.frame(g = c("u", "v", "u", NA), x = c(1L, NA, 3L, 2L), y = c(2.5, 3.5, NA, 1)); gd <- group_by(d, g)
-mutate(d, k = case_when(x > 1 ~ "big", is.na(x) ~ "none", .default = "small")); mutate(d, k = case_when(x > 1 ~ y, .default = x)); mutate(gd, k = case_when(x == max(x) ~ "max", TRUE ~ "other"))
-filter(d, case_when(x > 1 ~ TRUE, .default = FALSE)); summarise(gd, k = case_when(n() > 1 ~ "many", TRUE ~ "one")); mutate(d, across(c(x, y), ~ case_when(.x > 2 ~ "hi", is.na(.x) ~ "?", TRUE ~ "lo")))
-#-- case-when-order
+d <- data.frame(g = c("a", "b", "a"), x = c(1, 2, 3), y = c(2.5, 3.5, 4.5))
+mutate(d, across(c(x, y), ~ .x * 2, .names = "{.col}_twice")); mutate(d, across(c(x, y), ~ .x * 2, .names = "{.col}{.col}"))
+summarise(d, across(c(x, y), list(min = min, max = max), .names = "{.fn}.{.col}")); names(mutate(d, across(x, ~ .x, .names = "y")))
+names(mutate(d, across(c(x, y), ~ .x * 2, .names = "a b {.col}"))); names(mutate(d, across(c(n = x, y), ~ .x * 2)))
+#-- across-selections
 library(dplyr, warn.conflicts = FALSE)
-case_when(c(TRUE, FALSE) ~ { cat("a\n"); 1 }, { cat("c\n"); TRUE } ~ { cat("b\n"); 2 }, .default = { cat("d\n"); 3 })
-#-- case-when-errors
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = c(2.5, 3.5, 4.5))
+mutate(d, across(where(is.numeric), round)); mutate(d, across(where(is.character), toupper)); mutate(d, across(!g, sqrt))
+mutate(d, across(-g, ~ .x / sum(.x))); mutate(d, across(x:y, ~ .x - 1)); mutate(d, across(all_of(c("x", "y")), ~ .x * 2))
+mutate(d, across(any_of(c("x", "zz")), ~ .x * 2)); mutate(d, across(matches("^[xy]$"), ~ .x * 2)); mutate(d, across(starts_with("x"), ~ 0))
+mutate(d, across(where(~ is.numeric(.x) && max(.x) > 3), ~ .x * 2)); names(select(d, where(is.numeric))); names(select(d, !where(is.numeric)))
+#-- across-in-groups
 library(dplyr, warn.conflicts = FALSE)
-m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(x = 1:3)
-m(case_when(c(TRUE, FALSE) ~ 1L, TRUE ~ "a")); m(case_when(c(TRUE, FALSE) ~ 1L, TRUE ~ 2.5, FALSE ~ "a")); m(case_when(c(TRUE, FALSE) ~ 1, TRUE ~ 2, .default = "a")); m(case_when())
-m(case_when(c(TRUE, FALSE, NA) ~ 1:2, TRUE ~ 4:6)); m(case_when(c(TRUE, FALSE) ~ 1:3)); m(case_when(c(TRUE, FALSE) ~ 1, .default = 1:3)); m(case_when(c(TRUE, FALSE) ~ 1, c(TRUE, FALSE, TRUE) ~ 2))
-m(case_when(c(1, 0) ~ 1)); m(case_when("a" ~ 1)); m(case_when(1.5 ~ 1)); m(case_when(NA_integer_ ~ 1)); m(case_when(NULL ~ 1)); m(case_when(matrix(TRUE, 1, 2) ~ 1)); m(case_when(TRUE)); m(case_when(~ 1))
-m(case_when(TRUE ~ NULL)); m(case_when(stop("x") ~ 1)); m(case_when(TRUE ~ nosuch)); m(mutate(d, k = case_when(x > 1 ~ "a", TRUE ~ 1))); m(mutate(d, k = case_when(x > nosuch ~ "a")))
-#-- if-else
+d <- data.frame(g = c("a", "b", "a"), x = c(1, NA, 3), y = c(2.5, 3.5, 4.5)); gd <- group_by(d, g)
+summarise(gd, across(where(is.numeric), list(mean = ~ mean(.x, na.rm = TRUE), n = length)))
+summarise(gd, across(everything(), ~ sum(is.na(.x)))); mutate(gd, across(c(x, y), ~ .x - mean(.x, na.rm = TRUE), .names = "{.col}_c"))
+summarise(gd, n = n(), across(c(x, y), first), across(y, last, .names = "{.col}_l"))
+summarise(gd, across(y, sum), z = y * 2); summarise(gd, across(x, class))
+#-- across-everything-at-once
 library(dplyr, warn.conflicts = FALSE)
-if_else(c(TRUE, FALSE, NA), 1, 2); if_else(c(TRUE, FALSE, NA), "a", "b", missing = "m"); if_else(c(TRUE, FALSE), 1L, 2.5); if_else(c(TRUE, FALSE), "a", NA); if_else(c(TRUE, FALSE, TRUE), 1:3, 4:6)
-if_else(c(a = TRUE, b = FALSE), 1, 2); if_else(logical(0), 1, 2); if_else(c(TRUE, FALSE), factor("a"), factor("b")); if_else(c(TRUE, FALSE), "a", factor("b")); if_else(c(TRUE, FALSE), as.Date("2024-01-01"), as.Date(NA))
-if_else(c(TRUE, NA), 1, 2, missing = 3L); if_else(false = "n", condition = c(TRUE, FALSE), true = "y"); d <- data.frame(x = c(1L, NA, 3L)); mutate(d, k = if_else(is.na(x), 0, x), l = if_else(x > 1, "a", "b", "none"))
-#-- if-else-errors
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+mutate(d, across(c(x, y), ~ .x + x)); mutate(d, across(c(y, x), ~ .x - y)); mutate(d, across(c(x, y), ~ .x + y), t = y)
+mutate(d, x = x * 10, across(c(x, y), ~ .x + 1)); mutate(d, across(x, ~ "k")); mutate(d, across(x, ~ 5))
+mutate(d, total = rowSums(across(c(x, y)))); mutate(d, total = rowMeans(pick(x, y))); mutate(d, k = across(x)$x)
+mutate(d, k = across(c(x, y), ~ .x * 2)[[1]]); mutate(d, m = rowSums(across(c(x, y), sqrt)))
+#-- across-environments
 library(dplyr, warn.conflicts = FALSE)
-m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(x = 1:3)
-m(if_else(c(TRUE, FALSE), 1L, "a")); m(if_else(c(TRUE, FALSE, TRUE), 1:3, 4:5)); m(if_else(1, 2, 3)); m(if_else(TRUE, 1:2, 3)); m(if_else(c(TRUE, NA), 1L, 2.5, "a")); m(if_else(c(TRUE, FALSE), NULL, 0)); m(if_else(NULL, 1, 2))
-m(if_else(TRUE, as.Date("2024-01-01"), 5)); m(if_else(c(TRUE, FALSE), 1)); m(if_else(c(TRUE, TRUE), 1, stop("no"))); m(mutate(d, k = if_else(x > 1, "a", 1)))
-#-- coalesce-na-if
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5)); k <- 10; mutate(d, across(c(x, y), ~ .x * k))
+f <- function(d, k) mutate(d, across(c(x, y), ~ .x * k)); f(d, 100); x <- 50; h <- function(v) v + x; mutate(d, across(y, h))
+mutate(d, across(y, ~ .x + x)); .x <- 5; mutate(d, across(x, list(function(v) v + .x)))
+mutate(d, across(c(x, y), ~ sapply(.x, function(i) i + x[1]))); mutate(d, across(c(x, y), ~ { v <- .x; v[1] <- 0; v }))
+z <- 7; mutate(d, across(c(x, y), ~ { r <- z; z <- 1; .x + r })); z
+#-- across-a-column-named-as-the-function
 library(dplyr, warn.conflicts = FALSE)
-m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n"))
-coalesce(c(1, NA, 3), 0); coalesce(c(1, NA, NA), c(NA, 2, NA), 9); coalesce(c(1L, NA), 2.5); coalesce(c("a", NA), "z"); coalesce(NaN, 1); coalesce(c(NA, NaN, 1), NaN); coalesce(NULL, 1); coalesce(factor(c("a", NA)), factor("b")); coalesce(numeric(0), 1)
-m(coalesce(c(1L, NA), "a")); m(coalesce(c(1, NA, 3), 1:2)); m(coalesce()); m(coalesce(NULL)); m(coalesce(1L, 2.5, "a")); na_if(c(1, 2, NaN), 2); na_if(c("a", "", "b"), ""); na_if(1:3, 2); na_if(1:3, c(1L, 5L, 3L)); na_if(c(a = 1, b = 2), 2)
-na_if(c(1, NaN, NA), NaN); m(na_if(1:3, "a")); m(na_if(1:4, 1:2)); m(na_if(1:3, 2.5)); d <- data.frame(s = c("p", NA), x = c(NA, 3L)); mutate(d, s = coalesce(s, "none"), across(x, ~ coalesce(.x, 0L)), k = na_if(x, 3L))
-#-- lag-lead
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+mutate(d, mean = x, across(c(x, y), mean)); mutate(d, sum = 1, across(c(x, y), list(s = sum, t = ~ sum(.x))))
+twice <- function(v) v * 2; mutate(d, twice = 1, across(c(x, y), twice)); mutate(d, sum = 1, m = rowSums(across(c(x, y), sum)))
+#-- cur-column
 library(dplyr, warn.conflicts = FALSE)
-m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n"))
-lead(1:4); lead(1:4, 2); lead(c("a", "b"), default = "z"); lag(1:4, default = 0L); lag(1:3, 0); lead(1:3, 5); lag(1:3, default = 0); lag(c(a = 1, b = 2)); lead(factor(c("a", "b"))); lag(as.Date(c("2024-01-01", "2024-01-05")))
-m(lead(1:4, -1)); m(lag(1:3, default = "a")); m(lead(1:3, 1.5)); m(lead(1:3, NA)); m(lead(1:3, default = 1:2)); gd <- group_by(data.frame(g = c("u", "v", "u"), x = 1:3), g); mutate(gd, l = lead(x), k = x - lag(x, default = 0))
-#-- between-and-ranks
+d <- data.frame(x = 1:2, y = 3:4)
+mutate(d, across(c(x, y), ~ paste(cur_column(), .x))); mutate(d, across(c(n = x), ~ cur_column()))
+mutate(d, across(c(x, y), ~ .x * c(x = 10, y = 100)[cur_column()])); f <- function(v) paste0(cur_column(), "!"); mutate(d, across(y, f))
+#-- if-any-if-all
 library(dplyr, warn.conflicts = FALSE)
-between(c(1:5, NA), 2, 4); between(1:3, 2, NA); between(c("a", "b"), "a", "a"); between(1:3, 1:3, 2); v <- c(3, 1, 1, NA, 2, NaN); row_number(v); min_rank(v); dense_rank(v); percent_rank(v); cume_dist(v); percent_rank(5)
-min_rank(c("b", "a", "B")); min_rank(desc(v)); gd <- group_by(data.frame(g = c("u", "v", "u"), x = 1:3), g); mutate(gd, id = row_number(), r = min_rank(desc(x))); filter(gd, row_number() == 1); filter(gd, row_number(desc(x)) == 1)
+d <- data.frame(g = c("a", "b", "a", NA), x = c(1, NA, 3, 2), y = c(2.5, 3.5, 4.5, 0))
+filter(d, if_all(c(x, y), ~ .x > 1)); filter(d, if_any(where(is.numeric), ~ .x > 3)); filter(d, !if_any(everything(), is.na))
+filter(d, if_all(everything(), ~ !is.na(.x))); filter(d, if_any(everything(), is.na)); mutate(d, k = if_any(c(x, y), ~ .x > 2))
+mutate(d, k = if_all(c(x, y), ~ .x > 2)); filter(group_by(d, g), if_any(c(x, y), ~ .x == max(.x)))
+#-- arrange-group-count
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "B", "a", "b", NA), x = c(1, NA, 3, 2, 2), y = c(2.5, 3.5, 4.5, 1, 0))
+arrange(d, across(c(g, y), desc)); arrange(d, across(g, desc), y); arrange(d, pick(g, x)); arrange(d, pick(x), desc(g)); arrange(d, desc(g))
+group_by(d, across(g)) |> summarise(n = n()); group_by(d, pick(g)) |> summarise(m = mean(y)); count(d, pick(g, x))
+group_by(d, across(where(is.character), toupper)) |> summarise(n = n()); mutate(d, k = n_distinct(pick(g, x)))
+#-- desc-of-strings
+library(dplyr, warn.conflicts = FALSE)
+desc(c("b", "a", NA, "b", "B")); desc(factor(c("b", "a", NA))); desc(factor(c("b", "a"), levels = c("b", "a"))); desc(character(0))
+#-- group-modify
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = c(1, 2, 3), y = c(2.5, 3.5, 4.5)); gd <- group_by(d, g)
+group_modify(gd, ~ data.frame(m = mean(.x$y), n = nrow(.x))); group_modify(gd, ~ head(.x, 1)); group_modify(gd, ~ .x[.x$x > 1, ])
+group_modify(gd, function(df, key) data.frame(k = paste0(key$g, "!"), s = sum(df$y)))
+f <- function(gd, k) group_modify(gd, ~ data.frame(z = sum(.x$x) * k)); f(gd, 3)
+#-- group-map-and-walk
+library(dplyr, warn.conflicts = FALSE)
+gd <- group_by(data.frame(g = c("a", "b", "a"), y = c(2.5, 3.5, 4.5)), g)
+unlist(group_map(gd, ~ sum(.x$y))); unlist(group_map(gd, ~ names(.x), .keep = TRUE)); group_walk(gd, ~ cat(.y$g, nrow(.x), "\n"))
+#-- errors
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("a", "b"), x = 1:2, y = 3:4)
+m(mutate(d, across(zz, mean))); m(mutate(d, across(x, 5))); m(mutate(d, across(x, ~ nosuch + 1))); m(mutate(d, across(x, NULL)))
+m(mutate(d, across(c(x, y), list(k = ~ stop("no"))))); m(summarise(group_by(d, g), across(zz, sum))); m(mutate(d, pick(a = x)))
+m(mutate(d, z = cur_column())); m(cur_column()); m(across(x)); m(if_any(x, is.na))
+#-- the-callers-dots
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("u", "v", "u"), x = c(1L, NA, 3L), y = c(2.5, 3.5, 4.5))
+f <- function(df, ...) summarise(df, across(c(x, y), ~ mean(.x, ...))); f(d, na.rm = TRUE); f(d)
+f <- function(df, ...) summarise(df, across(y, ~ sum(.x, ...))); f(d, na.rm = TRUE); f(group_by(d, g), 100)
+f <- function(df, ...) summarise(df, across(c(x, y), function(v) mean(v, ...))); f(d, na.rm = TRUE)
+#-- order-in-groups
+library(dplyr, warn.conflicts = FALSE)
+gd <- group_by(data.frame(g = c("u", "v", "u"), x = 1:3, y = c(2.5, 3.5, 4.5)), g)
+w <- function(v) { cat("w", length(v), "\n"); is.numeric(v) }; s <- function(v) { cat("s", v, "\n"); sum(v) }
+summarise(gd, across(where(w), s), z = { cat("z\n"); 1 }); mutate(gd, across(c(x, y), list(s, ~ { cat("t\n"); 1 })))
+filter(gd, if_all(where(w), ~ { cat("f", .x, "\n"); .x > 2 })); mutate(gd, k = rowSums(across(c(x, y), s)))
+i <- 0; h <- function(v) { i <<- i + 1; i }; summarise(gd, across(c(x, y), h)); mutate(gd, across(c(x, y), h))
+#-- whose-error
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("u", "v", "u"), v = 1:3, w = 4:6)
+f <- function(q) stop("bad"); h <- function(q) { f(q) }; m(mutate(d, across(v, f))); m(mutate(d, across(v, h))); m(mutate(d, across(v, ~ f(.x))))
+m(mutate(d, k = across(v, f)[[1]])); m(mutate(d, k = across(v, ~ nosuch)[[1]])); m(mutate(d, across(v, ~ .x + "a"))); m(arrange(d, across(v, f)))
+m(mutate(d, across(where(f), f))); m(summarise(group_by(d, g), across(v, ~ stop("x")))); m(group_by(d, across(v, f)))
+#-- if-any-errors
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("u", "v", "u"), v = 1:3, w = 4:6)
+f <- function(q) stop("bad"); m(filter(d, if_any(v, f))); m(filter(d, if_any(v, ~ stop("x")))); m(filter(d, if_all(c(v, w), ~ nosuch)))
+m(filter(d, !if_any(v, f))); m(mutate(d, k = if_any(v, f))); m(filter(group_by(d, g), if_any(v, f)))
+#-- arrange-errors
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("u", "v", "u"), v = 1:3, w = 4:6)
+m(arrange(d, nosuch)); m(arrange(d, v, nosuch + 1)); m(arrange(d, desc(nosuch)))
+#-- break-in-a-verb
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("u", "v", "u"), v = 1:3, w = 4:6)
+for (i in 1:3) { m(mutate(d, z = {if (i == 2) break; v})); cat(i, "\n") }; i; for (i in 1:3) m(filter(group_by(d, g), {if (i == 2) next; v > 9})); i
+for (i in 1:2) m(mutate(d, across(v, ~ {if (i == 2) break; .x}))); f <- function() { m(mutate(d, z = return(5))); 9 }; f()
+mutate(d, across(v, ~ { for (k in 1:3) if (k == 2) break; .x + k }))
+#-- assigning-a-column-refused
+library(dplyr, warn.conflicts = FALSE)
+mutate(data.frame(x = 1:3, y = 4:6), across(c(x, y), ~ { x <- 100; .x + 1 }))
+#-- inner-function-refused
+library(dplyr, warn.conflicts = FALSE)
+tryCatch(mutate(data.frame(x = 1:3), across(x, ~ sapply(1:3, function(i) .x[i]))), error = function(e) cat(conditionMessage(e), "\n"))
+#-- more-arguments-refused
+library(dplyr, warn.conflicts = FALSE)
+summarise(data.frame(x = c(1, NA)), across(x, mean, na.rm = TRUE))

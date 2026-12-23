@@ -99,19 +99,19 @@
   {
    "id": "mf-object-not-found",
    "status": 1,
-   "stderr": "Error in eval(predvars, data, env) : object 'z' not found\nCalls: model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'z' not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mf-no-data-not-found",
    "status": 1,
-   "stderr": "Error in eval(predvars, data, env) : object 'y' not found\nCalls: model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'y' not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mf-null-data",
    "status": 1,
-   "stderr": "Error in eval(predvars, data, env) : object 'y' not found\nCalls: model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'y' not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -129,7 +129,7 @@
   {
    "id": "mf-terms-error",
    "status": 1,
-   "stderr": "Error in terms.formula(formula, data = data) : invalid power in formula\nCalls: model.frame -> model.frame.default -> terms -> terms.formula\nExecution halted\n",
+   "stderr": "Error: invalid power in formula\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -195,7 +195,7 @@
   {
    "id": "mf-dup-names-dot",
    "status": 1,
-   "stderr": "Error in terms.formula(formula, data = data) : \n  duplicated name 'x' in data frame using '.'\nCalls: model.frame -> model.frame.default -> terms -> terms.formula\nExecution halted\n",
+   "stderr": "Error: duplicated name 'x' in data frame using '.'\nExecution halted\n",
    "stdout": ""
   },
   {

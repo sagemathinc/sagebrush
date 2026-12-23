@@ -1,0 +1,391 @@
+{
+ "cases": [
+  {
+   "id": "c-null-and-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n[1] 1\n[1] 1\n[1] 1 1 2 3\na \n1 \n[1] \"mine\"\n[1] 1\n[1] \"mine\"\n"
+  },
+  {
+   "id": "replacement-method-calls-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"caught\"\n[1] \"caught\"\n[1] 1\n"
+  },
+  {
+   "id": "replacement-method-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "replacement-method-in-a-target",
+   "status": 0,
+   "stderr": "",
+   "stdout": "get 2 3 \nset 2 3 2 9 \n[1] 1 2 9 4\nnames\nnames<- p z r s \n$ ab \n$<- ab 1 7 3 \n"
+  },
+  {
+   "id": "replacement-method-lazy-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v\nin\nin\nv\nin\ni\n"
+  },
+  {
+   "id": "print-deep-tree",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n[[1]]\nn\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+  },
+  {
+   "id": "visible-extract",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 3\nno zap \nNULL\n[1] 6\n"
+  },
+  {
+   "id": "visible-operators",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"foo\"\n[1] 8\n[1] 8\n[1] 9\n[1] 9\n[1] 9\n[1] 10\n[1] 10\n"
+  },
+  {
+   "id": "visible-primitives",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 4\n[1] 4\n[1] 4\n[1] 4\n[1] 4\n[1] 4\n[1] 4\n[1] 4\n[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "visible-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "print-method-after-an-error",
+   "status": 0,
+   "stderr": "Warning message:\nIn print.default(x, digits = \"a\") : NAs introduced by coercion\n",
+   "stdout": "m\n[1] \"err\"\nm\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\nm\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "lazy-generics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"never\"\n[1] \"never\"\n[1] \"never\"\n[1] \"never\"\nin\nz\ny\n[1] 1\n[1] \"never\"\n[1] \"never\"\n[1] \"never\"\n"
+  },
+  {
+   "id": "eager-primitives",
+   "status": 1,
+   "stderr": "Error: forced\nExecution halted\n",
+   "stdout": "arg\nin\n[1] 1\narg\nin\n[1] 1\narg\nin\n[1] 1\narg\nin\n[1] 1\narg\nin\n[1] 1\narg\nin\n[1] 1\n"
+  },
+  {
+   "id": "dispatch-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"M\"\n[1] \"M\"\n[1] \"S\"\n[1] \"S\"\n[1] \"R\"\n[1] \"Q\"\n[1] 2\n[1] TRUE\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "dispatch-argument-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nt\n[1] 2\n"
+  },
+  {
+   "id": "arguments-the-generic-adds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "max 2 FALSE FALSE 1 \n[1] 1\nmax 2 FALSE TRUE 1 \n[1] 1\nmax 2 FALSE TRUE 1 \n[1] 1\nsum 3 FALSE FALSE 2 \n[1] 1\nrange 2 FALSE FALSE 1 \n[1] 1\n2 FALSE 6 \n[1] 1\n2 FALSE 3 \n[1] 1\n2 FALSE 3 \n[1] 1\n2 FALSE any \n[1] 1\n2 FALSE list \n[1] 1\n3 TRUE TRUE \n[1] 1\n3 TRUE FALSE \n[1] 1\n"
+  },
+  {
+   "id": "generic-rejects-length",
+   "status": 1,
+   "stderr": "Error in length(f, 3) : 2 arguments passed to 'length' which requires 1\nExecution halted\n",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "generic-rejects-rev",
+   "status": 1,
+   "stderr": "Error in rev(f, TRUE) : unused argument (TRUE)\nExecution halted\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "generic-rejects-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2 arguments passed to 'abs' which requires 1\"\n[1] \"2 arguments passed to 'names' which requires 1\"\n[1] \"unused argument (2)\"\n[1] \"unused argument (a = 2)\"\n[1] \"unused argument (2)\"\n[1] \"unused argument (2)\"\n[1] \"unused argument (zork = 3)\"\n[1] \"unused argument (zork = 3)\"\n[1] \"unused argument (3)\"\n[1] \"supplied argument name 'zork' does not match 'x'\"\n[1] \"unused argument (zork = f)\"\n"
+  },
+  {
+   "id": "generic-passes-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 5\n[1] 4\n[1] 3\n[1] 2\n[1] 4\n[1] 6\n"
+  },
+  {
+   "id": "nargs-empty-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "3 TRUE TRUE \n3 FALSE TRUE \n4 FALSE TRUE \n4 TRUE TRUE \n4 TRUE FALSE \n3 TRUE \n2 TRUE TRUE \n3 FALSE TRUE \n1 TRUE \n[1] 1\n2 FALSE \n[1] 1\n2 TRUE \n[1] 1\n2 TRUE \n[1] 1\n3 TRUE \n[1] 1\n3 FALSE \n[1] 1\n"
+  },
+  {
+   "id": "calls-mean",
+   "status": 1,
+   "stderr": "Error in mean.foo(structure(1, class = \"foo\")) : e\nCalls: mean -> mean.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-print",
+   "status": 1,
+   "stderr": "Error in print.foo(z) : e\nCalls: f -> print -> print.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-autoprint",
+   "status": 1,
+   "stderr": "Error in print.foo(x) : e\nCalls: <Anonymous> -> print.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-autoprint-list",
+   "status": 1,
+   "stderr": "Error in print.foo(x) : e\nCalls: <Anonymous> -> print.foo\nExecution halted\n",
+   "stdout": "[[1]]\n"
+  },
+  {
+   "id": "calls-print-list",
+   "status": 1,
+   "stderr": "Error in print.foo(x, digits = 3) : e\nCalls: print -> print.default -> <Anonymous> -> print.foo\nExecution halted\n",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n"
+  },
+  {
+   "id": "calls-print-list-nextmethod",
+   "status": 1,
+   "stderr": "Error in print.foo(x) : e\nCalls: <Anonymous> ... NextMethod -> print.default -> <Anonymous> -> print.foo\nExecution halted\n",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n"
+  },
+  {
+   "id": "calls-dollar-assign",
+   "status": 1,
+   "stderr": "Error in `$<-.foo`(`*tmp*`, a, value = 3) : no\nCalls: $<- -> $<-.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-index-in-a-target",
+   "status": 1,
+   "stderr": "Error: no\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-primitive",
+   "status": 1,
+   "stderr": "Error in length.foo(o) : e\nCalls: w -> length -> length.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-operator",
+   "status": 1,
+   "stderr": "Error in `+.foo`(o, 1) : e\nCalls: w -> +.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-summary-group",
+   "status": 1,
+   "stderr": "Error in Summary.foo(1:2, 3, na.rm = FALSE) : e\nCalls: w -> Summary.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-summary-named",
+   "status": 1,
+   "stderr": "Error in max.foo(c(a = 1.5, b = 2), na.rm = TRUE) : e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-round",
+   "status": 1,
+   "stderr": "Error in round.foo(1.5, digits = 2) : e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-unlist",
+   "status": 1,
+   "stderr": "Error: e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-cbind",
+   "status": 1,
+   "stderr": "Error: e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-lapply-print",
+   "status": 1,
+   "stderr": "Error in print.foo(X[[i]], ...) : e\nCalls: lapply -> FUN -> print.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-sapply-length",
+   "status": 1,
+   "stderr": "Error in length.foo(X[[i]], ...) : e\nCalls: sapply -> lapply -> FUN -> length.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-do-call",
+   "status": 1,
+   "stderr": "Error in print.foo(1) : e\nCalls: do.call -> <Anonymous> -> print.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-do-call-name",
+   "status": 1,
+   "stderr": "Error in mean.foo(1:3, 3) : e\nCalls: do.call -> mean -> mean.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-alias",
+   "status": 1,
+   "stderr": "Error in print.foo(f) : e\nCalls: p -> print.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-dots",
+   "status": 1,
+   "stderr": "Error in mean.foo(...) : e\nCalls: w -> mean -> mean.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-unused-argument",
+   "status": 1,
+   "stderr": "Error in mean.foo(f, 3) : unused argument (3)\nCalls: mean\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-unused-value",
+   "status": 1,
+   "stderr": "Error in `$<-.foo`(`*tmp*`, a, value = 3) : unused argument (value = 3)\nCalls: $<-\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-nextmethod",
+   "status": 1,
+   "stderr": "Error in mean.bar(f, 2) : e\nCalls: mean -> mean.foo -> NextMethod -> mean.bar\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-nextmethod-index",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "calls-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean.foo(f) : w\nWarning message:\nIn mean.foo(X[[i]], ...) : w\nWarning message:\nIn print.foo(x) : p\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "print-list-options",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nd 6 \n\n[[1]]\nd 3 \n\n[[1]]\nd 3 \n\n$a\n$a[[1]]\nd 6 width \n\n\n[[1]]\nd 6 \n\n[[1]]\nd 5 \n\n"
+  },
+  {
+   "id": "print-list-options-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 0.333\n\n[[2]]\n[1] 0.667\nattr(,\"class\")\n[1] \"b2\"\n\n[[3]]\n[[1]]\n[1] 0.333\n\nattr(,\"class\")\n[1] \"b3\"\n\n[[1]]\n[1] 0.333\n\n[[2]]\ndigits \n\nattr(,\"class\")\n[1] \"b3\"\n"
+  },
+  {
+   "id": "usemethod-no-generic",
+   "status": 1,
+   "stderr": "Error in UseMethod() : there must be a 'generic' argument\nCalls: g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "replacement-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 5\n[1] 8\n2 TRUE 10 \n3 FALSE 2 \n3 FALSE 3 \n2 TRUE 10 \n[1]   7 100   3\n2 TRUE 10 \n   n <NA> <NA> \n   7  100    3 \n[1] 1\n[1] 3\n4 2 \n2 0 \n[1] 1\n4 2 \n[1] 1\n"
+  },
+  {
+   "id": "replacement-generic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "sq\n[1] 4\n[1] 5\na\n$class\n[1] \"a\" \"b\"\n\n$k\n[1] \"foo\"\n\n"
+  },
+  {
+   "id": "replacement-function-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "get\np\nset\n[1]  1 40  3\nget\nset\n[1] 1 7 3\nget\nset\na b c \n1 7 3 \np\n   a b\n1 70 4\n2 80 5\n3 90 6\n   a b\n1 70 4\n2 80 0\n3 90 6\n   q b\n1 70 4\n2 80 0\n3 90 6\n"
+  },
+  {
+   "id": "replacement-function-order",
+   "status": 1,
+   "stderr": "Error in `p<-`(`*tmp*`, stop(\"lazy\"), value = 1) : lazy\nExecution halted\n",
+   "stdout": "v\nbody\ni\nk\nbody\nk\n"
+  },
+  {
+   "id": "replacement-function-scope",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 12\n[1] 24\n[1] 12\n[1] 12 24\n[1] 3\na \n3 \nmine\na \n3 \nindex\na \n3 \n"
+  },
+  {
+   "id": "replacement-function-recursion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 201\n[1] \"caught\"\n[1] 201\n"
+  },
+  {
+   "id": "replacement-function-error",
+   "status": 1,
+   "stderr": "Error in `p<-`(`*tmp*`, value = 1:3) : bad\nCalls: f -> p<-\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "replacement-function-no-method",
+   "status": 1,
+   "stderr": "Error in UseMethod(\"p<-\") : \n  no applicable method for 'p<-' applied to an object of class \"c('double', 'numeric')\"\nCalls: p<-\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "replacement-function-getter-error",
+   "status": 1,
+   "stderr": "Error in second(`*tmp*`) : g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "replacement-function-no-getter",
+   "status": 1,
+   "stderr": "Error in p(y)[1] <- 4 : could not find function \"p\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "replacement-function-none",
+   "status": 1,
+   "stderr": "Error in nosuch(y[{ : could not find function \"nosuch<-\"\nExecution halted\n",
+   "stdout": "v\ni\n"
+  },
+  {
+   "id": "replacement-function-no-value",
+   "status": 1,
+   "stderr": "Error in `p<-`(`*tmp*`, value = 3) : unused argument (value = 3)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "replacement-function-match-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 2\nbye\n"
+  },
+  {
+   "id": "replacement-of-a-string",
+   "status": 1,
+   "stderr": "Error in names(\"y\") <- \"a\" : \n  target of assignment expands to non-language object\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/s3/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}
