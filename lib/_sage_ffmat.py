@@ -2495,7 +2495,19 @@ class FFMatrix:
             return FFMatrix(self._base, o._rows, o.ncols())
         return o
 
+    def _beside(self, o):
+        """This matrix over a number field as a plain Matrix of its entries when o, a matrix or a vector,
+        has entries that are not numbers (polynomials), else None: the field's conversion reads a
+        polynomial at the generator, matrix(K, 1, 1, [1]) + matrix(1, 1, [x]) was [a + 1]."""
+        if not _nf_ring(self._base) or isinstance(o, FFMatrix) or not _nf()._loose(o):
+            return None
+        from _sage_matrix import Matrix
+        return Matrix(_sa().SR, self._rows, self._ncols)
+
     def __add__(self, o):
+        p = self._beside(o)
+        if p is not None:
+            return p + o
         o = self._from_qq(o, "+")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "+", False)
@@ -2521,6 +2533,9 @@ class FFMatrix:
         return FFMatrix(self._base, [[-a for a in r] for r in self._rows], self._ncols)
 
     def __sub__(self, o):
+        p = self._beside(o)
+        if p is not None:
+            return p - o
         o = self._from_qq(o, "-")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "-", False)
@@ -2549,6 +2564,9 @@ class FFMatrix:
         rings meets this one where Sage's coercion meets them (_meet,
         FFMatrix's examples).
         """
+        p = self._beside(o)
+        if p is not None:
+            return p * (o if hasattr(o, "nrows") else _nf()._plain(o))
         o = self._from_qq(o, "*")
         if isinstance(o, FFMatrix):
             if self._ncols != o.nrows():
@@ -2628,6 +2646,9 @@ class FFMatrix:
         return A, (v if isinstance(v, FFVector) and B is P else FFVector(P, _in_ring(P, v, B)))
 
     def _vecmat(self, v):
+        p = self._beside(v)
+        if p is not None:
+            return _nf()._plain(v) * p
         A, v = self._vector_operand(v, True)
         if A._base is _sa().SR:
             return v * A
@@ -3298,6 +3319,9 @@ class FFMatrix:
             sage: matrix(GF(2), [[1, 0]]).augment(matrix(GF(2), [[1]]))
             [1 0 1]
         """
+        p = self._beside(other)
+        if p is not None:
+            return p.augment(other)
         if isinstance(other, FFVector):
             # (one column, also of no rows: a vector of length 0 adds one)
             other = FFMatrix(self._base, [[x] for x in other], 1)
@@ -3323,6 +3347,9 @@ class FFMatrix:
             [1 0]
             [0 1]
         """
+        p = self._beside(other)
+        if p is not None:
+            return p.stack(other)
         if _vec_base(other) is not None:
             # (one row, over its own ring: GF(2)'s [1] on GF(4)'s (z2) is over
             # GF(4), on GF(3)'s (1) an error; the entries were converted here)

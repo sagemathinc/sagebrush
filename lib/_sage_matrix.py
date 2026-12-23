@@ -1728,6 +1728,14 @@ class Matrix:
             [0 1 7]
             [1 0 8]
         """
+        if _is_ffvector(right):
+            right = _ffmat().FFMatrix(right._base, [[x] for x in right], 1)
+        right = self._sr_number(right)
+        if getattr(right, "_is_ffmatrix", False):
+            if self._base is _sa().ZZ:  # (Sage's integer matrix converts the other one, or raises)
+                return self.augment(Matrix(self._base, [[self._base(x) for x in r] for r in right._rows], right.ncols()))
+            m, right = self._joined(right)
+            return m.augment(right)
         if not isinstance(right, Matrix):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
@@ -1753,6 +1761,12 @@ class Matrix:
             [1 0]
             [3 1]
         """
+        if _is_ffvector(bottom):
+            bottom = _ffmat().FFMatrix(bottom._base, [list(bottom)], len(bottom))
+        bottom = self._sr_number(bottom)
+        if getattr(bottom, "_is_ffmatrix", False):
+            m, bottom = self._joined(bottom)
+            return m.stack(bottom)
         if not isinstance(bottom, Matrix):
             try:
                 bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
@@ -1901,7 +1915,11 @@ class Matrix:
 
     def _sr_number(self, other):
         """other, a Python float or complex made symbolic when self is over SR
-        (as Sage keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2)."""
+        (as Sage keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2); a matrix
+        over a number field as a plain one beside a matrix of polynomials."""
+        if getattr(other, "_is_ffmatrix", False) and self._base is _sa().SR:
+            p = other._beside(self)
+            return other if p is None else p
         return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
 
     def __truediv__(self, other):
@@ -1999,6 +2017,18 @@ class Matrix:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self.parent(), _sa().parent(c) if hasattr(_sa(), "parent") else type(c)))
         I = Matrix(self._base, [[int(i == j) for j in range(n)] for i in range(n)])
         return I * c
+
+    def _joined(self, other):
+        """self and the FFMatrix other over the ring where they meet, for stack and augment: over SR beside
+        a symbolic matrix, else over other's ring; Sage's TypeError where there is none."""
+        import _sage_ffmat as ff
+        SR = _sa().SR
+        P = ff._vector_pushout(self._base, other._base)
+        if P is SR:
+            return self, Matrix(SR, [[SR(x) for x in r] for r in other._rows], other.ncols())
+        if P is not other._base:
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), other.parent()))
+        return ff.FFMatrix(P, self._rows, self.ncols()), other
 
     def _sage_class(self):
         """The class Sage gives this matrix, for its messages."""
