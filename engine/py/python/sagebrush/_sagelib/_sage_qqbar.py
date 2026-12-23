@@ -13,6 +13,7 @@ characteristic polynomial of a Kronecker product of companion matrices,
 identified by intersecting certified disks at increasing precision."""
 
 import math
+import sys as _sys
 from fractions import Fraction as _F
 
 
@@ -1177,6 +1178,9 @@ class AlgebraicNumber:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
+        rp = _sys.modules.get("_sage_rpoly")
+        if rp is not None and rp.is_inexact_polynomial(o):
+            return NotImplemented  # (the polynomial over RR, CC, ... compares its constant)
         x = _exact_of_inexact(o)
         if x is not None:
             # (a float or a real number of a fixed precision is compared by its exact binary value, which is what
@@ -1917,6 +1921,54 @@ _INEXACT_REAL = ("RealNumberMP", "RealNumber", "_RealLiteral", "_RealLiteralMP",
 _INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber")
 
 
+def _rational_parts(x):
+    """(re, im) for an algebraic number x with rational parts, else None."""
+    if x._gen is None:
+        return x._q(), _F(0)
+    parts = [y if isinstance(y, AlgebraicNumber) else _convert(y) for y in (x.real(), x.imag())]
+    return tuple(y._q() for y in parts) if all(y._gen is None for y in parts) else None
+
+
+def _equals_dyadic(q, c):
+    """Whether the rational q is the binary value of the real c (a float or an element of RR, ...), exactly."""
+    from math import isfinite
+    if isinstance(c, float) and type(c).__name__ not in _INEXACT_REAL or type(c).__name__ == "RealDoubleElement":
+        return isfinite(float(c)) and _F(float(c)) == q
+    if c.is_infinity() or c.is_NaN():
+        return False
+    if q.denominator & (q.denominator - 1):
+        return False
+    # (by size first: the exact value of RR(2)^(10^9) has 10^9 bits)
+    k = q.numerator.bit_length() + q.denominator.bit_length() + 2
+    if abs(c) > 2 ** k or c != 0 and abs(c) < _F(1, 2 ** k):
+        return False
+    return _F(c.exact_rational()) == q
+
+
+def equals_inexact(x, c):
+    """Whether the algebraic number x and c, a number of RR, CC, RDF, CDF, ... or a
+    Python float or complex, are the same number: c's exact binary value, as Sage
+    compares constants over AA and QQbar with those over an inexact field.
+
+    EXAMPLES::
+
+        sage: from _sage_qqbar import equals_inexact  # sagebrush only
+        sage: equals_inexact(AA(1/4), RR(1/4)), equals_inexact(AA(1/3), RR(1/3)), equals_inexact(QQbar(I), CC(I))  # sagebrush only
+        (True, False, True)
+    """
+    parts = _rational_parts(x)
+    if parts is None:
+        return False
+    t = type(c).__name__
+    if isinstance(c, complex) and t not in _INEXACT_COMPLEX:
+        re, im = c.real, c.imag
+    elif t in _INEXACT_COMPLEX or t == "ComplexDoubleElement":
+        re, im = c.real(), c.imag()
+    else:
+        re, im = c, 0.0
+    return _equals_dyadic(parts[0], re) and _equals_dyadic(parts[1], im)
+
+
 def _exact_of_inexact(o):
     """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
     exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
@@ -1928,7 +1980,9 @@ def _exact_of_inexact(o):
     if isinstance(o, float) and t not in _INEXACT_REAL or t == "RealDoubleElement":
         f = float(o)
         return AlgebraicNumber(None, [_F(f)], None) if isfinite(f) else False
-    if isinstance(o, complex):
+    if t == "ComplexDoubleElement":
+        o = o._z
+    if isinstance(o, complex) and t not in _INEXACT_COMPLEX:
         if not (isfinite(o.real) and isfinite(o.imag)):
             return False
         # (a complex with an imaginary part hashes as Python's complex, which no algebraic number's hash matches: kept

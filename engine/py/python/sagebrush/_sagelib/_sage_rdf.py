@@ -1074,6 +1074,12 @@ class ComplexDoubleElement:
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
+        m = _sys.modules.get("_sage_ff")
+        if m is not None and m.is_generic_polynomial(o):
+            return NotImplemented  # (a polynomial over AA or QQbar compares its constant)
+        m = _sys.modules.get("_sage_qqbar")
+        if m is not None and isinstance(o, m.AlgebraicNumber):
+            return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
         v = self._c(o)
         return v is not None and v == self._z
 

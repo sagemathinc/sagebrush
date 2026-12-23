@@ -380,10 +380,29 @@ and $m$ have a common factor, since then no inverse exists.
 | `pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` |
 | `pow(t, -1, t)` | `1/t` | ZeroDivisionError |
 | `pow(t - 1, -1, t^2 - 1)` | `1/(t - 1)` | ZeroDivisionError |
+| `pow(t, -1, AA['t'](1))` | `1/t` | `0` |
 
-The proof is a multiplication: $t \cdot (-t) = 1 - (t^2 + 1)$, so $-t$ is the inverse of $t$ modulo $t^2 + 1$. A
-zero base raises ZeroDivisionError in both. Pinned by
+The proof is a multiplication: $t \cdot (-t) = 1 - (t^2 + 1)$, so $-t$ is the inverse of $t$ modulo $t^2 + 1$. Modulo a
+nonzero constant every polynomial is 0, and $0 \cdot 0 = 0 = 1$ there, so the inverse is 0. A
+zero base raises ZeroDivisionError in both, whatever the modulus. Pinned by
 `test/sage-deviations.test.ts`.
+
+## Equality of algebraic and inexact numbers
+
+Over AA and QQbar, a constant polynomial equals an element of RR, RDF, CC, CDF, `RealField(p)` or
+`ComplexField(p)` when the two are the same number: the inexact one stands for its exact binary value.
+Sage 10.10 does this for most numbers (`AA['t'](1/3) == RR(1/3)` is False in both), but it rounds some algebraic
+numbers first, and then calls unequal numbers equal.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `AA['t'](2^21 + 1) == RealField(20)(2^21 + 1)` | True | False |
+| `AA['t'](1/2^1100) == RDF(1/2^1100)` | True | False |
+| `AA['t'](10^400) == RDF(10^400)` | True | False |
+
+The right-hand sides are $2^{21}$, $0$ and infinity. The first number has 22 significant bits and `RealField(20)`
+keeps 20 of them, and $2^{-1100} \ne 0$. Pinned by `test/sage-deviations.test.ts`, and the cases where both agree by
+`sage-tests/test_algebraic_conversions.sage`.
 
 ## Named constants read from strings
 
@@ -410,8 +429,10 @@ when it equals an integer.
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `Integer((sqrt(2) + 1)^2 - 2*sqrt(2))` | TypeError | `3` |
+| `Integer(log(12)/log(2) - log(3)/log(2))` | TypeError | `2` |
 | `Integer(Decimal('2'))` | TypeError | `2` |
 | `Integer(Decimal('2.5'))`, `Integer(pi)` | TypeError | TypeError |
 
-The first row is exact: $(\sqrt2 + 1)^2 - 2\sqrt2 = 2 + 2\sqrt2 + 1 - 2\sqrt2 = 3$. Pinned by
+The first row is exact: $(\sqrt2 + 1)^2 - 2\sqrt2 = 2 + 2\sqrt2 + 1 - 2\sqrt2 = 3$. An irrational constant is compared with an integer up to 16384 bits; a
+larger one is a TypeError unless it simplifies to an integer. Pinned by
 `test/sage-deviations.test.ts`, and the TypeErrors by `sage-tests/test_algebraic_conversions.sage`.

@@ -609,7 +609,7 @@ class Polynomial_nf:
         # (an element of another number field doesn't coerce, though K(x)
         # converts a rational one: mixed arithmetic is coercion, as Sage)
         import _sage_nf
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base:
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base or _sage_nf._is_quotient_element(b):
             return None
         try:
             return Polynomial_nf(R, [R._base(b)])

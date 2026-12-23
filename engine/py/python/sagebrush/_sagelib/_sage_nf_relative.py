@@ -114,6 +114,9 @@ class _RelativeElement(QuotientElement):
             return NotImplemented
         if isinstance(other, (str, list, tuple, dict)):
             return False
+        import _sage_ff
+        if _sage_ff._inexact(other) is not None or _sage_ff._inexact_polynomial(other):
+            return False  # (no embedding into RR or CC is chosen, as Sage: L(2) == RR(2) is False)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             return other.degree() <= 0 and self == other[0]

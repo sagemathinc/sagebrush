@@ -298,6 +298,9 @@ def _to_s(v):
 _NAMED_CONSTANTS = frozenset(("golden_ratio", "log2", "catalan", "khinchin", "glaisher", "twinprime", "mertens"))
 
 
+_INTEGER_BITS = 1 << 14  # the size to which Integer(c) approximates a constant c to find the integer that it is
+
+
 def _prime_logs(e):
     """e with log(n) for each integer n > 1 (of at most 18 digits) written in
     logarithms of primes, an equal value: (log(8)/log(2))^2 is then 9.
@@ -1431,17 +1434,24 @@ class Expression:
 
     def _latex_(self):
         t = _call("latex", self._s)[0]
+        if not _LATEX_NAMES:
+            return t
+        new = {}
         for n, l in _LATEX_NAMES.items():
             # (the symbol alone, as written or as rendered: _y is _{y})
             if n not in _LATEX_SYM:
                 _LATEX_SYM[n] = _call("latex", _sym_s(n))[0]
             if t == n or t == _LATEX_SYM[n]:
                 return l
-            t = t.replace("\\mathit{%s}" % n, l)
+            new["\\mathit{%s}" % n] = l
             if "_{" in _LATEX_SYM[n]:
                 # (an indexed symbol is written so inside an expression too: a_{0}, \\mathit{al}_{0})
-                t = _re.sub(r"(?<![A-Za-z\\])" + _re.escape(_LATEX_SYM[n]), lambda m, l=l: l, t)
-        return t
+                new[_LATEX_SYM[n]] = l
+        # (every name in one pass, the longest first: a latex_name is never read again, though it may look like
+        # another variable: var('u', latex_name='m_{0}') beside var('m_0', latex_name='M'))
+        return _re.sub(r"(?<![A-Za-z\\])(?:%s)|%s" % (
+            "|".join(_re.escape(k) for k in sorted(new, key=len, reverse=True)),
+            "|".join(_re.escape(k) for k in sorted(new, key=len, reverse=True) if k.startswith("\\"))), lambda m: new[m.group()], t)
 
     def __format__(self, spec):
         return format(str(self), spec)
@@ -1924,7 +1934,9 @@ class Expression:
     def __int__(self):
         v = _py_number(self._s)
         if v is None:
-            return int(float(self))
+            # (a constant that is an integer is that integer: float() has log(8)/log(2) below 3)
+            n = None if self._names() else self._constant_integer()
+            return int(float(self)) if n is None else n
         return int(v)
 
     def _integer_(self, ZZ=None):
@@ -1946,25 +1958,51 @@ class Expression:
             sage: ZZ((sqrt(2) + 1)^2 - 2*sqrt(2))  # sagebrush only
             3
         """
+        import sage_all
         v = _py_number(self._s)
         if isinstance(v, int):
-            return v
+            return sage_all.Integer(v)
         if v is not None:
-            import sage_all
-            return sage_all._int_value(v)
-        if not self._names():
-            try:
-                # (the nearest integer, from enough digits for its size; then the exact test)
-                v = self.n()
-                n = int(v.round())
-                if abs(n) >= 2 ** 30 and n.bit_length() <= 4096:
-                    v = self.n(n.bit_length() + 40)
-                    n = int(v.round())
-                if abs(v - n) < 1e-6 and (bool(self == n) or bool(_prime_logs(self) == n)):
-                    return n
-            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-                pass
+            return sage_all.Integer(sage_all._int_value(v))
+        if not self._names() and _call("number", self._s)[0] != "f":  # (a number of CC or CDF is none, as Sage)
+            n = self._constant_integer()
+            if n is not None:
+                return sage_all.Integer(n)
         raise TypeError("unable to convert %s to an integer" % self)
+
+    def _constant_integer(self):
+        """The integer that a constant expression is, or None unless that is proved.
+
+        EXAMPLES::
+
+            sage: ((log(8)/log(2))^2600)._constant_integer() == 3^2600, SR(I)._constant_integer() is None  # sagebrush only
+            (True, True)
+        """
+        try:
+            # (the nearest integer, from enough digits for its size; then the exact test)
+            e = _prime_logs(self)
+            v = _py_number(e._s)
+            if isinstance(v, int):
+                return int(v)
+            v = self.n()
+            if not hasattr(v, "round"):
+                # (a complex approximation: of a real number only when its imaginary part vanishes)
+                if not abs(v.imag()) < 1e-6 * (1 + abs(v.real())):
+                    return None
+                v = v.real()
+            n = int(v.round())
+            if abs(n) >= 2 ** 30:
+                if n.bit_length() > _INTEGER_BITS:
+                    return None
+                v = self.n(n.bit_length() + 40)
+                if not hasattr(v, "round"):
+                    v = v.real()
+                n = int(v.round())
+            if abs(v - n) < 1e-6 and (bool(self == n) or bool(e == n)):
+                return n
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            pass
+        return None
 
     def _rational_(self):
         v = _py_number(self._s)
@@ -4178,7 +4216,8 @@ def _set_latex_names(names, kw):
     """Record var's latex_name; with n=, each variable's has its own index, as Sage's."""
     l = str(kw["latex_name"])
     for k, n in enumerate(names):
-        _LATEX_NAMES[n] = l if kw.get("n") is None else "{%s}_{%d}" % (l, k)
+        # (in braces, as Sage writes it: one group for an exponent after it)
+        _LATEX_NAMES[n] = "{%s}" % l if kw.get("n") is None else "{%s}_{%d}" % (l, k)
 
 
 _LATEX_SYM = {}     # symbol name -> its LaTeX without a latex_name

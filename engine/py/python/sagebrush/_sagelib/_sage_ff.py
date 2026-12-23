@@ -96,6 +96,31 @@ def refuse_inexact(a, b, op, rev=False):
     return _sage_ff_inexact.refuse(a, b, k, B, is_poly, op, rev)
 
 
+def is_generic_polynomial(o):
+    """Whether o is a polynomial over AA, QQbar or a relative number field: it
+    compares itself with a number of, or a polynomial over, an inexact field."""
+    return isinstance(o, Polynomial_ff) and getattr(o._ring._base, "_use_generic_polynomials", False)
+
+
+def equals_inexact(a, b):
+    """a == b for a polynomial a over AA, QQbar or a relative number field, and b a
+    number of, or a polynomial over, RR, CC, ...: over AA and QQbar as exact numbers,
+    each coefficient of b by its binary value; False over a relative number field,
+    which has no embedding here (as Sage, for all of these)."""
+    if "AlgebraicField" not in type(a._ring._base).__name__ and "AlgebraicRealField" not in type(a._ring._base).__name__:
+        return False
+    import _sage_qqbar
+    if _inexact_polynomial(b):
+        if b.parent().variable_name() != a._ring._name:
+            return False
+        c = b.list()
+    else:
+        c = [b]
+        if not a._c:
+            return bool(b == 0)
+    return len(c) == len(a._c) and all(_sage_qqbar.equals_inexact(x, y) for x, y in zip(a._c, c))
+
+
 def is_exact_algebraic(o):
     """Whether o is an element of Zmod(n), a finite field or a number field, or a
     polynomial over one (CC and CDF hand those back, so that refuse_inexact decides)."""
@@ -5083,6 +5108,13 @@ class Polynomial_ff:
             Traceback (most recent call last):
             ...
             ZeroDivisionError: t - 1 is not invertible modulo t^2 - 1
+
+        The zero polynomial has none, whatever the modulus::
+
+            sage: pow(t - t, -1, AA['t'](1))
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: division by zero in algebraic field
         """
         B = self._ring._base
         binary = isinstance(B, IntegerModRing_) and B._n == 2
@@ -5121,8 +5153,8 @@ class Polynomial_ff:
         # GF2X). A nonzero base whose power vanishes has no reciprocal.
         if e < 0:
             if getattr(B, "_use_generic_polynomials", False):
-                if not b and (mod is None or mod.degree() > 0):
-                    # (over a field such as AA or QQbar a zero polynomial has no reciprocal, as Sage's)
+                if not self:
+                    # (over a field such as AA or QQbar a zero polynomial has no reciprocal, whatever the modulus, as Sage's)
                     raise ZeroDivisionError("division by zero in algebraic field")
                 if mod is not None:
                     # (the inverse modulo mod, or an error where there is none. Known difference: Sage 10.10
@@ -5259,15 +5291,9 @@ class Polynomial_ff:
     def __eq__(self, b):
         if _inexact(b) is not None:
             r = refuse_inexact(self, b, "==")
-            if r is None:
-                # (over AA or QQbar: a constant compared as the number it is)
-                return len(self._c) <= 1 and bool((self._c[0] if self._c else self._ring._base.zero()) == b)
-            return r
-        if getattr(self._ring._base, "_use_generic_polynomials", False) and _inexact_polynomial(b):
-            # (over AA or QQbar beside RR, CC, ...: coefficient by coefficient)
-            c = b.list()
-            return (b.parent().variable_name() == self._ring._name and len(c) == len(self._c)
-                    and all(bool(x == y) for x, y in zip(self._c, c)))
+            return equals_inexact(self, b) if r is None else r
+        if is_generic_polynomial(self) and _inexact_polynomial(b):
+            return equals_inexact(self, b)
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
         if (isinstance(b, Polynomial_ff) and b._ring is not self._ring

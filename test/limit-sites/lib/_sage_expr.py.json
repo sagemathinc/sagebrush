@@ -19,6 +19,11 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py :: Expression._constant_integer :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "an expression that has no numerical value or no proof is not an integer: a TypeError, as Sage; not a limit"
+ },
  "lib/_sage_expr.py :: Expression._fast_callable :: if \"F4:@max\" in self._s: #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -33,11 +38,6 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
- },
- "lib/_sage_expr.py :: Expression._integer_ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "symbolic engine",
-  "reason": "an expression that has no numerical value or no proof is not an integer: a TypeError, as Sage; not a limit"
  },
  "lib/_sage_expr.py :: Expression._rel :: except NotImplementedError: #0": {
   "class": "none",

@@ -1,5 +1,5 @@
 # Generated from ../test_algebraic_conversions.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_2p0 = RealNumber('2.0'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_60 = Integer(60); _sage_const_400 = Integer(400); _sage_const_4 = Integer(4); _sage_const_9 = Integer(9); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_5 = Integer(5)# Conversions and comparisons of algebraic numbers, symbolic constants and
+_sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_2p0 = RealNumber('2.0'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_60 = Integer(60); _sage_const_400 = Integer(400); _sage_const_4 = Integer(4); _sage_const_9 = Integer(9); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_5 = Integer(5); _sage_const_2600 = Integer(2600); _sage_const_2601 = Integer(2601); _sage_const_5000 = Integer(5000); _sage_const_2000 = Integer(2000)# Conversions and comparisons of algebraic numbers, symbolic constants and
 # quotient ring elements that gave wrong answers or crashed (#19427, #19420,
 # #20556, #20559, #21821, #21323, #21334, #19649, #20519, #20744, #19875, #20475)
 from decimal import Decimal
@@ -79,3 +79,62 @@ Y = K['Y'].gen(); L = K.extension(Y**_sage_const_2  - _sage_const_3 , 'v')
 row("K(L.gen()^2)", lambda: (K(L.gen()**_sage_const_2 ), K(L.gen()**_sage_const_2 ).parent() is K))
 row("K(L.gen())", lambda: K(L.gen()))
 row("relative is_zero", lambda: (L.zero().is_zero(), L.one().is_one(), L.gen().is_zero()))
+row("relative field to its base", lambda: (K(L(_sage_const_2 )), (L(K.gen()) + K.gen()).parent() is L))
+row("K(L(a))", lambda: K(L(K.gen())))
+# a quotient ring over QQ and the number fields: the same field only in the same variable
+X = QQ['X'].gen(); Y = QQ['Y'].gen()
+K = NumberField(X**_sage_const_2  - _sage_const_2 , 'a'); a = K.gen(); Q = X.parent().quotient(X**_sage_const_2  - _sage_const_2 , 'w'); w = Q.gen()
+v = Y.parent().quotient(Y**_sage_const_2  - _sage_const_2 , 'v').gen()
+row("another variable", lambda: (v == a, a == v, v != a, v.parent()(a), v.parent()(_sage_const_2 ) == K(_sage_const_2 )))
+row("K(v)", lambda: K(v))
+row("w == a", lambda: (w == a, a == w, w**_sage_const_2  + w == _sage_const_2  + a, w == a + _sage_const_1 , w in K, a in Q, v in K, a in v.parent()))
+for n, f in (("ideal", lambda: K.ideal(_sage_const_2 )), ("order", lambda: K.ring_of_integers()), ("class group", lambda: K.class_group()),
+             ("unit group", lambda: K.unit_group()), ("prime", lambda: K.primes_above(_sage_const_2 )[_sage_const_0 ]), ("list", lambda: [_sage_const_0 , _sage_const_1 ])):
+    row(n, lambda: (w == f(), f() == w, w != f()))
+    row(n + " in Q", lambda: K.ideal(_sage_const_2 ) in Q)
+g = _sage_const_2 *X**_sage_const_2  - _sage_const_3 ; H = NumberField(g, 'h'); D = X.parent().quotient(g, 'd'); E = X.parent().quotient(X**_sage_const_2  - _sage_const_3 /_sage_const_2 , 'e')
+row("non-monic", lambda: (H(D.gen()), D(H.gen()), H(D.gen()**_sage_const_2 ), H(E.gen()), E(H.gen()), D.gen() == H.gen(), H.gen() == E.gen()))
+row("other modulus", lambda: (X.parent().quotient(X**_sage_const_2  - _sage_const_3 , 'w')(a), X.parent().quotient(X**_sage_const_2  - _sage_const_3 , 'w').gen() == a))
+row("K(other modulus)", lambda: K(X.parent().quotient(X**_sage_const_2  - _sage_const_3 , 'w').gen()))
+row("over ZZ", lambda: (ZZ['X'].quotient(ZZ['X'](X**_sage_const_2  - _sage_const_2 ), 'w')(a), K(ZZ['X'].quotient(ZZ['X'](X**_sage_const_2  - _sage_const_2 ), 'w').gen())))
+row("over ZZ, 1/3", lambda: ZZ['X'].quotient(ZZ['X'](X**_sage_const_2  - _sage_const_2 ), 'w')(a + _sage_const_1 /_sage_const_3 ))
+row("fields in two variables", lambda: (NumberField(Y**_sage_const_2  - _sage_const_2 , 'a'), NumberField(Y**_sage_const_2  - _sage_const_2 , 'a') == K, NumberField(X**_sage_const_2  - _sage_const_2 , 'a') is K))
+# the inexact fields beside AA, QQbar and a relative number field, in both orders
+L = K.extension(K['T'].gen()**_sage_const_2  - _sage_const_3 , 'b')
+for R in (RR, RDF, CC, CDF, RealField(_sage_const_100 ), ComplexField(_sage_const_100 )):
+    S = R['t']
+    for A in (AA, QQbar, L):
+        P = A['t']
+        row("gen, gen", lambda: (P.gen() == S.gen(), S.gen() == P.gen(), P.gen() == R['u'].gen(), R['u'].gen() == P.gen()))
+        row("constants", lambda: [(P(c) == R(c), R(c) == P(c), P(c) == S(c), S(c) == P(c), P(c) != S(c)) for c in (_sage_const_0 , _sage_const_2 , _sage_const_1 /_sage_const_2 , _sage_const_1 /_sage_const_3 )])
+        row("elements", lambda: [(A(c) == R(c), R(c) == A(c), A(c) == S(c), S(c) == A(c)) for c in (_sage_const_0 , _sage_const_2 , _sage_const_1 /_sage_const_3 )])
+        row("linear", lambda: (P.gen()/_sage_const_2  + _sage_const_1  == S.gen()/_sage_const_2  + _sage_const_1 , S.gen()/_sage_const_2  + _sage_const_1  == P.gen()/_sage_const_2  + _sage_const_1 , P.gen()/_sage_const_3  == S.gen()/_sage_const_3 ))
+for R in (CC, CDF, ComplexField(_sage_const_100 )):
+    i, S, P = QQbar(I), R['t'], QQbar['t']
+    row("I", lambda: (P(i) == S(R(I)), S(R(I)) == P(i), P(i) == R(I), R(I) == P(i), i == S(R(I)), P(-i) == S(R(I))))
+    row("sqrt(2)", lambda: (P(QQbar(_sage_const_2 ).sqrt()) == S(R(_sage_const_2 ).sqrt()), P(i*QQbar(_sage_const_2 ).sqrt()) == R(_sage_const_0 , R(_sage_const_2 ).sqrt().real())))
+# a zero base and a constant modulus
+for F in (AA, QQbar):
+    P = F['t']; t = P.gen()
+    row("zero base", lambda: pow(P(_sage_const_0 ), -_sage_const_1 , P(_sage_const_1 )))
+    row("zero base, 2", lambda: pow(P(_sage_const_0 ), -_sage_const_2 , P(_sage_const_2 )))
+# Integer of complex, inexact and large constants
+for n, c in (("I", I), ("SR(I)", SR(I)), ("CC(2)", SR(CC(_sage_const_2 ))), ("CDF(2)", SR(CDF(_sage_const_2 ))), ("C100(2)", SR(ComplexField(_sage_const_100 )(_sage_const_2 ))), ("2*I", _sage_const_2 *I)):
+    row("Integer " + n, lambda: Integer(c))
+    row("ZZ " + n, lambda: ZZ(c))
+    row("is_power_of " + n, lambda: ZZ(_sage_const_4 ).is_power_of(c))
+row("I^2", lambda: (Integer(I**_sage_const_2 ), ZZ(SR(I)**_sage_const_4 ), ZZ(sqrt(-_sage_const_2 )*sqrt(-_sage_const_8 )), ZZ(exp(I*pi))))
+for n, c in (("2.0", SR(_sage_const_2p0 )), ("RDF(2)", SR(RDF(_sage_const_2 ))), ("log", log(_sage_const_8 )/log(_sage_const_2 )), ("7", SR(_sage_const_7 ))):
+    row("an Integer: " + n, lambda: (ZZ(c).parent(), Integer(c).parent(), ZZ(c)**(-_sage_const_1 ), ZZ(c).is_prime(), int(c)))
+row("3^2600", lambda: (Integer((log(_sage_const_8 )/log(_sage_const_2 ))**_sage_const_2600 ) == _sage_const_3 **_sage_const_2600 , ZZ(-(log(_sage_const_8 )/log(_sage_const_2 ))**_sage_const_2601 ) == -_sage_const_3 **_sage_const_2601 ))
+row("10^5000", lambda: ZZ(SR(_sage_const_10 )**_sage_const_5000 *log(_sage_const_4 )/log(_sage_const_2 )) == _sage_const_2 *_sage_const_10 **_sage_const_5000 )
+row("10^2000, not equal", lambda: ZZ(SR(_sage_const_10 )**_sage_const_2000 *log(_sage_const_4 )/log(_sage_const_2 ) + pi/_sage_const_10 **_sage_const_9 ))
+row("Decimal NaN", lambda: ZZ(Decimal('NaN')))
+row("Decimal Infinity", lambda: ZZ(Decimal('Infinity')) is None)
+# a latex_name that looks like another variable's
+u = var('u', n=_sage_const_2 , latex_name='m_{0}'); m = var('m_', n=_sage_const_2 , latex_name='M')
+print(latex(u[_sage_const_0 ] + _sage_const_1 )); print(latex(u[_sage_const_0 ]*m[_sage_const_0 ] + u[_sage_const_1 ]**m[_sage_const_1 ])); print(latex(m[_sage_const_0 ] + u[_sage_const_1 ]))
+p, q = var('pp', latex_name=r'\mathit{qq}'), var('qq', latex_name=r'\mathit{pp}')
+print(latex(p - _sage_const_2 *q)); print(latex(p)); print(latex(q))
+th, k1, k10 = var('th', latex_name=r'\theta'), var('k_1', latex_name='K'), var('k_10')
+print(latex(th**_sage_const_2  + _sage_const_1 )); print(latex(k1 + k10))
