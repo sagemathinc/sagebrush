@@ -104,7 +104,7 @@ for end in ("a.autoscale(False)", "pass"):
         f, a = plt.subplots()
         a.barh(x, y, tick_label=label)
         exec(end)
-        print("barh, tick_label", end, v(a), [t.get_text() for t in a.get_yticklabels()], a.get_yticks().tolist())
+        print("barh, tick_label", end, v(a), [t.get_text() for t in a.get_yticklabels()], [float(t) for t in a.get_yticks()])
 for layout in (lambda f: f.tight_layout(), lambda f: plt.xticks()):
     f = plt.figure()
     a = f.add_subplot(projection="3d")
