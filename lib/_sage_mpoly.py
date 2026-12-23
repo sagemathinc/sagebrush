@@ -1569,6 +1569,80 @@ def _integer_exponent(n):
     return k
 
 
+def _power_exponent(n):
+    """The exponent n as an int, or p/q in lowest terms as the pair (p, q);
+    TypeError for anything else.  A real number is the rational QQ(n)."""
+    if type(n) is int:
+        return n
+    if type(n).__name__ == "Expression":
+        try:
+            n = n.pyobject()
+        except (TypeError, ValueError):
+            raise TypeError("no canonical coercion of this exponent to Rational Field") from None
+    if type(n).__name__ in ("Rational", "RealNumber", "RealDoubleElement") or isinstance(n, float):
+        if n - n != 0:
+            raise TypeError("no canonical coercion of this exponent to Rational Field")
+        if n == int(n):
+            return int(n)
+        n = _sa().QQ(n)
+        return int(n.numerator()), int(n.denominator())
+    return _integer_exponent(n)
+
+
+def _field_root(c, q):
+    """The q-th root of c: over a finite field, where c has several, the one
+    that is a power of c when c's order is prime to q (Sage's choice too)."""
+    K = c.parent()
+    if int(K.characteristic()) and c:
+        # (m: the part of |K*| prime to q.  If c^m = 1, c^(1/q mod m) is a root)
+        m = int(K.order()) - 1
+        while math.gcd(m, q) > 1:
+            m //= math.gcd(m, q)
+        if c ** m == 1:
+            return c ** (pow(q, -1, m) if m > 1 else 1)
+    return c.nth_root(q)
+
+
+def _mpolynomial_root(f, q):
+    """The q-th root of f, ValueError when f is not a q-th power.  Among the
+    roots (they differ by a root of 1) the one whose lowest coefficient is
+    the q-th root of f's in its field: the positive one of two over QQ.
+    Lowest is by the last variable's exponent first, as Sage's root.
+
+    EXAMPLES::
+
+        sage: from _sage_mpoly import _mpolynomial_root  # sagebrush only
+        sage: R.<u,v> = QQ[]; _mpolynomial_root(4*(u - v)^2, 2)  # sagebrush only
+        2*u - 2*v
+    """
+    from _sage_frac import _not_a_power
+    if not f._d:
+        return f
+    R = f._ring
+    ZZ, QQ = _sa().ZZ, _sa().QQ
+    if R._base is ZZ:
+        S = R.change_ring(QQ)
+        return R(_mpolynomial_root(S(f), q))
+    if R._base is not QQ and not (R._base.is_field() and int(R._base.characteristic())):
+        raise NotImplementedError("fractional powers in %r are not available in sagebrush yet" % (R,))
+    low = min(f._d, key=lambda e: e[::-1])
+    if any(k % q for k in low):
+        raise _not_a_power(q)
+    # (f is a unit times g^q, g the product below: the root is g scaled to
+    # have the root of f's lowest coefficient, and its q-th power is f)
+    g = R.one()
+    try:
+        root = _field_root(R._base(f._d[low]), q)
+        if not f.is_constant():
+            for p, e in f.factor():
+                if e % q:
+                    raise ValueError
+                g = g * p ** (e // q)
+    except ValueError:
+        raise _not_a_power(q) from None
+    return g * (root / R._base(g._d[tuple(k // q for k in low)]))
+
+
 def _with_number(f, o, strict=False):
     """_operands for a number o."""
     R = f._ring
@@ -2321,11 +2395,14 @@ class MPolynomial:
         return NotImplemented if t is None else t[1] * t[0]
 
     def __pow__(self, n, mod=None):
-        n = _integer_exponent(n)
+        n = _power_exponent(n)
         if mod is not None:
             # (it was silently ignored: pow(x, 3, x + 1) gave x^3, the second
             # review's R2-MUL-F5; Sage refuses it too)
             raise NotImplementedError("pow() with a modulus is not implemented for this ring")
+        if type(n) is tuple:
+            # (the q-th root to the p)
+            return _mpolynomial_root(self, n[1]) ** n[0]
         if n < 0:
             return self._ring.fraction_field()(self) ** n
         if self._ring._engine and n > 1 and (self._b is not None or len(self._dd) > 1):
@@ -5075,7 +5152,9 @@ class MFraction:
     __rfloordiv__ = __rtruediv__
 
     def __pow__(self, n):
-        n = _integer_exponent(n)
+        n = _power_exponent(n)
+        if type(n) is tuple:
+            return MFraction(_mpolynomial_root(self._num, n[1]), _mpolynomial_root(self._den, n[1])) ** n[0]
         if n < 0:
             return MFraction(self._den ** (-n), self._num ** (-n))
         return MFraction(self._num ** n, self._den ** n, False)

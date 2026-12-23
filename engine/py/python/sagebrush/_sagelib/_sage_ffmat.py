@@ -709,7 +709,7 @@ def _mod_pushout(R, S):
     import math
     ext = [isinstance(X, _ff.FiniteField_ext) for X in (R, S)]
     if ext[0] and ext[1]:
-        return None  # (two extension fields: GF(4) and GF(16) do not meet in Sage)
+        return _ff._ff_common(R, S)
     if ext[0] or ext[1]:
         E, Z = (R, S) if ext[0] else (S, R)
         # (Z/1 meets no extension field in Sage, nor any Z/n not divisible
@@ -1072,6 +1072,36 @@ def _vec_base(v):
     return None
 
 
+_POLYNOMIALS = frozenset(("Polynomial", "Polynomial_ff", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction"))
+
+
+def _constant_vector(v, K):
+    """For a vector v of polynomials or fractions and a space over a ring K
+    of scalars: the vector of their values when all are constants, False when
+    one is not; None for any other vector or K."""
+    from _sage_matrix import _coefficient_ring, SeriesVector
+    if not isinstance(v, list) or isinstance(v, SeriesVector) or K is _sa().SR:
+        return None
+    x = next((x for x in list.__iter__(v) if type(x).__name__ in _POLYNOMIALS), None)
+    if x is None or _coefficient_ring(K) is not K:
+        return None
+    P = x.parent()
+    B = _coefficient_ring(P)
+    if B is None or B is _sa().SR:
+        return None
+    const = lambda f: f.is_constant() if hasattr(f, "is_constant") else f.degree() <= 0
+    out = []
+    for x in list.__iter__(v):
+        if type(x).__name__ in _POLYNOMIALS:
+            n, d = (x, None) if hasattr(x, "degree") and not hasattr(x, "_den") else (x._num, x._den)
+            if not const(n) or d is not None and not const(d):
+                return False
+            value = lambda f: f.constant_coefficient() if hasattr(f, "constant_coefficient") else f[0]
+            x = B(value(n)) if d is None else B(value(n)) / B(value(d))
+        out.append(x)
+    return _sa().vector(B.fraction_field() if B is _sa().ZZ and any(getattr(x, "denominator", 1) != 1 for x in out) else B, out)
+
+
 def _vector_op(u, v, op):
     """u op v for vectors u and v, one of them an FFVector: "+", "-", "*"
     (the dot product), "dot" (dot_product) or "cross" (cross_product), in
@@ -1142,6 +1172,19 @@ def _in_ring(P, v, R):
     return [P(x) for x in v]
 
 
+def _symbolic_exponent(e):
+    """The int equal to a symbolic number (SR(2), SR(2.0)), or None."""
+    try:
+        return int(_sa().ZZ(e))
+    except (TypeError, ValueError):
+        pass
+    try:
+        v = e.pyobject()
+        return int(_sa().ZZ(v)) if _num_kind(_scalar_parent(v)) else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _matrix_exponent(e, base):
     """The exponent of a power of a matrix over base as an int: an integer,
     an integral rational or symbolic number, or an element of Z/nZ (its
@@ -1155,10 +1198,9 @@ def _matrix_exponent(e, base):
     if isinstance(e, _F) and type(e) is not _F and e.denominator == 1:
         return int(e.numerator)
     if type(e).__name__ == "Expression":
-        try:
-            return int(_sa().ZZ(e))
-        except (TypeError, ValueError):
-            pass
+        k = _symbolic_exponent(e)
+        if k is not None:
+            return k
     if isinstance(base, _ff.IntegerModRing_) and base.order() != 2 and e is not None:
         if isinstance(e, complex) or type(e) is _F or _num_kind(_scalar_parent(e)) and _num_kind(_scalar_parent(e))[0]:
             raise TypeError("unable to coerce %s to an integer" % type(e))
@@ -1734,6 +1776,48 @@ class FFVector:
 
     def __dir__(self):
         return sorted(set(object.__dir__(self)) | _MORE_VECTOR)
+
+
+def _composite_ring(R):
+    """Whether R is Z/nZ with n > 1 not prime."""
+    return isinstance(R, _ff.IntegerModRing_) and R._n > 1 and not R.is_field()
+
+
+def _quotient_mod(a, c, R):
+    """The least x >= 0 with c x = a in R = Z/nZ, ValueError when there is
+    none.  With g = gcd(c, n) there is one exactly when g divides a, and it
+    is (a/g) (c/g)^-1 modulo n/g."""
+    from math import gcd
+    n = R._n
+    g = gcd(c, n)
+    if a % g:
+        raise ValueError("matrix equation has no solutions")
+    m = n // g
+    return R(a // g * pow(c // g, -1, m) % m if m > 1 else 0)
+
+
+def _solve_mod(rows, rhs, R, n, k):
+    """The k columns X_j of a solution of A X = B over R = Z/NZ, N not
+    prime (A has n columns), ValueError when there is none.
+
+    Over ZZ, U A V = D is diagonal with U and V invertible (the Smith form),
+    so A x = b is D y = U b with x = V y, and each equation d y = c modulo N
+    is _quotient_mod's: a solution is found whenever there is one."""
+    from _sage_matrix import _smith_uv
+    N = R._n
+    if not rows or not n:
+        if any(int(x) for r in rhs for x in r):
+            raise ValueError("matrix equation has no solutions")
+        return [[R(0)] * n for _ in range(k)]
+    D, U, V = _smith_uv([[int(x) for x in r] for r in rows], n)
+    D, U, V = D._rows, [[int(x) % N for x in r] for r in U._rows], [[int(x) % N for x in r] for r in V._rows]
+    out = []
+    for j in range(k):
+        b = [int(r[j]) for r in rhs]
+        c = [sum(u * x for u, x in zip(r, b)) % N for r in U]
+        y = [int(_quotient_mod(c[i], int(D[i][i]) % N if i < n else 0, R)) for i in range(len(rows))][:n]
+        out.append([R(sum(v * x for v, x in zip(r, y)) % N) for r in V])
+    return out
 
 
 def _rhs_entries(b, n, what):
@@ -2989,12 +3073,11 @@ class FFMatrix:
         """(the matrix, b) for solve_right over the ring where they meet
         when that is needed: Sage's TypeError where they meet nowhere (the
         entries of b were converted: a GF(5) or QQ vector was solved over
-        GF(7)).  A list of entries of another ring counts as their vector."""
+        GF(7)).  A list or tuple is refused, as Sage."""
         from _sage_matrix import Matrix
         B = self._base
-        if isinstance(b, (list, tuple)) and _vec_base(b) is None and any(
-                not isinstance(x, (int, str, list, tuple)) and x is not None and _scalar_parent(x) is not B for x in b):
-            b = _sa().vector(b)
+        if isinstance(b, (list, tuple)) and _vec_base(b) is None:
+            raise TypeError("the second argument must be a vector or a matrix")
         S = b._base if isinstance(b, (FFMatrix, Matrix)) else _vec_base(b)
         if S is None or S is B:
             return self, b
@@ -3007,7 +3090,7 @@ class FFMatrix:
             if _sa().SR in (B, S):
                 raise TypeError("positive characteristic not allowed in symbolic computations")
             raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (B, S))
-        if P is not B and (_mod_ring(P) if _mod_ring(B) else _num_kind(P) and not _num_kind(B)):
+        if P is not B and (_mod_ring(P) if _mod_ring(B) else _num_kind(P) and not _num_kind(B) or _alg_base(P) and _alg_base(B)):
             # (over the smaller ring, or the extension field: Z/49 and GF(7) meet in GF(7))
             return self.change_ring(P), b
         return self, b
@@ -3081,6 +3164,9 @@ class FFMatrix:
             _admit_size(self._base, self._ncols, b.ncols())
             n, k = self._ncols, b.ncols()
             base = self._base
+            if _composite_ring(base):
+                cols = _solve_mod(self._rows, [[base(x) for x in r] for r in b._rows], base, n, k)
+                return FFMatrix(base, [[c[i] for c in cols] for i in range(n)], k)
             B = _ech_bin(base, self.nrows(), n + k) if k else None
             out_of = lambda m: B._ech_out_cost(base, m, k)
             p = B._ech_bin_route(base, self.nrows(), n + k, True, B._ech_out_cost(base, n, k), out_of) if B else None
@@ -3118,6 +3204,8 @@ class FFMatrix:
             return FFMatrix(self._base, [[c[i] for c in cols] for i in range(self._ncols)], len(cols))
         b = [self._base(x) for x in b]
         n = self._ncols
+        if _composite_ring(self._base):
+            return FFVector(self._base, _solve_mod(self._rows, [[x] for x in b], self._base, n, 1)[0])
         B = _ech_bin(self._base, self.nrows(), n + 1)
         p = B._ech_bin_route(self._base, self.nrows(), n + 1, True, B._ech_out_cost(self._base, 1, n), lambda m: B._ech_out_cost(self._base, 1, m)) if B else None
         box = B._ech_bin_call((itertools.chain(r, (bi,)) for r, bi in zip(self._rows, b)), self._base, self.nrows(), n + 1, p, True) if p else None
@@ -3197,6 +3285,11 @@ class FFMatrix:
             if p is None and not _mod_ring(self._base) and _mod_ring(_scalar_parent(o)):
                 return self._uncoerced(o, "/", False)
             return NotImplemented if p is None else p
+        if _composite_ring(self._base) and _scalar_parent(o) is not None and _mod_ring(_scalar_parent(o)) and not c.is_unit():
+            # (X with X*(c I) = self, as Sage, which has it for square matrices only)
+            if len(self._rows) != self._ncols:
+                return NotImplemented
+            return FFMatrix(self._base, [[_quotient_mod(int(x), int(c), self._base) for x in r] for r in self._rows], self._ncols)
         return self * (1 / c)
 
     def __rtruediv__(self, o):
@@ -3413,6 +3506,8 @@ class FFMatrix:
             # (one column, also of no rows: a vector of length 0 adds one)
             other = FFMatrix(self._base, [[x] for x in other], 1)
         matrix = _vec_base(other) is None
+        if matrix and isinstance(other, (list, tuple)):
+            raise TypeError("a matrix must be augmented with another matrix or a vector")
         n = other.nrows() if matrix else len(other)
         if n != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), n))
@@ -3464,6 +3559,8 @@ class FFMatrix:
                 other = FFMatrix(R, [e], len(e))
             elif R is _sa().ZZ or R is _sa().QQ or R is _sa().SR:
                 other = _sage_matrix.Matrix(R, [e], len(e))
+        elif isinstance(other, (list, tuple)):
+            raise TypeError("a matrix must be stacked with another matrix or a vector")
         if other.ncols() != self._ncols:
             raise TypeError("number of columns must be the same, %d != %d" % (self._ncols, other.ncols()))
         if isinstance(other, FFMatrix):
@@ -4359,6 +4456,9 @@ class FFVectorSpace:
         # and the integer 0)
         if _integral_zero(v):
             return True
+        c = _constant_vector(v, self._base)
+        if c is not None:
+            return c is not False and c in self
         if isinstance(v, FFVector):
             if len(v) != self._n:
                 return False
@@ -4646,6 +4746,9 @@ class FFSubspace(FFVectorSpace):
         # were converted: a QQ or GF(5) vector was in a GF(7) space)
         if _integral_zero(v):
             return True
+        c = _constant_vector(v, self._base)
+        if c is not None:
+            return c is not False and c in self
         R = _vec_base(v)
         if R is None or isinstance(v, FFMatrix) or len(v) != self._n:
             return False

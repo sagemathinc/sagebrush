@@ -257,6 +257,10 @@ def _fraction_exponent(f, n):
             type(n) if isinstance(n, (float, complex, str)) or type(n) is _F or n is None else _sa().parent(n),)) from None
 
 
+def _not_a_power(q):
+    return ValueError("not a %d%s power" % (q, "th" if q % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(q % 10, "th")))
+
+
 def _polynomial_root(f, q):
     """The q-th root of a polynomial over ZZ or QQ (its own nth_root over
     another ring), ValueError when it is not a q-th power.
@@ -271,14 +275,25 @@ def _polynomial_root(f, q):
     if not isinstance(f, Polynomial) or not f:
         return f.nth_root(q) if f else f
     QQ = _sa().QQ
+    # (cheap refusals first: the degree and the valuation of a q-th power)
+    c = f.list()
+    low = next(i for i, x in enumerate(c) if x)
+    if (len(c) - 1) % q or low % q:
+        raise _not_a_power(q)
+    try:
+        root = QQ(c[low]).nth_root(q)
+    except ValueError:
+        raise _not_a_power(q) from None
     g = f.parent().change_ring(QQ)(1)
     if f.degree() > 0:
         for p, e in f.change_ring(QQ).factor():
             if e % q:
-                raise ValueError("not a power")
+                raise _not_a_power(q)
             g *= p ** (e // q)
-    g *= QQ(QQ(f.leading_coefficient()) / QQ(g.leading_coefficient()) ** q).nth_root(q)
-    return f.parent()(g)
+    # (f is the unit c/g^q times g^q.  The lowest coefficient of the root is
+    # the root of f's, the positive one of two, as Sage; its q-th power has
+    # f's lowest coefficient, so it is f)
+    return f.parent()(g * (root / g[low // q]))
 
 
 def _tower(x):
@@ -724,7 +739,7 @@ class FractionFieldElement:
             try:
                 r = FractionFieldElement(_polynomial_root(self._num, q), _polynomial_root(self._den, q))
             except ValueError:
-                raise ValueError("not a %d%s power" % (q, "th" if q % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(q % 10, "th"))) from None
+                raise _not_a_power(q) from None
             except AttributeError:
                 raise NotImplementedError("fractional powers in %r are not available in sagebrush yet" % (self.parent(),)) from None
             return r ** p

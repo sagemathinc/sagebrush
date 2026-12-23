@@ -497,6 +497,19 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `matrix(GF(2), [[1]]).augment(matrix(K, [[a]]))` with `K.<a> = GF(4)` | `TypeError` | `[1, a]` over GF(4) | The same: GF(2) is a subfield of GF(4), and Sage's `stack` is over GF(4). |
 | `matrix(QQ, [[1, 2], [3, 4]])*GF(2)(1)` | `ZeroDivisionError` | `[[1, 0], [1, 0]]` over GF(2) | Every denominator is 1. Sage's `vector(QQ, [1, 2])*GF(2)(1)` is `(1, 0)`, and its product with `GF(3)(1)` is `[[1, 2], [0, 1]]`. |
 | `ZZ['x']([1, 2])/Mod(5, 6)` | `TypeError` | `4*x + 5` over Z/6Z | `5*5 = 1` in Z/6Z, and Sage's `ZZ['x']([1, 2])*Mod(5, 6)^-1` is `4*x + 5`. |
+| `power_mod(2.5, 3, 7)` | `-1.875` | `1.625` | `2.5^3 = 15.625 = 2*7 + 1.625`, and a remainder modulo 7 lies in `[0, 7)`. The power is exact and rounded once. |
+| `QQ(Decimal('1.5'))`, and as an entry over QQ | `TypeError` | `3/2` | `15/10 = 3/2` exactly. `ZZ(Decimal('1.5'))` is refused, as in Sage. |
+| `xgcd(Mod(3, 17), 20)` | `AttributeError` | `(1, 6, 0)` in Z/17Z | `6*3 + 0*20 = 18 = 1`. |
+| `lcm([Mod(2, 6), Mod(3, 6)])` | `AttributeError` | `6` | Sage's `lcm(Mod(2, 6), Mod(3, 6))` is `6`. |
+| `matrix(Zmod(12), [[1, 2]])/Mod(5, 12)` | `TypeError` | `[5, 10]` over Z/12Z | `5*5 = 1` in Z/12Z. Sage divides square matrices only. |
+| `vector(QQ['x,y'], [1, 2]) in (QQ^2).subspace([[1, 2]])` | `False` | `True` | It is the image of the basis vector under `QQ -> QQ[x,y]`. Sage has `True` for `QQ['x']`, and for `QQ['x,y']` in `QQ^2`. |
+| `valuation(Mod(6, 12), Mod(2, 4))` | `TypeError` | `1` | `6 = 2*3`. Sage gives `1` for `Mod(2, 6)` and `Mod(2, 24)`. |
+
+**Equations over Z/n, n not prime.** Where `A*x = b` has several solutions, Sagebrush may give another than Sage:
+`matrix(Zmod(12), [[2, 3]]).solve_right(vector(Zmod(12), [1]))` is `(2, 11)`, and `(11, 1)` in Sage. Both are solutions
+(`4 + 33 = 37 = 1` and `22 + 3 = 25 = 1`). A solution is found whenever there is one: over ZZ there are invertible `U`,
+`V` with `U*A*V = D` diagonal, so `A*x = b` is `D*y = U*b` with `x = V*y`, and `d*y = c` modulo `n` is solvable exactly
+when `gcd(d, n)` divides `c`.
 
 Pinned by `test/sage-exponents-entries.test.ts`.
 

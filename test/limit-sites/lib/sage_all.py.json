@@ -413,6 +413,11 @@
   "owner": "number theory",
   "reason": "Primality documentation (is_prime's docstring names the resource error), not a site"
  },
+ "lib/sage_all.py :: power_mod :: raise NotImplementedError(\"power_mod of a non-integral real number with an exponent this large\") #0": {
+  "class": "coverage",
+  "owner": "number theory (Sage mode)",
+  "reason": "the exact power of a non-integral real number has (bits of the number)*k bits: past 2^24 of them it is refused rather than reduced from a rounded power, a wrong value"
+ },
  "lib/sage_all.py :: prime_pi :: if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells(): #0": {
   "class": "none",
   "owner": "sage layer (prime_pi engine route)",

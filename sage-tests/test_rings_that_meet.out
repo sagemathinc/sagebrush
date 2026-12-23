@@ -1,0 +1,452 @@
+1 2 | Ring of integers modulo 6
+1 4 | Ring of integers modulo 7
+1 2 | Ring of integers modulo 3
+1 ArithmeticError
+2 15 | Integer Ring
+2 60 | Integer Ring
+2 9 | Integer Ring
+2 6 | Integer Ring
+3 TypeError
+3 TypeError
+3 TypeError
+3 TypeError
+3 TypeError
+3 TypeError
+3 TypeError
+3 TypeError
+4 NotImplementedError
+4 TypeError
+5 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+5 [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 7
+5 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+5 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+5 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+6 True
+6 True
+6 False
+6 True
+6 True
+6 True
+7 (z4^2 + z4) | Vector space of dimension 1 over Finite Field in z4 of size 2^4
+7 (z4) | Vector space of dimension 1 over Finite Field in z4 of size 2^4
+8 TypeError
+8 TypeError
+8 TypeError
+8 TypeError
+8 TypeError
+8 TypeError
+9 TypeError
+9 TypeError
+9 ZeroDivisionError
+10 TypeError
+10 TypeError
+10 TypeError
+11 2.00000000000000 | Real Field with 53 bits of precision
+11 TypeError
+11 2.00000000000000 | Real Field with 53 bits of precision
+11 5 | Integer Ring
+11 2.0 | float
+11 2.00000000000000 | Real Field with 53 bits of precision
+12 TypeError
+12 TypeError
+12 TypeError
+12 2 | Integer Ring
+12 TypeError
+12 TypeError
+12 TypeError
+13 ValueError
+13 1
+13 1
+13 2 | Integer Ring
+14 (-x + 1)/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (-x - 1)/(x - 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (-x + 1)/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (-2/3*x + 2/3)/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (x - 1)/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (x^2 - 2*x + 1)/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (-x^2 + 2)/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (x^2 - 3*x + 2)/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 -x + 1 | Univariate Polynomial Ring in x over Rational Field
+14 -1/(x - 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (x - 1)/(x - 3) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (-2*x + 1)/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+14 (-8/27*x^3 + 4/9*x^2 - 2/9*x + 1/27)/(x^3 + x^2 + 1/3*x + 1/27) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+15 (0, 3, 1)
+15 IndexError
+15 (0, 0, 0, 3)
+15 IndexError
+15 (3)
+15 (0, 3, 1)
+15 (0, 0, 0, 3)
+15 (0, 3)
+16 TypeError
+16 TypeError
+16 TypeError
+16 TypeError
+16 TypeError
+16 TypeError
+17 TypeError
+17 (2, 2)
+17 (1/2, 2/3)
+17 TypeError
+18 (0, 2, 0)
+18 (0, 2, 0)
+18 (0, 2, 0)
+18 ValueError
+19 [x 3]
+19 [x 3]
+19 [ x 10]
+19 [  x 1/2]
+19 (x, 3)
+19 (x, 3)
+19 (x, 1/2)
+20 TypeError
+20 [3] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+20 TypeError
+20 TypeError
+20 TypeError
+20 [3] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+20 [3] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+20 [x] | Full MatrixSpace of 1 by 1 dense matrices over Symbolic Ring
+20 TypeError
+21 [3|3] | Full MatrixSpace of 1 by 2 dense matrices over Ring of integers modulo 4
+21 [11.0000000000000|3.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Complex Field with 53 bits of precision
+21 [11| 3] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+21 [4|3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 7
+21 [1|1] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field in z4 of size 2^4
+21 TypeError
+21 [11.0000000000000|3.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Complex Field with 53 bits of precision
+22 TypeError
+22 [2|1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+22 [2|1] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 7
+22 TypeError
+22 [ 1.00000000000000|0.000000000000000]; [-----------------+-----------------]; [0.000000000000000| 2.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Complex Field with 53 bits of precision
+23 (I) | Vector space of dimension 1 over Algebraic Field
+23 (1) | Vector space of dimension 1 over Algebraic Field
+23 (1/2) | Vector space of dimension 1 over Algebraic Real Field
+24 (1) | Ambient free module of rank 1 over Ring of integers modulo 4
+24 [1] | Full MatrixSpace of 1 by 1 dense matrices over Ring of integers modulo 4
+24 [1] | Full MatrixSpace of 1 by 1 dense matrices over Ring of integers modulo 4
+24 (1) | Ambient free module of rank 1 over Ring of integers modulo 4
+24 ValueError
+24 ValueError
+24 [1] | Full MatrixSpace of 1 by 1 dense matrices over Ring of integers modulo 4
+25 1 | Finite Field of size 7
+25 1 | Finite Field of size 7
+25 (1, 5) | ['Finite Field of size 7', 'Finite Field of size 7']
+25 4 | Ring of integers modulo 12
+25 1 | Finite Field of size 7
+25 1 | Finite Field of size 7
+25 2 | Ring of integers modulo 12
+25 1 | Finite Field of size 7
+25 2 | Ring of integers modulo 12
+25 2 | Integer Ring
+25 1/2 | Rational Field
+25 0 | Integer Ring
+25 1 | Integer Ring
+26 AttributeError
+26 (1, 5, 0) | ['Finite Field of size 7', 'Finite Field of size 7', 'Finite Field of size 7']
+27 [1]; [1] | Full MatrixSpace of 2 by 1 dense matrices over Finite Field in z4 of size 2^4
+27 1 | Finite Field in z4 of size 2^4
+27 1 | Finite Field in z4 of size 2^4
+27 [z4^2 + z4] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field in z4 of size 2^4
+27 (z4 + 1) | Vector space of dimension 1 over Finite Field in z4 of size 2^4
+28 u/v | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+28 ValueError
+28 u + 1 | Multivariate Polynomial Ring in u, v over Rational Field
+28 u/v | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+28 ValueError
+28 ValueError
+28 ValueError
+28 (-u + 1)/(v + 1) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+28 u^2 + 2*u + 1 | Multivariate Polynomial Ring in u, v over Rational Field
+28 u^2/v^2 | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+28 2*u | Multivariate Polynomial Ring in u, v over Rational Field
+28 u/v | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+28 u^3/v^3 | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+28 u^2 | Multivariate Polynomial Ring in u, v over Rational Field
+29 False
+29 True
+29 True
+29 False
+29 False
+29 False
+29 2 | Univariate Polynomial Ring in x over Finite Field of size 7
+1 [0] | Full MatrixSpace of 1 by 1 dense matrices over Ring of integers modulo 4
+2 [0] | Full MatrixSpace of 1 by 1 dense matrices over Ring of integers modulo 4
+3 [1 2]; [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 12
+4 ZeroDivisionError
+5 ZeroDivisionError
+6 (10, 8) | Ambient free module of rank 2 over Ring of integers modulo 12
+7 ZeroDivisionError
+12 TypeError
+13 TypeError
+14 ZeroDivisionError
+15 ZeroDivisionError
+16 TypeError
+17 TypeError
+20 (1, 0) | Ambient free module of rank 2 over Ring of integers modulo 12
+23 ValueError
+26 (0) | Ambient free module of rank 1 over Ring of integers modulo 12
+27 (8, 3) | Ambient free module of rank 2 over Ring of integers modulo 12
+29 (0, 0) | Ambient free module of rank 2 over Ring of integers modulo 12
+30 (3, 0) | Ambient free module of rank 2 over Ring of integers modulo 12
+31 (0, 3) | Ambient free module of rank 2 over Ring of integers modulo 12
+32 ValueError
+33 ValueError
+41 TypeError
+42 TypeError
+43 [x 3]
+49 True
+50 [1|0]; [-+-]; [0|2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+51 TypeError
+52 [0.500000000000000| 1.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Real Field with 53 bits of precision
+53 [1/2|  1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+54 [1/2|  1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+55 [3|1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+56 TypeError
+57 [  3|1/2] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+58 [1|I] | Full MatrixSpace of 1 by 2 dense matrices over Algebraic Field
+59 [1.00000000000000|2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Real Field with 53 bits of precision
+60 [               1|2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+61 [1.00000000000000|2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Real Field with 53 bits of precision
+70 0 | Multivariate Polynomial Ring in u, v over Rational Field
+71 ZeroDivisionError
+72 0 | Univariate Polynomial Ring in x over Rational Field
+73 u | Multivariate Polynomial Ring in u, v over Rational Field
+75 TypeError
+76 2 | Multivariate Polynomial Ring in u, v over Rational Field
+77 1/(8*u^3) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+78 ValueError
+79 TypeError
+80 TypeError
+1400 -x^2 + x | Univariate Polynomial Ring in x over Rational Field
+1400 (-x^2 + x)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1400 x^4 - 2*x^3 + x^2 | Univariate Polynomial Ring in x over Rational Field
+1400 -x^2 + x | Univariate Polynomial Ring in x over Rational Field
+1401 -x^2 + x | Univariate Polynomial Ring in x over Rational Field
+1401 (-x^2 + x)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1401 x^4 - 2*x^3 + x^2 | Univariate Polynomial Ring in x over Rational Field
+1401 -x^2 + x | Univariate Polynomial Ring in x over Rational Field
+1402 -x^2 + 3*x | Univariate Polynomial Ring in x over Rational Field
+1402 (-x^2 + 3*x)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1402 x^4 - 6*x^3 + 9*x^2 | Univariate Polynomial Ring in x over Rational Field
+1402 -x^2 + 3*x | Univariate Polynomial Ring in x over Rational Field
+1403 -x^3 - x^2 + x | Univariate Polynomial Ring in x over Rational Field
+1403 (-x^3 - x^2 + x)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1403 x^6 + 2*x^5 - x^4 - 2*x^3 + x^2 | Univariate Polynomial Ring in x over Rational Field
+1403 -x^3 - x^2 + x | Univariate Polynomial Ring in x over Rational Field
+1404 -2*x + 3 | Univariate Polynomial Ring in x over Rational Field
+1404 (-2*x + 3)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1404 4*x^2 - 12*x + 9 | Univariate Polynomial Ring in x over Rational Field
+1404 -2*x + 3 | Univariate Polynomial Ring in x over Rational Field
+1405 -1/2*x + 3 | Univariate Polynomial Ring in x over Rational Field
+1405 (-1/2*x + 3)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1405 1/4*x^2 - 3*x + 9 | Univariate Polynomial Ring in x over Rational Field
+1405 -1/2*x + 3 | Univariate Polynomial Ring in x over Rational Field
+1406 -x + 1 | Univariate Polynomial Ring in x over Rational Field
+1406 (-x + 1)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1406 x^2 - 2*x + 1 | Univariate Polynomial Ring in x over Rational Field
+1406 -x + 1 | Univariate Polynomial Ring in x over Rational Field
+1407 x + 1 | Univariate Polynomial Ring in x over Rational Field
+1407 (x + 1)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1407 x^2 + 2*x + 1 | Univariate Polynomial Ring in x over Rational Field
+1407 x + 1 | Univariate Polynomial Ring in x over Rational Field
+1408 x^2 | Univariate Polynomial Ring in x over Rational Field
+1408 x^2/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1408 x^4 | Univariate Polynomial Ring in x over Rational Field
+1408 x^2 | Univariate Polynomial Ring in x over Rational Field
+1409 x | Univariate Polynomial Ring in x over Rational Field
+1409 x/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1409 x^2 | Univariate Polynomial Ring in x over Rational Field
+1409 x | Univariate Polynomial Ring in x over Rational Field
+1410 -x^2 + 2 | Univariate Polynomial Ring in x over Rational Field
+1410 (-x^2 + 2)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1410 x^4 - 4*x^2 + 4 | Univariate Polynomial Ring in x over Rational Field
+1410 -x^2 + 2 | Univariate Polynomial Ring in x over Rational Field
+1411 x | Univariate Polynomial Ring in x over Rational Field
+1411 x/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1411 x^2 | Univariate Polynomial Ring in x over Rational Field
+1411 x | Univariate Polynomial Ring in x over Rational Field
+1412 x + 1 | Univariate Polynomial Ring in x over Rational Field
+1412 (x + 1)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1412 x^2 + 2*x + 1 | Univariate Polynomial Ring in x over Rational Field
+1412 x + 1 | Univariate Polynomial Ring in x over Rational Field
+1413 -x^2 + x + 1 | Univariate Polynomial Ring in x over Rational Field
+1413 (-x^2 + x + 1)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1413 x^4 - 2*x^3 - x^2 + 2*x + 1 | Univariate Polynomial Ring in x over Rational Field
+1413 -x^2 + x + 1 | Univariate Polynomial Ring in x over Rational Field
+1420 -x + 1 | Univariate Polynomial Ring in x over Integer Ring
+1420 (-x + 1)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+1420 x - 1 | Univariate Polynomial Ring in x over Integer Ring
+1421 -2*x + 3 | Univariate Polynomial Ring in x over Integer Ring
+1421 (-2*x + 3)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+1421 2*x - 3 | Univariate Polynomial Ring in x over Integer Ring
+1422 -x^2 + x | Univariate Polynomial Ring in x over Integer Ring
+1422 (-x^2 + x)/(x + 5) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+1422 -x^2 + x | Univariate Polynomial Ring in x over Integer Ring
+1430 ValueError
+1430 ValueError
+1430 TypeError
+1430 x^3 | Univariate Polynomial Ring in x over Rational Field
+1430 1/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1430 2 | Univariate Polynomial Ring in x over Rational Field
+1430 ValueError
+1430 (-x - 1)/(x - 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1430 ValueError
+1430 TypeError
+1430 -2*x + 2 | Univariate Polynomial Ring in x over Rational Field
+2800 u - v | Multivariate Polynomial Ring in u, v over Rational Field
+2800 (u - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2800 u - v | Multivariate Polynomial Ring in u, v over Rational Field
+2801 u - v | Multivariate Polynomial Ring in u, v over Rational Field
+2801 (u - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2801 -u + v | Multivariate Polynomial Ring in u, v over Rational Field
+2802 -u + 1 | Multivariate Polynomial Ring in u, v over Rational Field
+2802 (-u + 1)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2802 u - 1 | Multivariate Polynomial Ring in u, v over Rational Field
+2803 -u*v + u | Multivariate Polynomial Ring in u, v over Rational Field
+2803 (-u*v + u)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2803 u*v - u | Multivariate Polynomial Ring in u, v over Rational Field
+2804 u^2 - v | Multivariate Polynomial Ring in u, v over Rational Field
+2804 (u^2 - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2804 u^2 - v | Multivariate Polynomial Ring in u, v over Rational Field
+2805 u + v | Multivariate Polynomial Ring in u, v over Rational Field
+2805 (u + v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2805 u + v | Multivariate Polynomial Ring in u, v over Rational Field
+2806 3*u - 2*v | Multivariate Polynomial Ring in u, v over Rational Field
+2806 (3*u - 2*v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2806 3*u - 2*v | Multivariate Polynomial Ring in u, v over Rational Field
+2807 u^2*v - v^3 | Multivariate Polynomial Ring in u, v over Rational Field
+2807 (u^2*v - v^3)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2807 u^2*v - v^3 | Multivariate Polynomial Ring in u, v over Rational Field
+2810 ValueError
+2810 1/u | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2810 u | Multivariate Polynomial Ring in u, v over Rational Field
+2810 u^2/v^2 | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+2810 u | Multivariate Polynomial Ring in u, v over Rational Field
+2810 ValueError
+2810 ValueError
+2810 ValueError
+2810 TypeError
+2810 u^2 | Multivariate Polynomial Ring in u, v over Rational Field
+2800 u - v | Multivariate Polynomial Ring in u, v over Integer Ring
+2800 (u - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2800 u - v | Multivariate Polynomial Ring in u, v over Integer Ring
+2801 u - v | Multivariate Polynomial Ring in u, v over Integer Ring
+2801 (u - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2801 -u + v | Multivariate Polynomial Ring in u, v over Integer Ring
+2802 -u + 1 | Multivariate Polynomial Ring in u, v over Integer Ring
+2802 (-u + 1)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2802 u - 1 | Multivariate Polynomial Ring in u, v over Integer Ring
+2803 -u*v + u | Multivariate Polynomial Ring in u, v over Integer Ring
+2803 (-u*v + u)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2803 u*v - u | Multivariate Polynomial Ring in u, v over Integer Ring
+2804 u^2 - v | Multivariate Polynomial Ring in u, v over Integer Ring
+2804 (u^2 - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2804 u^2 - v | Multivariate Polynomial Ring in u, v over Integer Ring
+2805 u + v | Multivariate Polynomial Ring in u, v over Integer Ring
+2805 (u + v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2805 u + v | Multivariate Polynomial Ring in u, v over Integer Ring
+2806 3*u - 2*v | Multivariate Polynomial Ring in u, v over Integer Ring
+2806 (3*u - 2*v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2806 3*u - 2*v | Multivariate Polynomial Ring in u, v over Integer Ring
+2807 u^2*v - v^3 | Multivariate Polynomial Ring in u, v over Integer Ring
+2807 (u^2*v - v^3)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2807 u^2*v - v^3 | Multivariate Polynomial Ring in u, v over Integer Ring
+2810 ValueError
+2810 1/u | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2810 u | Multivariate Polynomial Ring in u, v over Integer Ring
+2810 u^2/v^2 | Fraction Field of Multivariate Polynomial Ring in u, v over Integer Ring
+2810 u | Multivariate Polynomial Ring in u, v over Integer Ring
+2810 ValueError
+2810 ValueError
+2810 ValueError
+2810 TypeError
+2810 u^2 | Multivariate Polynomial Ring in u, v over Integer Ring
+2800 u - v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2800 (u - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2800 u - v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2801 u - v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2801 (u - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2801 -u + v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2802 -u + 1 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2802 (-u + 1)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2802 u - 1 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2803 -u*v + u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2803 (-u*v + u)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2803 u*v - u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2804 u^2 - v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2804 (u^2 - v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2804 u^2 - v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2805 u + v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2805 (u + v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2805 u + v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2806 -3*u + 2*v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2806 (-3*u + 2*v)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2806 -u + 3*v | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2807 u^2*v - v^3 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2807 (u^2*v - v^3)/(v + 2) | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2807 u^2*v - v^3 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2810 ValueError
+2810 1/u | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2810 u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2810 u^2/v^2 | Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2810 u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2810 -3*u | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2810 ValueError
+2810 ValueError
+2810 TypeError
+2810 u^2 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+1000 1
+1001 0
+1002 +Infinity
+1003 TypeError
+1004 0
+1005 TypeError
+1006 2
+1007 ValueError
+1008 0
+1009 ValueError
+1010 1
+1011 1
+1012 ValueError
+1013 ValueError
+1014 +Infinity
+1015 +Infinity
+1016 2
+1017 2
+1018 1
+1019 1
+1020 TypeError
+600 (True, False, False, True, True)
+601 (False, False, False, False, False)
+602 (True, True, False, True, True)
+603 (True, True, False, True, True)
+604 (False, False, False, False, False)
+605 (True, True, False, True, True)
+606 (True, True, False, True, True)
+607 (True, False, False, True, True)
+608 (True, True, False, True, True)
+609 (False, False, False, False, False)
+610 (True, True, False, True, True)
+611 (True, True, False, True, True)
+612 (True, True, False, True, True)
+613 (False, False, False, False, False)
+614 (True, True, False, True, True)
+615 (True, True, False, True, True)
+616 (True, False, False, True, True)
+617 (False, False, False, False, False)
+500 [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 7
+501 [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 7
+502 TypeError
+503 [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 7
+504 [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 7
+505 [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 7
+506 TypeError
+510 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+511 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+512 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+513 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+514 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+515 NotImplementedError

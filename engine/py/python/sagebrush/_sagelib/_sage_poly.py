@@ -194,10 +194,11 @@ def _constant_value(R, x, lift=False):
     if name == "MPolynomial":
         if not x.is_constant():
             raise TypeError("%s is not a constant polynomial" % (x,))
-        return x.constant_coefficient()
-    if x.degree() > 0:
+        c = x.constant_coefficient()
+    elif x.degree() > 0:
         raise TypeError("%s is not a constant polynomial" % (x,))
-    c = x[0]
+    else:
+        c = x[0]
     return _constant_value(R, c, lift) if type(c).__name__ in _RING_ELEMENTS else c
 
 
@@ -1810,7 +1811,8 @@ class Polynomial:
         value is an integer), as Sage.  The exponent is classified without
         running any of its hooks; a float, a real number, a string or a
         Python Fraction is refused, as Sage refuses them.  A fractional
-        power is made for the constants 0, 1 and -1 only.
+        power is that of the q-th root, where there is one; of the two even
+        roots, the one whose lowest coefficient is positive, as Sage.
 
         EXAMPLES::
 
@@ -1822,6 +1824,12 @@ class Polynomial:
             ....: except TypeError as e:
             ....:     print(e)
             no canonical coercion of this exponent to Rational Field
+            sage: (t^2 - 2*t + 1)^(1/2), (t^3)^(2/3)
+            (-t + 1, t^2)
+            sage: (t^2 + 1)^(1/2)
+            Traceback (most recent call last):
+            ...
+            ValueError: not a 2nd power
         """
         n = self._exponent(n)
         if type(n) is tuple:
@@ -1889,7 +1897,9 @@ class Polynomial:
             if q % 2 == 0:
                 raise ValueError("cannot take even root of negative number")
             return self if p % 2 else Polynomial(self._ring, [1])
-        raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
+        from _sage_frac import _polynomial_root
+        r = _polynomial_root(self, q)
+        return r ** p if p > 0 else r._ring.fraction_field()(r) ** p
 
     def __eq__(self, other):
         try:
@@ -2022,7 +2032,11 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other, True)
-            L = self._over_residue(other, True) if L is None else L
+            if L is None:
+                L = self._over_residue(other, True)
+            if L is not None and type(other).__name__.startswith("IntegerMod_") and not other.is_unit() and not other.parent().is_field():
+                # (by a zero divisor of Z/n, as Sage)
+                raise TypeError("self must be an integral domain")
             return NotImplemented if L is None else L / other
         if not _is_polynomial(other) and o.degree() <= 0:
             # a number: a polynomial over the fraction field of the base

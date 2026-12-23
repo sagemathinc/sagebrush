@@ -2013,11 +2013,19 @@ def _int_value(x=0, base=0):
         # refuses it)
         return x._integer_()
     if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
+        _no_decimal(x)
         try:
             return int(x)
         except TypeError:
             pass
     raise TypeError("unable to coerce %s to an integer" % type(x))
+
+
+def _no_decimal(x):
+    """TypeError for a Decimal, or an instance of a subclass: no integer in
+    Sage, integral or not (int() would truncate one)."""
+    if any(c.__name__ == "Decimal" and c.__module__ in ("decimal", "_decimal", "_pydecimal") for c in type(x).__mro__):
+        raise TypeError("unable to coerce <class 'decimal.Decimal'> to an integer")
 
 
 def _c_long(base):
@@ -2476,10 +2484,7 @@ def is_prime(n, proof=None):
         sage: is_prime(n, proof=True)  # Pocklington can't (n - 1 = 174 p q); Miller's test under GRH does
         True
     """
-    if any(c.__name__ == "Decimal" and c.__module__ in ("decimal", "_decimal", "_pydecimal") for c in type(n).__mro__):
-        # (Sage's: a Decimal, or an instance of a subclass, is no integer,
-        # integral or not; int() would truncate one)
-        raise TypeError("unable to coerce <class 'decimal.Decimal'> to an integer")
+    _no_decimal(n)
     if isinstance(n, _Fraction):
         import warnings
         warnings.warn("Testing primality in Rational Field, which is a field, hence the result will always be False. To test whether n is a prime integer, use is_prime(ZZ(n)) or ZZ(n).is_prime(). Using n.is_prime() instead will silence this warning.", UserWarning)
@@ -3573,6 +3578,8 @@ def gcd(*args):
     """
     if len(args) == 1:
         args = tuple(args[0])
+        if len(args) == 1 and _residue(args[0]):
+            return _residues().residue_gcd(args[0], args[0].parent()(0))
     if len(args) > 1 and _of_residues(args):
         r = args[0]
         for a in args[1:]:
@@ -3613,6 +3620,8 @@ def lcm(*args):
     """
     if len(args) == 1:
         args = tuple(args[0])
+        if len(args) == 1 and _residue(args[0]):
+            return _residues().residue_lcm(args[0].parent()(1), args[0])
         if len(args) > 1 and _of_residues(args):
             args = _residues().residue_universe(args)
     if len(args) > 1 and _of_residues(args):
@@ -3737,6 +3746,8 @@ def xgcd(a, b=None):
         v = list(a)
         if not v:
             raise ValueError("xgcd of an empty list")
+        if len(v) == 1 and _residue(v[0]):
+            return _residues().residue_xgcd(v[0], v[0].parent()(0))[:2]
         g, cs = v[0], [1]
         for x in v[1:]:
             g, u, w = xgcd(g, x)
@@ -4049,11 +4060,26 @@ def power_mod(a, k, m):
         # (a has a modulus already: the second one was ignored)
         N = a.parent().characteristic()
         if isinstance(m, int) and m and N % m == 0 and type(a).__name__ != "FiniteFieldElement":
-            return Integers(abs(m))(a ** k)
+            return __import__("_sage_ff").IntegerModRing(abs(m))(a ** k)
         raise ArithmeticError("reduction modulo %s not defined" % (m,))
-    if _real_kind(a) in ("rr", "rdf") and _real_kind(m) is None and isinstance(m, (int, _Fraction)):
+    if (_real_kind(a) or _real_kind(m)) and all(_real_kind(x) or isinstance(x, (int, _Fraction)) for x in (a, m)):
         # (likewise, 2.0^2 modulo 3 was 4.0)
-        return power_mod(inverse_mod(a, m), -k, m) if k < 0 else (a ** k) % m
+        # (from the exact values: 3.0^50 rounds, and its remainder modulo 7 was 0)
+        k = __import__("_sage_ff")._exponent(k)
+        if not m:
+            raise ZeroDivisionError("float modulo by zero")
+        if any(_real_kind(x) and x - x != 0 for x in (a, m)):
+            raise ValueError("power_mod of a real number that is not finite")
+        if k < 0:
+            return power_mod(inverse_mod(a, m), -k, m)
+        q, m1 = (_Fraction(_real_qq(x)) if _real_kind(x) else _Fraction(x) for x in (a, m))
+        a = a if _real_kind(a) else m
+        if q.denominator != 1 and k * max(q.numerator.bit_length(), q.denominator.bit_length()) > 1 << 24:
+            raise NotImplementedError("power_mod of a non-integral real number with an exponent this large")
+        n, d = q.numerator, (q.denominator ** k)
+        # (r = q^k - m1 floor(q^k/m1), rounded once)
+        r = _Fraction(pow(n, k, int(m1.numerator * d)) if m1.denominator == 1 else n ** k % (m1 * d), d)
+        return float(r) if type(a) is float else a.parent()(r)
     return pow(a, k, m)
 
 

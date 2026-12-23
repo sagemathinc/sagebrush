@@ -79,6 +79,10 @@ def _sr_entry(x):
     if (isinstance(x, (float, complex, list, tuple)) or _inexact_parent(x) is not None
             or type(x).__name__ in ("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement", "Polynomial_ff")):
         return _sa().SR(x)
+    if type(x).__name__ in _ffmat()._POLYNOMIALS:
+        P = _coefficient_ring(x.parent())
+        if P is not None and P is not _sa().SR and P.characteristic():
+            raise TypeError("positive characteristic not allowed in symbolic computations")
     return x
 
 
@@ -1839,6 +1843,8 @@ class Matrix:
         matrix = _is_any_matrix(right)
         if not matrix:
             R = _ffmat()._vec_base(right)
+            if R is None and isinstance(right, (list, tuple)):
+                raise TypeError("a matrix must be augmented with another matrix or a vector")
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
                 right = _bounded_list(right, self.nrows()) if R is None else right
@@ -1854,7 +1860,7 @@ class Matrix:
             m = self._augment_zz(right) if self._base is _sa().ZZ else None
         if m is None:
             if self._base is _sa().SR and not matrix and R is not None and not _ffmat()._mod_ring(R):
-                right = [_sr_entry(x) for x in right]
+                right = _sa().vector(R if R is _sa().ZZ or R is _sa().QQ else _sa().SR, list(right))
             m = self.transpose().stack(right.transpose() if matrix else right).transpose()
         return _ffmat()._divided(m, subdivide, [], [self.ncols()])
 
@@ -1896,6 +1902,9 @@ class Matrix:
             R = f._vec_base(bottom)
             try:
                 bottom = _bounded_list(bottom, self.ncols())
+                if R is None:
+                    # (a list has no ring: a residue in it was read as an integer; as Sage)
+                    raise TypeError("a matrix must be stacked with another matrix or a vector")
             except ValueError:
                 raise TypeError("number of columns must be the same: more than %d entries" % self.ncols())
             if f._is_ff(R) or f._num_kind(R):
@@ -2401,10 +2410,10 @@ class Matrix:
         elif type(e).__name__ == "Expression":
             # (a symbolic exponent: its integer value; int() truncated
             # sqrt(2) to 1)
-            try:
-                return int(_sa().ZZ(e))
-            except (TypeError, ValueError):
-                raise NotImplementedError("non-integral exponents not supported") from None
+            k = _ffmat()._symbolic_exponent(e)
+            if k is None:
+                raise NotImplementedError("non-integral exponents not supported")
+            return k
         elif type(e).__name__.startswith("IntegerMod"):
             return int(e.lift())
         if self._base is _sa().ZZ:
@@ -3878,6 +3887,9 @@ class FreeModule_:
         f = _ffmat()
         if f._integral_zero(v):
             return True
+        c = f._constant_vector(v, self._base)
+        if c is not None:
+            return c is not False and c in self
         R = f._vec_base(v)
         if R is None or (f._mod_ring(R) and not (self._base is _sa().ZZ and _sa().is_prime(R.order()))) or (R is _sa().SR and self._base is not R):
             return False
@@ -4114,6 +4126,9 @@ class VectorSpace_QQ(FreeModule_):
         f = _ffmat()
         if f._integral_zero(v):
             return True
+        c = f._constant_vector(v, _sa().QQ)
+        if c is not None:
+            return c is not False and c in self
         if f._vec_base(v) is None or f._mod_ring(f._vec_base(v)) or isinstance(v, Vector) and any(type(x).__name__ == "Polynomial_ff" for x in v):
             return False
         try:
@@ -4395,16 +4410,18 @@ def _matrix_data(entries, m, n, admit):
 
 
 
-def _dict_vector(d):
+def _dict_vector(d, n=None):
     """The entries of vector(R, {i: x, ...}): zeros but at the indices
     given (the keys were read as the entries)."""
-    d = {_dict_index(i): x for i, x in d.items()}
-    n = max(d, default=-1) + 1
-    if any(i < 0 for i in d):
-        raise ValueError("a vector's indices are nonnegative")
+    items = [(_dict_index(i), x) for i, x in d.items()]
+    if n is None:
+        n = max((i for i, _ in items), default=-1) + 1
+    elif any(i >= n for i, _ in items):
+        raise ValueError("dictionary of entries has a key (index) exceeding the requested degree")
     _shape(1, n)
     v = [0] * n
-    for i, x in d.items():
+    for i, x in items:
+        # (a negative index counts from the end, IndexError before the first entry)
         v[i] = x
     return v
 
@@ -4443,6 +4460,8 @@ def vector(*args):
         TypeError: unable to find a common ring for all elements
     """
     import _sage_ffmat
+    if len(args) == 3 and isinstance(args[2], dict):
+        args = (args[0], _dict_vector(args[2], _dict_index(args[1])))
     if args and isinstance(args[-1], dict):
         args = args[:-1] + (_dict_vector(args[-1]),)
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
@@ -4499,9 +4518,10 @@ def vector(*args):
             return v
     v = Vector(_norm(x) for x in entries)
     sa = _sa()
-    if ring is None and v.base_ring() is sa.QQ:
-        # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ)
-        v._ring = sa.QQ
+    if ring is None and (v.base_ring() is sa.QQ or v and v.base_ring() is sa.ZZ):
+        # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ; and
+        # vector([1, 2]) stays over ZZ: v[0] = 1/2 is refused, as Sage)
+        v._ring = v.base_ring()
     if ring is sa.QQ or ring is sa.ZZ:
         if ring is sa.ZZ and any(not isinstance(x, int) for x in v):
             raise TypeError("no conversion of this rational to integer")
@@ -4755,7 +4775,7 @@ def _coefficient_ring(P):
 
 
 _OVER_COEFFICIENTS = frozenset(("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact",
-                                "MPolynomialRing_", "SeriesRing_", "FractionField_"))
+                                "MPolynomialRing_", "SeriesRing_", "FractionField_", "_FractionField"))
 
 
 def _rings_meet(P, Q):
@@ -4830,10 +4850,11 @@ def _meeting_entries(rows, is_matrix=True):
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (Q, P))
     if len(seen) > 1:
-        R = [P for P in seen if type(P).__name__ in ("PolynomialRing_ff_", "PolynomialRingInexact") or _is_padic(P)]
-        if len(R) == 1:
-            z = R[0](0)
+        R = [P for P in seen if type(P).__name__ in ("PolynomialRing_ff_", "PolynomialRingInexact") or _is_padic(P)
+             or type(P).__name__ in _OVER_COEFFICIENTS and getattr(_coefficient_ring(P), "characteristic", int)()]
+        if R:
             try:
+                z = sum((P(0) for P in R[1:]), R[0](0))
                 return [[z + x for x in r] for r in rows]
             except (TypeError, ValueError, NotImplementedError):
                 pass
@@ -5479,7 +5500,9 @@ Matrix_ = matrix
 def _block(b, nrows, ncols, base):
     """A block of block_matrix: a matrix, or a scalar times the identity."""
     if isinstance(b, Matrix) or type(b).__name__ == "FFMatrix":
-        return b
+        # (over the ring of the whole matrix: a block over SR or RR was kept
+        # as it was in block_matrix(QQ, ...))
+        return b if b._base is base else _exact_matrix(base, b._rows, b.ncols())
     return Matrix(base, [[b if i == j else 0 for j in range(ncols)] for i in range(nrows)])
 
 
@@ -5544,13 +5567,17 @@ def _join_parent(P, Q):
     finite fields, Z/nZ, number fields, AA and QQbar, or None when there is
     none: ZZ goes into every ring, QQ into a field of characteristic 0, AA
     into QQbar, GF(p) and Z/pZ into GF(p^k) (Z/pZ with GF(p) is GF(p)); two
-    extension fields of one characteristic have none (GF(5^2) with GF(5^4)),
-    nor have a number field and AA or QQbar, as in Sage."""
+    extension fields of one characteristic meet where their embeddings do;
+    a number field and AA or QQbar have none, as in Sage."""
     sa = _sa()
     if P == Q:
         return P
     if P is sa.ZZ or Q is sa.ZZ:
         return Q if P is sa.ZZ else P
+    try:
+        return _ffmat()._vector_pushout(P, Q)
+    except NotImplementedError:
+        pass
     if not all(R is sa.QQ or _field_base(R) for R in (P, Q)):
         return None
     alg = _ffmat()._alg_base
@@ -5671,7 +5698,7 @@ def block_matrix(*args, **kwds):
     sa = _sa()
     args = list(args)
     base = None
-    if args and (args[0] in (sa.ZZ, sa.QQ) or _field_base(args[0])):
+    if args and (args[0] in (sa.ZZ, sa.QQ, sa.SR) or _field_base(args[0])):
         base = args.pop(0)
     subdivide = kwds.get("subdivide", True)
     # (every input read boundedly; the grid and then the output's size are
@@ -5911,13 +5938,14 @@ def block_diagonal_matrix(*blocks, **kwds):
     if len(blocks) == 1 and not isinstance(blocks[0], Matrix):
         blocks = blocks[0]
     blocks = _bounded_list(blocks, what="blocks")
-    if not all(isinstance(b, Matrix) for b in blocks):
-        raise NotImplementedError("block_diagonal_matrix of other than matrices over ZZ or QQ is not available in sagebrush yet")
+    FFMatrix = _ffmat().FFMatrix
+    if not all(isinstance(b, (Matrix, FFMatrix)) for b in blocks):
+        raise NotImplementedError("block_diagonal_matrix of other than matrices is not available in sagebrush yet")
     k = len(blocks)
     # the k^2 blocks and the output, before building them
     _shape(k, k)
     _shape(sum(b.nrows() for b in blocks), sum(b.ncols() for b in blocks))
-    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
+    grid = [[blocks[i] if i == j else Matrix(_sa().ZZ, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
 

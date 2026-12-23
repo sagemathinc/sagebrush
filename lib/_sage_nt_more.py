@@ -837,7 +837,7 @@ def residue_lcm(a, b):
     if R is not None:
         if hasattr(x, "lcm"):
             return x.lcm(y)
-        if R.is_field():
+        if R.is_field() and not _in_z_mod_n(x):
             return R(1 if x and y else 0)
         a, b = x, y
     try:
@@ -858,8 +858,6 @@ def residue_xgcd(a, b):
         sage: xgcd(GF(7)(3), 12), xgcd(7, GF(7)(3)), xgcd(GF(7)(0), 0)
         ((1, 5, 0), (1, 0, 5), (0, 0, 0))
     """
-    if _in_z_mod_n(a):
-        raise AttributeError("%r object has no attribute 'xgcd'" % type(a).__name__)
     R, x, y = _residue_meet(a, b)
     if R is None:
         raise _no_common_parent(a, b)
@@ -890,7 +888,19 @@ def residue_valuation(n, p):
         # (Sage converts both into ZZ)
         return valuation(_sa.ZZ(n), p)
     R = n.parent()
-    if type(p).__name__ not in _RESIDUES or p.parent() != R:
+    if type(n).__name__ == "FiniteFieldElement":
+        # (the integer that an element of the prime field stands for; a generator is Sage's TypeError)
+        n, p = _prime_field_integer(n), _prime_field_integer(p)
+        return valuation(n, p) if n else _sa.oo
+    if type(p).__name__ in _RESIDUES and p.parent() != R:
+        # (an element of another ring, known modulo the common one, is a unit where it is one there: 2 mod 9 is
+        # invertible modulo 3, so it has no valuation at 6 mod 12)
+        q = _prime_field_integer(p)
+        P = p.parent()
+        if _math.gcd(q, int(P.characteristic()), R._n) == 1:
+            raise ValueError("Valuation with respect to a unit is not defined.")
+        p = q
+    if type(p).__name__ not in _RESIDUES:
         p = _sa.ZZ(p)
     p = R(p)
     if p.is_unit():
@@ -912,8 +922,20 @@ def residue_valuation(n, p):
 _RESIDUES = ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")
 
 
+def _prime_field_integer(x):
+    """The integer that represents x, an element of the prime field of its field or of Z/nZ, or an integer."""
+    if type(x).__name__ != "FiniteFieldElement":
+        return x.lift() if type(x).__name__ in _RESIDUES else _sa.ZZ(x)
+    import _sage_ff
+    v = _sage_ff._ffsub().prime_value(x)
+    if v is None:
+        raise TypeError("unable to coerce %s to an integer" % (x,))
+    return _sa.ZZ(v)
+
+
 def _in_z_mod_n(x):
-    return type(x).__name__ in _RESIDUES[:4] and not x.parent().is_field()
+    # (GF(7)'s elements are a field's; Mod(3, 7) is one of Z/7Z, whose lcm Sage takes of the integers)
+    return type(x).__name__ in _RESIDUES[:4] and not x.parent()._is_gf
 
 
 def residue_factor(n):

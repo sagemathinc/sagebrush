@@ -183,10 +183,10 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's NotImplementedError for a matrix power with a non-integral exponent (the same message); it was truncated to an integer, a wrong answer; refuses nothing Sage computes"
  },
- "lib/_sage_matrix.py :: Matrix._integral_exponent :: raise NotImplementedError(\"non-integral exponents not supported\") from None #0": {
+ "lib/_sage_matrix.py :: Matrix._integral_exponent :: raise NotImplementedError(\"non-integral exponents not supported\") #1": {
   "class": "none",
-  "owner": "coercion between rings",
-  "reason": "Sage's own NotImplementedError for a power that has no meaning in the ring; refuses nothing for size"
+  "owner": "matrices",
+  "reason": "Sage's own NotImplementedError for an exponent that is no integer; refuses nothing for size"
  },
  "lib/_sage_matrix.py :: Matrix._integral_exponent :: raise NotImplementedError(\"the given exponent is not supported\") #0": {
   "class": "none",
@@ -435,6 +435,11 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _join_parent :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "matrices",
+  "reason": "rings whose meeting is not modelled take the older search below; refuses nothing"
+ },
  "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",
@@ -543,6 +548,11 @@
   "class": "none",
   "owner": "coercion between rings",
   "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_matrix.py :: block_diagonal_matrix :: raise NotImplementedError(\"block_diagonal_matrix of other than matrices is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "matrices",
+  "reason": "blocks that are no matrices are not supported; no size limit"
  },
  "lib/_sage_matrix.py :: block_matrix :: raise NotImplementedError(\"block matrices over the p-adic numbers are not available in sagebrush yet\") #0": {
   "class": "coverage",

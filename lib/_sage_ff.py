@@ -476,6 +476,7 @@ class IntegerModRing_(_ParentMethods):
                 raise ValueError("%s is not in the image of (map internal to coercion system -- copy before use)\nRing morphism:\n  From: %r\n  To:   %r" % (x, self, x._parent))
             return _elt(self, v)
         tn = type(x).__name__
+        _sa()._no_decimal(x)
         if tn in ("AlgebraicNumber", "AlgebraicReal"):
             # (an algebraic number converts when it is rational; otherwise
             # Sage's ValueError, not "unable to convert")
@@ -594,6 +595,9 @@ class IntegerModRing_(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
+        if type(x).__name__ == "Expression":
+            # (SR has no common parent with Z/n: SR(2) equals none of its elements)
+            return False
         try:
             self(x)
             return True
@@ -4481,7 +4485,8 @@ class PolynomialRing_ff_(_ParentMethods):
         if x is None or isinstance(x, (str, list, tuple, dict)):
             return False
         try:
-            if getattr(getattr(x, "_ring", None), "_name", self._name) != self._name:
+            if getattr(getattr(x, "_ring", None), "_name", self._name) != self._name or type(x).__name__ == "Expression":
+                # (SR(2) too: SR has no common parent with positive characteristic)
                 return False
             p = self(x)
             if p == x:
