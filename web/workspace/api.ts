@@ -103,6 +103,8 @@ export type Entry = {
   /** a data file listed from the server: the SHA-256 whose bytes are to be fetched (the fetch queue, index byFetch:
    * design/sync-client.md L1); gone once they are installed, or once the file is written here */
   fetch?: string;
+  /** …the size of the bytes it still has here, which the download replaces (#23025); none here, not there */
+  had?: number;
   /** a data file whose bytes couldn't be downloaded yet (B5): why, and when; `final` when it is set apart for good
    * (sync-fetch.ts finalize), else it is tried again; gone once they are installed or the server lists new bytes */
   fetchFailed?: { why: string; at: number; final?: boolean; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
@@ -2154,6 +2156,7 @@ export class Workspace {
         // (its own bytes now: a fetch of the server's (C5) finds another revision and is discarded)
         delete next.remote;
         delete next.fetch;
+        delete next.had;
         st.put(next);
         await this.log(tx, ops, { op: "write", path: e.path, kind: "file" }, next, undefined, base, !same);
         return next;
@@ -3400,9 +3403,13 @@ export class Workspace {
     }
   }
   /** (sync, #22836) The bytes data file `fid` had here, which a download is about to replace, as a version to keep: null
-   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown). */
-  async replacedVersion(fid: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
-    const bytes = (await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(fid)))) as Uint8Array | undefined;
+   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown).  Read
+   * only while the file still waits for the bytes `sha256`: they are then as large as its `had`, which is reserved. */
+  async replacedVersion(fid: string, sha256: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
+    const bytes = await inTx(this.ws, ["entries", "fileBytes"], "readonly", async (tx) => {
+      const e = (await req(tx.objectStore("entries").index("byIdent").get(fid))) as Entry | undefined;
+      return e?.fetch === sha256 ? ((await req(tx.objectStore("fileBytes").get(fid))) as Uint8Array | undefined) : undefined;
+    });
     if (!bytes?.length || bytes.length > this.limits.maxVersionBytes) return null;
     const v = await this.versionOf({ fid } as Entry, bytes);
     return v && { v, bytes };

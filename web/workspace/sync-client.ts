@@ -2063,7 +2063,8 @@ export class SyncClient {
       await finalize(this.w, c.ns, it, "too large to sync");
       return "done";
     }
-    const need = sealed ? wire * SEALED_COPIES : it.size * COPIES;
+    // (and what this device has of it, which is read to be kept as a version before it is replaced)
+    const need = (sealed ? wire * SEALED_COPIES : it.size * COPIES) + (it.had ?? 0) * COPIES;
     const token = await reserve(need);
     try {
       if (this.conn !== c) return "wait";

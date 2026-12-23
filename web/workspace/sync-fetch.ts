@@ -13,7 +13,7 @@ import { noteToken, chainOf, historyActive, indexGeneration, HIST_STORES } from 
 
 /** A queue item: what to fetch, for which revision; a signed URL once asked for, kept with its expiry, so a retry or a
  * reload never asks again while it is valid (L1). */
-export type FetchItem = { fid: string; sha256: string; size: number; rev: number; url?: string; exp?: number; /** (#23025) it has waited for room, so often */ room?: number };
+export type FetchItem = { fid: string; sha256: string; size: number; rev: number; url?: string; exp?: number; /** the size of what this device has of it */ had?: number; /** (#23025) it has waited for room, so often */ room?: number };
 /** (#23025) The files whose download waits for room here, by `fid`: for which bytes, when each is asked for next, and the
  * note on its row (the entry may have none: the browser may be too full to write it). */
 export type NoRooms = Map<string, { sha256: string; rev: number; n: number; next: number; note?: Entry["fetchFailed"] }>;
@@ -38,7 +38,7 @@ export async function queued(w: Workspace, ns: string, n: number, waits: NoRooms
         if (out.length >= n) break;
         if (e.kind !== "file" || !e.fid || !e.fetch || seen.has(e.fid)) continue;
         seen.add(e.fid);
-        const it: FetchItem = { fid: e.fid, sha256: e.fetch, size: e.size ?? 0, rev: e.rev ?? 0 };
+        const it: FetchItem = { fid: e.fid, sha256: e.fetch, size: e.size ?? 0, rev: e.rev ?? 0, ...(e.had ? { had: e.had } : {}) };
         let x = waits.get(e.fid);
         // (other bytes since: asked for as any)
         if (x && (x.sha256 !== it.sha256 || x.rev !== it.rev)) { waits.delete(e.fid); x = undefined; }
@@ -118,7 +118,7 @@ async function withRoom<T>(w: Workspace, stores: string[], put: (tx: IDBTransact
  * (NoRoom).  The install finds the version kept. */
 export async function makeRoom(w: Workspace, it: FetchItem): Promise<void> {
   await w.locked(async () => {
-    const was = await w.replacedVersion(it.fid);
+    const was = await w.replacedVersion(it.fid, it.sha256);
     if (!was || was.v.sha256 === it.sha256) return;
     await withRoom(w, ["entries", "meta", "versions", "versionBytes", "prunable"], async (tx) => {
       await fenceCheck(tx, []);
@@ -142,7 +142,7 @@ export async function makeRoom(w: Workspace, it: FetchItem): Promise<void> {
 export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Uint8Array): Promise<Installed> {
   if (bytes.byteLength !== it.size) throw new Error("sync: install given bytes of another length than the item's");
   return w.locked(async () => {
-    const was = await w.replacedVersion(it.fid), keep = was && was.v.sha256 !== it.sha256 ? was : null;
+    const was = await w.replacedVersion(it.fid, it.sha256), keep = was && was.v.sha256 !== it.sha256 ? was : null;
     const stores = ["entries", "fileBytes", "meta", "ops", ...HIST_STORES, "versions", "versionBytes", "prunable", "pending"];
     const put = async (tx: IDBTransaction) => {
       const v = await fenceCheck(tx, []);
@@ -158,6 +158,7 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
       const n: Entry = { ...e };
       delete n.remote;
       delete n.fetch;
+      delete n.had;
       delete n.fetchFailed;
       st.put(n);
       // (the bytes now here are a change a version needs (stage A: exports are always hydrated): history's token, in

@@ -2597,7 +2597,7 @@ function blobFetch(asked) {
 /** B has "old" as /f.txt and A's "new" listed, with no room in B's browser for both: it waits.  `full`: what can't be
  * stored on B ("versions", or "notes" too, so not even why it waits); `gets`: downloads of "new"; `answers`: what a
  * blob's requests are answered instead, by its SHA-256. */
-async function waitingForRoom(roomMs, full = "versions") {
+async function waitingForRoom(roomMs, full = "versions", old = "old", now = "new") {
   const t = { full: null, gets: 0, answers: new Map() }, ms = W.CLIENT.roomMs, put = IDBObjectStore.prototype.put;
   let sha;
   Object.assign(t, await twoDevices({ fetch: blobFetch((x) => {
@@ -2617,19 +2617,19 @@ async function waitingForRoom(roomMs, full = "versions") {
     await stop(cb);
   };
   try {
-    await a.create("/f.txt", { content: "old" });
+    await a.create("/f.txt", { content: old });
     await until(() => settled(a, ca));
     await seen(b, cb, "/f.txt");
-    await until(async () => (await contentOf(b, "/f.txt")) === "old");
+    await until(async () => (await contentOf(b, "/f.txt")) === old);
     t.fid = (await b.stat("/f.txt")).fid;
     t.full = full;
-    sha = (await a.write("/f.txt", "new")).entry.sha256;
+    sha = (await a.write("/f.txt", now)).entry.sha256;
     t.bytes = async () => { const x = await new Promise((ok, no) => { const r = b.ws.transaction("fileBytes").objectStore("fileBytes").get(t.fid); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); return x && new TextDecoder().decode(x); };
     t.kept = async () => { const out = []; for (const v of await b.history("/f.txt")) out.push(new TextDecoder().decode(await b.versionById("/f.txt", v.id))); return out; };
-    t.arrived = async () => (await contentOf(b, "/f.txt")) === "new" && !(await b.stat("/f.txt")).fetchFailed;
+    t.arrived = async () => (await contentOf(b, "/f.txt")) === now && !(await b.stat("/f.txt")).fetchFailed;
     await until(() => settled(a, ca));
     await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq });
-    check((await until(() => cb.stats.noRoom > 0 && !cb.fetching)) && t.gets === 1 && (await t.bytes()) === "old", `waiting for room (${full}): downloaded once, what B has stays: ` + J([cb.stats.noRoom, t.gets, await t.bytes()]));
+    check((await until(() => cb.stats.noRoom > 0 && !cb.fetching)) && t.gets === 1 && (await t.bytes()) === old, `waiting for room (${full}): downloaded once, what B has stays: ` + J([cb.stats.noRoom, t.gets, await t.bytes()]));
     return t;
   } catch (e) {
     await t.end();
@@ -2698,22 +2698,26 @@ async function noRoomForNote() {
 }
 async function noRoomReserves() {
   // (L2: before a file that waited for room is asked for again, what this device has of it is read and hashed: only in the
-  // download's reservation)
-  const t = await waitingForRoom(60_000), { cb } = t;
-  let release;
-  try {
-    release = await W.reserve(W.RESERVE_BYTES);
-    t.full = null;
-    await cb.resume();
-    check(await until(() => W.reserved().waiting > 0), "no room, all memory reserved: the download waits for its share");
-    await sleep(200);
-    check((await t.kept()).length === 0 && t.gets === 1, "no room, all memory reserved: …nothing read or kept before it has it: " + J([await t.kept(), t.gets]));
-    release();
-    check((await until(t.arrived)) && (await t.kept()).includes("old"), "no room, all memory reserved: then it comes, what B had in its history: " + J(await t.kept()));
-    check(await until(() => W.reserved().held === 0), "no room, all memory reserved: every reservation released");
-  } finally {
-    release?.();
-    await t.end();
+  // download's reservation, which covers that too, however small what comes in its place is)
+  const mib = "old ".repeat(2 ** 18);
+  for (const [what, old, now, free] of [["", "old", "new", 0], [", an empty file in place of 1 MiB", mib, "", 0], [", one byte in place of 1 MiB", mib, "x", 2]]) {
+    const t = await waitingForRoom(60_000, "versions", old, now), { cb } = t, kept = async () => (await t.kept()).map((x) => (x === mib ? "1 MiB" : x)), last = old === mib ? "1 MiB" : old;
+    let release;
+    try {
+      release = await W.reserve(W.RESERVE_BYTES - free);
+      t.full = null;
+      await cb.resume();
+      check(await until(() => W.reserved().waiting > 0), `no room, all memory reserved${what}: the download waits for its share`);
+      await sleep(200);
+      check((await kept()).length === 0 && t.gets === 1, `no room, all memory reserved${what}: …nothing read or kept before it has it: ` + J([await kept(), t.gets]));
+      release();
+      check((await until(t.arrived)) && (await kept()).includes(last), `no room, all memory reserved${what}: then it comes, what B had in its history: ` + J(await kept()));
+      check(await until(() => W.reserved().held === 0), `no room, all memory reserved${what}: every reservation released`);
+      check((await t.b.stat("/f.txt")).had === undefined, `no room, all memory reserved${what}: nothing noted of what was here once it is replaced`);
+    } finally {
+      release?.();
+      await t.end();
+    }
   }
 }
 /** Every file of `w`, Trash's too, by path: its text. */
