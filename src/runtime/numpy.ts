@@ -1138,6 +1138,8 @@ function holdsObjectItem(x: any, depth: number): boolean {
     if (typeof v === "number" || typeof v === "boolean" || v instanceof Obj.FloatBox) continue;
     if (isSeq(v) && !strLike(v) && !protocolSeq(v)) {
       if (holdsObjectItem(v, depth + 1)) return true;
+    } else if (typeof v === "object" && pyScalar(v, true) === null && userSeq(v) !== null) {
+      if (holdsObjectItem(readSeqs(v), depth + 1)) return true;
     } else if (!anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && pyScalar(v, true) === null && !hasArrayProtocol(v)) return true;
   }
   return false;
@@ -1230,12 +1232,14 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
   // A detour through Unicode would stringify numbers and strip trailing NULs.
   if (shapeOnly && (strings || !strLike(x))) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
+    if (typeof x === "object" && userSeq(x) !== null) throw SEQS;
     return;
   }
   const w = pyScalar(x);
   if (w === null) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
     if (strLike(x)) throw STRS;
+    if (typeof x === "object" && userSeq(x) !== null) throw SEQS;
     // A later Unicode element promotes bytes to Unicode in either order.
     if (strings && x instanceof Obj.PyBytes) {
       kinds.bytes = true;
@@ -1344,6 +1348,20 @@ function fill(out: NDArray, x: any) {
   const d = out.data, cplx = out.dt.cplx, dt = out.dt;
   let k = 0;
   const put = (v: any) => {
+    // (a NumPy number into an integer dtype: cast as its array is, where it is the whole data, and an integer into an
+    // unsigned dtype anywhere; else read as a Python number of its value, below)
+    if (dt.isInt && v instanceof Obj.PrimBox) {
+      const from = scalarDt(Obj.typeOf(v));
+      if (from !== undefined && (v === x ? from.isInt || from.kind === "f" : dt.kind === "u" && from.isInt)) {
+        if (from.isInt) d[k++] = wideItemTo(dt, scalarBig(pyScalar(v, true)!));
+        else {
+          castInvalid = false;
+          d[k++] = floatToInt(dt, pyScalar(v)!.v);
+          warnInvalidCast();
+        }
+        return;
+      }
+    }
     v = sageArray(v) ?? nestedBuffer(v) ?? v;
     if (v instanceof StrArray || v instanceof NDArray || v instanceof ObjArray) {
       const c = v instanceof NDArray ? copy(v, dt) :
@@ -1468,7 +1486,7 @@ export function admitWide(v: any, dt: DType): number {
   const u = Obj.unbox(v);
   if (u !== v) return admitWide(u, dt);
   if (v !== null && typeof v === "object" && v.$npscalar !== undefined) return admitWide(v.$npscalar, dt);
-  if (v instanceof PyComplex) raise(T.TypeError, "can't convert complex to float");
+  if (v instanceof PyComplex) return complexInto(dt, v);
   // (another object as NumPy converts it: __int__, then __index__; one
   // with neither refused, its __float__ never called)
   if (ownInt !== undefined || Obj.lookupType(t, "__index__") !== undefined) return admitWide(Ty.intCall(v), dt);
@@ -1532,16 +1550,54 @@ function toNum(v: any, dt?: DType): number {
     }
     // (into int64 or uint64 only if a double holds it exactly)
     if (dt && isWide(dt) && BigInt(Number(v)) !== v) wideRefuse(dt);
+    if (dt && dt.kind === "f") pastDouble(v);
     return Number(v);
   }
   const u = Obj.unbox(v);
   if (u !== v) return toNum(u, dt);
   if (v instanceof Obj.FloatBox) return v.v;
   if (v !== null && typeof v === "object" && v.$npscalar !== undefined) return toNum(v.$npscalar, dt);
-  if (v instanceof PyComplex) raise(T.TypeError, "can't convert complex to float");
+  if (v instanceof PyComplex) {
+    if (dt) return complexInto(dt, v);
+    raise(T.TypeError, "can't convert complex to float");
+  }
+  // (into an integer dtype by int(), which takes no __float__)
+  if (dt && dt.isInt && v !== null && typeof v === "object" && !INT_METHODS.some((m) => Obj.lookupType(Obj.typeOf(v), m) !== undefined)) notNumber(dt, v);
   const f = Ty.floatCallSafe(v);
-  if (f === undefined) return raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
+  if (f === undefined) return notNumber(dt, v);
   return f;
+}
+// (a NumPy complex scalar into an integer dtype: its real part cast, with NumPy's ComplexWarning; a Python complex is
+// no number there)
+function complexInto(dt: DType, v: PyComplex): number {
+  if (!dt.isInt || !isNpComplex(v)) return notNumber(dt, v);
+  warnComplexCast();
+  castInvalid = false;
+  const r = floatToInt(dt, v.re);
+  warnInvalidCast();
+  return r;
+}
+const INT_METHODS = ["__int__", "__index__", "__trunc__"];
+// (a value that is no number, refused in the words of the Python call NumPy converts it by: int() for an integer dtype)
+function notNumber(dt: DType | undefined, v: any): never {
+  if (dt?.kind === "f" && v !== null && typeof v === "object" && !anyArray(v)) {
+    const t = Obj.typeOf(v);
+    if (Obj.lookupType(t, "__getitem__") !== undefined && Obj.lookupType(t, "__len__") !== undefined && !noSeq(t))
+      raise(T.ValueError, "setting an array element with a sequence.");
+  }
+  return raise(T.TypeError, dt?.isInt ? `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`
+    : dt?.cplx ? `must be real number, not ${typeName(v)}` : `float() argument must be a string or a real number, not '${typeName(v)}'`) as never;
+}
+// (a Python int past a double's range into a float or complex dtype)
+function pastDouble(v: any): void {
+  if (typeof v === "bigint" && !Number.isFinite(Number(v))) raise(T.OverflowError, "int too large to convert to float");
+}
+// (an item set in an int64 array: a NumPy integer checked as a Python int, where np.array(v, int64) casts it)
+function itemInto(dt: DType, v: any): NDArray {
+  if (dt.kind !== "i" || !isWide(dt) || !(v instanceof Obj.PrimBox) || !scalarDt(Obj.typeOf(v))?.isInt) return fromPy(v, dt);
+  const r = empty([], dt);
+  r.data[0] = admitWide(v, dt);
+  return r;
 }
 // (None, alone or in a sequence, into a float, complex or bool array: NaN or False, as np.array(v, dtype) converts it;
 // such a value goes through fromPy with the array's dtype)
@@ -1568,19 +1624,26 @@ function fillValue(dt: DType, v: any): NDArray {
     if (dt.kind === "f") raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
     raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
   }
-  if (isSeq(v)) {
+  if (isSeq(v) || userSeq(v) !== null) {
     if (dt.kind === "b") return fromPy(O.truth(v), dt);
     if (dt.kind === "f") raise(T.ValueError, "setting an array element with a sequence.");
     if (dt.cplx) raise(T.TypeError, `must be real number, not ${typeName(v)}`);
     raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
   }
-  return noneInto(dt, v) ? fromPy(v, dt) : operand(v).arr;
+  if (dt.kind === "f" || dt.cplx) pastDouble(v);
+  else if (isWide(dt) && (typeof v === "bigint" || v instanceof Obj.PrimBox)) return itemInto(dt, v);
+  // (an object that is no number and no array: read by int(), float() or complex() into the dtype)
+  const other = v !== null && typeof v === "object" && !anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && !(v instanceof PyComplex)
+    && pyScalar(v, true) === null && !hasArrayProtocol(v) && bufferItems(v) === null;
+  return other || v === null ? fromPy(v, dt) : operand(v).arr;
 }
 function toC(v: any): [number, number] {
   // (None into a complex dtype is NaN in both parts, as NumPy converts it)
   if (v === null) return [NaN, NaN];
   if (v instanceof PyComplex) return [v.re, v.im];
   if (v !== null && typeof v === "object" && v.$npscalar instanceof PyComplex) return [v.$npscalar.re, v.$npscalar.im];
+  pastDouble(v);
+  if (typeof v !== "number" && pyScalar(v, true) === null && Ty.floatCallSafe(v) === undefined) notNumber(D.complex128, v);
   return [toNum(v), 0];
 }
 
@@ -1607,6 +1670,48 @@ const STRS = { mark: "strings" };
 // (discover meets a value that is no number and no string, None or a dict:
 // fromPy makes an object array if its caller takes one, as NumPy's np.array)
 const OBJS = { mark: "objects" };
+// (discover meets an object NumPy takes as a sequence, userSeq: fromPy reads each one's items into a list, and
+// starts again)
+const SEQS = { mark: "sequences" };
+// The items of an object NumPy takes as a sequence that is no list, tuple or range, a deque or an instance of a class
+// with __len__ and __getitem__: PySequence_Check, a length, then its items; null for any other value, a mapping
+// type's (a dict's) and one whose items raise a KeyError among them, which NumPy takes as one object.
+const NOT_SEQS = new Set(["mappingproxy", "GenericAlias", "ctypes"]);
+// (a polynomial of Sage's, which has a parent, is a ring element, never its coefficients)
+const noSeq = (t: any): boolean => t.$mro.includes(T.dict) || NOT_SEQS.has(t.$name) || (t.$name === "Polynomial" && Obj.lookupType(t, "parent") !== undefined);
+function userSeq(x: any): any[] | null {
+  if (x === null || typeof x !== "object" || isSeq(x) || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox || x instanceof PyComplex
+    || x instanceof Obj.PyBytes || x instanceof DType || x instanceof StrDType || x instanceof ObjDType || anyArray(x) || Obj.isType(x) || strLike(x)) return null;
+  const t = Obj.typeOf(x);
+  if (Obj.lookupType(t, "__getitem__") === undefined || Obj.lookupType(t, "__len__") === undefined || noSeq(t)) return null;
+  if (bufferItems(x) !== null || hasArrayProtocol(x)) return null;
+  try {
+    O.len(x);
+  } catch (e) {
+    if (!Obj.isinstance(e, T.Exception)) throw e;
+    return null;
+  }
+  try {
+    return O.toArray(x);
+  } catch (e) {
+    if (Obj.isinstance(e, T.KeyError)) return null;
+    throw e;
+  }
+}
+// (x with each such sequence in it as the list of its items)
+function readSeqs(x: any, depth = 0): any {
+  const own = isSeq(x) && !protocolSeq(x);
+  const items = own ? (Array.isArray(x) ? x : null) : userSeq(x);
+  if (items === null) return x;
+  if (depth >= MAX_DIMS) nestedTooDeep();
+  let changed = !own;
+  const out = items.map((it) => {
+    const v = readSeqs(it, depth + 1);
+    if (v !== it) changed = true;
+    return v;
+  });
+  return changed ? out : x;
+}
 const NO_ATTR = { mark: "no __array__" };
 function arrayMethod(x: any): any {
   if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof DType || pyScalar(x) !== null) return undefined;
@@ -1958,7 +2063,11 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     if (y instanceof ObjArray) return y as any;
     if (y instanceof NDArray || y instanceof StrArray) return toObj(y) as any;
   }
-  if (given && objSpec(dtype)) return strOK ? (objFromPy(x) as any) : objRefuse();
+  if (given && objSpec(dtype)) {
+    if (!strOK) objRefuse();
+    const b = bufferItems(x);
+    return (b !== null ? toObj(bufferArray(b, null)) : objFromPy(x)) as any;
+  }
   if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
   // (a bytearray or memoryview: its buffer's items, as NumPy's buffer protocol reads them: a bytearray's as uint8, a
   // memoryview's as its format's dtype; then cast to a given dtype. A copy, where NumPy's shares the memory)
@@ -1974,7 +2083,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     // (only numbers, one of them an int too large for int64: the error a numeric caller had before)
     const big = (kinds as { big?: bigint }).big;
     if (big !== undefined && firstNonNumber(x) === undefined) raise(T.OverflowError, `Python integer ${big} out of bounds for int64`);
-    return raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(firstNonNumber(x))}'`);
+    return notNumber(given ? toDtype(dtype) : undefined, firstNonNumber(x));
   };
   const strs = (): NDArray => {
     if (!strOK) strRefuse();
@@ -1991,6 +2100,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   } catch (e) {
     if (e === STRS) return strs();
     if (e === OBJS) return objs();
+    if (e === SEQS) return fromPy(readSeqs(x), dtype, copyKw, strOK);
     if (e !== PROTOCOL) throw e;
     let y: any;
     try {
@@ -2934,7 +3044,7 @@ function admitSmallInt(dt: DType, x: any, floats: boolean, npScalars: boolean, l
   try {
     discover(x, 0, [], { dt: null }, true);
   } catch (e) {
-    if (e !== PROTOCOL && e !== STRS) throw e;
+    if (e !== PROTOCOL && e !== STRS && e !== SEQS) throw e;
   }
   // (every leaf checked, the first refusal kept and raised once the walk is done, so a dimension refusal met
   // anywhere wins)
@@ -3010,7 +3120,7 @@ function setitem(a: NDArray, key: any, value: any) {
     // (a Python value into int64/uint64 through the admission, its original; a list or a tuple into a smaller
     // integer array refused by admitSmallInt above as np.array(value, dtype) refuses it (a NaN, an out-of-range
     // Python int; a NumPy scalar in it cast, wrapping into an unsigned dtype), then cast as an array)
-    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) ? fromPy(value, a.dt) : operand(value).arr);
+    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) ? itemInto(a.dt, value) : operand(value).arr);
   };
   const r = resolveIndex(a, key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, () => conv(false)))));
   // (one element, the index's integers taking every axis (no Ellipsis): the value packed as one, never broadcast down;
@@ -9188,6 +9298,7 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     // (the views the next level makes, of arrays with two dimensions or more, and the values it takes from
     // one-dimensional arrays: counted before it is built)
     let views = 0, values = 0, rangeBytes = 0;
+    let read: [number, any][] | null = null;
     for (let k = 0; k < level.length; k++) {
       poll();
       if (level[k] instanceof FlatIter && inArr[k] !== 2) {
@@ -9204,8 +9315,17 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
       } else if (isSeq(v) && !strLike(v)) {
         len = seqLen(v);
         if (!Array.isArray(v)) rangeBytes += len * rangeItemBytes(v);
-      } else len = -1;
+      } else {
+        const items = k > 0 && n < 0 ? null : userSeq(v);
+        len = items === null ? -1 : items.length;
+        if (items !== null) {
+          (read ??= []).push([k, v]);
+          level[k] = items;
+        }
+      }
       if (len < 0 || (n >= 0 && len !== n)) {
+        // (the sequences read stay the elements they are)
+        for (const [i, v0] of read ?? []) level[i] = v0;
         ok = false;
         break;
       }
@@ -10605,7 +10725,16 @@ newBuiltinModule("_numpy", (m) => {
   M("__deepcopy__", (a: any, memo: any) => cp(a));
   M("__array__", (a: NDArray) => a);
   // (ndarray.copy(order='C'): NewLikeArray's layout for order, B1429; a complex64 scalar's copy still a scalar, #13679)
-  M("copy", (a: any, order: any = "C") => scalarMethod(a, orderedCopy(a, a.dt, orderArg(order)) as NDArray), Obj.sig(["self", "order"]));
+  M("copy", (a: any, order: any = "C") => {
+    if (order !== "C" && order !== null) {
+      if (!strLike(order) && !(order instanceof Obj.PyBytes)) raise(T.TypeError, `order must be str, not ${typeName(order)}`);
+      const o = strLike(order) ? String(Obj.unbox(order)) : String(Obj.callObj(Obj.getattr(order, "decode"), ["latin-1"]));
+      if (!/^[CFAK]$/i.test(o)) raise(T.ValueError, `order must be one of 'C', 'F', 'A', or 'K' (got ${F.repr(order)})`);
+      order = o;
+    }
+    if (order === null) order = "C";
+    return scalarMethod(a, orderedCopy(a, a.dt, orderArg(order)) as NDArray);
+  }, Obj.sig(["self", "order"]));
   M("tolist", (a: NDArray) => (isS(a) ? strTolist(a) : isO(a) ? objTolist(a) : tolist(a)));
   M("item", (a: NDArray, ...idx: any[]) => {
     // (an object array's element itself)
@@ -10726,7 +10855,14 @@ newBuiltinModule("_numpy", (m) => {
       const method = arrayMethod(obj);
       if (method === undefined) {
         // Python data is always copied. Its own errors (a dtype not understood, a ragged list) come first.
-        fromPy(obj, dtype, undefined, true);
+        if (dtype === null || !objSpec(dtype)) {
+          if (dtype !== null) anySpec(dtype);
+          try {
+            fromPy(obj, null, undefined, true);
+          } catch (e) {
+            if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
+          }
+        }
         raise(T.ValueError, NO_COPY_ERROR);
       }
       if (dtype !== null) dtype = anySpec(dtype);
@@ -10948,8 +11084,15 @@ newBuiltinModule("_numpy", (m) => {
       if (n > 0) put(0, originalStart);
       if (n > 1) put(1, O.add(start, step));
     } else {
-      if (n > 0) d[0] = castNum(dt, s0);
-      if (n > 1) d[w] = castNum(dt, second);
+      // (set as items: a Python integer past a narrow integer dtype refused, where a later value wraps; a value past
+      // float32's range an overflow in the cast)
+      const seed = (v: number) => {
+        if (dt.isInt && !isWide(dt) && Number.isFinite(v)) checkWeakRange(dt, pyScalar(Number.isSafeInteger(Math.trunc(v)) ? Math.trunc(v) : BigInt(Math.trunc(v)))!);
+        if (dt.ctor === Float32Array) floatCastOverflow(dt, v);
+        return castNum(dt, v);
+      };
+      if (n > 0) d[0] = seed(s0);
+      if (n > 1) d[w] = seed(second);
     }
     if (n > 2) {
       const x0 = d[0], x1 = d[w];
