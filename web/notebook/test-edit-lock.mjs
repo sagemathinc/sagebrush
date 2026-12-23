@@ -74,6 +74,62 @@ window.run2 = async () => {
   const cells = nb.snapshot().cells.map((c) => c.code);
   return { opened, cells, savedCells: saved.map((d) => d.cells.map((c) => c.code)) };
 };
+// (#14811, #14812: a cell's menu opened, or a cell's drag begun, before the notebook is locked: neither deletes nor moves
+// a cell after it; the same gestures in an editable notebook do)
+window.run3 = async (how) => {
+  const saved = [];
+  const store = { load: async () => ({ name: "g", mode: "python", cells: [{ id: "a", type: "code", code: "1" }, { id: "b", type: "code", code: "2" }, { id: "c", type: "code", code: "3" }] }), save: async (d) => { saved.push(d.cells.map((c) => c.code).join()); return "saved"; } };
+  const root = document.body.appendChild(document.createElement("div"));
+  const nb = createNotebook(root, {});
+  await nb.attach(store);
+  const lock = () => { if (how === "readOnly") nb.setReadOnly(true); else if (how === "runOnly") nb.setRunOnly(true); else if (how === "hold") nb.lockEdits(true); };
+  const order = () => nb.snapshot().cells.map((c) => c.code).join();
+  const [a, , c] = nb.cells();
+  // (a lock let go again: what was begun before it stays dropped)
+  const unlock = () => { nb.setReadOnly(false); nb.setRunOnly(false); if (how === "hold") nb.lockEdits(false); };
+  const drag = (type, el, y) => el.dispatchEvent(Object.assign(new DragEvent(type, { bubbles: true, cancelable: true, clientY: y, dataTransfer: new DataTransfer() })));
+  drag("dragstart", a.el.querySelector(".gutter"), 0);
+  drag("dragover", c.el, 1e5);
+  lock(); const line = [...document.querySelectorAll(".sbnb-dropline")].some((e) => !e.hidden);
+  drag("drop", c.el, 1e5);
+  const dropped = order();
+  if (how) unlock();
+  drag("drop", c.el, 1e5);
+  const droppedLater = order();
+  const first = nb.cells()[0], menu = [...document.querySelectorAll('[data-m="delete"]')].at(-1);
+  first.menuBtn.click();
+  const shown = !!menu.offsetParent;
+  lock(); const still = !!menu.offsetParent;
+  menu.click();
+  const deleted = order();
+  if (how) { first.menuBtn.click(); }
+  const reopened = !!menu.offsetParent;
+  await sleep(700);
+  return { line, dropped, droppedLater, shown, still, deleted, reopened, saved };
+};
+// (locked before the drag's first frame, which dims the cell: it isn't left dimmed)
+window.run4 = async (how) => {
+  const nb = createNotebook(document.body.appendChild(document.createElement("div")), {});
+  await nb.attach({ load: async () => ({ name: "g", mode: "python", cells: [{ id: "a", type: "code", code: "1" }] }), save: async () => "saved" });
+  const frame = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  const el = nb.cells()[0].el, drag = (type) => el.querySelector(".gutter").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
+  drag("dragstart");
+  if (how === "readOnly") nb.setReadOnly(true); else if (how === "runOnly") nb.setRunOnly(true); else if (how === "hold") nb.lockEdits(true);
+  await frame();
+  const during = el.classList.contains("dragging");
+  drag("dragend");
+  if (how === "hold") nb.lockEdits(false); nb.setReadOnly(false); nb.setRunOnly(false);
+  await frame();
+  return { during, after: el.classList.contains("dragging") };
+};
+// (a file whose output's metadata nests thousands deep opens, and is saved as it was)
+window.run5 = async () => {
+  const deep = JSON.parse('{"x":'.repeat(10000) + "1" + "}".repeat(10000));
+  const nb = createNotebook(document.body.appendChild(document.createElement("div")), {});
+  await nb.attach({ load: async () => ({ name: "g", mode: "python", cells: [{ id: "a", type: "code", code: "42", outputs: [{ output_type: "display_data", data: { "text/plain": "42" }, metadata: deep }] }] }), save: async () => "saved" });
+  const c = nb.snapshot().cells[0];
+  return { shown: nb.cells()[0].out.textContent.includes("42"), same: JSON.stringify(c.outputs[0].metadata) === JSON.stringify(deep) };
+};
 window.ready = true;
 `;
 try {
@@ -116,6 +172,20 @@ try {
   const orig = J(["# first", "second = 2", "Last"]);
   check(r2?.opened && J(r2.cells) === orig && r2.savedCells.every((c) => J(c) === orig),
     "asked read-only by itself (no hold), a block editor open: typing and Alt+Down change nothing, nothing reordered or edited saved", r2);
+  const free = await ev("window.run3('')", 30000);
+  check(free?.dropped === "2,3,1" && free.shown && free.still && free.deleted === "3,1" && free.saved.at(-1) === "3,1", "editable: a drag moves the cell, the menu's Delete deletes it", free);
+  for (const how of ["readOnly", "runOnly", "hold"]) {
+    const g = await ev(`window.run3(${J(how)})`, 30000);
+    check(g?.dropped === "1,2,3" && g.droppedLater === "1,2,3" && !g.line, `${how} begun during a drag: the drop moves nothing, then or once editable`, g);
+    check(g?.shown && !g.still && g.deleted === "1,2,3" && !g.reopened, `${how} begun with a cell's menu open: it closes, and its Delete deletes nothing`, g);
+    check(g?.saved.every((s) => s === "1,2,3"), `${how}: nothing changed is saved`, g?.saved);
+  }
+  for (const how of ["", "readOnly", "runOnly", "hold"]) {
+    const g = await ev(`window.run4(${J(how)})`, 30000);
+    check(g && g.during === !how && !g.after, `${how || "editable"}: a drag ${how ? "locked before its first frame leaves" : "dims its cell, and its end leaves"} no cell dimmed`, g);
+  }
+  const deep = await ev("window.run5()", 30000).catch((e) => String(e).slice(0, 300));
+  check(deep?.shown && deep?.same, "an output whose metadata nests 10,000 deep loads, and is kept as it was", deep);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
