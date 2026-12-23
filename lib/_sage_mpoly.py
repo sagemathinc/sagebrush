@@ -1131,6 +1131,8 @@ def _eval_string(R, s):
     except _NoArithmetic:
         return _eval_python(R, s)
     except TypeError:
+        if _generic(R._base):
+            return _eval_python(R, s)
         raise TypeError("unable to convert %r into %r" % (s, R)) from None
 
 
@@ -1138,34 +1140,50 @@ class _NoArithmetic(Exception):
     """A text that is not only numbers, the ring's variables, + - * / ^ and parentheses."""
 
 
+def _generic(B):
+    """Whether B is a ring whose numbers are not known here: polynomials, series, p-adics, intervals, SR."""
+    return _ring_kind(B) is None and not type(B).__name__.startswith("_Algebraic")
+
+
+def _constant(R, c):
+    """The element c of R's base ring in R (R(c) reads an expression over SR as a polynomial)."""
+    return MPolynomial(R, {(0,) * R._n: c}) if R._base is _sa().SR else R(c)
+
+
 def _in_variables(v):
     return isinstance(v, (MPolynomial, MFraction))
 
 
 class _Text:
-    """The value of a text of arithmetic, for the ring R: an int, a Fraction (an element of QQ, 7/7 too) an
-    element of R or a fraction of two; a decimal is an element of the base ring where that has decimals."""
+    """The value of a text of arithmetic, for the ring R: an int, a Fraction (an element of QQ, 7/7 too), a decimal
+    (in the base ring where that has decimals, else in RR), an element of R or a fraction of two."""
 
     def __init__(self, R, s):
         import re
         self.R, self.B = R, R._base
         sa = _sa()
         kind = _ring_kind(self.B)
+        self.generic = _generic(self.B)
         # (exact: Sage's own arithmetic of literals, in which 2^-1 is no element of ZZ[x, y] nor QQ[x, y])
-        self.exact = kind in ("ZZ", "QQ", "mod", "ff", "nf") or self.B.characteristic() != 0
+        self.exact = kind in ("ZZ", "QQ", "mod", "ff", "nf") or not self.generic and self.B.characteristic() != 0
         self.rational = kind in ("QQ", "nf") or not self.exact  # (QQ maps to the base ring)
         self.integral = self.B is sa.ZZ or kind == "mod" and not self.B.is_field()
         # (x/x is a fraction over QQbar, and refused over the numbers with decimals and exact rings, as Sage)
         self.fractions = type(self.B).__name__.startswith("_Algebraic")
+        self.decimals = kind in ("real", "complex", "float") or self.B is sa.SR or "Interval" in type(self.B).__name__ or "Ball" in type(self.B).__name__
         self.names = dict(zip(R._names, R.gens()))
-        self.tokens, i = [], 0
-        token = re.compile(r"\s*(?:(\d[\d_]*(?![\w.])|0[xX][0-9a-fA-F]+(?![\w.]))|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?![\w.]))"
+        self.tokens, i, depth = [], 0, 0
+        blank = re.compile(r"[ \t\f]*"), re.compile(r"[ \t\f\r\n]*")
+        token = re.compile(r"(?:([0-9]+(?:_[0-9]+)*(?![\w.])|0[xX][0-9a-fA-F]+(?![\w.]))|((?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?(?![\w.]))"
                            r"|([^\W\d]\w*)|(\*\*|[-+*/^()]))")
-        s = s.rstrip()
+        s = s.rstrip(" \t\f\r\n")
         while i < len(s):
+            # (a line ends the text, but not in parentheses)
+            i = blank[depth > 0].match(s, i).end()
             m = token.match(s, i)
-            if m is None or m[1] and len(m[1]) > 1 and m[1][0] == "0" and m[1][1] not in "xX":
+            if m is None or m[1] and len(m[1]) > 1 and m[1][0] == "0" and m[1][1] not in "xX" and m[1].strip("0_"):
                 raise _NoArithmetic
+            depth += {"(": 1, ")": -1}.get(m[4], 0)
             self.tokens.append((m.lastindex, m[m.lastindex]))
             i = m.end()
         self.tokens.append((0, ""))
@@ -1188,22 +1206,50 @@ class _Text:
         """v in the ring R, by coercion."""
         if _in_variables(v):
             return v
-        if isinstance(v, _Decimal) or type(v) is _F and not self.rational:
+        if type(v) is int:
+            return self.R(v)
+        if type(v) is _F:
+            if not self.rational:
+                raise TypeError
+            try:
+                return _constant(self.R, self.B(_sa().QQ(v)))
+            except (TypeError, ValueError, ArithmeticError):
+                if not self.generic:
+                    raise
+            # (1/3 over ZZ[t]: a fraction)
+            return self.R(v.numerator) / self.R(v.denominator)
+        if not self.decimals:
             raise TypeError
-        return self.R(v)
+        return _constant(self.R, self.B(v))
+
+    def number(self, v):
+        """v for arithmetic with a decimal."""
+        return _sa().QQ(v) if type(v) is _F else v
 
     def sum(self):
         v = self.product()
+        terms = []
         while True:
             op = self.take("+", "-")
             if op is None:
-                return v
+                break
             w = self.product()
             if _in_variables(v) or _in_variables(w):
-                v, w = self.element(v), self.element(w)
-            elif isinstance(v, _Decimal) or isinstance(w, _Decimal):
-                raise TypeError
-            v = v + w if op == "+" else v - w
+                # (many terms: added by halves below, not one after another)
+                if not terms:
+                    terms.append(self.element(v))
+                    v = terms[0] if _in_variables(v) else self.element(w)
+                w = self.element(w)
+                terms.append(w if op == "+" else -w)
+                continue
+            if type(v) in (int, _F) and type(w) in (int, _F):
+                v = v + w if op == "+" else v - w
+            else:
+                v, w = self.number(v), self.number(w)
+                v = v + w if op == "+" else v - w
+        while len(terms) > 1:
+            terms = [terms[k] + terms[k + 1] if k + 1 < len(terms) else terms[k] for k in range(0, len(terms), 2)]
+        return terms[0] if terms else v
 
     def product(self):
         v = self.signed()
@@ -1216,18 +1262,14 @@ class _Text:
                 v = self.quotient(v, w)
             elif _in_variables(v) or _in_variables(w):
                 v = self.element(v) * self.element(w)
-            elif isinstance(v, _Decimal) or isinstance(w, _Decimal):
-                raise TypeError
             else:
-                v = v * w
+                v = v * w if type(v) in (int, _F) and type(w) in (int, _F) else self.number(v) * self.number(w)
 
     def quotient(self, v, w):
-        if isinstance(v, _Decimal) or isinstance(w, _Decimal):
-            raise TypeError
         if not _in_variables(v) and not _in_variables(w):
             if not w:
                 raise ZeroDivisionError("rational division by zero")
-            return _F(v) / _F(w)
+            return _F(v) / _F(w) if type(v) in (int, _F) and type(w) in (int, _F) else self.number(v) / self.number(w)
         u = self.element(w)
         if self.fractions and (isinstance(v, MFraction) or isinstance(u, MFraction) or not u.is_constant()):
             return self.element(v) / u
@@ -1238,6 +1280,8 @@ class _Text:
             raise TypeError
         if not u:
             raise ZeroDivisionError("rational division by zero")
+        if self.generic:
+            return self.element(v) / u
         if not u.is_constant():
             raise TypeError
         return self.element(v) * self.R(1 / self.B(u.constant_coefficient()))
@@ -1254,25 +1298,30 @@ class _Text:
         if self.take("^", "**") is None:
             return v
         n = self.signed()  # (2^3^2 is 2^9, and 2^-1 a power)
-        if isinstance(n, _Decimal):
-            n = _F(n.text)
-            if n.denominator != 1:
-                raise TypeError
-        elif _in_variables(n):
+        if _in_variables(n):
             raise TypeError
+        if type(n) not in (int, _F):
+            # (x^2.0 is x^2; 2^0.5 a decimal)
+            if not _in_variables(v):
+                return self.number(v) ** n
+            if not n == n.floor():
+                raise TypeError
+            if abs(n) > 2 ** 62:
+                raise OverflowError("the exponent %s is too large" % n)
+            n = int(n.floor())
         n = _F(n)
         if _in_variables(v):
-            if n < 0 and not self.fractions or n.denominator != 1 and not self.exact:
+            if n < 0 and not self.fractions and not self.generic or n.denominator != 1 and not self.exact:
                 raise TypeError
             return v ** (int(n) if n.denominator == 1 else _sa().QQ(n))
-        if isinstance(v, _Decimal):
-            raise TypeError
+        if type(v) not in (int, _F):
+            return v ** _sa().QQ(n)
         if n.denominator == 1:
             if n < 0:
-                if self.exact:
-                    raise TypeError
                 if not v:
                     raise ZeroDivisionError("rational division by zero")
+                if self.exact and type(v) is int:
+                    raise TypeError
                 v = _F(v)
             return v ** int(n)
         from _sage_nf_more import _rational_root
@@ -1288,8 +1337,8 @@ class _Text:
                 r = None
         if r is None and not self.exact:
             sa = _sa()
-            return self.R(self.B(sa.SR(sa.QQ(v)) ** sa.QQ(n)))
-        if r is None or n < 0 and self.exact:
+            return _constant(self.R, self.B(sa.SR(sa.QQ(v)) ** sa.QQ(n)))
+        if r is None:
             raise TypeError
         return r ** n.numerator
 
@@ -1299,18 +1348,18 @@ class _Text:
         if k == 1:
             return int(t.replace("_", ""), 16 if t[1:2] in ("x", "X") else 10)
         if k == 2:
-            if self.exact:
-                return _Decimal(t)
-            try:
-                return self.R(self.B(t))
-            except (TypeError, ValueError):
-                return _Decimal(t) if self.fractions else self.R(self.B(_sa().QQ(_F(t))))
+            if self.decimals and not self.generic:
+                try:
+                    return self.B(t)
+                except (TypeError, ValueError):
+                    return self.B(_sa().RR(t))
+            return _sa().RR(t)
         if k == 3 and not (self.tokens[self.i] == (4, "(")):
             if t in self.names:
                 return self.names[t]
             if t == "I" and not self.exact:
                 try:
-                    return self.R(self.B(_sa().I))
+                    return _constant(self.R, self.B(_sa().I))
                 except (TypeError, ValueError):
                     raise TypeError
         if k == 4 and t == "(":
@@ -1320,19 +1369,11 @@ class _Text:
         raise _NoArithmetic
 
 
-class _Decimal:
-    """A decimal in a text over an exact ring: only an exponent, x^2.0."""
-
-    def __init__(self, text):
-        self.text = text
-
-    def __neg__(self):
-        return _Decimal("-" + self.text if self.text[:1] != "-" else self.text[1:])
-
-
 def _eval_python(R, s):
     """The value of another text, 'x if 1 else y', by Python's operators."""
     import re
+    if "_Q" in s:
+        raise TypeError("unable to convert %r into %r" % (s, R))
     s = s.replace("^", "**")
     s = re.sub(r"(\d+)/(\d+)", r"_Q(\1, \2)", s)
     ns = dict(zip(R._names, R.gens()))
@@ -1348,6 +1389,8 @@ def _eval_python(R, s):
 def _of_expression(R, e):
     """The symbolic expression e in the ring R: its numbers in the base ring (0.1 is 1/10 in QQ, I an element of
     QQbar), and its sums, products and powers there; x == 1 is x - 1, as Sage reads it."""
+    if R._base is _sa().SR and e.is_relational():
+        return _eval_python(R, repr(e))  # (a truth value, as Sage)
     if e._s[:1] == "R":
         if e._op()[0] != "rel:Eq":
             raise ValueError("%s is not a polynomial" % e)
@@ -1362,7 +1405,13 @@ def _of_expression(R, e):
     def value(e):
         if not e._names():
             try:
-                return R(_in_base(B, e))
+                if _generic(B) and B is not _sa().SR:
+                    # (0.1 is 1/10 in QQ[t] too)
+                    try:
+                        return R(B(_in_base(_sa().QQ, e)))
+                    except (TypeError, ValueError):
+                        pass
+                return _constant(R, _in_base(B, e))
             except (ValueError, NotImplementedError):
                 raise refuse(e) from None
         op = e._op()
@@ -1385,12 +1434,17 @@ def _of_expression(R, e):
 
     try:
         v = value(e)
-    except TypeError:
-        if B is not _sa().ZZ:
+    except (TypeError, ZeroDivisionError):
+        if B is not _sa().ZZ and not (_ring_kind(B) == "mod" and not B.is_field()):
             raise
         # (4*(x + 1/2)*(x - 1/2) is 4*x^2 - 1)
         v = _of_expression(_sa().PolynomialRing(_sa().QQ, R._names), e)
-    return v if isinstance(v, MPolynomial) and v.parent() is R else R(v)
+    if isinstance(v, MPolynomial) and v.parent() is R:
+        return v
+    try:
+        return R(v)
+    except ValueError:
+        raise refuse(e) from None
 
 
 # ------------------------------------------------------------------ elements
