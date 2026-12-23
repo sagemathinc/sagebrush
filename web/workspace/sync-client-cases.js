@@ -2569,10 +2569,11 @@ async function readoptedWhose() {
     // (its folder's identity before each file's: both go in the journal's first round)
     let dir = await d.a.mkdir("/d");
     for (let i = 0; dir.fid > "2"; i++) { await d.a.rename("/d", "/old" + i); dir = await d.a.mkdir("/d"); }
-    for (const p of paths) for (let i = 0; ; i++) {
+    let n = 0;
+    for (const p of paths) for (;;) {
       const e = await d.a.create(p, { content: "init" });
       if (e.fid > dir.fid) break;
-      await d.a.rename(p, `/older${i}.txt`);
+      await d.a.rename(p, `/older${n++}.txt`);
     }
     await until(() => settled(d.a, d.ca));
     for (const p of paths) { await seen(d.b, d.cb, p); await until(async () => { const e = await d.b.stat(p); return e && !e.remote; }); }
