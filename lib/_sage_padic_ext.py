@@ -594,8 +594,11 @@ def extension(base, modulus, names=None, prec=None, print_mode=None, implementat
     """
     if names is None:
         raise TypeError("You must specify the name of the generator.")
-    name = names[0] if isinstance(names, (tuple, list)) else names
-    name = str(name)
+    if isinstance(names, (tuple, list)):
+        if len(names) != 1:
+            raise ValueError("expected one generator name, not %d" % len(names))
+        names = names[0]
+    name = str(names)
     if prec is not None or print_mode is not None or implementation is not None or kwds:
         raise NotImplementedError("extension options (prec, print_mode, implementation, ...) are not available in sagebrush yet")
     p = base.prime()
@@ -1928,6 +1931,13 @@ class Polynomial_padic:
             sage: t = Qp(3, 3)['t'].gen(); (t*(t + 3)).roots()
             [(0, 1), (2*3 + 2*3^2 + 2*3^3 + O(3^4), 1)]
 
+        In a field of smaller precision the roots are found with the
+        polynomial's own precision; roots that then print alike are one
+        cluster, which counts all the roots within its precision::
+
+            sage: R = Qp(5, 8)['x']; R((x - 1)*(x - 26)).roots(Qp(5, 2)), R((x - 1)*((x - 1)^2 - 1250)).roots(Qp(5, 2))
+            ([(1 + O(5^2), 2)], [(1 + O(5^2), 3)])
+
         Over Zp, a disk around 0 of negative level (all the roots, some
         of them possibly integral) is refused::
 
@@ -1953,7 +1963,7 @@ class Polynomial_padic:
         N = [None if z is None else int(z.precision_absolute()) for z in cs]
         if len(c) > 1:
             _admit_lift(p, max(n for n in N if n is not None) + 1, len(c), max(abs(_vq(z, p)) for z in c if z))
-            for r, k, m in _root_clusters(c, N, p):
+            for r, k, m in _shorter_clusters(_root_clusters(c, N, p), c, N, p, K._prec):
                 if not K._field:
                     # roots of negative valuation for all those polynomials
                     if r and _vp(r, p) < 0:
@@ -2370,6 +2380,28 @@ def _root_clusters(c, N, p, target=None):
     return out
 
 
+def _shorter_clusters(clusters, c, N, p, digits):
+    """The clusters with so many digits each at most: a disk that grows counts
+    all the roots in it (conjugate ones too), over all polynomials within
+    the precisions N, and takes in the disks that it contains."""
+    grown, out = [], []
+    for r, k, m in clusters:
+        n = _vp(r, p) + digits if r else k
+        if k > n:
+            while True:
+                r, m = _trunc(r, p, n), _count(*_level(c, N, p, r, n)[1:])
+                if m is not None:
+                    break
+                n -= 1
+            k = n
+        grown.append((r, k, m))
+    for r, k, m in sorted(grown, key=lambda t: t[1]):
+        if not any(_vq(r - a, p) >= n for a, n, _ in out):
+            out.append((r, k, m))
+    # (in the clusters' order)
+    return [t for i, t in enumerate(grown) if t in out and t not in grown[:i]]
+
+
 def _level(c, N, p, a, k):
     """For g(a + p^k y): f's coefficients, their valuations, and the
     bounds on the valuations of their changes over the precisions N."""
@@ -2449,14 +2481,15 @@ def _padic_roots(parts, K, multiplicities):
         key = (K(-a, n + v) if v < 0 and n + v > 0 else r)._x.cmp_key()
         items.append((e, (-r)._x.cmp_key(), key, r))
     # by squarefree part, then by the linear factors x + a; roots equal at
-    # the precision merge when adjacent in that order (as Sage)
-    out = []
+    # the precision merge into the first of them (Sage merges only adjacent
+    # ones), so each pair counts every root in Qp within its precision
+    out = {}
     for e, order, key, r in sorted(items, key=lambda t: t[:2]):
-        if out and out[-1][2] == key:
-            out[-1][1] += e
+        if key in out:
+            out[key][1] += e
         else:
-            out.append([r, e, key])
-    out = [(r, m) for r, m, key in out]
+            out[key] = [r, e]
+    out = [(r, m) for r, m in out.values()]
     return out if multiplicities else [r for r, e in out]
 
 
@@ -2471,6 +2504,8 @@ def exact_padic_roots(f, K, multiplicities):
         sage: x = polygen(QQ)
         sage: ((x + 9/25)^2).roots(Qp(5, 2)), ((x - 1)*(x - 82)*(x - 2)^2).roots(Qp(3, 4))
         ([(5^-2 + 3*5^-1 + O(5^0), 2)], [(1 + O(3^4), 2), (2 + O(3^4), 2)])
+        sage: ((x - 2)*(x - 1)*(x - 27)^2).roots(Qp(5, 2))  # sagebrush only
+        [(2 + O(5^2), 3), (1 + O(5^2), 1)]
     """
     if f.degree() < 0:
         raise ZeroDivisionError("zero polynomial")

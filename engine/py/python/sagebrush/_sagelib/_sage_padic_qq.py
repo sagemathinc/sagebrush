@@ -12,6 +12,7 @@ norm are those of the matrix of multiplication, and the Teichmuller lift of
 x is the limit of x^(q^n).  Sage serves only as a black-box oracle.
 """
 
+import sys as _sys
 from fractions import Fraction as _F
 
 from _padic import PrecisionError
@@ -173,8 +174,22 @@ def _conway(p, f):
 def _names(names):
     if names is None:
         raise TypeError("You must specify the name of the generator.")
-    name = names[0] if isinstance(names, (tuple, list)) else names
-    return str(name)
+    if isinstance(names, (tuple, list)):
+        if len(names) != 1:
+            raise ValueError("expected one generator name, not %d" % len(names))
+        names = names[0]
+    return str(names)
+
+
+def _prec(n):
+    """A parent's precision, a positive integer (never truncated)."""
+    n = _prec_arg(n)
+    n = 20 if n is None else n
+    if n < 0:
+        raise ValueError("the precision must be positive, not %d" % n)
+    if n == 0:
+        raise PrecisionError("the precision must be positive")
+    return n
 
 
 def _qq(q, prec, field, modulus, names, print_mode, kwds):
@@ -185,7 +200,7 @@ def _qq(q, prec, field, modulus, names, print_mode, kwds):
     p, f = (int(c) for c in sa.is_prime_power(q, get_data=True))
     if f == 0:
         raise ValueError("q must be a prime power")
-    prec = 20 if prec is None else int(prec)
+    prec = _prec(prec)
     if f == 1:
         return (sa.Qp if field else sa.Zp)(p, prec, print_mode=print_mode)
     name = _names(names)
@@ -273,6 +288,22 @@ def is_unramified(coeffs, p):
     return g.is_irreducible()
 
 
+def _rational(c, m):
+    """The rational n/d congruent to c modulo m with |n| and d at most
+    sqrt(m/2) (at most one is), or else c's residue in [0, m)."""
+    from math import gcd, isqrt
+    c = _F(c)
+    c = c.numerator * pow(c.denominator, -1, m) % m
+    b = isqrt(m // 2)
+    (r0, t0), (r1, t1) = (m, 0), (c, 1)
+    while r1 > b:
+        q = r0 // r1
+        (r0, t0), (r1, t1) = (r1, t1), (r0 - q * r1, t0 - q * t1)
+    if t1 and abs(t1) <= b and gcd(r1, t1) == 1 and gcd(t1, m) == 1:
+        return _F(r1, t1)
+    return _F(c)
+
+
 def extension(base, coeffs, name, varname, k):
     """base.extension(f) for f p-integral, irreducible modulo p.
 
@@ -282,13 +313,25 @@ def extension(base, coeffs, name, varname, k):
         5-adic Unramified Extension Field in w defined by y^2 - 1/2
         sage: w.norm(), w.trace(), w^2 == 1/2
         (2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), O(5^4), True)
+
+    The coefficients of a p-adic polynomial are read as the simplest
+    rationals within their precision, which caps the extension's::
+
+        sage: Q = Qp(5, 4); z = Q['z'].gen(); E.<w> = Q.extension(z^2 - Q(1/2, 3)); E, w^2
+        (5-adic Unramified Extension Field in w defined by z^2 - 1/2, 3 + 2*5 + 2*5^2 + O(5^3))
     """
+    prec = int(base.precision_cap())
     if k is not None:
-        raise NotImplementedError("unramified extensions by a polynomial with inexact coefficients are not available in sagebrush yet")
+        if coeffs[-1] != 1:
+            raise NotImplementedError("unramified extensions by a polynomial with inexact coefficients that is not monic are not available in sagebrush yet")
+        if k < 1:
+            raise PrecisionError("not enough precision on the coefficients to define an unramified extension")
+        coeffs = [_rational(c, int(base.prime()) ** k) for c in coeffs]
+        prec = min(prec, k)
     p = int(base.prime())
     mode = base._mode if hasattr(base, "_mode") else "series"
     mode = mode if mode in ("series", "terse", "val-unit") else "series"
-    return _parent(p, _exact(_F(c) / coeffs[-1] for c in coeffs), int(base.precision_cap()), name, base.is_field(), mode, varname)
+    return _parent(p, _exact(_F(c) / coeffs[-1] for c in coeffs), prec, name, base.is_field(), mode, varname)
 
 
 class UnramifiedExtensionGeneric:
@@ -459,13 +502,20 @@ class UnramifiedExtensionGeneric:
             t + (2*t + 3)*5 + (4*t + 4)*5^2 + 2*5^3 + (4*t + 4)*5^4 + O(5^5)
             sage: K.teichmuller(2)
             2 + 5 + 2*5^2 + 5^3 + 3*5^4 + O(5^5)
+            sage: K.teichmuller(t.residue(), 2), K.teichmuller(5, 2), K.teichmuller(5)
+            (t + (2*t + 3)*5 + O(5^2), O(5^2), 0)
         """
         x = self(x)._x
-        n = self._prec if prec is None else int(prec)
+        prec = _prec_arg(prec)
+        if not x.is_exact_zero() and (x.v < 0 or x.r == 0 and x.v < 1):
+            raise ValueError("the Teichmuller lift needs an element whose residue is known")
+        if prec is not None and prec <= 0:
+            raise ValueError("the precision of a Teichmuller lift must be positive")
         if x.is_exact_zero() or x.v > 0:
-            return self.zero()
-        if x.is_zero() or x.v < 0:
-            raise ValueError("cannot compute the Teichmuller lift of an element of negative valuation")
+            return self.zero() if prec is None else self._element(_V(prec, None, 0))
+        n = self._prec if prec is None else prec
+        if n > self._prec:
+            raise PrecisionError("the precision of a Teichmuller lift is at most the parent's, %d" % self._prec)
         p, q, m = self._p, self._p ** self._f, self._p ** n
         y = [c % p for c in x.U]
         for _ in range(n):
@@ -491,13 +541,14 @@ class UnramifiedExtensionGeneric:
         """
         absprec, relprec = _prec_arg(absprec), _prec_arg(relprec)
         v = self._convert(x)
+        # (before any truncation: 1/5 to no digits is still not integral)
+        if not self._field and not v.is_exact_zero() and v.v < 0:
+            raise ValueError("element has negative valuation")
         if relprec is not None and not v.is_zero():
             n = v.v + int(relprec)
             absprec = n if absprec is None else min(int(absprec), n)
         if absprec is not None:
             v = _add_bigoh(self, v, int(absprec))
-        if not self._field and not v.is_zero() and v.v < 0:
-            raise ValueError("element has negative valuation")
         if not self._field and v.r == 0 and v.v < 0:
             v = _V(0, None, 0)
         return self._element(v)
@@ -519,6 +570,8 @@ class UnramifiedExtensionGeneric:
                 return _V(None, None, None)
             return _make(self, [_F(x._x.lift())], 0, int(x.precision_absolute()))
         if isinstance(x, (list, tuple)):
+            if len(x) > self._f:
+                raise ValueError("a list of at most %d coefficients is needed, not %d" % (self._f, len(x)))
             out = _V(None, None, None)
             g = self.gen()._x
             pw = _make(self, [1], 0, None)
@@ -530,18 +583,35 @@ class UnramifiedExtensionGeneric:
             from _sage_padic import _prime_power_exponent
             n = _prime_power_exponent(x.modulus(), self._p)
             return _make(self, [int(x.lift())], 0, n)
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(x, ff.FiniteFieldElement):
+            return self._lift_residue(x)
+        if isinstance(x, (int, _F)):
+            return _make(self, [x], 0, None)
         try:
-            from _sage_padic import _exact_number
-            q = _exact_number(x)
+            # (a real number is read as Qp reads it: 0.2 is 1/5)
+            y = self.ground_ring().fraction_field()(x)._x
         except TypeError:
             raise TypeError("cannot convert %r to %r" % (x, self))
-        return _make(self, [q], 0, None)
+        if y.is_exact_zero():
+            return _V(None, None, None)
+        return _make(self, [_F(y.lift())], 0, y.v + y.r)
+
+    def _lift_residue(self, x):
+        """The element x of the residue field (or of F_p), known modulo p."""
+        k = x.parent()
+        if int(k.characteristic()) != self._p:
+            raise TypeError("no conversion between %r and %r" % (k, self))
+        if int(k.degree()) == 1:
+            return _make(self, [int(x)], 0, 1)
+        if k != self.residue_field():
+            raise NotImplementedError("conversion from %r, not the residue field of %r" % (k, self))
+        return _make(self, [int(c) for c in x.polynomial().list()], 0, 1)
 
     def __contains__(self, x):
         try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
+            return bool(self(x) == x)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             return False
 
 
@@ -666,6 +736,8 @@ class UnramifiedExtensionElement:
             sage: K.<t> = Qq(25, 5); (5*t).valuation(), K(0, 3).valuation(), (t/25).ordp()
             (1, 3, -2)
         """
+        if p is not None and p != self._parent._p:
+            raise ValueError("the valuation is the one at %d, not at %r" % (self._parent._p, p))
         x = self._x
         if x.is_exact_zero():
             return _sa().Infinity
@@ -697,10 +769,27 @@ class UnramifiedExtensionElement:
         return self._parent._element(_V(0, list(x.U), x.r))
 
     def is_zero(self, absprec=None):
+        """Whether the element is 0 to its precision, or modulo p^absprec
+        (PrecisionError when its precision doesn't tell).
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); K(0, 2).is_zero(), K(0, 2).is_zero(2), K(5).is_zero(1), K(5).is_zero(2)
+            (True, True, True, False)
+            sage: K(0, 2).is_zero(3)
+            Traceback (most recent call last):
+            ...
+            _padic.PrecisionError: not enough precision to determine whether the element is 0 modulo 5^3
+        """
         x = self._x
-        if absprec is None:
+        if absprec is None or x.is_exact_zero():
             return x.is_zero()
-        return x.is_zero() or x.v >= absprec
+        n = _prec_arg(absprec)
+        if n is None:
+            return False
+        if x.r == 0 and x.v < n:
+            raise PrecisionError("not enough precision to determine whether the element is 0 modulo %d^%d" % (self._parent._p, n))
+        return x.v >= n
 
     def __bool__(self):
         return not self._x.is_zero()
@@ -712,7 +801,8 @@ class UnramifiedExtensionElement:
         return not x.is_zero() and x.v == 0
 
     def add_bigoh(self, n):
-        return self._parent._element(_add_bigoh(self._parent, self._x, int(n)))
+        n = _prec_arg(n)
+        return self if n is None else self._parent._element(_add_bigoh(self._parent, self._x, n))
 
     def residue(self, absprec=1, field=None, check_prec=True):
         """The image in the residue field F_q.
@@ -794,7 +884,7 @@ class UnramifiedExtensionElement:
         return P._element(_V(x.v, U, x.r))
 
     def trace(self, base=None):
-        """The trace to the ground field.
+        """The trace to the ground field (base: that field, or the extension itself).
 
         EXAMPLES::
 
@@ -802,7 +892,11 @@ class UnramifiedExtensionElement:
             (1 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + O(5^5), 5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6))
         """
         P, x = self._parent, self._x
-        B = P.ground_ring().fraction_field() if P._field else P.ground_ring()
+        if base is P:
+            return self
+        B = P.ground_ring()
+        if base is not None and base != B:
+            raise NotImplementedError("only the trace and norm to %r are available" % (B,))
         if x.is_exact_zero():
             return B(0)
         if x.is_zero():
@@ -812,7 +906,7 @@ class UnramifiedExtensionElement:
         return B(_F(tr) * _F(P._p) ** x.v, x.absprec())
 
     def norm(self, base=None):
-        """The norm to the ground field.
+        """The norm to the ground field (base: that field, or the extension itself).
 
         EXAMPLES::
 
@@ -824,9 +918,15 @@ class UnramifiedExtensionElement:
 
             sage: K(0, 3).norm()
             O(5^6)
+            sage: t.norm(K) == t == t.trace(K), t.norm(Qp(5, 5))  # sagebrush only
+            (True, 2 + O(5^5))
         """
         P, x = self._parent, self._x
-        B = P.ground_ring().fraction_field() if P._field else P.ground_ring()
+        if base is P:
+            return self
+        B = P.ground_ring()
+        if base is not None and base != B:
+            raise NotImplementedError("only the trace and norm to %r are available" % (B,))
         if x.is_exact_zero():
             return B(0)
         if x.is_zero():
@@ -840,24 +940,21 @@ class UnramifiedExtensionElement:
         P = self._parent
         if isinstance(o, UnramifiedExtensionElement):
             Q = o._parent
-            if (Q._p, Q._E) != (P._p, P._E):
+            # (the one coercion is that of the ring of integers into its field:
+            # another name, precision cap or print mode is another parent)
+            if Q._with(True) is not P._with(True):
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, Q))
-            R = P if P._prec <= Q._prec else Q
-            if P._field or Q._field:
-                R = R.fraction_field()
+            R = P if P._field else Q
             return R, R(self), R(o)
         if type(o).__name__ == "pAdicCappedRelativeElement":
             if int(o.parent().prime()) != P._p:
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, o.parent()))
             R = P.fraction_field() if o.parent().is_field() else P
             return R, R(self), R(o)
-        try:
-            from _sage_padic import _exact_number
-            q = _exact_number(o)
-        except TypeError:
-            return None
-        R = P.fraction_field() if q.denominator % P._p == 0 else P
-        return R, R(self), R(q)
+        if not isinstance(o, (int, _F)):
+            return None  # (real numbers convert, they don't coerce)
+        R = P if isinstance(o, int) else P.fraction_field()
+        return R, R(self), R(o)
 
     def _binop(self, o, op, swap=False):
         t = self._coerce(o)
@@ -911,25 +1008,34 @@ class UnramifiedExtensionElement:
         return R._element(_inv(R, self._x))
 
     def __pow__(self, n):
-        from _sage_padic import _exact_number
-        q = _exact_number(n)
-        if q.denominator != 1:
+        """The power, to every digit that the precision determines: if u is
+        known modulo p^r (r >= 1), u^n is known modulo p^(r + v_p(n)).
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(25, 5); K(1, 1)^5, K(5, 2)^5, K(0, 2)^3, t.add_bigoh(2)^-5
+            (1 + O(5^2), 5^5 + O(5^7), O(5^6), 3*t + (4*t + 4)*5 + (2*t + 1)*5^2 + O(5^3))
+        """
+        if isinstance(n, _F) and _F(n).denominator != 1:
             raise NotImplementedError("non-integral powers of p-adic extension elements")
-        n = q.numerator
+        from _sage_padic import _int_exponent
+        n = int(n) if isinstance(n, _F) else _int_exponent(n)
         P, x = self._parent, self._x
+        if n == 0:
+            return P.one()
         if n < 0:
             P = P.fraction_field()
-            x = _inv(P, x)
-            n = -n
-        r = _make(P, [1], 0, None)
-        b = x
-        while n:
-            if n & 1:
-                r = _mul(P, r, b)
-            n >>= 1
-            if n:
-                b = _mul(P, b, b)
-        return P._element(r)
+            if x.is_zero():
+                _inv(P, x)  # (raises)
+        if x.is_exact_zero():
+            return self
+        if x.is_zero():
+            return P._element(_V(x.v * n, None, 0))
+        # (any lift of the unit will do: (u + p^r w)^n = u^n + n p^r w u^(n-1)
+        # + ..., and v_p(C(n, i)) + i r >= v_p(n) + r for i >= 1)
+        r = min(P._prec, x.r + _vp(n, P._p))
+        U = x.U if n > 0 else _inverse(x.U, P._F, P._p, r)
+        return P._element(_V(x.v * n, _powmod(U, abs(n), P._F, P._p ** r), r))
 
     def __eq__(self, o):
         try:
