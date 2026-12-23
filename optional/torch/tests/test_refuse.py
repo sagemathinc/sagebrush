@@ -44,3 +44,23 @@ print(torch.where(torch.tensor([True, False]), torch.tensor([1, 2]), z), torch.t
       torch.full((2,), z), torch.linspace(0, z, 2), torch.result_type(torch.tensor([1]), z))
 print(torch.add(torch.tensor([1.5]), torch.tensor([1.5]), alpha=np.complex64(2)), torch.linspace(0, np.complex64(2), 3, dtype=torch.float32),
       torch.arange(np.complex64(2), dtype=torch.float32))
+# In place with an operand that shares some of the memory with gaps: as if from a copy. (PyTorch refuses operands without
+# gaps, and here computes with elements it has already written: [[1, 2], [1, 4]] for the first)
+import operator
+for op, h in (("ifloordiv", lambda q: q[:, :1]), ("ixor", lambda q: q[:, :1]), ("iadd", lambda q: q[:, :1])):
+    q = torch.tensor([[1, 2], [3, 4]])
+    print(op, getattr(operator, op)(q, h(q)))
+for op in ("iadd", "isub", "ixor"):
+    q = torch.tensor([[1, 2, 3], [4, 5, 6]])
+    y, z = q[:, 1:], q[:, :-1]
+    print(op, getattr(operator, op)(y, z), q)
+# alpha=-2**63 in a float: the number (PyTorch negates it in an int64, where it stays negative)
+print(torch.sub(torch.tensor([1.0]), torch.tensor([1.0]), alpha=-2**63))
+# A tensor of one number that bounds a small integer dtype: that number, as if given itself (PyTorch wraps it into the dtype)
+x = torch.tensor([0, 1, 200], dtype=torch.uint8)
+print(torch.clamp(x, torch.tensor(-1)), torch.clamp(x, max=torch.tensor(300)))
+for kw in ({"min": torch.tensor(300)}, {"max": torch.tensor(-1)}):
+    try:
+        print(torch.clamp(x, **kw))
+    except RuntimeError as e:
+        print(type(e).__name__, e)

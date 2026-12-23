@@ -111,3 +111,111 @@ for name, h in (("shift", lambda q: (q[1:], q[:-1])), ("interleaved", lambda q: 
         q = torch.tensor([8.0, 4.0, 2.0, 3.0, 5.0, 6.0])
         show(op + " " + name, lambda: getattr(operator, op)(*h(q)))
         print(q)
+
+# Subtraction's alpha: -alpha is what must fit the result's dtype. A tensor of one number is a number, in the function too
+for d in (torch.int8, torch.uint8, torch.int32, torch.int64, torch.float32):
+    w = torch.tensor([1, 3]).to(d)
+    for v in (np.int16(127), np.int16(128), np.int16(129), np.int16(-127), np.int16(-128), np.int16(-129), 255, -255, 256, 2**31, -2**31,
+              torch.tensor(2), torch.tensor(2.0), torch.tensor(True), torch.tensor([2]), "2"):
+        show("sub %s alpha %r" % (d, v), lambda: torch.sub(w, w, alpha=v))
+        show("add %s alpha %r" % (d, v), lambda: torch.add(w, w, alpha=v))
+        if not isinstance(v, str) and np.ndim(v) == 0:
+            x = w.clone()
+            show("sub_ %s alpha %r" % (d, v), lambda: x.sub_(w, alpha=v))
+            print(x)
+
+# In place on a tensor with elements that share memory, and on parts of a tensor whose memory is by columns
+for op in ("iadd", "imul", "ipow", "iand", "ixor", "ifloordiv", "imod"):
+    a = np.broadcast_to(np.array([2]), (3,))
+    a.flags.writeable = True
+    x = torch.from_numpy(a)
+    show(op + " broadcast", lambda: getattr(operator, op)(x, torch.tensor([1, 2, 3])))
+    show(op + " broadcast, number", lambda: getattr(operator, op)(x, 3))
+    print(a)
+    for order in "CF":
+        for name, h in (("columns", lambda q: (q[:, 1:], q[:, :-1])), ("rows", lambda q: (q[1:], q[:-1])),
+                        ("column", lambda q: (q[:, 1:2], q[:, 1:2])), ("next column", lambda q: (q[:, 1:2], q[:, 2:3])),
+                        ("all", lambda q: (q, q))):
+            q = torch.from_numpy(np.array([[1, 2, 3], [4, 5, 6]], order=order))
+            y, z = h(q)
+            if (order, name) != ("C", "columns"):  # (test_refuse.py)
+                show("%s %s %s" % (op, order, name), lambda: getattr(operator, op)(y, z))
+                print(q)
+
+# clamp: the dtype of the tensor with its bounds, which the bounds must fit; one that bounds nothing may be out of it
+for x in (torch.tensor([False, True]), torch.tensor([1, 100], dtype=torch.int8), torch.tensor([1, 200], dtype=torch.uint8),
+          torch.tensor([1, 100]), torch.tensor([1.5, 100])):
+    for v in (np.float64(0.5), np.int64(1), np.bool_(True), True, 2, np.float64(1e50), np.int64(300), np.int64(-300), 70000, 2**40, float("inf"),
+              torch.tensor(True), torch.tensor(50)):
+        show("clamp %s min %r" % (x.dtype, v), lambda: torch.clamp(x, v))
+        show("clamp %s max %r" % (x.dtype, v), lambda: torch.clamp(x, max=v))
+        show("clamp %s both %r" % (x.dtype, v), lambda: torch.clamp(x, v, v))
+
+# An integer beyond int64: on the right NumPy's operation gives an array; PyTorch has no other
+big = np.uint64(2**63)
+for x in (torch.tensor([1.0]), torch.tensor([1, 2]), torch.tensor(2.0)):  # (with uint8 a uint64 array: not in Sagebrush's numpy)
+    for op in ("add", "sub", "mul", "truediv", "floordiv", "mod", "pow", "and_", "or_", "xor", "eq", "ne", "lt", "le", "gt", "ge"):
+        for n, h in (("", lambda: getattr(operator, op)(x, big)), (" first", lambda: getattr(operator, op)(big, x))):
+            try:
+                r = h()
+                print(op + n, type(r).__name__, *(() if isinstance(r, bool) else (r.dtype, r.tolist())))
+            except TypeError as e:
+                print(op + n, type(e).__name__)
+
+# linspace's ends in its dtype's range, as far as there are steps
+for d in (None, torch.float32, torch.float64, torch.complex64, torch.uint8, torch.int8):
+    for v in (np.float64(1e50), -1e39, np.int64(300), float("inf")):
+        for n in (0, 1, 3):
+            if v != float("inf") or d is torch.int8:
+                show("linspace %s 0 %r %d" % (d, v, n), lambda: torch.linspace(0, v, n, dtype=d))
+                show("linspace %s %r 0 %d" % (d, v, n), lambda: torch.linspace(v, 0, n, dtype=d))
+# Large integers as floats, rounded once
+for v in (np.int64(2**63 - 1), 2**62 + 2**38, 2**62 + 2**38 + 1, 2**62 + 3 * 2**38, -2**62 - 2**38 - 1, -2**62 - 2**38, 2**53 + 1, 2**53 + 3):
+    for d in (torch.float32, torch.float64, torch.complex64):
+        one = torch.tensor([1.0, 0.5], dtype=d)
+        show("large %r %s where" % (v, d), lambda: torch.where(c, v, one))
+        show("large %r %s add" % (v, d), lambda: one * 0 + v)
+        show("large %r %s full" % (v, d), lambda: torch.full((2,), v, dtype=d))
+        show("large %r %s linspace" % (v, d), lambda: torch.linspace(v, 0, 2, dtype=d))
+        show("large %r %s linspace, one step" % (v, d), lambda: torch.linspace(v, 0, 1, dtype=d))
+    show("large %r clamp" % v, lambda: torch.clamp(torch.tensor([0.0]), v))
+    show("large %r clamp max" % v, lambda: torch.clamp(torch.tensor([1e30, -1e30]), max=v))
+    if int(v) == float(v):  # (others not in an integer tensor of Sagebrush's)
+        show("large %r clamp, tensor" % v, lambda: torch.clamp(torch.tensor([v]), -1e30))
+
+# An empty tensor in place, a NaN bound with one beyond the dtype, a complex end, views with an added axis, and the first error
+nan = float("nan")
+for size in ((0, 3), (3, 0), (0,), (2, 0, 2)):
+    x = torch.zeros(size)
+    x *= 2
+    print(x.add_(1), x.round_())
+for lo, hi in ((nan, 1e39), (1e39, nan), (nan, -1e39), (nan, None), (None, nan), (nan, 1.0), (1e39, None)):
+    for x in (torch.tensor([5.0, nan]), torch.tensor([5, 6]), torch.tensor([True])):
+        show("clamp %r %r %s" % (lo, hi, x.dtype), lambda: torch.clamp(x, lo, hi))
+for n in (0, 1, 2):
+    for d in (torch.int32, torch.float32, torch.float64, torch.complex64):
+        for v in (1j, 2 + 0j, np.complex128(1)):
+            show("linspace %s 0 %r %d" % (d, v, n), lambda: torch.linspace(0, v, n, dtype=d))
+            show("linspace %s %r 0 %d" % (d, v, n), lambda: torch.linspace(v, 0, n, dtype=d))
+q = torch.tensor([1.0, 2.0])
+y = q[0:1]
+y += q[0][None]
+print(q)
+q = torch.tensor([[1.0, 2.0], [3.0, 4.0]])
+y = q[0:1]
+y += q[0][None]
+print(q)
+for v in (True, torch.tensor([True]), 1.5, 1j, torch.tensor([1.0, 2.0]), 1):
+    for z in (np.array([2]), np.array([True]), np.array([2.0])):
+        for op in ("iadd", "isub", "itruediv"):
+            a = np.broadcast_to(z, (3,))
+            a.flags.writeable = True
+            show("%s broadcast %s %r" % (op, a.dtype, v), lambda: getattr(operator, op)(torch.from_numpy(a), v))
+q = torch.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+for name, y, z in (("one row, a step", q[0:1], q[::2]), ("a step, one row", q[::2], q[:-1]), ("one row, added axis", q[0:1], q[0][None])):
+    show("iadd " + name, lambda: operator.iadd(y, z))
+print(q)
+for lo, hi in ((torch.tensor([1.0]), 0), (0, torch.tensor([[1.0]])), (torch.tensor([1.0]), torch.tensor([[1.0]])), (torch.tensor(1.0), 0),
+               (0, torch.tensor(2)), (torch.tensor(1j), 0)):
+    for d in (None, torch.float32, torch.int32):
+        show("linspace %r %r %s" % (lo, hi, d), lambda: torch.linspace(lo, hi, 3, dtype=d))

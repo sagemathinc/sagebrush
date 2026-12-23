@@ -22,6 +22,9 @@ A NumPy scalar used as a number counts by its kind, not its dtype, as in PyTorch
 has the default float dtype. One difference: PyTorch keeps only the real part of an `np.complex64` there (with a
 warning); here it is the whole complex number.
 
+An in-place operation with an operand that overlaps the tensor's memory is refused, as in PyTorch, when neither has gaps.
+With gaps PyTorch goes ahead and may read elements it has already changed; here the result is as if from a copy.
+
 Every operation reads and writes the numpy array in a tensor's `_torch_a`, so that another backend could hold the
 data instead; nothing else depends on numpy's layout.
 
