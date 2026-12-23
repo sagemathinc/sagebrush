@@ -245,6 +245,17 @@ class _RingVector(Vector):
             from _sage_ffmat import _characteristic
             if _characteristic(self._ring):
                 _refuse(*((c, self) if left else (self, c)), "*")
+        if isinstance(self, SeriesVector) and self._ring._base is _sa().QQ and hasattr(c, "parent"):
+            from _sage_ffmat import _characteristic
+            if _characteristic(c.parent()):
+                # (Sage converts the entries to the ring where c meets ZZ[[t]],
+                # though no such scalar times a series over QQ exists)
+                R = self._ring
+                P = _join(_sa().PowerSeriesRing(_sa().ZZ, R._name), c.parent())
+                if not P._base.is_field():
+                    _refuse(*((c, self) if left else (self, c)), "*")
+                c, v = P(0) + c, [P(a) for a in self]
+                return ring_vector([c * a for a in v], P)
         z = self._ring(0)
         z = (c * z if left else z * c)
         if type(z).__name__ not in ("FractionFieldElement", "Series"):
