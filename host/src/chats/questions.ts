@@ -59,12 +59,15 @@ export function inShort(q: Pick<Question, "text" | "title">, max = 160): string 
 }
 /** What the agent is given for the person's answer. */
 export const answerText = (q: Question, answer: string) => `[The person's answer to your question ${q.id}, "${inShort(q)}"]\n${answer}`;
+/** Whether a message is a command of the agent's own program ("/compact", "/model opus"), which takes all of the message
+ *  as its own: nothing is added to it. A path ("/tmp/x is missing") isn't one. */
+export const isCommand = (message: string) => /^\/[A-Za-z][\w:-]*(?:\s|$)/.test(message);
 /** What it's told, with the next message it gets, of the questions closed without an answer. */
 export const dismissedNote = (qs: readonly Question[]) => (qs.length ? `\n\n[The person closed ${qs.length === 1 ? "your question" : "your questions"} ${qs.map((q) => `${q.id}, "${inShort(q, 80)}"`).join("; ")}, without an answer: use your own judgement there.]` : "");
 
 type Ev = { t: number; method: string; params: Record<string, unknown> };
 /** the events of a turn that show its agent at work (so it has what it was given before them) */
-const WORK = new Set(["text_delta", "thinking_delta", "message_revised", "tool_call_started", "tool_call_finished", "artifact"]);
+export const WORK = new Set(["text_delta", "thinking_delta", "message_revised", "tool_call_started", "tool_call_finished", "artifact"]);
 const num = (id: string) => Number(id.slice(1));
 const pick = (p: Record<string, unknown>, id: string, at: number): Question => ({
   id, text: String(p.text), ...(p.title ? { title: p.title as string } : {}), ...(p.options ? { options: p.options as QuestionOption[] } : {}), ...(p.multiple ? { multiple: true } : {}), at,
@@ -82,6 +85,8 @@ export class Questions {
   private untold: { q: Question; by?: string }[] = [];
   /** the messages a turn was given, not yet known to be with its agent */
   private given = new Map<string, Set<string>>();
+  /** the messages that are a command: nothing goes with them */
+  private commands = new Set<string>();
   /** the last turn that ended, and whether it completed (a message's receipt can come after its turn's last event) */
   private ended: { turn: string; completed: boolean } | null = null;
 
@@ -106,6 +111,7 @@ export class Questions {
       const q = this.close(p.question);
       if (q && p.by !== "agent") this.untold.push({ q });
     } else if (e.method === "chat.message" && id !== undefined) {
+      if (p.author === "person" && typeof p.text === "string" && !p.answers && isCommand(p.text)) this.commands.add(id);
       if (typeof p.answers === "string") { const q = this.close(p.answers); if (q) this.sent.set(id, q); }
       else if (p.author === "person") this.closeOld();
       if (turn) this.give(id, turn);
@@ -150,7 +156,7 @@ export class Questions {
   private closeOld() { for (const id of this.old) this.close(id); this.old.clear(); }
   /** A message given to a turn, with what the agent hasn't been told. */
   private give(id: string, turn: string) {
-    for (const x of this.untold) x.by ??= id;
+    if (!this.commands.has(id)) for (const x of this.untold) x.by ??= id;
     this.given.set(turn, (this.given.get(turn) ?? new Set()).add(id));
     if (this.ended?.turn === turn) this.verdict(turn, this.ended.completed);
   }
@@ -164,6 +170,7 @@ export class Questions {
     if (!ids) return;
     this.given.delete(turn);
     for (const id of ids) {
+      this.commands.delete(id);
       if (!had) { this.lost(id); continue; }
       this.sent.delete(id);
       this.untold = this.untold.filter((x) => x.by !== id);

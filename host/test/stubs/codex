@@ -73,6 +73,7 @@ async function runTurn(id, text) {
   for (const s of t.steers) note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-s${s.n}`, text: `steered: ${s.text}` } });
   note("thread/tokenUsage/updated", { turnId: id, tokenUsage: { last: { inputTokens: 10, cachedInputTokens: 4, outputTokens: 3 } } });
   note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 42, resetsAt: 1800000000 }, secondary: { usedPercent: 7, resetsAt: 1800500000 } } });
+  if (text.includes("please compact")) note("item/completed", { turnId: id, item: { type: "contextCompaction", id: `${id}-c` } });
   if (text.startsWith("remember ")) history.push(text.slice(9).trim());
   // (Codex writes the thread's rollout as it goes: it's there before the turn is said to be over)
   rollout();

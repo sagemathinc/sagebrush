@@ -121,6 +121,8 @@ export type ClaudeOptions = {
   kept?: (chat: string) => string;
   /** what Claude Code says of the subscription's limits (its rate_limit_event's rate_limit_info) */
   onRateLimit?: (account: string, info: unknown) => void;
+  /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
+  onCompact?: (chat: string) => void;
 };
 
 export class ClaudeDriver {
@@ -251,6 +253,7 @@ export class ClaudeDriver {
       if (m.rate_limit_info?.status === "rejected" && me.owner) me.owner.limited = true;
       return;
     }
+    if (m.type === "system" && m.subtype === "compact_boundary") { safely(() => this.o.onCompact?.(chat)); return; }
     if (m.type === "system" && m.subtype === "init") {
       if (typeof m.model === "string") { me.model = m.model.slice(0, 64); me.owner?.emit({ type: "turn_info", model: me.model }); }
       const bad = safely(() => this.o.started(chat));

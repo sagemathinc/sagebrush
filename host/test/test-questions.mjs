@@ -109,6 +109,8 @@ const m = C.create("claude", "asks"), id = m.id;
   C.send(id, { id: "m3", text: "and on" }); await idle(id);
   ok(given().at(-1) === "and on", "…once", given().at(-1));
   await verb("chat.dismiss", { conversation: id, question: "q4" });
+  C.send(id, { id: "m3b", text: "/context" }); await idle(id);
+  ok(given().at(-1) === "/context", "a command of the agent's own program goes as it is: the note waits for the next message", given().at(-1));
   C.send(id, { id: "s2", text: "slow again" }); await idle(id);
   restart();
   C.send(id, { id: "m4", text: "later" }); await idle(id);

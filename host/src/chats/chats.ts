@@ -30,7 +30,7 @@ import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driv
 import type { Account, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
 import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
-import { answerText, dismissedNote, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, type Asked, type Question } from "./questions.ts";
+import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
 
 export type SendResult = "started" | "delivered" | "queued" | "duplicate";
 export const MAX_MESSAGE = 64_000;
@@ -60,7 +60,7 @@ export type ChatsOptions = {
   augment?: (meta: ChatMeta, text: string, given: string) => string;
   /** a steered message's context, as a note to append (P6; main.ts: the context note) */
   contextNote?: (meta: ChatMeta, context: unknown) => string;
-  /** a turn given augment's additions reached its agent (it completed), or didn't (it failed to start, or ended
+  /** a turn given augment's additions reached its agent (it completed, or did something), or didn't (it failed to start, or ended
    *  otherwise): memory counts what it gave as shown only when it did */
   onStarted?: (meta: ChatMeta, ok: boolean) => void;
   /** a conversation was removed */
@@ -382,7 +382,7 @@ export class Chats {
     if (how.steer && t.canSteer()) {
       this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id });
       // (a steer carries its context too: the note, after its text; memory comes with the next turn)
-      const tell = dismissedNote(this.questions.get(chat)!.toTell([m.id]));
+      const tell = isCommand(text) ? "" : dismissedNote(this.questions.get(chat)!.toTell([m.id]));
       if (t.steer(this.withNote(l, text, m.context) + tell)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
     }
     // (queued only once its receipt is on disk: a restart finds it waiting by that receipt alone; a steer the agent
@@ -472,8 +472,10 @@ export class Chats {
     const text = msgs.map((x) => x.text).join("\n\n");
     const live = () => this.logs.get(chat) === l;
     // (an event that can't be written ends the turn: it must not go on where no one can see it)
-    let lost: string | null = null, t: Turn | null = null;
+    // (worked: its agent did something, so it has what it was given, however the turn ends)
+    let lost: string | null = null, t: Turn | null = null, worked = false;
     const emit = (event: Record<string, unknown>) => {
+      if (WORK.has(String(event.type))) worked = true;
       if (!live()) return;
       try { l.append("turn.event", { turn_id: turnId, agent, event }); }
       catch (e) {
@@ -488,7 +490,7 @@ export class Chats {
     // (each message with what was open beside the chat when it was sent: its own note after it)
     let given = msgs.map((x) => this.withNote(l, x.text, x.context)).join("\n\n");
     if (this.o.augment) { const plain = given; try { given = this.o.augment(l.meta, text, plain); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }
-    const qs = this.questions.get(chat)!, tell = dismissedNote(qs.toTell(msgs.map((x) => x.id)));
+    const qs = this.questions.get(chat)!, tell = msgs.every((x) => isCommand(x.text)) ? "" : dismissedNote(qs.toTell(msgs.map((x) => x.id)));
     try { t = this.driver(l.meta.agent).turn(chat, turnId, given + tell, emit, account); }
     catch (e) { try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
     for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
@@ -496,9 +498,9 @@ export class Chats {
     this.running.set(chat, mine);
     this.o.onList?.();
     void mine.done.then((outcome) => {
-      // (what memory gave counts as shown only once the agent had it: the turn completed. A turn whose start failed
-      //  (the program missing, its process dying) gives it again next time)
-      try { this.o.onStarted?.(l.meta, outcome === "completed"); } catch {}
+      // (what memory gave counts as shown only once the agent had it: the turn completed, or its agent did something. A
+      //  turn whose start failed (the program missing, its process dying) gives it again next time)
+      try { this.o.onStarted?.(l.meta, outcome === "completed" || worked); } catch {}
       if (this.running.get(chat) === mine) { this.running.delete(chat); this.turnOpts.delete(chat); }
       // (its last event says this too, if it could be written)
       qs.turnOver(turnId, outcome === "completed");

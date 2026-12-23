@@ -75,6 +75,8 @@ export type CodexOptions = {
   kept?: (chat: string) => { file: string; rel: string } | null;
   onRollout?: (chat: string, file: string, rel: string) => void;
   onRateLimit?: (account: string, info: unknown) => void;
+  /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
+  onCompact?: (chat: string) => void;
   /** the conversation's chosen model and thinking level (turn/start's model and effort) */
   opts?: (chat: string) => { model?: string; effort?: string };
 };
@@ -199,6 +201,8 @@ export class CodexDriver {
       // (a passing failure (a busy database, a stopped process) keeps the conversation's thread: the turn fails and says
       //  why, and the next one tries again; only a thread Codex no longer has is replaced)
       if (r?.error && !NO_THREAD_RE.test(String(r.error.message ?? ""))) throw new Error(`Couldn't resume the conversation's Codex thread: ${String(r.error.message ?? "error")}`);
+      // (a new thread for a conversation that had one: what its agent was told before is gone)
+      if (r?.error) { try { this.o.onCompact?.(chat); } catch {} }
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
       const thread = r.result?.thread?.id;
@@ -302,6 +306,7 @@ export class CodexDriver {
         end("error", words);
       }
     };
+    const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
     const hooks: Hooks = {
       end: (outcome, message) => finish(outcome === "error" ? "failed" : outcome, message),
       onNote(m) {
@@ -320,6 +325,7 @@ export class CodexDriver {
         if (m.method === "item/started" && it && TOOLISH.has(it.type) && it.type !== "webSearch") toolStarted(it.id, label(it), what(it));
         else if (m.method === "item/completed" && it) {
           if (it.type === "agentMessage" && it.text) text(`codex:${mine?.thread ?? "t"}:${it.id}`, it.text);
+          else if (it.type === "contextCompaction") compacted();
           else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) emit({ type: "thinking_delta", text: r }); }
           else if (TOOLISH.has(it.type)) {
             toolStarted(it.id, label(it), what(it));

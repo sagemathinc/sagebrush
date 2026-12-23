@@ -23,8 +23,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathS
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
-import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions } from "./agents/programs.ts";
+import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
+import { isCommand } from "./chats/questions.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
@@ -191,18 +192,29 @@ export function startHost(o: HostOptions) {
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
   const standingSent = new Map<string, string>();
+  /** what a turn on its way was given of them, kept once it started */
+  const standingGiven = new Map<string, string>();
+  /** each conversation's agent when it was last given anything */
+  const givenTo = new Map<string, ChatAgent>();
   // (text: the messages as sent, for memory to match; given: with each one's context note, what the agent gets)
-  const augment = (meta: { id: string; agent: AgentKind }, text: string, given: string) => {
+  const augment = (meta: { id: string; agent: ChatAgent }, text: string, given: string) => {
+    // (another agent now: it starts from a new context)
+    if ((givenTo.get(meta.id) ?? meta.agent) !== meta.agent) compacted(meta.id);
+    givenTo.set(meta.id, meta.agent);
+    // (one of Claude Code's own commands, "/model …": anything after it would be part of it)
+    if (meta.agent === "claude" && isCommand(text)) return given;
     let pre = "";
     if (meta.agent === "codex") {
       const st = memory.standing(scopesOf(meta.id)), h = String(Bun.hash(st));
       if ((standingSent.get(meta.id) ?? String(Bun.hash(""))) !== h) {
-        standingSent.set(meta.id, h);
+        standingGiven.set(meta.id, h);
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id) });
+    return pre + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open" });
   };
+  // (what was given with a message may be gone from an agent's context once it's compacted: given again)
+  const compacted = (chat: string) => { memory.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
@@ -220,6 +232,7 @@ export function startHost(o: HostOptions) {
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         onRateLimit: (account, info) => accounts.report("claude", account, info),
+        onCompact: compacted,
       },
       codex: {
         cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"),
@@ -233,6 +246,7 @@ export function startHost(o: HostOptions) {
           return rel && rel.length <= 512 && !rel.split(/[\\/]/).includes("..") && !rel.startsWith(sep) && !rel.startsWith("/") ? { file: f, rel } : null;
         },
         onRateLimit: (account, info) => accounts.report("codex", account, info),
+        onCompact: compacted,
       },
       open: {
         models, standing: openText, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
@@ -248,8 +262,8 @@ export function startHost(o: HostOptions) {
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
-      onStarted: (meta, ok) => memory.startedTurn(meta.id, ok),
-      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onStarted: (meta, ok) => { memory.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); },
+      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); givenTo.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
