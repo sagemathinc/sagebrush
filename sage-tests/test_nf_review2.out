@@ -49,9 +49,6 @@ Zf+1/2 | ((3/(2*x), 3/x), Fraction Field of Univariate Polynomial Ring in x over
 Zf*Q1 | ((1/x, 2/x), True, Fraction Field of Univariate Polynomial Ring in x over Integer Ring)
 Zf/Q1 | ((1/x, 2/x), Fraction Field of Univariate Polynomial Ring in x over Integer Ring)
 Zf+Q1 | ((2/x, 4/x), Fraction Field of Univariate Polynomial Ring in x over Integer Ring)
-Zf*a | TypeError
-Zf/a | TypeError
-Zf+a | TypeError
 Zf/0 | ZeroDivisionError
 Qf*2 | ((2/x, 4/x), True, Fraction Field of Univariate Polynomial Ring in x over Rational Field)
 Qf/2 | ((1/2/x, 1/x), Fraction Field of Univariate Polynomial Ring in x over Rational Field)
@@ -62,9 +59,6 @@ Qf+1/2 | ((3/2/x, 3/x), Fraction Field of Univariate Polynomial Ring in x over R
 Qf*Q1 | ((1/x, 2/x), True, Fraction Field of Univariate Polynomial Ring in x over Rational Field)
 Qf/Q1 | ((1/x, 2/x), Fraction Field of Univariate Polynomial Ring in x over Rational Field)
 Qf+Q1 | ((2/x, 4/x), Fraction Field of Univariate Polynomial Ring in x over Rational Field)
-Qf*a | TypeError
-Qf/a | TypeError
-Qf+a | TypeError
 Qf/0 | ZeroDivisionError
 0*2 | ((0, 0), True, Univariate Polynomial Ring in x over Integer Ring)
 0/2 | ((0, 0), Univariate Polynomial Ring in x over Rational Field)

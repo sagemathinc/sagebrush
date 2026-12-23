@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handle } from "../handler.ts";
 import { DiskBackend } from "../backend-disk.ts";
+import { R2Backend } from "../backend-r2.ts";
+import { errorLine } from "../log.ts";
 import { sha, signRequest } from "./store-sign.mjs";
 
 let failures = 0, passes = 0;
@@ -191,6 +193,49 @@ try {
   ok((await s3(env, rw, "PUT", `${V}/repo/data/cc/p4`, { body: "", headers: { "x-amz-copy-source": `sb/${V}/HEAD` } })).status === 501, "server-side copy: NotImplemented");
   ok((await s3(env, rw, "PUT", `${V}/a/../HEAD`, { body: "x" })).status !== 200, "a key with .. : refused");
 
+  // ---------- a ranged read costs one R2 read; a log line names nothing ----------
+  {
+    let calls = [];
+    const obj = (size, o) => ({ key: "k", size, etag: "e" + size, uploaded: new Date(0), body: new ReadableStream({ start(c) { c.close(); } }), range: o });
+    const r2 = { async head() { calls.push("head"); return obj(10); }, async get(_, o) { calls.push("get"); if (o?.range?.offset >= 10) throw new Error("get: The requested range is not satisfiable (10039)");
+      return obj(10, o?.range); } };
+    const be = new R2Backend(() => r2);
+    let g = await be.get("sb", "k", { start: 2, end: 5 });
+    ok(calls.join() === "get" && g.range.start === 2 && g.range.end === 5, "R2: a satisfiable range is one get, no head", calls);
+    calls = []; g = await be.get("sb", "k", { start: 20 });
+    ok(calls.join() === "get,head" && g.unsatisfiable && g.body === null && g.size === 10, "R2: a refused range reads the size once, for the 416", calls);
+    {
+      // the first get fails, and the object is replaced between the head and the next get
+      const old = "0123456789", next = "0123456789ABCD", log = []; let now2 = old;
+      const at = (v, o) => { const off = o?.suffix !== undefined ? v.length - o.suffix : o?.offset ?? 0; return { key: "k", size: v.length, etag: "e" + v.length, uploaded: new Date(0), body: v.slice(off, o?.length === undefined ? undefined : off + o.length) }; };
+      const r3 = { async head() { log.push("head"); const h = at(now2); delete h.body; now2 = next; return h; },
+        async get(_, o) { log.push("get"); if (log.length === 1) throw new Error("get: Network connection lost."); const x = at(now2, o.range); if (o.onlyIf && o.onlyIf.etagMatches !== x.etag) delete x.body; return x; } };
+      const g = await new R2Backend(() => r3).get("sb", "k", { suffix: 3 });
+      ok(log.join() === "get,head,get,head,get" && g.body === "BCD" && g.size === 14 && g.range.start === 11 && g.range.end === 13, "R2: a failed ranged get is tried again, and one replaced meanwhile gives the new object's own range", [log, g]);
+    }
+    const e = new Error("_sb/usage/sb/v_abcdefghijklmnopqrstuv/total.json: kept changing; no R2 binding for bucket private-name; /home/someone/x.ts; SBT1.1." + "k".repeat(60));
+    e.stack = "Error: x\n    at async R2Backend.put (file:///home/someone/store/script-0.mjs:1590:11)\n    at /home/someone/y.mjs:1:1";
+    const l = errorLine(e);
+    ok(/kept changing/.test(l) && /in R2Backend\.put\)/.test(l) && !/someone|v_abc|private-name|kkkk|_sb|script-0|\/home/.test(l), "a log line keeps the reason and the function, not a path, key, volume, bucket or token", l);
+    const t0 = performance.now(), sp = errorLine(new Error("ENOENT: no such file, open '/srv/My Secret Project/a b'")), huge = errorLine(new Error("a/".repeat(100_000) + " " + "b".repeat(100_000)));
+    ok(!/Secret|Project|srv/.test(sp) && /ENOENT/.test(sp) && huge.length < 400 && performance.now() - t0 < 500, "…nor a path with spaces; and a very long message costs nothing", [sp, huge.length]);
+  }
+  {
+    const l = errorLine(new Error("volume vm-prod is over; host web-1 gone; get vols%2Fvm-prod%2Frepo%2Fx failed"));
+    const q = [errorLine(new Error("open 'it's my secret plan' failed: EIO")), errorLine(new Error("open 'Alice Smith tax return " + "x ".repeat(900) + "'")), errorLine(new Error("rename 'source' to 'Private Project " + "x ".repeat(600) + "'"))];
+    ok(!/secret|plan|Smith|tax|source|Private|Project/.test(q.join()) && /EIO|open/.test(q[0]), "a log line leaves out a name with a quote in it, or cut short", q);
+    ok(/is over/.test(l) && /failed/.test(l) && !/prod|web-1/.test(l), "a log line leaves out a short volume or host name, and an encoded key", l);
+  }
+  {
+    // reads reach the ledger by themselves, in a runner with no waitUntil too (Bun)
+    const { FileLedgers } = await import("../ledger-disk.ts"), ledgers = new FileLedgers(null, () => clock), handed = [];
+    const e = { ...env, ledger: (b, v) => { const L = ledgers.for(b, v); return new Proxy(L, { get: (o, k) => (k === "count" ? async (d) => { handed.push(d); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) }); } };
+    const at = clock;
+    for (let i = 0; i < 3; i++) { await s3(e, rw, "GET", `${V}/repo/config`); clock += 6000; }
+    await new Promise((f) => setTimeout(f, 0));
+    ok(handed.length >= 1 && Object.values(handed[0])[0].B >= 1, "reads are handed to the ledger every few seconds with no waitUntil", handed);
+    clock = at;
+  }
   // ---------- reads: Range, list ----------
   await s3(env, rw, "PUT", `${V}/repo/data/dd/r`, { body: "0123456789" });
   r = await s3(env, rw, "GET", `${V}/repo/data/dd/r`, { headers: { range: "bytes=2-5" } });
@@ -318,9 +363,10 @@ try {
   }
   // ---------- the pre-review's findings, each as a row ----------
   {
-    const { Usage } = await import("../usage.ts");
+    const { FileLedgers } = await import("../ledger-disk.ts");
+    const { usageKey } = await import("../usage.ts");
     const { ipKey } = await import("../handler.ts");
-    const env = mkEnv();
+    const ledgers = new FileLedgers(null, () => clock), env = mkEnv({ ledger: (b, v) => ledgers.for(b, v) });
     const vol = await newVolume(env);
     const rw = await mint(env, vol, "rw"), pr = await mint(env, vol, "prune");
     const P = `vols/${vol.volume}/`;
@@ -329,33 +375,59 @@ try {
       const ts = Math.floor(clock / 1000);
       return (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(ts), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${ts}`) } }), env)).json();
     };
-    // (1) a flush with nothing to do doesn't stop later flushes
+    const disk = env.backend;
+    const read = async (b, v, name) => { const g = await disk.get("sb", usageKey(b, v, name)); return g ? JSON.parse(await new Response(g.body).text()) : null; };
+    let writes = 0, fail = false;
+    const copy = () => ledgers.copyUsageAll(read, async (b, v, name, x) => {
+      writes++;
+      if (fail) throw new Error("transient");
+      const body = new TextEncoder().encode(JSON.stringify(x));
+      await disk.put("sb", usageKey(b, v, name), body, { size: body.length });
+    });
+    // (1) copies follow the ledger; one with nothing changed writes nothing
     await s3(env, rw, "PUT", P + "repo/data/aa/u1", { body: "x".repeat(100), headers: { "if-none-match": "*" } });
-    await usageNow(); await usageNow();
+    await copy(); await copy();
+    ok(writes === 2, "usage: the day and the total are copied once, and not again while nothing changes", writes);
     await s3(env, rw, "PUT", P + "repo/data/aa/u2", { body: "y".repeat(200), headers: { "if-none-match": "*" } });
-    await usageNow();
-    ok((await total()).bytes === 300, "usage: a flush with nothing pending doesn't stop later ones (the total has both writes)", await total());
+    await copy();
+    ok((await total()).bytes === 300, "usage: the next copy has both writes", await total());
 
-    // (2) a failed day-record merge doesn't count the total twice
+    // (2) 32 uploads at once: exact, and the meta bucket's records are not rewritten for each (R2: one write a second per key)
     {
-      const disk = env.backend;
-      let failDay = true;
-      const flaky = Object.create(disk);
-      flaky.put = (b, k, body, o) => (failDay && /\/\d{4}-\d{2}-\d{2}\.json$/.test(k) ? (failDay = false, Promise.reject(new Error("transient"))) : disk.put(b, k, body, o));
-      const U = new Usage(flaky, "sb", () => clock);
-      U.count("sb", "vZ", undefined, "A", { added: 1000, objects: 1 });
-      await U.flush(); await U.flush();
-      const t = JSON.parse(await new Response((await disk.get("sb", "_sb/usage/sb/vZ/total.json")).body).text());
-      ok(t.bytes === 1000 && t.objects === 1, "usage: a day record that fails once leaves the total counted once", t);
+      const v = await newVolume(env), t = await mint(env, v, "rw", { extra: { role: "home" } });
+      let puts = 0;
+      const put = disk.put;
+      disk.put = function (b, k, ...a) { if (k.startsWith("_sb/usage/")) puts++; return put.call(this, b, k, ...a); };
+      const st = await Promise.all(Array.from({ length: 32 }, (_, i) => s3(env, t, "PUT", `vols/${v.volume}/repo/data/bb/${i}`, { body: "z".repeat(10 + i), headers: { "if-none-match": "*" } })));
+      const again = await s3(env, t, "PUT", `vols/${v.volume}/repo/data/bb/0`, { body: "z", headers: { "if-none-match": "*" } });
+      await new Promise((r) => setTimeout(r, 100));
+      await copy();
+      delete disk.put;
+      if (disk.put !== put) disk.put = put;
+      const bytes = 32 * 10 + (31 * 32) / 2, d = await read("sb", v.volume, "2026-12-18"), tot = await read("sb", v.volume, "total");
+      ok(st.every((r) => r.status === 200) && again.status === 412 && puts <= 2, "usage: 32 uploads at once write each usage record once, not once per upload", puts);
+      ok(tot.bytes === bytes && tot.objects === 32 && d.bytesAdded === bytes && d.A === 33 && d.roles.home.A === 33 && d.roles.home.bytesAdded === bytes && !("seeded" in d),
+        "usage: …and count them exactly, the refused one as a request only", { d, tot });
+      // (reads: in memory until handed over, no ledger call for each)
+      let calls = 0;
+      const e2 = { ...env, ledger: (b, x) => { const l = ledgers.for(b, x); return { ...l, count: (days) => { calls++; return l.count(days); } }; } };
+      for (let i = 0; i < 20; i++) await s3(e2, t, "GET", `vols/${v.volume}/repo/data/bb/1`);
+      const ts = String(Math.floor(clock / 1000));
+      const u = await (await handle(new Request(B + `/v1/usage?volume=${v.volume}`, { headers: { "x-sb-time": ts, authorization: "SBOwner " + ownerSig(v.ownerKey, `sb-usage\n${v.volume}\n${ts}`) } }), e2)).json();
+      ok(u.B === 20 && u.roles.home.B === 20 && calls === 1 && !("seeded" in u), "usage: 20 reads reach the ledger in one call, and GET /v1/usage has them", { u, calls });
     }
 
-    // (3) totals never go below zero
+    // (3) a copy that fails is late, never wrong
     {
-      const U = new Usage(env.backend, "sb", () => clock);
-      U.count("sb", "vN", undefined, "A", { removed: 9000, objects: -9 });
-      await U.flush();
-      const t = await U.stored("sb", "vN");
-      ok(t.bytes === 0 && t.objects === 0, "usage: a total that drifted below zero is kept at zero", t);
+      fail = true;
+      await s3(env, pr, "DELETE", P + "repo/data/aa/u2");
+      await copy();
+      ok((await total()).bytes === 300, "usage: a copy that fails leaves the last one", await total());
+      fail = false;
+      await copy(); await copy();
+      const d = await read("sb", vol.volume, "2026-12-18");
+      ok((await total()).bytes === 100 && (await total()).objects === 1 && d.bytesAdded === 300 && d.bytesRemoved === 200 && d.A === 3, "usage: …and the next is exact, nothing counted twice", { t: await total(), d });
+      ok((await usageNow()).bytesAdded === 300, "usage: GET /v1/usage answers the same from the ledger");
     }
 
     // (4) a long Content-Type doesn't break the object or its listing
@@ -458,6 +530,7 @@ try {
   // ---------- volume creation, admin keys, key rotation, prefixes ----------
   {
     const { configProblem } = await import("../worker-config.ts");
+    const J = { BUCKET_JURISDICTIONS: { sb: "none" } }, jp = (t, x = {}) => configProblem({ BUCKET_JURISDICTIONS: t, ...x });
     const K1 = Buffer.alloc(32, 7).toString("base64url"), K2 = Buffer.alloc(32, 8).toString("base64url");
     const AK = Buffer.alloc(32, 9).toString("base64url"), BK = Buffer.alloc(32, 10).toString("base64url");
     const adminSig = (key, what, body, t = Math.floor(clock / 1000)) => createHmac("sha256", Buffer.from(key, "base64url")).update(`${what}\n${t}\n${sha(body)}`).digest("base64url");
@@ -480,8 +553,32 @@ try {
     ok(r.status === 403, "…a signature 400 s old: 403", r.status);
 
     // the Worker refuses to serve with TRUST_FORWARDED set
-    ok(configProblem({ TRUST_FORWARDED: "1" }) !== null && configProblem({}) === null, "the Worker's config check: TRUST_FORWARDED is a problem");
-    ok(configProblem({ LEDGER_TEST_GRACE_MS: "1500" }) !== null, "…and so is the ledger's test-only grace (LEDGER_TEST_GRACE_MS)");
+    ok(/TRUST/.test(configProblem({ ...J, TRUST_FORWARDED: "1" })) && configProblem(J) === null, "the Worker's config check: TRUST_FORWARDED is a problem");
+    ok(/GRACE/.test(configProblem({ ...J, LEDGER_TEST_GRACE_MS: "1500" })), "…and so is the ledger's test-only grace (LEDGER_TEST_GRACE_MS)");
+
+    // every bucket's jurisdiction is stated, or the Worker doesn't serve
+    ok(jp({ sb: "eu", "region-a": "eu" }) === null && jp('{"sb":"none"}') === null && jp('{ "sb" : "none",\n "region-a": "eu" }') === null && jp({ sb: "eu", "region-a": "none" }) === null, "jurisdictions: a full table, as an object or its text");
+    {
+      const bad = [undefined, "", "{", "[]", [], null, { "region-a": "none" }, { sb: "uk" }, { sb: "" }, { sb: null }, { sb: "EU" }, { sb: "none", "Region A": "none" }, { sb: "none", "a-b": "none", "a.b": "none" }, '{"sb":"eu","sb":"none"}', '{"sb":"eu", "sb" : "eu"}'];
+      const passed = bad.filter((t) => jp(t) === null);
+      ok(passed.length === 0, `jurisdictions: ${bad.length} tables that are missing, malformed, unknown, without the default bucket or ambiguous: refused`, passed);
+      ok(jp({ sb: "none", "region-a": "eu" }) === null && jp({ sb: "us", "region-a": "eu" }) === null, "jurisdictions: buckets in different ones: served");
+      ok(jp({ sb: "eu", m: "eu" }, { META_BUCKET: "other" }) !== null && jp({ sb: "eu", "region-m": "none" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "us" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "eu", "region-a": "us" }, { META_BUCKET: "region-m" }) === null, "jurisdictions: …but the records of the volumes made here are in the default bucket's, in a listed bucket");
+      const said = bad.map((t) => jp(t)).join(" ") + jp({ sb: "none", "region-a": "eu" });
+      ok(!/region-a|Region A|a-b/.test(said), "jurisdictions: a refusal's reason names no bucket", said);
+    }
+    // (two first requests at once under two tables, as during a deploy: one record stands, the other is refused)
+    {
+      const { checkPlace } = await import("../jurisdiction.ts");
+      const backend = new DiskBackend(join(T, "places"));
+      const at = (j) => ({ backend, jurisdictionOf: () => j });
+      const rs = await Promise.all([checkPlace(at("eu"), "sb", "v1", true), checkPlace(at("us"), "sb", "v1", true)]);
+      ok(rs.filter((x) => x === null).length === 1, "jurisdictions: two first requests under two tables: exactly one stands", rs);
+      ok((await checkPlace(at("eu"), "sb", "v2", false)) !== null && (await checkPlace(at("eu"), "sb", "v2", false)) !== null, "jurisdictions: a volume with no record isn't given one by an ordinary request");
+      ok((await checkPlace({ backend }, "sb", "v2", false)) === null, "jurisdictions: a store with no table (the Bun entry) has none");
+      const used = { ...at("eu"), strayLedger: async () => ["jurisdiction us, used"] };
+      ok((await checkPlace(used, "sb", "v3", true)) !== null && (await checkPlace(used, "sb", "v3", true)) !== null && !(await backend.head("sb", "_sb/places/v3.json")), "jurisdictions: a volume with a used ledger and no record isn't given one");
+    }
 
     // key rotation: tokens and owner keys from the previous key keep working during the window, and stop after it
     const e1 = mkEnv({ STORE_KEY: K1 });
