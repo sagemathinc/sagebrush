@@ -153,3 +153,16 @@ s <- function(...) { r <- scan(..., what = "", quiet = TRUE); cat(length(r), pas
 s(text = '"a\\\\" b'); s(text = '"C:\\dir\\\\" "x\\"y" z'); s(text = '"a\\\\\\" b" c'); s(text = '"a\\\\"" b'); s(text = "'a\\\\' \"b\\'\" c")
 p <- tempfile(); for (x in c('"a\\', '"a\\\\', '"\\', "'a b\\", '"a\n\\', '"a\\"\\', 'b "\\', 'a\\')) { cat(x, file = p); suppressWarnings(s(p)) }
 cat('"\\', file = p); suppressWarnings(scan(p, list("", ""), quiet = TRUE))
+
+#-- cat-after-read-keeps-the-file
+E <- function(e) tryCatch(e, error = function(e) cat("ERR", conditionMessage(e), "\n")); p <- tempfile(); s <- function() cat("[", if (file.exists(p)) readLines(p) else "none", "]\n")
+new <- function() { writeLines(c("keep", "me"), p); file(p) }
+f <- new(); E(readLines(f)); E(cat("c\n", file = f)); s(); E(cat("a\n", file = f, append = TRUE)); s(); E(readLines(f, 1)); E(writeLines("w", f)); s(); E(cat("c\n", file = f)); s(); E(scan(f, "", quiet = TRUE)); E(cat("d\n", file = f)); s(); close(f)
+f <- new(); E(readLines(f, 0)); E(cat("c\n", file = f)); s(); close(f); f <- new(); E(readLines(f, 9, ok = FALSE)); E(cat("c\n", file = f)); s(); close(f)
+f <- new(); E(scan(f, quiet = TRUE)); E(cat("c\n", file = f)); s(); close(f)
+
+#-- cat-after-failed-read
+E <- function(e) tryCatch(suppressWarnings(e), error = function(e) cat("ERR", conditionMessage(e), "\n")); p <- tempfile(); s <- function() cat("[", if (file.exists(p)) readLines(p) else "none", "]\n")
+f <- file(p); E(readLines(f)); E(cat("c\n", file = f)); s(); E(readLines(f)); unlink(p); E(readLines(f)); E(cat("d\n", file = f)); s(); E(writeLines("w", f)); s(); unlink(p); E(scan(f, quiet = TRUE)); E(cat("d\n", file = f)); s(); close(f)
+f <- file(p); E(readLines(f, "x")); E(cat("c\n", file = f)); s(); close(f); f <- file(p); E(readLines(f, ok = NA)); print(is.null(close(f))); f <- file("/no/such/x"); E(readLines(f, "x")); close(f)
+f <- file(p, "w"); E(readLines(f, "x")); E(readLines(f, ok = NA)); E(readLines(f)); close(f); E(readLines(f, "x"))

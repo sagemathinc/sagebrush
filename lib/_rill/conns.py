@@ -558,7 +558,7 @@ def _input(sess, con, call):
     # file(path) is opened only for this call. Keep its close status, but no input buffer or cursor.
     current = _FileIn(state.path)
     _open(sess, current, call)
-    state.opened = True
+    state.opened = "read"
     return current
 
 
@@ -590,9 +590,13 @@ def readLines(sess, call, args):
     con = _arg(args, "con")
     if con is MISSING:
         raise NotSupported("readLines() from the console")
-    # (the connection first, as R 4.5.3: a closed one is an invalid connection and a missing file can't be opened,
-    # whatever n is)
-    state = _input(sess, con, call)
+    # (as R 4.5.3: a closed connection is an invalid one and a missing file can't be opened, whatever n is; a
+    # connection is opened, or found not to be for reading, only once the other arguments are right)
+    state = None
+    if isinstance(con, RVector) and con.type == "character":
+        state = _input(sess, con, call)
+    else:
+        _connection(sess, con, call)
     n = _arg(args, "n")
     if n is MISSING:
         count = -1
@@ -612,6 +616,8 @@ def readLines(sess, call, args):
         flags[formal] = True if v is MISSING else _flag(v)
         if flags[formal] is None:
             raise RError("invalid '%s' argument" % formal, call)
+    if state is None:
+        state = _input(sess, con, call)
     end = len(state.lines) if count < 0 else min(len(state.lines), state.pos + count)
     # (the lines are reserved before any is taken, and consumed only once that is admitted: a refusal leaves them
     # to be read again)
@@ -761,8 +767,9 @@ def output(sess, call, con, out, append=False):
         if state == "terminal":
             (sess.write_err if k == STDERR else sess.write_out)(out)
             return
-        if isinstance(state, _FileIn) and state.lines is None:
-            # (file(path) isn't open: R opens it for this one write, replacing the file each time, whatever append is)
+        if isinstance(state, _FileIn) and state.lines is None and not (call.fn.name == "cat" and state.opened == "read"):
+            # (file(path) isn't open: R opens it for this one write, replacing the file each time, whatever append is.
+            # Where it was last read, cat() is an error and the file stays, R 4.5.3)
             once = state
             state = _FileOut(state.path, False, call)
         elif not isinstance(state, _FileOut):
@@ -773,7 +780,7 @@ def output(sess, call, con, out, append=False):
     with mem.reserve(1, "character", extra_bytes=8 * len(out)):
         _flush(sess, call, state, out.encode("utf-8"))
     if once is not None:
-        once.opened = True
+        once.opened = "write"
 
 
 def remove(sess, call, args):
