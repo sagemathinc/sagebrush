@@ -1,0 +1,7 @@
+{
+ "lib/_matlab_linalg.py :: eig_ :: raise _err(\"eig: B is badly conditioned (cond(B)*eps > 1e-8, Sagebrush's limit for solving through \" #0": {
+  "class": "coverage",
+  "owner": "MATLAB front end",
+  "reason": "eig(A,B) with a badly conditioned B isn't computed: moved from lib/_matlab.py"
+ }
+}

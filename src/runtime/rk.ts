@@ -23,6 +23,23 @@ const rkRow = (r: any, n: number, conv: (x: any) => number): Float64Array | null
   }
   return o;
 };
+// a state's n: a list's, or that of a float64 1-d array, which rkState reads in place (complex and others: -1)
+let ndarrayType: any = null;
+export function bindRk(A: any): void {
+  ndarrayType = A;
+}
+const isF64 = (y: any): boolean => y instanceof Object && Obj.typeOf(y) === ndarrayType && y.dt?.name === "float64" && y.shape.length === 1;
+const rkLen = (y: any): number => (Array.isArray(y) ? y.length : isF64(y) ? y.shape[0] : -1);
+const rkState = (y: any, n: number): Float64Array | null => {
+  if (Array.isArray(y)) return rkRow(y, n, rkF);
+  if (n < 0 || !isF64(y) || y.shape[0] !== n) return null;
+  const o = new Float64Array(n);
+  for (let j = 0, p = y.offset; j < n; j++, p += y.strides[0]) {
+    if (!Number.isFinite(y.data[p])) return null;
+    o[j] = y.data[p];
+  }
+  return o;
+};
 const rkOut = (o: Float64Array): any => {
   const r = new Array(o.length);
   for (let j = 0; j < o.length; j++) {
@@ -45,8 +62,8 @@ const rkK = (K: any, m: number, n: number): Float64Array[] | null => {
 };
 // _rk_step's stage: yi[j] = y[j] + (the sum over terms (k, a) of K[k][j] * a) * h
 export function rkStage(y: any, K: any, terms: any, h: any): any {
-  const n = Array.isArray(y) ? y.length : -1;
-  const yv = rkRow(y, n, rkF), hv = rkF(h);
+  const n = rkLen(y);
+  const yv = rkState(y, n), hv = rkF(h);
   if (yv === null || !Number.isFinite(hv) || !exactSeq(terms)) return null;
   // (the largest stage index is tracked here, not spread into Math.max, which overflows the stack on a long row)
   const ks: number[] = [], as: number[] = [];
@@ -71,8 +88,8 @@ export function rkStage(y: any, K: any, terms: any, h: any): any {
 }
 // _rk_step's solution: y_new[j] = y[j] + h * (the sum over every k, zeros too, of K[k][j] * B[k])
 export function rkBcomb(y: any, K: any, B: any, h: any): any {
-  const n = Array.isArray(y) ? y.length : -1;
-  const yv = rkRow(y, n, rkF), hv = rkF(h), Bv = rkCoefs(B);
+  const n = rkLen(y);
+  const yv = rkState(y, n), hv = rkF(h), Bv = rkCoefs(B);
   if (yv === null || Bv === null || !Number.isFinite(hv)) return null;
   const Kv = rkK(K, Bv.length, n);
   if (Kv === null) return null;
@@ -127,8 +144,8 @@ export function rkErrorNorm(K: any, E: any, E5: any, E3: any, h: any, scale: any
 }
 // the step's error weights: atol[j] + max(abs(y[j]), abs(y_new[j])) * rtol[j]
 export function rkScale(atol: any, rtol: any, y: any, yNew: any): any {
-  const n = Array.isArray(y) ? y.length : -1;
-  const av = rkRow(atol, n, rkC), rv = rkRow(rtol, n, rkC), yv = rkRow(y, n, rkF), zv = rkRow(yNew, n, rkF);
+  const n = rkLen(y);
+  const av = rkRow(atol, n, rkC), rv = rkRow(rtol, n, rkC), yv = rkState(y, n), zv = rkState(yNew, n);
   if (av === null || rv === null || yv === null || zv === null) return null;
   const o = new Float64Array(n);
   for (let j = 0; j < n; j++) {
