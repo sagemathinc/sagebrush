@@ -38,7 +38,7 @@ __all__ = [
     "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "ComplexNumber", "vector",
     "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel", "transpose",
     "Rational", "Integer", "ZZ", "QQ", "RR", "factor", "Factorization",
-    "PolynomialRing", "polygen", "parent", "copy", "deepcopy",
+    "PolynomialRing", "Frac", "polygen", "parent", "copy", "deepcopy",
     "is_pseudoprime", "next_probable_prime", "trial_division", "carmichael_lambda", "squarefree_part",
     "radical", "CRT", "CRT_list", "quadratic_residues", "solve_mod", "rational_reconstruction", "hilbert_symbol",
     "two_squares", "three_squares", "four_squares", "sum_of_k_squares", "lucas_number1", "lucas_number2",
@@ -141,7 +141,7 @@ def show(obj, *more, **options):
 
 
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
-from _sage_poly import ZZ, QQ, PolynomialRing, polygen, Polynomial as _Polynomial
+from _sage_poly import ZZ, QQ, PolynomialRing, Frac, polygen, Polynomial as _Polynomial
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
 true, false = True, False
 

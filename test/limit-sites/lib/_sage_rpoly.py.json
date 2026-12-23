@@ -4,21 +4,6 @@
   "owner": "polynomials over inexact fields",
   "reason": "the fraction field of a polynomial ring over an inexact field (negative powers, division by a polynomial) and powers by a non-integer: 1b stage 2, not a cap"
  },
- "lib/_sage_rpoly.py :: PolynomialInexact.__pow__ :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (self._ring,)) #0": {
-  "class": "coverage",
-  "owner": "polynomials over inexact fields",
-  "reason": "the fraction field of a polynomial ring over an inexact field (negative powers, division by a polynomial) and powers by a non-integer: 1b stage 2, not a cap"
- },
- "lib/_sage_rpoly.py :: PolynomialInexact.__rtruediv__ :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (self._ring,)) #0": {
-  "class": "coverage",
-  "owner": "polynomials over inexact fields",
-  "reason": "the fraction field of a polynomial ring over an inexact field (negative powers, division by a polynomial) and powers by a non-integer: 1b stage 2, not a cap"
- },
- "lib/_sage_rpoly.py :: PolynomialInexact.__truediv__ :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (self._ring,)) #0": {
-  "class": "coverage",
-  "owner": "polynomials over inexact fields",
-  "reason": "the fraction field of a polynomial ring over an inexact field (negative powers, division by a polynomial) and powers by a non-integer: 1b stage 2, not a cap"
- },
  "lib/_sage_rpoly.py :: PolynomialInexact._refuse_parents :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (sym, a, b)) #0": {
   "class": "none",
   "owner": "polynomials over inexact fields",
@@ -58,6 +43,11 @@
   "class": "none",
   "owner": "polynomials over inexact fields",
   "reason": "docstring text and examples of the dense coefficient bound; refuses nothing"
+ },
+ "lib/_sage_rpoly.py :: PolynomialRingInexact.fraction_field :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials",
+  "reason": "Rational functions over inexact fields other than real fields are unavailable."
  },
  "lib/_sage_rpoly.py :: _admit :: cap = _sage_poly._MAX_DENSE_COEFFS #0": {
   "class": "2",
