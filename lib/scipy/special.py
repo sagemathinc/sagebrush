@@ -182,8 +182,8 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         if nout > 1 or integer or complex_output or work is not None:
             _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + shown)
         if shown == "zeta" and c in "fd":
-            values = _zeta_vector(b, c)
-            return values[()] if shape == () else values
+            # (wrapped as every ufunc's result: an operand's __array_wrap__, a scalar for a 0-d one)
+            return np._ufunc_result(f, args, _zeta_vector(b, c), subok, index=0)
         is_c = c in "FD"
         one = cplx if is_c else real
         conv = complex if is_c else float
