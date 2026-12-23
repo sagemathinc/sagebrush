@@ -17,7 +17,7 @@ const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(
 const SENSOR_FILE = /^\.?s[0-9a-f]{8}(\.[0-9a-f]{64})?\.json(\.[0-9a-f]{12}\.tmp)?$/;
 /** Its folders, and what of theirs is the host's. */
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
-  versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && list(p).every((c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
+  versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && list(p).every((c) => VERSION_FILE.test(c) && (isFile(join(p, c)) || gone(join(p, c)))) && manifestIsOurs(p, n),
   bin: (n, p) => /^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null,
   state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "release-keys.json", "release-keys.sig")(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)),
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
@@ -56,14 +56,16 @@ function readSmall(p: string, max: number): string {
 }
 const isSocket = (p: string) => { try { return lstatSync(p).isSocket(); } catch { return false; } };
 const isFile = (p: string) => { try { return lstatSync(p).isFile(); } catch { return false; } };
+/** Not there any more: listed, and removed or renamed since by another install at work in the folder. It's nobody's. */
+const gone = (p: string) => { try { lstatSync(p); return false; } catch (e: any) { return e?.code === "ENOENT"; } };
 const isFolder = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** What in `dir` is the host's (paths; a folder of its own once, unless something else is in it), and what isn't. */
 export function ownEntries(dir: string): { own: string[]; other: string[] } {
   const own: string[] = [], other: string[] = [];
   for (const n of list(dir).sort()) {
     const p = join(dir, n), mine = Object.hasOwn(FOLDERS, n) && isFolder(p) ? FOLDERS[n] : null;
-    if (!mine) { ((TOP_FILES.test(n) || TMP.test(n)) && isFile(p) ? own : other).push(p); continue; }
-    const inside = list(p).sort().map((c) => join(p, c)), theirs = inside.filter((c) => !mine(basename(c), c) && !(TMP.test(basename(c)) && isFile(c)));
+    if (!mine) { if ((TOP_FILES.test(n) || TMP.test(n)) && isFile(p)) own.push(p); else if (!gone(p)) other.push(p); continue; }
+    const inside = list(p).sort().map((c) => join(p, c)), theirs = inside.filter((c) => !mine(basename(c), c) && !(TMP.test(basename(c)) && isFile(c)) && !gone(c));
     if (!theirs.length) own.push(p); else { own.push(...inside.filter((c) => !theirs.includes(c))); other.push(...theirs); }
   }
   return { own, other };
@@ -78,17 +80,20 @@ export function isHostFolder(dir: string): boolean {
  *  and once that's there the files it writes after it)?  Names alone say nothing: an accounts.json, or a bin/current that's
  *  a file, may be anyone's. */
 function onlyUnfinished(dir: string): boolean {
-  const V = join(dir, "versions"), placed = list(V).some((v) => VERSION_RE.test(v) && isFile(join(V, v, EXE)));
-  const may: Record<string, RegExp> = {
-    state: placed ? /^relay-token$/ : /^$/,
-    ...(placed ? { logs: /^$/, bin: /^(current|previous)\.tmp-[0-9a-f]+$/ } : {}),
+  // (asked for each name after it's listed: what's written after the executable may be in a listing another install, at
+  //  work in the folder, has since added to. What's gone since it was listed is nobody's)
+  const V = join(dir, "versions"), placed = () => list(V).some((v) => VERSION_RE.test(v) && isFile(join(V, v, EXE)));
+  const inside: Record<string, (c: string, p: string) => boolean> = {
+    versions: (c, p) => FOLDERS.versions(c, p),
+    state: (c, p) => (LOCK.test(c) ? lockIsOurs(p) : c === "relay-token" && isFile(p) && placed()),
+    logs: () => false,
+    bin: (c) => /^(current|previous)\.tmp-[0-9a-f]+$/.test(c) && placed(),
   };
   return list(dir).every((n) => {
     const p = join(dir, n);
     if (NOTHING.test(n)) return true;
-    if (n === "versions" && isFolder(p)) return list(p).every((v) => FOLDERS.versions(v, join(p, v)));
-    if (Object.hasOwn(may, n) && isFolder(p)) return list(p).every((c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" || isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
-    return placed && isFile(p) && (n === "config.json" || TMP.test(n));
+    if (Object.hasOwn(inside, n) && isFolder(p)) return (n === "versions" || n === "state" || placed()) && list(p).every((c) => { const q = join(p, c); return inside[n](c, q) || (n !== "versions" && TMP.test(c) && isFile(q) && placed()) || gone(q); });
+    return (isFile(p) && (n === "config.json" || TMP.test(n)) && placed()) || gone(p);
   });
 }
 // (what a file system, or a file manager, puts in any folder)
@@ -102,8 +107,9 @@ export function folderProblem(dir: string, real: string, home = homedir()): stri
     if (real === h || dir === h) return `${dir} can't be the host's folder: it holds ${h === from ? "your home folder's own files" : "more than the host"}. Give the host a folder of its own (--dir ${join(home, ".sagebrush-host")} is the usual one)`;
     if (dirname(h) === h) break;
   }
-  // (its links to a version, which an install replaces: never something else that has the name)
-  for (const l of [layout(dir).current, layout(dir).previous]) if (linkVersion(l) === null && (isLink(l) || existsSync(l))) return `${l} isn't sagebrush-host's (it isn't a link to one of its versions), and installing would replace it. Give the host a folder of its own (--dir), or move that file away`;
+  // (its links to a version, which an install replaces: never something else that has the name. Asked in this order, as
+  //  another install may be making one)
+  for (const l of [layout(dir).current, layout(dir).previous]) if ((isLink(l) || existsSync(l)) && linkVersion(l) === null) return `${l} isn't sagebrush-host's (it isn't a link to one of its versions), and installing would replace it. Give the host a folder of its own (--dir), or move that file away`;
   // (a folder of its own that's a link, to another host's say, which may lie inside this one: this one's links, versions
   //  or lock would go in there. Its conversations or logs may well be on another disk)
   for (const n of ["bin", "versions", "state"]) {
@@ -113,7 +119,8 @@ export function folderProblem(dir: string, real: string, home = homedir()): stri
     try { to = realpathSync(p); } catch {}
     return `${p} is a link, and leads to ${to}: installing here would change what's there. Make it a folder of its own, or give the host another folder (--dir)`;
   }
-  if (isHostFolder(dir) || onlyUnfinished(dir)) return null;
+  // (asked again after it: an install that ended meanwhile made it a host's)
+  if (isHostFolder(dir) || onlyUnfinished(dir) || isHostFolder(dir)) return null;
   const { own, other: theirs } = ownEntries(dir), other = [...theirs, ...own].map((p) => p.slice(dir.length + 1)).filter((n) => !NOTHING.test(n));
   return other.length ? `${dir} isn't empty, and isn't a sagebrush-host's folder (it has ${other.slice(0, 3).join(", ")}${other.length > 3 ? ", …" : ""}). Give the host a new or empty folder of its own (--dir)` : null;
 }
