@@ -497,7 +497,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
 
 def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held):
     from .base import coerce_elt
-    from .eval import _named, settled
+    from .eval import _named, plain_error, settled
     if name == "warning":
         from .warnings import warning
         from .values import call
@@ -517,6 +517,9 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                 else:
                     r = settled(sess._apply(f, as_call, actual))
             except RError as err:
+                if name == "stop":
+                    # (under a call R's own code makes)
+                    raise plain_error(err.message)
                 if err.call is as_call or err.call is None:
                     err.call = fun_call
                 if err.frames:

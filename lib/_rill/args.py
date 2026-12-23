@@ -61,6 +61,9 @@ def match(call, sig, name, multiline=False):
     if isinstance(sig, Primitive):
         return _match_primitive(call, sig, name)
     formals = sig.formals
+    if formals and formals[0] == DOTS and all(an is None for an, _ in call.args):
+        # (nothing named, and `...` first: all of it is `...`)
+        return [None] * len(call.args)
     dots_at = formals.index(DOTS) if DOTS in formals else len(formals)
     actuals = call.args
     plan = [None] * len(actuals)
@@ -145,6 +148,8 @@ def check_required(call, sig, plan):
     (astra's and daybreak3's #999 MISSING-2 / FORMALS-1; rill-tests/access/#is-vector-missing-x-first)."""
     for formal in getattr(sig, "required", ()):
         if formal not in plan:
+            if getattr(call.fn, "name", None) in TEXT_FORMAL and formal != sig.required[0]:
+                return  # (R evaluates the ones before it first; textfns._framed raises the error then)
             err = RError('argument "%s" is missing, with no default' % formal, call)
             name = getattr(call.fn, "name", None)
             frames = MISSING_FRAMES.get(name)

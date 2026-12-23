@@ -43,3 +43,6 @@ x <- c(p = "a", q = NA); m <- regexpr("[0-9]", x); regmatches(x, m) <- toupper(r
 x <- c("a1", "b2"); regmatches(x, gregexpr("[0-9]", c("a1", NA))) <- "Z"; x
 #-- regmatches-assign-list-kinds
 x <- c("a1", "b2"); regmatches(x, gregexpr("[0-9]", x)) <- list(c("a", NA), 3L); x; z <- "k=v"; regmatches(z, regexec("\\w=\\w", z)) <- "N"; z
+#-- regexec-group-not-used
+x <- c("ab", "b", "cb")
+regmatches(x, regexec("(a)?(b)", x))
