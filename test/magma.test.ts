@@ -1730,8 +1730,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   assert.equal(grid, "RngIntElt\n0\n".repeat(18) + "end\n", grid);
   // (two emptied sets of different number fields, or one and a set Magma
   // finds no universe with, are Magma's error, never the left one's field;
-  // integers and rationals go into it; a mix Magma resolves by a larger
-  // structure, Z[u] with Q[t], refused, not guessed: the correctness review CORR-011-1)
+  // integers and rationals go into it; Z[u] with Q[t] meet in
+  // Q[t], as Magma has it: the correctness review CORR-011-1)
   const two = "P<t>:=PolynomialRing(Rationals()); K<a>:=NumberField(t^2-2); L<b>:=NumberField(t^2-3); S:={a}; T:={b}; Exclude(~S,a); Exclude(~T,b); ";
   const bad = ["join", "meet", "diff", "sdiff"].flatMap((op) => [`R:=S ${op} T;`, `R:=T ${op} S;`]).concat(["R:=S join {b};", "R:={b} diff S;", "R:=S meet {b};", "R:=S join {GF(7)|};"]);
   for (const e of bad) {
@@ -1741,8 +1741,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   const good = run(["R:=S join S; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1}; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1/2}; Type(Setseq(R)[1]);",
     "R:=T sdiff {1}; Type(Setseq(R)[1]);"].map((e) => two + e).join("\n"));
   assert.equal(good, "FldNumElt\nFldNumElt\nFldNumElt\nFldNumElt\nend\n", good);
-  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T;");
-  assert.ok(mix.replace(/\s+/g, " ").includes("a set operation on an emptied set of a structure's elements and this other set is not supported yet"), mix);
+  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T; Universe(R) eq P; Include(~R,1/2); Type(Setseq(R)[1]); R:=T join S; Universe(R) eq P;");
+  assert.equal(mix, "true\nRngUPolElt\ntrue\nend\n", mix);
   // (a declared empty universe that is the witness's own structure, and
   // rationals into a real field or Q[y], keep it, as Magma's: checked
   // against Magma 2.18, the correctness review's narrowing on a4d77d7b)
