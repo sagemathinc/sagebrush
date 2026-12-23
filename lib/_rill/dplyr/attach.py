@@ -53,13 +53,15 @@ def _data_and_dots(sess, call, args, verb):
     if k is None:
         k = next((i for i, (n, _) in enumerate(args) if n is None), None)
     if k is None:
+        if verb in VERBS:
+            raise NotSupported("%s() without a data frame" % verb)
         raise RError('argument ".data" is missing, with no default', call)
     first = args[k][1]
     data = (yield first.expr) if isinstance(first, LazyArg) else first
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
     dots = quosures(sess, [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k], verb)
-    if verb in ("filter", "mutate") or verb == "arrange" and dots:
+    if verb in ("filter", "mutate") or verb.startswith("slice") or verb == "arrange" and dots:
         # (their data mask refuses a frame whose column names repeat, before any argument runs, even with none for
         # filter() and mutate(); arrange() with no keys builds none and returns the frame, as select() takes it,
         # dplyr 1.2.1)

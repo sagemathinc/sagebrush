@@ -615,7 +615,11 @@ def one_warning(sess, held):
         yield
     finally:
         WARNED.pop()
-    if warned:
+    # (arrange() evaluates each argument by itself: a warning for each)
+    each = {}
+    for w in warned or ():
+        each.setdefault(w[1] if w[0] == "arrange" else None, []).append(w)
+    for warned in each.values():
         verb, arg, group, call, message = warned[0]
         n = len(warned)
         text = "There was 1 warning in `%s()`.\n" % verb if n == 1 else (
@@ -641,6 +645,11 @@ _UNNAMED = frozenset("""abs all any as.character as.integer as.logical as.double
     log10 log2 max min Mod names range rep round seq_along seq_len sign signif sqrt sum tanh trunc""".split())
 
 
+# (and those for which it names an inner function: mutate(d, k = coalesce(as.numeric("a"))) is "in `list2()`")
+_INNER = {"if_else": "vec_if_else", "coalesce": "list2", "lead": "obj_check_vector", "na_if": "vec_cast",
+          **dict.fromkeys(("row_number", "min_rank", "dense_rank", "percent_rank", "cume_dist"), "vec_rank")}
+
+
 class Columns(dict):
     """A verb's columns as with() keeps its data's (Session.scopes)."""
     __slots__ = ()
@@ -659,6 +668,8 @@ class Columns(dict):
                 if c is None:
                     continue
                 name = getattr(c.fn, "name", "").split("::")[-1]
+                if name in _INNER:
+                    return Lang(Sym(_INNER[name]), [])
                 if name in _NAMED:
                     # (a copy, which the renaming of a method's own warnings doesn't reach)
                     return Lang(Sym(name), c.args)
@@ -988,6 +999,9 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
             raise NotSupported("an error's message that shows {{ }} as R keeps it")
         arg = argument_text(argname, expr)
         where = failing_call(sess, err, expr)
+        if not where and verb.startswith("slice") and "stop" in _symbols(expr) and not err.message.endswith(" not found"):
+            # (slice() and its helpers name it: "Caused by error in `stop()`:")
+            where = " in `stop()`"
         # (across.py's in_group: a function from the group of this argument to the one the message names)
         group = err.in_group(group) if hasattr(err, "in_group") else group
         raise argument_error(sess, call, verb, arg, group, caused(where, err.message))

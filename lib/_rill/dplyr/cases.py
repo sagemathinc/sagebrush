@@ -55,6 +55,8 @@ def _friendly(v):
         if len(v.attrs["dim"].data) != 2:
             raise NotSupported("an array where dplyr wants a vector")
         return "%s %s matrix" % (article, v.type)
+    if not v.data and not v.attrs:
+        return "an empty %s vector" % {"double": "numeric"}.get(v.type, v.type)
     if len(v.data) == 1 and not v.attrs:
         x = v.data[0]
         if x is None:
@@ -64,7 +66,10 @@ def _friendly(v):
                 return "an integer `NA`"
             raise NotSupported("a missing value where dplyr wants another type")
         if v.type == "character":
-            return "the string %s" % deparse(v)
+            if len(x) > 26:
+                # (rlang shortens a long one: where isn't modelled)
+                raise NotSupported("a long string where dplyr wants another type")
+            return "the %sstring %s" % ("" if x else "empty ", deparse(v))
         if v.type in ("integer", "double") and abs(x) < 1000:
             # (1 and 1.5, as recorded; how rlang shortens a longer number isn't)
             text = "%g" % x
@@ -107,6 +112,7 @@ class _Type:
     def __init__(self, v, name):
         self.kind = "factor" if is_factor(v) else "date" if _is_date(v) else v.type
         self.levels = list(v.attrs["levels"].data) if self.kind == "factor" else None
+        self.ordered = "ordered" in _class_of(v)
         self.name, self.shown = name, v
 
 
@@ -126,6 +132,9 @@ def _common(values, call, fn, unnamed_last=False):
             if _RANK[b] > _RANK[a]:
                 have = new
         elif a == b == "factor":
+            if have.ordered != new.ordered or have.ordered and have.levels != new.levels:
+                # (vctrs' error, which shows a hash of the levels)
+                raise NotSupported("an error naming an ordered factor's type")
             if have.levels != new.levels:
                 have.levels = have.levels + [x for x in new.levels if x not in have.levels]
         elif {a, b} == {"factor", "character"}:
@@ -160,7 +169,7 @@ def _made(data, t):
         return RVector("logical", data)
     if t.kind == "factor":
         return RVector("integer", data, {"levels": RVector("character", list(t.levels)),
-                                         "class": RVector("character", ["factor"])})
+                                         "class": RVector("character", ["ordered"] * t.ordered + ["factor"])})
     if t.kind == "date":
         return RVector("double", data, {"class": RVector("character", ["Date"])})
     return RVector(t.kind, data)
@@ -287,7 +296,8 @@ def case_when_(sess, call, args):
 # ---------------------------------------------------------------- if_else(), coalesce(), na_if()
 
 def _bound(args, formals, call, fn, required):
-    """{formal: value}: the named ones by their whole names, the others in order."""
+    """{formal: value}: the named ones by their whole names, the others in order.  The first missing of required (a
+    number of formals, or their names in the order R misses them) is R's error."""
     out, rest = {}, []
     for name, v in args:
         if name is None:
@@ -300,9 +310,10 @@ def _bound(args, formals, call, fn, required):
     if len(rest) > len(free):
         raise NotSupported("%s() with these arguments" % fn)
     out.update(zip(free, rest))
-    for f in formals[:required]:
+    for f in formals[:required] if isinstance(required, int) else required:
         if f not in out:
-            raise RError('argument "%s" is missing, with no default' % f, call)
+            # (the function by its name: the evaluator's call may name it as the package's)
+            raise RError('argument "%s" is missing, with no default' % f, Lang(Sym(fn), call.args))
     return out
 
 
@@ -324,6 +335,12 @@ def if_else_(sess, call, args):
         got = [_cast(v, t, n) for _, v in values]
         yes, no, na = got[0], got[1], got[2] if len(got) > 2 else [None] * n
         return _made([yes[i] if c is True else no[i] if c is False else na[i] for i, c in enumerate(test.data)], t)
+
+
+def _null_in_verb(fn, *values):
+    """A verb's error names an inner function of vctrs, or none, for these functions' NULL."""
+    if SIZES and any(v is NULL for v in values):
+        raise NotSupported("%s() of NULL in a verb" % fn)
 
 
 def _missing(v):
@@ -360,8 +377,11 @@ def coalesce_(sess, call, args):
 
 def na_if_(sess, call, args):
     fn = "na_if"
-    given = _bound(args, ("x", "y"), call, fn, 2)
+    given = _bound(args, ("x", "y"), call, fn, ("y", "x"))
     x, y = given["x"], given["y"]
+    _null_in_verb(fn, x, y)
+    if y is NULL:
+        raise NotSupported("na_if(y = NULL)")
     names = x.attrs.get("names") if isinstance(x, RVector) and x.attrs and not x.attrs.get("class") else None
     if names is not None:
         x = RVector(x.type, x.data, {k: a for k, a in x.attrs.items() if k != "names"} or None)
@@ -375,8 +395,9 @@ def na_if_(sess, call, args):
     if not _unspecified(y) and x.type != y.type:
         if x.type not in _RANK or y.type not in _RANK:
             raise RlangError("Can't convert `y` <%s> to match type of `x` <%s>." % (_type_name(y), _type_name(x)), call, fn)
-        lost = [i + 1 for i, v in enumerate(y.data) if v is not None and _RANK[y.type] > _RANK[x.type] and
-                not (v == v and math.isfinite(v) and v == math.trunc(v) and abs(v) < 2 ** 31)]
+        # (NaN is any type's missing value: na_if(1:2, NaN) is 1 2)
+        lost = [i + 1 for i, v in enumerate(y.data) if not _missing(v) and _RANK[y.type] > _RANK[x.type] and
+                not (math.isfinite(v) and v == math.trunc(v) and abs(v) < 2 ** 31)]
         if lost or x.type == "logical":
             # (an integer's range is 32 bits; the text for several positions isn't known)
             if len(lost) == 1 and x.type == "integer":
@@ -384,6 +405,9 @@ def na_if_(sess, call, args):
                                  % (y.type, x.type, lost[0]), call, fn)
             raise NotSupported("na_if() with a value x's type can't hold")
     _fits(y, "y", n, call, fn)
+
+    if x.type != "double" and y.type == "double":
+        y = RVector("double", [None if _missing(v) else v for v in y.data])
 
     def key(v):
         return ("nan",) if v != v else v
@@ -427,6 +451,11 @@ def _shift(fn, sign):
                 raise RlangError("`n` must be a whole number, not %s." % _friendly(v), call, fn)
             if k < 0:
                 raise RlangError("`n` must be positive.", call, fn)
+            if k > 1e15:
+                raise NotSupported("%s(n =) past the integer range" % fn)
+            if k > 2147483647:
+                raise RlangError("Can't convert from `n` <double> to <integer> due to loss of precision.\n\u2022 Locations: 1",
+                                 call, fn)
         default = given.get("default", NULL)
         fill = None
         if default is not NULL:
@@ -458,8 +487,10 @@ def between_(sess, call, args):
     fn = "between"
     given = _bound(args, ("x", "left", "right"), call, fn, 3)
     values = [(k, given[k]) for k in ("x", "left", "right")]
+    _null_in_verb(fn, *given.values())
     for k, v in values:
-        _vector(v, k, call, fn)
+        # (R's error calls either end y)
+        _vector(v, "y" if k != "x" and v is NULL else k, call, fn)
     if any(is_factor(v) or v.type == "complex" for _, v in values):
         raise NotSupported("between() of these types")
     t = _common(values, call, fn)
@@ -487,6 +518,7 @@ def _ranks(fn, kind, give):
                 raise RlangError(OUTSIDE, call, fn)
             return RVector("integer", list(range(1, SIZES[-1] + 1)))
         x = _bound(args, ("x",), call, fn, 1)["x"]
+        _null_in_verb(fn, x)
         if isinstance(x, RVector) and x.attrs and "names" in x.attrs and not _class_of(x):
             x = RVector(x.type, x.data, {k: a for k, a in x.attrs.items() if k != "names"} or None)
         _vector(x, "x", call, fn)

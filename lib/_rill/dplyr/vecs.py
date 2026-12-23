@@ -221,9 +221,12 @@ def _cast_default(d, x, call, fn, shown="nth"):
     if d.type == x.type:
         # (x's own type keeps the default's names; a cast drops them)
         return d
+    if d.type == "logical" and d.data[0] is None:
+        return RVector(x.type, [None])
     if d.type in _NUM and x.type in _NUM:
         v = d.data[0]
-        if v is None:
+        if v is None or v != v and x.type != "double":
+            # (NaN is any type's missing value: lag(1:3, default = NaN) starts with NA)
             return RVector(x.type, [None])
         if _NUM[d.type] <= _NUM[x.type]:
             return RVector(x.type, [float(v) if x.type == "double" else int(v)])
