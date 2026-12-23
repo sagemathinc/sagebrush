@@ -2610,6 +2610,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ["acmart-abstract-footnote", "acmart", "\\title{T}\\author{A}\\begin{abstract}Abs\\footnote{x}\\end{abstract}\\maketitle Y\\footnote{y}", /Y 2 1 x 2 y$/],
     ["tufte-notes", "tufte-handout", "X\\footnote{x}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle Y\\footnote{y}", "X 1 T 2 A 3 D Y 4 2 t 3 a 1 x 4 y"],
     ["beamer-footer-no-mark", "beamer", "\\usetheme{Madrid}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle", /^T 1 A 2 D 1 t 2 a A T D 1 \/ 1$/],
+    ["footnotes-in-title-fields", "article", "\\title{T\\thanks{g}\\footnote{t}}\\author{A\\footnote{email}}\\date{}\\maketitle X\\footnote{body}", "T ∗ † A ‡ X 1 ∗ g † t ‡ email 1 body"],
+    ["footnotes-in-title-fields-title-page", "report", "\\title{T\\footnote{t}}\\author{A\\footnote{a}}\\date{D}\\maketitle X\\footnote{body}", "T 1 A 2 D 1 t 2 a X 1 1 body"],
+    ["footnotes-in-title-fields-beamer", "beamer", "\\title{T\\footnote{t}}\\author{A\\footnote{a}}\\date{D}\\maketitle\\begin{frame}X\\footnote{body}\\end{frame}", "T 1 A 2 D 1 t 2 a X 3 3 body"],
+    ["titling-amsart-no-date", "amsart", "\\usepackage{titling}\\title{First}\\author{Alpha}\\maketitle Body.", "First Body."],
+    ["titling-llncs", "llncs", "\\usepackage{titling}\\title{First}\\author{Alpha}\\date{}\\maketitle One.\\title{Second}\\maketitle Two.", "First Alpha One. Second Alpha Two."],
+    ["scrartcl-publishers-mark", "scrartcl", "\\title{T}\\author{A}\\date{D\\thanks{day}}\\publishers{P\\thanks{pub}}\\maketitle X", /P † .*D ∗ .*∗ day † pub$/],
     ["beamer-date-only", "beamer", "\\title{}\\date{D}\\maketitle\\title{U}\\maketitle\\title{}\\date{}\\maketitle\\institute{I}\\maketitle", "D U D I"],
   ]) {
     const pk = /^\\usepackage\{\w+\}/.exec(body)?.[0] ?? "", pre = pk && pk + "\n", rest = body.slice(pk.length);
