@@ -824,7 +824,9 @@ class RealNumber(float):
             return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
         if not x > 0:
             raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
-        return _rr_fn(self, _m.lgamma, "log_gamma")
+        # (rounded once from the MP value: the C library's loses every digit
+        # next to the zeros 1 and 2)
+        return _rr_from_mp(_rr_mp()(x).log_gamma())
 
     def nth_root(self, n):
         """The real n-th root.
