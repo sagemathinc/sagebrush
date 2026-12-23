@@ -9503,7 +9503,14 @@ function elemObj(a: any, p: number): any {
 // the array an item of the data makes of itself (__array__), if it has dimensions; null for any other item, and for one
 // whose array isn't supported here (a pandas column of dates), which stays the element it is
 function ownArray(v: any, discovered: boolean): any {
-  const m = arrayMethod(v);
+  let m: any;
+  try {
+    m = arrayMethod(v);
+  } catch (e) {
+    // (a NumPy integer no double holds: a scalar)
+    if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
+    return null;
+  }
   if (m === undefined) return null;
   // (asked for an object array first, when that is the dtype given, as NumPy asks; then for the array it has; then, a
   // pandas column of text, by to_numpy alone)
