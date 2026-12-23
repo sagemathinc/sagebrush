@@ -609,7 +609,7 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement") and x._is_rational():
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
             # (a rational element converts from any field; it coerces from one with an embedding)
             x = _F(x._rational_())
         a = _from_expr(x, real_radicals=True) if self._real and hasattr(x, "_s") else _convert(x)
@@ -1063,7 +1063,7 @@ class AlgebraicNumber:
         if isinstance(o, AlgebraicNumber):
             return o
         K = getattr(o, "_K", None)
-        if K is not None and getattr(K, "_emb", K) is None and getattr(K, "_cyclotomic_order", None) is None and getattr(K, "_qqbar_embedding", None) is None:
+        if K is not None and getattr(K, "_emb", K) is None and getattr(K, "_cyclotomic_order", None) is None:
             return None  # (a number field without an embedding: QQbar(j) converts, j + QQbar(I) has no common parent, as in Sage)
         try:
             c = _convert(o)
@@ -1078,7 +1078,40 @@ class AlgebraicNumber:
     def _result_type(self, o):
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
 
+    def _inexact_symbolic(self, o, op, rev):
+        """self op o (o op self when rev) for an inexact number o of SR, as
+        Sage's SR(self) op o: rounded to o's field, except that adding or
+        subtracting an inexact zero leaves self exact; else NotImplemented.
+
+        TESTS::
+
+            sage: s = AA(2).sqrt(); A = matrix(SR, [[s, 0], [2, s]]); B = matrix(RR, [[0, 1], [0, 0]])
+            sage: (A + B).rank(), (B + A).rank(), (A + zero_matrix(RR, 2))[0, 0]^2 == 2, (A - B)[0, 0]
+            (1, 1, True, 1.414213562373095?)
+        """
+        if type(o).__name__ != "Expression":
+            return NotImplemented
+        try:
+            v = o.pyobject()
+        except TypeError:
+            return NotImplemented
+        from _sage_matrix import _inexact_parent, _ffmat, _sa
+        P = _inexact_parent(v)
+        if P is None:
+            return NotImplemented
+        if not v:
+            if op in "+-":
+                return -self if rev and op == "-" else self
+            if op == "/" and not rev:
+                raise ZeroDivisionError("symbolic division by zero")
+        P = _ffmat()._meet_ring(self.parent(), P)
+        a, b = (P(v), P(self)) if rev else (P(self), P(v))
+        return _sa().SR(a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b)
+
     def _binop(self, o, op, rev=False):
+        r = self._inexact_symbolic(o, op, rev)
+        if r is not NotImplemented:
+            return r
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -2197,21 +2230,14 @@ def _from_nf_element(x):
     K = x.parent()
     if x._is_rational():
         return AlgebraicNumber(None, [x._c[0]], None)
-    root = getattr(K, "_qqbar_embedding", None)
-    if root is not None:
-        return _embed_nf(x._c, root * K._d)
     if type(x) is _sage_nf.NumberFieldElement and list(K._f) == [1, 0, 1] and K._emb is None:
         return _embed_nf(x._c, _gaussian(0, 1))  # (as Sage: x^2 + 1's generator is I without an embedding too)
     n = _sage_nf._cyclo_order(K)
-    if not _sage_nf._nf_embedded(K) or (n is None and (K._n != 2 or K._f[1] != 0)):
+    if not _sage_nf._nf_embedded(K):
         raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
     if n is not None:
-        root = _root_of_unity(n)
-    else:
-        root = QQbar(-K._f[0]).sqrt()
-        if K._emb.startswith("-"):
-            root = -root
-    return _embed_nf(x._c, root)
+        return _embed_nf(x._c, _root_of_unity(n))
+    return _embed_nf(K._to_user(x._c), K._chosen_root())
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)

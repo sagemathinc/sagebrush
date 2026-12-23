@@ -131,11 +131,6 @@
   "owner": "univariate polynomials/runtime memory",
   "reason": "docstring text of the dense coefficient bound; refuses nothing"
  },
- "lib/_sage_poly.py :: _algebraic_extension :: raise NotImplementedError(\"distinct algebraic embeddings have the same display\") #0": {
-  "class": "coverage",
-  "owner": "sage",
-  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
- },
  "lib/_sage_poly.py :: _resultant_pow_peak :: peak, j, cap = 0, 1, k #0": {
   "class": "none",
   "owner": "univariate polynomials/runtime memory",
