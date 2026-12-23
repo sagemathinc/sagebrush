@@ -150,6 +150,12 @@ def _multiples(c, v, P, left):
     return ring_vector([c * a if left else a * c for a in v], P)
 
 
+def _polynomial(x):
+    """Whether x is an element of a polynomial ring."""
+    from _sage_series import _poly_elt
+    return _poly_elt(x)
+
+
 class _RingVector(Vector):
     """What SeriesVector and FractionVector share: entries in one ring, kept
     by a slice and a copy, and moved to a larger one by the arithmetic."""
@@ -263,8 +269,21 @@ class _RingVector(Vector):
     def __truediv__(self, other):
         if isinstance(other, (list, tuple)) or _is_ffvector(other):
             _refuse(self, other, "/")
-        one = self._ring(1) / other
-        return ring_vector([a / other for a in self], one.parent())
+        S = self._ring
+        poly = type(S).__name__ == "SeriesRing_" and _polynomial(other)
+        if poly:
+            from _sage_series import LaurentSeriesRing, _frac
+            ZZ, k = _sa().ZZ, other.parent().base_ring()
+            if not other and (k is ZZ or k.is_field()):
+                raise ZeroDivisionError("division by zero")
+            if k is ZZ and S._base is ZZ and S._laurent and other.parent().variable_names() == (S._name,):
+                # (ZZ((t)) refuses 1/2)
+                S = LaurentSeriesRing(_sa().QQ, S._name, S._dp)
+        R = (S(1) / other).parent()
+        if poly and type(R).__name__ == "SeriesRing_" and not (R._laurent and R._base.is_field()):
+            # (by a polynomial, a constant one too: over the field of Laurent series, as Sage)
+            R = LaurentSeriesRing(_frac(R._base), R._name, R._dp)
+        return ring_vector([S(a) / other for a in self], R)
 
     # in place: the vector operations (a new vector, as Sage's v += w), never
     # list concatenation or repetition
