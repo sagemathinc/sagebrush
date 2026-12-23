@@ -41,11 +41,12 @@ pass, and CI runs them.
   NumPy's iterator visits the array, so they agree to the last bit for a
   transposed, F-ordered, strided or reversed array too
   (`numpy-tests/test_reduce_order.py`). `mean`, `var` and `std` follow
-  NumPy's formulas. One gap remains: an operation's result (`a + 1`,
-  `astype`) is laid out in C order, where NumPy keeps an F-ordered or
-  transposed input's layout, so a reduction of such a result (a sum, a
-  mean, or `var` and `std` of it) can differ from NumPy's in the last bits;
-  `var` and `std` of the input itself agree.
+  NumPy's formulas. On ndarray inputs, `np.copy`, `np.array`, `np.asarray`
+  and `astype` keep memory order by default. Arithmetic such as `a + 1` can
+  still produce a C-ordered result where NumPy keeps an F-ordered or
+  transposed input's layout. A reduction of that result (a sum, mean, `var`
+  or `std`) can then differ from NumPy's in the last bits. `var` and `std` of
+  the input itself agree.
 - **Random:** NumPy's exact streams.
   - `np.random.seed` and `RandomState`: MT19937 with NumPy's legacy seeding,
     53-bit doubles, polar-method normals, masked-rejection integers, and
@@ -181,6 +182,11 @@ pass, and CI runs them.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
+- **`.flat`** reads and writes the array in C order, including through
+  transposed and strided views. Comparisons use all current elements in
+  that order without advancing the iterator, so `a.flat[a.flat != 2] = 0`
+  updates the matching elements. For a non-C-contiguous array, `np.asarray`
+  of the iterator makes a read-only copy and `flat.copy()` a writable one.
 
 **Not yet:**
 - object and structured arrays (string arrays, dtype `<Un`, support creation,
@@ -195,9 +201,7 @@ pass, and CI runs them.
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as
-  does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8);
-- `.flat` of a noncontiguous array is a read-only copy (writing through it
-  raises instead of reaching the array).
+  does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8).
 
 ## Speed
 
