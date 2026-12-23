@@ -275,3 +275,16 @@ test("a Python cell's forgotten name is not a MATLAB variable's _k_ spelling in 
     assert.equal(out, "     1    42\n");
   } finally { await interp.close(); }
 });
+
+test("Sage cells' private names from var() and function(): read in the cell, shown as its last line, each cell its own (#5576, #5577)", async () => {
+  const interp = await startInterpreter({ mode: "sage" });
+  try {
+    const out = new Map<string, string>(), shown = new Set<string>();
+    const code = ["a = var(['_u', '_v']); print(_u, _v)", "a = function('_foo'); print(a(2), _foo(2))", "var('_x')", "var(['_p', 'q'])", "print(q)", "function('_f _g'); print(_f(1) + _g(2))", "print(_u)"];
+    await runCells(interp, code.map((c, i) => ({ key: "c" + i, code: c })), { mode: "sage", seedOf: () => "0".repeat(64), timeoutMs: 20_000, onMessage: (k, m) => {
+      if (m.stream === "stdout") { out.set(k, (out.get(k) ?? "") + m.text); if (m.result) shown.add(k); }
+    } });
+    assert.deepEqual(code.map((_, i) => out.get("c" + i) ?? ""), ["_u _v\n", "_foo(2) _foo(2)\n", "_x\n", "(_p, q)\n", "q\n", "_f(1) + _g(2)\n", ""]);
+    assert.deepEqual([...shown], ["c2", "c3"]);
+  } finally { await interp.close(); }
+});

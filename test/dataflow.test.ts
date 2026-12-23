@@ -605,6 +605,27 @@ test("Sage var(): an assigned private var() binds the cell's own name too (Codex
   assert.equal(st.value.func.attr, "var");
 });
 
+test("Sage var() and function(): private names in a list, and a private function, are the cell's own (#5576, #5577)", () => {
+  const cell = (code: string) => { const tree: any = parse(code, "exec"); mangleLocals(tree, "abc", { sage: true }); return tree.body[0]; };
+  const ids = (t: any): any => (t._type === "Tuple" ? t.elts.map(ids) : t.id);
+  for (const code of ["a = var(['_u', 'v'])", "a = var(('_u', 'v'))"]) {
+    const st = cell(code);
+    assert.deepEqual(st.targets.map(ids), ["a", ["_cell_abc_u", "v"]], code);
+    assert.equal(st.value.func.attr, "var");
+    assert.equal(st.value.args[0].value, "_u v");
+  }
+  assert.deepEqual(cell("var(['_u'])").targets.map(ids), ["_cell_abc_u"]);
+  const f = cell("a = function('_foo', nargs=1)");
+  assert.deepEqual(f.targets.map(ids), ["a", "_cell_abc_foo"]);
+  assert.deepEqual([f.value.func.id, f.value.args[0].value, f.value.keywords.length], ["function", "_foo", 1]);
+  assert.deepEqual(cell("function('_f g')").targets.map(ids), [["_cell_abc_f", "g"]]);
+  // (left as written: a list entry that isn't one name (Sage refuses it), public names only, the cell's own function)
+  for (const code of ["var(['_u _v'])", "var(['_u'], '_v')", "function('foo')", "function('_f', 1)"]) assert.equal(cell(code)._type, "Expr", code);
+  const own: any = parse("function = str.upper\na = function('_foo')", "exec");
+  mangleLocals(own, "abc", { sage: true });
+  assert.deepEqual(own.body[1].targets.map(ids), ["a"]);
+});
+
 // ---- Codex's final round on #5436
 test("Sage var(): a reader takes the nearest definition above it, ordinary or var(): no false cycle, the rebinding kept (Codex #5436 final 1, 6)", () => {
   const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });

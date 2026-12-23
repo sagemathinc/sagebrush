@@ -1094,18 +1094,23 @@ const IDENT = /^[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*$/u;
 // A Sage cell's top-level `var('_x ...')` naming private names: it would set
 // the global _x, shared by every cell; as `_x, ... = SR.var('_x ...')` (which
 // sets no global) it binds the cell's own _x, renamed as the cell's other
-// private names are.  In place, in pyparse's tree.
+// private names are.  `function('_f ...')` binds the cell's own _f from its value too.  In place, in pyparse's tree.
 function privateVars(tree: Node): void {
-  // (a var the cell binds itself, from that statement on, is the cell's own: not rewritten)
-  let shadowed = false;
+  // (a var or function the cell binds itself, from that statement on, is the cell's own: not rewritten)
+  const shadowed = new Set<string>();
   tree.body = tree.body.flatMap((st: any) => {
-    const was = shadowed;
-    if (topBinds(st).has("var")) shadowed = true;
+    const was = new Set(shadowed);
+    for (const n of topBinds(st)) if (n === "var" || n === "function") shadowed.add(n);
     // (the call alone, or its value assigned: the private names bound too, as the cell's own)
     const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
-    if (was || call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return [st];
-    if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
-    const names = call.args.flatMap((a: any) => a.value.split(/[\s,]+/).filter(Boolean));
+    if (call?._type !== "Call" || call.func._type !== "Name" || !call.args.length) return [st];
+    const by: string = call.func.id;
+    if ((by !== "var" && by !== "function") || was.has(by) || (by === "function" && call.args.length > 1)) return [st];
+    // (var(['_u', '_v']): each entry one name, as Sage reads a list or tuple given alone)
+    const list = by === "var" && call.args.length === 1 && (call.args[0]._type === "List" || call.args[0]._type === "Tuple");
+    const given: any[] = list ? call.args[0].elts : call.args;
+    if (!given.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
+    const names: string[] = given.flatMap((a: any) => (list ? [a.value] : a.value.split(/[\s,]+/).filter(Boolean)));
     if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return [st];
     const pos = { lineno: st.lineno, col_offset: st.col_offset, end_lineno: st.end_lineno, end_col_offset: st.end_col_offset };
     const name = (id: string) => ({ _type: "Name", id, ctx: { _type: "Store" }, ...pos });
@@ -1114,15 +1119,16 @@ function privateVars(tree: Node): void {
     // (one string: SR.var('a b') gives a tuple for several names; keywords
     // such as domain= kept)
     const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
-    const value = { ...call, func, args: [arg] };
+    // (function's own value, called as written)
+    const value = by === "function" ? call : { ...call, func, args: [arg] };
     // (annotated: the names bound first, then the annotated target from them, its annotation kept)
-    if (st._type === "AnnAssign") {
+    // (the call alone: its value shown still, where it is the cell's last line)
+    if (st._type !== "Assign") {
       const load = (id: string) => ({ _type: "Name", id, ctx: { _type: "Load" }, ...pos });
       const got = names.length === 1 ? load(names[0]) : { _type: "Tuple", elts: names.map(load), ctx: { _type: "Load" }, ...pos };
       return [{ _type: "Assign", targets: [target], value, type_comment: null, ...pos }, { ...st, value: got }];
     }
-    const targets = st._type === "Assign" ? [...st.targets, target] : [target];
-    return [{ _type: "Assign", targets, value, type_comment: null, ...pos }];
+    return [{ _type: "Assign", targets: [...st.targets, target], value, type_comment: null, ...pos }];
   });
 }
 
