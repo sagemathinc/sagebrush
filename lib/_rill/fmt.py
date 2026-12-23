@@ -53,21 +53,21 @@ def half_unit_choices(vals, digits):
         after = int(("%.*e" % (digits + 2, abs(x))).split("e")[0].replace(".", "")[-3:])
         if abs(after - 500) > (2 if digits < 14 else 140):
             continue
-        from fractions import Fraction
-        v = Fraction(abs(x))
-        k = e if v >= Fraction(10) ** e else e - 1
+        import fractions
+        v = fractions.Fraction(abs(x))
+        k = e if v >= fractions.Fraction(10) ** e else e - 1
         place = k - digits + 1
-        q = v / Fraction(10) ** place
+        q = v / fractions.Fraction(10) ** place
         m = math.floor(q)
-        if abs(place) < 22 or abs(q - m - Fraction(1, 2)) * 2 ** 53 >= q:
+        if abs(place) < 22 or abs(q - m - fractions.Fraction(1, 2)) * 2 ** 53 >= q:
             continue
         near[abs(x)] = [(k + 1, 1) if n == 10 ** digits else (k, len(str(n).rstrip("0"))) for n in (m, m + 1)]
         if len(near) > 6:
             return None
     if not near:
         return []
-    from itertools import product
-    tables = [dict(zip(near, way)) for way in product(*near.values())]
+    import itertools
+    tables = [dict(zip(near, way)) for way in itertools.product(*near.values())]
     return [lambda x, digits, t=t: t.get(abs(x)) or _significant(x, digits) for t in tables]
 
 

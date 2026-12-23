@@ -1482,37 +1482,37 @@
   },
   "rill-tests/print/test_34.R#mark-half-unit-2-digits-refused": {
    "class": "not-implemented",
-   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   },
   "rill-tests/print/test_34.R#mark-half-unit-5-digits-refused": {
    "class": "not-implemented",
-   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   },
   "rill-tests/print/test_34.R#mark-half-unit-7-digits-refused": {
    "class": "not-implemented",
-   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   },
   "rill-tests/print/test_34.R#mark-half-unit-small-refused": {
    "class": "not-implemented",
-   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   },
   "rill-tests/print/test_34.R#mark-half-unit-14-digits-refused": {
    "class": "not-implemented",
-   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   },
   "rill-tests/print/test_34.R#mark-half-unit-last-digit-0-refused": {
    "class": "not-implemented",
-   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   },
   "rill-tests/print/test_34.R#mark-half-unit-prettynum-refused": {
    "class": "not-implemented",
-   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   }
  },
