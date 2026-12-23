@@ -203,15 +203,62 @@
   "owner": "Sage kernel",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
+ "lib/_sage_matrix.py :: Matrix.elementary_divisors :: budget = _limits.finalize()[\"poly.work\"] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix.py :: Matrix.elementary_divisors :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix.py :: Matrix.elementary_divisors :: raise NotImplementedError(\"polynomial elementary divisors require QQ coefficients\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported parent or enumeration, independent of size"
+ },
+ "lib/_sage_matrix.py :: Matrix.elementary_divisors :: return polynomial_divisors(rows, R, self.ncols(), budget) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
  "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than ZZ or QQ, or given eigenvalues, is not implemented in sagebrush\") #0": {
   "class": "coverage",
   "owner": "linear algebra",
   "reason": "jordan_form over a base ring other than ZZ or QQ, or with given eigenvalues: unsupported options, not a cap"
  },
+ "lib/_sage_matrix.py :: Matrix.maxspin :: def maxspin(self, v): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_matrix.py :: Matrix.maxspin :: return _maxspin(self, v) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Krylov sequence method name or dimension check"
+ },
  "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix over %s is not available in sagebrush yet\" % (self._base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
+ },
+ "lib/_sage_matrix.py :: MatrixSpace_.list :: raise NotImplementedError(\"cannot list an infinite set\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported parent or enumeration, independent of size"
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
@@ -407,6 +454,25 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _maxspin :: def _maxspin(A, v): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_matrix.py :: _maxspin :: ff._check_field_work(R, 2 * n**3, \"maxspin\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix.py :: _maxspin :: raise TypeError(\"incompatible dimensions for maxspin\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Krylov sequence method name or dimension check"
  },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",

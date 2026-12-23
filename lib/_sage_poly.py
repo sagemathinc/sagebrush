@@ -1540,7 +1540,8 @@ class Polynomial:
     def _nf_lift(self, other):
         # Extend coefficients, preserving the indeterminate in either order.
         nf = _sys.modules.get("_sage_nf")
-        if nf is not None and isinstance(other, nf.NumberFieldElement):
+        # (by type(other): isinstance may read an operand's own __class__)
+        if nf is not None and issubclass(type(other), nf.NumberFieldElement):
             if type(other) is not nf.NumberFieldElement:
                 other = other._K(other)  # (an element of an order)
             other = other._pushout_scalar()
@@ -2160,8 +2161,17 @@ class Polynomial:
             sage: R.<x> = QQ[]
             sage: (x^2 - 1).lcm(x^2 + 2*x + 1)
             x^3 + x^2 - x - 1
+
+        Over QQ it is monic, as Sage's (#3133)::
+
+            sage: (x^2/2 - 1).lcm(x/3 + 1), (2*x^2 + 4).lcm(3*x - 3)
+            (x^3 + 3*x^2 - 2*x - 6, x^3 - x^2 + 2*x - 2)
         """
-        return (self * other).quo_rem(self.gcd(other))[0]
+        m = (self * other).quo_rem(self.gcd(other))[0]
+        # (over a field Sage's lcm is monic; over ZZ it is left as it was)
+        if m._c and m._ring._base is not ZZ:
+            m = m.monic()
+        return m
 
     def xgcd(self, other):
         """(g, s, t) with g = s*self + t*other: g the monic gcd, and s, t the
@@ -2303,17 +2313,27 @@ class Polynomial:
         return _sa().PolynomialRing(self._ring._base, str(var))(self._c)
 
     def resultant(self, other):
-        """The resultant, by the Euclidean algorithm over QQ.
+        """The resultant, by modular reduction after clearing denominators.
 
         EXAMPLES::
 
             sage: R.<x> = ZZ[]
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
+            sage: f, g = 2*x^5 + 3*x + 1, 3*x^3 - 5
+            sage: f.resultant(g), g.resultant(f), f.discriminant()
+            (-24028, 24028, 547664)
+            sage: h, k = f/7, g/11
+            sage: h.resultant(k), k.resultant(h), h.discriminant()
+            (-24028/55240493, 24028/55240493, 547664/5764801)
+            sage: S.<t> = QQ[]
+            sage: a, b = S([2/3, -5/7, 3/10, 1/6]), S([5/14, -7/12, 3/8])
+            sage: a.resultant(b), b.resultant(a), a.discriminant(), b.discriminant()
+            (12193/13335840, 12193/13335840, -93473/171500, -197/1008)
 
-        The result is admitted before it is computed: five times its size
-        bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
-        share of one polynomial computation::
+        The memory check before the computation uses Hadamard's bound
+        ||a||^deg b ||b||^deg a on the integral resultant and allows
+        for reconstruction and denominator powers::
 
             sage: try:  # sagebrush only
             ....:     R(2^100000 + 1).resultant(x^100000 + 1)
@@ -2347,11 +2367,16 @@ class Polynomial:
         # the Euclidean algorithm over QQ grew its remainders' coefficients)
         da, A = a._integral()
         db, B = b._integral()
-        _admit_resultant(A, B)
-        r = _F(poly.resultant(A, B)) / (_F(da) ** b.degree() * _F(db) ** a.degree())
-        if over_qq:
-            return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
-        return _norm(r)
+        _admit_resultant(A, B, da, db)
+        r = poly.resultant(A, B)
+        if not over_qq:
+            return _sa().Integer(r)
+        # Fraction division would run math.gcd's remainder loop in the
+        # host on two integers of up to millions of bits. Sage's integer
+        # gcd routes large operands to the engine's guarded half-gcd.
+        d = da ** (len(B) - 1) * db ** (len(A) - 1) if r else 1
+        g = _sa().gcd(r, d)
+        return _sa().Rational._from_coprime_ints(r // g, d // g)
 
     def discriminant(self):
         """The discriminant.
@@ -2866,19 +2891,28 @@ def _admit_terms(n, what):
         raise _memguard.memory_guard(what, n * 8, _MAX_DENSE_COEFFS * 8, "one polynomial", fixed=True)
 
 
-def _admit_resultant(A, B):
+def _admit_resultant(A, B, da=1, db=1):
     """Refuse a resultant that cannot fit the memory share of one polynomial
     computation (_capacity.poly_share), before the engine builds it: at the
     end of the call the result (its bound's size, b bytes), its hex string
-    (2b) and the serialized reply (2b) coexist, 5b in all; the Chinese
-    remaindering before them holds less.  A constant operand's power holds
-    more before them (_resultant_pow_peak): the larger of the two."""
+    (2b) and the serialized reply (2b) coexist, 5b in all. Allow
+    separately for powering, the wasm CRT tree and normalization."""
     import _capacity
     import _memguard
-    need = 5 * _resultant_bound_bits(A, B) // 8
+    size = (_resultant_bound_bits(A, B) + 7) // 8
+    need = 5 * size
     if len(A) == 1 or len(B) == 1:
         c, e = (A[0], len(B) - 1) if len(A) == 1 else (B[0], len(A) - 1)
         need = max(need, _resultant_pow_peak(c, e))
+    elif _sys.implementation.name == "pyjs":
+        # Linear live space: a pair of words per 30 result bits,
+        # digit powers and geometrically shrinking subtree products.
+        # Allow the bigint gcd's 160x workspace for large products,
+        # reductions and transform scratch, plus both residue vectors.
+        need = 160 * size + 8 * (len(A) + len(B)) + 4096
+    if da != 1 or db != 1:
+        bits = (da - 1).bit_length() * (len(B) - 1) + (db - 1).bit_length() * (len(A) - 1)
+        need = max(need, 5 * ((bits + 8) // 8))
     limit = _capacity.poly_share()
     if limit is None:
         limit = _ENGINE_POLY_DEFAULT_BYTES
