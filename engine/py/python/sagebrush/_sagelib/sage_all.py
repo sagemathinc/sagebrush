@@ -3434,7 +3434,7 @@ def _nf_gcd(args, listed, op):
     if i is None:
         return None
     r, rest = args[i], args[:i] + args[i + 1:]
-    if listed:
+    if listed or len(args) > 2:  # (Sage takes two arguments or a list)
         r, rest = r.parent()(op == "lcm"), args
     for a in rest:
         r = getattr(r, op)(a)
