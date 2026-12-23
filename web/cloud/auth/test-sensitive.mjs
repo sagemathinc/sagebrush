@@ -30,6 +30,8 @@ const NOT_SENSITIVE = {
   "/api/fleet/v1/pairings/lookup": "shows the pending pairing a typed code names; approving it is fleet.pair_approve",
   "/api/remote/v1/revoke": "ends the account's own remote access: it only takes access away",
   "/api/relay/token": "mints the signed-in account's own short-lived relay token",
+  "/api/relay/v1/tokens": "makes and lists the account's own relay tokens for its agent hosts: no page makes one yet, so there is no sign-in step",
+  "/api/relay/v1/tokens/revoke": "ends one of the account's own relay tokens: it only takes access away",
   // the backup store: requests signed with its own keys, no person's session
   "/v1/owner-key": "gives a volume's owner key again to a request signed with the store's admin key",
   "/v1/tokens": "mints a volume's storage credentials for a request signed with its owner key",
