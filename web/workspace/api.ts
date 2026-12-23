@@ -37,8 +37,7 @@ import { isBoard } from "../board/doc";
 import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep } from "./board-pictures";
 import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
-import { lowestWatermark } from "./sync-outbox";
-import { syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
+import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
@@ -2298,9 +2297,10 @@ export class Workspace {
       const cur = await this.mustStat(q);
       if (expect && (cur.kind !== expect.kind || cur.created !== expect.created || cur.fid !== expect.fid || (cur.kind !== "file" && cur.ref !== expect.ref))) throw new WorkspaceError("conflict", `${q} was moved or replaced meanwhile`);
       if (expect?.rev !== undefined && (cur.kind === "folder" || (await this.revNow(cur)) !== expect.rev)) throw new WorkspaceError("conflict", `${q} was changed meanwhile`);
-      const taken = new Set((await this.list(TRASH)).map((x) => x.path));
+      // (a name that only looks the same is taken too: the move would refuse it)
+      const taken = new Set((await this.list(TRASH)).map((x) => x.path.normalize("NFC")));
       const [base, ext] = splitExt(nameOf(q));
-      const dest = freePath(TRASH, base, ext, (x) => taken.has(x));
+      const dest = freePath(TRASH, base, ext, (x) => taken.has(x.normalize("NFC")));
       if (!dest) throw new WorkspaceError("limit", "Trash is full: empty it first");
       // (the caller's own condition, checked holding the lock, right before the move: a page that switched meanwhile
       // to a document inside what goes refuses here, B1's the correctness review R2 on #447; admitted, the page holds its navigation
@@ -2324,9 +2324,9 @@ export class Workspace {
       if (expect && !sameTrashed(e, expect)) throw new WorkspaceError("missing", `${nameOf(expect.trashed?.from ?? expect.path)} was already restored or deleted`);
       if (!e.trashed) throw new WorkspaceError("invalid", within(e.path, TRASH) ? "restore the folder it is in" : `${e.path} isn't in Trash`);
       const from = e.trashed.from, folder = parentOf(from);
-      const taken = new Set((await this.list(folder).catch(() => [] as Entry[])).map((x) => x.path));
+      const taken = new Set((await this.list(folder).catch(() => [] as Entry[])).map((x) => x.path.normalize("NFC"))); // (as in remove)
       const [base, ext] = splitExt(nameOf(from));
-      const dest = taken.has(from) ? freePath(folder, base, ext, (x) => taken.has(x)) : from;
+      const dest = taken.has(from.normalize("NFC")) ? freePath(folder, base, ext, (x) => taken.has(x.normalize("NFC"))) : from;
       if (!dest) throw new WorkspaceError("limit", `no free name in ${folder}`);
       await this.admitAt(admit, "restore", "destination", dest);
       return (await this.move(e.path, dest, "restore", null))[0];
