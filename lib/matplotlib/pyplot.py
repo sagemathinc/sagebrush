@@ -22,7 +22,7 @@ import operator
 import os
 import sys as _sys
 import re as _re
-from collections.abc import Sequence as _Sequence
+from collections.abc import MappingView as _MappingView, Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
 from _graphics import Primitive as _Primitive, _fmt as _svg_num, _finite
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
@@ -398,6 +398,27 @@ def _plot_lines(sx, sy):
     return max(ncx, ncy) if ncx and ncy else 0
 
 
+def _plot_data(v):
+    """plot's x or y as NumPy reads it: a dict, a read-only view of one or a set is one object, never its keys or
+    members (float()'s TypeError as a coordinate, never a line through them; a dict isn't indexed, so a defaultdict
+    gains no key); a dict's view, a deque, a range or another sequence is its items, one of sequences their rows"""
+    import types
+    if isinstance(v, (dict, types.MappingProxyType, set, frozenset)):
+        return [v]
+
+    def sequence(t):
+        return issubclass(t, _Sequence) and not issubclass(t, (str, bytes, bytearray, memoryview, list, tuple)) \
+            and not hasattr(t, "tolist") and not hasattr(t, "__array__")
+
+    if sequence(type(v)) or isinstance(v, _MappingView):
+        v = list(v)
+    if isinstance(v, (list, tuple)):
+        rows = tuple(t for t in {type(t) for t in v} if sequence(t))
+        if rows:
+            v = [list(t) if isinstance(t, rows) else t for t in v]
+    return v
+
+
 def _rows(v):
     """plot's x or y with each row that is a NumPy array of one or more dimensions as a list (a list of NumPy rows is
     a 2-D array to NumPy); anything else as it is"""
@@ -420,7 +441,7 @@ def _plot_groups(args):
         else:
             x, y = None, a
         fmt = args.pop(0) if args and isinstance(args[0], str) else ""
-        groups.append((None if x is None else _rows(x), _rows(y), fmt))
+        groups.append((None if x is None else _rows(_plot_data(x)), _rows(_plot_data(y)), fmt))
     return groups, none_x
 
 
@@ -2019,14 +2040,19 @@ def _lim_args(axis, lo, hi, kw):
     """set_xlim/set_ylim's arguments as matplotlib's: (lo, hi) as one pair, the aliases xmin/xmax (ymin/ymax), emit,
     auto (default False), any other keyword a TypeError; a NaN or infinite limit refused.  Returns (lo, hi, auto,
     emit)."""
-    from numbers import Real
     names = ("left", "right", "xmin", "xmax") if axis == "x" else ("bottom", "top", "ymin", "ymax")
-    if hi is None and lo is not None and not isinstance(lo, (str, bytes)) \
-            and (hasattr(lo, "__iter__") or hasattr(lo, "__getitem__")) and getattr(lo, "ndim", 1) != 0:
+    pair = None
+    if hi is None and lo is not None and not isinstance(lo, (str, bytes)):
         # (any pair: a tuple, an array, a range, a generator, an object of the old sequence protocol (__getitem__
-        # alone), as matplotlib's np.iterable takes them; unpacked as Python does, a third item not read past)
+        # alone), whatever iter() takes, as matplotlib's np.iterable; a 0-d array, which it refuses, is one limit)
+        try:
+            pair = iter(lo)
+        except TypeError:
+            pass
+    if pair is not None:
+        # (unpacked as Python does, a third item not read past)
         import itertools
-        items = list(itertools.islice(iter(lo), 3))
+        items = list(itertools.islice(pair, 3))
         if len(items) != 2:
             # (the count in the message for an exact list, tuple or dict, as Python's unpacking gives it; not for a
             # subclass or another sequence)
@@ -2048,11 +2074,25 @@ def _lim_args(axis, lo, hi, kw):
         if hi is not None:
             raise TypeError("Cannot pass both '%s' and '%s'" % (names[1], names[3]))
         hi = vmax
-    for v in (lo, hi):
-        _text_lim(axis, v)
-        if isinstance(v, Real) and not math.isfinite(v):
-            raise ValueError("Axis limits cannot be NaN or Inf")
+    lo, hi = [_lim_number(axis, v) for v in (lo, hi)]
     return lo, hi, auto, emit
+
+
+def _lim_number(axis, v):
+    """a limit as the number it stands for, made before anything of the axis changes: one that isn't a number is
+    refused here, and every Axes sharing the axis keeps its limits"""
+    from numbers import Real
+    _text_lim(axis, v)
+    if v is None:
+        return None
+    np = _sys.modules.get("numpy")
+    if np is not None and isinstance(v, np.ndarray):
+        # (an array of one element is its value; a NaN in one is not refused by matplotlib, which widens the view)
+        return float(v.reshape(-1)[0] if v.ndim and v.size == 1 else v)
+    f = v if isinstance(v, Real) else float(v)  # (a Decimal)
+    if not math.isfinite(f):
+        raise ValueError("Axis limits cannot be NaN or Inf")
+    return f
 
 
 def _text_lim(axis, v):
@@ -4004,6 +4044,10 @@ class Axes:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
         groups, none_x = _plot_groups(args)
         self._check_plot_groups(groups, none_x, kw)
+        if any(isinstance(v, bytes) for x, y, _ in groups for v in (x, y)):
+            # (one category to matplotlib, b"34" itself; refused, never read as its byte values)
+            raise NotImplementedError("plot: bytes as x or y (matplotlib's categories) is not supported by Sagebrush's "
+                                      "matplotlib")
         # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
         # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
@@ -4020,9 +4064,11 @@ class Axes:
                         g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         out = []
         for x, y, fmt in groups:
+            sy = _plot_shape(y)
+            if not _plot_lines(_plot_shape(x) if x is not None else sy[:1], sy):
+                continue  # (no columns, so no line: the values not converted)
             # (a None among the coordinates kept, as matplotlib's object array, read back as given and drawn as a gap)
             ys = _list(y, keep_none=True)
-            sy = _plot_shape(y)
             sx = _plot_shape(x) if x is not None else (len(ys),)
             if len(sx) > 1 or len(sy) > 1:
                 # (a 2-D x or y: one line per column, a single column used with each of the other's, as matplotlib's
@@ -6725,6 +6771,9 @@ class Axes:
             view = self._xlim() if a == "x" else self._ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
+        if lo is not None and self._opts.get(a + "scale") == "log" and not (math.isfinite(lo) and math.isfinite(hi)):
+            # (a NaN or infinity from a 0-d array: matplotlib's LogLocator gives 1 to 10, in the limits' direction)
+            lo, hi = (10, 1) if lo > hi else (1, 10)
         _same_limits(lo, hi, a)
         # (auto: True autoscales the axis again from the next data, the limits given its view until then; None keeps
         # it as it was, autoscaling or not; False, the default, stops it, as matplotlib's)
