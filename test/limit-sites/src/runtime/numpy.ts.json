@@ -499,7 +499,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: a NumPy integer no double holds is a scalar, and an __array__ raising AttributeError is none, as NumPy's"
  },
- "src/runtime/numpy.ts :: ownArray :: if (Obj.getattr(v, \"ndim\") !== 1) return raise(T.NotImplementedError, \"\"); #0": {
+ "src/runtime/numpy.ts :: ownArray :: if (Obj.getattr(v, \"ndim\", 1) !== 1) return raise(T.NotImplementedError, \"\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: only a one-dimensional column is read by iterating; another object raises its own refusal"

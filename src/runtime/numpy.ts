@@ -9518,7 +9518,11 @@ function elemObj(a: any, p: number): any {
 }
 
 // the array an item of the data makes of itself (__array__), null for any other item. One whose array isn't supported
-// here is refused; a pandas column of dates or categories is its values one by one when the dtype given is object
+// here is a Refused; a pandas column or index of dates or categories is its values one by one when the dtype given is
+// object
+class Refused {
+  constructor(readonly error: unknown, readonly len: number) {}
+}
 function ownArray(v: any, discovered: boolean): any {
   let m: any;
   try {
@@ -9535,7 +9539,7 @@ function ownArray(v: any, discovered: boolean): any {
   const ways = [() => viaArrayProtocol(v, OBJ_DT, undefined, true, m, true, [], true), () => viaArrayProtocol(v, null, undefined, true, m, true, [], true),
     () => Obj.callObj(Obj.getattr(v, "to_numpy"), []),
     () => {
-      if (Obj.getattr(v, "ndim") !== 1) return raise(T.NotImplementedError, "");
+      if (Obj.getattr(v, "ndim", 1) !== 1) return raise(T.NotImplementedError, "");
       const items = O.toArray(v), a = objEmpty([items.length]);
       items.forEach((e: any, i: number) => (a.data[i] = e));
       return a;
@@ -9549,8 +9553,10 @@ function ownArray(v: any, discovered: boolean): any {
       refused ??= e;
     }
   }
-  // (its elements are what the array holds: refused, never the item itself taken for one)
-  throw refused;
+  // (its elements are what the array would hold: never the item itself taken for one)
+  const shape = Obj.getattr(v, "shape", null);
+  if (!Array.isArray(shape) || typeof shape[0] !== "number") throw refused;
+  return new Refused(refused, shape[0]);
 }
 
 // Python data -> an object array, as np.array(x, dtype=object): the shape is
@@ -9616,6 +9622,8 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }, limit = 
     // one-dimensional arrays: counted before it is built)
     let views = 0, values = 0, rangeBytes = 0;
     let read: [number, any][] | null = null;
+    // (an item whose elements aren't supported here: refused if the walk goes into this level, else kept whole)
+    let refused: Refused | null = null;
     for (let k = 0; k < level.length; k++) {
       poll();
       if (level[k] instanceof FlatIter && inArr[k] !== 2) {
@@ -9636,14 +9644,19 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }, limit = 
         if (!Array.isArray(v)) rangeBytes += len * rangeItemBytes(v);
       } else {
         let own = k > 0 && n < 0 ? null : ownArray(v, discovered);
+        const no = own instanceof Refused ? own : null;
+        if (no !== null) {
+          refused ??= no;
+          own = null;
+        }
         if (own !== null && shape.length === 0) limit = OBJ_MAXDIMS;
         if (own !== null && own.ndim === 0) {
           // (x's own array without dimensions: its value; an item's, the item as it is)
           if (shape.length === 0) return toObj(own);
           own = null;
         }
-        const items = own !== null || (k > 0 && n < 0) ? null : bufferItems(v) !== null ? O.toArray(v) : userSeq(v);
-        len = own !== null ? own.shape[0] : items === null ? -1 : items.length;
+        const items = own !== null || no !== null || (k > 0 && n < 0) ? null : bufferItems(v) !== null ? O.toArray(v) : userSeq(v);
+        len = no !== null ? no.len : own !== null ? own.shape[0] : items === null ? -1 : items.length;
         if (own !== null) {
           (read ??= []).push([k, v]);
           level[k] = own;
@@ -9673,6 +9686,7 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }, limit = 
       cutArray();
       break;
     }
+    if (refused !== null) throw refused.error;
     shape.push(n);
     // (the next level has as many items as the array so far has elements: admitted as an object array before
     // it is built, so shared sublists, [x, x] nested, can't grow the walk past it; and the walk's own memory
