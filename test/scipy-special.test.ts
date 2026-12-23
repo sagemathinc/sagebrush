@@ -172,6 +172,28 @@ print(rel(float(sc.betainc(0.5, 0.5, 1 - 1e-9)), 0.9999798683154395) <= 2.3e-16,
   assert.equal(out.trim(), "True True True True 0.0 0.0 0.5 nan nan True");
 });
 
+test("the inverses of the incomplete gamma and beta functions and the fractions of E_1 and Gamma(a, x): mpmath's values", () => {
+  // (betaincinv for a, b near 0, where I_x rounds to y on a wide stretch of x: the exact root, 1/2, 0.75's neighbour
+  // and 1/2 at y = 0.375 for the complement; roots that underflow for tiny a are 0; the smallest a >= 15 far below
+  // the mean; then roots ill-conditioned by 1/a, whose allowance is a few eps |log y|/a)
+  const out = py(`
+import scipy.special as sc, math
+import _sage_ec, _special
+near = lambda v, r, tol: abs(v - r) <= tol * abs(r) or (v, r, abs(v - r) / abs(r))
+print(sc.betaincinv(3*2**-58, 5*2**-58, 0.625) == 0.5, sc.betainccinv(3*2**-58, 5*2**-58, 0.375) == 0.5,
+      sc.betaincinv(1e-300, 1.0, 0.625) == 0, sc.gammaincinv(1e-300, 0.9) == 0,
+      sc.betaincinv(1e-300, 1e-300, 0.3) == 0, sc.betaincinv(1e-300, 1e-300, 0.7) == 1)
+print(near(float(sc.betaincinv(15.848931924611133, 100.0, 1e-300)), 7.403844770614745e-21, 1e-15), near(float(sc.betaincinv(0.0039810717055349734, 15.848931924611133, 0.1)), 2.3762018028919644e-253, 1e-13),
+      near(float(sc.gammaincinv(0.0017782794100389228, 0.5)), 2.939993547686327e-170, 2e-13), near(float(sc.gammainccinv(31.622776601683793, 1e-300)), 819.4577772992625, 1e-15))
+print(*[near(_sage_ec._e1(x), r, 5e-16) for x, r in [(1.0009765625, 0.21902502768063672), (1.5, 0.10001958240663265),
+      (2.75, 0.017978938215454408), (7.25, 8.71483086165607e-05), (33.0, 1.3713843484487465e-16), (130.5, 1.6057173636554764e-59),
+      (304.5, 1.8720768340431777e-135), (700.25, 1.0950073987746018e-307)]], _sage_ec._e1(800.0))
+print(*[near(_special._gammainc_cf(a, x), r, 1e-15) for a, x, r in [(0.0054794344, 1.7165659, 0.40642060580860195), (0.5, 1.6, 0.511080950422781), (3.0, 4.5, 0.3429355281207133),
+      (100.5, 130.25, 0.029938529516345527), (10000.0, 12000.0, 0.0004985125731084918), (1140.7228574242015, 3243.6428681194093, 0.00047518107101440744)]])
+`);
+  assert.equal(out.trim(), ["True True True True True True", "True True True True", "True ".repeat(8) + "0.0", "True ".repeat(6).trim()].join("\n"));
+});
+
 test("scipy.special.gammaincinv and gammainccinv at the largest finite a: the largest double, as SciPy's, never inf (daybreak3's B1)", () => {
   const out = py(`
 import sys

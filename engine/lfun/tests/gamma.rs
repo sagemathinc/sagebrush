@@ -68,6 +68,29 @@ fn gamma_inc_with_negative_re_a_against_mpmath() {
 
 const ALLOW_NEG: f64 = 4e-12;
 
+// Where the fraction's terms fall, rise again and then fall for good: a loop that stops at the first small term was off
+// by up to 3e-4 of max(|Gamma(a)|, |Gamma(a, z)|) (at the first point), against tests/gamma_late_reference.txt (mpmath,
+// by gen/gamma_late_reference.py).
+#[test]
+fn gamma_inc_where_the_fraction_converges_late() {
+    let rows: Vec<Vec<f64>> = include_str!("gamma_late_reference.txt")
+        .lines()
+        .map(|l| l.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect())
+        .collect();
+    assert_eq!(rows.len(), 60);
+    let mut worst = 0f64;
+    for v in rows {
+        let (a, z) = (C64::new(v[0], v[1]), C64::new(v[2], v[3]));
+        let want = C64::new(v[4], v[5]);
+        let g = gamma_inc(a, z).unwrap();
+        let scale = (ln_gamma(a).unwrap().re - want.re).max(0.0).exp();
+        let err = ((g.ln - want).exp() * g.m - 1.0).abs() / scale;
+        worst = worst.max(err);
+        assert!(err < 2e-12, "Gamma({:?}, {:?}): error {:.1e}", a, z, err);
+    }
+    eprintln!("Gamma(a, z), late convergence: largest error {:.2e}", worst);
+}
+
 #[test]
 fn the_audit_witness() {
     // Gamma(-40 - 5i, 30i) (PARI and mpmath agree): it was -1.49e-54 + 2.77e-55 i
