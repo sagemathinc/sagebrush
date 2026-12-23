@@ -1259,7 +1259,7 @@ class Renderer {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
         [o, j] = this.opt(n.kids, j); [o, j] = this.opt(n.kids, j);
-        const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%"; c2.box = [this.str(w), ctx.box];
+        const [w, j2] = this.arg(n.kids, j); const width = this.miniCss?.(this.str(w), c2) || cssDim(this.str(w)) || "100%";
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
         this.inMini = (this.inMini || 0) + 1;
         try { this.walk(n.kids.slice(j2 + 1), c2, flow); } finally { this.inMini--; }

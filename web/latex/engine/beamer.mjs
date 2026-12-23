@@ -16,6 +16,10 @@ function slideStyle(opt) {
   //  (William's L1, Nov 10; style.ts, page.ts))
   return "aspect-ratio:" + w + "/" + h + ";--sfs:" + (size * 0.3528 / w * 100).toFixed(3) + ";--spx:" + (25.4 / 100 / w * 100).toFixed(4);
 }
+// (a millimetre in points; and Computer Modern Sans's em, in points, at the sizes of each class option's \tiny ... \Huge, as
+//  pdfLaTeX gives them: a hex digit of TYPE says which of EMS)
+const MM = 2.84528, EMS = [5.313, 6.375, 7.438, 8.5, 9.25, 10, 10.95, 11.75, 14.1, 16.25, 19.5, 23.4, 28.08, 33.69, 40.43, 48.51];
+const TYPE = { 8: "0012356789", 9: "0123456789", 10: "02345789ab", 11: "13456789ab", 12: "1356789abb", 14: "135789abcd", 17: "35789abcde", 20: "5789abcdef" };
 let esc, OV_STEPS_MAX, colWidth, SIZE_EM;
 export function install(proto, CMDS, deps) {
   ({ esc, OV_STEPS_MAX, colWidth, SIZE_EM } = deps);
@@ -174,31 +178,45 @@ export function install(proto, CMDS, deps) {
       ctx.st.al = "";
       return [o, j, ' class="bcols' + (row ? " spread" : "") + (ov ? ' ov" data-ov="' + esc(spec) + '" data-ovm="' + mode : "") + '"' + (row ? ' style="width:' + row + '"' : "")];
     },
-    // The width of a row given w, or null; ctx.colCss is then its columns' style. A length is a share of the slide's width
-    // (cqw), whatever the row is in: the text (the paper less 1 cm a side) is the slide less its padding (style.ts
-    // .slide-body, 1.1em a side); outside a frame, with no slide, one of what the row is in. A part of the text around the row is a % of it, and a column's of the row's; of a row
-    // with a length, ctx.box says what the part is of (the widths of the columns and minipages around it, inmost first).
-    // The space before a column has no width of its own: a justified line (style.ts .spread) gives it its part of the
-    // free width, and none is left where a column is not shown
-    columnCss(w, ctx) {
-      const paper = slidePaper(this.clsOpt)[0], type = slideType(this.clsOpt), text = (paper - 20) * 2.84528;
-      // (Computer Modern Sans's em, at the size around the row)
-      const em = type * 0.995 * (SIZE_EM[ctx.st.size === "=" ? ctx.st.inh : ctx.st.size] ?? 1);
-      const f = /^\s*(\d*\.?\d*)\s*\\(?:textwidth|linewidth|columnwidth|hsize)/.exec(w ?? ""), row = f ? (f[1] || 1) * 100 : 0, box = ctx.box;
-      const pt = (s, of) => { const m = /^([\d.]+)(%|pt|em|ex)$/.exec(colWidth(s)) ?? [0, 100, "%"]; return m[1] * (m[2] === "%" ? around(of) / 100 : { pt: 1, em, ex: em * 0.444 }[m[2]]); };
-      const around = (b) => b ? pt(b[0], b[1]) : text;
-      const wide = (x, of) => ctx.slide ? (x / text * (100 - 2.2 * type * 35.28 / paper)).toFixed(3) + "cqw" : of ? (x / of * 100).toFixed(3) + "%" : x.toFixed(3) + "pt";
-      const line = around(box), least = ctx.slide ? 0 : 1; // (outside a frame, a width a % is of is not 0)
-      const rowPt = Math.max(least, row ? row / 100 * line : w ? pt(w, box) : 0);
-      ctx.colCss = (s, c, flow) => {
-        const v = colWidth(s);
-        c.box = [s, box];
-        if (!w) return "width:" + v;
-        const x = Math.max(least, pt(s, box)); c.box = [x.toFixed(3) + "pt"];
-        flow.block('<span style="font-size:0"> </span>');
-        return "width:" + (row && v.endsWith("%") ? (parseFloat(v) / row * 100).toFixed(3) + "%" : wide(x, rowPt));
+    // The lengths of columns and minipages, as pdfLaTeX has them: pt(s), the length s in points, a part of the text one of
+    // ctx.box (the width of the column or minipage around, in points; none: the text's); part(s), that part, or null of
+    // another length (a bare number a part too, colWidth's own rule; what can't be read all of it); css(x, of), x points
+    // as a share of the slide's width (cqw), whatever they are in: the text (the paper less 1 cm a side) is the slide less
+    // its padding (style.ts .slide-body, 1.1em a side); outside a frame, with no slide, one of what it is in
+    lengths(ctx) {
+      const [pw, ph] = slidePaper(this.clsOpt).map((x) => x * MM), type = slideType(this.clsOpt), text = pw - 20 * MM;
+      const em = EMS[parseInt(TYPE[type][Object.keys(SIZE_EM).indexOf(ctx.st.size === "=" ? ctx.st.inh : ctx.st.size || "")] ?? TYPE[type][4], 16)];
+      const units = { __proto__: null, pt: 1, bp: 1.00375, px: 1.00375, pc: 12, dd: 1.07, cc: 12.84, sp: 1 / 65536, mm: MM, cm: 10 * MM, in: 72.27, em, ex: em * 0.444,
+        "\\paperwidth": pw, "\\paperheight": ph, "\\textheight": ph - 4 };
+      const read = (s) => {
+        const m = /^([-+\s]*)(\d*[.,]?\d*)\s*(?:true\s*)?(\\[a-z]+|[a-z]{2})?/i.exec(s), k = units[m[3]?.replace(/^\w+/, (x) => x.toLowerCase())];
+        const n = m[1].split("-").length % 2 ? m[2] ? parseFloat(m[2].replace(",", ".")) || 0 : 1 : 0;
+        return k ? [null, Math.min(16384, n * k)] : [!m[3] || /^\\(textwidth|linewidth|columnwidth|hsize)$/.test(m[3]) ? Math.min(100, n) : 1];
       };
-      return w && (row ? row.toFixed(3) + "%" : wide(rowPt, line));
+      const line = ctx.box ?? text;
+      return {
+        line, part: (s) => read(s)[0], pt: (s) => { const [n, x] = read(s); return x ?? n * line; },
+        css: (x, of) => ctx.slide ? (x / text * (100 - 220 * type * 0.3528 * MM / pw)).toFixed(3) + "cqw" : of ? (x / of * 100).toFixed(3) + "%" : x.toFixed(3) + "pt",
+      };
+    },
+    // a minipage's width in a frame, or a column's in a row with none (outside a frame, as it was); ctx.box set to it for the lengths in it
+    miniCss(s, ctx) {
+      const { part, pt, css } = this.lengths(ctx), n = part(s); ctx.box = pt(s);
+      return ctx.slide && (n == null ? css(ctx.box) : (n * 100).toFixed(2) + "%");
+    },
+    // The width of a row given w, or null; ctx.colCss is then its columns' style: a part of the text a % of what the row is
+    // in, and a column's of the row's. The space before a column has no width of its own: a justified line (style.ts
+    // .spread) gives it its part of the free width, and none is left where a column is not shown
+    columnCss(w, ctx) {
+      const { line, part, pt, css } = this.lengths(ctx), row = w && part(w), least = ctx.slide ? 0 : 1; // (outside a frame, a width a % is of is not 0)
+      const rowPt = Math.max(least, w ? pt(w) : 0), pc = (x) => (x * 100).toFixed(3) + "%";
+      ctx.colCss = (s, c, flow) => {
+        if (!w) return "width:" + (this.miniCss(s, c) || colWidth(s));
+        const n = part(s), x = c.box = Math.max(least, pt(s));
+        flow.block('<span style="font-size:0"> </span>');
+        return "width:" + (row && n != null ? pc(n / row) : css(x, rowPt));
+      };
+      return w && (row ? pc(row) : css(rowPt, line));
     },
     // an overlay command's argument (after its <spec>): shown, as every step is; \invisible's takes its room, unseen
     overlayArg(nodes, i, ctx, flow, mode) {
