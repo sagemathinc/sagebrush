@@ -138,6 +138,13 @@ test("hyperu with a subnormal negative a", () => {
 });
 
 // Exact values: rational sums, mpmath at 60 digits, and the integral of U at 110.
+test("hyp1f1 where b - a is no double", () => {
+  // (the asymptotic series at 80 digits)
+  close(M(-0.27206504589981506, -382640033666.1719, -1.9613633058053493e113), -2.827497692159036669e27);
+  close(M(4.177561210549111, -718574554116129.5, -6142148710060744), 1.8259307973174208e-4);
+  close(M(.3949903836075279, -970034880.3956184, -578379242987.3748), .051775576363849526);
+});
+
 test("parameters near the largest and smallest doubles, and a polynomial next to its zero", () => {
   close(M(-2, 1e18, 1.000000001e18), -2e-27, 1e-12); // (the recurrence's variances cancel too)
   close(M(-5, 1.8609030492616086e25, 1.8609030492616088e25), -4.998616400713285e-66, 1e-12);

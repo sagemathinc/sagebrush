@@ -159,6 +159,7 @@ function gammaFactor(z: number, low: number, sign: number) {
   logFactor(add2(l, add2([.9189385332046728, -3.878294158067242e-17],
     [r * (1 / 12 - q * (1 / 360 - q * (1 / 1260 - q * (1 / 1680 - q / 1188)))), 0])), sign);
 }
+/** x^(p + low), low at most a rounding of p. */
 function powerFactor(x: number, p: number, low: number) {
   product.err += EPS * 4;
   if (abs(p) < 100) {
@@ -330,7 +331,9 @@ function laterRatio(c: number, d: number, j: number): number {
 // Large x > 0, DLMF 13.7.1, for M or its reflection. The part left out,
 // Gamma(b)/Gamma(b-a) x^-a, enters as an error.
 function growing(a: number, low: number, b: number, x: number, e0: number): number {
-  const c = b - a, cl = tail(b, -a, c) - low, d = 1 - a, dl = tail(1, -a, d) - low;
+  // a may be a rounded difference with b, and low as large as b - a or a - b
+  // (for |b| from 1e8 or so): the pairs are normalized.
+  const c0 = b - a, [c, cl] = two(c0, tail(b, -a, c0) - low), d = 1 - a, dl = tail(1, -a, d) - low;
   let s = 1, t = 1, mass = 0, ok = false;
   for (let j = 0; j < 400; ++j) {
     const r = termRatio((c + j) + cl, (d + j) + dl, j + 1, x);
@@ -343,7 +346,7 @@ function growing(a: number, low: number, b: number, x: number, e0: number): numb
   if (!ok) return result(NaN, Infinity);
   // log of x^-a 2F0(a, a-b+1; ; -1/x) in the part left out, from above.
   const rest = abs(c) * log1p((abs(a) + abs(c)) / x) - x;
-  const p = a - b, pl = tail(a, -b, p) + low, y = x + e0, base = EPS * (4 + 4 * mass / abs(s));
+  const p0 = a - b, [p, pl] = two(p0, tail(a, -b, p0) + low), y = x + e0, base = EPS * (4 + 4 * mass / abs(s));
   if (a > .05 && a <= 30 && abs(b) <= 30 && abs(c) <= 32 && y < 600) {
     const g = gamma(a, low), lx = log(x), left = abs(g / gamma(c, cl)) * exp((b - 2 * a) * lx + rest);
     const v = s * (gamma(b) / g) * (pow(x, p) * (1 + pl * lx)) * (y ? exp(y) : 1);
