@@ -1,0 +1,435 @@
+w {'buffering': 2147483648} -> OverflowError: Python int too large to convert to C int  | size 6
+w {'buffering': -2147483649} -> OverflowError: Python int too large to convert to C int  | size 6
+w {'buffering': 1180591620717411303424} -> OverflowError: Python int too large to convert to C int  | size 6
+w {'errors': '\x00'} -> ValueError: embedded null character  | size 6
+w {'newline': '\x00'} -> ValueError: embedded null character  | size 6
+w {'encoding': '\x00'} -> ValueError: embedded null character  | size 6
+w {'encoding': 'a\x00'} -> ValueError: embedded null character  | size 6
+w {'encoding': ''} -> LookupError: unknown encoding:   | size 0
+w {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 0
+w {'errors': ''} -> a file | size 0
+w {'errors': 'no-such'} -> a file | size 0
+w {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 0
+w {'newline': 'q'} -> ValueError: illegal newline value: q  | size 0
+w {'encoding': '', 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 0
+r {'buffering': 2147483648} -> OverflowError: Python int too large to convert to C int  | size 6
+r {'buffering': -2147483649} -> OverflowError: Python int too large to convert to C int  | size 6
+r {'buffering': 1180591620717411303424} -> OverflowError: Python int too large to convert to C int  | size 6
+r {'errors': '\x00'} -> ValueError: embedded null character  | size 6
+r {'newline': '\x00'} -> ValueError: embedded null character  | size 6
+r {'encoding': '\x00'} -> ValueError: embedded null character  | size 6
+r {'encoding': 'a\x00'} -> ValueError: embedded null character  | size 6
+r {'encoding': ''} -> LookupError: unknown encoding:   | size 6
+r {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6
+r {'errors': ''} -> a file | size 6
+r {'errors': 'no-such'} -> a file | size 6
+r {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+r {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6
+r {'encoding': '', 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+a {'buffering': 2147483648} -> OverflowError: Python int too large to convert to C int  | size 6
+a {'buffering': -2147483649} -> OverflowError: Python int too large to convert to C int  | size 6
+a {'buffering': 1180591620717411303424} -> OverflowError: Python int too large to convert to C int  | size 6
+a {'errors': '\x00'} -> ValueError: embedded null character  | size 6
+a {'newline': '\x00'} -> ValueError: embedded null character  | size 6
+a {'encoding': '\x00'} -> ValueError: embedded null character  | size 6
+a {'encoding': 'a\x00'} -> ValueError: embedded null character  | size 6
+a {'encoding': ''} -> LookupError: unknown encoding:   | size 6
+a {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6
+a {'errors': ''} -> a file | size 6
+a {'errors': 'no-such'} -> a file | size 6
+a {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+a {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6
+a {'encoding': '', 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+r+ {'buffering': 2147483648} -> OverflowError: Python int too large to convert to C int  | size 6
+r+ {'buffering': -2147483649} -> OverflowError: Python int too large to convert to C int  | size 6
+r+ {'buffering': 1180591620717411303424} -> OverflowError: Python int too large to convert to C int  | size 6
+r+ {'errors': '\x00'} -> ValueError: embedded null character  | size 6
+r+ {'newline': '\x00'} -> ValueError: embedded null character  | size 6
+r+ {'encoding': '\x00'} -> ValueError: embedded null character  | size 6
+r+ {'encoding': 'a\x00'} -> ValueError: embedded null character  | size 6
+r+ {'encoding': ''} -> LookupError: unknown encoding:   | size 6
+r+ {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6
+r+ {'errors': ''} -> a file | size 6
+r+ {'errors': 'no-such'} -> a file | size 6
+r+ {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+r+ {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6
+r+ {'encoding': '', 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+wb {'buffering': 2147483648} -> OverflowError: Python int too large to convert to C int  | size 6
+wb {'buffering': -2147483649} -> OverflowError: Python int too large to convert to C int  | size 6
+wb {'buffering': 1180591620717411303424} -> OverflowError: Python int too large to convert to C int  | size 6
+wb {'errors': '\x00'} -> ValueError: embedded null character  | size 6
+wb {'newline': '\x00'} -> ValueError: embedded null character  | size 6
+wb {'encoding': '\x00'} -> ValueError: embedded null character  | size 6
+wb {'encoding': 'a\x00'} -> ValueError: embedded null character  | size 6
+wb {'encoding': ''} -> ValueError: binary mode doesn't take an encoding argument  | size 6
+wb {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6
+wb {'errors': ''} -> ValueError: binary mode doesn't take an errors argument  | size 6
+wb {'errors': 'no-such'} -> ValueError: binary mode doesn't take an errors argument  | size 6
+wb {'buffering': 0} -> a file | size 0
+wb {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6
+wb {'encoding': '', 'buffering': 0} -> ValueError: binary mode doesn't take an encoding argument  | size 6
+x {'buffering': 2147483648} -> OverflowError: Python int too large to convert to C int  | size 6
+x {'buffering': -2147483649} -> OverflowError: Python int too large to convert to C int  | size 6
+x {'buffering': 1180591620717411303424} -> OverflowError: Python int too large to convert to C int  | size 6
+x {'errors': '\x00'} -> ValueError: embedded null character  | size 6
+x {'newline': '\x00'} -> ValueError: embedded null character  | size 6
+x {'encoding': '\x00'} -> ValueError: embedded null character  | size 6
+x {'encoding': 'a\x00'} -> ValueError: embedded null character  | size 6
+x {'encoding': ''} -> FileExistsError: [Errno 17] File exists: 'BASE/f'  | size 6
+x {'encoding': 'no-such'} -> FileExistsError: [Errno 17] File exists: 'BASE/f'  | size 6
+x {'errors': ''} -> FileExistsError: [Errno 17] File exists: 'BASE/f'  | size 6
+x {'errors': 'no-such'} -> FileExistsError: [Errno 17] File exists: 'BASE/f'  | size 6
+x {'buffering': 0} -> FileExistsError: [Errno 17] File exists: 'BASE/f'  | size 6
+x {'newline': 'q'} -> FileExistsError: [Errno 17] File exists: 'BASE/f'  | size 6
+x {'encoding': '', 'buffering': 0} -> FileExistsError: [Errno 17] File exists: 'BASE/f'  | size 6
+missing r buffering=0 -> FileNotFoundError: [Errno 2] No such file or directory: 'BASE/none/x'  | size 6
+missing w buffering=0 -> FileNotFoundError: [Errno 2] No such file or directory: 'BASE/none/x'  | size 6
+missing r+ buffering=0 -> FileNotFoundError: [Errno 2] No such file or directory: 'BASE/none/x'  | size 6
+missing a buffering=0 -> FileNotFoundError: [Errno 2] No such file or directory: 'BASE/none/x'  | size 6
+missing rb buffering=0 -> FileNotFoundError: [Errno 2] No such file or directory: 'BASE/none/x'  | size 6
+missing x buffering=0 -> FileNotFoundError: [Errno 2] No such file or directory: 'BASE/none/x'  | size 6
+mode NUL -> ValueError: embedded null character  | size 6
+open(None, 'r') -> TypeError: expected str, bytes or os.PathLike object, not NoneType  | size 6
+open(None, 'w') -> TypeError: expected str, bytes or os.PathLike object, not NoneType  | size 6
+open(None, 'rb+') -> TypeError: expected str, bytes or os.PathLike object, not NoneType  | size 6
+open(-1, 'r') -> ValueError: negative file descriptor  | size 6
+open(-1, 'w') -> ValueError: negative file descriptor  | size 6
+open(-1, 'rb+') -> ValueError: negative file descriptor  | size 6
+open(NUL, 'r') -> ValueError: embedded null byte  | size 6
+open(NUL, 'w') -> ValueError: embedded null byte  | size 6
+open(NUL, 'rb+') -> ValueError: embedded null byte  | size 6
+open(bytes NUL, 'r') -> ValueError: embedded null byte  | size 6
+open(bytes NUL, 'w') -> ValueError: embedded null byte  | size 6
+open(bytes NUL, 'rb+') -> ValueError: embedded null byte  | size 6
+open(float, 'r') -> TypeError: expected str, bytes or os.PathLike object, not float  | size 6
+open(float, 'w') -> TypeError: expected str, bytes or os.PathLike object, not float  | size 6
+open(float, 'rb+') -> TypeError: expected str, bytes or os.PathLike object, not float  | size 6
+open(2**40, 'r') -> TypeError: expected str, bytes or os.PathLike object, not int  | size 6
+open(2**40, 'w') -> TypeError: expected str, bytes or os.PathLike object, not int  | size 6
+open(2**40, 'rb+') -> TypeError: expected str, bytes or os.PathLike object, not int  | size 6
+open(-2**40, 'r') -> TypeError: expected str, bytes or os.PathLike object, not int  | size 6
+open(-2**40, 'w') -> TypeError: expected str, bytes or os.PathLike object, not int  | size 6
+open(-2**40, 'rb+') -> TypeError: expected str, bytes or os.PathLike object, not int  | size 6
+open(list, 'r') -> TypeError: expected str, bytes or os.PathLike object, not list  | size 6
+open(list, 'w') -> TypeError: expected str, bytes or os.PathLike object, not list  | size 6
+open(list, 'rb+') -> TypeError: expected str, bytes or os.PathLike object, not list  | size 6
+open(I(-1), 'r') -> ValueError: negative file descriptor  | size 6
+open(I(-1), 'w') -> ValueError: negative file descriptor  | size 6
+open(I(-1), 'rb+') -> ValueError: negative file descriptor  | size 6
+open(P(int), 'r') -> TypeError: expected P.__fspath__() to return str or bytes, not int  | size 6
+open(P(int), 'w') -> TypeError: expected P.__fspath__() to return str or bytes, not int  | size 6
+open(P(int), 'rb+') -> TypeError: expected P.__fspath__() to return str or bytes, not int  | size 6
+open(P(None), 'r') -> TypeError: expected P.__fspath__() to return str or bytes, not NoneType  | size 6
+open(P(None), 'w') -> TypeError: expected P.__fspath__() to return str or bytes, not NoneType  | size 6
+open(P(None), 'rb+') -> TypeError: expected P.__fspath__() to return str or bytes, not NoneType  | size 6
+open(P(NUL), 'r') -> ValueError: embedded null byte  | size 6
+open(P(NUL), 'w') -> ValueError: embedded null byte  | size 6
+open(P(NUL), 'rb+') -> ValueError: embedded null byte  | size 6
+open(complex, 'r') -> TypeError: expected str, bytes or os.PathLike object, not complex  | size 6
+open(complex, 'w') -> TypeError: expected str, bytes or os.PathLike object, not complex  | size 6
+open(complex, 'rb+') -> TypeError: expected str, bytes or os.PathLike object, not complex  | size 6
+NUL path, opener -> ValueError: embedded null byte  | size 6
+[]
+NUL path, 'r', opener -> ValueError: embedded null byte  | size 6
+[]
+fd r {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 closed
+opener r {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+['closed']
+fd r {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6 closed
+opener r {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6
+['closed']
+fd r {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6 closed
+opener r {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6
+['closed']
+fd r {'buffering': 1} -> a file | size 6 closed
+opener r {'buffering': 1} -> a file | size 6
+['closed']
+fd r {'closefd': False} -> a file | size 6 open
+fd r {'closefd': False, 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 open
+fd w {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 closed
+opener w {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 0
+['closed']
+fd w {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6 closed
+opener w {'newline': 'q'} -> ValueError: illegal newline value: q  | size 0
+['closed']
+fd w {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6 closed
+opener w {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 0
+['closed']
+fd w {'buffering': 1} -> a file | size 6 closed
+opener w {'buffering': 1} -> a file | size 0
+['closed']
+fd w {'closefd': False} -> a file | size 6 open
+fd w {'closefd': False, 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 open
+fd a {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 closed
+opener a {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+['closed']
+fd a {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6 closed
+opener a {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6
+['closed']
+fd a {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6 closed
+opener a {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6
+['closed']
+fd a {'buffering': 1} -> a file | size 6 closed
+opener a {'buffering': 1} -> a file | size 6
+['closed']
+fd a {'closefd': False} -> a file | size 6 open
+fd a {'closefd': False, 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 open
+fd r+ {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 closed
+opener r+ {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+['closed']
+fd r+ {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6 closed
+opener r+ {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6
+['closed']
+fd r+ {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6 closed
+opener r+ {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6
+['closed']
+fd r+ {'buffering': 1} -> a file | size 6 closed
+opener r+ {'buffering': 1} -> a file | size 6
+['closed']
+fd r+ {'closefd': False} -> a file | size 6 open
+fd r+ {'closefd': False, 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 open
+fd rb {'buffering': 0} -> a file | size 6 closed
+opener rb {'buffering': 0} -> a file | size 6
+['closed']
+fd rb {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6 open
+opener rb {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6
+[]
+fd rb {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6 open
+opener rb {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6
+[]
+fd rb {'buffering': 1} -> a file | size 6 closed
+opener rb {'buffering': 1} -> a file | size 6
+['closed']
+fd rb {'closefd': False} -> a file | size 6 open
+fd rb {'closefd': False, 'buffering': 0} -> a file | size 6 open
+fd wb {'buffering': 0} -> a file | size 6 closed
+opener wb {'buffering': 0} -> a file | size 0
+['closed']
+fd wb {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6 open
+opener wb {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6
+[]
+fd wb {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6 open
+opener wb {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6
+[]
+fd wb {'buffering': 1} -> a file | size 6 closed
+opener wb {'buffering': 1} -> a file | size 0
+['closed']
+fd wb {'closefd': False} -> a file | size 6 open
+fd wb {'closefd': False, 'buffering': 0} -> a file | size 6 open
+fd ab {'buffering': 0} -> a file | size 6 closed
+opener ab {'buffering': 0} -> a file | size 6
+['closed']
+fd ab {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6 open
+opener ab {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6
+[]
+fd ab {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6 open
+opener ab {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6
+[]
+fd ab {'buffering': 1} -> a file | size 6 closed
+opener ab {'buffering': 1} -> a file | size 6
+['closed']
+fd ab {'closefd': False} -> a file | size 6 open
+fd ab {'closefd': False, 'buffering': 0} -> a file | size 6 open
+fd r+b {'buffering': 0} -> a file | size 6 closed
+opener r+b {'buffering': 0} -> a file | size 6
+['closed']
+fd r+b {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6 open
+opener r+b {'newline': 'q'} -> ValueError: binary mode doesn't take a newline argument  | size 6
+[]
+fd r+b {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6 open
+opener r+b {'encoding': 'no-such'} -> ValueError: binary mode doesn't take an encoding argument  | size 6
+[]
+fd r+b {'buffering': 1} -> a file | size 6 closed
+opener r+b {'buffering': 1} -> a file | size 6
+['closed']
+fd r+b {'closefd': False} -> a file | size 6 open
+fd r+b {'closefd': False, 'buffering': 0} -> a file | size 6 open
+fd x {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 closed
+opener x {'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6
+['closed']
+fd x {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6 closed
+opener x {'newline': 'q'} -> ValueError: illegal newline value: q  | size 6
+['closed']
+fd x {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6 closed
+opener x {'encoding': 'no-such'} -> LookupError: unknown encoding: no-such  | size 6
+['closed']
+fd x {'buffering': 1} -> a file | size 6 closed
+opener x {'buffering': 1} -> a file | size 6
+['closed']
+fd x {'closefd': False} -> a file | size 6 open
+fd x {'closefd': False, 'buffering': 0} -> ValueError: can't have unbuffered text I/O  | size 6 open
+a folder's r -> IsADirectoryError: [Errno 21] Is a directory: FD  | size 6 open
+a folder's r, closefd=False -> IsADirectoryError: [Errno 21] Is a directory: FD  | size 6 open
+a folder's fdopen -> IsADirectoryError: [Errno 21] Is a directory: FD  | size 6 open
+a folder's rb -> IsADirectoryError: [Errno 21] Is a directory: FD  | size 6 open
+a folder's rb, closefd=False -> IsADirectoryError: [Errno 21] Is a directory: FD  | size 6 open
+a folder's fdopen -> IsADirectoryError: [Errno 21] Is a directory: FD  | size 6 open
+a folder, opener -> IsADirectoryError: [Errno 21] Is a directory: 'BASE'  | size 6
+a folder -> IsADirectoryError: [Errno 21] Is a directory: 'BASE'  | size 6
+a folder w -> IsADirectoryError: [Errno 21] Is a directory: 'BASE'  | size 6
+opener gives -1 -> ValueError: opener returned -1  | size 6
+opener gives 2147483648 -> OverflowError: Python int too large to convert to C int  | size 6
+opener gives 35184372088832 -> OverflowError: Python int too large to convert to C int  | size 6
+opener gives -35184372088832 -> OverflowError: Python int too large to convert to C int  | size 6
+opener gives True -> skipped | size 6
+opener gives 999 -> OSError: [Errno 9] Bad file descriptor  | size 6
+opener gives 'x' -> TypeError: expected integer from opener  | size 6
+opener gives None -> TypeError: expected integer from opener  | size 6
+opener gives 1.0 -> TypeError: expected integer from opener  | size 6
+fdopen(-1) -> ValueError: negative file descriptor  | size 6
+fdopen(2147483648) -> TypeError: expected str, bytes or os.PathLike object, not int  | size 6
+fdopen(999) -> OSError: [Errno 9] Bad file descriptor  | size 6
+open(I(fd)) -> b'abcdef' | size 6 open
+warning wb -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6
+warning, opener -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6
+[]
+warning, fd -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6 open
+warning ab -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6
+warning, opener -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6
+[]
+warning, fd -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6 open
+warning rb -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6
+warning, opener -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6
+[]
+warning, fd -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6 open
+warning r+b -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6
+warning, opener -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6
+[]
+warning, fd -> RuntimeWarning: line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used  | size 6 open
+a {} 6 None b'abcdefZ'
+a {} 6 b'abcdefZ'
+a {} seek(1) b'aZcdef'
+a {'buffering': 1} 6 None b'abcdefZ'
+a {'buffering': 1} 6 b'abcdefZ'
+a {'buffering': 1} seek(1) b'aZcdef'
+ab {} 6 None b'abcdefZ'
+ab {} 6 b'abcdefZ'
+ab {} seek(1) b'aZcdef'
+ab {'buffering': 0} 6 None b'abcdefZ'
+ab {'buffering': 0} 6 b'abcdefZ'
+ab {'buffering': 0} seek(1) b'aZcdef'
+a+ {} 6 '' b'abcdefZ'
+a+ {} 6 b'abcdefZ'
+a+ {} seek(1) b'aZcdef'
+a+ {'buffering': 1} 6 '' b'abcdefZ'
+a+ {'buffering': 1} 6 b'abcdefZ'
+a+ {'buffering': 1} seek(1) b'aZcdef'
+a+b {} 6 b'' b'abcdefZ'
+a+b {} 6 b'abcdefZ'
+a+b {} seek(1) b'aZcdef'
+a+b {'buffering': 0} 6 b'' b'abcdefZ'
+a+b {'buffering': 0} 6 b'abcdefZ'
+a+b {'buffering': 0} seek(1) b'aZcdef'
+1
+b'abcdefZ'
+readinto -> TypeError: readinto() argument 1 must be read-write bytes-like object, not bytes  | size 6
+readinto -> TypeError: readinto() argument 1 must be read-write bytes-like object, not str  | size 6
+readinto -> TypeError: readinto() argument 1 must be read-write bytes-like object, not int  | size 6
+0 b'abcdef'
+closed -> ValueError: I/O operation on closed file  | size 6
+0 b'abcdef'
+closed -> ValueError: I/O operation on closed file  | size 6
+readinto -> TypeError: readinto() argument must be read-write bytes-like object, not bytes  | size 6
+readinto -> TypeError: readinto() argument must be read-write bytes-like object, not str  | size 6
+readinto -> TypeError: readinto() argument must be read-write bytes-like object, not int  | size 6
+0 b'abcdef'
+closed -> ValueError: readinto of closed file  | size 6
+readinto1 -> TypeError: readinto1() argument must be read-write bytes-like object, not bytes  | size 6
+readinto1 -> TypeError: readinto1() argument must be read-write bytes-like object, not str  | size 6
+readinto1 -> TypeError: readinto1() argument must be read-write bytes-like object, not int  | size 6
+0 b'abcdef'
+closed -> ValueError: readinto of closed file  | size 6
+r+b -> TypeError: readinto() argument 1 must be read-write bytes-like object, not bytes  | size 6
+0
+whence -> OSError: [Errno 22] Invalid argument  | size 6
+whence -> 6 | size 6
+neg -> OSError: [Errno 22] Invalid argument  | size 6
+wb -> UnsupportedOperation: File not open for reading  | size 0
+r+b 0
+0 b'bcc'
+rb 0
+0 b'bcc'
+closed below -> OSError: [Errno 9] Bad file descriptor  | size 3
+closed below -> OSError: [Errno 9] Bad file descriptor  | size 3
+closed below -> OSError: [Errno 9] Bad file descriptor  | size 3
+closed below -> OSError: [Errno 9] Bad file descriptor  | size 6
+closed below -> OSError: [Errno 9] Bad file descriptor  | size 6
+closed below -> OSError: [Errno 9] Bad file descriptor  | size 6
+3 args -> TypeError: truncate() takes at most 2 arguments (3 given)  | size 6
+1 arg -> TypeError: truncate() missing required argument 'length' (pos 2)  | size 6
+0 args -> TypeError: truncate() missing required argument 'path' (pos 1)  | size 6
+kw -> None | size 4
+bad kw -> TypeError: truncate() missing required argument 'length' (pos 2)  | size 4
+twice -> TypeError: truncate() takes at most 2 arguments (3 given)  | size 4
+index -> None | size 5
+fd -> None | size 4
+ftruncate kw -> TypeError: posix.ftruncate() takes no keyword arguments  | size 4
+ftruncate kw -> TypeError: posix.ftruncate() takes no keyword arguments  | size 4
+ftruncate(I) -> None | size 1
+ftruncate 1 -> TypeError: ftruncate expected 2 arguments, got 1  | size 1
+ftruncate 3 -> TypeError: ftruncate expected 2 arguments, got 3  | size 1
+length -> TypeError: 'str' object cannot be interpreted as an integer  | size 1
+length -> TypeError: 'float' object cannot be interpreted as an integer  | size 1
+length -> None | size 1
+length -> OverflowError: Python int too large to convert to C long  | size 1
+neg -> OSError: [Errno 22] Invalid argument: 'BASE/f'  | size 1
+neg fd -> OSError: [Errno 22] Invalid argument  | size 1
+NUL -> ValueError: truncate: embedded null character in path  | size 1
+None -> TypeError: truncate: path should be string, bytes, os.PathLike or integer, not NoneType  | size 1
+list -> TypeError: truncate: path should be string, bytes, os.PathLike or integer, not list  | size 1
+-1 -> OSError: [Errno 14] Bad address: -1  | size 1
+2**40 -> OverflowError: fd is greater than maximum  | size 1
+folder -> IsADirectoryError: [Errno 21] Is a directory: 'BASE'  | size 1
+bytes -> None | size 0
+P -> None | size 3
+P(int) -> TypeError: expected P.__fspath__() to return str or bytes, not int  | size 3
+read only -> OSError: [Errno 22] Invalid argument  | size 3 open
+read only -> OSError: [Errno 22] Invalid argument  | size 3 open
+True
+fsync fd -> None | size 3
+fsync F(fd) -> None | size 3
+fsync I(fd) -> TypeError: argument must be an int, or have a fileno() method.  | size 3
+fsync F(I) -> TypeError: fileno() returned a non-integer  | size 3
+fsync F('a') -> TypeError: fileno() returned a non-integer  | size 3
+fsync -1 -> ValueError: file descriptor cannot be a negative integer (-1)  | size 3
+fsync F(-1) -> ValueError: file descriptor cannot be a negative integer (-1)  | size 3
+fsync 2**31 -> OverflowError: Python int too large to convert to C int  | size 3
+fsync F(2**31) -> OverflowError: Python int too large to convert to C int  | size 3
+fsync None -> TypeError: argument must be an int, or have a fileno() method.  | size 3
+fsync 1.5 -> TypeError: argument must be an int, or have a fileno() method.  | size 3
+kw -> None | size 3
+none -> TypeError: fsync() missing required argument 'fd' (pos 1)  | size 3
+two -> TypeError: fsync() takes at most 1 argument (2 given)  | size 3
+bad kw -> TypeError: fsync() missing required argument 'fd' (pos 1)  | size 3
+fdatasync fd -> None | size 3
+fdatasync F(fd) -> None | size 3
+fdatasync I(fd) -> TypeError: argument must be an int, or have a fileno() method.  | size 3
+fdatasync F(I) -> TypeError: fileno() returned a non-integer  | size 3
+fdatasync F('a') -> TypeError: fileno() returned a non-integer  | size 3
+fdatasync -1 -> ValueError: file descriptor cannot be a negative integer (-1)  | size 3
+fdatasync F(-1) -> ValueError: file descriptor cannot be a negative integer (-1)  | size 3
+fdatasync 2**31 -> OverflowError: Python int too large to convert to C int  | size 3
+fdatasync F(2**31) -> OverflowError: Python int too large to convert to C int  | size 3
+fdatasync None -> TypeError: argument must be an int, or have a fileno() method.  | size 3
+fdatasync 1.5 -> TypeError: argument must be an int, or have a fileno() method.  | size 3
+kw -> None | size 3
+none -> TypeError: fdatasync() missing required argument 'fd' (pos 1)  | size 3
+two -> TypeError: fdatasync() takes at most 1 argument (2 given)  | size 3
+bad kw -> TypeError: fdatasync() missing required argument 'fd' (pos 1)  | size 3
+truncate(3) b'abc'
+truncate(0) b''
+truncate(8) b'abcdef\x00\x00'
+ftruncate(2) b'ab'
+None
+os.open, truncated b'XY'
+b'abc'
+0o700
+0o600
+0o600
+0o700
+0o700
+0o500
+0o600
+["'\\udcff'", "'d\\udcfe'"] [b'd\xfe', b'\xff'] True True
+False
+False

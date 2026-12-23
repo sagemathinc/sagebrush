@@ -85,7 +85,7 @@ function fn(m: any, name: string, f: any) {
 // are the runtime's own, called only by its Python-written modules.
 export const ARITY: Record<string, Record<string, [number, number]>> = {
   // (os's functions are written (...a) to pass their errors through oserr)
-  os: { getcwd: [0, 0], chdir: [1, 1], listdir: [0, 1], mkdir: [1, 2], makedirs: [1, 3], remove: [1, 1], unlink: [1, 1], rmdir: [1, 1], rename: [2, 2], replace: [2, 2], stat: [1, 1], lstat: [1, 1], open: [2, 3], chmod: [2, 2], utime: [1, 2] },
+  os: { getcwd: [0, 0], chdir: [1, 1], listdir: [0, 1], mkdir: [1, 2], makedirs: [1, 3], remove: [1, 1], unlink: [1, 1], rmdir: [1, 1], rename: [2, 2], replace: [2, 2], stat: [1, 1], lstat: [1, 1], open: [2, 3], chmod: [2, 2], utime: [1, 2], },
   sys: { audit: [1, Infinity], getsizeof: [1, 2] },
   gc: { set_threshold: [1, 3] },
 };
@@ -2650,6 +2650,17 @@ function letGo(h: number, close: boolean): any {
 // (lib/_pyjs_open.py's _waiting: writes what waits in a file's buffers, before its descriptor is put away and its path may
 // come to name another file or none)
 let heldWaiting: any = null;
+// (lib/_pyjs_open.py's _touching: os cuts a file that a program's unclosed files may have written, as CPython's reference
+// counting has closed the dropped ones by then: (its (device, inode), None before and the size it is cut to after, the
+// descriptor given, null for os.open's O_TRUNC). What was cut and not told would be written again when the program ends)
+let heldTouching: any = null;
+function touching<R>(st: any, fd: number | null, size: number, f: () => R): R {
+  const key = heldTouching !== null && st?.isFile() ? tuple([st.dev, st.ino]) : null;
+  if (key !== null && fd !== null) callObj(heldTouching, [key, null, fd]);
+  const r = f();
+  if (key !== null) callObj(heldTouching, [key, size, fd]);
+  return r;
+}
 function lendDescriptors(most: number): void {
   const fs = require("fs");
   for (const h of heldOpen) {
@@ -2761,9 +2772,15 @@ newBuiltinModule("_fs", (m) => {
       try { st = fs.fstatSync(fd); } catch (e: any) {
         if (!shim || fd > 2) throw e; // (the page's standard streams have no stat)
       }
+      // (a folder's descriptor is no file: the error names what open() was given, and closes nothing)
+      if (lent && st !== null && st.isDirectory()) throw markRaised(callObj(T.IsADirectoryError, [21, "Is a directory", getattr(owner, "name")]));
+      // (an os.open descriptor becomes a file's: as those opened here)
+      if (shim && lent && st !== null && fd > 2) fs.holdFd(fd);
       const file1 = st !== null && st.isFile(), chr = st !== null && !!st.isCharacterDevice?.();
       const tty = chr && isatty(fd);
       const known = lent ? cliPos.get(fd) : undefined;
+      // (opened to append, a descriptor starts at the end, whether its own writes append or not)
+      if (known !== undefined && k === "a" && file1) known.pos = st.size;
       const h = nextHeld++;
       heldFiles.set(h, {
         fd, path, flags, lent, owner: new WeakRef(owner), own: O.truth(own), key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
@@ -2781,6 +2798,21 @@ newBuiltinModule("_fs", (m) => {
   });
   fn(m, "on_put_away", (f: any) => {
     heldWaiting = f;
+    return null;
+  });
+  fn(m, "on_touch", (f: any) => {
+    heldTouching = f;
+    return null;
+  });
+  // (a standard stream that is a file, read whole by open(0): closed; a page's stays)
+  fn(m, "close_standard", (fd: any) => {
+    if (shim) return null;
+    try {
+      fdGone(fd);
+      fs.closeSync(fd);
+    } catch (e: any) {
+      return fderr(e);
+    }
     return null;
   });
   fn(m, "unhold", (h: any, close: any) => {
@@ -2858,6 +2890,9 @@ newBuiltinModule("_fs", (m) => {
   op("hseek", (f, off: any, whence: any) => {
     if (f.at === null) throw Object.assign(new Error("ESPIPE"), { code: "ESPIPE", errno: -29 });
     const o = Number(off), w = Number(whence), c = f.at;
+    if (w !== 0 && w !== 1 && w !== 2) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    // (the program may have closed its descriptor)
+    if (f.lent && !shim) fs.fstatSync(f.fd);
     if (shim) return fs.seekFd(f.fd, o, w);
     if (f.key === null) return 0; // (a device, always at 0)
     if (w === 1 && o === 0) return c.pos;
@@ -3188,18 +3223,41 @@ newBuiltinModule("os", (m) => {
     const r = m.fspath(p);
     return isinstance(r, T.bytes) ? callObj(getattr(r, "decode"), ["utf-8", "surrogateescape"]) : String(unbox(r));
   };
+  const shimFs = typeof fs.seekFd === "function";
+  const noDirFd = (dir_fd: any) => {
+    if (dir_fd !== null) raise(T.NotImplementedError, "dir_fd unavailable on this platform");
+  };
   wrap("getcwd", () => cwd());
   wrap("chdir", (p: any) => (chdir(pathStr(p)), null));
   wrap("listdir", (p: any = ".") => {
-    const names: string[] = fs.readdirSync(at(pathStr(p === null ? "." : p)));
+    const dir = at(pathStr(p === null ? "." : p));
+    let names: string[] = fs.readdirSync(dir);
+    // (a name that isn't UTF-8, which node gives as U+FFFD: its odd bytes as surrogates, os.fsdecode's, so that it names the file)
+    if (!shimFs && names.some((n) => n.includes("\ufffd"))) {
+      names = fs.readdirSync(dir, "buffer").map((b: Uint8Array) => callObj(getattr(new PyBytes(new Uint8Array(b)), "decode"), ["utf-8", "surrogateescape"]));
+    }
     // (a bytes path lists bytes names, as CPython's)
     return p !== null && isinstance(m.fspath(p), T.bytes) ? names.map((n) => callObj(getattr(n, "encode"), ["utf-8", "surrogateescape"])) : names;
   });
-  wrap("mkdir", (p: any, _mode: any = 0o777) => (fs.mkdirSync(at(pathStr(p))), null));
-  wrap("makedirs", (p: any, _mode: any = 0o777, exist_ok: any = false) => {
-    const q = at(pathStr(p));
-    if (fs.existsSync(q) && !O.truth(exist_ok)) fs.mkdirSync(q);
-    fs.mkdirSync(q, { recursive: true });
+  wrap("mkdir", (p: any, mode: any = 0o777, dir_fd: any = null) => {
+    noDirFd(dir_fd);
+    const q = pathStr(p), md = cInt(mode);
+    fs.mkdirSync(at(q), { mode: md });
+    return null;
+  });
+  m.mkdir.$sig = { args: ["path", "mode"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [0o777], kwdefaults: { dir_fd: null } };
+  // (mode is the last folder's, those above it as mkdir makes them)
+  wrap("makedirs", (p: any, mode: any = 0o777, exist_ok: any = false) => {
+    const q = at(pathStr(p)), md = cInt(mode);
+    const last = typeof q === "string" ? /^(.*?)\/+([^/]+)\/*$/.exec(q) : null;
+    if (fs.existsSync(q)) {
+      if (!O.truth(exist_ok)) fs.mkdirSync(q);
+    } else if (last !== null && last[2] !== "." && last[2] !== "..") {
+      if (last[1] !== "") fs.mkdirSync(last[1], { recursive: true });
+      fs.mkdirSync(q, { mode: md });
+      return null;
+    }
+    fs.mkdirSync(q, { recursive: true, mode: md });
     return null;
   });
   m.makedirs.$sig = { args: ["name", "mode", "exist_ok"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
@@ -3254,14 +3312,21 @@ newBuiltinModule("os", (m) => {
   });
   // (P3b-2, the design note the correctness and hardening reviews cleared: file descriptors, chmod, utime, access and the terminal's size,
   // which shutil needs. In the browser worker they are web/shims/fs.ts's own (its descriptor table, its live write
-  // checks, metadata kept for the session only); in the CLI, node's on the host's files. No call takes a descriptor in
-  // place of a path, or dir_fd: supports_fd and supports_dir_fd are empty, as on a platform without them)
-  m.supports_fd = callObj(T.set, [[]]);
+  // checks, metadata kept for the session only); in the CLI, node's on the host's files. Only truncate takes a descriptor in
+  // place of a path, and none dir_fd: supports_dir_fd is empty, as on a platform without it)
+  // (made at its first read, as supports_follow_symlinks)
+  const settleFd = (value: any) => Object.defineProperty(m, "supports_fd", { value, writable: true, enumerable: true, configurable: true });
+  Object.defineProperty(m, "supports_fd", {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      const v = callObj(T.set, [[m.truncate]]);
+      settleFd(v);
+      return v;
+    },
+    set: settleFd,
+  });
   m.supports_dir_fd = callObj(T.set, [[]]);
-  const shimFs = typeof fs.seekFd === "function";
-  const noDirFd = (dir_fd: any) => {
-    if (dir_fd !== null) raise(T.NotImplementedError, "dir_fd unavailable on this platform");
-  };
   // (an operation the browser's file system doesn't do: NotImplementedError, raised before any effect)
   const fdCall = <R>(f: () => R): R => {
     try {
@@ -3299,15 +3364,17 @@ newBuiltinModule("os", (m) => {
   wrap("open", (p: any, flags: any, mode: any = 0o777, dir_fd: any = null) => {
     noDirFd(dir_fd);
     const q = pathStr(p), fl = cInt(flags), md = cInt(mode);
+    let was: any = null;
+    if (heldTouching !== null && (fl & 512) !== 0) try { was = fs.statSync(at(q)); } catch {}
     if (shimFs) {
       try {
-        return fs.openSync(at(q), fl, md);
+        return touching(was, null, 0, () => fs.openSync(at(q), fl, md));
       } catch (e: any) {
         if (e?.unsupported) raise(T.NotImplementedError, String(e.message));
         throw e;
       }
     }
-    const fd = fs.openSync(at(q), hostOpenFlags(fl, fs.constants), md);
+    const fd = touching(was, null, 0, () => fs.openSync(at(q), hostOpenFlags(fl, fs.constants), md));
     cliPos.set(fd, { pos: 0, append: (fl & 1024) !== 0 });
     checkedFds.add(fd);
     return fd;
@@ -3379,35 +3446,83 @@ newBuiltinModule("os", (m) => {
     if (!isinstance(pos[0], T.int)) raise(T.TypeError, `invalid fd type (${callObj(T.str, [typeOf(pos[0])])}, expected integer)`);
     return callKw(getattr(importModule("_pyjs_open"), "open"), pos, names, values);
   };
-  wrap("truncate", (p: any, length: any) => {
-    if (typeof p === "number" || (isinstance(p, T.int) && !isinstance(p, T.str))) return callObj(m.ftruncate, [p, length]);
-    const q = pathStr(p), n = Number(cWide(length, "long"));
+  // (os's function name with CPython's argument parsing: each of args given once, by place or by name)
+  const clinic = (name: string, args: string[]) => {
+    const f = m[name];
+    const call = (pos: any[], names: string[], values: any[]): any => {
+      const n = pos.length + names.length;
+      if (n > args.length) raise(T.TypeError, `${name}() takes at most ${args.length} argument${args.length === 1 ? "" : "s"} (${n} given)`);
+      const a = args.map((k, i) => {
+        if (i < pos.length) return pos[i];
+        const j = names.indexOf(k);
+        return j >= 0 ? values[j] : raise(T.TypeError, `${name}() missing required argument '${k}' (pos ${i + 1})`);
+      });
+      return f(...a);
+    };
+    fn(m, name, (...a: any[]) => call(a, [], []));
+    m[name].$kw = call;
+    m[name].$argRange = [args.length, args.length];
+  };
+  // (the file cut or extended to n bytes)
+  const cutTo = (f: number, n: number): null => {
     if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
-    const fd = fs.openSync(at(q), shimFs ? 1 : fs.constants.O_WRONLY);
-    try { fs.ftruncateSync(fd, n); } finally { fs.closeSync(fd); }
+    touching(fs.fstatSync(fdOpen(f)), f, n, () => fs.ftruncateSync(f, n));
     return null;
+  };
+  wrap("truncate", (p: any, length: any) => {
+    // (CPython's path_converter with a descriptor allowed)
+    const isPath = isinstance(p, T.str) || isinstance(p, T.bytes);
+    if (!isPath && getattr(p, "__index__", null) !== null) {
+      const f = BigInt(O.index(p)), n = Number(cWide(length, "long"));
+      if (f > 2147483647n) raise(T.OverflowError, "fd is greater than maximum");
+      if (f < -2147483648n) raise(T.OverflowError, "fd is less than minimum");
+      if (f === -1n) throw markRaised(callObj(T.OSError, [14, "Bad address", p]));
+      return fdCall(() => cutTo(Number(f), n));
+    }
+    if (!isPath && getattr(p, "__fspath__", null) === null) raise(T.TypeError, `truncate: path should be string, bytes, os.PathLike or integer, not ${typeName(p)}`);
+    const q = pathStr(p), n = Number(cWide(length, "long"));
+    if (q.includes("\0")) raise(T.ValueError, "truncate: embedded null character in path");
+    // (a FIFO's open would wait for its reader: only a regular file can be cut)
+    const st = fs.statSync(at(q));
+    if (st.isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
+    if (n < 0 || !st.isFile()) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    const fd = fs.openSync(at(q), shimFs ? 1 : fs.constants.O_WRONLY | (fs.constants.O_NONBLOCK ?? 0));
+    try {
+      return cutTo(fd, n);
+    } finally {
+      fs.closeSync(fd);
+    }
   });
-  m.truncate.$sig = { args: ["path", "length"], posonly: 0, vararg: null, kwonly: [], kwarg: null, defaults: [], kwdefaults: {} };
+  clinic("truncate", ["path", "length"]);
   // (written to the disk itself: a browser's file is written when its write returns)
   for (const name of ["fsync", "fdatasync"] as const) {
-    m[name] = checkArity(builtin((fd: any) => fdCall(() => {
+    const sync = (fd: any) => fdCall(() => {
+      // (CPython's PyObject_AsFileDescriptor)
       if (!isinstance(fd, T.int)) {
         const fileno = getattr(fd, "fileno", null);
         if (fileno === null) raise(T.TypeError, "argument must be an int, or have a fileno() method.");
         fd = callObj(fileno, []);
+        if (!isinstance(fd, T.int)) raise(T.TypeError, "fileno() returned a non-integer");
       }
-      const f = fdOpen(cInt(fd));
+      const f = cInt(fd);
+      if (f < 0) raise(T.ValueError, `file descriptor cannot be a negative integer (${f})`);
+      fdOpen(f);
       if (shimFs) fs.fstatSync(f);
       else fs[`${name}Sync`](f);
       return null;
-    }), name), name, false);
+    });
+    fn(m, name, sync);
+    clinic(name, ["fd"]);
   }
-  fn(m, "ftruncate", (fd: any, length: any) => fdCall(() => {
-    const f = cInt(fd), n = Number(cWide(length, "long"));
-    if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
-    fs.ftruncateSync(fdOpen(f), n);
-    return null;
-  }));
+  fn(m, "ftruncate", (...a: any[]) => {
+    if (a.length !== 2) raise(T.TypeError, `ftruncate expected 2 arguments, got ${a.length}`);
+    return fdCall(() => {
+      const f = cInt(a[0]);
+      return cutTo(f, Number(cWide(a[1], "long")));
+    });
+  });
+  m.ftruncate.$argRange = [2, 2];
+  m.ftruncate.$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, "posix.ftruncate() takes no keyword arguments") : m.ftruncate(...pos));
   fn(m, "fstat", (fd: any) => fdCall(() => statResult(fs.fstatSync(fdOpen(cInt(fd))))));
   wrap("chmod", (p: any, mode: any, dir_fd: any = null, _follow_symlinks: any = true) => {
     noDirFd(dir_fd);

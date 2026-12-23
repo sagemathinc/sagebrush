@@ -58,5 +58,15 @@
   "class": "none",
   "owner": "python",
   "reason": "CPython 3.14's own errors for a file's mode, whence or a size past a C long: not a Sagebrush limit"
+ },
+ "lib/_pyjs_open.py :: _opened :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
+ },
+ "lib/_pyjs_open.py :: open :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
  }
 }

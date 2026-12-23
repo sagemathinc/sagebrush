@@ -61,6 +61,11 @@
   "owner": "python",
   "reason": "data replay layer (LIMIT-M1-1, the CORRECTNESS review): _fs.read_nofollow's native max, an integer in 0..READ_NOFOLLOW_MAX (50,000,000, one entry's cap) checked before any open; else 'bad-max'. The buffer is min(max, size)+1. Refuses only the replay read, no user computation"
  },
+ "src/runtime/modules.ts :: cutTo :: if (f > 2147483647n) raise(T.OverflowError, \"fd is greater than maximum\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
+ },
  "src/runtime/modules.ts :: factorial :: if (n > LLONG_MAX) raise(T.OverflowError, `factorial() argument should not exceed ${LLONG_MAX}`); #0": {
   "class": "2+3",
   "owner": "python",
@@ -172,11 +177,6 @@
   "class": "coverage",
   "owner": "python",
   "reason": "os.open/chmod/utime/access(dir_fd=): no directory descriptors here (supports_dir_fd is empty), refused with CPython's own message on a platform without dir_fd, before any effect"
- },
- "src/runtime/modules.ts :: noDirFd :: if (e?.unsupported) raise(T.NotImplementedError, String(e.message)); #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "an os.open form the browser's virtual file system doesn't do (O_DIRECTORY, a folder, O_TRUNC read-only, unknown flags): NotImplementedError saying so, before any effect (P3b-2 design note, SEC cleared)"
  },
  "src/runtime/modules.ts :: norm :: const e = callKw(getattr(importModule(\"_memguard\"), \"memory_guard\"), [what, norm(needBytes), norm(limitBytes), allowanceFor], [\"fixed\"], [fixed]); #0": {
   "class": "none",
@@ -341,6 +341,11 @@
   "class": "coverage",
   "owner": "python",
   "reason": "os.system: no shell to run a command in, so NotImplementedError saying so, before any effect (never a pretended exit status)"
+ },
+ "src/runtime/modules.ts :: settleFd :: if (e?.unsupported) raise(T.NotImplementedError, String(e.message)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
  },
  "src/runtime/modules.ts :: str :: const ZONE_READ_MAX = (1 << 20) + 1; #0": {
   "class": "1",
