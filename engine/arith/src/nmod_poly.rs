@@ -20,6 +20,7 @@ pub type Poly = Vec<u64>;
 enum Tabs<'a> {
     Shared,
     Local(&'a ntt::LocalTables),
+    Resultant(&'a ntt::LocalTables),
 }
 
 /// Asks for Stop (check_coarse, which asks the wasm host at every call)
@@ -229,7 +230,7 @@ fn mul_t(a: &[u64], b: &[u64], m: &Modulus, t: Tabs) -> Poly {
         let b = if square { a } else { b };
         match t {
             Tabs::Shared => ntt::mul_mod(a, b, m),
-            Tabs::Local(lt) => ntt::mul_mod_in(a, b, m, lt),
+            Tabs::Local(lt) | Tabs::Resultant(lt) => ntt::mul_mod_in(a, b, m, lt),
         }
     };
     trim(c)
@@ -380,6 +381,52 @@ fn barrett(x: u64, n: u64, v: u64) -> u64 {
     r - (n & ((r >= n) as u64).wrapping_neg())
 }
 
+// On wasm a high word of a 64 x 64 product takes several multiplies
+// and carries. Fuse the two products before reducing, where possible.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn fused_row(r: &mut [u64], b: &[u64], x: u64, y: u64, p: u64) -> bool {
+    if p < 1 << 31 && p & 1 != 0 {
+        // Montgomery with radix R=2^32. Starting at one correct bit,
+        // five Newton lifts give p' = -1/p mod R.
+        let mut inv = 1u32;
+        for _ in 0..5 {
+            inv = inv.wrapping_mul(2u32.wrapping_sub(inv.wrapping_mul(p as u32)));
+        }
+        let (x, y) = ((x << 32) % p, (y << 32) % p);
+        let mut prev = 0;
+        for (v, &w) in r.iter_mut().zip(b) {
+            let t = w * x + prev * y;
+            // t < 2p² < Rp, so the sum fits and its high half is < 2p.
+            let u = (t as u32).wrapping_mul(inv.wrapping_neg());
+            let a = ((t + u as u64 * p) >> 32) + *v;
+            let a = if a >= p { a - p } else { a };
+            *v = if a >= p { a - p } else { a };
+            prev = w;
+        }
+        return true;
+    }
+    if p == (1 << 61) - 1 {
+        // Split at bit 31. Two low products fit in 63 bits, the
+        // four cross products in 63, and two high products in 61.
+        // Fold 2^61 = 1 before adding the row (< 6p in total).
+        const MASK: u64 = (1 << 31) - 1;
+        let (xl, xh, yl, yh) = (x & MASK, x >> 31, y & MASK, y >> 31);
+        let (mut al, mut ah) = (0, 0);
+        for (v, &w) in r.iter_mut().zip(b) {
+            let (bl, bh) = (w & MASK, w >> 31);
+            let lo = xl * bl + yl * al;
+            let mid = xl * bh + xh * bl + yl * ah + yh * al;
+            let hi = xh * bh + yh * ah;
+            let a = *v + (lo & p) + (lo >> 61) + ((mid << 31) & p) + (mid >> 30) + 2 * hi;
+            let a = (a & p) + (a >> 61);
+            *v = if a >= p { a - p } else { a };
+            (al, ah) = (bl, bh);
+        }
+        return true;
+    }
+    false
+}
+
 /// r <- r mod b in place, recording the quotient if asked.
 /// (Stop is polled through `poll`, a row of db multiply-adds at a time.)
 fn rem_in_place(r: &mut Poly, b: &[u64], linv: u64, m: &Modulus, mut q: Option<&mut Poly>, poll: &mut Poll) {
@@ -406,6 +453,14 @@ fn rem_in_place(r: &mut Poly, b: &[u64], linv: u64, m: &Modulus, mut q: Option<&
             }
         }
         let (n0, n1) = (m.neg(q0), m.neg(q1));
+        #[cfg(any(test, target_arch = "wasm32"))]
+        if fused_row(&mut r[..db], b, n0, n1, m.n) {
+            r.truncate(db);
+            while r.last() == Some(&0) {
+                r.pop();
+            }
+            return;
+        }
         let (p0, p1) = (m.shoup(n0), m.shoup(n1));
         let n = m.n;
         if db > 0 {
@@ -613,6 +668,104 @@ fn gcd_t(a: Poly, b: Poly, m: &Modulus, t: Tabs) -> Poly {
     monic(&a, m)
 }
 
+// Dense random inputs in resultant_bench: the fused wasm row
+// still wins at degree 4096. Keep the smaller native crossover.
+pub const RESULTANT_CUTOFF: usize = if cfg!(target_arch = "wasm32") { 4097 } else { 3072 };
+
+/// Resultant over F_p, p prime below 2^63. See von zur Gathen and
+/// Gerhard, Modern Computer Algebra, Sections 6.10–11 and Cor. 11.18.
+pub fn resultant(a: &[u64], b: &[u64], md: &Modulus) -> u64 {
+    resultant_owned(copy(a), copy(b), md, None)
+}
+
+/// As [`resultant`], consuming the inputs. If supplied, local tables
+/// must cover [`gcd_table_len`] for these lengths.
+pub fn resultant_owned(a: Poly, b: Poly, md: &Modulus, lt: Option<&ntt::LocalTables>) -> u64 {
+    resultant_t(a, b, md, lt.map_or(Tabs::Shared, Tabs::Resultant), RESULTANT_CUTOFF)
+}
+
+/// Force the crossover for benchmarks.
+#[cfg(feature = "test-hooks")]
+pub fn resultant_cutoff(a: Poly, b: Poly, md: &Modulus, cutoff: usize) -> u64 {
+    let lt = (a.len().min(b.len()) > cutoff).then(|| ntt::LocalTables::new(md, 2 * a.len().max(b.len())));
+    resultant_t(a, b, md, lt.as_ref().map_or(Tabs::Shared, Tabs::Resultant), cutoff)
+}
+
+// For a half-word prime all Euclidean cofactors fit in a signed
+// word. Avoid emulating double-word arithmetic at every quotient.
+fn resultant_inverse(lc: u64, md: &Modulus) -> u64 {
+    if md.n >= 1 << 31 {
+        return md.inv(lc).unwrap();
+    }
+    let (mut a, mut b) = (md.n as u32, lc as u32);
+    let (mut x, mut y) = (0i64, 1i64);
+    while b != 0 {
+        let q = a / b;
+        (a, b) = (b, a - q * b);
+        (x, y) = (y, x - q as i64 * y);
+    }
+    if x < 0 { (x + md.n as i64) as u64 } else { x as u64 }
+}
+
+fn resultant_t(a: Poly, b: Poly, md: &Modulus, t: Tabs, cutoff: usize) -> u64 {
+    let (mut a, mut b) = (trim(a), trim(b));
+    let mut res = 1;
+    let mut poll = Poll::new();
+    while !a.is_empty() && !b.is_empty() {
+        sagebrush_interrupt::check();
+        let (da, db) = (a.len() - 1, b.len() - 1);
+        if db == 0 {
+            return md.mul(res, md.pow(b[0], da as u64));
+        }
+        if da > db && b.len() > cutoff && db >= da.div_ceil(2) {
+            // The shifted inputs determine each divisor's leading term,
+            // but the last remainder can lose arbitrary low terms. Defer
+            // lc(b)^(da-dr) until the next divisor gives dr, or until we
+            // apply the matrix to the full inputs for the last step.
+            let mut pending = None;
+            let mut prev = da;
+            let mat = hgcd_steps(&a, &b, md, t, 0, &mut |degree, lc| {
+                if let Some((d, c)) = pending {
+                    res = md.mul(res, md.pow(c, (d - degree) as u64));
+                }
+                if prev & degree & 1 != 0 {
+                    res = md.neg(res);
+                }
+                pending = Some((prev, lc));
+                prev = degree;
+            });
+            (a, b) = mat.apply_t(&a, &b, md, t);
+            if b.is_empty() {
+                return 0;
+            }
+            let (d, c) = pending.unwrap();
+            res = md.mul(res, md.pow(c, (d - (b.len() - 1)) as u64));
+            continue;
+        }
+        // Res(a,b) = (-1)^(da db) lc(b)^(da-dr) Res(b,r).
+        // For da < db this is just a swap.
+        if da & db & 1 != 0 {
+            res = md.neg(res);
+        }
+        if da >= db {
+            let lc = b[db];
+            if b.len() > cutoff {
+                a = divrem_t(&a, &b, md, t).1;
+            } else {
+                poll.add_weighted(Family::ModArith, 1, 128);
+                rem_in_place(&mut a, &b, resultant_inverse(lc, md), md, None, &mut poll);
+            }
+            if a.is_empty() {
+                return 0;
+            }
+            let e = (da + 1 - a.len()) as u64;
+            res = md.mul(res, if e == 2 { md.mul(lc, lc) } else { md.pow(lc, e) });
+        }
+        std::mem::swap(&mut a, &mut b);
+    }
+    0
+}
+
 /// Inputs to the half-gcd shorter than this use Euclid's steps directly.
 pub const HGCD_CUTOFF: usize = 64;
 /// gcds of inputs shorter than this use Euclid's algorithm.
@@ -634,6 +787,37 @@ impl Mat2 {
     fn mul_t(&self, o: &Mat2, md: &Modulus, t: Tabs) -> Mat2 {
         let [a, b, c, d] = &self.m;
         let [e, f, g, h] = &o.m;
+        if let Tabs::Resultant(lt) = t {
+            if self.m.iter().chain(&o.m).all(|x| x.len() >= MUL_CUTOFF) {
+                // One cyclic transform per input and output in each
+                // column. Only the highest coefficient can wrap onto
+                // the constant term. Recover it from the leading terms.
+                let degree = |m: &Mat2| m.m.iter().map(Vec::len).max().unwrap() - 1;
+                let n = (degree(self) + degree(o)).next_power_of_two();
+                let high = |x: &Poly, y: &Poly| {
+                    if x.len() + y.len() == n + 2 {
+                        md.mul(*x.last().unwrap(), *y.last().unwrap())
+                    } else {
+                        0
+                    }
+                };
+                let col = |x: &Poly, y: &Poly| {
+                    let mut pair = lt.cyclic_pair(&self.m, [x, y], n, md);
+                    for (z, (u, v)) in pair.iter_mut().zip([(a, b), (c, d)]) {
+                        let lead = md.add(high(u, x), high(v, y));
+                        if lead != 0 {
+                            z[0] = md.sub(z[0], lead);
+                            z.reserve_exact(1);
+                            z.push(lead);
+                        }
+                    }
+                    pair.map(trim)
+                };
+                let [r, t] = col(e, g);
+                let [s, u] = col(f, h);
+                return Mat2 { m: [r, s, t, u] };
+            }
+        }
         let p = |x: &Poly, y: &Poly, z: &Poly, w: &Poly| add(&mul_t(x, y, md, t), &mul_t(z, w, md, t), md);
         Mat2 { m: [p(a, e, b, g), p(a, f, b, h), p(c, e, d, g), p(c, f, d, h)] }
     }
@@ -651,6 +835,25 @@ impl Mat2 {
 
     fn apply_t(&self, a: &[u64], b: &[u64], md: &Modulus, t: Tabs) -> (Poly, Poly) {
         let [m11, m12, m21, m22] = &self.m;
+        if let Tabs::Resultant(lt) = t {
+            if !m12.is_empty() && a.len() > 1024 {
+                // A nonidentity half-gcd produces two remainders of
+                // degree strictly below deg a. Thus the high terms
+                // cancel even in a cyclic product of length n >= deg a.
+                // Only a's leading term may need folding.
+                let n = (a.len() - 1).next_power_of_two();
+                let mut folded;
+                let a = if n < a.len() {
+                    folded = copy(&a[..n]);
+                    folded[0] = md.add(folded[0], a[n]);
+                    &folded
+                } else {
+                    a
+                };
+                let [x, y] = lt.cyclic_pair(&self.m, [a, b], n, md);
+                return (trim(x), trim(y));
+            }
+        }
         (
             add(&mul_t(m11, a, md, t), &mul_t(m12, b, md, t), md),
             add(&mul_t(m21, a, md, t), &mul_t(m22, b, md, t), md),
@@ -675,27 +878,72 @@ pub fn hgcd(a: &[u64], b: &[u64], md: &Modulus) -> Mat2 {
 }
 
 fn hgcd_t(a: &[u64], b: &[u64], md: &Modulus, t: Tabs) -> Mat2 {
+    hgcd_steps(a, b, md, t, 0, &mut |_, _| {})
+}
+
+// Visit the divisors in quotient order. Each shift discards low
+// coefficients, so add it back to the degrees of all visited terms.
+fn hgcd_steps(a: &[u64], b: &[u64], md: &Modulus, t: Tabs, offset: usize,
+              visit: &mut impl FnMut(usize, u64)) -> Mat2 {
     let n = a.len() - 1;
     let m = n.div_ceil(2);
     if b.len() <= m {
         return Mat2::identity();
+    }
+    #[cfg(any(test, target_arch = "wasm32"))]
+    if matches!(t, Tabs::Resultant(_)) && n <= 1024 && (md.n == (1 << 61) - 1 || md.n < 1 << 31 && md.n & 1 != 0) {
+        let (mut x, mut y) = (copy(a), copy(b));
+        let mut mat = Mat2::identity();
+        let mut q = vec![];
+        let mut poll = Poll::new();
+        while y.len() > m {
+            let lc = *y.last().unwrap();
+            visit(offset + y.len() - 1, lc);
+            poll.add_weighted(Family::ModArith, 1, 128);
+            rem_in_place(&mut x, &y, resultant_inverse(lc, md), md, Some(&mut q), &mut poll);
+            std::mem::swap(&mut x, &mut y);
+            if q.len() != 2 {
+                mat = mat.step_t(&q, md, t);
+                continue;
+            }
+            let [a, b, c, d] = &mut mat.m;
+            for (u, v) in [(a, c), (b, d)] {
+                if let Some(&lead) = v.last() {
+                    poll.mul_adds(2 * v.len());
+                    let k = v.len();
+                    if u.len() <= k {
+                        u.resize(k + 1, 0);
+                    }
+                    let done = fused_row(u, v, md.neg(q[0]), md.neg(q[1]), md.n);
+                    debug_assert!(done);
+                    u[k] = md.sub(u[k], md.mul(q[1], lead));
+                    while u.last() == Some(&0) {
+                        u.pop();
+                    }
+                }
+                std::mem::swap(u, v);
+            }
+        }
+        return mat;
     }
     if n < HGCD_CUTOFF {
         // Euclid's steps until the degree drops below m
         let mut m2 = Mat2::identity();
         let (mut x, mut y) = (copy(a), copy(b));
         while y.len() > m {
+            visit(offset + y.len() - 1, *y.last().unwrap());
             let (q, r) = divrem_t(&x, &y, md, t);
             m2 = m2.step_t(&q, md, t);
             x = std::mem::replace(&mut y, r);
         }
         return m2;
     }
-    let r = hgcd_t(&shift(a, m), &shift(b, m), md, t);
+    let r = hgcd_steps(&shift(a, m), &shift(b, m), md, t, offset + m, visit);
     let (a1, b1) = r.apply_t(a, b, md, t);
     if b1.len() <= m {
         return r;
     }
+    visit(offset + b1.len() - 1, *b1.last().unwrap());
     let (q, d) = divrem_t(&a1, &b1, md, t);
     let qr = r.step_t(&q, md, t);
     if d.len() <= m {
@@ -703,7 +951,7 @@ fn hgcd_t(a: &[u64], b: &[u64], md: &Modulus, t: Tabs) -> Mat2 {
     }
     let l = b1.len() - 1;
     let k = 2 * m - l;
-    let s = hgcd_t(&shift(&b1, k), &shift(&d, k), md, t);
+    let s = hgcd_steps(&shift(&b1, k), &shift(&d, k), md, t, offset + k, visit);
     s.mul_t(&qr, md, t)
 }
 
@@ -1462,6 +1710,36 @@ mod tests {
         let a: Poly = (1..=39).collect();
         let b: Poly = (1..=40).collect();
         assert_eq!(mul(&a, &b, &m), mul_classical(&a, &b, &m));
+    }
+
+    #[test]
+    fn resultant_half_gcd() {
+        let mut seed = 8390237;
+        for p in [2, 101, 998244353, (1 << 61) - 1, 9223372036854775783] {
+            let md = Modulus::new(p);
+            assert_eq!(resultant(&[], &[1], &md), 0);
+            assert_eq!(resultant(&[1], &[1, 0], &md), 1);
+            for n in [63, 64, 65, 999, 1001, 2000, RESULTANT_CUTOFF - 1, RESULTANT_CUTOFF, RESULTANT_CUTOFF + 1] {
+                let a = rand_poly(n + 1, &md, &mut seed);
+                let b = rand_poly(n, &md, &mut seed);
+                let euclid = resultant_cutoff(a.clone(), b.clone(), &md, usize::MAX);
+                assert_eq!(resultant(&a, &b, &md), euclid, "{p} {n}");
+                assert_eq!(resultant_cutoff(a, b, &md, 1), euclid, "{p} {n}");
+            }
+        }
+        // All shifted divisions see zero remainder. The full inputs
+        // differ by a constant: Res(x b + c, b) = lc(b)^(n+1) c^n.
+        let md = Modulus::new(101);
+        let n = RESULTANT_CUTOFF + 1;
+        let mut b = vec![1; n + 1];
+        b[n] = 7;
+        let mut a = vec![0];
+        a.extend_from_slice(&b);
+        for c in [0, 3] {
+            a[0] = c;
+            let want = md.mul(md.pow(7, n as u64 + 1), md.pow(c, n as u64));
+            assert_eq!(resultant(&a, &b, &md), want);
+        }
     }
 
     fn rng(seed: &mut u64) -> u64 {
