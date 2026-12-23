@@ -1553,7 +1553,7 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
 
 
 def _new_like(make, a, dtype, order, subok, shape, device, *args):
-    if shape is None and device is None and order == "K" and subok is True and type(a) is ndarray and a.ndim == 1 \
+    if shape is None and device is None and type(order) is str and order == "K" and subok is True and type(a) is ndarray and a.ndim == 1 \
             and a.dtype.kind in "biufc" and (not args or type(args[0]) is float or type(args[0]) is int):
         return make(a.shape, *args, dtype=a.dtype if dtype is None else dtype)
     a = asarray(a)
@@ -2810,12 +2810,12 @@ class ufunc:
             p = _np.plain_result(args, r)
             return p if p is not NotImplemented else _ufunc_result(self, args, r)
         # (a real array into an out= of the operands' own dtype, the loop's too: computed, then stored; no cast, hook,
-        # mask or override to ask about)
+        # mask or override to ask about; a long one goes on below, where an interrupt is seen)
         if (type(out) is ndarray and dtype is _omitted and signature is _omitted and where is True and given[3] is _omitted
                 and not kw and len(args) == self.nin == 2 and self._op in _SAME_LOOP and type(args[0]) is ndarray
                 and type(args[1]) is ndarray and args[0].dtype is args[1].dtype is out.dtype
                 and (out.dtype.kind == "f" or out.dtype.kind == "i" and self._op != "true_divide")
-                and args[0].shape == args[1].shape == out.shape and out.ndim and _writeable(out)):
+                and args[0].shape == args[1].shape == out.shape and out.ndim and out.size < 1048576 and _writeable(out)):
             _store(out, self._apply(args), self.__name__)
             return out
         # (any other call: NumPy's __array_ufunc__ override (NEP 13), one native check of the operands and outputs, the
@@ -9518,7 +9518,7 @@ def _m_repeat(self, repeats, axis=None):
 
 
 def _m_take(self, indices, axis=None, out=None, mode="raise"):
-    if axis is None and out is None and mode == "raise" and self.ndim and self.size:
+    if axis is None and out is None and type(mode) is str and mode == "raise" and self.ndim and self.size:
         t = type(indices)
         if t is list:
             ind = asarray(indices, dtype=int64)
@@ -9535,6 +9535,7 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
     if isinstance(mode, bytes):
         mode = mode.decode("latin-1")
     if isinstance(mode, str):
+        mode = mode if type(mode) is str else str.__str__(mode)  # (a subclass's text, not its own ==)
         if mode not in ("clip", "raise", "wrap"):
             if mode[:1].lower() in ("c", "r", "w"):
                 raise ValueError("Use one of 'clip', 'raise', or 'wrap' for clip mode")

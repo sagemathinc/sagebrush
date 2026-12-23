@@ -37,7 +37,7 @@ for an, a in arrays.items():
         if isinstance(ind, np.ndarray):
             show("tuple index %s %s" % (an, i), lambda: a[ind,])
 show("take out", lambda: base.take(np.array([1, 2]), out=np.zeros(2)))
-show("take is a copy", lambda: (lambda a, b: (b.__setitem__(0, 9), a.tolist())[1])(np.arange(3), np.arange(3).take(np.array([0]))))
+show("take is a copy", lambda: (lambda a: (a.take(np.array([0, 1])).__setitem__(0, 9), a.tolist())[1])(np.arange(3)))
 
 # a.flat = values and a.flat[slice] = values
 targets = {"1d": lambda: np.zeros(7), "2d": lambda: np.zeros((3, 4)), "F": lambda: np.zeros((3, 4), order="F"), "T": lambda: np.zeros((4, 3)).T,
@@ -361,3 +361,36 @@ for o in ("C", "F", "A", "K", "c", "f", b"F", Order("F"), Order("x"), "", "CF", 
     for x in ([[1, 2], [3, 4]], base[:6].reshape(2, 3), base[:6].reshape(2, 3).T, base[:6].reshape(2, 3)[:, ::2]):
         shown(lambda: np.array(x, order=o))
         shown(lambda: np.array(x, order=o, ndmin=3).strides)
+
+# what the shortcuts must leave to the general case: a view too large to copy, a bool that isn't 0 or 1 in its buffer,
+# and an argument that only compares equal to the default
+wide = lambda n, dt: np.broadcast_to(np.array([1], dt), (n,))
+for dt in ("f8", "i8", "c16"):
+    show("same_value, a view past memory %s" % dt, lambda: wide(2 ** 55, dt).astype("f4", casting="same_value").shape)
+odd = np.frombuffer(b"\x02\x03\x00", dtype=bool)
+for name, f in (("copy", lambda: odd.copy()), ("array", lambda: np.array(odd)), ("astype", lambda: odd.astype(bool)), ("part", lambda: odd[1:].copy())):
+    show("odd bools, " + name, lambda: f().astype(int))
+show("odd bools, unique", lambda: np.unique(odd))
+show("odd bools, sum", lambda: odd.copy().sum())
+
+
+class Loose(str):
+    def __eq__(self, other):
+        return True
+    __hash__ = str.__hash__
+
+
+a3 = np.arange(3)
+for mode in (np.array("raise"), Loose("clip"), Loose("wrap"), np.str_("x"), np.str_("clip"), b"raise", None, 2):
+    show("take, mode %s" % type(mode).__name__, lambda: a3.take(1, mode=mode))
+    show("take 7, mode %s" % type(mode).__name__, lambda: a3.take([7], mode=mode))
+for order in (np.array("K"), Loose("C"), b"K", None, "k", 0):
+    show("full_like, order %s" % type(order).__name__, lambda: np.full_like(a3, 4, order=order))
+    for make in (np.zeros_like, np.ones_like, np.empty_like):
+        show("%s, order %s" % (make.__name__, type(order).__name__), lambda: make(a3, dtype="f8", order=order).shape)
+# (runs longer than one bounded piece)
+big = np.zeros((2, 70000))
+big[:, ::2].flat = np.arange(70000.0)
+show("long strided runs", lambda: (big[0, -2:].tolist(), big[1, -2:].tolist(), big.sum()))
+big[:, ::2].flat = 3
+show("long strided runs, one value", lambda: (big[0, -2:].tolist(), big[1, -2:].tolist(), big.sum()))
