@@ -246,9 +246,9 @@ export const LATEX_LAZY_CAPS = {
   //  shipped build, the budget script under Node); was a provisional 2,048 / 1,024)
   JOURNALS: { label: "the LaTeX journal abbreviations chunk", raw: 1847, gzip: 778 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
+  //  moved out of the main group). Dec 23 2026: 8,181 B / 3,645 B (Node v24's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 7380, gzip: 3406 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 8245, gzip: 3709 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
   //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 23 2026: 10,706 / 4,595 measured + 64)
   TABLES: { label: "the LaTeX tables chunk", raw: 10770, gzip: 4659 },
