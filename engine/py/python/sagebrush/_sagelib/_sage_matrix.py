@@ -126,10 +126,11 @@ class Vector(list):
         import _sage_expr
         return _sage_expr._latex_vector(self)
 
-    # the ring when known (ZZ, QQ or SR; a series ring for a SeriesVector):
+    # the ring when known (ZZ, QQ or SR; a series ring for a vector over one):
     # over QQ an integral entry stays stored as an int and is handed out
     # as an element of QQ when read (no copy of the vector)
     _ring = None
+    _over_ring = False  # (True for a vector over a series ring or a fraction field, _sage_vectors)
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
@@ -149,10 +150,12 @@ class Vector(list):
             (False, False, True)
         """
         import _sage_ffmat
+        if getattr(o, "_over_ring", False):
+            return o.__eq__(self)
         r = _sage_ffmat._coerced_eq(self, o)
         if r is NotImplemented:
-            # (a vector _coerced_eq leaves alone, a SeriesVector: entry by
-            # entry, as before; a list or tuple that is no vector: unequal)
+            # (a vector _coerced_eq leaves alone: entry by entry, as before;
+            # a list or tuple that is no vector: unequal)
             if isinstance(o, Vector):
                 return list.__eq__(self, o)
             return False if isinstance(o, (list, tuple)) else NotImplemented
@@ -202,7 +205,7 @@ class Vector(list):
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
     def __add__(self, other):
-        if _is_ffvector(other):
+        if _is_ffvector(other) or getattr(other, "_over_ring", False):
             return _ffmat()._vector_op(self, other, "+")
         if not isinstance(other, (list, tuple)):
             return NotImplemented  # (a polynomial iterates over its coefficients)
@@ -211,7 +214,7 @@ class Vector(list):
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
 
     def __sub__(self, other):
-        if _is_ffvector(other):
+        if _is_ffvector(other) or getattr(other, "_over_ring", False):
             return _ffmat()._vector_op(self, other, "-")
         if not isinstance(other, (list, tuple)):
             return NotImplemented  # (a polynomial iterates over its coefficients)
@@ -243,9 +246,9 @@ class Vector(list):
         L = self._inexact_lift(other)
         if L is not None:
             return L * other
-        if type(other).__name__ == "Series":
+        if type(other).__name__ in ("Series", "FractionFieldElement"):
             return other * self
-        if _is_ffvector(other):
+        if _is_ffvector(other) or getattr(other, "_over_ring", False):
             return _ffmat()._vector_op(self, other, "*")
         if getattr(other, "_is_ffmatrix", False):
             # (the vector-matrix product over a finite or other field; it
@@ -298,7 +301,11 @@ class Vector(list):
         else:
             if _is_symbolic_function(other):
                 return NotImplemented
-            return Vector(_norm(a / other) for a in self)
+            w = [a / other for a in self]
+            if w and all(type(a).__name__ == "FractionFieldElement" for a in w):
+                from _sage_vectors import ring_vector
+                return ring_vector(w)
+            return Vector(_norm(a) for a in w)
 
     def __rtruediv__(self, other):
         if type(other) is int and other == 0:
@@ -600,7 +607,7 @@ def _exact_root(n, k):
 def _different_degrees(u, v, op):
     """Sage's error for vectors of different degrees: TypeError naming
     their parents (ArithmeticError, as before, with a list)."""
-    if isinstance(v, Vector) and not isinstance(v, SeriesVector) and not isinstance(u, SeriesVector):
+    if isinstance(v, Vector):
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, u.parent(), v.parent()))
     raise ArithmeticError("vectors of different lengths")
 
@@ -667,12 +674,12 @@ def _over_qq(r, *operands):
 def _qq_operand(o):
     sa = _sa()
     if isinstance(o, Vector):
-        return not isinstance(o, SeriesVector) and o.base_ring() is sa.QQ
+        return not o._over_ring and o.base_ring() is sa.QQ
     return isinstance(o, _F) or type(o).__name__ == "Rational"
 
 
 def _sr_operand(o):
-    return isinstance(o, Vector) and not isinstance(o, SeriesVector) and getattr(o, "_ring", None) is _sa().SR
+    return isinstance(o, Vector) and not o._over_ring and getattr(o, "_ring", None) is _sa().SR
 
 
 def _qq_scalar(x, *operands):
@@ -1845,28 +1852,11 @@ class Matrix:
         return _sage_ffmat.FFMatrix(other._base, self._rows, self.ncols())
 
     def _residue_lift(self, other, op, left=False):
-        """self over the ring of other, an element of GF(q) or Z/n, as Sage: a
-        matrix over ZZ, and for a product one over QQ with GF(q) (their
-        entries were residues in a matrix said to be over QQ); Sage's
-        TypeError for any other base (left: other op self).  None when other
-        is no such element.
-
-        EXAMPLES::
-
-            sage: (GF(7)(3)*matrix(ZZ, 1, [3, 4])).base_ring(), matrix(QQ, 1, [1/2, 4])*GF(7)(3)
-            (Finite Field of size 7, [5 5])
-            sage: Zmod(6)(4)*matrix(QQ, 1, [1, 2])
-            Traceback (most recent call last):
-            ...
-            TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Full MatrixSpace of 1 by 2 dense matrices over Rational Field'
-        """
+        # (self over the ring of other, an element of GF(q) or Z/n; else None)
         if isinstance(other, (int, _F)) or not _ffmat()._residue(other):
             return None
-        P = other.parent()
-        if self._base is _sa().ZZ or op == "*" and self._base is _sa().QQ and P.is_field():
-            return _ffmat().FFMatrix(P, self._rows, self.ncols())
-        a, b = (P, self.parent()) if left else (self.parent(), P)
-        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, a, b))
+        from _sage_matrix_more import residue_lift
+        return residue_lift(self, other, op, left)
 
     def _generic(self, other):
         """self as a matrix over the field of other (a QQbar matrix), or None."""
@@ -2112,7 +2102,7 @@ class Matrix:
                 return Matrix(self._same(other), c, other.ncols())
             cols = other._raw_columns()
             return Matrix(self._same(other), [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
-        if isinstance(other, SeriesVector):
+        if getattr(other, "_over_ring", False):
             return other._matvec(self)
         import _sage_ffmat
         if isinstance(other, _sage_ffmat.FFVector):
@@ -4203,13 +4193,15 @@ def vector(*args):
         # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else x for x in entries]
-    if type(ring).__name__ == "SeriesRing_" and not ring._laurent:
+    if type(ring).__name__ == "SeriesRing_":
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic
-        return SeriesVector(ring, entries)
-    if type(ring).__name__ == "_FractionField" or ring is None and any(type(x).__name__ == "FractionFieldElement" for x in entries) \
+        from _sage_vectors import ring_vector
+        return ring_vector(entries, ring)
+    if type(ring).__name__ == "_FractionField" or ring is None and any(type(x).__name__ in ("FractionFieldElement", "Series") for x in entries) \
             and not any(type(x).__name__ == "Expression" for x in entries):
-        return _fraction_vector(entries, ring)
+        from _sage_vectors import ring_vector
+        return ring_vector(entries, ring)
     if any(isinstance(x, str) or x is None for x in entries):
         if ring is sa.QQ or ring is sa.ZZ:
             # (converted as QQ(s) and ZZ(s) do, None as 0, else Sage's
@@ -4245,365 +4237,6 @@ def vector(*args):
         # (vector(SR, [1, 2]) is over SR, not ZZ by its entries)
         v._ring = ring
     return v
-
-
-def _series_entry(R, x):
-    """x as an element of the power series ring R, or TypeError."""
-    if isinstance(x, str):
-        raise TypeError("unable to convert %s to an element of %r" % (x, R))
-    import _sage_ff
-    if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)) and x.parent() is not R._base:
-        # (a finite-field element is not in a series ring over another field)
-        raise TypeError("unable to convert %s to an element of %r" % (x, R))
-    try:
-        y = R(x)
-    except (TypeError, ValueError, ArithmeticError):
-        raise TypeError("unable to convert %s to an element of %r" % (x, R))
-    # (R's conversion must not have changed the value: 1/2 is not in ZZ[[s]])
-    if not (y == x if not isinstance(x, (list, tuple)) else True):
-        raise TypeError("unable to convert %s to an element of %r" % (x, R))
-    return y
-
-
-class SeriesVector(Vector):
-    """A vector over a power series ring R: entries in R, kept in R by
-    +, -, negation and scalar multiplication (as Sage's free module).
-
-    EXAMPLES::
-
-        sage: R = PowerSeriesRing(QQ, 'T'); T = R.gen(); v = vector(R, [T, 1])
-        sage: v + v, -v, T*v, v.parent()
-        ((2*T, 2), (-T, -1), (T^2, T), Ambient free module of rank 2 over the principal ideal domain Power Series Ring in T over Rational Field)
-        sage: v += v; v *= T; v, matrix(ZZ, [[1, 2], [3, 4]]) * v
-        ((2*T^2, 2*T), (4*T + 2*T^2, 8*T + 6*T^2))
-        sage: v[0] = 1/2; v
-        (1/2, 2*T)
-        sage: w = vector(PowerSeriesRing(ZZ, 's'), [1, 2]); w[0] = 1/2  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        TypeError: unable to convert 1/2 to an element of Power Series Ring in s over Integer Ring
-    """
-
-    def __init__(self, R, entries):
-        # (read boundedly, as Vector)
-        list.__init__(self, [_series_entry(R, x) for x in _bounded_list(entries)])
-        self._ring = R
-
-    def _same(self, other):
-        if not isinstance(other, SeriesVector) or other._ring is not self._ring:
-            other = SeriesVector(self._ring, other)
-        if len(other) != len(self):
-            raise ArithmeticError("vectors of different lengths")
-        return other
-
-    def __add__(self, other):
-        o = self._same(other)
-        return SeriesVector(self._ring, [a + b for a, b in zip(self, o)])
-
-    __radd__ = __add__
-
-    def __sub__(self, other):
-        o = self._same(other)
-        return SeriesVector(self._ring, [a - b for a, b in zip(self, o)])
-
-    def __rsub__(self, other):
-        return self._same(other) - self
-
-    def __neg__(self):
-        return SeriesVector(self._ring, [-a for a in self])
-
-    def __mul__(self, other):
-        if isinstance(other, (list, tuple)):
-            return self.dot_product(other)
-        if isinstance(other, Matrix):
-            # v M: entries of M converted into R (refused when they are not
-            # in it), the result in R^ncols
-            if other.nrows() != len(self):
-                raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (self.parent(), other.parent()))
-            R = self._ring
-            rows = self._matrix_entries(other)
-            out = []
-            for j in range(other.ncols()):
-                t = R(0)
-                for i in range(len(self)):
-                    t = t + self[i] * rows[i][j]
-                out.append(t)
-            return SeriesVector(R, out)
-        if type(other).__name__ in ("FFMatrix", "PadicMatrix", "FFVector", "Vector"):
-            raise NotImplementedError("products of vectors over power series rings with %s are not available in sagebrush yet" % type(other).__name__)
-        c = _series_entry(self._ring, other)
-        return SeriesVector(self._ring, [a * c for a in self])
-
-    def __rmul__(self, other):
-        if type(other).__name__ in ("FFMatrix", "PadicMatrix"):
-            raise NotImplementedError("products of %s with vectors over power series rings are not available in sagebrush yet" % type(other).__name__)
-        c = _series_entry(self._ring, other)
-        return SeriesVector(self._ring, [c * a for a in self])
-
-    def _matvec(self, M):
-        """M v for a matrix M over ZZ or QQ: M's entries converted into R
-        (refused when they are not in it), the result in R^nrows."""
-        if M.ncols() != len(self):
-            raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (M.parent(), self.parent()))
-        R = self._ring
-        out = []
-        for r in self._matrix_entries(M):
-            t = R(0)
-            for a, b in zip(r, self):
-                t = t + a * b
-            out.append(t)
-        return SeriesVector(R, out)
-
-    def _matrix_entries(self, M):
-        """M's entries in R; a matrix over QQ with R's coefficients not in
-        QQ would need a larger ring (Sage: QQ[[s]] for ZZ[[s]]): refused."""
-        R = self._ring
-        if M._base is not _sa().ZZ and R._base is not M._base:
-            raise NotImplementedError("products of a matrix over %r with a vector over %r are not available in sagebrush yet" % (M._base, R))
-        return [[_series_entry(R, x) for x in r] for r in M._rows]
-
-    # in place: the vector operations (a new vector, as Sage's v += w), never
-    # list concatenation or repetition
-    def __iadd__(self, other):
-        return self + other
-
-    def __isub__(self, other):
-        return self - other
-
-    def __imul__(self, other):
-        return self * other
-
-    def __setitem__(self, i, x):
-        if isinstance(i, slice):
-            raise NotImplementedError("slice assignment in vectors over power series rings is not available in sagebrush yet")
-        list.__setitem__(self, i, _series_entry(self._ring, x))
-
-    def _fixed_length(self, *args, **kwds):
-        raise TypeError("a vector has a fixed length")
-
-    append = extend = insert = pop = remove = clear = __delitem__ = _fixed_length
-
-    def __truediv__(self, other):
-        # (over the ring the quotients lie in: QQ[[t]] for a vector over ZZ[[t]])
-        one = self._ring(1) / other
-        if one._R._laurent:
-            raise NotImplementedError("vectors over Laurent series rings are not available in sagebrush yet")
-        return SeriesVector(one._R, [a / other for a in self])
-
-    def dot_product(self, other):
-        o = self._same(other)
-        r = self._ring(0)
-        for a, b in zip(self, o):
-            r = r + a * b
-        return r
-
-    def base_ring(self):
-        return self._ring
-
-    def parent(self):
-        return SeriesModule(self._ring, len(self))
-
-    def list(self):
-        return list(self)
-
-    def __hash__(self):
-        raise TypeError("unhashable: a mutable vector")
-
-
-class SeriesModule:
-    """The free module R^n over a power series ring R.
-
-    EXAMPLES::
-
-        sage: M = vector(PowerSeriesRing(ZZ, 's'), [1, 2]).parent(); M
-        Ambient free module of rank 2 over the integral domain Power Series Ring in s over Integer Ring
-        sage: M.rank(), M([3, 4]), M.zero()
-        (2, (3, 4), (0, 0))
-    """
-
-    def __init__(self, R, n):
-        self._R, self._n = R, n
-
-    def __repr__(self):
-        kind = "principal ideal domain" if self._R._base.is_field() else "integral domain"
-        return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
-
-    def __eq__(self, o):
-        return isinstance(o, SeriesModule) and o._R is self._R and o._n == self._n
-
-    def __ne__(self, o):
-        return not self.__eq__(o)
-
-    def __hash__(self):
-        return hash(("SeriesModule", id(self._R), self._n))
-
-    def base_ring(self):
-        return self._R
-
-    def rank(self):
-        return _sa().Integer(self._n)
-
-    degree = dimension = rank
-
-    def zero(self):
-        return SeriesVector(self._R, [0] * self._n)
-
-    def __call__(self, entries):
-        v = SeriesVector(self._R, entries)
-        if len(v) != self._n:
-            raise TypeError("entries must be a list of length %d" % self._n)
-        return v
-
-
-def _fraction_vector(entries, ring=None):
-    """The vector of the entries over their common fraction field (or ring),
-    TypeError when they have none."""
-    from _sage_frac import FractionFieldElement
-    if ring is None:
-        z = None
-        for x in entries:
-            if isinstance(x, FractionFieldElement) or z is None:
-                x = x - x
-                z = x if z is None else z + x
-        z = z + sum((x - x for x in entries if not isinstance(x, FractionFieldElement)), 0)
-        if not isinstance(z, FractionFieldElement):
-            raise TypeError("unable to find a common ring for all elements")
-        ring = z.parent()
-    return FractionVector(ring, entries)
-
-
-class FractionVector(SeriesVector):
-    """A vector over the fraction field of a polynomial ring.
-
-    EXAMPLES::
-
-        sage: t = QQ['t'].gen(); v = (1/t)*vector(QQ, [1, 2]); v, v.parent()
-        ((1/t, 2/t), Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Rational Field)
-        sage: v + v, t*v, v/t, v.dot_product(vector(QQ, [1, 3])), v*v, vector([1/t, 1]) == v
-        ((2/t, 4/t), (1, 2), (1/t^2, 2/t^2), 7/t, 5/t^2, False)
-        sage: v*matrix(QQ, 2, [1, 2, 3, 4]), matrix(QQ, 2, [1, 2, 3, 4])*v
-        ((7/t, 10/t), (5/t, 11/t))
-    """
-
-    def __init__(self, R, entries):
-        # (an element of R itself, else 0 plus it: the coercion into R, not
-        # R's conversion, which reads a list as coefficients)
-        z = R(0)
-        out = []
-        for x in _bounded_list(entries):
-            y = x if getattr(x, "parent", None) is not None and not isinstance(x, (int, _F)) and x.parent() == R else z + x
-            if y.parent() != R:
-                raise TypeError("unable to convert %s to an element of %r" % (x, R))
-            out.append(y)
-        list.__init__(self, out)
-        self._ring = R
-
-    def _entrywise(self, other, op):
-        if not isinstance(other, (list, tuple)) and not _is_ffvector(other):
-            return NotImplemented
-        if len(other) != len(self):
-            _different_degrees(self, other, "+")
-        return _fraction_vector([op(a, b) for a, b in zip(self, other)] or [self._ring(0)]) if len(self) else self
-
-    def __add__(self, other):
-        return self._entrywise(other, lambda a, b: a + b)
-
-    def __radd__(self, other):
-        # (sum() starts at 0)
-        return self if isinstance(other, int) and other == 0 else self + other
-
-    def __eq__(self, other):
-        if isinstance(other, int) and other == 0:
-            return self.is_zero()
-        if not isinstance(other, Vector) and not _is_ffvector(other):
-            return False if isinstance(other, (list, tuple)) else NotImplemented
-        return len(other) == len(self) and all(bool(a == b) for a, b in zip(self, other))
-
-    def __sub__(self, other):
-        return self._entrywise(other, lambda a, b: a - b)
-
-    def __rsub__(self, other):
-        return self._entrywise(other, lambda a, b: b - a)
-
-    def __neg__(self):
-        return FractionVector(self._ring, [-a for a in self])
-
-    def _of(self, entries):
-        # (over a larger field when the entries are, never a smaller ring)
-        return _fraction_vector(entries) if entries else self
-
-    def __mul__(self, other):
-        if isinstance(other, (list, tuple)) or _is_ffvector(other):
-            return self.dot_product(other)
-        if isinstance(other, Matrix) or getattr(other, "_is_ffmatrix", False):
-            if other.nrows() != len(self):
-                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
-            z = self._ring(0)
-            return FractionVector(self._ring, [sum((a * b for a, b in zip(self, c)), z) for c in other.columns()]) if other.ncols() else FractionVector(self._ring, [])
-        return self._of([a * other for a in self])
-
-    def __rmul__(self, other):
-        if isinstance(other, Matrix) or getattr(other, "_is_ffmatrix", False):
-            return self._matvec(other)
-        return self._of([other * a for a in self])
-
-    def _matvec(self, M):
-        if M.ncols() != len(self):
-            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (M.parent(), self.parent()))
-        z = self._ring(0)
-        return FractionVector(self._ring, [sum((a * b for a, b in zip(self, r)), z) for r in M.rows()])
-
-    def __truediv__(self, other):
-        return self._of([a / other for a in self])
-
-    def __setitem__(self, i, x):
-        if isinstance(i, slice):
-            raise NotImplementedError("slice assignment in vectors over fraction fields is not available in sagebrush yet")
-        list.__setitem__(self, i, FractionVector(self._ring, [x])[0])
-
-    def dot_product(self, other):
-        if len(other) != len(self):
-            raise ArithmeticError("degrees (%d and %d) must be the same" % (len(self), len(other)))
-        return sum((a * b for a, b in zip(self, other)), self._ring(0))
-
-    def is_zero(self):
-        return not any(self)
-
-    def change_ring(self, R):
-        return vector(R, list(self))
-
-    def __call__(self, *args, **kw):
-        return Vector(a(*args) if args else a.subs(**kw) for a in self)
-
-    subs = substitute = __call__
-
-    def parent(self):
-        return FractionModule(self._ring, len(self))
-
-    def list(self):
-        return list(self)
-
-
-class FractionModule(SeriesModule):
-    """The vector space R^n over a fraction field R."""
-
-    def __repr__(self):
-        return "Vector space of dimension %d over %r" % (self._n, self._R)
-
-    def __eq__(self, o):
-        return isinstance(o, FractionModule) and o._R == self._R and o._n == self._n
-
-    def __hash__(self):
-        return hash(("FractionModule", self._n))
-
-    def zero(self):
-        return FractionVector(self._R, [0] * self._n)
-
-    def __call__(self, entries):
-        v = FractionVector(self._R, entries)
-        if len(v) != self._n:
-            raise TypeError("entries must be a list of length %d" % self._n)
-        return v
 
 
 def _inferred_field(rows):

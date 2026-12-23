@@ -5255,36 +5255,8 @@ def _cf_convergent(qs, n):
 
 
 def _cf_compare(a, b, order=None):
-    """-1, 0 or 1 by the values of two continued fractions; None when b is
-    not one (a tuple of the same quotients is not equal to a, as in Sage)."""
-    if not isinstance(b, (_ContinuedFraction, _ContinuedFractionReal)):
-        if order and isinstance(b, (tuple, list)):
-            # (not NotImplemented: b's own order would compare the items)
-            raise TypeError("'%s' not supported between a continued fraction and a %s" % (order, type(b).__name__))
-        return None
-    if isinstance(a, _ContinuedFractionReal) and isinstance(b, _ContinuedFractionReal):
-        if a is b:
-            return 0
-        x, y = a._algebraic(), b._algebraic()
-        if (x is None) != (y is None):
-            x, y = a._x, b._x  # (one algebraic, one not proved so)
-        else:
-            x, y = (x[0], y[0]) if x is not None else (a._x, b._x)
-        if bool(x == y):
-            return 0
-    elif isinstance(a, _ContinuedFraction) and isinstance(b, _ContinuedFraction):
-        if tuple.__eq__(a, b):
-            return 0
-    # different numbers: at the first quotient that differs, the larger one
-    # is the larger number at an even place and the smaller at an odd one (a
-    # finite fraction ends in an infinite quotient)
-    k = 0
-    while k <= _CF_MAX_INDEX:
-        p, q = (c[k] if not isinstance(c, _ContinuedFraction) or k < len(c) else None for c in (a, b))
-        if p != q:
-            return (-1 if q is None or p is not None and p < q else 1) * (-1 if k % 2 else 1)
-        k += 1
-    raise NotImplementedError("two continued fractions with the same first %d quotients" % _CF_MAX_INDEX)
+    from _sage_nt_more import cf_compare
+    return cf_compare(a, b, order)
 
 
 class _CFOrder:

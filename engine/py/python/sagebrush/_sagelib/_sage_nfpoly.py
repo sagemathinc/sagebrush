@@ -29,7 +29,7 @@ import sys as _sys
 def _container(b):
     """Whether b is a sequence, a vector or a matrix, not a scalar."""
     return (isinstance(b, (list, tuple, dict, str)) or getattr(b, "_is_ffmatrix", False)
-            or type(b).__name__ in ("FFVector", "Matrix", "SeriesVector"))
+            or type(b).__name__ in ("FFVector", "Matrix", "SeriesVector", "FractionVector"))
 
 
 def _inexact_polynomial(x):

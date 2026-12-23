@@ -1825,7 +1825,7 @@ class PadicMatrix:
         if isinstance(o, PadicMatrix):
             a, m = self._common(o, "*")
             return a._product(m)
-        if type(o).__name__ in ("Vector", "FFVector", "SeriesVector", "Matrix", "FFMatrix"):
+        if type(o).__name__ in ("Vector", "FFVector", "SeriesVector", "FractionVector", "Matrix", "FFMatrix"):
             raise TypeError("a matrix over %r times %s is not available in sagebrush yet" % (self._base, type(o).__name__))
         P, c = _scalar_parent(self._base, o)
         a = self._over(P)

@@ -94,11 +94,6 @@
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
  },
- "lib/_sage_expr.py :: Expression.taylor :: raise NotImplementedError(\"Wrong arguments passed to taylor. See taylor? for more details.\") #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "Sage's own error for a taylor order that is not an integer: a wrong argument, not a cap"
- },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",

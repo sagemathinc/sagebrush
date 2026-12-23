@@ -3,5 +3,20 @@
   "class": "coverage",
   "owner": "number theory",
   "reason": "Positive definiteness is undefined over finite fields."
+ },
+ "lib/_sage_nt_more.py :: cf_compare :: from sage_all import _CF_MAX_INDEX, _ContinuedFraction, _ContinuedFractionReal #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the quotients this module computes, compared one by one: past them the comparison is undecided and refused"
+ },
+ "lib/_sage_nt_more.py :: cf_compare :: raise NotImplementedError(\"two continued fractions with the same first %d quotients\" % _CF_MAX_INDEX) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "two real numbers not proved equal whose quotients agree as far as this module computes them (_CF_MAX_INDEX): neither equality nor an order is known, so none is claimed"
+ },
+ "lib/_sage_nt_more.py :: cf_compare :: while k <= _CF_MAX_INDEX: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the quotients this module computes, compared one by one: past them the comparison is undecided and refused"
  }
 }

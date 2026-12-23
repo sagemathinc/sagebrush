@@ -945,7 +945,7 @@ def _shape(x):
         return ("matrix", x._base, x._rows, x.ncols())
     if isinstance(x, FFVector):
         return ("vector", x._base, (x._e,), len(x._e))
-    if isinstance(x, _sage_matrix.Vector) and not isinstance(x, _sage_matrix.SeriesVector):
+    if isinstance(x, _sage_matrix.Vector) and not x._over_ring:
         return ("vector", x.base_ring(), (x,), list.__len__(x))
     S = _scalar_parent(x)
     if S is not None or type(x) is float:
@@ -973,6 +973,8 @@ def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
+    if getattr(y, "_over_ring", False):
+        return y.__eq__(x) if isinstance(x, list) or type(x).__name__ == "FFVector" else False
     a, b = _shape(x), _shape(y)
     if a is None or b is None:
         return NotImplemented
@@ -1051,7 +1053,7 @@ def _vec_base(v):
     if isinstance(v, FFVector):
         return v._base
     import _sage_matrix
-    if isinstance(v, _sage_matrix.Vector) and not isinstance(v, _sage_matrix.SeriesVector):
+    if isinstance(v, _sage_matrix.Vector) and not v._over_ring:
         return v.base_ring()
     return None
 
@@ -1064,9 +1066,9 @@ def _vector_op(u, v, op):
     "unsupported operand parent(s)" naming the vector spaces (the base
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
-    for a in (u, v):
-        if type(a).__name__ == "FractionVector" and op != "cross":
-            return u + v if op == "+" and a is u else v + u if op == "+" else a.dot_product(v if a is u else u) if op != "-" else a - v if a is u else a.__rsub__(u)
+    if getattr(u, "_over_ring", False) or getattr(v, "_over_ring", False):
+        import _sage_vectors
+        return _sage_vectors.vector_op(u, v, op)
     R, S = _vec_base(u), _vec_base(v)
     n, m = len(u), len(v)
     sym = "*" if op in ("dot", "cross") else op
@@ -1565,7 +1567,7 @@ class FFVector:
             ...
             ArithmeticError: degrees (2 and 1) must be the same
         """
-        if _vec_base(o) is None and type(o).__name__ != "FractionVector":
+        if _vec_base(o) is None and not getattr(o, "_over_ring", False):
             raise TypeError("Cannot convert %s to sage.modules.free_module_element.FreeModuleElement" % type(o).__name__)
         return _vector_op(self, o, "dot")
 

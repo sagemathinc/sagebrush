@@ -1,0 +1,359 @@
+v[:2]+v[1:] | (3/t, 5/t)
+2*v[:2] | (2/t, 4/t)
+v[:2].parent() | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+v[::-1] | (3/t, 2/t, 1/t)
+v[1:]-v[:2] | (1/t, 1/t)
+v[:0] | ()
+v[:0].parent() | Vector space of dimension 0 over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+w.is_zero() | True
+bool(w) | False
+bool(v) | True
+w==0 | True
+0==w | True
+v==0 | False
+w!=0 | False
+v!=0 | True
+v==v | True
+v==vector([1/t,2/t]) | False
+v==[1/t,2/t,3/t] | False
+vector([t/t,2*t/t])==vector([1,2]) | True
+vector([1,2])==vector([t/t,2*t/t]) | True
+vector(QQ,[1,2])!=vector([t/t,2*t/t]) | False
+v+0 | (1/t, 2/t, 3/t)
+0+v | (1/t, 2/t, 3/t)
+v-0 | (1/t, 2/t, 3/t)
+0-v | (-1/t, -2/t, -3/t)
+v+1 | TypeError
+sum([v,v]) | (2/t, 4/t, 6/t)
+sum([v[:1],v[1:2]]) | (3/t)
+vector(ZZ,[1,2,3])*v | 14/t
+v*vector(ZZ,[1,2,3]) | 14/t
+vector(QQ,[1/2,2,3])*v | 27/2/t
+vector(ZZ,[1,2])*v | TypeError
+v*vector(ZZ,[1,2]) | TypeError
+v.dot_product(vector(ZZ,[1,2])) | ArithmeticError
+vector(ZZ,[1,2,3]).dot_product(v) | 14/t
+v*v | 14/t^2
+v*(1/t) | (1/t^2, 2/t^2, 3/t^2)
+(vector(ZZ,[1,2])*(1/t)).base_ring() | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(vector(ZZ,[1,2])*(1/t)) | (1/t, 2/t)
+((1/t)*vector(ZZ,[1,2])).base_ring() | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(vector(ZZ,[1,2])/t).base_ring() | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(vector(QQ,[1,2])/t) | (1/t, 2/t)
+vector([1,2])/t | (1/t, 2/t)
+v/2 | (1/2/t, 1/t, 3/2/t)
+v/t | (1/t^2, 2/t^2, 3/t^2)
+v/0 | ZeroDivisionError
+v/v[0] | (1, 2, 3)
+2/v | TypeError
+v*0 | (0, 0, 0)
+0*v | (0, 0, 0)
+(0*v).parent() | Vector space of dimension 3 over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+v.subs(t=2) | (1/2, 1, 3/2)
+v.subs({t:2}) | (1/2, 1, 3/2)
+v(2) | (1/2, 1, 3/2)
+v(t=2) | (1/2, 1, 3/2)
+v.parent()(0) | (0, 0, 0)
+v.parent().zero() | (0, 0, 0)
+v.parent()([1,2,3]) | (1, 2, 3)
+v.parent()([1,2]) | TypeError
+v.parent()(1) | TypeError
+v.parent()==v[:3].parent() | True
+v.parent().base_ring() | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+v.parent().dimension() | 3
+v.base_ring() | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+copy(v)==v | True
+type(copy(v))==type(v) | True
+(lambda c: (c.__setitem__(0,1/2),c))(copy(v)) | (None, (1/2, 2/t, 3/t))
+(lambda c: c.__setitem__(5,0))(copy(v)) | IndexError
+-v | (-1/t, -2/t, -3/t)
++v | (1/t, 2/t, 3/t)
+v.list() | [1/t, 2/t, 3/t]
+list(v) | [1/t, 2/t, 3/t]
+v.dict() | {0: 1/t, 1: 2/t, 2: 3/t}
+v.degree() | 3
+len(v) | 3
+v.change_ring(QQ) | TypeError
+vector([t/t,2*t/t]).change_ring(QQ) | (1, 2)
+v.change_ring(ZZ) | TypeError
+v.denominator() | t
+v.apply_map(lambda x: x^2) | (1/t^2, 4/t^2, 9/t^2)
+v.pairwise_product(v) | (1/t^2, 4/t^2, 9/t^2)
+v.cross_product(v) | (0, 0, 0)
+v.cross_product(vector([0,1,1/t])) | ((-3*t + 2)/t^2, -1/t^2, 1/t)
+v.norm() | TypeError
+v in v.parent() | True
+vector(ZZ,[1,2,3]) in v.parent() | True
+v+vector(QQ,[1,2,3]) | ((t + 1)/t, (2*t + 2)/t, (3*t + 3)/t)
+vector(QQ,[1,2,3])+v | ((t + 1)/t, (2*t + 2)/t, (3*t + 3)/t)
+vector(QQ,[1,2,3])-v | ((t - 1)/t, (2*t - 2)/t, (3*t - 3)/t)
+v-vector(QQ,[1,2,3]) | ((-t + 1)/t, (-2*t + 2)/t, (-3*t + 3)/t)
+v+vector(ZZ,[1]) | TypeError
+v+vector(GF(5),[1,2,3]) | TypeError
+vector(GF(5),[1,2,3])*v | TypeError
+v*vector(GF(5),[1,2,3]) | TypeError
+v+[1,2,3] | TypeError
+[1,2,3]+v | TypeError
+v*[1,2,3] | TypeError
+v+u | (2/t, (t + 2)/t, (t + 3)/t)
+v*u | (5*t + 1)/t^2
+v+vector([1/s,1,1]) | TypeError
+v*matrix(3,[1,2,3,4,5,6,7,8,9]) | (30/t, 36/t, 42/t)
+matrix(3,[1,2,3,4,5,6,7,8,9])*v | (14/t, 32/t, 50/t)
+matrix(QQ,3,[1,2,3,4,5,6,7,8,9])*v[:3] | (14/t, 32/t, 50/t)
+matrix(2,[1,2,3,4])*v | TypeError
+v*matrix(3,1,[1,2,3]) | (14/t)
+v*identity_matrix(3) | (1/t, 2/t, 3/t)
+v*matrix(GF(5),3,[1,2,3,4,5,6,7,8,9]) | TypeError
+matrix([v,v]) | [1/t 2/t 3/t]
+[1/t 2/t 3/t]
+v[0].parent() | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+v[-1] | 3/t
+v[5] | IndexError
+[a for a in v] | [1/t, 2/t, 3/t]
+latex(v) | \left(\frac{1}{t},\,\frac{2}{t},\,\frac{3}{t}\right)
+v<v | False
+v==None | False
+v=='a' | False
+vector(v) | (1/t, 2/t, 3/t)
+vector(v).parent() | Vector space of dimension 3 over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+vector(QQ['t'].fraction_field(),[1,2]) | (1, 2)
+vector([1/t,1/s]) | TypeError
+vector([1/t,GF(5)(2)]) | TypeError
+vector([1/t,x]) | (1/t, x)
+vector([1/t,'a']) | TypeError
+vector([1/t]).parent() | Vector space of dimension 1 over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+vector([1/g,2]) | (1/g, 2)
+vector([1/g,2])[:1]+vector([1/g]) | (2/g)
+vector([1/g,2])*vector(ZZ,[1,7]) | (4*g + 1)/g
+vector(ZZ,[1,7])*vector([1/g,2]) | (4*g + 1)/g
+vector(GF(5),[1,2])*vector([1/g,2]) | (4*g + 1)/g
+bool(vector([1/g,2])-vector([1/g,7])) | False
+vector([1/g,2])==vector([1/g,7]) | True
+(v-v)==0 | True
+bool(v-v) | False
+((z-z)==0,bool(z-z)) | (True, False)
+z*0==0 | True
+bool(z*5) | False
+bool(z) | True
+z==0 | False
+0==z | False
+z!=0 | True
+z | (t, 2*t)
+z.parent() | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Finite Field of size 5
+z.base_ring() | Power Series Ring in t over Finite Field of size 5
+r*z | 0
+z*r | 0
+r.dot_product(z) | 0
+z.dot_product(r) | 0
+f5*z | 0
+z*f5 | 0
+f5.dot_product(z) | 0
+z.dot_product(f5) | 0
+f5+z | (1 + t, 2 + 2*t)
+z+f5 | (1 + t, 2 + 2*t)
+z-f5 | (4 + t, 3 + 2*t)
+f5-z | (1 + 4*t, 2 + 3*t)
+r+z | (1 + t, 2 + 2*t)
+z+r | (1 + t, 2 + 2*t)
+r-z | (1 + 4*t, 2 + 3*t)
+z-r | (4 + t, 3 + 2*t)
+z*z | 0
+z.dot_product(z) | 0
+z/z[0] | (1, 2)
+z/a | (1, 2)
+a*z | (t^2, 2*t^2)
+z*a | (t^2, 2*t^2)
+z*2 | (2*t, 4*t)
+2*z | (2*t, 4*t)
+z*QQ(1/2) | TypeError
+z*(1/7) | TypeError
+0*z | (0, 0)
+z*0 | (0, 0)
+z+0 | (t, 2*t)
+0+z | (t, 2*t)
+z-0 | (t, 2*t)
+0-z | (4*t, 3*t)
+z+1 | TypeError
+sum([z,z]) | (2*t, 4*t)
+z[:1] | (t)
+z[:1].parent() | Ambient free module of rank 1 over the principal ideal domain Power Series Ring in t over Finite Field of size 5
+z[:1]+z[1:] | (3*t)
+z[::-1] | (2*t, t)
+2*z[:1] | (2*t)
+z[0] | t
+-z | (4*t, 3*t)
+copy(z)==z | True
+z==z | True
+z==[a,2*a] | False
+z==vector([GF(5)(0),0]) | False
+z.parent()(0) | (0, 0)
+z.parent()([1,2]) | (1, 2)
+z.parent()(1) | TypeError
+z.list() | [t, 2*t]
+z.is_zero() | False
+(z-z).is_zero() | True
+z.degree() | 2
+z.dict() | {0: t, 1: 2*t}
+z.change_ring(QQ) | TypeError
+z*matrix(ZZ,2,[1,2,3,4]) | (2*t, 0)
+matrix(ZZ,2,[1,2,3,4])*z | (0, t)
+z*matrix(GF(5),2,[1,2,3,4]) | (2*t, 0)
+matrix(GF(5),2,[1,2,3,4])*z | (0, t)
+matrix(ZZ,2,[1,2,3,4])*zz | (5*t, 11*t)
+matrix(QQ,2,[1,2,3,4])*zz | (5*t, 11*t)
+zz | (t, 2*t)
+zz.parent() | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Integer Ring
+zz*r | 5*t
+r*zz | 5*t
+zz+r | (1 + t, 2 + 2*t)
+r+zz | (1 + t, 2 + 2*t)
+r-zz | (1 - t, 2 - 2*t)
+zz-r | (-1 + t, -2 + 2*t)
+zz*vector(QQ,[1/2,1]) | 5/2*t
+vector(QQ,[1/2,1])*zz | 5/2*t
+vector(QQ,[1/2,1])+zz | (1/2 + t, 1 + 2*t)
+zz+vector(QQ,[1/2,1]) | (1/2 + t, 1 + 2*t)
+zz+z | (2*t, 4*t)
+z+zz | (2*t, 4*t)
+zz*z | 0
+z*zz | 0
+zz*f5 | 0
+f5*zz | 0
+zz+f5 | (1 + t, 2 + 2*t)
+zz/2 | (1/2*t, t)
+zz/a | (1, 2)
+zz*a | (t^2, 2*t^2)
+zz*(1/2) | (1/2*t, t)
+(1/2)*zz | (1/2*t, t)
+(zz-zz)==0 | True
+bool(zz-zz) | False
+bool(zz) | True
+zz[:1]+zz[1:] | (3*t)
+zz[:1]*2 | (2*t)
+zz==0 | False
+zz==r | False
+r==zz | False
+vector(PowerSeriesRing(ZZ,'t'),[1,2])==r | True
+r==vector(PowerSeriesRing(ZZ,'t'),[1,2]) | True
+vector(PowerSeriesRing(ZZ,'t'),[1,2])==f5 | True
+f5==vector(PowerSeriesRing(ZZ,'t'),[1,2]) | True
+vector(PowerSeriesRing(ZZ,'t'),[1,2])==vector(PowerSeriesRing(QQ,'t'),[1,2]) | True
+zz==vector([a,2*a]) | True
+vector([a,2*a]) | (t, 2*t)
+vector([a,2*a]).parent() | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Integer Ring
+vector([a,1/2]) | (t, 1/2)
+vector([a,GF(5)(1)]) | (t, 1)
+vector([a,2*a])+vector([a,2*a]) | (2*t, 4*t)
+bool(vector([a,2*a])*0) | False
+vector([a+O(a^3),0*a+O(a^2)]) | (t + O(t^3), O(t^2))
+bool(vector([0*a+O(a^2)])) | False
+vector([0*a+O(a^2)])==0 | True
+QQ[['t']].gen()+GF(5)(2) | TypeError
+GF(5)(2)+QQ[['t']].gen() | TypeError
+QQ[['t']].gen()-GF(5)(2) | TypeError
+GF(5)(2)-QQ[['t']].gen() | TypeError
+QQ[['t']].gen()*GF(5)(2) | 2*t
+GF(5)(2)*QQ[['t']].gen() | 2*t
+QQ[['t']].gen()/GF(5)(2) | 3*t
+QQ[['t']].gen()+Zmod(6)(2) | TypeError
+ZZ[['t']].gen()+GF(5)(2) | 2 + t
+ZZ[['t']].gen()/Zmod(6)(5) | 5*t
+QQ[['t']].gen()==GF(5)(2) | False
+(1+O(QQ[['t']].gen()^3))+GF(5)(2) | TypeError
+QQ[['t']](2)+GF(5)(2) | TypeError
+QQ[['t']].gen()+GF(9,'c').gen() | TypeError
+srange(0,x,0.5*x,include_endpoint=True) | [0, 0.500000000000000*x, x]
+srange(0,0.3*x,0.1*x,include_endpoint=True) | [0, 0.100000000000000*x, 0.200000000000000*x, 0.300000000000000*x]
+srange(0,x,0.5*x) | [0, 0.500000000000000*x]
+srange(0,x,x/2,include_endpoint=True) | [0, 1/2*x, x]
+srange(0,x,x/3,include_endpoint=True) | [0, 1/3*x, 2/3*x, x]
+srange(0,2*x,0.7*x,include_endpoint=True) | [0, 0.700000000000000*x, 1.40000000000000*x]
+srange(x,2*x,0.5*x,include_endpoint=True) | [x, 1.50000000000000*x, 2*x]
+srange(0,-x,-0.5*x,include_endpoint=True) | [0, -0.500000000000000*x, -x]
+srange(0,x,0.1*x,include_endpoint=True) | [0, 0.100000000000000*x, 0.200000000000000*x, 0.300000000000000*x, 0.400000000000000*x, 0.500000000000000*x, 0.600000000000000*x, 0.700000000000000*x, 0.800000000000000*x, 0.900000000000000*x, x]
+srange(0,x,0.1*x) | [0, 0.100000000000000*x, 0.200000000000000*x, 0.300000000000000*x, 0.400000000000000*x, 0.500000000000000*x, 0.600000000000000*x, 0.700000000000000*x, 0.800000000000000*x, 0.900000000000000*x]
+srange(0,x,0.3*x) | [0, 0.300000000000000*x, 0.600000000000000*x, 0.900000000000000*x]
+srange(0,0.3*x,0.1*x) | [0, 0.100000000000000*x, 0.200000000000000*x]
+srange(0,5*x,2*x,include_endpoint=True) | [0, 2*x, 4*x]
+srange(0,4*x,2*x,include_endpoint=True) | [0, 2*x, 4*x]
+srange(0,4*x,2*x) | [0, 2*x]
+srange(0,x,0.5*x,include_endpoint=True,endpoint_tolerance=0) | [0, 0.500000000000000*x, x]
+srange(0,1.001*x,0.5*x,include_endpoint=True,endpoint_tolerance=0.01) | [0, 0.500000000000000*x, 1.00100000000000*x]
+srange(0,1.001*x,0.5*x,include_endpoint=True) | [0, 0.500000000000000*x, 1.00000000000000*x]
+srange(0,1.000001*x,0.5*x,include_endpoint=True) | [0, 0.500000000000000*x, 1.00000100000000*x]
+srange(0,x*0.9999999,0.5*x,include_endpoint=True) | [0, 0.500000000000000*x, 0.999999900000000*x]
+srange(0,1,0.5,include_endpoint=True) | [0.000000000000000, 0.500000000000000, 1.00000000000000]
+srange(0,0.3,0.1,include_endpoint=True) | [0.000000000000000, 0.100000000000000, 0.200000000000000, 0.300000000000000]
+srange(0,1,1/2,include_endpoint=True) | [0, 1/2, 1]
+srange(0,sqrt(2),sqrt(2)/2,include_endpoint=True) | [0, 1/2*sqrt(2), sqrt(2)]
+srange(0,pi,pi/2,include_endpoint=True) | [0, 1/2*pi, pi]
+srange(0,pi,pi/2) | [0, 1/2*pi]
+srange(0,pi,1,include_endpoint=True) | [0, 1, 2, 3]
+list(xsrange(0,x,0.5*x,include_endpoint=True)) | [0, 0.500000000000000*x, x]
+[0,0.5*x..x] | [0, 0.500000000000000*x, x]
+[0,x..3*x] | [0, x, 2*x, 3*x]
+[x..x] | [x]
+srange(x,x,0.5*x,include_endpoint=True) | [x]
+srange(x,x,0.5*x) | []
+(1+x).coefficient(x,CC(1,1)) | 0
+(1+x).coefficient(x,CDF(1)) | 0
+(lambda c: (c.__setitem__(0,t-t),c,v))(copy(v)) | NameError
+(GF(5)[["t"]].gen()+ZZ[["t"]].gen()*5) | t
+(QQ[["t"]].gen()+GF(5)[["t"]].gen()) | TypeError
+(QQ[["t"]].gen()*GF(5)[["t"]].gen()) | TypeError
+ZZ[["t"]].gen()==GF(5)[["t"]].gen() | True
+GF(5)[["t"]].gen()==ZZ[["t"]].gen() | True
+ZZ[["t"]].gen()-GF(5)[["t"]].gen() | 0
+vector(GF(5),[1,2])/2 | TypeError
+QQ[["t"]].gen()*vector(GF(5),[1,2]) | TypeError
+vector(QQ,[1,2])*GF(5)[["t"]].gen() | (t, 2*t)
+GF(5)[["t"]].gen()*vector(QQ,[1,2]) | (t, 2*t)
+vector(LaurentSeriesRing(QQ,"t"),[1,2]).parent() | Vector space of dimension 2 over Laurent Series Ring in t over Rational Field
+vector(LaurentSeriesRing(ZZ,"t"),[1,2]).parent() | Ambient free module of rank 2 over the integral domain Laurent Series Ring in t over Integer Ring
+ZZ[["t"]].gen()*vector(QuadraticField(2,"a"),[1,2]) | (t, 2*t)
+vector([ZZ[["t"]].gen(),ZZ[["s"]].gen()]) | TypeError
+vector([ZZ[["t"]].gen(),ZZ["t"].gen()]) | (t, t)
+vector([1/ZZ["t"].gen(),QQ["t"].gen()/2]).base_ring() | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+vector([QQ["x"].gen(),1/QQ["x"].gen()]) | (x, 1/x)
+vector([1/ZZ["t"].gen(),1/2]).base_ring() | Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+vector([1/ZZ["t"].gen(),1/2])*vector([1/2,1/3]) | (t + 3)/(6*t)
+(vector([1/QQ["t"].gen(),1])*(1/3)).base_ring() | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+vector([1/ZZ["t"].gen(),1])/2 | (1/(2*t), 1/2)
+(1/2)*vector([1/ZZ["t"].gen(),1]) | (1/(2*t), 1/2)
+vector([1/GF(5)["t"].gen(),1])*(1/2) | (3/t, 3)
+vector([1/GF(5)["t"].gen(),1])/2 | (3/t, 3)
+sum([vector([1/QQ["t"].gen()])]*3) | (3/t)
+bool(vector(ZZ[["t"]],[0,0])) | False
+vector([1/QQ["t"].gen(),1]).n() | TypeError
+vector([1/QQ["t"].gen(),1]).norm() | TypeError
+vector([1/QQ["t"].gen(),1]).numerical_approx() | TypeError
+(1/QQ["t"].gen())*vector(QQ,[]) | ()
+vector(QQ,[])*(1/QQ["t"].gen()) | ()
+(ZZ[["t"]].gen())*vector(ZZ,[]) | ()
+1/2 in [vector([1/QQ["t"].gen()])] | False
+vector(ZZ,[1,2]) in [vector([1/QQ["t"].gen(),1])] | False
+max([1,2]) | 2
+[0..3] | [0, 1, 2, 3]
+[0,2..7] | [0, 2, 4, 6]
+[3,2..0] | [3, 2, 1, 0]
+srange(5,0,-2,include_endpoint=True) | [5, 3, 1]
+srange(4,0,-2,include_endpoint=True) | [4, 2, 0]
+srange(0,4,2,include_endpoint=True) | [0, 2, 4]
+srange(4,0,2,include_endpoint=True) | []
+srange(0,0,1,include_endpoint=True) | [0]
+srange(1,4,0) | ValueError
+continued_fraction(3/2)<continued_fraction(5/3) | True
+continued_fraction(pi)==continued_fraction(pi) | True
+continued_fraction(sqrt(2))<(1,2) | TypeError
+vector(QQ,[1/2,2])+vector([1/g,2]) | ((3*g + 1)/g, 4)
+vector([1/g,2])-vector(QQ,[1/2,2]) | ((2*g + 1)/g, 0)
+vector(QQ,[1/2,2])*vector([1/g,2]) | (4*g + 3)/g
+vector(QQ,[1/2,2])+z | TypeError
+z*vector(QQ,[1/2,2]) | TypeError
+z+vector(RDF,[1,2]) | TypeError
+z*vector(QuadraticField(2,'c'),[1,2]) | TypeError
+z+vector(QQ[['t']],[1,2]) | TypeError
+vector(QQ[['t']],[1,2])==vector(GF(5)[['t']],[1,2]) | False
+zz+vector(QuadraticField(2,'c'),[1,2]) | (1 + t, 2 + 2*t)
+vector(QuadraticField(2,'c'),[1,2])*vector(QQ[['t']],[1,2]) | 5

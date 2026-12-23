@@ -1,0 +1,7 @@
+{
+ "lib/_sage_expr_powers.py :: taylor_polynomial :: raise NotImplementedError(\"Wrong arguments passed to taylor. See taylor? for more details.\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Sage's own error for a taylor order that is not an integer: a wrong argument, not a cap"
+ }
+}
