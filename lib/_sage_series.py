@@ -2761,12 +2761,12 @@ class Series:
         return res
 
     def _compose_over(self, x, T, up):
-        """self(x) over the common ring T, another one than x's; up moves self's coefficients there.
+        """self(x) over the common ring T; up moves self's coefficients there.
 
         x's valuation w in its own ring makes self's O(t^P) an O(y^(P w)).  With k >= 1 the first
         exponent in self over T, x mod y^(w (P - k + 1)) is enough for that, as x^k then has the error
-        y^(P w).  So x is cut there, before it moves to T; where its valuation is larger in T, so
-        is the precision of x^k (Sage's rule: x^2 + O(x^4) over GF(2) at 2*y + y^2 is y^4 + O(y^5))."""
+        y^(P w).  So x is cut there, before it moves to T.  (Where T is an exact ring that _point_ring
+        knows, __call__ has moved both to T already, so that w is x's valuation in T.)"""
         P, w = self._prec, x._v
         terms = [(self._v + i, up(c)) for i, c in enumerate(self._c)]
         terms = [(n, c) for n, c in terms if not _is_zero(c)]
@@ -2780,54 +2780,6 @@ class Series:
             pw, e = pw * S ** (n - e) if n > e else pw, n
             res = res + pw * c
         return res
-
-    def _at_series(self, x):
-        """self(x) for a series x."""
-        zero = not x._c and x._prec is None
-        if self._prec is not None and zero:
-            if self._prec <= 0:
-                # (no coefficient of self is known, not even the constant: Sage's IndexError)
-                raise IndexError("coefficient not known")
-            # (a finite series at an exact 0: its constant term, an
-            # element of the base, as Sage's)
-            c = _out(self._coef(0))
-            if isinstance(c, int) and not isinstance(c, bool) and self._R._base is _sa().QQ:
-                from _sage_poly import _qq_coeff
-                return _qq_coeff(c)
-            return c
-        if self._prec is not None:
-            if self._prec <= 0 and x._v >= 1:
-                raise IndexError("coefficient not known")
-            if x._v < 1 and (x._c or x._prec is not None):
-                raise ValueError("Can only substitute elements of positive valuation")
-        p = None
-        w = x._v
-        if self._prec is not None:
-            # (self's O(t^P) is O(x^(P w)))
-            p = self._prec * w
-        if x._prec is not None and w >= 1 and self._v >= 0:
-            # (x's O(x^Q) reaches a_k x^k as O(x^(Q + (k - 1) w)), from the
-            # first k >= 1 with a_k != 0; the constant term owes x nothing)
-            ks = [self._v + i for i, c in enumerate(self._c) if self._v + i >= 1 and not _is_zero(c)]
-            if ks:
-                q = x._prec + (min(ks) - 1) * w
-                p = q if p is None else min(p, q)
-        # (exact inputs give an exact result: no cutoff at the default
-        # precision; negative powers use 1/x)
-        first = self._v if self._v < 0 else 0
-        if first < 0 and x._R._base is _sa().ZZ and x._c and not _is_unit(x._c[0], x._R._base):
-            raise ValueError("constant term %r is not a unit" % (x._c[0],))
-        pw = x.inverse() ** (-first) if first < 0 else Series(x._R, 0, [x._R._one()], None)
-        res = Series(pw._R, 0, [], p)
-        for k in range(first, self._v + len(self._c)):
-            c = self._coef(k)
-            if not _is_zero(c):
-                res = res + pw * x._R._base(c)
-            if k + 1 < self._v + len(self._c):
-                pw = pw * x
-            if p is not None and pw._v >= p:
-                break
-        return res.add_bigoh(p) if p is not None else res
 
     def _at(self, x, T):
         """self(x) over T, the common ring of the coefficients of both, where both are taken first."""
@@ -2849,7 +2801,10 @@ class Series:
         if zero and f._c and f._v < 0:
             raise ZeroDivisionError("division by zero: a pole at 0")
         if isinstance(x, Series):
-            return f._at_series(x)
+            if f._R._laurent and f._v > 0 and f._c and f._prec is not None and not zero:
+                # (x^v u(x): where T has nilpotents, x^v may start later than v times x does)
+                return x ** f._v * Series(f._R, 0, f._c, f._prec - f._v)(x)
+            return f(x)
         if f._prec is not None:
             if not zero:
                 raise ValueError("Can only substitute elements of positive valuation")
@@ -2922,7 +2877,7 @@ class Series:
                 return self._at(self._zero_coef(), self._R._base)
         if T is None:
             raise (TypeError if self._prec is None else ValueError)("Cannot substitute this value: %r is not over %r" % (x, self._R._base))
-        if T is not False and not isinstance(x, Series):
+        if T is not False and not (isinstance(x, Series) and S == self._R._base):
             return self._at(x, T)
         if isinstance(x, Series):
             zero = not x._c and x._prec is None

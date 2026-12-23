@@ -596,7 +596,9 @@ The proof: reduction is a continuous ring map $\varphi:\mathbb{Z}[[t]]\to\mathbb
 
 The new rows are the same rule: $\varphi(7t)=0$ and $\varphi(7)=0$, where a series without negative powers has its constant term as its value and one with a pole has none; $3$ is a unit of $\mathbb{F}_7$ with inverse $5$; and $7t$ has the inverse $\tfrac17t^{-1}$ in $\mathbb{Q}((t))$, the ring where the two meet.
 
-Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`).
+Where the common ring has nilpotents, a Laurent series $x^v u(x)$ with $v>0$ is the product of $\varphi(x)^v$ and $u(\varphi(x))$, whose precision can be higher still, as $\varphi(x)^v$ may start later than $v$ times $\varphi(x)$ does.
+
+Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`) and by `sage-tests/test_series_common_parent2` and `test_series_common_parent3`.
 
 ## Square roots modulo n
 
