@@ -163,3 +163,31 @@ for s in (_sage_const_1 , _sage_const_2 ):
 K = crystals.KirillovReshetikhin(['E', _sage_const_6 , _sage_const_1 ], _sage_const_2 , _sage_const_1 )
 row("E6 weights", lambda: [t.weight() for t in K.list()[:_sage_const_6 ]])
 row("E6 weight sum", lambda: sum(t.weight() for t in K))
+
+# each classical component is a crystal of its own, and its elements' parent
+def par(t):
+    return t.parent(), t.parent().cardinality()
+for r, s in ((_sage_const_2 , _sage_const_1 ), (_sage_const_2 , _sage_const_2 ), (_sage_const_1 , _sage_const_1 ), (_sage_const_1 , _sage_const_2 ), (_sage_const_6 , _sage_const_1 )):
+    K = crystals.KirillovReshetikhin(['E', _sage_const_6 , _sage_const_1 ], r, s); C = K.classical_decomposition(); G = C.module_generators; name = "E6 %d %d: " % (r, s)
+    row(name + "sum", lambda: (C, C.cardinality(), len(C.list()), C.cartan_type(), C.index_set(), G))
+    row(name + "component parents", lambda: [par(g) for g in G])
+    row(name + "lift parents", lambda: [par(g.lift()) for g in K.module_generators])
+    row(name + "lengths", lambda: [len(g) for g in G])
+    row(name + "factors", lambda: [[par(t) for t in g] for g in G])
+    row(name + "letters", lambda: [[[par(l) for l in t] for t in g] for g in G])
+    row(name + "arrows", lambda: [[g.f(i) for i in range(_sage_const_1 , _sage_const_7 )] for g in G])
+    row(name + "arrow parents", lambda: [par(g.f(i)) for g in G for i in range(_sage_const_1 , _sage_const_7 ) if g.f(i) is not None])
+    row(name + "list", lambda: (C.list()[:_sage_const_5 ], C.list()[-_sage_const_1 ], C[_sage_const_1 ].parent()))
+    row(name + "weights", lambda: [g.weight() for g in G])
+    row(name + "highest weights", lambda: (C.highest_weight_vectors(), [g.parent().highest_weight_vectors() for g in G]))
+    row(name + "equality", lambda: ([g.parent() == h.parent() for g in G for h in G], [g.parent() == C for g in G], [g == h for g in G for h in G]))
+    row(name + "conversion", lambda: ([K(g) for g in G], [C(g) for g in G], [g in C for g in G], [K.retract(g) == h for g, h in zip(G, K.module_generators)]))
+    row(name + "elements", lambda: [K(g).lift().parent() for g in G])
+    if s == _sage_const_1 :
+        row(name + "character", lambda: (C.character(WeylCharacterRing("E6")), C.digraph().order(), C.digraph().size()))
+K = crystals.KirillovReshetikhin(['E', _sage_const_6 , _sage_const_1 ], _sage_const_2 , _sage_const_3 )
+row("E6 2 3", lambda: [par(g)[_sage_const_1 ] for g in K.classical_decomposition().module_generators[:_sage_const_3 ]])
+K = crystals.KirillovReshetikhin(['E', _sage_const_6 , _sage_const_1 ], _sage_const_1 , _sage_const_2 ); g = K.module_generators[_sage_const_0 ]
+row("E6 1 2 made", lambda: (K(g), K(g) == g, K(g.lift()) == g))
+K = crystals.KirillovReshetikhin(['E', _sage_const_6 , _sage_const_1 ], _sage_const_2 , _sage_const_1 ); g = K.module_generators[_sage_const_1 ]
+row("E6 2 1 made", lambda: (K(g), K(g) == g, K(g.lift().f(_sage_const_2 )).parent()))

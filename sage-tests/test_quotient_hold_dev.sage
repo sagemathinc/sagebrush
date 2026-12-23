@@ -34,3 +34,9 @@ row("no table", lambda: (Partitions(40, max_part=3).cardinality(), Partitions(40
 row("no room for a product", lambda: Q.ideal(a, b, a + b)**3)
 _capacity.heap_figure = figure
 row("table", lambda: (Partitions(40, max_part=3).cardinality(), Partitions(40, length=2).cardinality(), Compositions(12, max_part=3).cardinality()))
+K = crystals.KirillovReshetikhin(['E', 6, 1], 2, 1)
+row("E6 foreign elements", lambda: K(crystals.Letters(['E', 6])((1,))))
+row("E6 foreign elements 5", lambda: K.classical_decomposition()(5))
+row("E6 empty", lambda: K([]) == K.module_generators[0])
+L = crystals.Letters(['E', 6]); K = crystals.KirillovReshetikhin(['E', 6, 1], 1, 2)
+row("E6 from factors", lambda: K([L((1,)), L((1,))]) == K.module_generators[0])

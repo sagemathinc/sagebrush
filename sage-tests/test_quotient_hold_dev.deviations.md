@@ -8,3 +8,4 @@ Each row of test_quotient_hold_dev.sage differs from Sage 10.10, or tests someth
 - `from sage.sat... import *` binds no solve. Sage's sage.sat.boolean_polynomials has one, for Boolean systems; there is none here, and importing it by name is an ImportError.
 - The 0-arrows of the KR crystals of type E6 with r = 2 are not available: a NotImplementedError; Sage has them.
 - The last rows shrink the memory figure: counts then go through the lists, with the same results, and a product of ideals with too many generators is refused.
+- Elements made in those crystals: Sage takes any object (a letter, the number 5) without a check. One that is in no component is a ValueError here, and `K([])` is the element of B(0), and a list of factors the element with these factors, not a list around the list.

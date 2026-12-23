@@ -13,3 +13,7 @@ E6 0-arrows -> NotImplementedError
 no table -> (154, 20, 927)
 no room for a product -> SagebrushMemoryError
 table -> (154, 20, 927)
+E6 foreign elements -> ValueError
+E6 foreign elements 5 -> ValueError
+E6 empty -> True
+E6 from factors -> True
