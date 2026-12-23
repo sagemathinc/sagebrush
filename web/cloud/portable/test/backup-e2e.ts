@@ -214,6 +214,35 @@ const into = join(root, "restored");
   chmodSync(keyFile, 0o600);
   mkdirSync(join(root, "full"), { mode: 0o700 });
   writeFileSync(join(root, "full", "x"), "x");
+  // (as in another person's home folder: a message, not a stack trace; root may read it anyway)
+  if (process.getuid!() !== 0) {
+    const shut = join(root, "shut");
+    mkdirSync(shut);
+    writeFileSync(join(shut, "k"), readFileSync(keyFile), { mode: 0o600 });
+    // (and a newer backup only another user can read, copied here as root say: never passed over for the older one)
+    const mixed = join(root, "mixed"), newer = join(mixed, "20991231T000000Z-00000000");
+    cpSync(bk, mixed, { recursive: true });
+    mkdirSync(newer);
+    chmodSync(newer, 0);
+    chmodSync(shut, 0);
+    const restore = (from: string, k: string) => run(["restore", "--from", from, "--latest", "--into", into, "--key", k]);
+    const k = restore(bk, join(shut, "k")), f = restore(join(shut, "b"), keyFile), n = restore(mixed, keyFile);
+    chmodSync(newer, 0o700);
+    // (that one unfinished now, a plain file with a backup's name, and an older backup that can't be read: none is in
+    // the way of the newest finished one)
+    const older = join(mixed, "20200101T000000Z-00000000");
+    writeFileSync(join(mixed, "20991231T000001Z-00000000"), "");
+    mkdirSync(older);
+    chmodSync(older, 0);
+    const past = restore(mixed, keyFile), pastDone = existsSync(into);
+    rmSync(into, { recursive: true, force: true });
+    chmodSync(older, 0o700);
+    chmodSync(shut, 0o700);
+    ok(k.status !== 0 && /^sagebrush-server: the key at .* can't be read by this user \(EACCES\): .*--key -$/.test(k.stderr.trim()) && !existsSync(into), `a key this user can't read: said in one line, with the way round it (${k.stderr.slice(0, 200)})`);
+    ok(f.status !== 0 && /^sagebrush-server: [^\n]*EACCES[^\n]*$/.test(f.stderr.trim()) && !existsSync(into), `backups this user can't read: said in one line (${f.stderr.slice(0, 200)})`);
+    ok(n.status !== 0 && /^sagebrush-server: [^\n]*EACCES[^\n]*20991231T000000Z/.test(n.stderr.trim()) && !existsSync(into), `--latest with a newer backup this user can't read: refused, not an older one restored (${n.status} ${n.stderr.slice(0, 200)})`);
+    ok(past.status === 0 && pastDone, `…but an older one it can't read, an unfinished one and a plain file with a backup's name aren't in the way of the newest finished one (${past.status} ${past.stderr.slice(0, 200)})`);
+  }
   ok(/isn't empty/.test(run(["restore", "--from", bk, "--latest", "--into", join(root, "full"), "--key", keyFile]).stderr), "a non-empty target is refused");
   ok(run(["restore", "--from", bk, "--into", into, "--key", keyFile]).status !== 0, "restore needs --id or --latest");
   // (the key is read to its 4 KiB limit and no further: a huge stdin or key file is refused, nothing written)
