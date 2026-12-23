@@ -33,8 +33,14 @@ try {
   eq("Shift+Enter: shown, the text untouched", [(await cell(1)).text, (await cell(1)).rendered, (await cell(2)).focus], [MD, true, true]);
   await write(); await made(); await press("Control+Shift+M"); await sleep(50);
   eq("its source", await ev(() => document.querySelector(".cell .me-rawt").value), MD);
-  await pg.click(".cell .me-md"); await press("Escape"); await sleep(50);
+  await pg.click(".cell .me-tools [data-k=source]"); await press("Escape"); await sleep(50);
   eq("source and back: the text untouched", [(await cell(1)).text, (await cell(1)).focus], [MD, true]);
+  // the buttons: on the selection, and hidden or shown for every cell, which is kept
+  await three("one two"); await write(); await made(); await ev(() => sagebrush.notebook.cells()[1].blocks.focus({ a: 4, f: 7 })); await pg.click(".cell .me-tools [data-k=strong]");
+  eq("the button for bold", [(await cell(1)).text, (await cell(1)).focus, await ev(() => document.querySelector(".cell .me-tools [data-k=strong]").getAttribute("aria-pressed"))], ["one **two**", true, "true"]);
+  const bar = () => ev(() => ["me-tools", "me-md"].map((k) => !!document.querySelector(".cell ." + k).offsetWidth).join() + " " + localStorage.getItem("sagebrush-md-buttons"));
+  const bars = [await bar()]; await pg.click(".cell .me-aa"); bars.push(await bar()); await press("Control+Shift+f"); bars.push(await bar()); eq("the buttons hidden and shown", bars, ["true,false null", "false,true 0", "true,false 1"]);
+  eq("...the text untouched", (await cell(1)).text, "one **two**"); await three(MD); await write(); await made();
   // typing
   await ev((t) => { const c = sagebrush.notebook.cells()[1]; c.blocks.focus({ a: 7, f: 7 }); }); await press("~!", "Enter", "~New");
   eq("typed", (await cell(1)).text, MD.replace("# Title", "# Title!\n\nNew"));
