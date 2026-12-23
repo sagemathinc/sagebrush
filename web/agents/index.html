@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<!-- (the chats, read from IndexedDB while the rest loads: chats-early.js, the next UI's) -->
+<script src="/agents/chats-early.js" async></script>
 <title>Sagebrush agents (preview)</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23AE472A%22/%3E%3Cpath fill=%22%23FADEB6%22 d=%22M4.4 30.8 L7.4 30.8 L10.6 30.6 L13.7 30.2 L16.7 29.6 L19.3 28.8 L21.6 27.7 L23.3 25.9 L23.9 23.4 L22.9 21.3 L21.2 20.1 L19.5 19.4 L17.7 18.9 L16.1 18.4 L14.9 18.0 L14.4 17.6 L14.2 17.1 L14.3 16.8 L14.5 16.4 L14.8 16.1 L15.4 15.6 L16.0 15.2 L16.7 14.8 L17.4 14.3 L18.0 13.7 L18.3 13.3 L18.4 12.8 L18.3 12.4 L18.1 12.0 L17.7 11.7 L17.2 11.6 L16.8 11.7 L16.4 11.9 L15.9 12.3 L15.4 12.6 L14.7 13.0 L13.9 13.5 L13.1 14.0 L12.3 14.8 L11.7 15.8 L11.4 17.3 L11.9 19.2 L13.3 20.5 L14.9 21.4 L16.6 22.0 L18.3 22.6 L19.5 23.2 L20.1 23.7 L20.1 23.8 L20.1 23.9 L19.5 24.3 L18.0 24.9 L15.8 25.4 L13.2 25.7 L10.3 25.8 L7.4 25.8 L4.6 25.6 L3.6 25.8 L2.7 26.3 L2.1 27.1 L1.9 28.1 L2.1 29.1 L2.6 30.0 L3.4 30.6 Z%22/%3E%3Cpath fill=%22%23BAC49E%22 d=%22M16.4 13.8C13.6 8.6 17.6 4.2 28.4 3C28.2 10.4 24 15 16.4 13.8Z%22/%3E%3C/svg%3E">
 <meta name="description" content="A preview of Sagebrush's agents chat: a full-page chat with artifacts, driven by a scripted agent.">
@@ -49,6 +51,10 @@
   #threads .trow .thread { flex: 1; min-width: 0; }
   #threads .trow .thread-more { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 15px; }
   #threads .trow:hover .thread-more, #threads .trow .thread.on ~ .thread-more, #threads .trow .thread-more:focus-visible { visibility: visible; }
+  /* (the next UI, as the prototype: ⋯ on any chat with the focus in its row too; on a touch screen (no hover, and a
+     right-click is hard) on every chat) */
+  body.ui-next #threads .trow:focus-within .thread-more { visibility: visible; }
+  @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more { visibility: visible; } }
   #threads .trow .thread-more:hover { background: #e2ded2; color: var(--ink); }
   #threads .tpin { font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
@@ -77,6 +83,16 @@
   /* (the side panel's toggle, as the files' corner button on the other pages (William, Nov 12: the same in every mode):
      the panel icon alone; in the chat list's header while it is shown, at the left of the top bar while it is hidden) */
   .sb-side-toggle { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: #5d645f; cursor: pointer; }
+  /* (a newer build of this page is ready (page/page-version.ts, the next UI): a small dot on every side-panel toggle, and
+     Reload beside the brand; light green, as the update dialog's, never red: it's news, not an error) */
+  body.page-stale .sb-side-toggle { position: relative; }
+  body.page-stale .sb-side-toggle::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #4caf6a; box-shadow: 0 0 0 2px var(--side, #f3f1ec); pointer-events: none; }
+  #page-reload { margin-left: auto; font: inherit; font-size: 12px; font-weight: 500; padding: 2px 8px; border: 1px solid #b9dcc3; border-radius: 999px; background: #eaf6ee; color: #2f6b40; cursor: pointer; }
+  #page-reload:hover { background: #dcefe2; }
+  #page-reload[hidden] { display: none; }
+  /* (in a narrow side panel the brand gives way to Reload, which is whole and inside the panel, clear of its edge's handle) */
+  body.page-stale.ui-next #page-reload { flex: none; }
+  body.page-stale.ui-next nav.side .brand #brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .top #menu.sb-side-toggle, nav.side #sidetoggle { border: 0; background: none; }
   .top #menu.sb-side-toggle:hover, nav.side #sidetoggle:hover, .sb-side-toggle:hover { background: rgba(0, 0, 0, .07); color: var(--fg, #1f2421); }
   .sb-side-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -427,6 +443,9 @@
   .pane-body .diff { padding: 8px 0; }
 
   #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; }
+  #toast.near { left: 12px; bottom: 14px; transform: none; max-width: min(420px, 90vw); box-sizing: border-box; } /* (beside the side panel's foot, off the document's middle) */
+  #toast .toast-x { background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; margin-left: 8px; font-size: 12px; } #toast .toast-x:hover { opacity: 1; }
+  #toast .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
 
   @media (max-width: 900px) {
     nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); transition: transform .15s; }
@@ -528,23 +547,6 @@
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
   .status .speed, .status .cost { white-space: nowrap; }
   /* ==== end of the next UI's chat view ==== */
-  /* ==== the next UI's chat polish (page landing N6a, page/chat-polish.ts): a code block in the person's own message, the
-     copy button over code blocks, Retry, Pi's mark ==== */
-  /* (a code block in the person's own message: a box of its own inside the bubble (lighter than the bubble's grey),
-     scrolling sideways within it rather than running past the bubble) */
-  body.ui-next .user pre { background: rgba(255,255,255,.6); border: 1px solid rgba(0,0,0,.07); padding: 8px 12px; border-radius: 8px; overflow-x: auto; max-width: 100%; box-sizing: border-box; line-height: 1.45; margin: 6px 0; }
-  body.ui-next .user .bubble { min-width: 0; max-width: 85%; box-sizing: border-box; }
-  body.ui-next .user pre code { background: none; padding: 0; border-radius: 0; }
-  .copy-code { position: fixed; z-index: 60; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; opacity: .85; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-  .copy-code:hover { opacity: 1; }
-  .copy-code[hidden] { display: none; }
-  .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
-  .retry-row button.retry:hover { border-color: #b5b0a0; }
-  .status.retried { color: var(--muted); }
-  .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
-  .pi-mark { vertical-align: -0.12em; }
-  /* ==== end of the next UI's chat polish ==== */
   /* ==== the next UI's Home and places (page landing N1, page/home.ts): the prototype's one mode. Its classes (file-main,
      home-empty) are only ever set under ui-next; what the classic page has in its DOM for it (the brand's button, the
      header's ✕ and "☰ Artifacts (n)", #home) is never shown there ==== */
@@ -590,12 +592,157 @@
   /* (the tab shown: its background and a line under it, never bolder text, so no tab changes width (A4)) */
   body.ui-next .tab.on { font-weight: inherit; }
   body.ui-next .tab-wrap.on { box-shadow: 0 0 0 1px var(--line), inset 0 -2px 0 #4a6b49; }
-  /* (the agent chooser's Open model card (page/linux.ts): Pi's mark in the text's colour, "on Pi" under its line) */
-  .lp-opt.om-open-opt .lp-logo { color: inherit; display: inline-flex !important; align-items: center; justify-content: center; font-size: 26px; height: 30px; }
+  /* (the agent chooser's Open model card (page/linux.ts): Pi's mark in the cards' grey-green, as the prototype's
+     chooser draws it, "on Pi" under its line) */
+  .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex !important; align-items: center; justify-content: center; font-size: 26px; height: 30px; }
   .lp-opt.om-open-opt .om-on-pi { display: block; font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
   .om-where-note { margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
   #who-info .who-connect { margin: 8px 0 0; }
   /* ==== end of the next UI's Home and places ==== */
+  /* ==== the next UI's Files tree (page landing N3: web/workspace/files-tree.ts, mounted only under ?ui=next; its
+     classes are its own, so the classic page draws as it did). The prototype's rules, then this page's own ==== */
+  .ft { font-size: 13.5px; user-select: none; outline: none; }
+  .ft-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 2px 6px 2px 4px; cursor: pointer; border-radius: 5px; margin: 0 4px; min-height: 22px; outline: none; }
+  .ft-row:hover { background: rgba(0,0,0,.05); }
+  .ft-row.sel { background: rgba(26,115,232,.12); } .ft-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent2, #1a73e8); }
+  .ft-row.cut { opacity: .5; } .ft-row.off { color: var(--muted); } .ft-row.off .ft-ic { filter: grayscale(1); opacity: .6; }
+  .ft-row.dropto { background: rgba(26,115,232,.2); box-shadow: inset 0 0 0 2px var(--accent2, #1a73e8); }
+  .ft-pending { font-size: 11px; color: var(--muted); font-style: italic; margin-left: 4px; } /* "moving…" */
+  .ft-row.ft-trashrow .ft-name { color: var(--muted); } /* the Trash row at the bottom of a folder */
+  .ft-trash .host-box.ft-trash-box { max-width: min(900px, 94vw); width: min(900px, 94vw); } .ft-trash-kept { font-size: 12.5px; }
+  .ft-trash-list { max-height: 46vh; overflow-y: auto; overflow-x: hidden; margin: 6px 0; }
+  .ft-trash-item { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) 84px 110px 200px; gap: 10px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--line, #eee); font-size: 13px; }
+  .ft-trash-head { font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line, #ddd); }
+  .ft-trash-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ft-trash-from, .ft-trash-when, .ft-trash-size { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ft-trash-acts { display: flex; gap: 6px; justify-content: flex-end; } .ft-trash-acts button { font-size: 12.5px; padding: 3px 9px; }
+  .ft-trash-view { border-top: 1px solid var(--line, #ddd); margin-top: 8px; padding-top: 8px; max-height: 36vh; overflow: auto; } .ft-trash-view-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .ft-row.droparea { background: rgba(26,115,232,.09); } /* the rows shown under the folder a drop goes into */
+  .ft-row.dragging { opacity: .45; } .ft-row.pending .ft-name { color: var(--muted); } .ft-row.pending .ft-ic { opacity: .6; }
+  .ft-caret { width: 12px; flex: none; font-size: 10px; color: var(--muted); text-align: center; }
+  .ft-ic { width: 18px; flex: none; text-align: center; font-size: 13px; }
+  .ft-name { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ft-count { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; } .ft-name.has-count { flex: 0 1 auto; } /* "huge (100,000 items)" */
+  .ft-slot { cursor: default; } .ft-slot .ft-name { color: var(--muted); } .ft-pad { pointer-events: none; } /* a large folder's rows not fetched yet; the spacers around the rows drawn */
+  .ft-place { margin-top: 6px; } .ft-place .ft-name { font-weight: 650; flex: 0 1 auto; } .ft-place .ft-root { flex: 1; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ft-status { flex: 0 0 100%; padding-left: 34px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+  .ft-dot { width: 7px; height: 7px; border-radius: 50%; background: #9a978d; flex: none; } .ft-dot.on { background: #2e9d4f; } .ft-dot.wait { background: #d9a400; }
+  .ft-acts { display: none; gap: 1px; } .ft-row:hover .ft-acts, .ft-row:focus-within .ft-acts, .ft-row.sel .ft-acts { display: flex; }
+  .ft-act { border: 0; background: none; cursor: pointer; padding: 0 4px; font-size: 13px; color: var(--muted); border-radius: 4px; line-height: 18px; } .ft-act:hover { background: rgba(0,0,0,.08); color: var(--ink); }
+  .ft-note .ft-link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2, #1a73e8); text-decoration: underline; cursor: pointer; }
+  .ft-note { cursor: default; color: var(--muted); font-size: 12.5px; font-style: italic; } .ft-note:hover { background: none; }
+  .ft-input { flex: 1; min-width: 0; font: inherit; padding: 1px 4px; border: 1px solid var(--accent2, #1a73e8); border-radius: 4px; outline: none; }
+  .ft-menu { position: fixed; z-index: 60; min-width: 200px; background: var(--bg, #fff); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.16); padding: 4px; }
+  .ft-menu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+  .ft-menu button:hover:not(:disabled), .ft-menu button:focus { background: rgba(0,0,0,.06); outline: none; } .ft-menu button:disabled { color: var(--muted); cursor: default; }
+  .ft-menu kbd { font: 11.5px system-ui; color: var(--muted); } .ft-menu .ft-ext { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); opacity: .85; } .ft-menu hr { border: 0; border-top: 1px solid var(--line); margin: 3px 0; }
+  .ft-transfers:empty { display: none; } .ft-transfers { position: sticky; bottom: 0; background: var(--card, #fff); border-top: 1px solid var(--line, #ddd); padding: 4px 8px 6px; z-index: 2; }
+  .ft-transfer { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 6px; align-items: center; font-size: 11.5px; padding: 2px 0; }
+  .ft-row.pending .ft-name { min-width: 4em; }
+  .ft-transfer-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(0,0,0,.08); overflow: hidden; } .ft-transfer-fill { height: 100%; background: var(--accent2, #1a73e8); transition: width .2s; }
+  .ft-transfer-bar.busy .ft-transfer-fill { width: 30% !important; animation: ftbusy 1.2s linear infinite; } @keyframes ftbusy { from { margin-left: -30%; } to { margin-left: 100%; } }
+  .ft-transfer-text { color: var(--muted); overflow-wrap: anywhere; line-height: 1.3; }
+  .ft-transfer button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 12px; padding: 0 4px; } .ft-transfer button:hover { color: var(--ink); }
+  .ft-act.ft-more::before { content: "⋯"; font-weight: 700; }
+  @media (hover: none), (pointer: coarse) { .ft-row .ft-acts { display: flex; } .ft-row:not(.sel) .ft-acts .ft-act:not(.ft-more) { display: none; } }
+  /* (the tree scrolls in its own box, the Files section's body holding it; its transfers' strip at that box's foot) */
+  body.ui-next nav.side #side-files .sec-b > .ft-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 0 6px; }
+  /* (a place's row: its heading takes the room its buttons leave, cut short rather than pushing them to a line of their
+     own (a Cloud volume's "Cloud (mock): Research"); only its status line wraps) */
+  .ft-place .ft-name { flex: 1 1 0; } .ft-place .ft-root:empty { display: none; }
+  /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
+  .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
+  /* (the tree's messages, near the Files panel, with Undo) */
+  /* (a place's Trash, over the page) */
+  .ft-trash.host-dlg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+  .ft-trash .host-box { background: var(--bg, #fff); border-radius: 14px; padding: 20px 22px; box-shadow: 0 12px 40px rgba(0,0,0,.25); max-height: 88vh; overflow: auto; }
+  .ft-trash h2 { margin: 0 0 4px; font-size: 20px; } .ft-trash .muted { color: var(--muted); margin: 0 0 12px; }
+  .ft-trash .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .ft-trash button { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  .ft-trash button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; } .ft-trash button:disabled { opacity: .5; cursor: default; }
+  /* ==== end of the next UI's Files tree ==== */
+  /* ==== the next UI's chat polish (page landing N6a, page/chat-polish.ts): a code block in the person's own message, the
+     copy button over code blocks, Retry, Pi's mark ==== */
+  /* (a code block in the person's own message: a box of its own inside the bubble (lighter than the bubble's grey),
+     scrolling sideways within it rather than running past the bubble) */
+  body.ui-next .user pre { background: rgba(255,255,255,.6); border: 1px solid rgba(0,0,0,.07); padding: 8px 12px; border-radius: 8px; overflow-x: auto; max-width: 100%; box-sizing: border-box; line-height: 1.45; margin: 6px 0; }
+  body.ui-next .user .bubble { min-width: 0; max-width: 85%; box-sizing: border-box; }
+  body.ui-next .user pre code { background: none; padding: 0; border-radius: 0; }
+  .copy-code { position: fixed; z-index: 60; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; opacity: .85; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .copy-code:hover { opacity: 1; }
+  .copy-code[hidden] { display: none; }
+  .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .retry-row button.retry:hover { border-color: #b5b0a0; }
+  .status.retried { color: var(--muted); }
+  .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
+  .pi-mark { vertical-align: -0.12em; }
+  /* ==== end of the next UI's chat polish ==== */
+  /* ==== the next UI's file addresses in chat (page landing N6b, page/addresses.ts, chips.ts, at-menu.ts): an address
+     as a chip (its file's name, place and folder; a machine's live or offline), marked as it's typed, and the
+     composer's @ files menu ==== */
+  .sb-chip { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0 7px; margin: 0 1px; border: 1px solid #c9d7ee; background: #eef3fb; border-radius: 6px; font-size: .92em; line-height: 1.5; cursor: pointer; vertical-align: baseline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  .sb-chip:hover, .sb-chip:focus-visible { background: #e1eaf8; outline: none; border-color: #9fb8e2; }
+  .sb-chip .chip-name { font-weight: 600; } .sb-chip .chip-lines { color: #3a5a8c; }
+  .sb-chip .chip-place { color: #3a5a8c; font-size: .9em; } .sb-chip .chip-dir { color: var(--muted); font-size: .88em; overflow: hidden; text-overflow: ellipsis; }
+  .sb-chip .chip-badge { width: 7px; height: 7px; border-radius: 50%; align-self: center; flex: none; } .sb-chip .chip-badge.live { background: #2e9d4f; }
+  .sb-chip .chip-badge.off { width: auto; height: auto; border-radius: 4px; font-size: .78em; color: var(--muted); padding: 0 4px; border: 1px solid var(--line); }
+  .sb-chip.offline { background: #f2f1ed; border-color: var(--line); }
+  #editor .addr-hl { background: #e1eaf8; border-radius: 4px; box-shadow: 0 0 0 1px #c9d7ee; }
+  .at-menu { position: absolute; z-index: 40; max-height: 260px; overflow-y: auto; min-width: 260px; max-width: min(560px, 92vw); border: 1px solid var(--line); border-radius: 10px; background: var(--bg, #fff); box-shadow: 0 6px 24px rgba(0,0,0,.15); }
+  .at-menu button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 0; background: transparent; font: inherit; text-align: left; padding: 7px 12px; cursor: pointer; }
+  .at-menu button.on, .at-menu button:hover { background: rgba(0,0,0,.06); } .at-menu button span { font-size: 12px; color: var(--muted); }
+  .at-menu button b, .at-menu button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .at-menu .at-sec { font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 6px 12px 2px; }
+  .at-menu .at-hint { font-size: 12.5px; color: var(--muted); padding: 4px 12px 8px; }
+  /* ==== end of the next UI's file addresses ==== */
+</style>
+<style id="file-views">
+  /* ==== the next UI's file views beside the chat and in Home (page landing N4: page/place-views.ts, page/location-file.ts,
+     page/tabs.ts, notebook-chrome.ts), as the prototype's ==== */
+  /* (a file's head: its name, its place and folder, how it is, Copy address) */
+  .place-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; } .place-head .place-where { color: var(--muted); font-size: 12.5px; }
+  .place-head .place-name { color: var(--ink); }
+  .place-view { position: relative; } .code-wrap { position: relative; }
+  .place-lines { position: absolute; left: 0; right: 0; background: rgba(255,214,0,.22); border-left: 3px solid #e0b400; pointer-events: none; }
+  .place-offline { padding: 24px; color: var(--muted); }
+  .host-reload, .host-dl { font: inherit; font-size: 12px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; cursor: pointer; }
+  .host-file { padding: 12px 18px; } .host-file .host-md { padding: 0 12px; }
+  .host-file .host-nb-cell { margin: 10px 0; } .host-file .host-nb-in { font-size: 11px; color: var(--muted); font-family: monospace; }
+  .host-file .host-nb-out pre.out { margin: 4px 0; padding: 6px 8px; background: transparent; border-left: 2px solid var(--line); white-space: pre-wrap; } .host-file pre.out.err { color: var(--bad, #b42318); }
+  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 10px 0; }
+  .host-pdf { display: flex; gap: 10px; align-items: center; } .host-pdf p { margin: 0; }
+  /* (tabs: a preview tab (a single click in Files) in italics, the next one replaces it; dragged into another order) */
+  .tab-wrap.dragging { opacity: .4; }
+  .tab.preview { font-style: italic; }
+  .tab-wrap.drop-before { box-shadow: inset 2px 0 0 #4a6b49 !important; }
+  .tab-wrap.drop-after { box-shadow: inset -2px 0 0 #4a6b49 !important; }
+  /* (a notebook's toolbar: the notebook page's, web/notebook-bar.ts's styles; kept in view as the notebook scrolls) */
+  .hnb-bar.sbnb-bar { padding: 6px 2px; margin: 0; z-index: 5; }
+  /* (under it: where it runs, the kernel's state, saved or not) */
+  .hnb-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  .hnb-where { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } .hnb-saved { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .hnb .hnb-b { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  .hnb .hnb-kstate { font: inherit; font-size: 12px; line-height: 1.5; display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  .hnb-kstate::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #9aa09b; flex: none; }
+  .hnb-kstate[data-state="idle"]::before { background: #2f7d3a; }
+  .hnb-kstate[data-state="busy"]::before { background: #c27c0e; animation: pulse 1.2s infinite; } .hnb-kstate[data-state="starting"]::before { background: #2a6fb0; animation: pulse 1.2s infinite; }
+  .hnb .hnb-kstate[data-state="error"] { color: #b3261e; border-color: #e3a39b; background: #fff4f2; } .hnb-kstate[data-state="error"]::before { background: #b3261e; }
+  .hnb-kpop[hidden] { display: none; }
+  .hnb-kpop { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card, #fff); font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+  .hnb-kinfo { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; } .hnb-kinfo dt { color: var(--muted); } .hnb-kinfo dd { margin: 0; overflow-wrap: anywhere; }
+  .hnb-knote { font-size: 12.5px; margin: 0 0 8px; }
+  .hnb-kerr { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; margin: 4px 0 8px; padding: 8px 10px; border-radius: 6px; background: #fff4f2; border: 1px solid #f1c4bd; color: #7a1d12; font: 12.5px/1.45 ui-monospace, Menlo, monospace; }
+  .hnb-kacts { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* (⋯ ▸ Python's files and TimeTravel: the notebook page's panels, in the pane) */
+  .hnb-pyfiles[hidden], .hnb-tt[hidden], .nb-artifact[hidden] { display: none; }
+  .hnb-pyfiles { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card, #fff); font-size: 13px; }
+  .hnb-pyhead, .hnb-tthead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .hnb-pyhead .sp, .hnb-tthead .sp { flex: 1; }
+  .hnb-pylist { list-style: none; margin: 6px 0 0; padding: 0; } .hnb-pylist li { display: flex; gap: 8px; align-items: center; padding: 2px 0; } .hnb-pyname { font-family: ui-monospace, Menlo, monospace; flex: 1; overflow-wrap: anywhere; }
+  .hnb-tt { margin: 0 0 8px; } .hnb-tthead input[type=range] { flex: 1 1 140px; min-width: 100px; } .hnb-ttinfo { color: var(--muted); font-size: 13px; } .hnb-ttnote { font-size: 12px; margin: 6px 0 8px; }
+  .hnb .hnb-b.primary { background: #4a6b49; border-color: #4a6b49; color: #fff; } .hnb .hnb-b:disabled { opacity: .45; cursor: default; }
+  .hnb-warn[hidden] { display: none; }
+  .hnb-warn { background: #fff4e5; color: #5c3b00; border: 1px solid #f0b46a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  /* ==== end of the next UI's file views ==== */
 </style>
 </head>
 <body class="agents-host">
@@ -605,7 +752,7 @@
 <div class="ws-error" id="ws-error" role="alert" hidden><span id="ws-error-text"></span> <span class="ws-why" id="ws-error-why"></span> <button id="ws-retry">Retry</button></div>
 <div class="app">
   <nav class="side" id="chats" aria-label="Chats">
-    <div class="brand"><button id="sidetoggle" class="sb-side-toggle" aria-controls="chats"></button><span class="brand-name">Agents</span><button id="brand" class="brand-name" type="button" title="Home: your files, and where to start">Sagebrush</button></div>
+    <div class="brand"><button id="sidetoggle" class="sb-side-toggle" aria-controls="chats"></button><span class="brand-name">Agents</span><button id="brand" class="brand-name" type="button" title="Home: your files, and where to start">Sagebrush</button><button id="page-reload" type="button" hidden>Reload</button></div>
     <!-- (two sections, as one sidebar: the agents (chats and tasks) and the files, each folding to its heading; a file
          opened here opens in the pane beside the chat, so the chat and its agent stay as they are) -->
     <section class="side-sec open" id="side-agents">

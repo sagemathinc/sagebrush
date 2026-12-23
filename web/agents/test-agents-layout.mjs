@@ -188,7 +188,7 @@ try {
       fetchAsked = 0;
       await fresh(1600, { query });
       await sleep(300);
-      const r = await ev(`(() => { const s = document.getElementById('acctslot'), n = document.querySelector('nav.side').getBoundingClientRect(), r = s.getBoundingClientRect(); return { hidden: s.hidden, text: s.textContent.trim(), inNav: r.left >= n.left - 0.5 && r.right <= n.right + 0.5, atFoot: n.bottom - r.bottom < 24 }; })()`);
+      const r = await ev(`(() => { const s = document.getElementById('acctslot'), n = document.querySelector('nav.side').getBoundingClientRect(), r = s.getBoundingClientRect(), a = s.querySelector('a.sbacct-in'), ar = a?.getBoundingClientRect(); return { hidden: s.hidden, text: s.textContent.trim(), inNav: r.left >= n.left - 0.5 && r.right <= n.right + 0.5, atFoot: n.bottom - r.bottom < 24, wide: ar ? Math.round(ar.width) : 0, slotW: Math.round(r.width), bg: a ? getComputedStyle(a).backgroundColor : null, centred: a ? getComputedStyle(a).justifyContent : null }; })()`);
       fetchAnswer = null;
       await send("Fetch.disable");
       return r;
@@ -197,6 +197,8 @@ try {
     ok("S-acct-none", none.hidden, "the account is hidden where the site answers nothing usable (no accounts)", none);
     const out = await account({ responseCode: 401, body: "" });
     ok("S-acct-out", !out.hidden && /Sign in/.test(out.text) && out.inNav && out.atFoot, "signed out: Sign in, at the sidebar's foot", out);
+    // (N1b: as the prototype draws it, a button across the sidebar's foot in the page's accent, its words centred)
+    ok("S-acct-out-wide", out.wide > 200 && Math.abs(out.wide - out.slotW) <= 1 && out.bg === "rgb(194, 65, 12)" && out.centred === "center", "signed out: Sign in across the sidebar's foot, in the accent, as the prototype's", out);
     // (the page left signed in: its menu, opened, is above the button and inside the window)
     await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
     fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1" }) };
@@ -204,8 +206,8 @@ try {
     await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
     fetchAnswer = null;
     await send("Fetch.disable");
-    const m = await ev(`(() => { const b = document.querySelector('#acctslot .sbacct-btn'); b.click(); const menu = document.querySelector('#acctslot .sbacct-menu'), mr = menu.getBoundingClientRect(), br = b.getBoundingClientRect(); return { initial: b.textContent, open: !menu.hidden, above: mr.bottom <= br.top + 0.5, inside: mr.top >= 0 && mr.left >= 0 && mr.right <= innerWidth && mr.bottom <= innerHeight }; })()`);
-    ok("S-acct-in-menu", m.initial === "A" && m.open && m.above && m.inside, "signed in: the initial, and its menu opens upward, inside the window", m);
+    const m = await ev(`(() => { const b = document.querySelector('#acctslot .sbacct-btn'); b.click(); const menu = document.querySelector('#acctslot .sbacct-menu'), mr = menu.getBoundingClientRect(), br = b.getBoundingClientRect(); return { initial: b.querySelector('.sbacct-av')?.textContent, name: b.querySelector('.sbacct-nm')?.textContent, open: !menu.hidden, above: mr.bottom <= br.top + 0.5, inside: mr.top >= 0 && mr.left >= 0 && mr.right <= innerWidth && mr.bottom <= innerHeight }; })()`);
+    ok("S-acct-in-menu", m.initial === "A" && m.name === "Ada Lovelace" && m.open && m.above && m.inside, "signed in: the initial and the name, and its menu opens upward, inside the window", m);
     await ev(`document.querySelector('#acctslot .sbacct-btn').click()`);
     await ev(`(() => {
       const stamp = document.getElementById('sbversion');
@@ -229,21 +231,22 @@ try {
     for (const action of ["out", "in"]) {
       if (action === "in") await account({ responseCode: 401, body: "" });
       const name = `sign-${action}.txt`;
-      const row = `document.querySelector('#side-files .frow[data-path="/${name}"]')`;
+      const row = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === 'browser' && r.dataset.path === '/${name}') ?? null`;
       await ev(`(() => {
         if (!document.querySelector('#side-files.open')) document.querySelector('#side-files .sec-h').click();
         const dataTransfer = new DataTransfer();
         dataTransfer.items.add(new File(['old'], '${name}', { type: 'text/plain' }));
-        document.querySelector('#side-files .ftree').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true }));
+        const place = [...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === 'browser');
+        for (const type of ['dragenter', 'dragover', 'drop']) place.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
       })()`);
-      await until(row + " !== null");
-      await ev(row + ".click()");
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
       await until(`!!document.querySelector('#artifacts .mode-toggle:not([hidden])')`);
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/auth/*" }] });
       fetchAnswer = { responseCode: 200, body: "{}" };
       fetchAsked = 0;
       const saving = await ev(`(() => {
-        document.querySelector('#artifacts .mode-toggle').click();
+        [...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.textContent.includes('Edit')).click();
         const field = document.querySelector('#artifacts .code-edit');
         field.value = 'edited';
         field.dispatchEvent(new Event('input'));
@@ -260,8 +263,8 @@ try {
       await send("Fetch.disable");
       fetchAnswer = null;
       await fresh(1600, { query: "&ui=next" });
-      await until(row + " !== null");
-      await ev(row + ".click()");
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
       await until(`!!document.querySelector('#artifacts .code-view')`);
       const text = await ev(`document.querySelector('#artifacts .code-view').textContent`);
       ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
