@@ -29,6 +29,16 @@
   "owner": "finite fields + configuration",
   "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
  },
+ "lib/_sage_ff.py ::  :: _SQRT_ALL_MAX = 1 << 22 #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True)'s list cap: more than 2^22 square roots (a modulus with a large square factor) are refused as unsupported rather than listed; is_square() and sqrt() never list roots"
+ },
+ "lib/_sage_ff.py ::  :: _SQRT_LEAST_MAX = 1 << 12 #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "routing only: up to 2^12 combinations of local roots are compared for the least root modulo a composite, past that sqrt() returns another valid root (design/sage-deviations.md); refuses nothing"
+ },
  "lib/_sage_ff.py ::  :: _ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16 #0": {
   "class": "none",
   "owner": "univariate polynomials (engine)",
@@ -43,6 +53,11 @@
   "class": "coverage",
   "owner": "Sage finite rings",
   "reason": "all k-th roots for k = 0 list every nonzero residue: for a modulus of 10^6 or more that list is refused (unsupported), as the k > 0 search's; a single root needs no list"
+ },
+ "lib/_sage_ff.py :: IntegerMod.sqrt :: raise NotImplementedError(\"Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).\") #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "Sage 10.10's own refusal and text: sqrt(all=True) of a nonsquare modulo p^e >= 10^4, e > 1, would look for roots in extensions; extend=False gives []"
  },
  "lib/_sage_ff.py :: IntegerModRing_._units_field :: raise NotImplementedError(\"%s of %r (not a field) is not supported yet\" % (what, self)) #0": {
   "class": "none",
@@ -224,5 +239,20 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _sqrt_mod_all :: if count <= _SQRT_LEAST_MAX: #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "routing only: up to 2^12 combinations of local roots are compared for the least root modulo a composite, past that sqrt() returns another valid root (design/sage-deviations.md); refuses nothing"
+ },
+ "lib/_sage_ff.py :: _sqrt_mod_all :: if count > _SQRT_ALL_MAX: #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True)'s list cap: more than 2^22 square roots (a modulus with a large square factor) are refused as unsupported rather than listed; is_square() and sqrt() never list roots"
+ },
+ "lib/_sage_ff.py :: _sqrt_mod_all :: raise NotImplementedError(\"listing the %d square roots of %s modulo %d is not supported yet (at most %d)\" % (count, a, n, _SQRT_ALL_MAX)) #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True) lists every square root; a list of more than 2^22 roots (a modulus with a large square factor) is refused as unsupported; is_square() and sqrt() never list roots"
  }
 }
