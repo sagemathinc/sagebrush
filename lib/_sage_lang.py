@@ -982,6 +982,9 @@ class RealNumber(float):
         _sage_real._str_supported("RR", base, e, skip_zeroes, args)
         _sage_real._str_digits(digits, truncate)
         D = int(digits) if digits else (_sage_real._digits(53) if truncate else 17)
+        # str() counts the leading zero among the requested digits.
+        if not self and not truncate:
+            D -= 1
         return _sage_real._format(Fraction(float(self)), D, no_sci)
 
 
