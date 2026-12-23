@@ -13,7 +13,7 @@
 //   Terminal (#terminal/<id>, #8130) when its verified grant turns notebooks and terminals on and is in force.
 import { ENTRY_SKEW_MS, bindingFor, NotSubmittable, PinMoved, StorageFailed, checkEntry, fleetFingerprintShown, hostFingerprintShown, readChainPage, readLine, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert, type Submittable } from "../../workspace/fleet-verify";
 import { deviceKey, resetDevice } from "../../workspace/fleet-device";
-import { BIND_CHANNEL, requestBind, siteKey } from "../../workspace/fleet-site-key";
+import { BIND_CHANNEL, requestBind, siteKey, type BindAnswer } from "../../workspace/fleet-site-key";
 import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Session, type Source } from "./client";
 import * as V from "./view";
 
@@ -120,6 +120,12 @@ const T = {
   allowing: "Waiting for your keys page…",
   allowed: (at: string) => `This browser can open your machines until ${at}.`,
   allowRefused: (why: string) => why === "closed" ? "The Keys window closed before you allowed it. Click Allow this browser… again." : `Not allowed (${why}). Nothing changed.`,
+  allowChecking: "Not confirmed. Checking your fleet's device list…",
+  allowUnconfirmed: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list doesn't show this browser so far. If you clicked Allow there, reload this page in a moment to check.",
+  allowUnread: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list couldn't be checked. Reload this page in a moment to check.",
+  allowedAnyway: "Your keys page didn't confirm it, but your fleet's device list shows that this browser was allowed. If you didn't mean to allow it, undo it by signing out of Sagebrush in this browser: that deletes its key.",
+  allowElsewhere: "Not confirmed: you're signed in to another account now, so the fleet you asked for couldn't be checked. Sign in to the account you used before, then reload this page.",
+  allowedEarlier: "That comes from an earlier request of this browser. Your last one isn't confirmed: your fleet's device list doesn't show it so far.",
   allowNotSeen: "Your keys page said yes, but your fleet's device list doesn't show it yet. Try again in a moment.",
   openNotebook: "Open notebook",
   terminal: "Terminal",
@@ -497,33 +503,92 @@ function grantLine(h: HostView): string {
 }
 
 /** This browser's binding for the fleet, from the page's own verified chain (never from the keys page's message). */
-async function bindingNow(l: Extract<Loaded, { kind: "ok" }>): Promise<{ not_after_ms: number } | null> {
+async function bindingNow(l: Extract<Loaded, { kind: "ok" }>): Promise<{ not_after_ms: number; request?: string } | null> {
   // (a loopback test page's fixtures may state a binding; the service source has none to state)
   if (src.kind === "fixtures") { const f = await src.fixtureBinding?.().catch(() => null); if (f) return f; }
   try { return bindingFor(l.chain, await siteKey(l.ctx.fleet), Date.now()); } catch { return null; }
 }
+/** The keys page's refusals that come before anything is signed there: nothing changed. */
+const NOT_SIGNED = new Set(["declined", "bad_key"]);
+/** How long after an unconfirmed Allow the chain is read a second time: its write may still have been on the way. */
+const RECHECK_MS = 3000;
+/** The requests of this page's Allows that weren't confirmed: a binding the chain then shows for one says so (#7870). */
+const unconfirmed = new Set<string>();
+/** This page's latest Allow for each fleet, kept apart from the card that shows it: the view may be drawn again meanwhile (a report gone
+ * stale, another machine opened), and the card then goes on from here. `earlier` is the request of the binding the chain
+ * shows instead of this one's. */
+const attempts = new Map<string, { text: string; busy: boolean; earlier: string | null }>();
+function tellAllow(fleet: string, text: string, busy: boolean, earlier: string | null = null) {
+  attempts.set(fleet, { text, busy, earlier });
+  const btn = document.querySelector("#allow-btn") as HTMLButtonElement | null, msg = document.querySelector("#allow-msg");
+  if (btn && msg && btn.dataset.fleet === fleet) { btn.disabled = busy; msg.textContent = text; }
+}
+/** What to say about a binding beside its end: that the keys page didn't confirm it, or that it isn't the latest request's. */
+function bindingNotes(fleet: string, b: { request?: string }): string[] {
+  if (b.request === undefined) return [];
+  const a = attempts.get(fleet);
+  return [...(unconfirmed.has(b.request) ? [T.allowedAnyway] : []), ...(a && a.earlier === b.request ? [a.text] : [])];
+}
+const allowedCard = (b: { not_after_ms: number }, notes: string[]) =>
+  el("div", { className: "card", id: "allow" }, note(T.allowed(new Date(b.not_after_ms).toLocaleString())), ...notes.map((t) => note(t, "warn")));
+
+type Seen = { chain: Chain; mine: boolean; earlier: string | null };
+/** `fleet`'s device list, read and verified again, and nothing else (the machines' own reads may fail without a word on
+ * this): whether it binds this browser's key for `request`, or else for which other request. "elsewhere" when the account
+ * signed in now has another fleet or none; null when there's no telling (the list or this browser's key couldn't be read). */
+async function seenFor(fleet: string, request: string): Promise<Seen | "elsewhere" | null> {
+  try {
+    const r = await loadChain();
+    if (r?.ctx.fleet !== fleet) return "elsewhere";
+    const key = await siteKey(fleet), now = Date.now(), mine = bindingFor(r.chain, key, now, request) !== null;
+    return { chain: r.chain, mine, earlier: mine ? null : bindingFor(r.chain, key, now)?.request ?? null };
+  } catch { return null; }
+}
+
+/** "Allow this browser…": ask the keys page, then believe only the fleet's own verified chain. */
+async function allowBrowser(l: Extract<Loaded, { kind: "ok" }>) {
+  const fleet = l.ctx.fleet;
+  if (attempts.get(fleet)?.busy) return;
+  tellAllow(fleet, T.allowing, true);
+  const a = await requestBind(fleet).catch((): BindAnswer => ({ refused: "error" }));
+  const refused = "refused" in a ? a.refused : null;
+  if (a.request === undefined || (refused !== null && NOT_SIGNED.has(refused))) return tellAllow(fleet, T.allowRefused(refused ?? "error"), false);
+  // (a window closed, a lost answer or a timeout proves nothing either: the write may have been kept (#7870))
+  if (refused !== null) { unconfirmed.add(a.request); tellAllow(fleet, T.allowChecking, true); }
+  // ('done' proves nothing: the chain is read again, and only a binding it holds for this key and request counts)
+  let seen = await seenFor(fleet, a.request);
+  if (refused !== null && !(seen && seen !== "elsewhere" && seen.mine)) {
+    await new Promise((r) => setTimeout(r, RECHECK_MS));
+    // (a second read that fails takes nothing from what the first one showed)
+    seen = (await seenFor(fleet, a.request)) ?? (seen !== "elsewhere" && seen?.earlier ? seen : null);
+  }
+  if (seen && seen !== "elsewhere" && (seen.mine || seen.earlier !== null)) {
+    // (the whole fleet read again; if that fails, the machines as they were beside the chain just verified: a machine
+    //  list that can't be read never hides that this browser is allowed)
+    const full = await load();
+    loaded = Promise.resolve(full.kind === "error" ? { ...l, chain: seen.chain } : full);
+    tellAllow(fleet, seen.mine ? "" : T.allowedEarlier, false, seen.earlier);
+    // (a notebook waiting on this browser's Allow hears it, and checks the chain itself: the message is only a nudge)
+    try { const bc = new BroadcastChannel(BIND_CHANNEL); bc.postMessage({ fleet }); bc.close(); } catch { /* (none) */ }
+    // (the person may have gone to another view meanwhile, a terminal say: only a view that offers Allow is drawn anew)
+    if (/^#(hosts$|host\/)/.test(location.hash)) void route();
+    return;
+  }
+  // (the next view reads the fleet anew: the write may still land)
+  loaded = null;
+  tellAllow(fleet, seen === "elsewhere" ? T.allowElsewhere : refused === null && seen ? T.allowNotSeen : seen ? T.allowUnconfirmed : T.allowUnread, false);
+}
+
 /** The "Allow this browser" card: the binding's end when there is one, else the button (the keys page's #bind). */
 async function allowCard(l: Extract<Loaded, { kind: "ok" }>) {
-  const b = await bindingNow(l);
-  if (b) return el("div", { className: "card", id: "allow" }, note(T.allowed(new Date(b.not_after_ms).toLocaleString())));
-  const btn = el("button", { type: "button", id: "allow-btn", textContent: T.allow });
-  const msg = el("p", { className: "msg", role: "status", id: "allow-msg" });
-  btn.onclick = async () => {
-    btn.disabled = true; msg.textContent = T.allowing;
-    const a = await requestBind(l.ctx.fleet).catch(() => ({ refused: "error" }) as const);
-    if ("refused" in a) { msg.textContent = T.allowRefused(a.refused); btn.disabled = false; return; }
-    // ('done' proves nothing: the chain is read again, and only a binding it holds for this key and request counts)
-    loaded = null;
-    const again = await load();
-    loaded = Promise.resolve(again);
-    if (again.kind === "ok" && bindingFor(again.chain, await siteKey(again.ctx.fleet), Date.now(), a.request)) {
-      // (a notebook waiting on this browser's Allow hears it, and checks the chain itself: the message is only a nudge)
-      try { const bc = new BroadcastChannel(BIND_CHANNEL); bc.postMessage({ fleet: again.ctx.fleet }); bc.close(); } catch { /* (none) */ }
-      return void route();
-    }
-    msg.textContent = T.allowNotSeen; btn.disabled = false;
-  };
-  return el("div", { className: "card", id: "allow" }, el("h2", { textContent: T.allowTitle }), note(T.allowLine), btn, msg);
+  const fleet = l.ctx.fleet, b = await bindingNow(l);
+  if (b) return allowedCard(b, bindingNotes(fleet, b));
+  const now = attempts.get(fleet);
+  const btn = el("button", { type: "button", id: "allow-btn", textContent: T.allow, disabled: now?.busy === true });
+  btn.dataset.fleet = fleet;
+  btn.onclick = () => void allowBrowser(l);
+  return el("div", { className: "card", id: "allow" }, el("h2", { textContent: T.allowTitle }), note(T.allowLine), btn,
+    el("p", { className: "msg", role: "status", id: "allow-msg", textContent: now?.text ?? "" }));
 }
 
 async function hostsView(l: Loaded, ticket: { n: number; key: string }) {
@@ -597,7 +662,9 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   // (a host revoked, or gone by the service's word, offers nothing to open)
   const live = !h.revoked && !h.gone;
   // (with no binding yet, this machine's page offers the Allow itself: a fresh browser reaches it from the card)
-  const actions = live ? ((await bindingNow(l))
+  //  (and says what the list view says of an Allow that wasn't confirmed, or isn't the latest)
+  const bound = live ? await bindingNow(l) : null, notes = bound ? bindingNotes(l.ctx.fleet, bound) : [];
+  const actions = live ? (bound
     ? el("div", { className: "card", id: "host-actions" },
         el("a", { href: `/?host=${encodeURIComponent(h.host)}`, target: "_blank", rel: "noopener", id: "open-notebook", textContent: T.openNotebook }),
         // (a terminal on the machine (#terminal/<host>, #8130): offered only under a verified grant that turns its
@@ -605,7 +672,7 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
         terminalOn(h) ? el("a", { href: `#terminal/${encodeURIComponent(h.host)}`, id: "open-terminal", textContent: T.terminal }) : null)
     : await allowCard(l)) : null;
   if (!fresh.current(ticket)) return;
-  draw(back, head, actions, agents, ...(ops && ops.length ? [el("h3", { textContent: T.ops }), reportBox(r, opList)] : []));
+  draw(back, head, bound && notes.length ? allowedCard(bound, notes) : null, actions, agents, ...(ops && ops.length ? [el("h3", { textContent: T.ops }), reportBox(r, opList)] : []));
   // (a fresh report goes stale while the page stays open: the view is read again just after its bound, so it never
   //  goes on showing a report older than that as fresh)
   if (r.kind === "report" && !r.stale && r.age !== null) {
