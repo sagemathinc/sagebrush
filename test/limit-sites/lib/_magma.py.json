@@ -374,10 +374,10 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
- "lib/_magma.py :: _MPairUniverse.cat :: budget = [_ffsub.WORK] #0": {
+ "lib/_magma.py :: _MPairUniverse.cat :: budget = [] #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "shares the existing ff.work budget across finite field coercions when concatenating root sequences"
+  "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
  "lib/_magma.py :: _MPairUniverse.cat :: if entries > _COLLECT_MAX: #0": {
   "class": "2",
@@ -395,10 +395,10 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
- "lib/_magma.py :: _MPairUniverse.coerce :: budget = [_ffsub.WORK] #0": {
+ "lib/_magma.py :: _MPairUniverse.coerce :: budget = [] #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
+  "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
  "lib/_magma.py :: _MPairUniverse.coerce :: def coerce(self, x, budget=None): #0": {
   "class": "none",
@@ -563,10 +563,25 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
+ "lib/_magma.py :: _ff_into :: budget = [] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
+ },
+ "lib/_magma.py :: _ff_into :: budget.append(_ffsub.WORK) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
+ },
  "lib/_magma.py :: _ff_into :: def _ff_into(U, x, budget=None, where=\"'!'\"): #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "the optional error location identifies the caller of the existing budgeted coercion"
+ },
+ "lib/_magma.py :: _ff_into :: if not budget: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
  "lib/_magma.py :: _ff_refuse :: bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work.\"\"\" #0": {
   "class": "none",
@@ -802,17 +817,12 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
- "lib/_magma.py :: _into_universe :: budget = [_ffsub.WORK] #0": {
+ "lib/_magma.py :: _into_universe :: budget = [] #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+  "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
  "lib/_magma.py :: _into_universe :: coerce = lambda x: universe._magma_coerce(x, budget) #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
- },
- "lib/_magma.py :: _like :: budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
@@ -821,6 +831,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work reservation across a collection of coefficients"
+ },
+ "lib/_magma.py :: _like :: budget = [] if isinstance(u, _MPairUniverse) else None #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
  "lib/_magma.py :: _like :: host's recursion limit, whatever bounds the caller has (HARD-934-1).\"\"\" #0": {
   "class": "1+2",
