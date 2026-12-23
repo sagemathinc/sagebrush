@@ -226,5 +226,10 @@ const included = new Engine().update(doc(tex`\input{setup}`, list), { inputs: {
   files: new Map([["setup.tex", load]]), resolve: (n) => /^setup(?:\.tex)?$/.test(n) ? { key: "setup.tex" } : { why: "not found" },
 } });
 check("included load", !included.problems.length && text(included.chunks.join("")) === "1: return x", included.problems);
+// (a package's name not typed yet, its options there: \usepackage[utf8]{} threw, and nothing was rendered)
+for (const [what, pre] of [["usepackage", tex`\usepackage[utf8]{}`], ["RequirePackage", tex`\RequirePackage[a]{}`], ["PassOptionsToPackage", tex`\PassOptionsToPackage{a}{}`], ["a comma alone", tex`\usepackage[utf8]{,}`]]) {
+  let got; try { got = output(doc(pre + load, list)); } catch (e) { got = { text: String(e) }; }
+  check("no package name: " + what, got.text.includes("return x"), got.text);
+}
 console.log((failures ? "FAIL: " + failures + " of " : "ok: ") + checks + " algorithm checks");
 if (failures) process.exit(1);
