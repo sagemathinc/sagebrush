@@ -201,7 +201,7 @@ async function created(root: string): Promise<Row> {
   const results: Row = {};
   const stored = (dir: string) => gateDb(dir, (db) => ({
     probeOk: (db.query("SELECT v FROM meta WHERE k = 'probe_ok'").get() as Row | null)?.v ?? null,
-    alarm: db.query("SELECT at, retries FROM _portable_alarm").get() as Row | null,
+    alarm: db.query("SELECT at, retries FROM _cf_portable_alarm").get() as Row | null,
   }));
   for (const phase of ["after-mutation", "after-commit"] as FaultPhase[]) {
     const dir = join(root, `create-${phase}`);
@@ -232,7 +232,7 @@ async function created(root: string): Promise<Row> {
     const objects = join(dir, "objects", GATE);
     const file = join(objects, readdirSync(objects).find((f) => f.endsWith(".sqlite"))!);
     const rw = new Database(file);
-    const again = { probeOk: (rw.query("SELECT v FROM meta WHERE k = 'probe_ok'").get() as Row | null)?.v ?? null, alarm: rw.query("SELECT at FROM _portable_alarm").get() };
+    const again = { probeOk: (rw.query("SELECT v FROM meta WHERE k = 'probe_ok'").get() as Row | null)?.v ?? null, alarm: rw.query("SELECT at FROM _cf_portable_alarm").get() };
     rw.close();
     check(false, "the answered probe's result and its alarm are durable", { probed, readonly: st, readWrite: again, files: readdirSync(objects), dir });
   }
@@ -250,7 +250,7 @@ async function overdue(root: string): Promise<Row> {
   await call(s, "probe");
   const issued = await call(s, "issue", "upload", "owner-overdue");
   await kill(s);
-  const at = gateDb(dir, (db) => (db.query("SELECT at FROM _portable_alarm").get() as Row).at as number);
+  const at = gateDb(dir, (db) => (db.query("SELECT at FROM _cf_portable_alarm").get() as Row).at as number);
   check(at > Date.now(), "killed before the deadline", { at, now: Date.now() });
   await Bun.sleep(Math.max(0, at - Date.now()) + 2000);
   const restartedAt = Date.now();
@@ -259,7 +259,7 @@ async function overdue(root: string): Promise<Row> {
   const ran = await until(async () => { const h = await health(s); return h.alarmLog.find((l: Row) => l.outcome === "ran") ? h : undefined; }, "the overdue alarm ran", 30_000);
   const calls = await chain(s);
   await kill(s);
-  const log = gateDb(dir, (db) => ({ checkpoints: db.query("SELECT k, nonce FROM checkpoints").all() as Row[], alarm: db.query("SELECT at, retries FROM _portable_alarm").get() as Row | null, tickets: (db.query("SELECT count(*) AS n FROM tickets").get() as Row).n }));
+  const log = gateDb(dir, (db) => ({ checkpoints: db.query("SELECT k, nonce FROM checkpoints").all() as Row[], alarm: db.query("SELECT at, retries FROM _cf_portable_alarm").get() as Row | null, tickets: (db.query("SELECT count(*) AS n FROM tickets").get() as Row).n }));
   const cps = calls.filter((c) => c.kind === "checkpoint");
   check(cps.length === 1 && log.checkpoints.length === 1 && log.checkpoints[0].k === cps[0].seq && log.checkpoints[0].nonce === cps[0].nonce, "one checkpoint: D1's chain row and the gate's log agree", { calls, log });
   check(log.alarm && log.alarm.at > restartedAt, "the alarm is armed again, for later", log.alarm);
@@ -283,7 +283,7 @@ async function crashInAlarm(root: string, phase: FaultPhase, what: string): Prom
   await call(s, "testSeam", { alarm_in: 200 });
   const how = await died(s);
   check(how === "SIGKILL", "killed inside the alarm", { how, out: s.out });
-  const before = gateDb(dir, (db) => ({ calls: db.query("SELECT seq, kind FROM calls").all() as Row[], checkpoints: db.query("SELECT k FROM checkpoints").all() as Row[], alarm: db.query("SELECT at, retries FROM _portable_alarm").get() as Row | null }));
+  const before = gateDb(dir, (db) => ({ calls: db.query("SELECT seq, kind FROM calls").all() as Row[], checkpoints: db.query("SELECT k FROM checkpoints").all() as Row[], alarm: db.query("SELECT at, retries FROM _cf_portable_alarm").get() as Row | null }));
   s = await start(dir);
   await until(async () => { const h = await health(s); return h.alarmLog.find((l: Row) => l.outcome === "ran") ? h : undefined; }, "the alarm ran after restart", 30_000);
   // (one more look a few seconds later: nothing runs again)
@@ -335,19 +335,19 @@ async function failing(root: string): Promise<Row> {
   await Bun.sleep(9000);
   const h1 = await health(s);
   await kill(s);
-  const stored1 = gateDb(dir, (db) => db.query("SELECT at, retries FROM _portable_alarm").get() as Row);
+  const stored1 = gateDb(dir, (db) => db.query("SELECT at, retries FROM _cf_portable_alarm").get() as Row);
   // (a restart, still failing: the stored attempt count carries on)
   s = await start(dir, { SB_ALARM_THROW: "1" });
   await Bun.sleep(Math.max(0, stored1.at - Date.now()) + 1500);
   const h2 = await health(s);
   await kill(s);
-  const stored2 = gateDb(dir, (db) => db.query("SELECT at, retries FROM _portable_alarm").get() as Row);
+  const stored2 = gateDb(dir, (db) => db.query("SELECT at, retries FROM _cf_portable_alarm").get() as Row);
   // (fixed: the real alarm runs and succeeds)
   s = await start(dir);
   await until(async () => { const h = await health(s); return h.alarmLog.find((l: Row) => l.outcome === "ran") ? h : undefined; }, "the fixed alarm ran", Math.max(0, stored2.at - Date.now()) + 20_000);
   const calls = await chain(s);
   await kill(s);
-  const stored3 = gateDb(dir, (db) => db.query("SELECT at, retries FROM _portable_alarm").get() as Row | null);
+  const stored3 = gateDb(dir, (db) => db.query("SELECT at, retries FROM _cf_portable_alarm").get() as Row | null);
   const attempts1 = h1.alarmLog.filter((l: Row) => l.outcome === "failed");
   const gaps = attempts1.slice(1).map((a: Row, i: number) => a.ran - attempts1[i].ran);
   check(attempts1.length >= 2 && attempts1.length <= 5, "a few attempts in 9 s, not a loop", attempts1);
@@ -356,6 +356,36 @@ async function failing(root: string): Promise<Row> {
   check(stored3 === null || stored3.retries === 0, "success clears the retries", stored3);
   check(calls.some((c) => c.kind === "checkpoint"), "the real alarm then did its work", calls);
   return { attemptsIn9s: attempts1.length, gapsMs: gaps, storedAfterFirstProcess: stored1, storedAfterRestart: stored2, afterFix: { alarm: stored3, d1Chain: calls.map((c) => `${c.seq}:${c.kind}`) } };
+}
+
+async function renamed(root: string): Promise<Row> {
+  // (the runtime's table by its name before December 23, 2026, alone, or beside the new one as after an older build ran
+  // again: the alarm it holds is kept, and runs)
+  const out: Row = {};
+  for (const both of [false, true]) {
+    const dir = join(root, `renamed-${both}`);
+    let s = await primed(dir, 60_000);
+    await kill(s);
+    const objects = join(dir, "objects", GATE);
+    const db = new Database(join(objects, readdirSync(objects).find((f) => f.endsWith(".sqlite"))!));
+    const due = Date.now() + 1000;
+    db.run("ALTER TABLE _cf_portable_alarm RENAME TO _portable_alarm");
+    db.query("UPDATE _portable_alarm SET at = ?").run(due);
+    if (both) db.run("CREATE TABLE _cf_portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0); INSERT INTO _cf_portable_alarm VALUES (1, 4102444800000, 0)");
+    db.close();
+    // (what the index knows of it: due with the rest, as an older build's own commit left it)
+    const index = new Database(join(dir, "state", "runtime.sqlite"));
+    index.query("UPDATE alarms SET at = ?").run(due);
+    index.close();
+    s = await start(dir);
+    await until(async () => { const h = await health(s); return h.alarmLog.find((l: Row) => l.outcome === "ran") ? h : undefined; }, "the alarm of the old table ran", 20_000);
+    const calls = await chain(s);
+    await kill(s);
+    const tables = gateDb(dir, (d) => (d.query("SELECT name FROM sqlite_master WHERE name LIKE '%portable_alarm'").all() as Row[]).map((r) => r.name));
+    check(calls.some((c) => c.kind === "checkpoint") && tables.join() === "_cf_portable_alarm", "the old table's alarm did its work, and only the new table is left", { calls, tables });
+    out[both ? "both" : "old"] = tables;
+  }
+  return out;
 }
 
 async function interleaved(root: string): Promise<Row> {
@@ -409,6 +439,7 @@ async function main(): Promise<void> {
     result.afterCompletion = await afterCompletion(root);
   }
   if (want("failing")) result.failing = await failing(root);
+  if (want("renamed")) result.renamed = await renamed(root);
   if (want("overdue")) result.overdue = await overdue(root);
   if (only?.includes("differential")) result.differential = await differential(root);
   result.ok = true;

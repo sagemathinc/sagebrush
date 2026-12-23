@@ -73,14 +73,15 @@ mutant reset-skips-closing-socket contract:close '  closeNow(code: number, reaso
 # (alarms: their lifecycle in actor.ts, then their index and dispatch in runtime.ts)
 mutant alarm-deleted-before-handler alarms:crash '        try {
           await inst?.alarm?.({ retryCount: row.retries, isRetry: row.retries > 0 });' '        this.statement(gen);
-        this.database.run("DELETE FROM _portable_alarm WHERE id = 1");
+        this.database.run("DELETE FROM _cf_portable_alarm WHERE id = 1");
         this.noteAlarm();
         try {
           await inst?.alarm?.({ retryCount: row.retries, isRetry: row.retries > 0 });'
-mutant failure-not-rescheduled alarms:failing '          this.database.query("UPDATE _portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);' '          void next;'
+mutant failure-not-rescheduled alarms:failing '          this.database.query("UPDATE _cf_portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);' '          void next;'
 mutant result-left-waiting contract:awaiting '    this.txn?.awaiting.add(ev);' '    void ev;'
 mutant fetch-not-gated contract:outbound '        c.actor.beforeOutbound(c.gen, what);' '        void what;'
-mutant widen-not-before-commit alarms:create '        this.opts.onAlarm!(alarmAt, "widen");' '        void alarmAt;'
+mutant widen-not-before-commit alarms:create '        this.opts.onAlarm(alarmAt, "widen");' '        void alarmAt;'
+mutant old-alarm-table-lost alarms:renamed '      renameAlarm(db);' ''
 restore
 src=$here/web/cloud/portable/runtime.ts
 cp "$src" "$orig"

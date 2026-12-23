@@ -184,6 +184,22 @@ function fsyncPath(path: string, dir = false): void {
   }
 }
 
+/**
+ * The runtime's own table in each object's database (its alarm) is `_cf_portable_alarm`.  The server classes leave out
+ * the tables named `_cf_…`, Workers' own, where they list what they hold: SyncAccount drops every other table when an
+ * account's synced data is deleted.  Builds before December 23, 2026 called it `_portable_alarm`: renamed here, on
+ * opening.  Both are there after such a build ran again on a newer one's data; the alarm it left is the later one.
+ */
+function renameAlarm(db: Database): void {
+  const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+  if (!has("_portable_alarm")) return;
+  if (!has("_cf_portable_alarm")) return void db.run("ALTER TABLE _portable_alarm RENAME TO _cf_portable_alarm");
+  db.transaction(() => {
+    db.run("INSERT OR REPLACE INTO _cf_portable_alarm (id, at, retries) SELECT id, at, retries FROM _portable_alarm");
+    db.run("DROP TABLE _portable_alarm");
+  }).immediate();
+}
+
 export class PortableActor {
   readonly name: string;
   state: ActorState = "opening";
@@ -238,7 +254,7 @@ export class PortableActor {
       if (file === null) {
         // (in memory: nothing reaches a disk, so neither the disk gate nor a pragma about durability has a part in it)
         this.db = new Database(":memory:");
-        this.db.run("CREATE TABLE _portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
+        this.db.run("CREATE TABLE _cf_portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
         await this.construct();
         return;
       }
@@ -257,8 +273,9 @@ export class PortableActor {
       const synchronous = Number((db.query("PRAGMA synchronous").get() as Row).synchronous);
       this.pragmas = { journal_mode: journal, synchronous };
       if (journal !== "wal" || synchronous !== 2) throw new Error(`pragmas not in effect: ${journal}/${synchronous}`);
-      db.run("CREATE TABLE IF NOT EXISTS _portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
-      if (!(db.query("PRAGMA table_info(_portable_alarm)").all() as Row[]).some((c) => c.name === "retries")) db.run("ALTER TABLE _portable_alarm ADD COLUMN retries INTEGER NOT NULL DEFAULT 0");
+      renameAlarm(db);
+      db.run("CREATE TABLE IF NOT EXISTS _cf_portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
+      if (!(db.query("PRAGMA table_info(_cf_portable_alarm)").all() as Row[]).some((c) => c.name === "retries")) db.run("ALTER TABLE _cf_portable_alarm ADD COLUMN retries INTEGER NOT NULL DEFAULT 0");
       fsyncPath(dirname(file), true);
     } catch (e) {
       // (anything may have been written by now: the refusal is recorded, never only remembered)
@@ -423,10 +440,12 @@ export class PortableActor {
     }
     const info = { actor: this.name, kinds: [...txn.kinds], events: txn.events.size, alarm: txn.alarm };
     this.opts.hooks?.fault?.("after-mutation", info);
-    const alarmAt = txn.alarm && this.opts.onAlarm ? this.alarmRow()?.at ?? null : undefined;
-    if (alarmAt !== undefined) {
+    let alarmAt: number | null | undefined;
+    if (txn.alarm && this.opts.onAlarm) {
       try {
-        this.opts.onAlarm!(alarmAt, "widen");
+        // (read in here too: this runs from the event loop, where an error of one object's would end the whole server)
+        alarmAt = this.alarmRow()?.at ?? null;
+        this.opts.onAlarm(alarmAt, "widen");
       } catch (e) {
         this.refuse(`alarm index failed: ${(e as Error).message}`);
         return false;
@@ -504,7 +523,7 @@ export class PortableActor {
   /** The stored alarm, read on this connection. */
   alarmRow(): { at: number; retries: number } | null {
     if (!this.db) return null;
-    const r = this.db.query("SELECT at, retries FROM _portable_alarm WHERE id = 1").get() as Row | null;
+    const r = this.db.query("SELECT at, retries FROM _cf_portable_alarm WHERE id = 1").get() as Row | null;
     return r ? { at: Number(r.at), retries: Number(r.retries) } : null;
   }
 
@@ -537,12 +556,12 @@ export class PortableActor {
           this.lastAlarmError = String((e as Error)?.message ?? e);
           this.statement(gen);
           const next = Date.now() + Math.min(2000 * 2 ** row.retries, 3_600_000);
-          this.database.query("UPDATE _portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);
+          this.database.query("UPDATE _cf_portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);
           this.noteAlarm();
           throw e;
         }
         this.statement(gen);
-        this.database.query("DELETE FROM _portable_alarm WHERE id = 1 AND at = ? AND retries = ?").run(row.at, row.retries);
+        this.database.query("DELETE FROM _cf_portable_alarm WHERE id = 1 AND at = ? AND retries = ?").run(row.at, row.retries);
         this.noteAlarm();
         this.metrics.alarmRuns++;
       });
@@ -914,19 +933,19 @@ export class PortableStorage {
   }
   async getAlarm(): Promise<number | null> {
     this.actor.statement(this.gen);
-    const row = this.actor.database.query("SELECT at FROM _portable_alarm WHERE id = 1").get() as Row | null;
+    const row = this.actor.database.query("SELECT at FROM _cf_portable_alarm WHERE id = 1").get() as Row | null;
     return row ? Number(row.at) : null;
   }
   setAlarm(at: number | Date): Promise<void> {
     this.actor.statement(this.gen);
     const t = typeof at === "number" ? at : at.getTime();
-    this.actor.database.query("INSERT INTO _portable_alarm (id, at, retries) VALUES (1, ?, 0) ON CONFLICT(id) DO UPDATE SET at = excluded.at, retries = 0").run(t);
+    this.actor.database.query("INSERT INTO _cf_portable_alarm (id, at, retries) VALUES (1, ?, 0) ON CONFLICT(id) DO UPDATE SET at = excluded.at, retries = 0").run(t);
     this.actor.noteAlarm();
     return Promise.resolve();
   }
   deleteAlarm(): Promise<void> {
     this.actor.statement(this.gen);
-    this.actor.database.run("DELETE FROM _portable_alarm WHERE id = 1");
+    this.actor.database.run("DELETE FROM _cf_portable_alarm WHERE id = 1");
     this.actor.noteAlarm();
     return Promise.resolve();
   }
@@ -973,9 +992,9 @@ export class PortableStorage {
   async deleteAll(): Promise<void> {
     this.actor.statement(this.gen);
     const db = this.actor.database;
-    const tables = (db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != '_portable_alarm'").all() as Row[]).map((r) => String(r.name));
+    const tables = (db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != '_cf_portable_alarm'").all() as Row[]).map((r) => String(r.name));
     for (const t of tables) db.run(`DROP TABLE IF EXISTS "${t.replace(/"/g, '""')}"`);
-    db.run("DELETE FROM _portable_alarm");
+    db.run("DELETE FROM _cf_portable_alarm");
     this.actor.noteAlarm();
   }
 }
