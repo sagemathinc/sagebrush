@@ -109,6 +109,8 @@ export interface Artifact {
   turn_id: string;
   // a workspace file: the pane shows (and edits) the file itself
   path?: string;
+  // a file of another Files location (locations.ts: "cloud:<vid>", "machine:<id>"): `path` is within it
+  location?: string;
 }
 
 // A turn's parts in arrival order: what the page lays out top to bottom.

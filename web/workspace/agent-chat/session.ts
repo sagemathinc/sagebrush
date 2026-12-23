@@ -45,6 +45,9 @@ export interface SessionHost {
   localAgent?(threadId: string): string | null;
   /** whether a thread may still be answered by the scripted turn (never once a real agent was in it) */
   mayDemo(t: Thread): boolean;
+  /** a chat whose agent runs in this page (demo answers it), whatever is connected: its messages never go to the paired
+   *  agent */
+  inPage?(t: Thread): boolean;
   /** an event was applied to a thread (the page draws it, opens an artifact, ...); `replayed`: it came from the agent's
    *  log after a reconnect, not live (the page records it but doesn't move the pane for it) */
   emitted(thread: Thread, d: Draft, replayed?: boolean): void;
@@ -146,7 +149,8 @@ export class ChatSession {
     for (const t of this.state.threads) {
       const r = runningTurn(t);
       if (!r) continue;
-      if (r.agent && t.agent_instance) this.setAway(t, r);
+      // (a chat whose agent runs in this page: its turn ended with the page, and no agent's log will say otherwise)
+      if (r.agent && t.agent_instance && !this.host.inPage?.(t)) this.setAway(t, r);
       else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
     }
   }
@@ -160,8 +164,8 @@ export class ChatSession {
   /** The thread's agent turns that haven't ended can't go on (another run of the agent, or one without a log): they end
    *  interrupted here. */
   private endTurns(t: Thread) {
-    if (this.local.has(t.id)) return;
-    for (const e of [...t.entries]) if (e.kind === "turn" && !e.outcome && (e.agent || e.away)) this.emit(t, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
+    const own = this.local.get(t.id)?.turn_id; // (one that runs in this page goes on)
+    for (const e of [...t.entries]) if (e.kind === "turn" && !e.outcome && (e.agent || e.away) && e.turn_id !== own) this.emit(t, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
     this.liveRunning.delete(t.id);
   }
 
@@ -400,6 +404,8 @@ export class ChatSession {
   canSteer(thread: Thread): boolean {
     // (a local agent's running turn that takes steers: the /linux/ prototype's agent in browser)
     if (this.local.get(thread.id)?.turn.steer) return true;
+    // (a chat whose agent now runs in this page: never a steer to the paired agent, whose turn may still be ending)
+    if (this.host.inPage?.(thread)) return false;
     return this.live() && this.liveRunning.has(thread.id) && !this.isAway(thread) && !!this.host.pairing()?.hello?.features?.includes("chat.steer");
   }
 
@@ -413,7 +419,7 @@ export class ChatSession {
     // (a turn away: no one to interrupt, so a message waits for its end, which the agent's log says once connected)
     const away = !busy && this.isAway(thread);
     // (the thread's log still to come: what the agent runs isn't known yet, so a message waits for that too)
-    const h = busy || away ? undefined : this.held.get(thread.id);
+    const h = busy || away || this.host.inPage?.(thread) ? undefined : this.held.get(thread.id);
     if ((away || h) && mode === "sent") mode = "queued";
     // (a steer only where it can go into the running turn now; otherwise as Queue would be, or a send with no turn)
     if (mode === "steer" && !this.canSteer(thread)) mode = busy || away || h ? "queued" : "sent";
@@ -447,6 +453,9 @@ export class ChatSession {
       this.send(thread, entry);
     }
     this.save();
+    // (an away turn in a chat whose agent now runs in this page: no agent here will say how it went, so it ends
+    //  interrupted, and the queue (this message last) goes on, to the page's agent)
+    if (away && mode !== "note" && this.host.inPage?.(thread)) { this.endTurns(thread); this.next(thread); }
     return true;
   }
 
@@ -489,7 +498,9 @@ export class ChatSession {
   }
   /** The thread's queue goes on if nothing it waits for is left: connected, no turn running or away, no log awaited. */
   private goOn(thread: Thread) {
-    if (this.live() && this.has(thread) && this.waiting(thread).length && !this.held.has(thread.id) && !this.isRunning(thread) && !this.isAway(thread)) this.next(thread);
+    // (one whose agent runs in this page needs no connection, and no log of the paired agent's)
+    const free = this.host.inPage?.(thread) || (this.live() && !this.held.has(thread.id));
+    if (free && this.has(thread) && this.waiting(thread).length && !this.isRunning(thread) && !this.isAway(thread)) this.next(thread);
   }
 
   /** The person sends a message the page wouldn't by itself (`unsent`): now, or after the turn that runs. */
@@ -526,7 +537,11 @@ export class ChatSession {
 
   private send(thread: Thread, entry: UserEntry, fromQueue = false) {
     const pairing = this.host.pairing();
-    if (this.live() && pairing) {
+    if (this.host.demo && this.host.inPage?.(thread)) {
+      const now = this.host.localAgent?.(thread.id);
+      if (now) entry.agent = now;
+      this.startLocal(thread, entry.text, entry.agent);
+    } else if (this.live() && pairing) {
       this.mark(thread);
       // (the run it goes to, kept before that run has answered: a page opened again can tell a later run from it)
       const instance = this.resumable();
@@ -805,9 +820,9 @@ export class ChatSession {
       //  without the page seeing)
       const back = running[0] === undefined ? undefined : this.runs(thread, running[0]);
       const lastTurn = thread.entries.findLast((e) => e.kind === "turn");
-      for (const e of thread.entries) if (e.kind === "turn" && !e.outcome && e !== back && (e.away || (e.agent && e !== lastTurn))) this.emit(thread, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
+      for (const e of thread.entries) if (e.kind === "turn" && !e.outcome && e !== back && e.turn_id !== this.local.get(thread.id)?.turn_id && (e.away || (e.agent && e !== lastTurn))) this.emit(thread, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
       // (an agent that doesn't say what it runs: the turn its log leaves open)
-      if (!("running" in p) && runningTurn(thread)) this.liveRunning.add(thread.id);
+      if (!("running" in p) && !this.local.has(thread.id) && runningTurn(thread)) this.liveRunning.add(thread.id);
       this.endHold(thread);
       this.goOn(thread);
     } else if (h.ask === "asked") {
