@@ -650,6 +650,16 @@ let state, A, B, C, seed, rec, e0, e1;
   await refuses("bad_form", () => apply(s, resetG), "tier: nor a reset's only device");
   await refuses("bad_form", () => E.replayFrom([resetG], ctx, { anchor: { code: rk3 } }), "tier: nor a compacted chain's, loaded under an anchor");
 
+  // (a command-line device too joins only by an add; unlike a machine, it then signs like any other device)
+  const L = await newDevice("server", "cli"), M = await newDevice("tablet");
+  await refuses("bad_form", async () => apply(null, await E.sealEntry(L.signer, E.nextBody(null, ctx, "genesis", { device: L.rec, recovery: recRec(rk), epoch: ep0.epoch }), L.sign, { recovery: rk.sign })), "cli: a command-line device can't be a chain's first device");
+  await refuses("bad_form", async () => apply(s, await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), E.nextBody(s, ctx, "recover", { device: L.rec, recovery: recRec(rk3), epoch: epG.epoch }), rk.sign, { device: L.sign, recovery: rk3.sign })), "cli: nor the device a recovery enrolls");
+  const resetL = await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), E.nextBody(s, ctx, "reset", { generation, device: L.rec, recovery: recRec(rk3), epoch: epR.epoch, min_suite: 1 }), rk.sign, { device: L.sign, recovery: rk3.sign });
+  await refuses("bad_form", () => apply(s, resetL), "cli: nor a reset's only device");
+  await refuses("bad_form", () => E.replayFrom([resetL], ctx, { anchor: { code: rk3 } }), "cli: nor a compacted chain's, loaded under an anchor");
+  const withL = await apply(s, await addEntry(s, P, L));
+  ok(E.currentDevice(withL, L.id)?.kind === "cli" && E.currentDevice(await apply(withL, await addEntry(withL, L, M)), M.id)?.kind === "browser", "cli: added by a device the account has, it is one, and signs like one");
+
   // (a non-provisioned device removes it, starting the next epoch: the removal r12.1's retirement and P1 sign)
   const removed = await apply(s, await E.sealEntry(P.signer, E.nextBody(s, ctx, "remove", { remove: G.id, epoch: epG.epoch }), P.sign));
   ok(!E.currentDevice(removed, G.id) && removed.epoch.n === 1, "tier: a non-provisioned device removes it, and the removal starts the next epoch");

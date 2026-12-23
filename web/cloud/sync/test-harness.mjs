@@ -183,6 +183,17 @@ export class SyncAccount extends Account {
     if (this.failCli) { this.failCli = false; throw new Error("no answer"); }
     return super.cliProof(a);
   }
+  async cliJoin(a) {
+    this.cliAsked = (this.cliAsked ?? 0) + 1;
+    if (this.failCli) { this.failCli = false; throw new Error("no answer"); }
+    return super.cliJoin(a);
+  }
+  async cliJoinCall(a) {
+    if (this.failCli) { this.failCli = false; throw new Error("no answer"); }
+    return super.cliJoinCall(a);
+  }
+  /** (the one-time codes as they are stored) */
+  async testCodes() { return this.ctx.storage.sql.exec("SELECT * FROM e2e_cli_joins ORDER BY until, session").toArray(); }
 }
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }

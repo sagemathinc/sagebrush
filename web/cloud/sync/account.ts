@@ -24,7 +24,7 @@ import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeil
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
 import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
-import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "../../sync/e2e-chain.ts";
+import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../../workspace/e2e/core-ready.ts";
 import { sha256b64, unb64, verifyStrict } from "../../workspace/e2e/core/sealed-prims.mjs";
@@ -4100,6 +4100,53 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attemptAsync(async () => (await this.e2eFor(a.account)).cliProof(a.device, a.challenge, a.sig, Date.now()));
   }
 
+  /** Each joining device's own bucket (E2E.cliJoinPerMinute), by its code's session: one is made only for a code that is
+   *  in use, so there are never many. */
+  private cliJoins = new Map<string, Bucket>();
+  /** A browser's one-time code for a command-line device, opened or cancelled (cli-join.mjs). */
+  async cliOpen(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; access: unknown }): Promise<Result<{ expires: number }>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      const wait = this.e2eMail.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
+      return store.cliOpen(a.session, a.access, this.e2eNow());
+    });
+  }
+  async cliCancel(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown }): Promise<Result<{ cancelled: true }>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind);
+      if (typeof a.session === "string") this.cliJoins.delete(a.session);
+      return store.cliCancel(a.session);
+    });
+  }
+  /** A command-line device's first request with a code: what its join token names, and how long it has; or null. Nothing
+   *  is counted here for a failure (cloud-cli.ts counts them by address). */
+  async cliJoin(a: { account: string; session: unknown; access: unknown; msg: unknown }): Promise<Result<{ first: string; lasts: number } | null>> {
+    return attemptAsync(async () => {
+      const now = this.e2eNow(), r = await (await this.e2eFor(a.account)).cliJoin(a.session, a.access, a.msg, now);
+      return r && { first: r.first, lasts: r.until - now };
+    });
+  }
+  /** What a join token opens. Each call asks first whether its code goes on; the chain and the account only once the
+   *  person approved this device in the browser (message 4). */
+  async cliJoinCall(a: { account: string; session: string; first: string } & ({ read: 2 | 4 } | { post: 3 | 5; msg: unknown } | { chain: number } | { approved: true })): Promise<Result<unknown>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account), now = this.e2eNow();
+      if (!store.cliJoined(a.session, a.first, now)) ended();
+      let bucket = this.cliJoins.get(a.session);
+      if (!bucket) {
+        if (this.cliJoins.size >= 64) this.cliJoins.delete(this.cliJoins.keys().next().value!);
+        this.cliJoins.set(a.session, (bucket = new Bucket(E2E.cliJoinPerMinute, E2E.cliJoinPerMinute / 60, now)));
+      }
+      const wait = bucket.take(1, now);
+      if (wait) throw new SyncError("rate", "too many requests; wait", { retry_after: wait });
+      if ("post" in a) return store.cliPost(a.session, a.first, a.post, a.msg, now);
+      const m = store.read(a.session, "read" in a ? a.read : 4, now);
+      if (!m) throw new SyncError("missing", "not there yet");
+      return "read" in a ? m : "chain" in a ? store.chain(a.chain) : { approved: true };
+    });
+  }
+
   // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eOn (DEV only)
 
   /** The account this object was found to be for while it holds no registration (sync off), and its hash. */
@@ -4277,7 +4324,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_cli_used"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_cli_used", "e2e_cli_joins"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }

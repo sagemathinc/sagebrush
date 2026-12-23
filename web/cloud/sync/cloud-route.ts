@@ -44,7 +44,7 @@ import { r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs"
 import { HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
 import type { SyncAccount } from "./account.ts";
-import type { RateLimit } from "./server.ts";
+import type { CliEnv } from "./cli-on.ts";
 import { handleCli, isCli } from "./cloud-cli.ts";
 
 export const CLOUD = {
@@ -61,13 +61,8 @@ export const CLOUD = {
 };
 const PREFIX = "/api/cloud/v1/";
 // (an intersection, as server.ts's Env: SyncEnv and ShareEnv each type SYNC_ACCOUNT by the calls they make)
-export type CloudEnv = VolumeEnv & ShareEnv & {
+export type CloudEnv = VolumeEnv & ShareEnv & CliEnv & {
   SYNC_VOLUME?: Namespace<SyncVolume>;
-  // (command-line devices, cloud-cli.ts: "1" turns them on, DEV only; and its two limits per IP address, every sign-in
-  // request and the failed ones)
-  CLOUD_CLI?: string;
-  CLOUD_DEVICE_IP?: RateLimit;
-  CLOUD_DEVICE_FAIL?: RateLimit;
   // (A2's direct R2 access, web/cloud/sync/r2-auth.mjs: set by hand on the Worker; without all three its two routes
   // answer 503 naming the missing variable, and the proxy path still works)
   R2_ACCOUNT_ID?: string;

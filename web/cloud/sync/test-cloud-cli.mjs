@@ -305,7 +305,10 @@ try {
   for (let i = 0; i < 100 && (st = (await req("GET", "/api/sync/v1/status", { cookie: cA1 })).state) !== "off"; i++) await new Promise((r) => setTimeout(r, 100));
   ok(st === "off" && (await cloud(p2.token, "GET", `volumes/${vid}/head`)).status === 200 && (await prove(next)).status === 200, "with sync's data deleted, its token goes on, and it gets another");
   ok((await prove(next, { challenge: used })).status === 403, "a challenge used before that is still used");
-  await reset(next);
+  // (a reset is a browser's: a command-line device joins only by an add, so it is added again)
+  const lap2 = await device("laptop again", "browser");
+  await reset(lap2);
+  await add(lap2, next);
   const re = await cloud(p2.token, "GET", `volumes/${vid}/head`);
   ok(re.status === 401, "the same device in a new generation of the chain: its old token is nothing (" + re.status + ")");
   const p3 = await prove(next);

@@ -49,6 +49,8 @@ import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, sa
 import { FloorCache, admitted, floorWire, isStaleBuild, served } from "./floors.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
+import { joinOn, type CliEnv } from "./cli-on.ts";
+import type { SyncAccount as CloudAccount } from "./account.ts";
 import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
@@ -62,7 +64,7 @@ declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> 
   constructor(length: number);
 }
 
-export type Env = SyncEnv & ShareEnv & {
+export type Env = SyncEnv & ShareEnv & CliEnv & {
   /** a test seam: this account id's enable stops after its registration, as if its answer were held (CORR-A62-1) */
   SYNC_TEST_HOLD_ENABLE?: string;
   /** a test seam: registering this account id in D1 fails, as an outage would (CORR-00F-1) */
@@ -494,6 +496,25 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
         return err(400, "invalid", { message: "send {key_gen, recipient_kind, recipient_id, alg, sealed, commitment, signer, sig}" });
       }
       return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
+    }
+    // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
+    // sign-in was confirmed recently; cancelled from any of the person's sessions
+    if (p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) {
+      const cancel = p.match(/^\/api\/sync\/v1\/e2e\/enroll-cli\/([a-z2-7]{25}[aeimquy4])\/cancel$/);
+      if (!joinOn(env) || m !== "POST" || !(cancel || p.endsWith("/enroll-cli"))) return err(404, "not found");
+      const codes = stub as unknown as Pick<CloudAccount, "cliOpen" | "cliCancel">;
+      if (cancel) return answer(await codes.cliCancel({ account: who.id, bind, session: cancel[1] }), json);
+      if (!freshCovers(who.reauthMs)) return freshRefusal();
+      if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
+      const text = await readBounded(req, 1 << 10);
+      if (text === null) return err(413, "limit", { limit: "body_bytes", max: 1 << 10 });
+      let b: Record<string, unknown>;
+      try {
+        b = fields(JSON.parse(text), ["session", "access_hash"], "code");
+      } catch {
+        return err(400, "invalid", { message: "send {session, access_hash}" });
+      }
+      return answer(await codes.cliOpen({ account: who.id, bind, session: b.session, access: b.access_hash }), (v) => json(v, 201));
     }
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);
     if (mb && m === "GET") return answer(await stub.e2eMailRead({ account: who.id, bind, session: mb[1], phase: Number(mb[2]) }), json);
