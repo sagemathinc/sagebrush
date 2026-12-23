@@ -11,7 +11,10 @@ const h = (tag: string, cls?: string, ...kids: any[]): any => { const e = docume
 const ui = (e) => { e.contentEditable = "false"; e.dataset.ui = ""; return e; };
 const btn = (text, title, f) => { const b = h("button", "", text); b.type = "button"; b.title = title; b.tabIndex = -1; b.onmousedown = (e) => e.preventDefault(); b.onclick = (e) => { e.stopPropagation(); f(e); }; return b; };
 const TAG = { strong: "strong", em: "em", del: "del", code: "code", a: "a", u: "u", sub: "sub", sup: "sup", kbd: "kbd", color: "span", mark: "mark", small: "small", mention: "span" };
-const safe = (u) => (/^(https?:|mailto:|#)/i.test(u.trim()) ? u.trim() : /^[a-z][a-z0-9+.-]*:/i.test(u.trim()) ? null : u);
+// (an address as the browser itself will read it: it drops tabs, line ends and control characters, "java\tscript:" too)
+const safe = (u) => { u = u.replace(/[\t\n\r]/g, "").replace(/^[\0- ]+|[\0- ]+$/g, ""); try { return /^(https?|mailto):$/.test(new URL(u, "https://page.invalid/").protocol) ? u : null; } catch { return null; } };
+// (the name in "attachment:name": as it is written, or with its %20 and the like read)
+const namesIn = (src) => { const n = src.slice(11); try { return [n, decodeURIComponent(n)]; } catch { return [n, n]; } };
 
 /** What the page gives the editor. Only `math` is needed for formulas to be drawn, and `addFile` for files. */
 export interface Options {
@@ -50,7 +53,7 @@ export interface Options {
   scroller?: Element;
 }
 export interface State { v: number; text: string; a: number; f: number; raw?: boolean; undo?: Change[] }
-interface Change { s: number; del: string; ins: string; a: number; f: number; a1: number; f1: number; kind: string; t: number }
+interface Change { s: number; del: string; ins: string; a: number; f: number; a1: number; f1: number; kind: string; t: number; was?: any }
 /** A block as drawn: its element, the box its kids are in, and which text node is which part of the source. */
 interface View { el: any; box: any; kids: View[]; n: Block | null; key?: string; map?: any[]; [more: string]: any }
 
@@ -66,15 +69,16 @@ export class Editor {
   down = false; leave = false; plainPaste = false;
   goal: number | null = null; // (where up and down aim)
   put: any[] | null = null;   // (the selection as last set or read)
-  last: any = null; sel: any[] = []; refs = ""; drawn = 0;
+  last: any = null; sel: any[] = []; refs = ""; refsAt = 0; drawn = 0;
   bar: HTMLElement | null = null; pop: any = null; shut: number | null = null;
-  later: [number, number, string][] = []; // (changes from outside that came while an input method was at work)
+  later: string | null = null; // (the text as it is elsewhere, come while an input method was at work)
   adding = 0; row: HTMLElement | null = null; spots = new Set<{ p: number }>(); // (files on their way, and where they go)
   gone: AbortController; sized: ResizeObserver;
   constructor(parent: Element, o: Options = {}) {
     this.o = o;
     this.m = new Model("");
-    this.m.names = o.names ?? null;
+    const names = o.names as any;
+    this.m.names = !names || names.has ? names ?? null : new Set(names); // (a Set is kept, so the page can add to it)
     this.undos = []; this.redos = [];
     this.stats = { last: 0, max: 0, n: 0, drawn: 0 };
     this.log = [];
@@ -98,24 +102,33 @@ export class Editor {
   // (inside, a line ends with \n. A text that came with other ends is given back as it came until it is changed, and then
   // with the end most of its lines had)
   get value() { const { T } = this.m, w = this.was; return !w ? T : T === w.T ? w.v : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
-  set value(v) { if (v !== this.value) { const T = this.ends(v); this.spots.clear(); this.edit("set", (m) => { m.T = T; m.a = m.f = T.length; }); } }
+  set value(v) {
+    this.later = null;
+    if (v === this.value) return;
+    const was = this.was, T = this.ends(v), now = this.was, p = this.undos.at(-1);
+    this.spots.clear();
+    this.edit("set", (m) => { m.T = T; m.a = m.f = T.length; });
+    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1).was = [was, now]; // (its line ends come back with it)
+  }
   ends(v) {
     if (!v.includes("\r")) { this.was = null; return v; }
     const T = v.replace(/\r\n?/g, "\n"), n = v.split("\r\n").length - 1;
     this.was = { v, T, crlf: 2 * n > T.split("\n").length - 1 };
     return T;
   }
-  load(v: string) { this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); }
+  load(v: string) { this.later = null; this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); }
   /** Puts Markdown in place of the selection, as a paste does. */
   insert(text: string) { if (this.ta) this.rawCut(this.m.lo, this.m.hi, text); else this.edit("paste", (m) => m.paste(text)); }
   /** A change made elsewhere (another person, the file on disk), in `value`: the caret and the selection stay at their
    *  text, and it isn't one of the steps undone here. Steps whose own text it changed can't be undone any more. */
   apply(from: number, to: number, text: string) {
-    if (this.was) { const v = this.value; return this.setFromOutside(v.slice(0, from) + text + v.slice(to)); }
-    this.outside(from, to, text);
+    const v = this.later ?? this.value;
+    if (this.was || this.comp) return this.setFromOutside(v.slice(0, from) + text + v.slice(to));
+    this.outside(from, to, text.replace(/\r\n?/g, "\n"));
   }
   /** The whole text as it is elsewhere now: only what differs is changed. */
   setFromOutside(v: string) {
+    if (this.comp) { this.later = v; return; } // (never into an input method's work: when it is done, what is right by then)
     const T0 = this.m.T, T = this.ends(v);
     if (T === T0) return;
     let s = 0, x = T0.length, y = T.length;
@@ -125,7 +138,6 @@ export class Editor {
   }
   outside(from: number, to: number, text: string) {
     const m = this.m;
-    if (this.comp) { this.later.push([from, to, text]); return; }
     // (a place in the text before the change, in the text after it)
     const at = (p, s, e, n) => (p <= s ? p : p >= e ? p + n - (e - s) : s + n);
     const through = (us: Change[], undo: boolean) => {
@@ -167,10 +179,10 @@ export class Editor {
   rawEdit(op) { const m = this.m; m.norm = () => {}; try { this.edit("type", op); } finally { delete m.norm; } } // (in the source the caret can be anywhere)
   /** Takes the editor off the page, with everything it listens to. */
   destroy() { this.gone.abort(); this.sized.disconnect(); this.spots.clear(); this.pasteBar(null); this.row?.remove(); this.pop?.remove(); this.pop = null; this.root.kids.forEach((k) => this.drop(k)); if (this.hl) colours({ map: [], hl: this.hl._hl }, null); this.el.remove(); }
-  clear() { this.spots.clear(); this.edit("clear", (m) => { m.T = ""; m.a = m.f = 0; }); }
+  clear() { this.later = null; this.was = null; this.spots.clear(); this.edit("clear", (m) => { m.T = ""; m.a = m.f = 0; }); }
   /** Everything to come back to later: the text, the caret, the history. */
-  state() { let n = 0; return { v: 1, text: this.value, a: this.m.a, f: this.m.f, raw: !!this.ta, undo: this.undos.slice(-200).reverse().filter((u) => (n += u.del.length + u.ins.length) < 5e5).reverse() }; }
-  restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo : []; this.draw(); if (s.raw) this.setRaw(true); }
+  state() { let n = 0; return { v: 1, text: this.value, a: this.m.a, f: this.m.f, raw: !!this.ta, undo: this.undos.slice(-200).reverse().filter((u) => (n += u.del.length + u.ins.length) < 5e5).reverse().map(({ was, ...u }) => u) }; }
+  restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); if (s.raw) this.setRaw(true); }
   focus(at?: "start" | "end") {
     if (at === "end") this.m.set(this.m.T.length); else if (at === "start") this.m.set(0);
     if (this.ta) { this.ta.focus({ preventScroll: true }); this.ta.setSelectionRange(this.m.lo, this.m.hi); }
@@ -215,6 +227,7 @@ export class Editor {
     m.T = m.T.slice(0, u.s) + y + m.T.slice(u.s + x.length);
     m.a = undo ? u.a : u.a1; m.f = undo ? u.f : u.f1; m.pend = m.slot = m.born = m.rule = null;
     m.norm();
+    if (u.was) this.was = u.was[undo ? 0 : 1];
     to.push(u);
     this.moved(u.s, x.length, y.length);
     this.pasteBar(null);
@@ -229,7 +242,7 @@ export class Editor {
     const m = this.m, doc = this.doc = m.doc;
     this.drawn = 0;
     if (this.ta) { this.fillRaw(); return; }
-    this.refs = [...doc.refs].join();
+    const refs = [...doc.refs].join(); if (refs !== this.refs) { this.refs = refs; this.refsAt++; }
     this.sync(this.root, doc.kids);
     this.c.classList.toggle("me-empty", m.T === "");
     this.c.dataset.ph = this.o.placeholder ?? "";
@@ -237,7 +250,7 @@ export class Editor {
     this.stats.drawn = this.drawn;
     this.select();
   }
-  key(n) { return n.type + (n.loose ? "+" : "") + (n.head ? "h" : "") + (n.type === "list" ? "" : n.type === "item" ? n.marker : "") + (n.type === "table" ? n.align : "") + "\n" + this.refs + "\n" + this.m.T.slice(n.s, n.e); }
+  key(n) { return n.type + (n.loose ? "+" : "") + (n.head ? "h" : "") + (n.type === "list" ? "" : n.type === "item" ? n.marker : "") + (n.type === "table" ? n.align : "") + "\n" + this.refsAt + "\n" + this.m.T.slice(n.s, n.e); }
   sync(v, ns) {
     const old = v.kids, keys = ns.map((n) => this.key(n)), kids = new Array(ns.length);
     let i = 0, x = old.length, y = ns.length;
@@ -252,7 +265,7 @@ export class Editor {
     for (let k = Math.max(i, y); k < x; k++) { old[k].el.remove(); this.drop(old[k]); }
     v.kids = kids;
   }
-  drop(v) { if (v.hl) colours(v, null); for (const k of v.kids) this.drop(k); }
+  drop(v) { clearTimeout(v.wait); if (v.hl) colours(v, null); for (const k of v.kids) this.drop(k); }
   // (the same text at another place: only the positions are new)
   bind(v, n) {
     const ns = n.kids ?? [];
@@ -374,14 +387,14 @@ export class Editor {
     const N = n.segs.length;
     info.textContent = N > FOLD ? `${N.toLocaleString("en")} lines` : "";
     v.el.classList.toggle("me-long", N > FOLD);
-    const paint = () => { v.wait = 0; if (v.el.isConnected || !v.wait) colours(v, n.lang, this.m.T.slice(v.n.s, v.n.e).length < 2e5); };
+    const paint = () => colours(v, n.lang, this.m.T.slice(v.n.s, v.n.e).length < 2e5);
     // (a long block's colours a moment after the letters, so typing never waits for them)
     if (N < 300) paint(); else { clearTimeout(v.wait); v.wait = setTimeout(paint, 120); }
   }
   codeHead(view) {
     const lang = h("input", "me-lang"); lang.placeholder = "text"; lang.title = "Language"; lang.setAttribute("aria-label", "Language"); lang.size = 9; lang.spellcheck = false; lang.tabIndex = -1;
-    lang.onchange = () => { const v = view(), n = v.n, t = lang.value.trim().replace(/[`\s]/g, ""); const [s, e] = n.infoAt; this.edit("lang", (m) => m.cut([[s, e, t]])); };
-    lang.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); lang.onchange(); this.m.set(this.m.cs(view().n)); this.focus(); } };
+    lang.onchange = () => { const v = view(), n = v.n, t = lang.value.replace(/[`\s]/g, ""), [s] = n.infoAt; if (t !== n.lang) this.edit("lang", (m) => m.cut([[s, s + n.lang.length, t]])); }; // (what else the line says stays)
+    lang.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); if (e.key === "Escape") lang.value = view().n.lang; else lang.onchange(); this.m.set(this.m.cs(view().n)); this.focus(); } };
     const fold = btn("", "Show all or a few lines", () => { view().el.classList.toggle("me-fold"); this.show(); });
     fold.className = "me-foldb";
     const text = () => { const n = view().n; return n.segs.map(([s, e]) => this.m.T.slice(s, e)).join("\n") + "\n"; };
@@ -414,14 +427,17 @@ export class Editor {
     while (this.comp) await new Promise((r) => setTimeout(r, 50)); // (never into an input method's work)
     return md;
   }
+  // where a file will go: in place of what is selected, if that is still so once the file is there
+  spot() { const s = { p: this.m.lo, q: this.m.hi, T: this.m.T }; this.spots.add(s); return s; }
   // Markdown at a place marked earlier; the caret stays where it is now, or goes after it if it is still there
   putAt(spot, md) {
     if (!this.spots.has(spot)) return; // (sent, or another text by now)
-    const p = spot.p, { a, f } = this.m, n = this.m.T.length, here = a === p && f === p;
-    if (this.ta) this.rawEdit((m) => { m.T = m.T.slice(0, p) + md + m.T.slice(p); });
-    else this.edit("file", (m) => { m.a = m.f = p; m.paste(md); });
-    const d = this.m.T.length - n, to = (x) => (x > p || here ? x + d : x);
-    spot.p = p + d;
+    const p = spot.p, q = spot.T === this.m.T ? spot.q : p, { a, f, lo, hi } = this.m, n = this.m.T.length, here = lo === p && hi === q;
+    spot.T = null;
+    if (this.ta) this.rawEdit((m) => { m.T = m.T.slice(0, p) + md + m.T.slice(q); });
+    else this.edit("file", (m) => { m.a = p; m.f = q; m.paste(md); });
+    const end = q + this.m.T.length - n, to = (x) => (here ? end : x > p ? Math.max(p, x + end - q) : x);
+    spot.p = end;
     if (this.ta) { this.m.a = to(a); this.m.f = to(f); this.fillRaw(); if (document.activeElement === this.ta) this.ta.setSelectionRange(this.m.lo, this.m.hi); } else if (!here) { this.m.set(to(a), to(f)); this.opens(); this.select(); }
   }
   tex(t, display) {
@@ -446,14 +462,14 @@ export class Editor {
       el.onmousedown = (e) => { if (e.button) return; e.preventDefault(); const n = now(), m = this.m; this.go(x.block ? m.ce(v.n) : n.e - (/^\$[^$]/.test(m.T.slice(n.s, n.e)) ? 1 : 2)); };
     } else if (x.t === "file") {
       el.classList.add("me-file");
-      const f = this.o.file?.(x.src.slice(11));
+      const [raw, name] = namesIn(x.src), at0 = this.o.file?.(raw), f = at0 ?? this.o.file?.(name), id = at0 ? raw : name;
       el.append(h("b", "", x.name), h("i", "", f ? f.info : "file"));
       el.title = "Click to look at it";
       el.onmousedown = (e) => { e.preventDefault(); const n = now(); this.go(n.e); };
-      el.onclick = () => this.o.openFile?.(x.src.slice(11), el, (text) => { const n = now(); this.edit("file", (m) => { m.a = n.s; m.f = n.e; m.erase(); m.pasteCode(text); }); });
+      el.onclick = () => this.o.openFile?.(id, el, (text) => { const n = now(); this.edit("file", (m) => { m.a = n.s; m.f = n.e; m.erase(); m.pasteCode(text); }); });
     } else {
       el.classList.add("me-im");
-      const img = h("img"), src = /^attachment:/.test(x.src) ? this.o.file?.(decodeURIComponent(x.src.slice(11)))?.url : /^(https?:|data:image\/)/i.test(x.src) ? x.src : null;
+      const img = h("img"), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : /^(https?:|data:image\/)/i.test(x.src) ? x.src : null;
       img.alt = x.alt; img.draggable = false;
       if (src) img.src = src; else el.classList.add("me-lost");
       if (x.width) img.style.width = /^\d+$/.test(x.width) ? x.width + "px" : x.width;
@@ -686,8 +702,9 @@ export class Editor {
       if (!k) return;
       this.m.a = k.a; this.m.f = k.f; this.m.pend = k.pend;
       this.fresh();
-      const late = this.later.splice(0);
-      for (const x of late) this.outside(...x);
+      const late = this.later;
+      this.later = null;
+      if (late !== null) this.setFromOutside(late); // (what was composed isn't in the text yet: it goes to the caret's place)
       if (e.data) this.edit("type", (m) => m.insert(e.data)); else { this.draw(); }
     });
     on("input", (e) => { if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
@@ -860,9 +877,7 @@ export class Editor {
   async pasted(d, plain?: boolean) {
     const files = [...d.files];
     if (files.length && this.o.addFile && !d.getData("text/plain")) {
-      if (this.m.a !== this.m.f && !this.ta) this.edit("cut", (m) => m.erase());
-      const spot = { p: this.m.lo };
-      this.spots.add(spot);
+      const spot = this.spot();
       for (const f of files) {
         const width = (/^image\//.test(f.type) && (await shotWidth(f, d))) || undefined, md = await this.stored(f, { width });
         if (md !== null) this.putAt(spot, md);
@@ -882,20 +897,25 @@ export class Editor {
   }
   async pasteAs(as, p, redo?: boolean) {
     if (as === "file") {
-      const was = this.m.T, spot = { p: this.m.lo };
-      this.spots.add(spot);
+      const was = this.m.T, spot = this.spot();
       const md = await this.stored(new Blob([p.text], { type: "text/plain" }), { language: p.lang });
       if (redo) { // (what was pasted stays until the file is there, and if it was edited meanwhile)
-        if (md !== null && this.m.T === was) { this.undo(); this.edit("paste", (m) => m.paste(md)); this.pasteBar(as, p); this.focus(); }
+        if (md !== null && this.m.T === was && this.undos.at(-1) === p.step) { this.undo(); this.putIn(as, p, (m) => m.paste(md)); this.focus(); }
       } else if (md !== null) this.putAt(spot, md);
       else if (this.spots.has(spot)) this.putAt(spot, p.text); // (no file: the text itself, not nothing)
       this.spots.delete(spot);
       return;
     }
-    if (redo) this.undo();
-    this.edit("paste", (m) => (as === "code" ? m.pasteCode(p.text, p.lang) : m.paste(as === "rich" ? p.md : p.text)));
-    this.pasteBar(p.n > 1 || as === "rich" || p.text.length > 400 ? as : null, p);
+    if (redo) { if (this.undos.at(-1) !== p.step) return this.pasteBar(null); this.undo(); }
+    this.putIn(as, p, (m) => (as === "code" ? m.pasteCode(p.text, p.lang) : m.paste(as === "rich" ? p.md : p.text)));
     if (redo) this.focus();
+  }
+  // (with the step that takes it back: nothing else may be undone to put it in another way)
+  putIn(as, p, op) {
+    const last = this.undos.at(-1);
+    this.edit("paste", op);
+    p.step = this.undos.at(-1);
+    this.pasteBar(p.step !== last && (p.n > 1 || as === "rich" || as === "file" || p.text.length > 400) ? as : null, p);
   }
   // what was pasted, and the other ways it could be put in
   pasteBar(as, p?: any) {
@@ -941,8 +961,8 @@ export class Editor {
   }
   askLink() {
     const a = this.m.marksAt(this.m.f).find((x) => x.tag === "a");
-    const { a: x, f: y } = this.m, u = (this.o.ask ?? ((t, v) => Promise.resolve(prompt(t, v))))("Link address", a?.href ?? "https://");
-    Promise.resolve(u).then((v) => { if (v !== null && v !== undefined) { this.m.a = x; this.m.f = y; this.edit("link", (m) => m.link(v.trim() === "https://" ? "" : v.trim())); } this.focus(); });
+    const { a: x, f: y, T } = this.m, u = (this.o.ask ?? ((t, v) => Promise.resolve(prompt(t, v))))("Link address", a?.href ?? "https://");
+    Promise.resolve(u).then((v) => { if (this.gone.signal.aborted) return; if (v !== null && v !== undefined && this.m.T === T) { this.m.a = x; this.m.f = y; this.edit("link", (m) => m.link(v.trim() === "https://" ? "" : v.trim())); } this.focus(); });
   }
 
   /* ---- the source itself ---- */
@@ -1015,7 +1035,7 @@ const comment = (lang) => (ls) => { // (the notebook's: web/notebook/notebook.js
 };
 /** How plain text is best put in: as text (Markdown), or as a code block (code, logs, tables of numbers). */
 export function guess(t) {
-  const ls = t.split("\n").filter((l) => l.trim());
+  const ls = t.slice(0, 2e5).split("\n").map((l) => l.slice(0, 400)).filter((l) => l.trim());
   if (ls.length < 2) return t.length > 3000 && !/ \w+ \w+ /.test(t) ? "code" : "text";
   const n = ls.length, c = (re) => ls.filter((l) => re.test(l)).length / n;
   if (/^(```|~~~|\$\$)/m.test(t)) return "text";

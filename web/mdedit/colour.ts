@@ -21,7 +21,7 @@ export function colours(v, lang, small = true) {
   const ts = v.map.filter((e) => e.k !== "z");
   if (!ts.length) return;
   const src = ts.map((e) => e.d.data).join("");
-  if (!lang && !/[=(){}]|^\s*(def|import|from|for|if)\b/m.test(src)) return; // (no language, and nothing like code)
+  if (!lang && !/[=(){}]|^[ \t]*(def|import|from|for|if)\b/m.test(src)) return; // (no language, and nothing like code)
   v.hl = [];
   let i = 0, at = 0;
   for (let [s, e, c] of pick(lang ?? "")(src)) {

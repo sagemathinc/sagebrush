@@ -1,0 +1,280 @@
+// ci: web-runner order=597 runner=bun chrome
+// The Markdown editor (editor.ts) in a real browser, with real key events: after each case the text and the caret are
+// what they should be, and the page shows the text and has the browser's caret where the text's is.  Builds its own page
+// (test-page.ts), so no web build is needed.
+//
+//   CHROME=google-chrome bun web/mdedit/test-mdedit.mjs [keys|mouse|paste|will|api]
+//   BROWSER=webkit PLAYWRIGHT=<dir with node_modules/playwright> bun web/mdedit/test-mdedit.mjs     (or firefox)
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openPage } from "./test-browser.mjs";
+
+const part = process.argv[2] ?? "", dir = mkdtempSync(join(tmpdir(), "sb-mdedit-"));
+const built = await Bun.build({ entrypoints: [join(import.meta.dir, "test-page.ts")], target: "browser", format: "iife" });
+if (!built.success) throw new Error(built.logs.join("\n"));
+const css = await Bun.file(join(import.meta.dir, "editor.css")).text(), file = join(dir, "page.html");
+writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>mdedit</title><style>body { margin: 40px; font: 15px sans-serif; } #in { width: 700px; } .katex-html .base { display: inline-block; } ${css}</style><div id="in"></div><script>${(await built.outputs[0].text()).replaceAll("</script", "<\\/script")}</script>`);
+const { pg, errs, close } = await openPage("file://" + file);
+await pg.waitForFunction(() => !!globalThis.__me);
+let ok = 0, bad = 0;
+const val = () => pg.evaluate(() => { const m = __me.editor.m, a = m.lo, b = m.hi; return a === b ? m.T.slice(0, a) + "¦" + m.T.slice(a) : m.T.slice(0, a) + "‹" + m.T.slice(a, b) + "›" + m.T.slice(b); });
+const load = (s) => pg.evaluate((s) => { const e = __me.editor, i = s.search(/[¦‹]/); s = s.replace(/[¦‹]/, ""); let j = s.indexOf("›"); if (j >= 0) s = s.replace("›", ""); else j = i; e.load(s); if (i >= 0) { e.m.a = i; e.m.f = j; e.m.norm(); } e.focus(); }, s);
+// the page says what the text says: every mapped piece, and the browser's caret where the text's caret is
+const sane = () => pg.evaluate(() => {
+  const e = __me.editor, m = e.m, bad = [];
+  if (e.comp) return "composing";
+  for (const L of m.leaves) { const v = L.view; if (!v || !v.el.isConnected) { bad.push("no view " + L.type); continue; }
+    for (const p of v.map) if (p.k === "t" && p.d.data !== m.T.slice(L.s + p.s, L.s + p.e)) bad.push(`text ${JSON.stringify(p.d.data.slice(0, 30))} is ${JSON.stringify(m.T.slice(L.s + p.s, L.s + p.e).slice(0, 30))}`); else if (!p.d.isConnected) bad.push("piece not in the page"); }
+  const s = getSelection(), [an, ao] = e.point(m.a), [fn, fo] = e.point(m.f);
+  if (document.activeElement === e.c && !(s.anchorNode === an && s.anchorOffset === ao && s.focusNode === fn && s.focusOffset === fo)) bad.push(`caret in the page is elsewhere: ${s.focusNode?.nodeName} ${s.focusOffset}, not ${fn.nodeName} ${fo}`);
+  const was = e.c.innerHTML.replace(/ class=""| style="[^"]*"/g, ""), w = document.createElement("div");
+  return bad.slice(0, 3).join("; ");
+});
+const eq = (name, got, want) => { if (got === want) ok++; else { bad++; console.log(`FAIL ${name}\n   got  ${JSON.stringify(got)}\n   want ${JSON.stringify(want)}`); } };
+const keys = async (...ks) => { for (const k of ks) if (k.startsWith("~")) await pg.keyboard.type(k.slice(1)); else await pg.keyboard.press(k); };
+const t = async (name, from, ks, want) => { try { await load(from); await keys(...ks); eq(name, await val(), want); const s = await sane(); if (s) { bad++; console.log(`FAIL ${name}: ${s}`); } } catch (e) { bad++; console.log(`FAIL ${name}: ${e.message.slice(0, 300)}`); } };
+
+if (!part || part === "keys") {
+await t("type", "¦", ["~Hello **bold** and `code` and $x^2$ ok"], "Hello **bold** and `code` and $x^2$ ok¦");
+await t("list", "¦", ["~- one", "Enter", "~two", "Enter", "Tab", "~sub", "Enter", "Enter", "~three", "Enter", "Enter", "~after"], "- one\n- two\n  - sub\n- three\n\nafter¦");
+await t("untab", "- a\n  - b¦", ["Shift+Tab"], "- a\n- b¦");
+await t("move up", "- a\n- b¦\n  - c", ["Control+Shift+ArrowUp"], "- b¦\n  - c\n- a");
+await t("move down", "- a¦\n- b", ["Alt+ArrowDown"], "- b\n- a¦");
+await t("quote", "¦foo", ["~> "], "> ¦foo");
+await t("quote undone", "> ¦foo", ["Backspace"], "¦foo");
+await t("fence", "¦", ["~```python", "Enter", "~def f(x):", "Enter", "~return x", "Enter", "Enter", "Enter", "~done"], "```python\ndef f(x):\n    return x\n```\n\ndone¦");
+await t("bold key", "a ‹b› c", ["Control+b"], "a **‹b›** c");
+await t("bold typed", "x ¦", ["Control+b", "~y z", "Control+b", "~ w"], "x **y z** w¦");
+await t("undo", "a¦", ["~ bc", "Control+z", "Control+z"], "a¦");
+await t("undo redo", "¦", ["~- a", "Enter", "~b", "Control+z", "Control+z", "Control+z", "Control+z", "Control+y", "Control+y", "Control+y", "Control+y"], "- a\n- b¦");
+await t("left through bold", "ab **cd** ef¦", [..."Lx".repeat(0), ...Array(7).fill("ArrowLeft"), "~X"], "aX¦b **cd** ef");
+await t("code edge", "a `b`¦", ["ArrowLeft", "~c"], "a `bc¦`");
+await t("into formula", "a $x$ b¦", ["ArrowLeft", "ArrowLeft", "ArrowLeft", "~2"], "a $x2¦$ b");
+await t("out of formula", "a $x¦$ b", ["Escape", "~!"], "a $x$!¦ b");
+await t("down to code", "ab¦c\n\n```\nxyz\n```\n\nend", ["ArrowDown", "~1"], "abc\n\n```\nx1¦yz\n```\n\nend");
+await t("down out of code", "```\nx¦\n```", ["ArrowDown", "~y"], "```\nx\n```\n\ny¦");
+await t("up from code", "abc\n\n```\nxy¦z\n```", ["ArrowUp", "~1"], "abc1¦\n\n```\nxyz\n```");
+await t("across paragraphs", "one\n\ntw¦o\n\nthree", ["ArrowUp", "~X", "ArrowDown", "ArrowDown", "~Y"], "onXe\n\ntwo\n\nthreY¦e");
+await t("shift select delete", "ab¦\n\ncd", ["Shift+ArrowRight", "Shift+ArrowRight", "Backspace"], "ab¦d");
+await t("word delete", "one two¦", ["Control+Backspace"], "one ¦");
+await t("select all code", "x\n\n```\na¦b\n```", ["Control+a", "Backspace", "~q"], "x\n\n```\nq¦\n```");
+await t("select all", "x¦\n\n- y", ["Control+a", "~q"], "q¦");
+await t("table tab", "| a¦ | b |\n|---|---|\n| c | d |", ["Tab", "Tab", "Tab", "Tab", "~new"], "| a | b |\n|---|---|\n| c | d |\n| new¦ |  |");
+await t("raw and back", "a **b¦** c", ["Control+Shift+m", "~X", "Control+Shift+m", "~Y"], "a **bXY¦** c");
+await t("emoji", "a👩‍👩‍👧¦", ["Backspace"], "a¦");
+await t("spaces", "a¦", ["~  b"], "a  b¦");
+await t("empty paragraphs", "a¦", ["Enter", "Enter", "~b", "ArrowUp", "ArrowUp", "~c"], "ac¦\n\n\n\nb");
+await t("code tab", "```\n¦a\n```", ["Tab", "~b"], "```\n    b¦a\n```");
+await t("comment", "```python\n¦a = 1\n```", ["Control+/"], "```python\n# ¦a = 1\n```");
+await t("task", "¦", ["~- [ ] do", "Enter", "~more"], "- [ ] do\n- [ ] more¦");
+await t("mention", "¦", ["~hi @sageb", "Enter", "~x"], "hi @sagebrush x¦");
+await t("end out of a formula", "a $x¦+1$ b", ["End", "~Q"], "a $x+1$ bQ¦");
+await t("home out of a formula", "a $x¦+1$ b", ["Home", "~Q"], "Qa¦ $x+1$ b".replace("Qa¦", "Q¦a"));
+await t("word out of a formula", "ab $x¦$ cd ef", ["End", "Control+ArrowLeft", "Control+ArrowLeft", "~Q"], "ab $x$ Q¦cd ef");
+await t("two spaces at a line's end", "one.¦\nnext", ["~  Two"], "one.  Two¦\nnext");
+await t("home end", "one **two** three¦", ["Home", "~A", "End", "~B"], "Aone **two** threeB¦");
+}
+if (!part || part === "mouse") {
+  // a click between any two letters puts the caret there
+  await load("The **quick** `brown` fox\n\n- jumps *over*\n- [a link](https://x.y) end\n\n```\ncode here\n```¦");
+  const spots = await pg.evaluate(() => { const e = __me.editor, o = []; for (const L of e.m.leaves) for (const p of L.view.map) if (p.k === "t") for (let i = 0; i < p.d.length; i += 3) { const r = document.createRange(); r.setStart(p.d, i); r.setEnd(p.d, i + 1); const b = r.getBoundingClientRect(); o.push([b.left + 1, b.top + b.height / 2, L.s + p.s + i]); } return o; });
+  let miss = 0;
+  for (const [x, y, at] of spots) {
+    await pg.mouse.click(x, y);
+    // (a marker may lie between: before or after it is the same place on the page)
+    const near = async () => { const [T, a, f] = await pg.evaluate(() => [__me.editor.value, __me.editor.m.a, __me.editor.m.f]), s = T.slice(Math.min(at, f), Math.max(at, f)); return a === f && (!s || /^([*`\[]+|\]\([^)]*\))$/.test(s)) ? null : [at, a, f, s]; };
+    let off = await near();
+    for (let i = 0; off && i < 50; i++) { await pg.waitForTimeout(20); off = await near(); } // (a busy browser takes its time)
+    if (off) { miss++; console.log("click", off); }
+  }
+  eq("clicks", miss, 0);
+  // drag to select
+  const [a, z] = [spots[1], spots[6]];
+  await pg.mouse.move(a[0], a[1]); await pg.mouse.down(); await pg.mouse.move(z[0], z[1], { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(30);
+  eq("drag", (await val()).includes("›"), true); eq("drag sane", await sane(), "");
+  // a picture: added, then its corner dragged
+  await load("pic: ¦");
+  await pg.evaluate(async () => { const c = document.createElement("canvas"); c.width = 400; c.height = 200; c.getContext("2d").fillRect(0, 0, 400, 200); const bl = await new Promise((r) => c.toBlob(r)); await __me.editor.pasted({ files: [new File([bl], "image.png", { type: "image/png" })], getData: () => "" }); });
+  await pg.waitForTimeout(200);
+  eq("picture", /^pic: !\[picture-\d+\.png\]\(attachment:picture-\d+\.png\)¦$/.test(await val()), true);
+  await pg.hover(".me-c .me-im"); const g = await pg.locator(".me-c .me-im .me-grip").first().boundingBox();
+  await pg.mouse.move(g.x + 7, g.y + 7); await pg.mouse.down(); await pg.mouse.move(g.x - 143, g.y - 60, { steps: 6 }); await pg.mouse.up();
+  eq("resized", /<img src="attachment:picture-\d+\.png" alt="picture-\d+\.png" width="250">/.test(await val()), true); console.log("   ", await val());
+  eq("resized sane", await sane(), "");
+  // a checkbox
+  await load("- [ ] a¦"); await pg.click(".me-c .me-ck"); await pg.waitForTimeout(30); eq("check", await val(), "- [x] a¦");
+}
+if (!part || part === "paste") {
+  const paste = (plain, html, extra) => pg.evaluate(([p, h, x]) => __me.editor.pasted({ files: [], getData: (k) => (k === "text/plain" ? p : k === "text/html" ? h ?? "" : x?.[k] ?? "") }), [plain, html, extra]);
+  const log = Array.from({ length: 500 }, (_, i) => `2026-12-23T08:00:00Z INFO step ${i} finished in ${i} ms`).join("\n");
+  await load("see ¦"); let t0 = Date.now(); await paste(log); console.log("    500 lines pasted in", await pg.evaluate(() => __me.editor.stats.last.toFixed(1)), "ms");
+  eq("log is code", (await val()).startsWith("see\n\n```\n2026"), true); eq("log folded", await pg.evaluate(() => document.querySelector(".me-c .me-cb pre").clientHeight < 260), true); eq("log sane", await sane(), "");
+  await pg.click(".me-bar button:has-text('File')"); await pg.waitForTimeout(150); eq("as file", /^see \[pasted-\d+\.txt\]\(attachment:pasted-\d+\.txt\)¦$/.test(await val()), true); console.log("   ", await val(), "|", await pg.locator(".me-c .me-file").innerText());
+  await pg.click(".me-bar button:has-text('Code')"); await pg.waitForTimeout(50); eq("back to code", (await val()).startsWith("see\n\n```\n2026"), true);
+  await load("¦"); await paste("x", "<p>Some <b>bold</b> and <a href='https://a.b/c'>link</a></p><ul><li>one</li><li>two<ul><li>in</li></ul></li></ul>"); eq("html", await val(), "Some **bold** and [link](https://a.b/c)\n\n- one\n- two\n  - in¦");
+  await load("¦"); await paste("def f():\n    return 1", "<pre>x</pre>", { "vscode-editor-data": '{"mode":"python"}' }); eq("vscode", await val(), "```python\ndef f():\n    return 1\n```\n\n¦");
+  await load("¦"); await paste("Dear all,\n\nthis is a letter, with some words in it and more.\n\nBest"); eq("prose", await val(), "Dear all,\n\nthis is a letter, with some words in it and more.\n\nBest¦");
+}
+if (!part || part === "will") {
+  // A1
+  await t("underline", "a ‹word› b", ["Control+u"], "a <u>‹word›</u> b");
+  await t("underline off", "a <u>‹word›</u> b", ["Control+u"], "a ‹word› b");
+  await t("underline typed", "a ¦", ["Control+u", "~two words", "Control+u", "~ x"], "a <u>two words</u> x¦");
+  await t("underline part of bold", "a **big ‹word›** b", ["Control+u"], "a **big <u>‹word›</u>** b");
+  // A2, in the chat box
+  await t("after code at the end", "```\nx¦\n```", ["ArrowDown"], "```\nx¦\n```");
+  eq("the line is there", await pg.evaluate(() => { const r = __me.editor.gap.getBoundingClientRect(), c = document.querySelector("#in .me-cb").getBoundingClientRect(), o = __me.editor.el.getBoundingClientRect(); return r.width > 300 && r.top >= c.bottom && r.bottom <= o.bottom; }), true);
+  await t("type there", "```\nx¦\n```", ["ArrowDown", "~after"], "```\nx\n```\n\nafter¦");
+  await t("up again", "```\nx¦\n```", ["ArrowDown", "ArrowUp", "~y"], "```\nxy¦\n```");
+  await t("between two", "```\nx¦\n```\n\n```\ny\n```", ["ArrowDown", "~mid"], "```\nx\n```\n\nmid¦\n\n```\ny\n```");
+  await t("between two, close", "```\nx¦\n```\n```\ny\n```", ["ArrowDown", "~mid"], "```\nx\n```\n\nmid¦\n\n```\ny\n```");
+  await t("through", "```\nx¦\n```\n\n```\ny\n```", ["ArrowDown", "ArrowDown", "~z"], "```\nx\n```\n\n```\nzy\n```".replace("zy", "z¦y"));
+  await t("from below", "```\nx\n```\n\n```\n¦y\n```", ["ArrowUp", "~mid"], "```\nx\n```\n\nmid¦\n\n```\ny\n```");
+  await t("right arrow", "```\nx¦\n```", ["ArrowRight", "Enter", "~a"], "```\nx\n```\n\na¦");
+  await t("before the first", "```\n¦x\n```", ["ArrowUp", "~top"], "top¦\n\n```\nx\n```");
+  await t("after a table", "| a |\n|---|\n| b¦ |", ["ArrowDown", "~x"], "| a |\n|---|\n| b |\n\nx¦");
+  await t("after math", "$$\nx¦\n$$", ["ArrowDown", "ArrowDown", "~x"], "$$\nx\n$$\n\nx¦");
+  await t("formula, list", "$$x^3$$¦\n\n- foo", ["ArrowDown", "~mid"], "$$x^3$$\n\nmid¦\n\n- foo");
+  await t("list, formula above", "$$x^3$$\n\n- foo¦\n- b", ["ArrowUp", "~mid"], "$$x^3$$\n\nmid¦\n\n- foo\n- b");
+  await t("formula, list close to it", "$$\nx\n$$¦\n- foo", ["ArrowDown", "~mid"], "$$\nx\n$$\n\nmid¦\n\n- foo");
+  await t("through to the list", "$$x^3$$¦\n\n- foo", ["ArrowDown", "ArrowDown", "End", "~!"], "$$x^3$$\n\n- foo!¦");
+  await t("left into it", "```\nx\n```\n\n1. ¦a", ["ArrowLeft", "~m"], "```\nx\n```\n\nm¦\n\n1. a");
+  await t("code, quote", "```\nx¦\n```\n\n> q", ["ArrowDown", "~m"], "```\nx\n```\n\nm¦\n\n> q");
+  await t("table, rule", "| a |\n|---|\n| b¦ |\n\n---", ["ArrowDown", "~m"], "| a |\n|---|\n| b |\n\nm¦\n\n---");
+  await t("in an item", "- $$x$$¦\n  - in", ["ArrowDown", "~m"], "- $$x$$\n\n  m¦\n\n  - in");
+  await t("no stop before text", "$$x^3$$¦\n\nfoo", ["ArrowDown", "Home", "~m"], "$$x^3$$\n\nm¦foo");
+  await t("undo there", "```\nx¦\n```", ["ArrowDown", "~a", "Control+z"], "```\nx¦\n```");
+  // A4
+  await t("heading", "¦", ["~# foo", "Enter", "~## Issue #12", "Enter", "~#tag"], "# foo\n\n## Issue #12\n\n#tag¦");
+  eq("is a heading", await pg.evaluate(() => __me.editor.c.querySelector("h1")?.innerText + "|" + __me.editor.c.querySelector("h2")?.innerText + "|" + __me.editor.c.querySelector("p").innerText), "foo|Issue #12|#tag");
+  // A6
+  const L = "one\n\n¦\n\ntwo\n\n```js\nf()\n```\n\nthree", W = (x) => L.replace("¦", x);
+  await t("``` space", L, ["~``` x = 1"], W("```\nx = 1¦\n```"));
+  await t("``` alone", L, ["~```"], W("```\n¦\n```"));
+  await t("``` enter", L, ["~```", "Enter", "~x"], W("```\nx¦\n```"));
+  await t("``` python", L, ["~```python", "Enter", "~x = 1", "Enter", "~y"], W("```python\nx = 1\ny¦\n```"));
+  await t("``` undo", L, ["~```", "Control+z"], W("``¦"));
+  await t("``` in a list", "- a\n- ¦\n- b", ["~```", "~x"], "- a\n- ```\n  x¦\n  ```\n- b");
+  await t("``` before text", "one\n\n¦two\n\nthree", ["~```"], "one\n\n```\n¦two\n```\n\nthree");
+  await t("bold italic", "¦", ["~***both*** x"], "***both*** x¦");
+  // A7
+  await t("loose", "- a¦\n- b\n  - c\n- d", ["Control+Shift+l"], "- a¦\n\n- b\n  - c\n\n- d");
+  await t("tight", "x\n\n1. a\n\n2. b¦\n\n3. c", ["Control+Shift+l"], "x\n\n1. a\n2. b¦\n3. c");
+  await t("loose in a quote", "> - a¦\n> - b", ["Control+Shift+l", "Enter", "~n"], "> - a\n>\n> - n¦\n>\n> - b");
+  await load("- a\n- b¦"); await pg.click("#in [data-k=space]"); eq("space button", await val(), "- a\n\n- b¦"); eq("shown on", await pg.evaluate(() => document.querySelector("#in [data-k=space]").className), "me-on");
+  // A8
+  const pick = async (n) => { await pg.click("#in [data-k=color]"); await pg.click(`.me-colors ${n}`); };
+  await load("a ‹word› b"); await pick("[title=darkred]"); eq("color", await val(), 'a <span style="color: darkred">‹word›</span> b');
+  eq("is dark red", await pg.evaluate(() => getComputedStyle(document.querySelector(".me-clr")).color.match(/[\d.]+/g).length >= 3 && document.querySelector(".me-clr").innerText), "word");
+  await pick("[title=blue]"); eq("other color", await val(), 'a <span style="color: blue">‹word›</span> b'); eq("color sane", await sane(), "");
+  await pick("button:has-text('No color')"); eq("no color", await val(), "a ‹word› b");
+  await load("a ¦"); await pick("[title=darkred]"); await keys("~Note this", "ArrowRight", "~!"); eq("color typed", await val(), 'a <span style="color: darkred">Note this</span>!¦');
+  await load('a <span style="color: darkred">‹one› two</span>'); await pick("button:has-text('No color')"); eq("part plain", (await val()).replace(/[‹›]/g, ""), 'a one <span style="color: darkred">two</span>');
+  await load("**a ‹b c› d**"); await pick("[title=green]"); eq("color in bold", await val(), '**a <span style="color: green">‹b c›</span> d**');
+  // A3: the caret in a formula can be seen. Two pictures of it, with the caret and without
+  const { createHash } = await import("node:crypto"), diff = async () => { const box = await pg.locator("#in .me-c p").first().boundingBox(), clip = { x: box.x, y: box.y, width: 300, height: box.height }; const h = async (c) => createHash("md5").update(await pg.screenshot({ clip, caret: c })).digest("hex"); const no = await h("hide"); const s = new Set(); for (let i = 0; i < 14; i++) { s.add(await h("initial")); await pg.waitForTimeout(90); } s.delete(no); return s.size > 0; };
+  await load("a plain¦ word"); await pg.waitForTimeout(100); const plain = await diff();
+  await load("so $x^2¦+1$ is"); await pg.waitForTimeout(100); eq("the caret in a formula is seen", await diff(), plain); console.log("    caret seen in text:", plain);
+  eq("its preview is seen", await pg.evaluate(() => { const p = document.querySelector(".me-pva > .me-pv").getBoundingClientRect(), s = document.querySelector("#in .me-src").getBoundingClientRect(); return p.width > 20 && p.bottom <= s.top && p.top > 0; }), true);
+
+  await load("a\n\n$$\nx^2¦\n$$\n\nb"); await pg.click(".me-mb .me-pv .katex"); await keys("~+1"); eq("a click on the preview", await val(), "a\n\n$$\nx^2+1¦\n$$\n\nb"); eq("preview sane", await sane(), "");
+}
+if (!part || part === "api") {
+  const ev = (f, a) => pg.evaluate(f, a);
+  // opened and handed back as it was, in both views, whatever it holds
+  const odd = ["", " ", "\n", "\n\n", "a  \nb\\\nc   ", "\t- x\n\t\t- y\n", "* a\n+ b\n- c\n\n\n\n1) d\n3) e", "```py\nx = 1  \n\n\n```\n\n~~~\nun closed", "$a_b*c*$ and $$x\n\\\\ y$$\n\n$$\nz\n$$", "|a|b|\n|-|:-:|\n| 1|2 |\n|x\\|y|", "<div  class='x'>\n<b>hi</b>\n</div>\n\n<!-- c -->", "Title\n=====\n\nSub\n---", "a\r\nb\r\n", "a\r\nb\nc\r\n", "old\rmac\r", "\u00a0x\u200b\ufeff\u2028y", "&amp; &#42; \\* *", ">q\nlazy\n>\n> - z", "[a]: http://x 'T'\n[^1]: note", "****  __ ** _"];
+  const same = await ev((odd) => odd.flatMap((t) => { const d = document.createElement("div"); document.body.append(d); const e = new __me.editor.constructor(d, { value: t }), o = [e.value === t]; e.focus("start"); o.push(e.value === t); e.setRaw(true); o.push(e.value === t); e.setRaw(false); o.push(e.value === t); const f = new e.constructor(d, { state: e.state() }); o.push(f.value === t); e.destroy(); f.destroy(); o.push(!d.firstChild); d.remove(); return o.every(Boolean) ? [] : [JSON.stringify(t) + o]; }), odd);
+  eq("untouched text", same.join(" "), "");
+  eq("CRLF kept when edited", await ev(() => { const e = __me.editor; e.load("a\r\nb"); e.edit("type", (m) => m.insert("c")); const x = e.value; e.undo(); return JSON.stringify([x, e.value]); }), JSON.stringify(["a\r\nbc", "a\r\nb"]));
+  // a textarea's text, caret and focus; then typing
+  await ev(() => { const t = document.createElement("textarea"); t.id = "tmp"; document.body.append(t); t.value = "hi **bold** x"; t.focus(); t.setSelectionRange(3, 3); const d = document.createElement("div"); document.body.append(d); globalThis.__e2 = new __me.editor.constructor(d, { from: t, onSelect(e) { globalThis.__w = e.caret(); } }); t.remove(); });
+  await keys("~yo "); eq("taken over", await ev(() => __e2.value), "hi yo **bold** x");
+  await keys("Control+End", "~ (@sa"); let w = await ev(() => [__w?.before, __w?.after, __w?.at, __w?.rect?.height > 5]); eq("caret", w.join("|"), "hi yo **bold** x (@sa||21|true");
+  await ev(() => __e2.replace(18, 21, "@sage ")); await keys("~ok"); eq("replaced", await ev(() => __e2.value), "hi yo **bold** x (@sage ok"); await keys("Control+z", "Control+z"); eq("one step", await ev(() => __e2.value), "hi yo **bold** x (@sa"); await keys("Control+y", "Control+y");
+  await ev(() => __e2.insert("- a\n- b")); await keys("~!"); eq("insert", (await ev(() => __e2.value)).endsWith("- b!"), true);
+  await keys("Control+Shift+m", "Control+End", "~ /co"); w = await ev(() => { const x = __e2.caret(); return [/\/co$/.test(x?.before), x?.after, x?.rect?.height > 5, x?.at === __e2.value.length]; }); eq("caret in the source", w.join(), "true,,true,true");
+  await ev(() => { const a = __e2.caret().at; __e2.replace(a - 3, a, "/compact "); }); await keys("~z"); eq("replaced in the source", (await ev(() => __e2.value)).endsWith("- b! /compact z"), true);
+  await ev(() => { __e2.load("one\n\ntwo"); __e2.ta.setSelectionRange(0, 0); }); await keys("ArrowRight"); eq("source line", await ev(() => { const x = __e2.caret(); return x.before + "|" + x.after; }), "o|ne"); await keys("Control+Shift+m");
+  // files: slow, where they were put, though one types on; failing; sent meanwhile; pasted text never lost
+  await ev(() => { globalThis.__go = []; __e2.o.addFile = (b, a) => new Promise((ok, no) => __go.push({ ok, no, b, a })); globalThis.__put = (n, t = "", type = "text/plain") => __e2.pasted({ files: Array.from({ length: n }, (_, i) => new File(["x"], `f${i}.txt`, { type })), getData: () => t }); });
+  const at = (s) => ev((s) => { const i = s.indexOf("¦"); __e2.load(s.replace("¦", "")); __e2.m.a = __e2.m.f = i; __e2.m.norm(); __e2.focus(); }, s), v2 = () => ev(() => { const m = __e2.m; return m.T.slice(0, m.lo) + "¦" + m.T.slice(m.hi); }), tick = () => pg.waitForTimeout(30);
+  await at("see ¦ end"); await ev(() => void __put(2)); await tick(); await keys("End", "~!"); eq("not in the text", (await v2()) + (await ev(() => __e2.adding)), "see  end!¦1"); await pg.waitForTimeout(250); eq("said", await ev(() => __e2.row?.textContent), "Adding f0.txt…");
+  await ev(() => __go.shift().ok("`a:/f0` ")); await tick(); eq("first file", await v2(), "see `a:/f0`  end!¦"); await ev(() => __go.shift().ok("`a:/f1`")); await tick(); eq("second file, after it", await v2(), "see `a:/f0` `a:/f1` end!¦"); eq("row gone", await ev(() => [__e2.row, __e2.adding, __e2.spots.size].join()), ",0,0");
+  await keys("Control+z"); eq("undo a file", await v2(), "see `a:/f0`  end!¦");
+  await at("a¦"); await ev(() => void __put(1)); await tick(); await ev(() => __go.shift().ok("F")); await tick(); await keys("~z"); eq("caret after it", await v2(), "aFz¦");
+  await at("a¦"); await ev(() => void __put(2)); await tick(); await ev(() => __go.shift().no(new Error("full"))); await tick(); await ev(() => __go.shift().ok(null)); await tick(); eq("refused", (await v2()) + (await ev(() => __e2.adding)), "a¦0");
+  await at("a¦"); await ev(() => void __put(1)); await tick(); await ev(() => __e2.clear()); await ev(() => __go.shift().ok("F")); await tick(); eq("sent meanwhile", await v2(), "¦");
+  await at("a ¦"); await ev(() => void __e2.pasted({ files: [], getData: (k) => (k === "text/plain" ? "l1();\nl2();\nl3();" : "") })); const was = await ev(() => __e2.value); await ev(() => void __e2.pasteAs("file", { text: "l1();\nl2();\nl3();", md: "", n: 3 }, true)); await tick(); eq("pasted text stays until then", await ev(() => __e2.value), was); await keys("~q"); await ev(() => __go.shift().ok("F")); await tick(); eq("and after typing on", /l3\(\);[^]*q|q[^]*l3/.test(await v2()) && !(await v2()).includes("F"), true);
+  await at("a¦"); await ev(() => void __e2.pasteAs("file", { text: "long", md: "", n: 1 })); await tick(); await ev(() => __go.shift().no()); await tick(); eq("no file: the text", await v2(), "along¦");
+  await at("ab¦c"); await keys("Control+Shift+m"); await ev(() => void __put(1)); await tick(); await ev(() => __go.shift().ok("F")); await tick(); await keys("~z"); eq("file in the source", await v2(), "abFz¦c"); await keys("Control+Shift+m");
+  await keys("Control+Shift+m"); eq("source is text", await ev(() => __e2.hl.children.length), 0); await keys("Control+Shift+m");
+  // over a selection: what was selected goes when the file comes, not before, and stays if none comes
+  const over = (s) => ev((s) => { const i = s.indexOf("‹"), j = s.indexOf("›") - 1; __e2.load(s.replace(/[‹›]/g, "")); __e2.m.a = i; __e2.m.f = j; __e2.focus(); }, s);
+  await over("a ‹SEL› b"); await ev(() => void __put(1)); await tick(); await ev(() => __go.shift().ok(null)); await tick(); eq("no file: the selection stays", await ev(() => __e2.value), "a SEL b");
+  await over("a ‹SEL› b"); await ev(() => void __put(2)); await tick(); await ev(() => __go.shift().ok("F")); await tick(); await ev(() => __go.shift().ok("G")); await tick(); await keys("~z"); eq("files over a selection", await v2(), "a FGz¦ b");
+  await over("a ‹SEL› b"); await ev(() => void __put(1)); await tick(); await keys("End", "~!"); await ev(() => __go.shift().ok("F")); await tick(); eq("typed on elsewhere: nothing goes", await v2(), "a FSEL b!¦");
+  // the bar under a paste takes back that paste and nothing else
+  eq("a paste that changed nothing", await ev(() => { __e2.load("one\n\ntwo"); __e2.edit("type", (m) => m.insert(" precious")); const T = __e2.value; __e2.m.a = 0; __e2.m.f = T.length; __e2.pasteAs("text", { text: T, md: "", lang: "", n: 3 }); return !!__e2.bar + " " + (__e2.value === T); }), "false true");
+  eq("pasted another way", await ev(() => { __e2.load("one "); const p = { text: "x\ny", md: "", lang: "", n: 2 }; __e2.m.a = __e2.m.f = 4; __e2.edit("type", (m) => m.insert("w")); __e2.pasteAs("text", p); __e2.pasteAs("code", p, true); __e2.pasteAs("text", p, true); const a = __e2.value; __e2.undo(); return JSON.stringify([a, __e2.value]); }), JSON.stringify(["one wx\ny", "one w"]));
+  // two editors from one state don't share their history
+  eq("a state is a copy", await ev(() => { __e2.load("abc def"); __e2.edit("cut", (m) => { m.a = 3; m.f = 7; m.erase(); }); const s = __e2.state(), was = JSON.stringify(s), D = document.createElement("div"); document.body.append(D); const A = new __e2.constructor(D, { state: s }), B = new __e2.constructor(D, { state: s }); A.edit("cut", (m) => { m.a = 0; m.f = 2; m.erase(); }); B.undo(); const o = [A.value, B.value, JSON.stringify(s) === was].join(); A.destroy(); B.destroy(); D.remove(); return o; }), "c,abc def,true");
+  // changes from outside while an input method is at work: the last of them counts, and what is composed goes in too
+  for (const [name, T0, outs, want] of [["two", "ab", [["set", "Xab"], ["set", "XYab"]], "XYabか"], ["there and back", "ab", [["set", "Xab"], ["set", "ab"]], "abか"], ["CRLF", "a\r\nb", [["apply", 0, 0, "X"], ["apply", 1, 1, "Y"]], "XYa\r\nbか"], ["ranges", "ab", [["apply", 0, 0, "X"], ["apply", 0, 1, "\r\nZ"]], "\nZabか"]])
+    eq("composing, " + name, await ev(([T0, outs]) => { __e2.load(T0); __e2.focus("end"); __e2.c.dispatchEvent(new CompositionEvent("compositionstart")); for (const [k, ...x] of outs) k === "set" ? __e2.setFromOutside(...x) : __e2.apply(...x); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }, [T0, outs]), name === "ranges" ? want.replace("\n", "\r\n") : want);
+  eq("CR LF from outside", await ev(() => { __e2.load("a\nb"); __e2.apply(1, 1, "\r\nX"); return JSON.stringify([__e2.m.T, __e2.value]); }), JSON.stringify(["a\nX\nb", "a\nX\nb"]));
+  eq("line ends come back", await ev(() => { __e2.load("a\r\nb"); __e2.value = "c\nd"; const x = __e2.value; __e2.undo(); const y = __e2.value; __e2.redo(); return JSON.stringify([x, y, __e2.value]); }), JSON.stringify(["c\nd", "a\r\nb", "c\nd"]));
+  // the language field changes the first word of what the line says, and Escape nothing
+  for (const [key, typed, want] of [["Escape", "zz", "```{r, echo=FALSE}"], ["Enter", null, "```{r, echo=FALSE}"], ["Enter", "py", "```py echo=FALSE}"]])
+    { await ev(() => { __e2.load("```{r, echo=FALSE}\nx\n```"); __e2.focus(); __e2.c.querySelector(".me-lang").focus(); __e2.c.querySelector(".me-lang").select(); }); if (typed) await keys("~" + typed); await keys(key); await keys("~q"); eq("language, " + key + " " + typed, await ev(() => __e2.value), want + "\nqx\n```"); }
+  // addresses: only those of the web and of mail are links, however they are written
+  const links = await ev((ts) => ts.map((t) => { __e2.load(t); return __e2.c.querySelector("a")?.getAttribute("href") ?? "none"; }), ["[x](<java\tscript:alert(1)>)", "[x](\u0001javascript:alert(1))", "[x][r]\n\n[r]: \u0001javascript:alert(1)", "[x](JaVaScRiPt:alert(1))", "<javascript:alert(1)>", "[x](vbscript:a)", "[x](data:text/html,a)", "[x](https://a.b/c?d)", "[x](mailto:a@b.c)", "[x](#here)", "[x](a/b.md)"]);
+  eq("addresses", links.join(" "), "none none none none none none none https://a.b/c?d mailto:a@b.c #here a/b.md");
+  eq("a picture's odd name", await ev(() => { const was = __e2.o.file, asked = []; __e2.o.file = (n) => (asked.push(n), n === "a b.png" ? { url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", info: "" } : undefined); __e2.load("![p](attachment:100%.png) ![q](attachment:a%20b.png)"); __e2.o.file = was; return [asked.includes("100%.png"), [...__e2.c.querySelectorAll(".me-im")].map((x) => x.classList.contains("me-lost")).join()].join(); }), "true,true,false");
+  eq("link asked for, then gone", await ev(async () => { const D = document.createElement("div"); document.body.append(D); let go; const seen = [], A = new __e2.constructor(D, { value: "abc", ask: () => new Promise((ok) => (go = ok)), onChange: (t) => seen.push(t) }); A.m.a = 0; A.m.f = 3; A.askLink(); A.destroy(); go("https://x.y"); await new Promise((r) => setTimeout(r, 20)); D.remove(); return seen.length; }), 0);
+  // formatted text from other pages: what is plain text there is plain text here
+  const from = (h) => ev((h) => __me.editor.o.fromHtml(h), h);
+  eq("written-out HTML", await from("<b>Use</b> &lt;b&gt; and &lt;img src=x&gt; &amp;lt; ~~no~~ a &lt; b, AT&amp;T x"), "**Use** \\<b> and \\<img src=x> \\&lt; \\~~no\\~~ a < b, AT&T x");
+  eq("in two pieces", await from("<b>x</b> <i>&lt;</i><span>b&gt;</span> &amp;<span>lt;</span>"), "**x** *\\<*b> \\&lt;");
+  for (const h of ["<b>Use</b> &lt;b&gt;bold&lt;/b&gt; &lt;img src=x&gt; &amp;lt; ~~no~~ [a](b) *c* `d`"]) eq("read back", await ev((h) => { __e2.load(__me.editor.o.fromHtml(h)); return __e2.c.querySelectorAll("img, a, code, del").length + __e2.m.plain(__e2.m.leaves[0]); }, h), "0Use <b>bold</b> <img src=x> &lt; ~~no~~ [a](b) *c* `d`");
+  eq("brackets", await ev(() => { __e2.load(__me.editor.o.fromHtml('<b>x</b> [a] and \\\\[b\\\\] <a href="https://u.v">[c] d</a> <a href="https://u.v/[1]">https://u.v/[1]</a>')); return [__e2.c.querySelectorAll(".me-m").length, [...__e2.c.querySelectorAll("a")].map((x) => x.textContent).join("|"), __e2.m.plain(__e2.m.leaves[0])].join(";"); }), "0;[c] d|https://u.v/[1];x [a] and \\\\[b\\\\] [c] d https://u.v/[1]");
+  eq("tables in tables", await ev(() => { let h = "deep"; for (let i = 0; i < 25; i++) h = `<table><tr><td>${h}</td><td>b|c</td></tr></table>`; const t0 = performance.now(), md = __me.editor.o.fromHtml(h); return [md.split("deep").length - 1, md.split("\n").length, performance.now() - t0 < 2000].join(); }), "1,2,true");
+  // long and odd: not slower than its length asks for
+  eq("long and odd", await ev(async () => {
+    const slow = [], N = 1e5, time = async (n, f) => { const t0 = performance.now(); await f(); const d = performance.now() - t0; if (d > 6000) slow.push(n + " " + Math.round(d)); };
+    for (const u of ["\n", " ", "\u00a0", "a) ", "= ", "```a\n", "\\[a\n"]) { await time("pasted " + JSON.stringify(u), () => { __e2.load("a"); return __e2.pasted({ files: [], getData: (k) => (k === "text/plain" ? "A" + u.repeat(N / u.length) + "x\nb" : "") }); }); }
+    for (const u of ["\n", "\u00a0", "<br>", "<i> </i>"]) await time("formatted " + u, () => __me.editor.o.fromHtml("<b>a" + u.repeat(N / 4) + "b</b><table><tr><td>a" + u.repeat(N / 4) + "b</td></tr></table>"));
+    __e2.load("x"); return slow.join(); }), "");
+  // changes from outside: the caret stays at its text, and undo takes back only what was done here
+  await at("one two¦ three"); await keys("~X"); await ev(() => __e2.apply(0, 3, "ONE and")); eq("outside, before", await v2(), "ONE and twoX¦ three"); await ev(() => __e2.apply(__e2.value.length, __e2.value.length, "\n\n- end")); await keys("~Y"); eq("outside, after", await v2(), "ONE and twoXY¦ three\n\n- end");
+  await keys("Control+z"); await keys("Control+z"); await keys("Control+z"); eq("undo leaves it", await v2(), "ONE and two¦ three\n\n- end"); await keys("Control+y", "Control+y"); eq("redo", await v2(), "ONE and twoXY¦ three\n\n- end");
+  eq("outside, CRLF", await ev(() => { __e2.load("a\r\nb\r\nc"); __e2.apply(3, 4, "B"); return JSON.stringify(__e2.value); }), JSON.stringify("a\r\nB\r\nc"));
+  eq("outside, random", await ev(() => {
+    let x = 77; const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, W = ["z", "ab ", "\n\n", "- q\n", "**b**", "\`c\`"];
+    for (let k = 0; k < 250; k++) {
+      const T0 = "one two three\n\n- a\n- b\n\nend"; let ref = T0; __e2.load(T0); const outs = [], log = [];
+      for (let i = 0; i < 14; i++) {
+        const n = __e2.m.T.length;
+        if (rnd(3)) { const a = rnd(n + 1), f = rnd(4) ? a : Math.min(n, a + rnd(6)), w = rnd(4) ? W[rnd(W.length)] : ""; __e2.edit("fix", (m) => { m.T = m.T.slice(0, a) + w + m.T.slice(f); m.a = m.f = a + w.length; }); log.push(["in", a, f, w]); }
+        else if (rnd(5) === 0) { __e2.undo(); log.push("undo"); }
+        else { const a = rnd(n + 1), f = rnd(3) ? a : Math.min(n, a + rnd(4)), w = "\u27e6" + i + "\u27e7", lost = outs.filter((o) => !__e2.m.T.slice(0, a).concat("\0", __e2.m.T.slice(f)).includes(o)); const before = __e2.m.T; __e2.apply(a, f, w); if (__e2.m.T !== before.slice(0, a) + w + before.slice(f)) return "wrong text " + JSON.stringify(log); outs.push(w); log.push(["out", a, f, w]); }
+      }
+      const all = __e2.m.T, had = outs.filter((o) => all.includes(o)), us = __e2.undos.length;
+      let c = 0; while (__e2.undos.length && c++ < 50) { const l = __e2.undos.length; __e2.undo(); if (__e2.undos.length !== l - 1) return "an undo that doesn't fit " + JSON.stringify(log); }
+      if (had.some((o) => !__e2.m.T.includes(o))) return "undo took what came from outside " + JSON.stringify([log, __e2.m.T]);
+      for (let j = 0; j < us; j++) { const l = __e2.redos.length; __e2.redo(); if (__e2.redos.length !== l - 1) return "a redo that doesn't fit"; }
+      if (__e2.m.T !== all) return "undo and redo: " + JSON.stringify([log, all, __e2.m.T]);
+    }
+    return "ok"; }), "ok");
+  // on a board zoomed by 2 and by 1/2: the line between blocks, a formula's preview
+  for (const z of [2, 0.5]) { await ev((z) => { const p = __e2.el.parentNode; p.style.cssText = `position:absolute;left:60px;top:90px;width:300px;transform-origin:0 0;transform:scale(${z});z-index:9;background:#fff`; }, z);
+    await at("\`\`\`\na¦\n\`\`\`\n\n$$\nx\n$$"); await keys("ArrowDown"); eq("line, zoom " + z, await ev((z) => { const g = __e2.gap.getBoundingClientRect(), b = __e2.m.slot?.n.view.el.getBoundingClientRect(); return b ? Math.abs(g.left - b.left) < 2 && Math.abs(g.width - b.width) < 2 && g.top > b.bottom - 2 * z - 1 && g.top < b.bottom + 14 * z : "no slot"; }, z), true);
+    await at("a $x¦^2$ b"); eq("preview, zoom " + z, await ev(() => { const p = __e2.el.querySelector(".me-pva > .me-pv")?.getBoundingClientRect(), s = __e2.el.querySelector(".me-src")?.getBoundingClientRect(); return p && s ? Math.abs(p.left - s.left) < 3 && (Math.abs(p.top - s.bottom) < 9 || Math.abs(p.bottom - s.top) < 9) : "none"; }), true); }
+
+  await ev(() => { __e2.destroy(); __e2.destroy(); }); await pg.mouse.click(400, 300); eq("gone", await ev(() => __e2.el.isConnected), false);
+}
+await close();
+rmSync(dir, { recursive: true, force: true });
+if (errs.length) { bad++; console.log("page errors:", [...new Set(errs)].slice(0, 5).join("\n---\n")); }
+console.log(`${ok}/${ok + bad} checks passed`);
+process.exit(bad ? 1 : 0);

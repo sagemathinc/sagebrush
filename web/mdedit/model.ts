@@ -163,7 +163,8 @@ export class Model {
     if (this.a === this.f && this.leafAt(this.a).type === "hr") this.rule = this.a;
   }
   insert1(text) {
-    if (this.a !== this.f) this.erase();
+    // (a space in place of all of a line: an empty line first, or it would end the paragraph and the caret go elsewhere)
+    if (this.a !== this.f) { this.erase(); if (/^[ \t]+$/.test(text)) this.keepLine(); }
     let p = this.a, L = this.leafAt(p);
     const T = this.T;
     if (L.type === "hr") { this.paragraphAfter(L); p = this.a; L = this.leafAt(p); }
@@ -732,6 +733,8 @@ export class Model {
       let s = s0, e = e0;
       const marks = [], walk = (ns) => { for (const n of ns) if (n.t === "mark") { marks.push(n); walk(n.kids); } };
       walk(this.inl(L));
+      [s, e] = whole(off ? marks.filter((m) => m.tag !== tag) : marks, s, e);
+      if (s >= e) continue;
       const ed = [], mine = marks.filter((m) => m.tag === tag && m.e > s && m.s < e);
       if (off) for (const m of mine) {
         const o = this.T.slice(m.s, m.os), c = this.T.slice(m.cs, m.e);
@@ -741,15 +744,6 @@ export class Model {
         if (x > m.os) ed.unshift([x, x, c]); else ed.push([m.s, m.os, ""]);
         if (y < m.cs) ed.push([y, y, o]); else ed.push([m.cs, m.e, ""]);
       } else {
-        for (let again = true; again;) { // (no mark cut in two)
-          again = false;
-          for (const m of marks) {
-            if (m.s < s && m.e > s && m.e < e + 0 && !(s >= m.os && e <= m.cs)) { s = m.s; again = true; }
-            else if (m.s > s && m.s < e && m.e > e && !(s >= m.os && e <= m.cs)) { e = m.e; again = true; }
-            else if (s > m.s && s <= m.os && e >= m.cs) { s = m.s; again = true; }
-            else if (e < m.e && e >= m.cs && s <= m.os) { e = m.e; again = true; }
-          }
-        }
         for (const m of marks) if (m.tag === tag && m.s >= s && m.e <= e) ed.push([m.s, m.os, ""], [m.cs, m.e, ""]);
         ed.push([s, s, d], [e, e, end]);
       }
@@ -759,6 +753,8 @@ export class Model {
       if (now && this.plain(now) !== was && !off && tag !== "code" && d[0] !== "<") { // (Markdown can't mark this: HTML can)
         this.T = old;
         this.put(ed.map(([x, y, t], i) => t === d ? [x, y, i === ed.length - 1 ? `</${tag}>` : `<${tag}>`] : [x, y, t]));
+        const now = this.leaves[L.leaf];
+        if (!now || this.plain(now) !== was) this.T = old; // (nor can HTML: left as it is)
       } else if (now && this.plain(now) !== was) this.T = old;
     }
     const x = this.find(at[0], false), y = this.find(at[1], true);
@@ -807,15 +803,21 @@ export class Model {
   }
   link(href) {
     if (href) this.fill();
-    const p = this.a, m = this.marksAt(this.f).find((x) => x.tag === "a");
+    const { a: p, f } = this, m = this.marksAt(this.f).find((x) => x.tag === "a");
     if (m) { // (an address given: changed; none: the text alone)
       if (m.auto) return;
-      return this.cut(href ? [[m.cs, m.e, `](${dest(href)})`]] : [[m.s, m.os, ""], [m.cs, m.e, ""]]);
+      return this.cut(href ? [[m.cs, m.e, `](${dest(href)}${m.title ? " " + m.title : ""})`]] : [[m.s, m.os, ""], [m.cs, m.e, ""]]);
     }
     if (!href) return;
-    const [sp] = this.spans();
-    if (!sp) return this.insert(`[${href}](${dest(href)})`);
-    this.cut([[sp[1], sp[1], "["], [sp[2], sp[2], `](${dest(href)})`]]);
+    const [sp] = this.spans(), L = this.leafAt(this.lo);
+    if (!sp) { if (this.a === this.f && texty(L) && !this.marksAt(this.a).some(solid)) this.insert(`[${href}](${dest(href)})`); return; }
+    const marks = [], walk = (ns) => { for (const n of ns) if (n.t === "mark") { marks.push(n); walk(n.kids); } };
+    walk(this.inl(sp[0]));
+    const [s, e] = whole(marks, sp[1], sp[2]), T = this.T, was = this.plain(sp[0]);
+    if (s >= e) return;
+    // (no link in a link: those in it go)
+    this.cut([[s, s, "["], ...marks.filter((m) => m.tag === "a" && !m.auto && m.s >= s && m.e <= e).flatMap((m) => [[m.s, m.os, ""], [m.cs, m.e, ""]]), [e, e, `](${dest(href)})`]]);
+    if (this.plain(this.leaves[sp[0].leaf]) !== was) { this.T = T; this.a = p; this.f = f; return; } // (it can't be one: left as it is)
     this.a = this.f = this.snap(this.hi);
   }
 
@@ -899,11 +901,11 @@ export class Model {
     if (L.type === "code") return this.insertCode(L, md);
     if (flows(L)) md = closed(md);
     if (!md.includes("\n") && !(BLOCK.test(md) && !L.empty)) return this.insert(md);
-    md = md.replace(/^\n+|\n+$/g, "");
+    md = trimLines(md);
     if (!md) return;
     if (!flows(L)) return this.insert(md);
     const blocky = BLOCK.test(md) || /\n[ \t]*\n/.test(md) || /\n[ \t]*(?:```|~~~|\$\$|#{1,6} |[-*+] |>)/.test(md);
-    const put = md.replace(/\n/g, "\n" + pre).replace(/[ \t]+$/gm, (m, i, s) => m);
+    const put = md.replace(/\n/g, "\n" + pre);
     if (!blocky) return this.cut([[this.a, this.a, put]], this.a + put.length);
     const sep = "\n" + pre.trimEnd() + "\n" + pre, p = this.a, head = p === this.cs(L), tail = p === this.ce(L);
     const li = head && L.empty && L.parent.type === "item" && /^[ \t]*(?:[-*+]|\d+[.)]) /.test(md);
@@ -921,7 +923,7 @@ export class Model {
   }
   /** Text put in as a fenced block. */
   pasteCode(text, lang = "") {
-    text = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    text = trimLines(text.replace(/\r\n?/g, "\n"), true);
     if (this.leafAt(this.lo).type === "code") return this.paste(text);
     const f = "`".repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map((m) => m[0].length + 1)));
     this.paste(f + lang + "\n" + text + "\n" + f);
@@ -987,10 +989,31 @@ export class Model {
   resize(n, width) {
     const T = this.T, raw = T.slice(n.s, n.e);
     const q = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-    if (!n.html) return this.cut([[n.s, n.e, `<img src="${q(n.src)}" alt="${q(n.alt)}" width="${width}">`]]);
+    if (!n.html) return this.cut([[n.s, n.e, `<img src="${q(n.src)}" alt="${q(n.alt)}"${n.title ? ` title="${q(n.title.slice(1, -1).replace(/\\([!-/:-@[-`{-~])/g, "$1"))}"` : ""} width="${width}">`]]);
     const w = attr(raw, "width"), t = w === null ? raw.replace(/\s*\/?>$/, ` width="${width}">`) : raw.replace(/(\swidth\s*=\s*)("[^"]*"|'[^']*'|[^\s"'=<>`]+)/i, `$1"${width}"`);
     this.cut([[n.s, n.e, t]]);
   }
+}
+// (a text without the empty lines at its end, and at its start; a pattern like \n+$ takes for ever on a long run of them)
+function trimLines(t, end?: boolean) {
+  let s = 0, e = t.length;
+  while (e > s && t[e - 1] === "\n") e--;
+  while (!end && s < e && t[s] === "\n") s++;
+  return t.slice(s, e);
+}
+// (code, a bare address, a name: nothing in it can be bold or a link)
+const solid = (m) => m.tag === "code" || m.auto;
+// (from s to e, with no mark cut in two: a mark is in it, or it is in the mark's text)
+function whole(marks, s, e) {
+  for (const m of marks) { if (s >= m.cs && s < m.e) s = m.e; if (e <= m.os && e > m.s) e = m.s; }
+  for (let again = true; again && s < e;) {
+    again = false;
+    for (const m of marks) {
+      if (e <= m.s || s >= m.e || (s <= m.s && e >= m.e) || (!solid(m) && s >= m.os && e <= m.cs && !(s === m.os && e === m.cs))) continue;
+      s = Math.min(s, m.s); e = Math.max(e, m.e); again = true;
+    }
+  }
+  return [s, e];
 }
 // (a code block pasted without its end gets one: or it would take in all that follows)
 function closed(md) {
@@ -999,6 +1022,6 @@ function closed(md) {
     const t = l.trim(), m = FENCE.exec(t);
     if (!open) { if (m) open = [m[1], /^\s*/.exec(l)[0]]; } else if (t.length >= open[0].length && t === open[0][0].repeat(t.length)) open = null;
   }
-  return open ? `${md.replace(/\n+$/, "")}\n${open[1]}${open[0]}` : md;
+  return open ? `${trimLines(md, true)}\n${open[1]}${open[0]}` : md;
 }
 const dest = (h) => (/[\s()<>]/.test(h) ? `<${h.replace(/[<>\\\n]/g, encodeURIComponent)}>` : h);
