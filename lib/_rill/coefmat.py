@@ -108,7 +108,7 @@ def _eps_digits(digits, widest):
     return n, n > 1 or widest > 6
 
 
-def _p_strings(values, digits, eps, na, scipen, decimal, nsmall=0, width=0, kind="double", outer=("format.pval",)):
+def _p_strings(sess, values, digits, eps, na, scipen, decimal, nsmall=0, width=0, kind="double", outer=("format.pval",)):
     # help(format.pval): "separate formatting for fixed, floating point and very small values; those less than eps are
     # formatted as '< [eps]'". A value equal to eps is shown ("cm-eps-equal"); NA and NaN don't widen the others
     # ("cm-p-missing")
@@ -126,12 +126,17 @@ def _p_strings(values, digits, eps, na, scipen, decimal, nsmall=0, width=0, kind
         else:
             groups[_ordinary(value, digits)].append(i)
 
+    def warned():
+        if isinstance(scipen, _Warned):
+            sess.warn("NAs introduced by coercion to integer range")
+
     widest = None
     for indices in groups:
         if not indices:
             continue
         if not 1 <= shown <= 22:
             raise _format_error(shown, outer)
+        warned()
         group = _numeric_strings([values[i] for i in indices], shown, scipen, decimal, nsmall, width, kind)
         widest = max(widest or 0, fmt.width(group[0]))
         for i, s in zip(indices, group):
@@ -142,6 +147,7 @@ def _p_strings(values, digits, eps, na, scipen, decimal, nsmall=0, width=0, kind
         n = int(n)
         if n > 22:
             raise _format_error(n, outer)
+        warned()
         # (nsmall and width hold for eps too: "cm-eps-nsmall", "cm-eps-width")
         label = ("< " if space else "<") + _numeric_strings([eps], n, scipen, decimal, nsmall, width)[0]
         for i in tiny:
@@ -149,7 +155,11 @@ def _p_strings(values, digits, eps, na, scipen, decimal, nsmall=0, width=0, kind
     return strings
 
 
-def _penalty(sess, v, scipen):
+class _Warned(int):
+    """The penalty of an argument that isn't one: used with a warning each time."""
+
+
+def _penalty(v, scipen):
     """The penalty in force for format.pval(scientific = v); help(format): "either a logical ..., or an integer penalty (see
     options("scipen"))"."""
     if v is MISSING:
@@ -164,12 +174,13 @@ def _penalty(sess, v, scipen):
         # penalty below -28 does the same, as no scientific text has more than 29 characters; the number is our own choice
         return -310 if x else 310
     if x >= 2.0 ** 31 or x <= -2.0 ** 31:
-        # not an integer of 32 bits, so as NA, with a warning: "cm-sci-large-two", "cm-sci-large-negative"
-        sess.warn("NAs introduced by coercion to integer range")
-        return scipen
-    if x > 2147483000:
-        # (from 2147483642 on R's answers turn over: 1e-07; the limit is our own choice)
-        raise NotSupported("format.pval(scientific =) between 2147483000 and 2^31")
+        # not an integer of 32 bits, so as NA, with a warning for each text made by itself, the ordinary numbers', the
+        # small ones' and eps's: "cm-sci-large-two", "cm-sci-large-negative", "cm-sci-large-warnings"
+        return _Warned(scipen)
+    if x > 2147483617:
+        # (above it the penalty and a scientific text's width, at most 29, pass 2^31 - 1, and R's answers turn over:
+        # "cm-sci-large-last")
+        raise NotSupported("format.pval(scientific =) between 2147483617 and 2^31")
     return int(x)  # cut towards zero: "cm-sci-part", "cm-sci-part-negative"
 
 
@@ -196,7 +207,7 @@ def format_pval(sess, call, args):
     digits = _number(_arg(args, "digits"), "format.pval(digits =)", max(1, sess.options["digits"] - 2))
     eps = _number(_arg(args, "eps"), "format.pval(eps =)", DOUBLE_EPS)
     na = _text(_arg(args, "na.form"), "format.pval(na.form =)", "NA")
-    scipen = _penalty(sess, _arg(args, "scientific"), sess.options["scipen"])
+    scipen = _penalty(_arg(args, "scientific"), sess.options["scipen"])
     decimal = _text(_arg(args, "decimal.mark"), "format.pval(decimal.mark =)", sess.options["OutDec"])
     if not decimal or len(decimal) != 1:
         raise NotSupported("format.pval(decimal.mark =) other than one character")
@@ -208,7 +219,7 @@ def format_pval(sess, call, args):
     number_width = max(32 + min(650, max(0, scipen)), width)
     with mem.reserve(n, "character", (2 * n, "list"), (n, "integer"), (2 * n, "character"),
                      extra_bytes=8 * n * number_width):
-        return RVector("character", _p_strings(pv.data, digits, eps, na, scipen, decimal, nsmall, width, pv.type))
+        return RVector("character", _p_strings(sess, pv.data, digits, eps, na, scipen, decimal, nsmall, width, pv.type))
 
 
 def _round_to(x, places):
@@ -310,7 +321,8 @@ def print_coefmat(sess, call, args):
     # (a fraction counts where numbers are rounded, to the nearest place as in round(), and is cut off where digits are
     # shown: "cm-coef-fraction", "cm-test-fraction"; dig.tst also counts the P values' digits, "cm-p-fraction")
     dig_tst = dig_p = _number(_arg(args, "dig.tst"), "printCoefmat(dig.tst =)", max(1, min(5, digits - 1)))
-    if not 1 <= digits <= 22 or not 1 <= dig_tst <= 22:
+    if not (1 <= digits < 23 and 1 <= dig_tst < 23):
+        # (22.5 digits are shown as 22: "cm-coef-22-and-a-half")
         raise NotSupported("printCoefmat() with digits or dig.tst outside 1...22")
     stars_arg = _arg(args, "signif.stars")
     stars = sess.options["show.signif.stars"] if stars_arg is MISSING else (
@@ -367,7 +379,7 @@ def print_coefmat(sess, call, args):
         codes = None
         if show_p:
             p = columns[-1]
-            formatted[-1] = _p_strings(p, dig_p, eps, "", scipen, decimal, outer=("printCoefmat",))
+            formatted[-1] = _p_strings(sess, p, dig_p, eps, "", scipen, decimal, outer=("printCoefmat",))
             # Stars only where a P value is below 0.1 ("cm-stars-shown"), not at 0.1 itself ("cm-stars-hidden")
             if stars and any(not _missing(v) and v < 0.1 for v in p):
                 codes = _star_codes(p)

@@ -447,7 +447,7 @@ def print_summary_lm(sess, v, digits=None):
         pf = _tail(sess, "F", fv, numdf, dendf) if fv == fv else math.nan
         write("Multiple R-squared:  %s,\tAdjusted R-squared:  %s \nF-statistic: %s on %d and %d DF,  p-value: %s\n"
               % (_formatC(r2, d), _formatC(adj, d), _formatC(fs.data[0], d), fs.data[1], fs.data[2],
-                 "NA" if pf != pf else coefmat._p_strings([pf], d, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()))
+                 "NA" if pf != pf else coefmat._p_strings(sess, [pf], d, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()))
     write("\n")
 
 
