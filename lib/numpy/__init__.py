@@ -3564,10 +3564,15 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
     r = _np.numeric(a)
-    if a_min is not None:
-        r = maximum(r, a_min)
-    if a_max is not None:
-        r = minimum(r, a_max)
+    # Two-sided float clip keeps the input on equality (including its zero sign).
+    # Real maximum/minimum take the second operand on ties, also for one-sided clip.
+    if a_min is not None and a_max is not None and r.dtype.kind == "f":
+        r = minimum(a_max, maximum(a_min, r))
+    else:
+        if a_min is not None:
+            r = maximum(r, a_min)
+        if a_max is not None:
+            r = minimum(r, a_max)
     # (NumPy's clip with one bound is maximum or minimum, and its warning and refusal name that ufunc)
     name = "clip" if a_min is not None and a_max is not None else "maximum" if a_min is not None else "minimum"
     # (out= takes the result's dtype only under the casting rule, as NumPy's clip ufunc's output; min and max don't warn)
@@ -6615,8 +6620,8 @@ def argwhere(a):
 
 
 def _stable(kind, stable):
-    # (a stable sort asked for: only an object array's default sort differs from it, NumPy's introsort)
-    return bool(stable) or kind in ("stable", "mergesort")
+    # NumPy selects the sort by the first letter, case-insensitively, for both str and bytes.
+    return bool(stable) or (isinstance(kind, (str, bytes)) and kind[:1].lower() in ("s", "m", b"s", b"m"))
 
 
 def sort(a, axis=-1, kind=None, order=None, *, stable=None):
@@ -6758,7 +6763,7 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
     rows = a.reshape(n, m)
     order = arange(n)
     for j in range(rows.shape[1] - 1, -1, -1):
-        order = order[argsort(rows[order, j])]
+        order = order[argsort(rows[order, j], kind="stable")]
     s = rows[order]
     flags = concatenate([ones(_builtins.min(n, 1), bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else zeros(0, bool_)
     # (through the flat rows, as NumPy's: an empty result has reshape's strides, np.unique(np.empty((0, 3)), axis=0)'s
@@ -6792,9 +6797,12 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
             and (equal_nan or asarray(ar).dtype.kind != "f"):
         return _np.unique1d(ar)
     a = asarray(ar).ravel()
-    # (as NumPy's: a stable sort when the first indices are asked for, its default sort otherwise)
-    order = argsort(a, kind="stable" if return_index else None)
-    s = a[order]
+    # Counts alone and equal_nan=False need only sorted values. On floats the
+    # value sort and argsort can leave different signs on the first zero.
+    s = _np.unique_float_sort(a) if a.dtype.kind == "f" and not (return_index or return_inverse) else None
+    if s is None:
+        order = argsort(a, kind="stable" if return_index else None)
+        s = a[order]
     if s.size == 0:
         flags = zeros(0, bool_)
     else:
