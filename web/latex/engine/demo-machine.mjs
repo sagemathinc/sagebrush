@@ -11,7 +11,7 @@ import { JOURNAL_NAMES } from "./symbols.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning };
 // (the formats LaTeX defines for headings' and items' numbers and items' labels, which the renderer fills in: markFormat)
-const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv", "thefootnote", "thempfootnote"];
+const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv", "thefootnote", "thempfootnote", "thepart"];
 const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
@@ -572,11 +572,11 @@ export class Machine extends CoreMachine {
     this.markFmt(name, d);
   }
   // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text for
-  //  it (\theenumii is \alph in LaTeX); \let\thefootnote\relax: a note without a mark)
+  //  it (\theenumii is \alph in LaTeX); \let\thefootnote\relax: that command, the text)
   markFmt(name, d) {
     const base = this.getS("fmtbase:" + name), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
-    this.mark({ k: "fmt", name, tpl: isBase ? null : plain ? this.toks2str(d.body) : d?.type === "prim" && d.name === "relax" && name.endsWith("footnote") ? "" : null });
+    this.mark({ k: "fmt", name, tpl: isBase ? null : plain ? this.toks2str(d.body) : d?.type === "prim" && name.endsWith("footnote") ? "\\" + d.name + " " : null });
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") { this.top().at = this.ev.length; this.mark({ k: "o" }); } }
@@ -1088,6 +1088,7 @@ export class Machine extends CoreMachine {
       const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
+      def("footnote", "\\arabic{footnote}"); def("mpfootnote", "\\alph{mpfootnote}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: k ? [lv[k + 1]] : [lv[1], "footnote"] }), true);
       // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
       //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
@@ -1311,13 +1312,38 @@ export class Machine extends CoreMachine {
       (nm === "newcommand" ? coreNew : coreProvide).call(this, t);
       this.markFormat(this.intern.name(cs), before);
     });
-    // (\def\thefootnote{*}, \let\thefootnote\relax: the note's format passed on too)
+    // (\def\thefootnote{*}, \let\thefootnote\relax: the note's format passed on too. \let to a character, or to a command
+    //  the renderer draws (\dag), is \def's with it as the text; \edef's counters keep the value they have there: the
+    //  renderer's, taken at the mark, so named footnote@<n>, the n-th such definition)
+    const coreDef0 = core("def");
     for (const nm of ["def", "gdef", "edef", "xdef", "let"]) {
       const f = core(nm);
       P.prim(nm, function (t) {
         const c = this.nextRaw(); if (c === null) return; this.back(c);
-        const n = isCs(c) ? this.intern.name(c) : "", note = n === "thefootnote" || n === "thempfootnote", before = note ? this.getS("m:" + n) : null;
-        f.call(this, t); if (note) this.markFormat(n, before);
+        const n = isCs(c) ? this.intern.name(c) : "";
+        if (n !== "thefootnote" && n !== "thempfootnote") { f.call(this, t); return; }
+        const before = this.getS("m:" + n), glob = nm === "xdef" || this.prefix & 1; let g = f;
+        if (nm === "let") {
+          this.nextRaw(); let x = this.nextRaw(); while (x === SPACE_TOK) x = this.nextRaw();
+          if (x === mkChar(CAT.OTHER, 61)) { x = this.nextRaw(); if (x === SPACE_TOK) x = this.nextRaw(); }
+          if (x === null) return;
+          if (isCs(x) ? !this.mean(x) : catOf(x) === CAT.OTHER || catOf(x) === CAT.LETTER) { g = coreDef0; this.pushList([c, mkChar(CAT.BGROUP, 123), x, mkChar(CAT.EGROUP, 125)]); }
+          else this.pushList([c, x]);
+        }
+        g.call(this, t);
+        const d = this.getS("m:" + n);
+        if ((nm === "edef" || nm === "xdef") && d?.type === "macro") {
+          const k = (this.getS("sb:frozen")?.data ?? 0) + 1; let open = false, any = false;
+          const body = d.body.flatMap((x) => {
+            const w = isCs(x) ? this.intern.name(x) : "";
+            if (/^(arabic|roman|Roman|alph|Alph|fnsymbol)$/.test(w)) open = true;
+            else if (w.startsWith("c@")) { any = true; return [this.csTok(w + "@" + k)]; }
+            else if (open && !w && catOf(x) === CAT.EGROUP) { open = false; any = true; return [...this.str2toks("@" + k), x]; }
+            return [x];
+          });
+          if (any) { this.setS("sb:frozen", meaning("data", { data: k }), true); this.setS("m:" + n, meaning("macro", { pre: d.pre, delims: d.delims, body, long: d.long, prot: d.prot }), glob); }
+        }
+        this.markFormat(n, before);
       });
     }
     // (\renewcommand and \providecommand: as the core's, and a number's or a list label's format passed on, markFormat)
