@@ -620,7 +620,8 @@ class Float(float):
 
     def __round__(self, n=None):
         if n is None:
-            return int(round(float(self)))
+            # (an Integer, as SymPy's)
+            return Integer(round(float(self)))
         from fractions import Fraction
         return _round_rational(Fraction(float(self)), n)
 
@@ -1184,6 +1185,57 @@ for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", 
 del _n
 
 
+def _array_scalar(x):
+    """The number in a 0-d NumPy array, which NumPy computes with as a scalar;
+    any other x itself."""
+    if hasattr(x, "dtype") and getattr(x, "shape", None) == ():
+        v = _number(x)
+        return x if v is None else v
+    return x
+
+
+def _mod_power(b, x, m):
+    """pow(b, x, m) as SymPy's: of three integers the modular power, with the
+    inverse modulo m for a negative x; where there is none (pow(2, -1, 4)) and
+    for any other numbers it is b**x % m."""
+    def integer(v):
+        v = _array_scalar(v)
+        return int(v) if isinstance(v, int) and not isinstance(v, bool) else None
+
+    if any(isinstance(v, (bool, str)) for v in (b, x, m)):
+        return NotImplemented
+    i, j, k = integer(b), integer(x), integer(m)
+    if k == 0:
+        raise ZeroDivisionError("pow() with a modulus of 0")
+    if None not in (i, j, k):
+        if j >= 0:
+            return Integer(pow(i, j, k))
+        if abs(k) != 1:
+            try:
+                return Integer(pow(pow(i, -j, k), -1, k))
+            except ValueError:
+                pass
+    b, x, m = _sympify(b), _sympify(x), _sympify(m)
+    from fractions import Fraction
+    zero = _exact_value(b) == 0
+    p = b ** x
+
+    def exact(v):
+        # (a finite number exactly, a Float's binary value; None for any other, and for a power that a float took to 0)
+        f = _exact_value(v)
+        return f if isinstance(f, (int, Fraction)) and (f != 0 or zero or v is not p) else None
+    r, q = exact(p), exact(m)
+    if q == 0:
+        raise ZeroDivisionError("pow() with a modulus of 0")
+    if r is not None and q is not None:
+        r = Fraction(r) % Fraction(q)
+        if not isinstance(p, (Float, _EvalFloat)) and not isinstance(m, (Float, _EvalFloat)):
+            return Integer(r.numerator) if r.denominator == 1 else Rational(r.numerator, r.denominator)
+        if not isinstance(p, _EvalFloat) and not isinstance(m, _EvalFloat):
+            return Float(0.0) if r == 0 else _float53_from(_round53(r))
+    raise _not_covered("pow(%s, %s, %s), SymPy's Mod," % (b, x, m))
+
+
 class Integer(int):
     """An integer, as SymPy's Integer: an exact quotient of two is a rational."""
 
@@ -1228,11 +1280,13 @@ class Integer(int):
         return Integer(round(int(self), _ndigits(n) or 0))
 
     def __truediv__(self, other):
+        other = _array_scalar(other)
         if isinstance(other, int):
             return _wrap(_E.SR(int(self)) / int(other))
         return NotImplemented if isinstance(other, Expr) else _sympify(int(self) / other)
 
     def __rtruediv__(self, other):
+        other = _array_scalar(other)
         if isinstance(other, int):
             return _wrap(_E.SR(int(other)) / int(self))
         return _sympify(other / int(self))
@@ -1297,6 +1351,24 @@ for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", 
            "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__"):
     setattr(Integer, _n, _int_op(_n))
 del _n
+
+
+def _with_modulus(power):
+    def __pow__(self, other, mod=None):
+        return power(self, other) if mod is None else _mod_power(self, other, mod)
+    return __pow__
+
+
+def _no_modulus(power):
+    # (pow(3, Integer(2), 5) is int's own, 4)
+    def __rpow__(self, other, mod=None):
+        return power(self, other) if mod is None else NotImplemented
+    return __rpow__
+
+
+for _c in (Integer, Float, _Float53):
+    _c.__pow__, _c.__rpow__ = _with_modulus(_c.__pow__), _no_modulus(_c.__rpow__)
+del _c
 
 
 def _number(x):
@@ -1423,6 +1495,8 @@ def _wrap(e):
             return Integer(v)
         name = type(v).__name__
         if name.startswith("Complex") and v.imag() == 0:
+            if v.real() == 0:
+                return Integer(0)  # (cancelled to zero: 0, as every other zero here, #5726)
             # (a complex value with no imaginary part, 2*I - 2*I + 0.5: no complex number, kept as the engine's
             # value, as before, which prints 0.500000000000000 and keeps its own range and rounding checks)
             return Expr(e)
@@ -2010,7 +2084,9 @@ class Expr(object):
     def __rtruediv__(self, o):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
-    def __pow__(self, o):
+    def __pow__(self, o, mod=None):
+        if mod is not None:
+            return _mod_power(self, o, mod)
         if isinstance(o, Expr) and _frac(o._e) == 0.5:
             q = _frac(self._e)
             if q is not None and q > 0:
@@ -2074,8 +2150,8 @@ class Expr(object):
                     return r * _wrap(-rest if _sign(v) < 0 else rest) ** x
         return self._bin(o, lambda a, b: a ** b)
 
-    def __rpow__(self, o):
-        return self._bin(o, lambda a, b: b ** a)
+    def __rpow__(self, o, mod=None):
+        return self._bin(o, lambda a, b: b ** a) if mod is None else NotImplemented
 
     def __neg__(self):
         return _wrap(-self._e)
