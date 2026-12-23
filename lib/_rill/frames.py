@@ -577,7 +577,7 @@ def _cols_index(df, j, call):
     if j is NULL:
         # (d[NULL] selects no column, R 4.5.3, #3107)
         return []
-    if not isinstance(j, RVector) or j.attrs:
+    if not isinstance(j, RVector) or j.attrs and set(j.attrs) != {"names"}:
         raise NotSupported("selecting columns with this index")
     if j.type == "character":
         out = []

@@ -1,0 +1,169 @@
+{
+ "cases": [
+  {
+   "id": "everyday-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    dept pay yrs\nAnn    x  10   1\nBob    y  99   5\nCy     x  NA   3\nDi     z  40   8\nEd     y  15   2\n    dept pay yrs\nAnn    x  10   0\nBob    y  99   5\nCy     x  NA   3\nDi     z  40   8\nEd     y  15   0\n    dept pay yrs\nAnn    x  10   0\nBob    y  99   5\nCy     x  NA   3\nDi     z  40   8\nEd     y  15   0\nZed    q   1   1\n"
+  },
+  {
+   "id": "everyday-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    dept  pay yrs\nAnn    x 10.0   1\nEd     y 15.0   2\nBob    y 20.5   5\nDi     z 40.0   8\nCy     x   NA   3\n     pay\nDi  40.0\nBob 20.5\nEd  15.0\nAnn 10.0\nCy    NA\n    dept pay yrs\nAnn    x  10   1\nCy     x  NA   3\n    dept  pay yrs\nBob    y 20.5   5\nNA  <NA>   NA  NA\nDi     z 40.0   8\n[1] \"y\" \"z\"\n    dept  pay\nBob    y 20.5\nDi     z 40.0\n   pay    yrs \n21.375  3.800 \n  pay   yrs \n15.25  3.00 \n Ann  Bob   Cy   Di   Ed \n11.0 25.5   NA 48.0 17.0 \n Ann  Bob   Cy   Di   Ed \n11.0 25.5   NA 48.0 17.0 \n     Bob   \ndept \"y\"   \npay  \"20.5\"\nyrs  \"5\"   \n$dept\n[1] \"y\"\n\n$pay\n[1] 20.5\n\n$yrs\n[1] 5\n\n  dept    pay    yrs \n   \"y\" \"20.5\"    \"5\" \n  name dept  pay yrs\nx  Ann    x 10.0   1\ny  Bob    y 20.5   5\nz   Di    z 40.0   8\n  dept n  top\nx    x 2 10.0\ny    y 2 20.5\nz    z 1 40.0\n"
+  },
+  {
+   "id": "everyday-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  dept name  pay yrs   avg\n1    x  Ann 10.0   1 10.00\n2    x   Cy   NA   3 10.00\n3    y  Bob 20.5   5 17.75\n4    y   Ed 15.0   2 17.75\n5    z   Di 40.0   8 40.00\n  name   avg\n1  Ann 10.00\n2   Cy 10.00\n3  Bob 17.75\n4   Ed 17.75\n5   Di 40.00\n[1] 10\n"
+  },
+  {
+   "id": "everyday-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  dept name  pay yrs boss\n1    x  Ann 10.0   1    P\n2    x   Cy   NA   3    P\n3    y  Bob 20.5   5    Q\n4    y   Ed 15.0   2    Q\n5    z   Di 40.0   8 <NA>\n  dept name pay yrs boss\n5    z   Di  40   8 <NA>\n  dept name  pay yrs boss\n1    x  Ann 10.0   1    P\n3    y  Bob 20.5   5    Q\n2    x   Cy   NA   3    P\n5    z   Di 40.0   8 <NA>\n4    y   Ed 15.0   2    Q\n   dept name pay yrs boss\nDi    z   Di  40   8 <NA>\n"
+  },
+  {
+   "id": "everyday-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  name dept  pay yrs grade\n1  Ann    x 10.0   1    lo\n2  Bob    y 20.5   5   mid\n3   Cy    x   NA   3   mid\n4   Di    z 40.0   8    hi\n5   Ed    y 15.0   2    lo\n   \n    lo mid hi\n  x  1   1  0\n  y  1   1  0\n  z  0   0  1\n  Var1 Freq\n1   lo    2\n2  mid    2\n3   hi    1\n[1] \"lo\" \"hi\"\n     name               dept                pay             yrs      grade  \n Length:5           Length:5           Min.   :10.00   Min.   :1.0   lo :2  \n Class :character   Class :character   1st Qu.:13.75   1st Qu.:2.0   mid:2  \n Mode  :character   Mode  :character   Median :17.75   Median :3.0   hi :1  \n                                       Mean   :21.38   Mean   :3.8          \n                                       3rd Qu.:25.38   3rd Qu.:5.0          \n                                       Max.   :40.00   Max.   :8.0          \n                                       NA's   :1                            \n"
+  },
+  {
+   "id": "everyday-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x    y    z \n10.0 35.5 40.0 \nx y z \n2 2 1 \n  name dept pay yrs\n1  Ann    x  10   1\n3   Cy    x  NA   3\n4   Di    z  40   8\n[1] x x z\nLevels: x z\n'data.frame':\t5 obs. of  4 variables:\n $ name: chr  \"Ann\" \"Bob\" \"Cy\" \"Di\" ...\n $ dept: Factor w/ 3 levels \"x\",\"y\",\"z\": 1 2 1 3 2\n $ pay : num  10 20.5 NA 40 15\n $ yrs : int  1 5 3 8 2\n"
+  },
+  {
+   "id": "everyday-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  name dept  pay yrs\n1  Ann    x 10.0   1\n2  Bob    y 20.5   5\n3   Cy    x   NA   3\n4   Di    z 40.0   8\n5   Ed    y 15.0   2\n6  Flo    x  1.0   1\n  name dept pay yrs\n5   Ed    y  15   2\n6  Flo    x   1   1\n  name dept  pay yrs\n2  Bob    y 20.5   5\n3   Cy    x   NA   3\n4   Di    z 40.0   8\n5   Ed    y 15.0   2\n6  Flo    x  1.0   1\n  name dept pay yrs\n4   Di    z  40   8\n5   Ed    y  15   2\n6  Flo    x   1   1\n  name dept  pay yrs\n1  Ann    x 10.0   1\n2  Bob    y 20.5   5\n3   Cy    x   NA   3\n4   Di    z 40.0   8\n5   Ed    y 15.0   2\n"
+  },
+  {
+   "id": "everyday-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    name dept  pay yrs\n1    Ann    x 10.0   1\n1.1  Ann    x 10.0   1\n2    Bob    y 20.5   5\n[1] \"1\"   \"1.1\" \"2\"  \n    name dept pay yrs\n1.1  Ann    x  10   1\n  name dept  pay yrs\n1  Ann    x 10.0   1\n2  Ann    x 10.0   1\n3  Bob    y 20.5   5\n  name dept  pay yrs\n1  Ann    x 10.0   1\n3  Bob    y 20.5   5\n[1] FALSE  TRUE FALSE\n  name dept  pay yrs\n1  Ann    x 10.0   1\n3  Bob    y 20.5   5\n"
+  },
+  {
+   "id": "everyday-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n   name dept pay yrs\nNA <NA> <NA>  NA  NA\n[1] 3\n[1] \"Bob\" NA    \"Di\"  \"Ed\" \n[1] 3\n[1] 17.75\n"
+  },
+  {
+   "id": "everyday-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  name dept  pay yrs total bonus\n1  Ann    x 10.0   1 11.00  1.00\n2  Bob    y 20.5   5 22.55  2.05\n3   Cy    x   NA   3    NA    NA\n4   Di    z 40.0   8 44.00  4.00\n5   Ed    y 15.0   2 16.50  1.50\n  name dept  pay yrs senior\n1  Ann    x 10.0   1  FALSE\n2  Bob    y 20.5   5   TRUE\n3   Cy    x  0.0   3   TRUE\n4   Di    z 40.0   8   TRUE\n5   Ed    y 15.0   2  FALSE\n"
+  },
+  {
+   "id": "everyday-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  name dept pay yrs\n1  Ann    x  10   1\n2  Bob    y   0   5\n3   Cy    x   7   3\n4   Di    z  40   8\n5   Ed    y  15   2\n  name dept pay yrs\n1  Ann    x  10   1\n2  Bob    y   0   5\n3   Cy    x   1   2\n4   Di    z  40   8\n5   Ed    y  15   2\n  name dept pay yrs\n1  Ann    x  10   1\n2  Bob    y  NA   5\n3   Cy    x   1   2\n4   Di    z  40   8\n5   Ed    y  15   2\n"
+  },
+  {
+   "id": "everyday-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  values ind\n1   22.8   4\n2   24.4   4\n3   22.8   4\n 4  6  8 \n11  7 14 \n   n        m\n4 11 26.66364\n6  7 19.74286\n8 14 15.10000\n"
+  },
+  {
+   "id": "everyday-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id  v\n1  1  a\n2  2 zz\n3  3  b\n  id\n1  1\n2  2\n3  3\n[1] 1\n[1] 2\n[1] 2\n  id\n2  2\n"
+  },
+  {
+   "id": "everyday-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a b\n1  1 a\n2 NA b\n3  3 c\na b \n1 0 \n[1]  TRUE FALSE  TRUE\n  a b\n1 1 a\n3 3 c\n  a b\n1 1 a\n3 3 c\n[1] 2\n[1] TRUE\n'data.frame':\t3 obs. of  2 variables:\n $ a: int  1 NA 3\n $ b: chr  \"a\" \"b\" \"c\"\n[1] TRUE\n"
+  },
+  {
+   "id": "everyday-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"a\"\n[1] NA\n   k\nr1 a\n   k n\nr2 b 2\n   k\nr1 a\nr2 b\nr3 c\n    k\nr1  a\nr2  b\nr11 a\nr21 b\n"
+  },
+  {
+   "id": "everyday-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\na 1\nb 2\nc 3\n[1] 1 2 3\n  x\nb 2\na 1\nc 3\n[1] \"c\"\n"
+  },
+  {
+   "id": "everyday-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n2 2 u\n4 2 v\n  a b r\n1 1 u 2\n2 2 u 4\n3 1 v 2\n4 2 v 4\n[1] 4\n  b a r   w\n1 u 1 2 0.1\n2 u 2 4 0.1\n3 v 1 2 0.2\n4 v 2 4 0.2\n"
+  },
+  {
+   "id": "everyday-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.4 0.4 0.2\n  Var1   p\n1    x 0.4\n2    y 0.4\n3    z 0.2\n"
+  },
+  {
+   "id": "everyday-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           d v\n2 2024-01-15 2\n1 2024-03-01 1\n           d v\n1 2024-03-01 1\n[1] \"2024-01-15\" \"2024-03-01\"\n'data.frame':\t2 obs. of  2 variables:\n $ d: Date, format: \"2024-03-01\" \"2024-01-15\"\n $ v: int  1 2\n       d                    v       \n Min.   :2024-01-15   Min.   :1.00  \n 1st Qu.:2024-01-26   1st Qu.:1.25  \n Median :2024-02-07   Median :1.50  \n Mean   :2024-02-07   Mean   :1.50  \n 3rd Qu.:2024-02-18   3rd Qu.:1.75  \n Max.   :2024-03-01   Max.   :2.00  \n           d v  m\n1 2024-03-01 1 03\n2 2024-01-15 2 01\n           d v  m z\n1 2024-01-15 2 01 9\n           d v  m\n1 2024-03-01 1 03\n2 2024-01-15 2 01\n3 2024-03-01 1 03\n"
+  },
+  {
+   "id": "everyday-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       Species Petal.Length\n1       setosa          1.4\n51  versicolor          4.7\n101  virginica          6.0\n     Species Sepal.Length Sepal.Width Petal.Length Petal.Width\n1     setosa        5.006       3.428        1.462       0.246\n2 versicolor        5.936       2.770        4.260       1.326\n3  virginica        6.588       2.974        5.552       2.026\n    Sepal.Length Sepal.Width Petal.Length Petal.Width   Species\n101          6.3         3.3          6.0         2.5 virginica\n102          5.8         2.7          5.1         1.9 virginica\n  Sepal.Length    Sepal.Width     Petal.Length    Petal.Width   \n Min.   :4.300   Min.   :2.000   Min.   :1.000   Min.   :0.100  \n 1st Qu.:5.100   1st Qu.:2.800   1st Qu.:1.600   1st Qu.:0.300  \n Median :5.800   Median :3.000   Median :4.350   Median :1.300  \n Mean   :5.843   Mean   :3.057   Mean   :3.758   Mean   :1.199  \n 3rd Qu.:6.400   3rd Qu.:3.300   3rd Qu.:5.100   3rd Qu.:1.800  \n Max.   :7.900   Max.   :4.400   Max.   :6.900   Max.   :2.500  \n       Species  \n setosa    :50  \n versicolor:50  \n virginica :50  \n                \n                \n                \n  k a b c\n1 3 3 3 3\n  V1 V2\n1  1  3\n2  2  4\n  u v\nb 2 4\n  a b\n1 1 3\n2 2 4\n  x y z\n1 1 2 8\n2 3 5 8\n   pay yrs\n1 10.0   1\n2 20.5   5\n3   NA   3\n4 40.0   8\n5 15.0   2\n   pay yrs\n1 10.0   1\n2 20.5   5\n3   NA   3\n4 40.0   8\n5 15.0   2\n   pay yrs\n1 10.0   1\n2 20.5   5\n3   NA   3\n4 40.0   8\n5 15.0   2\n[1] \"numeric\"\n[1] \"name\" \"dept\"\n$name\n[1] \"name Ann\"\n\n$dept\n[1] \"dept x\"\n\n$pay\n[1] \"pay 10\"\n\n$yrs\n[1] \"yrs 1\"\n\n[1] name dept pay  yrs \n<0 rows> (or 0-length row.names)\nnumeric(0)\n[1] name dept pay  yrs \n<0 rows> (or 0-length row.names)\n[1] 0 4\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n    dept  pay yrs\nBob    y 20.5   5\n[1] 20.5\n      dept pay yrs\nAnn      x  10   1\nAnn.1    x  10   1\n   dept pay yrs\nNA <NA>  NA  NA\n[1] NA NA NA NA NA\n   dept pay yrs\nNA <NA>  NA  NA\n[1] 1\n"
+  },
+  {
+   "id": "everyday-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    D  pay yrs\nAnn x 10.0   1\nBob y 20.5   5\nCy  x   NA   3\nDi  z 40.0   8\nEd  y 15.0   2\n[[1]]\n[1] \"Ann\" \"Bob\" \"Cy\"  \"Di\"  \"Ed\" \n\n[[2]]\n[1] \"D\"   \"pay\" \"yrs\"\n\n[1] \"x\" \"y\" \"x\" \"z\" \"y\"\n[1] \"x\" \"y\" \"x\" \"z\" \"y\"\n    D  PAY YRS\nAnn x 10.0   1\nBob y 20.5   5\nCy  x   NA   3\nDi  z 40.0   8\nEd  y 15.0   2\n[1] 20.5\n"
+  },
+  {
+   "id": "by-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     m n\nx  7.5 2\ny 20.5 1\nz 40.0 1\n[1] \"x\" \"y\" \"z\"\n[1] 3\n    m n\n1 7.5 2\n     m n\n1 20.5 1\n[1] 7.5\n"
+  },
+  {
+   "id": "by-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s$d: x\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   5.00    6.25    7.50    7.50    8.75   10.00 \n------------------------------------------------------------ \ns$d: y\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   20.5    20.5    20.5    20.5    20.5    20.5 \n------------------------------------------------------------ \ns$d: z\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n     40      40      40      40      40      40 \n"
+  },
+  {
+   "id": "by-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s$d: x\n  d  p k\n1 x 10 m\n------------------------------------------------------------ \ns$d: y\n  d    p k\n2 y 20.5 m\n------------------------------------------------------------ \ns$d: z\n  d  p k\n4 z 40 n\n  d    p k\nx x 10.0 m\ny y 20.5 m\nz z 40.0 n\ns$d: x\na b \n1 2 \n------------------------------------------------------------ \ns$d: y\na b \n1 1 \n------------------------------------------------------------ \ns$d: z\na b \n1 1 \n  a b\nx 1 2\ny 1 1\nz 1 1\nx y z \n2 1 1 \ns$d: x\n[1] 7.5\n------------------------------------------------------------ \ns$d: y\n[1] 20.5\n------------------------------------------------------------ \ns$d: z\n[1] 40\nD: x\n[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\n------------------------------------------------------------ \nD: y\n[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\n------------------------------------------------------------ \nD: z\n[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\n$x\n[1] 15\n\n$y\n[1] 20.5\n\n$z\n[1] 40\n\ns$d: x\n[1] 7.5\n------------------------------------------------------------ \ns$d: y\n[1] 20.5\n------------------------------------------------------------ \ns$d: z\n[1] 40\n"
+  },
+  {
+   "id": "identity-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\na \n1 \n[1] 1 2 3\na b \n1 2 \n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[1] TRUE\n  a\n1 1\n[1] \"k\"\n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "identity-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   c\n1 1 1.5\n2 2  NA\n  a   c\n1 1 1.5\n2 2  NA\n  a   c\n1 1 1.5\n2 2  NA\n  b\n1 x\n2 y\n[1] \"b\"\n  a\n1 1\n2 2\n"
+  },
+  {
+   "id": "identity-27",
+   "status": 1,
+   "stderr": "Error in identity() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/df/test_78.R",
+ "format": "rill-out",
+ "v": 1
+}
