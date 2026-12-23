@@ -308,6 +308,24 @@ let current: DiskGate | null = null;
 process.on("exit", () => {
   if (current?.poisoned) current.kill(`exiting after a disk error: ${current.reason}`);
 });
+/**
+ * Work nobody waits for (a timer, a promise left alone) that meets the stopped site must not end the process: it goes on
+ * answering 503, as the runbook says, until the machine is restarted.  Any other error left to itself ends it, as it
+ * would without these listeners.
+ */
+export function keepStopped(g: DiskGate): void {
+  let said = false;
+  const left = (e: unknown) => {
+    if (!g.poisoned || !(e instanceof DiskPoisoned)) {
+      console.error(e);
+      process.exit(1);
+    }
+    if (!said) console.error("sagebrush: work in the background met the stopped site and ended; the site stays stopped");
+    said = true;
+  };
+  process.on("uncaughtException", left);
+  process.on("unhandledRejection", left);
+}
 export function setGate(g: DiskGate | null): void {
   current = g;
 }

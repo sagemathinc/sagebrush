@@ -14,7 +14,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, re
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type CompareSeams } from "../disk-compare";
-import { databasesUnder, DiskGate, DiskPoisoned, integrityCheck, readRecord, recovery, setGate, freshSite } from "../disk-gate";
+import { databasesUnder, DiskGate, DiskPoisoned, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
 
@@ -70,6 +70,27 @@ async function child(mode: string, dir: string): Promise<void> {
     process.stdout.write(JSON.stringify({ survived: true }) + "\n");
     await new Promise(() => {});
   }
+  if (mode === "left-alone") {
+    // (errors nobody waits for, on the stopped site: a promise left alone and a timer's throw; then one that isn't the
+    // stopped site's)
+    keepStopped(g);
+    g.poison("an injected disk error (test)", Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" }));
+    void (async () => db.run("INSERT INTO t VALUES (1)"))();
+    setTimeout(() => db.run("INSERT INTO t VALUES (2)"));
+    await sleep(300);
+    process.stdout.write(JSON.stringify({ alive: true, state: readRecord(state)?.state }) + "\n");
+    void Promise.reject(new Error("a bug, not the disk"));
+    await sleep(300);
+    process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
+    process.kill(process.pid, "SIGKILL");
+  }
+  if (mode === "left-alone-running") {
+    keepStopped(g);
+    setTimeout(() => { throw new Error("a bug, on a running site"); });
+    await sleep(300);
+    process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
+    process.kill(process.pid, "SIGKILL");
+  }
   if (mode === "sigkill-armed") {
     db.run("INSERT INTO t VALUES ('armed')");
     process.stdout.write(JSON.stringify({ armed: readRecord(state)?.state }) + "\n");
@@ -115,6 +136,20 @@ function runChild(mode: string, dir: string, env: Record<string, string> = {}): 
 }
 
 // ------------------------------------------------------------------ cases
+
+async function leftAlone(root: string) {
+  const dir = (n: string) => {
+    const d = join(root, n);
+    mkdirSync(join(d, "data"), { recursive: true });
+    freshSite(join(d, "state"));
+    return d;
+  };
+  const a = await runChild("left-alone", dir("left-alone"));
+  ok(/"alive":true,"state":"poisoned"/.test(a.out), `work in the background that meets the stopped site doesn't end the process (${a.out.slice(-200)})`);
+  ok(/a bug, not the disk/.test(a.out) && !/"outlived"/.test(a.out) && a.signal === "SIGKILL", `…another error does, with no database closed (${a.code} ${a.signal})`);
+  const b = await runChild("left-alone-running", dir("left-alone-running"));
+  ok(/a bug, on a running site/.test(b.out) && !/"outlived"/.test(b.out) && b.code === 1, `on a running site an error left to itself is printed and ends the process (${b.code} ${b.signal})`);
+}
 
 async function armAndClear(root: string) {
   const dir = join(root, "arm-clear"), state = join(dir, "state");
@@ -781,6 +816,7 @@ async function main() {
   const cc = spawnSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(dirname(import.meta.path), "fsync-fail.c"), "-ldl"], { encoding: "utf8" });
   if (cc.status !== 0) throw new Error("building the fsync shim failed: " + cc.stderr);
   await armAndClear(root);
+  await leftAlone(root);
   await armFailures(root, shim);
   await poisonServesNothing(root);
   await fullDisk(root);

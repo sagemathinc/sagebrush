@@ -36,7 +36,7 @@ open(p, "w").write(s.replace(a, b, 1))
 EOF
   rm -rf "$run/$name"
   local test=durability.ts
-  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
+  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; daily) test=daily.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
   if (cd "$here" && bun web/cloud/portable/test/$test "$run/$name" "$scenarios" >"$run/$name.log" 2>&1); then
     echo "MUTANT $name: SURVIVED ($scenarios passed)"; failures=$((failures+1))
   else
@@ -169,5 +169,12 @@ mutant no-record-compared disk-gate 'if (r?.state !== "armed" || !compare) retur
     const c = compare({ at: r.at, up: r.up });' 'if ((r && r.state !== "armed") || !compare) return refused();
     const c = compare({ at: r?.at ?? "", up: r?.up });'
 mutant cannot-tell-served disk-gate 'if (c.cannot !== null)' 'if (false)'
+mutant left-alone-ends-a-stopped-site disk-gate 'if (!g.poisoned || !(e instanceof DiskPoisoned))' 'if (true)'
+mutant any-error-kept-on-a-stopped-site disk-gate 'if (!g.poisoned || !(e instanceof DiskPoisoned))' 'if (!g.poisoned)'
+mutant any-error-kept-on-a-running-site disk-gate 'if (!g.poisoned || !(e instanceof DiskPoisoned))' 'if (false)'
+restore
+src=$here/web/cloud/portable/daily.ts
+cp "$src" "$orig"
+mutant daily-error-left-alone daily 'void tick().catch((e) => {' 'void tick().then(() => {}, (e) => { if (e) throw e;'
 echo "mutants surviving: $failures"
 exit $failures
