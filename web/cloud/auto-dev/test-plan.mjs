@@ -574,9 +574,9 @@ test("master's own push run carries every required job: ci-paths' DEV deploy gat
   assert.deepEqual(JSON.parse(out.web_sync_shards).map((s) => `web-sync (${s})`).sort(), [...REQUIRED_JOBS].sort());
 });
 
-// (#16029: since #13115 core's rule is "wasm-source v2", which only core's own code computes: for a commit whose
+// (#16029: since #13115 core's rule is "wasm-source v2" or later, which only core's own code computes: for a commit whose
 //  scripts/wasm-modules.mjs is the checkout's own, its sourceOf runs, in a child without secrets (the SEC lane's conditions);
-//  any other v2 rule is pending; v1 commits keep the data reader)
+//  any other rule past v1 is pending; v1 commits keep the data reader)
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const RULE_FILE = join(CHECKOUT, "scripts", "wasm-modules.mjs");
 // (a small real repository whose rule is this checkout's file, its engine with sagebrush-py under it, pins recorded as
@@ -609,6 +609,55 @@ test("pins (#16029): a real v2 commit with its own source's pins is current; a c
   assert.deepEqual(pinsStateAt(ops, r.commit("py only")), { state: "current" });
   r.put("engine/src/lib.rs", "pub fn g() {}\n");
   assert.match(pinsStateAt(ops, r.commit("engine")).reason, /records another source's build/);
+});
+
+// (an explicitly empty tree is one no index can hold and no recursive listing shows: a reader that tells a directory
+//  from its listing gives it another id than core does, so current pins read pending)
+test("pins: core and this reader give one source for trees git holds empty: .cargo, a crate's tests/, all of engine/; under core's own rule, and a v1 rule read as data", async () => {
+  const { sourceOf, sourceRulesOf } = await import(RULE_FILE);
+  const v1 = 'export const MODULES = ["sagebrush-engine.wasm"];\nexport const SOURCE_PATHS = [\n  "engine",\n  ".cargo",\n];\nconst h = createHash("sha256").update("wasm-source v1\\n");\n';
+  const r = await v2Repo();
+  const git = (args, input) => { const p = spawnSync("git", ["-C", r.d, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8", input }); assert.equal(p.status, 0, p.stderr); return p.stdout.trim(); };
+  const mktree = (lines) => git(["mktree", "-z"], lines.map((l) => l + "\0").join(""));
+  const entries = (t) => git(["ls-tree", "-z", t]).split("\0").filter(Boolean);
+  const withEntry = (t, name, id, kind = "040000 tree") => mktree([...entries(t).filter((l) => !l.endsWith(`\t${name}`)), `${kind} ${id}\t${name}`]);
+  const EMPTY = mktree([]), blob = (text) => git(["hash-object", "-w", "--stdin"], text);
+  const commitOf = (tree) => git(["commit-tree", "-m", "x", tree]);
+  r.put("engine/src/tests/a.rs", "// t\n");
+  r.commit("source");
+  const ops = gitOps(r.d), base = git(["rev-parse", "HEAD^{tree}"]), engine = git(["rev-parse", "HEAD:engine"]);
+  const crate = withEntry(EMPTY, "tests", git(["rev-parse", "HEAD:engine/src/tests"]));
+  const sources = {};
+  for (const [name, tree] of Object.entries({
+    base,
+    cargo: withEntry(base, ".cargo", EMPTY),
+    tests: withEntry(base, "engine", withEntry(engine, "foo", withEntry(EMPTY, "tests", EMPTY))),
+    only: withEntry(base, "engine", withEntry(EMPTY, "foo", crate)),
+    engine: withEntry(base, "engine", EMPTY),
+  })) for (const rule of ["own", "v1"]) {
+    const at = rule === "own" ? tree : withEntry(tree, "scripts", withEntry(EMPTY, "wasm-modules.mjs", blob(v1), "100644 blob"));
+    const rules = rule === "own" ? undefined : sourceRulesOf(v1);
+    const want = sourceOf(r.d, commitOf(at), rules);
+    const pins = JSON.stringify({ ...JSON.parse(r.pins()), source: want });
+    const c = commitOf(withEntry(at, "wasm", withEntry(EMPTY, "pins.json", blob(pins), "100644 blob")));
+    assert.equal(sourceAt(ops, c, pins).source, want, `${name}, ${rule}: the same source`);
+    assert.deepEqual(pinsStateAt(ops, c), { state: "current" }, `${name}, ${rule}: core's source recorded, so current`);
+    sources[`${name} ${rule}`] = want;
+  }
+  assert.equal(sources["tests own"], sources["base own"], "a crate directory with only an empty tests/: the same source");
+  assert.equal(sources["only own"], sources["engine own"], "engine/ left empty by the exclusion is engine/ empty");
+  assert.notEqual(sources["cargo own"], sources["base own"], "an empty .cargo isn't an absent one");
+  assert.notEqual(sources["engine own"], sources["base own"]);
+});
+
+test("pins: a change only inside a crate's own tests/ stays current; one in a tests/ inside its src/ is pending", async () => {
+  const r = await v2Repo();
+  const ops = gitOps(r.d);
+  assert.deepEqual(pinsStateAt(ops, r.commit("pins")), { state: "current" });
+  r.put("engine/foo/tests/t.rs", "// t\n");
+  assert.deepEqual(pinsStateAt(ops, r.commit("a crate's test")), { state: "current" });
+  r.put("engine/foo/src/tests/t.rs", "// t\n");
+  assert.match(pinsStateAt(ops, r.commit("src/tests")).reason, /records another source's build/);
 });
 
 test("pins (SEC #16034): a commit whose rule isn't the checkout's own blob is pending (v2 is never parsed); a v1 rule is read as data; a v1 line in a later rule isn't", () => {

@@ -4,7 +4,7 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
-import { joinText, cellId, modeOf, cellOf, FALLBACK_BASE } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
@@ -32,7 +32,10 @@ export function toIpynb(doc) {
  * splits lazily, as it writes, so that a large output never splits in one piece of work. */
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const md = doc.metadata ?? {};
-  const same = md.kernelspec && modeOf(md) === doc.mode;
+  // (a notebook that names its kernel or its language, not changed here: left as it was. One that names no kernel gets
+  // none, as in Jupyter: a kernelspec of Sagebrush's could name another language than it does)
+  const same = (md.kernelspec || typeof md.language_info?.name === "string") && modeOf(md) === doc.mode;
+  const spec = KERNELSPEC[doc.mode] ?? KERNELSPEC.python;
   // (a fallback runtime's notebook: the standard kernelspec, which Jupyter opens, and Sagebrush's own note of the
   //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
   const { mode: _was, ...sbRest } = md.sagebrush ?? {};
@@ -42,13 +45,14 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     ...rest,
     // (nothing of Sagebrush's left: no note at all, never the old one)
     ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
-    kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python,
-    language_info: same && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
+    ...(same && !md.kernelspec ? {} : { kernelspec: same ? md.kernelspec : spec }),
+    language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
     const base = { id: c.id, metadata: c.metadata ?? {}, source: toLines(c.code) };
-    if (c.type === "markdown") return { cell_type: "markdown", ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
-    if (c.type === "raw") return { cell_type: "raw", ...base };
+    if (c.type === "markdown" || c.type === "raw") {
+      return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
+    }
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
     if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
@@ -67,9 +71,10 @@ export function fromFile(name, text, mode = "python") {
   if (/\.ipynb$/i.test(name)) {
     const j = JSON.parse(text);
     if (!j || typeof j !== "object" || !(Array.isArray(j.cells) || Array.isArray(j.worksheets))) throw new Error(`${name} is not a Jupyter notebook`);
+    checkVersion(j.nbformat);
     // nbformat 3: the cells of every worksheet, in order (not only the first)
     // (and its outputs as nbformat 4's: the document is exported as 4)
-    const v3 = Array.isArray(j.worksheets) || (typeof j.nbformat === "number" && j.nbformat < 4);
+    const v = versionOf(j), v3 = v < 4 ? v : 0;
     const cells = (j.cells ?? (j.worksheets ?? []).flatMap((w) => w?.cells ?? [])).map((c) => cellOf(c, v3));
     const extra = j.metadata && Object.keys(j.metadata).length ? { metadata: j.metadata } : {};
     return { name: base, mode: modeOf(j.metadata), cells, ...extra, ...(j.nbformat === 4 && j.nbformat_minor > 5 ? { nbformat_minor: j.nbformat_minor } : {}) };

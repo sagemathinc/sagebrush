@@ -15,7 +15,7 @@
 //
 // See web/notebook/README.md.
 import css from "./notebook.css" with { type: "text" };
-import { render as renderMarkdown } from "../markdown.ts";
+import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
@@ -238,6 +238,12 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
 <tr><td>${k("0")} ${k("0")}</td><td>restart the interpreter</td></tr>
 <tr><td>${k("H")}</td><td>this list</td></tr></table></div></div>
 <p>Drag a cell by its prompt (or the ⠿ handle) to move it. On a Mac, ${k("Cmd")} works where ${k("Ctrl")} is shown, except in ${k("Ctrl", "M")}.</p>`;
+
+let saveTab, saveSequence = 0;
+function nextAutosaveId() {
+  saveTab ??= crypto.getRandomValues(new Uint32Array(4)).join("-");
+  return saveTab + "." + ++saveSequence + "." + Date.now();
+}
 
 /**
  * A notebook in `root`.
@@ -1509,7 +1515,7 @@ export function createNotebook(root, opts = {}) {
         if (!started) begin();
         if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
-        input?.run(cell, failed || info?.error, { mode: runMode, source: code });
+        input?.run(cell, failed || info?.error, { mode: runMode, source: code, typed: source });
         ms = Math.max(0, ms - waited);
         settle(cell);
         // The interpreter ran the submitted code even if its output is no longer eligible.
@@ -1601,7 +1607,7 @@ export function createNotebook(root, opts = {}) {
         if (message) clear();
         settle(cell);
         setPrompt(cell, "[ ]");
-        if (ran != null) input?.run(cell, failed, { mode: runMode, source: code });
+        if (ran != null) input?.run(cell, failed, { mode: runMode, source: code, typed: source });
         cell.stoppedAfter = ran;
         cell.stoppedTitle = title;
         cell.time.textContent = ran != null ? stoppedText(ran) : "";
@@ -2302,11 +2308,47 @@ export function createNotebook(root, opts = {}) {
     edit(parts.length === 3 ? nextCell(cell) : lastNew, "start");
     announce("Cell split");
   }
+  // (a Markdown or raw cell's attachments are its content: the clipboard and a merge carry them, as deep copies, so two
+  //  pasted cells never share one; a code cell has none, #21932 #21933)
+  const keepsAttachments = (type) => type === "markdown" || type === "raw";
+  const copyAttachments = (a) => (a && Object.keys(a).length ? JSON.parse(JSON.stringify(a)) : null);
+  // The lower cell's attachments added to the upper's: a name both hold with the same content is kept once; with other
+  // content, the lower's is renamed (image.png -> image-2.png, the first number free in both). -> {attachments, renames}
+  function mergeAttachments(upper, lower) {
+    const out = copyAttachments(upper) ?? {}, add = copyAttachments(lower) ?? {}, renames = {};
+    for (const [name, value] of Object.entries(add)) {
+      if (!(name in out)) { out[name] = value; continue; }
+      if (JSON.stringify(out[name]) === JSON.stringify(value)) continue;
+      const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+      let k = 2, fresh = `${stem}-${k}${ext}`;
+      while (fresh in out || fresh in add) fresh = `${stem}-${++k}${ext}`;
+      out[fresh] = value;
+      renames[name] = fresh;
+    }
+    return { attachments: Object.keys(out).length ? out : null, renames };
+  }
   // Merge with the cell below (Shift+M in command mode).
   function merge(cell) {
     const below = nextCell(cell);
     if (!below) return;
-    setText(cell, [cell.ta.value, below.ta.value].filter((s) => s.trim()).join("\n"));
+    let lowerText = below.ta.value;
+    if (keepsAttachments(cell.type) && keepsAttachments(below.type) && below.attachments) {
+      const m = mergeAttachments(cell.attachments, below.attachments);
+      // (a Markdown cell and a raw cell whose attachments clash: refused, nothing changed. The merged cell takes the
+      //  upper's type, so the raw text's reference would show the other cell's image once rendered as Markdown, and
+      //  a raw text is never rewritten)
+      if (cell.type !== below.type && Object.keys(m.renames).length) { announce("Not merged: a Markdown cell and a raw cell whose images share a name"); return; }
+      // (two Markdown cells: the lower text's references to a renamed attachment follow it, only the images the page
+      //  resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly refuses
+      //  the merge, nothing changed. Two raw cells: the texts have no references, kept as they are)
+      if (below.type === "markdown" && cell.type === "markdown" && Object.keys(m.renames).length) {
+        const text = renameAttachmentRefs(lowerText, m.renames);
+        if (text === null) { announce("Not merged: an image in the cell below couldn't be renamed safely"); return; }
+        lowerText = text;
+      }
+      cell.attachments = m.attachments;
+    }
+    setText(cell, [cell.ta.value, lowerText].filter((s) => s.trim()).join("\n"));
     below.el.remove();
     forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = "";
     autosize(cell.ta); paint(cell); relabel();
@@ -2429,6 +2471,7 @@ export function createNotebook(root, opts = {}) {
     let at = cell, first = null;
     for (const c of above ? [...clip].reverse() : clip) {
       const n = addCell(c.code, above ? { before: (first ?? at).el } : { after: at.el }, false, c.type);
+      if (keepsAttachments(n.type)) n.attachments = copyAttachments(c.attachments);
       if (n.type === "markdown") renderMd(n);
       if (above) first = n; else at = n;
     }
@@ -2458,7 +2501,7 @@ export function createNotebook(root, opts = {}) {
       case "Enter": if (ro) return; if (cell.el.classList.contains("rendered")) editMd(cell); else edit(cell); break;
       case "ArrowUp": case "k": select(prevCell(cell) ?? cell); break;
       case "ArrowDown": case "j": select(nextCell(cell) ?? cell); break;
-      case "c": clip = [{ type: cell.type, code: cell.ta.value }]; announce("Cell copied"); break;
+      case "c": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; announce("Cell copied"); break;
       case "i": if (twice("i")) interrupt(); break;
       case "0": if (twice("0")) api.restart(); break;
       case "h": keysDlg.showModal(); break;
@@ -2469,7 +2512,7 @@ export function createNotebook(root, opts = {}) {
           case "b": select(addCell("", { after: cell.el })); break;
           case "d": if (twice("d")) remove(cell, true); break;
           case "z": undelete(); break;
-          case "x": clip = [{ type: cell.type, code: cell.ta.value }]; remove(cell, true); break;
+          case "x": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; remove(cell, true); break;
           case "v": paste(cell, e.shiftKey); break;
           case "m": if (e.shiftKey) merge(cell); else if (cell.type !== "markdown") { setType(cell, "markdown"); schedule(); select(cell); } break;
           case "y": if (cell.type !== "code") { setType(cell, "code"); schedule(); select(cell); } break;
@@ -3004,10 +3047,10 @@ export function createNotebook(root, opts = {}) {
   const failed = new Map();
   // (documents whose unsaved edits were discarded (discardUnsaved): a save of theirs still out keeps nothing when it fails)
   const discarded = new WeakSet();
-  function saveFailed(mine, st, sent, json, seq, afterMerge, error) {
+  function saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, error) {
     if (discarded.has(mine)) return;
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
-    failed.set(mine, { st, sent, json, seq, afterMerge, error });
+    failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error });
     outstanding.add(mine);
   }
   function saveSucceeded(mine, seq) {
@@ -3038,7 +3081,7 @@ export function createNotebook(root, opts = {}) {
   // (`doc`: the versioned part of that document, exactly: the base a version of what is typed here is merged from
   // (web/notebook/history.js record), so a change the history has and this page doesn't show yet is never recorded
   // back out)
-  const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(c.type === "markdown" || c.type === "raw" ? { type: c.type } : {}), ...(c.type === "markdown" && c.attachments ? { attachments: c.attachments } : {}) })) });
+  const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(c.type === "markdown" || c.type === "raw" ? { type: c.type } : {}), ...((c.type === "markdown" || c.type === "raw") && c.attachments ? { attachments: c.attachments } : {}) })) });
   // A revision can have independent cell and result counts, or none. Remember just the
   // numbers beside the merge keys, without retaining another copy of the output bundles.
   const countsOf = (c) => ({ n: c.n ?? null, results: c.outputs?.map((o) => o.execution_count) });
@@ -3243,7 +3286,7 @@ export function createNotebook(root, opts = {}) {
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
-            ? { id: c.id, type: "raw", code: c.ta.value }
+            ? { id: c.id, type: "raw", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
@@ -3285,19 +3328,22 @@ export function createNotebook(root, opts = {}) {
     lastJson = json;
     // lastJson describes the editor so a later flush without edits leaves the replacement alone.
     if (replacement && reactive()) useCounts(doc, replacement);
-    emit("change", doc, mine.synced?.doc ?? null);
-    if (store) queueSave(mine, store, doc, json, seen, store.journaled && reactive() && !replacement ? numberMerged : null);
+    // Stamp once, before history and storage take their separate paths.
+    const autosaveId = store?.journaled ? undefined : nextAutosaveId();
+    emit("change", doc, mine.synced?.doc ?? null, autosaveId ? { autosaveId } : undefined);
+    if (store) queueSave(mine, store, doc, json, seen, store.journaled && reactive() && !replacement ? numberMerged : null, autosaveId);
   }
   // (a save the workspace's lock didn't let through in time, "busy" (notebook/stores.js LOCK_WAIT): kept by
   // document, and sent again as it was by the next saved(), whether that document is still shown or was left;
   // nothing of it is lost while another tab holds the lock)
   const busy = new Map();
-  function queueSave(mine, st, doc, json, seen, afterMerge) {
+  function queueSave(mine, st, doc, json, seen, afterMerge, autosaveId) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
       // a later one that succeeds supersedes it, so an older edit is never sent again over a newer one: the correctness review's
       // CORR-9D7-1)
       const seq = mine.saveSeq = (mine.saveSeq ?? 0) + 1;
+      mine.autosaveId = autosaveId;
       busy.delete(mine);
       let sent = doc;
       mine.inflight = (mine.inflight ?? 0) + 1;
@@ -3314,7 +3360,7 @@ export function createNotebook(root, opts = {}) {
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
-        const opts = { base: mine.synced?.doc ?? null, ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
+        const opts = { base: mine.synced?.doc ?? null, ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
         try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, opts)); } catch (e) { return Promise.reject(e); }
       };
       // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
@@ -3365,7 +3411,7 @@ export function createNotebook(root, opts = {}) {
           // sends nothing while it follows; a store let go (another notebook opened) is a failed save, as any)
           if (st.journaled && !st.released && (!st.writer || !st.ready)) return;
           // (for any notebook, shown or just left, as a thrown one is: saved() names it; said only for the one shown)
-          saveFailed(mine, st, sent, json, seq, afterMerge, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
+          saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
           if (mine !== shown || store !== st) return;
           emit("saved", refused);
           return;
@@ -3387,7 +3433,7 @@ export function createNotebook(root, opts = {}) {
         // (a busy one superseded by a later save of this document, asked for since: that one answers for it)
         if (e?.busy && seq !== mine.saveSeq) return;
         if (e?.busy) { busy.set(mine, seq); mine.busyError = e; mine.busySeq = seq; }
-        saveFailed(mine, st, sent, json, seq, afterMerge, e ?? new Error("not saved"));
+        saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
     }
@@ -3413,7 +3459,7 @@ export function createNotebook(root, opts = {}) {
         // A fresh load may omit its revision. Guard the whole-document retry even
         // when a reopen saved the late result instead of the detached writer.
         if (m.left) m.synced.rev ??= 0;
-        queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge);
+        queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge, f.autosaveId);
       }
       await saveChain;
       for (const [m, seq] of resent) {
@@ -3480,7 +3526,9 @@ export function createNotebook(root, opts = {}) {
 
   function fill(cell, c) {
     cell.metadata = c.metadata ?? null;
-    if (cell.type === "raw") return;
+    // (a raw cell isn't rendered, but its attachments are its content as a Markdown cell's are: kept, so a save keeps
+    //  them, #21909)
+    if (cell.type === "raw") { cell.attachments = c.attachments ?? null; return; }
     if (cell.type === "markdown") {
       cell.attachments = c.attachments ?? null;
       renderMd(cell);
@@ -3695,12 +3743,12 @@ export function createNotebook(root, opts = {}) {
         setInput(c, text);
         if (sel && document.activeElement === c.ta) c.ta.setSelectionRange(sel[0], sel[1], dir);
       }
-      if (c.type === "markdown") {
+      if (c.type === "markdown" || c.type === "raw") {
         const attachments = rc.attachments ?? null;
         if (prior && b && c.attachments !== b.attachments && JSON.stringify(b.attachments) === JSON.stringify(attachments) &&
             JSON.stringify(c.attachments ?? null) !== JSON.stringify(attachments)) dirty = true;
         else c.attachments = attachments;
-        if (textChanged && c.el.classList.contains("rendered")) renderMd(c);
+        if (c.type === "markdown" && textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
         const lo = outputKey(cellOutputs(c)), ro = outputKey(rc.outputs ?? []);
         if (lo !== ro) {
@@ -4179,6 +4227,8 @@ export function createNotebook(root, opts = {}) {
     /** The document shown now, as a key (a new one each time a document is shown): the `left` of what saved() rejects
      * with, when it names a notebook left. */
     get docKey() { return shown; },
+    // A run can start after flush() and before this version reaches TimeTravel.
+    get pendingAutosaveId() { return store?.onHistoryCommit && shown.inflight ? shown.autosaveId : undefined; },
     /** Why the saves of the document `key` (docKey, taken while it was shown) aren't made, said as saved() says it, or
      * that a copy of it couldn't be kept; null if neither (saved, or still to save): saved() names only one notebook. */
     saveFailure(key) {
