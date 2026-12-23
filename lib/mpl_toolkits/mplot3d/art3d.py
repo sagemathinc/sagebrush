@@ -1,5 +1,6 @@
-"""mpl_toolkits.mplot3d.art3d: the collections a 3-D Axes draws, as Matplotlib 3.11.1's: Poly3DCollection (a
-surface's patches, plot_surface's) and Line3DCollection (a wireframe's lines, plot_wireframe's).  Their colors as
+"""mpl_toolkits.mplot3d.art3d: the artists a 3-D Axes draws, as Matplotlib 3.11.1's: Poly3DCollection (a surface's
+patches, plot_surface's), Line3DCollection (a wireframe's lines, plot_wireframe's), Line3D (a line, plot's) and
+Path3DCollection (points, scatter's, shaded by their depth).  The collections' colors as
 Matplotlib keeps them: shaded by the light (shade=True), or mapped through a colormap (cmap=, a ScalarMappable, so
 fig.colorbar(surf) shows it); get_facecolor() in the order they are drawn, far to near.
 
@@ -8,6 +9,7 @@ Ported from Matplotlib 3.11.1 (matplotlib License, PSF-based; Copyright (c) 2012
 import math
 
 from matplotlib.cm import ScalarMappable
+from matplotlib.pyplot import Line2D
 from mpl_toolkits.mplot3d import _proj
 try:
     from _not_yet import hint as _hint
@@ -269,6 +271,11 @@ class Poly3DCollection(ScalarMappable):
     def set_zsort(self, zsort):
         self._zsort = _ZSORT[zsort]
 
+    def get_zorder(self):
+        # (a collection's, 1, until drawn: then its place among the Axes' collections far to near, as Matplotlib's
+        # computed_zorder sets it)
+        return self.__dict__.get("_zorder", 1)
+
     def remove(self):
         if self.axes is not None and self in self.axes._art3d:
             self.axes._art3d.remove(self)
@@ -429,6 +436,10 @@ class Line3DCollection:
 
     set_colors = set_edgecolor = set_color
 
+    def get_zorder(self):
+        # (a line collection's, 2, until drawn: then its place among the Axes' collections far to near)
+        return self.__dict__.get("_zorder", 2)
+
     def get_linewidth(self):
         import numpy as np
         return np.array(self._lws)
@@ -499,6 +510,403 @@ class Line3DCollection:
     def _describe(self):
         what = "wireframe of %d lines" % len(self._lines)
         return what + (' "%s"' % self._label if self._label and not self._label.startswith("_") else "")
+
+
+def juggle_axes(xs, ys, zs, zdir):
+    """The coordinates reordered so that 2-D xs, ys lie in the plane orthogonal to zdir ('x', 'y', 'z'; '-x', '-y',
+    '-z' undo rotate_axes), as Matplotlib's."""
+    if zdir == "x":
+        return zs, xs, ys
+    elif zdir == "y":
+        return xs, zs, ys
+    elif zdir[0] == "-":
+        return rotate_axes(xs, ys, zs, zdir)
+    else:
+        return xs, ys, zs
+
+
+def rotate_axes(xs, ys, zs, zdir):
+    """The coordinates reordered so that zdir's axis is along the z axis ('-' the inverse), as Matplotlib's."""
+    if zdir in ("x", "-y"):
+        return ys, zs, xs
+    elif zdir in ("-x", "y"):
+        return zs, xs, ys
+    else:
+        return xs, ys, zs
+
+
+def _project_points(ax, xs, ys, zs, axlim_clip=False):
+    """proj3d's projection of points (NumPy arrays): their x and y in the view, their depth, and whether each is
+    drawn: in front of the camera and within the view (perspective only), and with axlim_clip within the limits;
+    a coordinate that isn't finite isn't drawn"""
+    import numpy as np
+    xs, ys, zs = (np.asarray(v, dtype=float).ravel() for v in (xs, ys, zs))
+    M = np.array(ax._projection(), dtype=float)
+    w = np.dot(M, np.vstack([xs, ys, zs, np.ones(len(xs))]))
+    with np.errstate(all="ignore"):
+        tx, ty, tz = w[0] / w[3], w[1] / w[3], w[2] / w[3]
+        if ax._focal_length == math.inf:
+            vis = np.isfinite(tx) & np.isfinite(ty) & np.isfinite(tz)
+        else:
+            vis = (-1 <= tx) & (tx <= 1) & (-1 <= ty) & (ty <= 1) & (tz <= 0)
+        if axlim_clip:
+            for v, a in ((xs, "x"), (ys, "y"), (zs, "z")):
+                lo, hi = sorted(ax._lim[a])
+                vis = vis & (v >= lo) & (v <= hi)
+    return tx, ty, tz, vis
+
+
+def _clipped(svg, P, on=True):
+    """what an artist draws, clipped to the Axes' box, as Matplotlib clips a line or a collection; unclipped with
+    clip_on=False"""
+    if not svg or not on:
+        return svg
+    from _graphics import _fmt, _next_id
+    cid = "sbclip%d" % _next_id()
+    return '<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath><g clip-path="url(#%s)">%s</g>' % (
+        cid, _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), cid, svg)
+
+
+def _iterable(v):
+    try:
+        iter(v)
+    except TypeError:
+        return False
+    return True
+
+
+class Line3D(Line2D):
+    """A line in 3-D, as Matplotlib's Line3D (what Axes3D.plot returns): a Line2D, its style read and set as a 2-D
+    line's, whose data are 3-D (get_data_3d, set_data_3d, set_3d_properties); drawn projected in the view, a point not
+    finite (or out of the view) a gap.  Matplotlib's computed_zorder leaves a line its zorder 2, below the collections
+    (surfaces, wireframes, scatters), whatever its depth."""
+    __module__ = "mpl_toolkits.mplot3d.art3d"
+    __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Line3D")
+
+    def __init__(self, xs, ys, zs, *args, axlim_clip=False, **kwargs):
+        super().__init__([], [], **kwargs)
+        self.set_data_3d(xs, ys, zs)
+        self._axlim_clip = axlim_clip
+        self.axes = None
+
+    def set_3d_properties(self, zs=0, zdir="z", axlim_clip=False):
+        """The line's z (one value or one per point) along zdir, its 2-D data (as set_data last set it, or as the
+        last drawing projected it, as Matplotlib's) the other two coordinates."""
+        import numpy as np
+        xy = self.__dict__.get("_xy")
+        xs, ys = xy if xy is not None else (np.asarray(self.get_xdata()), np.asarray(self.get_ydata()))
+        zs = np.broadcast_to(np.asarray(zs, dtype=float).ravel(), (len(xs),))
+        self._verts3d = juggle_axes(xs, ys, zs, zdir)
+        self._axlim_clip = axlim_clip
+
+    def set_data_3d(self, *args):
+        """The x, y and z data (three sequences, or one of the three), kept as given; the Axes' limits unchanged."""
+        if len(args) == 1:
+            args = args[0]
+        for name, xyz in zip("xyz", args):
+            if not _iterable(xyz):
+                raise RuntimeError("%s must be a sequence" % name)
+        self._verts3d = args
+
+    def get_data_3d(self):
+        return self._verts3d
+
+    def set_xdata(self, x):
+        # (the 2-D data set: what set_3d_properties reads from now on)
+        super().set_xdata(x)
+        self.__dict__.pop("_xy", None)
+
+    def set_ydata(self, y):
+        super().set_ydata(y)
+        self.__dict__.pop("_xy", None)
+
+    def get_visible(self):
+        return not self._prim.options.get("hidden")
+
+    def get_clip_on(self):
+        return self.__dict__.get("_clip_on", True)
+
+    def set_clip_on(self, b):
+        """clipped to the Axes' box when drawn (True by default), as Matplotlib's"""
+        self._clip_on = bool(b)
+
+    def get_zorder(self):
+        # (a line's, 2, or as given; computed_zorder doesn't change it, as Matplotlib's)
+        z = self.__dict__.get("_zorder_given")
+        return 2 if z is None else z
+
+    def remove(self):
+        if self.axes is not None and self in self.axes._art3d:
+            self.axes._art3d.remove(self)
+        self.axes = None
+
+    def _svg(self, ax, P):
+        p = self._prim
+        if p.options.get("hidden"):
+            return ""
+        self._project(ax)
+        return _clipped(p.svg(P), P, self.get_clip_on())
+
+    def _project(self, ax=None):
+        """Matplotlib's Line3D.draw before the 2-D drawing: the data projected in the view as it is now, set as the
+        2-D data"""
+        import numpy as np
+        ax = ax if ax is not None else self.axes
+        if ax is None or not self.get_visible():
+            return
+        lens = [np.size(v) for v in self._verts3d]
+        if len(set(lens)) > 1:
+            # (data of different lengths, as set_data_3d takes them: NumPy's error when Matplotlib's drawing makes
+            # one array of them)
+            raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous "
+                             "shape after 1 dimensions. The detected shape was (%d,) + inhomogeneous part."
+                             % len(self._verts3d))
+        tx, ty, _, vis = _project_points(ax, *self._verts3d, axlim_clip=self._axlim_clip)
+        # (the 2-D data the projected points, a point not drawn NaN, as Matplotlib's draw sets them: get_xdata reads
+        # them, and set_3d_properties after)
+        nan = np.full(len(tx), np.nan)
+        self.set_xdata(np.where(vis, tx, nan))
+        self.set_ydata(np.where(vis, ty, nan))
+
+    def _describe(self):
+        label = self.get_label()
+        what = "3-D line through %d points" % len(self._verts3d[0])
+        return what + (' "%s"' % label if label and not label.startswith("_") else "")
+
+    def __repr__(self):
+        return "<mpl_toolkits.mplot3d.art3d.Line3D object at 0x%x>" % (id(self) & 0xffffffffffff)
+
+
+def _zalpha(colors, zs, min_alpha=0.3, data_scale=None):
+    """art3d._zalpha: the colors' alphas scaled by depth, 1 for the nearest point down to min_alpha, over the data's
+    scale in the view (none without one); one row per point"""
+    import numpy as np
+    if len(colors) == 0 or len(zs) == 0:
+        return np.zeros((0, 4))
+    min_alpha = min(1.0, max(0.0, float(min_alpha)))
+    zs = np.asarray(zs, dtype=float)
+    if not data_scale:
+        sats = np.ones(len(zs))
+    else:
+        sats = np.clip(1 - (zs - float(np.min(zs))) / data_scale, min_alpha, 1)
+    rgba = np.broadcast_to(np.asarray(colors, dtype=float).reshape(-1, 4), (len(zs), 4))
+    return np.column_stack([rgba[:, :3], rgba[:, 3] * sats])
+
+
+def _rgba_css(row):
+    r, g, b, a = (float(v) for v in row)
+    rgb = tuple(int(round(min(1.0, max(0.0, v)) * 255)) for v in (r, g, b))
+    if a >= 1:
+        return "#%02x%02x%02x" % rgb
+    return "rgba(%d, %d, %d, %s)" % (rgb + (("%.6f" % max(0.0, a)).rstrip("0").rstrip(".") or "0",))
+
+
+class Path3DCollection:
+    """Points in 3-D, as Matplotlib's Path3DCollection (what Axes3D.scatter returns): the 2-D scatter's collection
+    (its colors, sizes, values, colormap and colorbar) with the points' 3-D positions, _offsets3d (set it to move them);
+    drawn far to near in the view, each point's alpha scaled by its depth (depthshade, down to depthshade_minalpha),
+    as Matplotlib's.  As Matplotlib's, get_facecolor, get_sizes and get_offsets read the points as last drawn: in the
+    drawing order, shaded, and projected."""
+    __module__ = "mpl_toolkits.mplot3d.art3d"
+    __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Path3DCollection")
+
+    def __init__(self, art, zs, zdir, depthshade, depthshade_minalpha, axlim_clip, alpha, edge_face, label):
+        import numpy as np
+        self._art, self._prim = art, art._prim
+        offsets = art.get_offsets()
+        xs, ys = (offsets[:, 0], offsets[:, 1]) if len(offsets) else ([], [])
+        self._zdir = zdir
+        self._offsets3d = juggle_axes(xs, ys, np.atleast_1d(zs), zdir)
+        self._sizes3d = np.asarray(art.get_sizes())
+        self._depthshade, self._depthshade_minalpha = depthshade, depthshade_minalpha
+        self._axlim_clip = axlim_clip
+        self._alpha_given = alpha
+        self._edge_face = edge_face
+        self._label = label
+        # (the drawing order, depths and the data's scale in the view, once drawn)
+        self._idx = self._vzs = None
+        self._data_scale = 0.0
+        self._minz = math.nan
+        self.axes = None
+
+    def __getattr__(self, name):
+        # (the 2-D scatter's getters: get_array, get_clim, get_cmap, get_alpha, its colorbar's)
+        art = self.__dict__.get("_art")
+        if art is None or name.startswith("__"):
+            raise AttributeError("'Path3DCollection' object has no attribute %r" % name)
+        return getattr(art, name)
+
+    def get_depthshade(self):
+        return self._depthshade
+
+    def set_depthshade(self, depthshade, depthshade_minalpha=None):
+        from matplotlib import rcParams
+        if depthshade_minalpha is None:
+            depthshade_minalpha = rcParams["axes3d.depthshade_minalpha"]
+        self._depthshade, self._depthshade_minalpha = depthshade, depthshade_minalpha
+
+    def get_label(self):
+        return self._label
+
+    def set_label(self, s):
+        self._label = None if s is None else str(s)
+        self._prim.options["label"] = self._label
+
+    def get_zorder(self):
+        z = self.__dict__.get("_zorder")
+        if z is None:
+            z = self.__dict__.get("_zorder_given")
+        return 1 if z is None else z
+
+    def get_alpha(self):
+        return self._alpha_given
+
+    def get_visible(self):
+        return not self._prim.options.get("hidden")
+
+    def get_clip_on(self):
+        return self.__dict__.get("_clip_on", True)
+
+    def set_clip_on(self, b):
+        """clipped to the Axes' box when drawn (True by default), as Matplotlib's"""
+        self._clip_on = bool(b)
+
+    def set_visible(self, b):
+        self._prim.options["hidden"] = not b
+
+    def remove(self):
+        if self.axes is not None and self in self.axes._art3d:
+            self.axes._art3d.remove(self)
+        self.axes = None
+
+    def get_offsets(self):
+        return self._art.get_offsets()
+
+    def get_sizes(self):
+        s = self._sizes3d
+        return (s[self._idx] if self._idx is not None and len(s) > 1 else s).copy()
+
+    def _alpha_now(self):
+        import numpy as np
+        a = self._alpha_given
+        if a is None:
+            return None
+        return float(a) if np.ndim(a) == 0 else np.asarray(a, dtype=float).ravel()
+
+    def _shaded(self, rows):
+        """Matplotlib's _maybe_depth_shade_and_sort_colors: the colors shaded by depth once drawn (and the alpha
+        given applied again over the shaded alphas), in the drawing order; before a first drawing, Matplotlib's
+        initial order, slice(-1), which leaves out the last of several colors"""
+        import numpy as np
+        rows = np.asarray(rows, dtype=float).reshape(-1, 4)
+        alpha = self._alpha_now()
+        if self._vzs is not None and self._depthshade:
+            rows = _zalpha(rows, self._vzs, self._depthshade_minalpha, self._data_scale)
+            if alpha is not None:
+                alpha = alpha * rows[:, 3]
+        if len(rows) > 1:
+            idx = self._idx if self._idx is not None else slice(-1)
+            rows = rows[idx]
+            if np.ndim(alpha) > 0:
+                alpha = np.asarray(alpha)[idx]
+        rows = np.array(rows, dtype=float).reshape(-1, 4)
+        if alpha is not None and len(rows):
+            rows[:, 3] = alpha
+        return rows
+
+    def get_facecolor(self):
+        return self._shaded(self._art.get_facecolor())
+
+    get_facecolors = get_facecolor
+
+    def get_edgecolor(self):
+        # (edges in the face colors, 'face', shaded once, as Matplotlib's)
+        if self._edge_face:
+            return self.get_facecolor()
+        return self._shaded(self._art.get_edgecolor())
+
+    get_edgecolors = get_edgecolor
+
+    def _project(self):
+        """Matplotlib's do_3d_projection: the points projected in the view as it is now, their drawing order (the
+        farthest first), the depths and the data's scale in the view for the shading; get_offsets the projected points"""
+        import numpy as np
+        if self.axes is None:
+            return
+        xs, ys, zs = self._offsets3d
+        tx, ty, tz, vis = _project_points(self.axes, xs, ys, zs, self._axlim_clip)
+        txl, tyl, tzl, visl = tx.tolist(), ty.tolist(), tz.tolist(), vis.tolist()
+        shown = [i for i, v in enumerate(visl) if v]
+        if shown:
+            ptp = [max(c[i] for i in shown) - min(c[i] for i in shown) for c in (txl, tyl, tzl)]
+            self._data_scale = math.sqrt(ptp[0] ** 2 + ptp[1] ** 2 + ptp[2] ** 2)
+            self._minz = min(tzl[i] for i in shown)
+        else:
+            self._data_scale, self._minz = 0.0, math.nan
+        # (NumPy's argsort of the depths, reversed: the farthest first, a point not drawn first of all)
+        key = [z if v else math.inf for z, v in zip(tzl, visl)]
+        self._idx = sorted(range(len(key)), key=key.__getitem__)[::-1]
+        self._vzs = [z if v else self._minz for z, v in zip(tzl, visl)]
+        self._vis = visl
+        self._xy = (txl, tyl)
+        self._art._offsets = np.array([[x, y] for x, y in zip(txl, tyl)], dtype=float).reshape(-1, 2)
+
+    def _key(self):
+        self._project()
+        return self._minz
+
+    def _svg(self, ax, P):
+        import copy
+        from matplotlib.pyplot import PT
+        p = self._prim
+        if p.options.get("hidden"):
+            return ""
+        self._project()
+        n, idx = len(self._idx), self._idx
+        fc = self.get_facecolor()
+        if not n:
+            return ""
+        colors = [_rgba_css(r) for r in fc.tolist()] if len(fc) else ["none"]
+        if len(colors) != n:
+            colors = [colors[k % len(colors)] for k in range(n)]
+        q = copy.copy(p)
+        q.options = type(p.options)(p.options)
+        # (the 2-D scatter's own updates before a drawing (_refresh: positions and sizes read back from its collection;
+        # late: colors of an alpha per point) not run: the positions, sizes and shaded colors here are the view's now)
+        q._refresh, q.marker_xs, q.marker_ys = None, None, None
+        q.options["late"] = None
+        txl, tyl = self._xy
+        q.xs = [txl[i] if self._vis[i] else None for i in idx]
+        q.ys = [tyl[i] if self._vis[i] else None for i in idx]
+        q.options["colors"], q.options["alpha"] = colors, None
+        # (edges, where drawn, in the drawing order and shaded as the faces are, as get_edgecolor reads them; a width
+        # per point in that order too)
+        if q.options.get("edgecolor") is not None:
+            ec = [_rgba_css(r) for r in self.get_edgecolor().tolist()]
+            q.options["edgecolor"] = [ec[k % len(ec)] for k in range(n)] if ec else None
+        lw = q.options.get("linewidth")
+        if isinstance(lw, list) and len(lw) > 1:
+            q.options["linewidth"] = [lw[i % len(lw)] for i in idx]
+        sizes = self.get_sizes().tolist()
+        # (a point of a negative size not drawn, as Matplotlib's; one negative size for all, with one face color (no
+        # depth shading, or one point), refused when drawn, as the 2-D scatter's)
+        radii = [math.sqrt(float(v)) * PT / 2 if v >= 0 else math.nan for v in sizes]
+        if len(sizes) == 1:
+            q.options["sizes"], q.options["size"] = None, radii[0]
+            q.options["finite_size"] = q.options.get("finite_size") and len(fc) == 1
+        else:
+            q.xs = [None if math.isnan(r) else x for x, r in zip(q.xs, radii)]
+            q.options["sizes"] = [0.0 if math.isnan(r) else r for r in radii]
+        return _clipped(q.svg(P), P, self.get_clip_on())
+
+    def _describe(self):
+        label = self._label
+        n = len(self._offsets3d[0])
+        what = "%d point%s in 3-D" % (n, "" if n == 1 else "s")
+        return what + (' "%s"' % label if label and not label.startswith("_") else "")
+
+    def __repr__(self):
+        return "<mpl_toolkits.mplot3d.art3d.Path3DCollection object at 0x%x>" % (id(self) & 0xffffffffffff)
 
 
 try:

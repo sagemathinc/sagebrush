@@ -40,6 +40,8 @@ const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } |
 export const accountFrom = (s: ShareStatus): AccountState => (!s.enabled ? { state: "none" } : s.me ? signedIn(s.me) : { state: "out" });
 
 export interface AccountHost {
+  /** Finish pending edits before leaving this page for sign-in or starting sign-out. False cancels both. */
+  beforeNavigate?: () => Promise<boolean>;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
   storage?: () => void;
   /** The page's own first check of the endpoint, where it makes one (the notebook page's sharing): its answer is the
@@ -168,6 +170,17 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   slot.hidden = true;
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
+  let leaving = false;
+  const navigate = async (go: () => void | Promise<void>) => {
+    if (leaving || gone) return;
+    leaving = true;
+    try {
+      if (host.beforeNavigate && !(await host.beforeNavigate())) return;
+      if (!gone) await go();
+    } finally {
+      leaving = false;
+    }
+  };
   const draw = (a: AccountState) => {
     slot.replaceChildren();
     slot.hidden = a.state === "none";
@@ -176,6 +189,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       link.className = "sbacct-in";
       link.href = signInUrl(location.pathname + location.search + location.hash);
       link.textContent = "Sign in";
+      if (host.beforeNavigate) link.onclick = (event) => {
+        if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        void navigate(() => location.assign(link.href));
+      };
       slot.append(link);
     }
     if (a.state !== "in") return;
@@ -209,7 +227,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     };
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
-    item("Sign out", () => void signOut());
+    item("Sign out", () => void navigate(signOut));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       menu.hidden = false;

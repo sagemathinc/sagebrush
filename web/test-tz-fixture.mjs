@@ -10,11 +10,12 @@ export function tamperedIndex(bytes, asked = ASKED) {
   const text = new TextDecoder().decode(bytes);
   const zones = JSON.parse(text).zones;
   const askedSha = zones[asked];
-  // (another zone whose value isn't London's and occurs exactly once in the file, so the changed byte is its own)
-  const count = (v) => text.split(`"${v}"`).length - 1;
-  const other = Object.keys(zones).find((k) => k !== asked && zones[k] !== askedSha && count(zones[k]) === 1);
-  if (!other) throw new Error("the tz fixture: no zone with a value of its own");
-  const at = text.indexOf(`"${zones[other]}"`) + 1;
+  // (another zone, in another pack than London's; the changed byte is in its own entry, `"<zone>":"<sha>"`)
+  const other = Object.keys(zones).find((k) => zones[k] !== askedSha);
+  if (!other) throw new Error("the tz fixture: no zone outside London's pack");
+  const entry = `"${other}":"`;
+  if (text.split(entry).length !== 2) throw new Error(`the tz fixture: ${other} is not there exactly once`);
+  const at = text.indexOf(entry) + entry.length;
   const out = Uint8Array.from(bytes);
   out[at] = out[at] === 0x30 ? 0x31 : 0x30; // ('0' <-> '1': still lowercase hex)
   return { bytes: out, asked, askedSha, other, at };
