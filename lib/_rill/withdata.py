@@ -15,10 +15,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
 - Errors and warnings inside expr are R's eval()'s: the frames of their "Calls:" line begin with "with ->
   with.default -> eval -> eval", then the R closure whose argument was being evaluated (a generic such as mean
   or median, by its own name), then the error's own (seq -> seq.default).  A lookup that fails, and a warning
-  that would name its caller's call, name eval's call, "eval(substitute(expr), data, enclos = parent.frame())",
-  or the closure's call when its argument was being evaluated (In mean(log10(a))).
+  that would name its caller's call, show no call (R names
+  one of its own code's), or name the closure's call when its argument was being evaluated (In mean(log10(a))).
 - data of another kind: a string or a logical is "invalid 'envir' argument of type 'character'", numbers not of
-  length one "numeric 'envir' arg not of length one", in eval's call with the frames "with -> with.default ->
+  length one "numeric 'envir' arg not of length one", with the frames "with -> with.default ->
   eval".  with() without data is with.default()'s "argument "data" is missing, with no default"; without expr,
   eval's "argument is missing, with no default".
 - break or next inside expr with no loop of its own is eval()'s "no loop for break/next, jumping to top level"
@@ -34,8 +34,8 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, pending_calls
-from .values import NULL, Lang, RList, RVector, Sym, sym
+from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, pending_calls
+from .values import NULL, Lang, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -46,12 +46,10 @@ is.null is.numeric length list max min names names<- prod range rep seq_along se
 ( { && || <- = <<- quote ~ $<- sqrt exp expm1 log log10 log2 log1p floor ceiling trunc round signif if""".split())
 
 FRAMES = ("with", "with.default", "eval", "eval")
-EVAL_CALL = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, sym("expr"))])), (None, sym("data")),
-                               ("enclos", Lang(sym("parent.frame"), []))])
 
 
 def _eval_error(message):
-    err = RError(message, EVAL_CALL)
+    err = RError(message, PLAIN)
     err.frames = FRAMES[:3]
     return err
 
@@ -99,7 +97,7 @@ def warning_call(sess):
     own = getattr(scope, "eval_call", None)
     if own is not None:
         return own
-    return TRANSFORM_EVAL_CALL if isinstance(scope, TransformScope) else EVAL_CALL
+    return PLAIN
 
 
 class NullScope(dict):
@@ -211,7 +209,7 @@ def with_(sess, call, args):
     with mem.reserve(len(data.data) if isinstance(data, RList) else 0, "character"):
         scope = _scope(data)
         if expr is None:
-            err = RError("argument is missing, with no default", EVAL_CALL)
+            err = RError("argument is missing, with no default", PLAIN)
             err.frames = FRAMES
             raise err
         if isinstance(scope, dict):
@@ -225,7 +223,7 @@ def with_(sess, call, args):
             raise NotSupported("an error inside with() called by lapply() or another function's callback")
         except _LoopJump:
             # (break or next with no loop inside expr: R's eval() has none to jump to)
-            err = RError("no loop for break/next, jumping to top level", EVAL_CALL)
+            err = RError("no loop for break/next, jumping to top level", PLAIN)
             err.frames = FRAMES
             raise err
         except RError as err:
@@ -233,7 +231,7 @@ def with_(sess, call, args):
             if err.call is None:
                 if not err.message.startswith("object '"):
                     raise NotSupported("this error inside with()")
-                err.call = EVAL_CALL
+                err.call = PLAIN
             elif err.frames is None:
                 # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
                 # primitive none, and a function that isn't found none)
@@ -258,12 +256,10 @@ def _syntactic(name):
 
 # (data.frame()'s own arguments: given to transform() they are options, not columns)
 _FRAME_OPTIONS = frozenset(("row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"))
-TRANSFORM_EVAL_CALL = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, Lang(sym("list"), [(None, sym("..."))]))])),
-                                        (None, sym("_data")), (None, Lang(sym("parent.frame"), []))])
 
 
 class TransformScope(dict):
-    """transform()'s scope: its warnings name eval(substitute(list(...)), `_data`, parent.frame()), R 4.5.3."""
+    """transform()'s scope: its warnings show no call, R's being one of its own code's."""
 
 
 def _jumps(e):

@@ -27,13 +27,13 @@
   {
    "id": "factorial-large-negative",
    "status": 0,
-   "stderr": "Warning message:\nIn gamma(x + 1) : NaNs produced\n",
+   "stderr": "Warning message:\nNaNs produced \n",
    "stdout": "[1] 7.257416e+306\n[1] Inf\n[1] NaN\n"
   },
   {
    "id": "factorial-string",
    "status": 1,
-   "stderr": "Error in x + 1 : non-numeric argument to binary operator\nCalls: factorial\nExecution halted\n",
+   "stderr": "Error: non-numeric argument to binary operator\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -99,7 +99,7 @@
   {
    "id": "zapsmall-string",
    "status": 1,
-   "stderr": "Error in abs(x[!ina]) : non-numeric argument to mathematical function\nCalls: zapsmall -> mFUN\nExecution halted\n",
+   "stderr": "Error: non-numeric argument to mathematical function\nExecution halted\n",
    "stdout": ""
   },
   {

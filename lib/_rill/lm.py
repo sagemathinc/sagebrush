@@ -14,7 +14,7 @@ the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class 
 import math
 
 from . import fmt, mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .qr import coef, decompose, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
@@ -129,9 +129,7 @@ def _build(values, exprs, labels, attrs, data, n, p, call):
     # (R 4.5.3's lm.fit refuses an infinite value, the design's before the response's)
     for which, cs in (("x", [cols[names.index(label)] for label in labels]), ("y", [cols[0]])):
         if any(math.isinf(a) for c in cs for a in c):
-            err = RError("NA/NaN/Inf in '%s'" % which, Lang(sym("lm.fit"), [
-                (None, sym("x")), (None, sym("y")), ("offset", sym("offset")), ("singular.ok", sym("singular.ok")),
-                (None, sym("..."))]))
+            err = RError("NA/NaN/Inf in '%s'" % which, PLAIN)
             err.frames = ["lm", "lm.fit"]
             raise err
     X, xnames, assign = [], [], []
@@ -190,7 +188,7 @@ def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p):
     y, X, xnames, assign, rows, dropped, frame = _build(values, exprs, labels, attrs, data, nv, p, call)
     n = len(y)
     if n == 0:
-        raise RError("0 (non-NA) cases", Lang(sym("lm.fit"), [(None, sym("x")), (None, sym("y"))]))
+        raise RError("0 (non-NA) cases", PLAIN)
     q = decompose(X, n)
     eff = qty(q, y)
     b = coef(q, eff)
