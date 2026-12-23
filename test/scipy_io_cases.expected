@@ -830,6 +830,12 @@ TypeError data type 'bad' not understood
 [('__function_workspace__', array([['a', 'b']], dtype='<U1')), ('__globals__', [])]
 > unnamed listed
 [('__function_workspace__', (1, 2), 'double'), ('a', (1, 1), 'double')]
+> unnamed fieldless struct (1, 1)
+[('__function_workspace__', array([[None]], dtype=object)), ('__globals__', [])]
+> unnamed fieldless struct (1, 3)
+[('__function_workspace__', array([[None, None, None]], dtype=object)), ('__globals__', [])]
+> unnamed fieldless struct (0, 0)
+[('__function_workspace__', array([], shape=(0, 0), dtype=object)), ('__globals__', [])]
 > text 16 b'caf\xe9'
 [('__globals__', []), ('x', array(['caf�'], dtype='<U4'))]
 > text 16 b'\xff\xfe'

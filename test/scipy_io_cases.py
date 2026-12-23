@@ -47,6 +47,9 @@ def raw_elements():
     case("unnamed global", lambda: print(sio.loadmat(file(mat(6, (1, 1), b"", three, 0x400)))["__globals__"]))
     case("unnamed text", lambda: show(file(mat(4, (1, 2), b"", el(16, b"ab")))))
     case("unnamed listed", lambda: print(sio.whosmat(file(pair, mat(6, (1, 1), b"a", three)))))
+    for dims in ((1, 1), (1, 3), (0, 0)):
+        case("unnamed fieldless struct %r" % (dims,), lambda: show(
+            file(mat(2, dims, b"", el(5, struct.pack("<i", 1)) + el(1, b""))), squeeze_me=True))
     for tag, raw, n in ((16, b"caf\xe9", 4), (16, b"\xff\xfe", 2), (17, b"\x00\xd8a\0", 2), (1, b"a\xe9", 2)):
         case("text %d %r" % (tag, raw), lambda: show(file(mat(4, (1, n), b"x", el(tag, raw)))))
 

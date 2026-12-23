@@ -459,11 +459,11 @@
     "@sagebrush/scipy-io@0.1.0": {
       "dir": "scipy-io",
       "root": "py",
-      "manifest_sha256": "cd16ce861f05266ade52160dfed39285c444af0c80f3c8a9d92cef82566106cc",
+      "manifest_sha256": "3db9e8d54ebe190cc287f59161ace4f34a8212148b37dca55563a998adab96a5",
       "files": {
         "py/scipy/io/__init__.py": "da184106d998fde279fcccb4968fd9b45036df12da1ec8de86767991980b078b",
         "py/scipy/io/_market.py": "12823658d3a508d66aa0ab6d98c35eec56c0cf6fea01f3d5c38402bda7b7e8b9",
-        "py/scipy/io/matlab.py": "7405c3d0f1618559e8057de2423330ddc220320246a952b17aa8eec672e7600f",
+        "py/scipy/io/matlab.py": "5a8866a75cb3955df6de659fcb9a8bd476bcfe2704c0ba648c76ace709865e20",
         "py/scipy/io/wavfile.py": "78360d65f93280bd0538b9bf3272f0d9873b3d093b7302433916c480fdaf302f"
       }
     }

@@ -221,7 +221,7 @@ class _Loader:
             if self.record:
                 # A fieldless struct loads as an object array of None.
                 if not fields:
-                    return self.finish(np.empty(dims, dtype=object))
+                    return finish(np.empty(dims, dtype=object))
                 # The scalar dictionary representation cannot retain an
                 # array's dimensions, field order across records, or an
                 # empty array's schema. Never resave those as cells/doubles.
