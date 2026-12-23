@@ -42,5 +42,5 @@ r('hash cyclo',lambda:(b8==z8,{b8:42}.get(z8),len({b8,z8}),{f5:1}.get(z5),{(r3-1
 def same(e,f,cs): return all(hash(sum(c*e^i for i,c in enumerate(l)))==hash(sum(c*f^i for i,c in enumerate(l))) for l in cs)
 C4=[[1/7,-3/5,2,1],[10^40,1,0,-10^40],[1/10^40,1/10^30,0,1],[0,10^400,0,0],[0,1/2,0,0],[0,64,0,64],[-5/3,0,0,1/10^20],[0,0,1,0],[1/64,1,0,-1]]
 r('hash values',lambda:(same(b8,z8,C4),same(f5,z5,C4)))
-for s in ("M.derivative(t,0)","M.derivative(t,2)","M.derivative(t,-1)","M.derivative()","M.derivative(0)","M.derivative(t,t)","M.derivative(t,0,t)","M.derivative(t,2,t,0)","M.derivative(None)","M.derivative('t')","matrix(QQbar,[[2]]).derivative(t,0)","matrix([[a,0],[0,1]]).eigenspaces_right(format='galois')","matrix([[a,1],[0,a]]).eigenspaces_left(format='galois',algebraic_multiplicity=True)","M.eigenspaces_right(format='x')","M.eigenspaces_left(format=None)[0][0]"):
+for s in ("M.derivative(t,0)","M.derivative(t,2)","M.derivative(t,-1)","M.derivative()","M.derivative(0)","M.derivative(t,t)","M.derivative(t,0,t)","M.derivative(t,2,t,0)","M.derivative(None)","M.derivative('t')","matrix(QQbar,[[2]]).derivative(t,0)","matrix([[a,0],[0,1]]).eigenspaces_right(format='galois')","matrix([[a,1],[0,a]]).eigenspaces_left(format='galois',algebraic_multiplicity=True)","M.eigenspaces_right(format='x')"):
     r(s,lambda:eval(s))

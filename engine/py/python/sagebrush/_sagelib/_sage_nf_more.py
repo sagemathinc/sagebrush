@@ -79,6 +79,8 @@ def _value_hash(x):
     K, c = x._K, x._c
     g = K.__dict__.get("_hash_gen")
     if g is None:
+        if _cyclo_order(K) is None:
+            K._gen_exact()  # (the embedding may be a rough value: 1.7 for a root of 2*x^2 - 4*x + 1)
         g = K._hash_gen = complex(K._gen_value_mp(_sa().ComplexField(64)))
     try:
         # (floats: the error of each operation, of the generator and of its powers is below 2^-48 of the sum

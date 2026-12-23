@@ -68,5 +68,9 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
+ },
+ "lib/_sage_ffmat_more.py :: FFMatrixMethods._eigenspaces :: raise NotImplementedError(\"eigenspaces over the field of a root of each factor of the characteristic polynomial (format='galois') are not available over number fields yet; format='all' gives them over QQbar\") #0": {
+  "class": "coverage",
+  "owner": "Sage number fields"
  }
 }

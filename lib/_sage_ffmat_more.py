@@ -828,7 +828,8 @@ class FFMatrixMethods:
                     raise ValueError("derivative counts must be nonnegative")
                 order += v - last
                 last = False
-            elif v is None or type(v).__name__ == "Expression" and v.is_symbol():
+            elif v is None or (v.is_symbol() if type(v).__name__ == "Expression" else
+                               getattr(v, "_sb_ring_element", False) and v in v.parent().gens()):
                 order, last = order + 1, True
             else:
                 raise TypeError("argument symb must be a symbol")
