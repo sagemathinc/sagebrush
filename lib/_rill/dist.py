@@ -5,12 +5,12 @@ longest; the result takes its attributes from the first argument, in formal orde
 argument gives NA if any argument is NA, else NaN; and a NaN computed from arguments with no missing value is R's
 "NaNs produced" warning, once per call.
 
-The numerics are published algorithms on Python's math module: the normal tail from erfc near the centre and,
-beyond, from the scaled erfc's continued fraction times exp(-x^2/2) with x^2 split exactly (so x's rounding isn't
-amplified); the normal quantile by Wichura's AS 241 (PPND16), refined by Newton steps on log pnorm in the tail
-beyond its range; the binomial and Poisson probabilities by Loader's saddle-point formulas, in doubles where a bound of
-a few ulps holds and otherwise in integers (their section says how).  The runtime's special functions (lib/_special.py)
-import NumPy at load, so they are not used here.
+The numerics, on Python's math module (each function says its formulas and errors): the normal density by its formula,
+with z and its square in two doubles; the normal tail from erfc near the centre and, beyond, from the scaled erfc's
+continued fraction times exp(-x^2/2) with x^2 split exactly; the normal quantile by Wichura's AS 241 (PPND16) and by
+Newton's steps on log pnorm beyond its range; the binomial and Poisson probabilities by Loader's saddle-point
+formulas, in doubles where a bound of a few ulps holds and otherwise in integers (their section says how).  The
+runtime's special functions (lib/_special.py) import NumPy at load, so they are not used here.
 """
 
 import functools
@@ -24,8 +24,9 @@ from . import mem
 INF = float("inf")
 NAN = float("nan")
 # (decimal expansions, each checked with mpmath to round to the right double)
-LN_SQRT_2PI = 0.918938533204672741780329736406  # log(sqrt(2 pi))
-INV_SQRT_2PI = 0.398942280401432677939946059934  # 1 / sqrt(2 pi)
+LOG_SQRT_2PI = 0.918938533204672741780329736406  # log(sqrt(2 pi))
+SQRT_2PI_INV = 0.398942280401432677939946059934  # 1 / sqrt(2 pi)
+EXP_M512 = 4.3774910370530514541214727629e-223  # exp(-512)
 SQRT1_2 = 0.707106781186547524400844362105  # 1 / sqrt(2)
 LN2 = 0.693147180559945309417232121458
 
@@ -163,6 +164,22 @@ def _log1mexp(lp):
     return _ln(-math.expm1(lp)) if lp > -LN2 else _ln1p(-math.exp(lp))
 
 
+def _product(a, b):
+    """a b for finite doubles as h + l, h the rounded product and l its error, exactly unless a b is subnormal or overflows.
+    The significands are split into halves by Theorem 6 (Rounding Error, Exactly Rounded Operations) of Goldberg, What Every
+    Computer Scientist Should Know About Floating-Point Arithmetic (1991), with m = 2^27 + 1; l is the sum of the halves' four
+    products less h, in an order in which each partial sum is a double.  frexp keeps the split from overflowing."""
+    ma, ea = math.frexp(a)
+    mb, eb = math.frexp(b)
+    t = 134217729.0 * ma
+    ah = t - (t - ma)
+    al = ma - ah
+    t = 134217729.0 * mb
+    bh = t - (t - mb)
+    bl = mb - bh
+    return a * b, math.ldexp(((ah * bh - ma * mb) + ah * bl + al * bh) + al * bl, ea + eb)
+
+
 # ---------------------------------------------------------------- normal
 
 def _erfcx(t):
@@ -223,21 +240,68 @@ def _pnorm_std(x, lower, log_p):
     return _lower(x) if x <= 0 else 1.0 - _lower(-x)
 
 
+def _half_z_squared(x, mu, sigma):
+    """z^2 / 2 as h + c, z = (x - mu) / sd not rounded, for |z| <= 55: a relative error e in z would count z^2 e times in the
+    density.  c is the small part, below 2^-40, and what is left out is below 2^-80."""
+    # (x - mu = d + dl exactly: a + b = s + ((a - s) + b) for |a| >= |b|, Goldberg 1991, The Details, Rounding Error, at the
+    # end of the proof of Theorem 6)
+    a, b = (x, -mu) if abs(x) >= abs(mu) else (-mu, x)
+    d = a + b
+    dl = (a - d) + b
+    # (scaled by a power of two so that sd is in [1/2, 1))
+    s, e = math.frexp(sigma)
+    d = math.ldexp(d, -e)
+    dl = math.ldexp(dl, -e)
+    # The remainder r = d - q s of the rounded quotient is a double: |q - d / s| <= ulp(q) / 2 gives |r| <= ulp(q) s / 2, d and
+    # q s are multiples of ulp(q) ulp(s), and s < 2^53 ulp(s), so r is less than 2^52 of these units.  With q s = h + l
+    # exactly (Theorem 6), d - h is exact by Goldberg's Theorem 11 (h is within a factor of 2 of d), so (d - h) - l is r.
+    # Then z = q + (r + dl) / s
+    q = d / s
+    h, l = _product(q, s)
+    g = (((d - h) - l) + dl) / s
+    h, l = _product(q, q)
+    return 0.5 * h, 0.5 * l + q * g
+
+
 def dnorm(x, mu, sigma, log_):
-    if math.isinf(x) and mu == x:
-        return NAN
+    """exp(-z^2 / 2) / (sqrt(2 pi) sd), z = (x - mean) / sd (R's help page Normal), or its log.  The largest errors
+    found against mpmath (rill-tests/sample-dist.py): 3.5 ulps for the density, 2.1 for the log at sd = 1.  At another sd the log
+    can be near 0, its error then being that of a difference of larger terms."""
+    # (sd = 0 is a point mass at the mean, sd = Inf a density of 0 everywhere, even at x = mean = Inf: test_9.R, d9-dnorm-edges)
     if sigma < 0:
         return NAN
+    if sigma == INF:
+        return -INF if log_ else 0.0
+    if math.isinf(x) and x == mu:
+        return NAN
     if sigma == 0:
-        return (INF if x == mu else (-INF if log_ else 0.0))
-    if math.isinf(sigma):
+        return INF if x == mu else -INF if log_ else 0.0
+    if math.isinf(x) or math.isinf(mu):
         return -INF if log_ else 0.0
-    z = (x - mu) / sigma
-    if math.isinf(z):
-        return -INF if log_ else 0.0
+    d = x - mu
+    # (past the doubles: halves of x and the mean, so that a large sd still gives its density: d9-dnorm-wide)
+    z = (x / 2 - mu / 2) / sigma * 2 if math.isinf(d) else d / sigma
     if log_:
-        return -(LN_SQRT_2PI + 0.5 * z * z + math.log(sigma))
-    return INV_SQRT_2PI * math.exp(-0.5 * z * z) / sigma
+        # (the two terms without x are added first: d9-dnorm-log-order)
+        return -(0.5 * z * z + (math.log(sigma) + LOG_SQRT_2PI))
+    if abs(z) >= 55.0:
+        # (z^2 / 2 > 1489 is past log(2^1075) + log(2^1074 / sqrt(2 pi)): 0 even for the smallest sd)
+        return 0.0
+    h, c = _half_z_squared(x / 2, mu / 2, sigma / 2) if math.isinf(d) else _half_z_squared(x, mu, sigma)
+    # (exp(-h) = exp(512 j - h) exp(-512)^j keeps the exponential a normal double, 512 j - h being exact: the density is 0 only
+    # where it rounds to 0 itself: d9-dnorm-deep, d9-dnorm-zero, d9-dnorm-end)
+    j = 0 if h <= 700.0 else 1 if h <= 1200.0 else 2
+    t = math.exp(512.0 * j - h)
+    t -= t * c
+    k = SQRT_2PI_INV / sigma
+    if k == INF:
+        # (sd < 2.3e-309: the density is finite away from the mean.  2^60 sd is exact: d9-dnorm-smallest-sd)
+        r = SQRT_2PI_INV / (sigma * 2.0 ** 60) * t * 2.0 ** 60
+    else:
+        r = k * t
+    for _ in range(j):
+        r *= EXP_M512
+    return r
 
 
 def pnorm(x, mu, sigma, lower, log_p):

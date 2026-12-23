@@ -1599,6 +1599,56 @@
    "class": "zero-sign",
    "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, for a size in [-1/2, 0) too, where R gives -0; print gives 0 in both",
    "sha256": "18667eee78fe58960bb72988bc05738b3af05d48f4eb56f4e3c60359e7e76a71"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-near-mean": {
+   "class": "r-inexact",
+   "reason": "R's densities within 5 sd of the mean are up to 8 ulps from the exact ones; exact 0.110920834679455543 and 0.0656158147746766023 (200 bits)",
+   "sha256": "4671f8b7bd9766c4c307c2b9bb48dd4b4d01344b3435e3b0ec633c7dfe9ff429"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-last": {
+   "class": "r-inexact",
+   "reason": "R gives 0 from about z = 38.57 on, where the exact density, 3.0e-324 at 38.575, still rounds to the smallest double",
+   "sha256": "f4fd85081c460977f3926ecc656cb05007c1a80c3f705b20bc85c49da94b7a9a"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-wide": {
+   "class": "r-inexact",
+   "reason": "x - mean is past the doubles, z = 3.4 is not: the exact density is 1.232219168473020e-311, its log -715.8951",
+   "sha256": "fe7550e44ea4d373e3df5b75abc74ce92f93ca46c8e6c4326364a61f358fe0d7"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-deep": {
+   "class": "r-inexact",
+   "reason": "exp(-z^2 / 2) is subnormal here and has few digits, the density isn't: exact 1.99103619048361682e-109, 9.73984679382090146e-111, 1.04123809487226171e-112 (200 bits)",
+   "sha256": "53533c63466dcba4639efda5fc300aaa68f89446d457162216740595883bd236"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-scaled": {
+   "class": "r-inexact",
+   "reason": "R's densities are up to z^2 ulps off for an sd other than 1; exact 2.10520876411209067e-196, 6.52907606020840417e-141, 5.12446552383868091e-228, 8.27396741166713996e-79, 3.01928359587538048e-19 (200 bits)",
+   "sha256": "e4c47633885ec2b78b49ce42edaf38e26564a5030cd325ab5eae2728422ec6e0"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-smallest-sd": {
+   "class": "r-inexact",
+   "reason": "z = 10: the exact density is 7.69459862670264122e+287 (200 bits), R gives Inf",
+   "sha256": "5998963e2d6ef0e7d2ae909e3cae95133848088d5a44f873cb023d4d0d19f004"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-log-order": {
+   "class": "r-inexact",
+   "reason": "another order of the sum: exact -5.270521284434292679 and -2.155229265078827807 (250 bits), R is one double further off",
+   "sha256": "ac6148f53a87b45a4887cb6f3acea9aed0ae320faa75e6b14f5461dd1bdaea98"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-zero": {
+   "class": "r-inexact",
+   "reason": "R's density is 0 from z = 38.57 on whatever sd; exact 2.40801265505495637e-126, 2.0890872494291343e-131 (200 bits)",
+   "sha256": "263cb802a096250a1f9339b94006aca679c6e55dd05f0de3b988c25994695546"
+  },
+  "rill-tests/distributions/test_9.R#d9-dnorm-end": {
+   "class": "r-inexact",
+   "reason": "R's density is 0 from z = 38.57 on whatever sd; exact 4.54366474701262891e-53, 2.54777747178159243e-53, 1.42829853391357572e-53, 6.59999566639004014e-54, 1.17820171897917061e-322, 8.108472438464496e-324, 5.56637808322559471e-325 (200 bits)",
+   "sha256": "da23d01e7be76519df0a355e11afb7f3194ef8fcd0d75fb812bb80600b351ac0"
+  },
+  "rill-tests/dist-inexact/test_1.R#r-matched-dnorm-9": {
+   "class": "r-inexact",
+   "reason": "R's density is 0 from z = 38.57 on whatever sd; at z = 40 the exact one is 1.23686027374622185e-77 (200 bits)",
+   "sha256": "be1e6be1e48efb865d5e667696ad71e56f1c7dc41a7147ed47398fb2e0f14985"
   }
  },
  "format": 1
