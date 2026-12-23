@@ -91,7 +91,7 @@ def record(fn):
     try:
         fn()
     except NotImplementedError as e:
-        assert "structured dtypes" in str(e), str(e)
+        assert "structured dtype" in str(e), str(e)
     else:
         raise AssertionError("expected a structured dtype refusal")
 
