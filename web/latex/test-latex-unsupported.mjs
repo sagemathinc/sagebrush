@@ -45,6 +45,34 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     "each package said once (pst-node and tikz-cd unsupported, fubar not found), geometry and amsmath silent, \\uspackage undefined, psmatrix and tikzcd placeholders", kinds(problems));
   check(html.includes("[psmatrix (pst-node): not drawn by the preview]") && html.includes("[tikzcd (tikz-cd): not drawn by the preview]") && !html.includes("katex-error") && !html.includes("psset"),
     "in \\[...\\], a placeholder naming the environment and its package, not KaTeX's red source", html.slice(0, 400));
+  // (a TikZ picture inside math (an equation's, a gather*'s, \[...\]): a mark where it stands and check's not-rendered
+  //  problem, one per picture, at the picture's own line, the rest of the formula drawn; never silent, never its \draw
+  //  as an unknown command; its contents still read for what they do elsewhere (Codex round 1 on #22056))
+  {
+    const t = render(doc("\\usepackage{tikz}\n", "\\[ \\begin{tikzpicture} \\draw (0,0) -- (1,1); \\node at (0,0) {A}; \\end{tikzpicture} \\]\n\\begin{gather*} x = \\begin{tikzpicture} \\draw (0,0) -- (1,0); \\end{tikzpicture} + y \\end{gather*}\nText."));
+    const k = kinds(t.problems);
+    check(k.filter((x) => x === "not-rendered:tikzpicture inside math").length === 2 && !k.some((x) => /^mathcommand:(draw|node)$/.test(x)), "a tikzpicture in math: one not-rendered problem each, no \\draw or \\node as unknown math", k);
+    // (each formula's visible mark, in KaTeX's drawing, not its MathML copy or TeX annotation)
+    const vis = t.html.split('class="katex-html"').slice(1).map((h) => h.split('class="katex-mathml"')[0]);
+    check(vis.length === 2 && vis.every((h) => h.includes("[tikzpicture]")) && !t.html.includes("katex-error") && /x.*\+.*y/s.test(vis[1].replace(/<[^>]+>/g, "")), "a tikzpicture in math: each formula's own visible mark, the formula around it drawn", vis.map((h) => h.replace(/<[^>]+>/g, "").slice(0, 60)));
+    // (a \label, a \cite and a nested picture inside one: the label's number, the citation and the inner picture's own warning)
+    const u = render(doc("\\usepackage{tikz}\n", "\\begin{equation}x=\\begin{tikzpicture}\\node {A\\label{eq}};\\end{tikzpicture}+y\\end{equation} See \\ref{eq}.\n\\[1+\\begin{tikzpicture}\\node {\\cite{a}\\begin{tikzpicture}\\node {B};\\end{tikzpicture}};\\end{tikzpicture}+3\\] See \\cite{b}.\n\\begin{thebibliography}{9}\\bibitem{a} Alpha.\\bibitem{b} Beta.\\end{thebibliography}"));
+    const ut = u.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    check(/See 1\s*\./.test(ut) && !/\?\?/.test(ut), "a \\label inside a picture in an equation: \\ref gives the equation's number", ut.slice(0, 160));
+    check(/See \[\s*2\s*\]/.test(ut) && /Alpha/.test(ut) && /Beta/.test(ut), "a \\cite inside a picture in math: cited, numbered first, kept in the list", ut.slice(-160));
+    check(kinds(u.problems).filter((x) => x === "not-rendered:tikzpicture inside math").length === 3, "a picture nested in a picture in math: its own warning", kinds(u.problems));
+    // (a \cite inside a picture in math with BibTeX's list: test-latex-cli.mjs, where the CLI runs BibTeX)
+    // (a SageTeX item in a picture in math: still an item, and a later one not blocked by it)
+    const sg = new Engine({}).update(doc("\\usepackage{tikz}\\usepackage{sagetex}\n", "\\[\\begin{tikzpicture}\\node {\\sage{1+2}};\\end{tikzpicture}\\] After \\sage{2+3}."), {});
+    check(sg.sageItems.length === 2 && sg.sageItems.every((it) => !it.err), "a \\sage inside a picture in math: both items runnable", sg.sageItems.map((it) => [it.code, it.err]));
+    // (the warning at the picture's own line: an \input file's, with its name; an align* row's, not the formula's opening)
+    const files = new Map([["/p/pic.tex", "\\begin{tikzpicture}\\draw (0,0)--(1,1);\\end{tikzpicture}\n"]]);
+    const resolve = (n) => (files.has("/p/" + n) ? { key: "/p/" + n } : files.has("/p/" + n + ".tex") ? { key: "/p/" + n + ".tex" } : { why: "not found" });
+    const lsrc = "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nText.\n\\[\nx=\\input{pic}\n+y\n\\]\n\\begin{align*}\na&=1\\\\\nb&=\\begin{tikzpicture}\\draw (0,0)--(1,0);\\end{tikzpicture}\n\\end{align*}\n\\end{document}\n";
+    const lr = new Engine({}).update(lsrc, { inputs: { files, resolve, jobname: "main" } });
+    const nr = lr.problems.filter((p) => p.kind === "not-rendered");
+    check(nr.length === 2 && /pic/.test(String(nr[0].file)) && nr[1].at === lsrc.indexOf("b&=") && !nr[1].file, "the warning at the picture: in pic.tex (named), and at the align* row's line, not the formula's opening", nr);
+  }
   const res = checkResult("cd.tex", doc(pre, "x"), { outcome: "ok", beamer: false, problems: problems.filter((p) => !p.kind.startsWith("not-")), frames: [], sage: [] }, []);
   check(JSON.stringify(res.problems.map((p) => [p.line, p.severity, p.message])) === JSON.stringify([
     [2, "warning", "package pst-node is not supported in the preview yet"], [3, "error", "Undefined control sequence \\uspackage"],
@@ -165,6 +193,67 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     "each mark on its name, in an option'd, spaced list, and on the command", pl);
 }
 
+// ---- an environment ended by another's \end, or never ended (#19368): LaTeX stops ("\begin{itemize} on input line 3
+//      ended by \end{itemise}"), so check says so, at the \end, with the \begin's line; a matched one, a user
+//      environment wrapping another, and one begun in a brace group say nothing
+{
+  const said = (body, pre = "") => {
+    const text = doc(pre, body), r = new Engine({}).update(text, {});
+    const res = checkResult("e.tex", text, { outcome: "ok", beamer: false, problems: classify(r.problems, NAMES), frames: [], sage: [] }, []);
+    return res.problems.map((p) => [p.line, p.severity, p.message]);
+  };
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const a = said("\\begin{itemize}\n\\item a\n\\end{itemise}");
+  check(eq(a, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{itemise}: LaTeX stops here (\\end{itemize} expected)"]]), "\\end{itemise} for \\begin{itemize}: an error at the \\end", a);
+  const b = said("\\begin{itemize}\n\\item a\n\\end{enumerate}");
+  check(eq(b, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{enumerate}: LaTeX stops here (\\end{itemize} expected)"]]), "\\end{enumerate} for \\begin{itemize}: an error", b);
+  const c = said("\\begin{itemize}\n\\item a");
+  check(eq(c, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{document}: LaTeX stops here (a missing \\end{itemize})"]]), "\\begin{itemize} never ended: an error at \\end{document}", c);
+  const ok = said("\\begin{itemize}\n\\item a\n\\begin{enumerate}\\item b\\end{enumerate}\n\\end{itemize}\n\\begin{center}x\\end{center}");
+  check(eq(ok, []), "matched environments, nested: nothing said", ok);
+  const user = said("\\begin{foo}\\item a\\end{foo}", "\\newenvironment{foo}{\\begin{itemize}}{\\end{itemize}}\n");
+  check(eq(user, []), "a user environment whose end code ends the one its begin code began: nothing said", user);
+  const brace = said("{\\begin{itemize}\\item a}\n\\end{itemize}");
+  check(eq(brace, []), "begun in a brace group (beamer's \\only<1>{\\begin{x}}): not compared", brace);
+  // (a theme's verbatim command the preview doesn't know, its argument read as code: from there on, not compared)
+  const verb = said("\\begin{itemize}\n\\item \\myverb{\\begin{center}}\n\\end{itemize}");
+  check(eq(verb.filter((p) => /ended by/.test(p[2])), []), "an \\begin in an unknown command's braces: not compared after it", verb);
+  // (the review's round 1: documents pdfLaTeX compiles say nothing; the ones it rejects are said)
+  const ended = (list) => list.filter((p) => /ended by/.test(p[2]));
+  for (const [body, pre, what] of [
+    ["\\verb |Use \\begin{itemize}|", "", "\\verb with a space before its delimiter: verbatim"],
+    ["\\code|\\begin{itemize}|", "\\newcommand{\\code}{\\verb}\n", "\\verb reached through a macro: verbatim"],
+    ["\\begin{center}\n\\begin{verbatim}\n\\end {verbatim}\n\\end{verbatim}\n\\end{center}", "", "\"\\end {verbatim}\" inside verbatim is text"],
+    ["\\begin{itemize}\\item a\\ifdefined\\item\\end{itemize}\\fi", "", "\\ifdefined on a name LaTeX defines: not compared after it"],
+    ["\\begin{itemize}\\item a\\ifx\\pdfoutput\\undefined\\else\\end{itemize}\\fi", "", "\\ifx on such a name: not compared after it"],
+  ]) { const r = ended(said(body, pre)); check(eq(r, []), what, r); }
+  // (round 2: such a conditional that neither begins nor ends an environment changes nothing after it)
+  for (const [cond, what] of [["\\ifdefined\\showsolutions Answer: 42.\\fi", "\\ifdefined"], ["\\ifx\\showsolutions\\undefined\\else Answer.\\fi", "\\ifx"],
+    ["\\ifcsname showsolutions\\endcsname Answer.\\fi", "\\ifcsname"], ["\\ifdefined\\showsolutions \\begin{center}A\\end{center}\\fi", "a whole environment in the branch"]]) {
+    const r = ended(said(cond + "\n\\section{Exercises}\n\\begin{itemize}\n\\item A\n\\end{enumerate}"));
+    check(eq(r.map((p) => [p[0], p[2].split(":")[0]]), [[7, "\\begin{itemize} on line 5 ended by \\end{enumerate}"]]), `after a finished ${what} conditional that leaves the environments as they were: a later mismatch still said`, r);
+  }
+  const eqx = said("\\begin{equation}x=1\\end{equationx}");
+  check(eq(ended(eqx).map((p) => p[2]), ["\\begin{equation} on line 3 ended by \\end{equationx}: LaTeX stops here (\\end{equation} expected)"]), "in an equation (the walk draws it from its source): said", eqx);
+  const pic = said("\\begin{itemize}\\item a\\begin{picture}(1,1)");
+  check(eq(ended(pic).map((p) => p[2].split(":")[0]), ["\\begin{picture} on line 3 ended by \\end{document}", "\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended picture in an unended itemize: both said", pic);
+  const bg = said("\\begin{itemize}\\item a\\begingroup x");
+  check(eq(ended(bg).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended itemize under a \\begingroup: said", bg);
+  const sp = said("\\begin{itemize}\\item a\\end{itemize }");
+  check(eq(ended(sp).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{itemize }"]), "names compared as written, spaces kept", sp);
+  // (an edit above the \begin: the line said moves with it, the reused events' marker too)
+  {
+    const body = "\\section{One}\nabc\n\\section{Two}\n\\begin{itemize}\n\\item B\n\\end{itemise}";
+    const text = doc("", body), e = new Engine({});
+    e.update(text, {});
+    const at = text.indexOf("abc") + 1, text2 = text.slice(0, at) + "\n" + text.slice(at);
+    const r = e.update(text2, { edit: { start: at, end: at, text: "\n" } });
+    const res = checkResult("e.tex", text2, { outcome: "ok", beamer: false, problems: classify(r.problems, NAMES), frames: [], sage: [] }, []);
+    const got = ended(res.problems.map((p) => [p.line, p.severity, p.message]));
+    check(eq(got.map((p) => [p[0], p[2].split(":")[0]]), [[9, "\\begin{itemize} on line 7 ended by \\end{itemise}"]]), "after an edit above: the \\begin's line and the \\end's, as a fresh check says", got);
+  }
+}
+
 // the document's own package beside it is read, as LaTeX reads it (once, @ a letter, its option declarations taking
 // their arguments): its macros draw (A017's \fg, A048's \cA were red); \let to a command only KaTeX has is an alias
 // (A062's \let\D\Delta was red), and \let\x\undefined stays an undefine for \ifx
@@ -177,6 +266,96 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(!/color:#cc0000/.test(html) && !/katex-error/.test(html) && !r.problems.some((p) => p.kind === "mathcommand"), "a local package's macros and \\let to KaTeX's commands are drawn", r.problems);
   check(/\bsame\b/.test(text) && !/BAD/.test(text), "\\let\\x\\undefined still undefines", text.slice(0, 200));
   check(/a@b/.test(text) && !/2020\/01\/01|draft/.test(text), "@ is back to other after the package, and its declarations print nothing", text.slice(0, 200));
+}
+// its options run their code, each line pdflatex's (#18137): in the order declared, or, \ProcessOptions*, given; the class's
+// that it declares; \DeclareOption*'s with \CurrentOption; \ExecuteOptions' first; those passed to it, each file its own
+{
+  const run = (cls, use, files) => {
+    const resolve = (n) => (Object.hasOwn(files, n) ? { key: "/p/" + n } : { why: "not found" });
+    return new Engine({}).update("\\documentclass" + cls + "{article}" + use + "\n\\begin{document}\nR: \\result.\n\\end{document}\n", { inputs: { files: new Map(Object.entries(files).map(([k, v]) => ["/p/" + k, v])), resolve, jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, "").trim();
+  };
+  const D = "\\def\\result{}\\def\\add#1{\\edef\\result{\\result#1}}", OPTS = D + "\\DeclareOption{a}{\\add{a}}\\DeclareOption{b}{\\add{b}}\\DeclareOption{twocolumn}{\\add{t}}\\DeclareOption*{\\add{(\\CurrentOption)}}";
+  const got = [
+    run("", "\\usepackage[draft]{mydefs}", { "mydefs.sty": "\\def\\result{default}\\DeclareOption{draft}{\\def\\result{draft}}\\ProcessOptions\\relax" }),
+    run("", "\\usepackage[b,zz,a]{m}", { "m.sty": OPTS + "\\ProcessOptions\\relax" }), run("", "\\usepackage[b,zz,a]{m}", { "m.sty": OPTS + "\\ProcessOptions*\\relax" }),
+    run("[twocolumn,12pt]", "\\usepackage[a]{m}", { "m.sty": OPTS + "\\ExecuteOptions{b}\\ProcessOptions\\relax" }), run("", "\\usepackage{m}", { "m.sty": OPTS + "\\ProcessOptions\\relax" }),
+    run("", "\\usepackage[b]{o}", { "o.sty": "\\DeclareOption*{\\PassOptionsToPackage{\\CurrentOption}{m}}\\ProcessOptions\\relax\\RequirePackage[a]{m}", "m.sty": OPTS + "\\ProcessOptions\\relax" }),
+  ];
+  check(got.join(" ") === "R: draft. R: ab(zz). R: b(zz)a. R: bat. R: . R: ab.", "a local package's options run", got);
+  // (each rule of LaTeX's option lists, the last column what pdflatex prints: class options, preamble, \\usepackage's, m.sty)
+  const AB = "\\DeclareOption{a}{\\add a}\\DeclareOption{b}{\\add b}", REST = "\\DeclareOption*{\\add{(\\CurrentOption)}}", P = "\\ProcessOptions\\relax", S = "\\ProcessOptions*\\relax";
+  for (const [cls, pre, opt, sty, want] of [
+    ["", "", "[a]", AB + P + P, "a"],
+    ["", "", "[z]", AB + REST + P + P, "(z)(z)"],
+    ["[b,b]", "", "[a]", AB + S, "ba"],
+    ["[b,z]", "", "[a,b,b]", AB + REST + S, "ba"],
+    ["[b,z]", "", "[a,b,b,z,z]", AB + REST + P, "ab(z)(z)"],
+    ["", "", "[a,b,a]", AB + P, "ab"],
+    ["", "", "[*]", "\\DeclareOption*{\\add X}" + P, "X"],
+    ["", "", "[{a,b},{a}]", AB + REST + P, "(a,b)a"],
+    ["", "", "[ color = blue , a b ]", REST + P, "(color=blue)(ab)"],
+    ["", "", "[ab]", "\\DeclareOption{a b}{\\add 1}\\DeclareOption{ ab}{\\add 2}" + REST + P, "(ab)"],
+    ["", "", "", AB + "\\ExecuteOptions{b,a,z, b}\\add{[\\CurrentOption]}", "bab[]"],
+    ["", "", "[a]", "\\DeclareOption{b}{\\add{b\\CurrentOption}}\\DeclareOption{a}{\\ExecuteOptions{b}\\add{a\\CurrentOption}}" + P + "\\add{(\\CurrentOption)}", "bbaa()"],
+    ["", "", "", "\\DeclareOption*{\\add X}\\ExecuteOptions{q}", ""],
+    ["", "", "[a,b]", "\\DeclareOption{a}{\\add a\\DeclareOption{b}{\\add B}}\\DeclareOption{b}{\\add b}" + P, "aB"],
+    ["", "", "[,a,,b,]", AB + REST + P, "ab"],
+    ["", "", "[blue]", "\\def\\result{no}\\def\\blue{blue}\\DeclareOption*{\\ifx\\CurrentOption\\blue\\def\\result{yes}\\fi}" + P, "yes"],
+    ["", "", "[blue]", "\\def\\result{no}\\def\\blue{blue}\\DeclareOption{blue}{\\ifx\\CurrentOption\\blue\\def\\result{yes}\\fi}" + P, "yes"],
+    ["", "", "[a]", AB + P + "\\ifx\\CurrentOption\\@empty\\add E\\else\\add N\\fi", "aE"],
+    ["", "", "[a]", AB + "\\ifx\\CurrentOption\\@empty\\add E\\else\\add N\\fi\\ExecuteOptions{a}\\ifx\\CurrentOption\\@empty\\add E\\else\\add N\\fi", "EaE"],
+    ["", "\\PassOptionsToPackage{a,q}{m}", "[a]", REST + P, "(a)(q)(a)"],
+    ["", "\\PassOptionsToPackage{b}{m}\\PassOptionsToPackage{q}{m}", "[a,b]", AB + REST + S, "b(q)ab"],
+    ["", "\\def\\dest{m}\\PassOptionsToPackage{a}{\\dest,o}", "", REST + P, ""],
+    ["", "", "[a]", "\\DeclareOption{a}{\\add 1}\\DeclareOption{b}{\\add b}\\DeclareOption{a}{\\add 2}" + P, "2"],
+    ["", "", "[a,b]", "\\DeclareOption{a}{\\add 1}\\DeclareOption{b}{\\add b}\\DeclareOption{a}{\\add 2}" + P, "2b"],
+    ["", "\\def\\pick{a,b}", "[\\pick]", AB + P, "ab"],
+    ["", "", "[a]", "\\def\\nm{a}\\DeclareOption{\\nm}{\\add a}" + P, "a"],
+    ["", "", "[a]", "\\DeclareOption{a}{\\add a}\\DeclareOption*{\\PassOptionsToPackage\\CurrentOption{n}}" + P + "\\RequirePackage{n}", "a"],
+    ["", "", "[a]", AB + "\\ProcessOptions \\relax\\DeclareOption{a}{\\add c}" + P, "ac"],
+    ["", "", "[z]", "\\DeclareOption*{\\OptionNotUsed\\add n}" + P, "n"],
+    ["", "", "[a,b,a]", AB + S, "aba"],
+    ["", "", "[a,b,a,z,z]", AB + REST + S, "aba(z)(z)"],
+    ["[b,a,b]", "", "[a,z]", AB + REST + S, "ba(z)"],
+    ["[b,b]", "", "", AB + S, "b"],
+    ["[b]", "", "[a,b]", AB + S, "ba"],
+    ["", "", "[a,b,a]", AB + S + S, "aba"],
+    ["[a]", "", "[a,b]", AB + REST + S + S, "ab(a)(b)"],
+    ["", "", "[a,z]", AB + REST + P + P, "a(z)(z)"],
+    ["[a]", "", "[a,z]", AB + REST + P + P, "a(z)(z)"],
+    ["", "", "[a,a,a]", AB + REST + P, "a"],
+    ["", "", "[a,z]", AB + REST + P + S, "a(z)(a)(z)"],
+    ["", "", "[a]", AB + "\\ExecuteOptions{a}" + P, "aa"],
+    ["", "", "[a]", AB + "\\ExecuteOptions{a,a}" + P, "aaa"],
+    ["", "", "[a]", AB + P + "\\ExecuteOptions{a}\\add{(\\CurrentOption)}", "a()"],
+    ["", "", "", "\\DeclareOption{a}{\\add a}\\ExecuteOptions{ a , a b}", "a"],
+    ["", "", "[a]", "\\DeclareOption{a}{\\add{1\\CurrentOption}}" + P + "\\DeclareOption*{\\add{D}}" + P, "1a"],
+    ["", "", "[color={red,blue},{x,y}]", REST + P, "(color=red,blue)(x,y)"],
+    ["", "", "[color={ red , blue }]", REST + P, "(color= red , blue )"],
+    ["", "", "[a]", "\\DeclareOption*{\\PassOptionsToPackage\\CurrentOption{n}}" + P + "\\RequirePackage{n}\\add{:}", "n:"],
+    ["", "\\def\\dest{m}\\PassOptionsToPackage{a}{\\dest}", "[]", P, ""],
+    ["", "\\def\\dest{m}\\PassOptionsToPackage{a}{\\dest}", "", AB + P, "a"],
+    ["", "\\PassOptionsToPackage{a}{ m }", "", AB + P, ""],
+    ["", "", "[" + "a,".repeat(64) + "b]", "\\DeclareOption{a}{}\\DeclareOption{b}{\\add b}" + P, "b"],
+    ["", "", "[a]", "\\DeclareOption{a}{\\add a\\def\\y{Y}}" + P + "\\add{\\y}", "aY"],
+    ["[z]", "", "", AB + REST + P, ""],
+    // (spaces: those typed are dropped before macros are expanded, one from a macro stays; a group after a space, or alone
+    //  between two, without its braces)
+    ["", "", "", "\\def\\q{a, b}" + AB + "\\ExecuteOptions{\\q}" + P, "a"],
+    ["", "\\def\\q{a, b}", "[\\q]", AB + "\\DeclareOption*{}" + P, "a"],
+    ["", "\\def\\q{a, b}", "[\\q]", AB + REST + P, "a( b)"],
+    ["", "", "[k = {a, b}]", REST + P, "(k=a)(b)"],
+    ["", "", "[k={a, b}]", REST + P, "(k=a, b)"],
+    ["", "", "[{ a , z } ,b]", AB + REST + P, "b( a )( z )"],
+    ["", "", "[{a,b}]", AB + REST + P, "ab"],
+    // (an option's code is gone once it has run, for \ExecuteOptions too; declared again by a later one, it runs again)
+    ["[draft]", "", "[proof]", "\\DeclareOption{draft}{\\add D}\\DeclareOption{proof}{\\ExecuteOptions{draft}\\add P}" + P, "DP"],
+    ["[a]", "", "[b]", "\\DeclareOption{b}{\\add{b}}\\DeclareOption{a}{\\add{a}\\DeclareOption{b}{\\add{A}}}" + P, "baA"],
+    ["[b]", "", "[{a}]", "\\DeclareOption{b}{\\add{b}\\DeclareOption{b}{\\add{B}}}\\DeclareOption{a}{\\ExecuteOptions{b}\\add{a}}" + S, "ba"],
+  ]) {
+    const h = run(cls, pre + "\\usepackage" + opt + "{m}", { "m.sty": D + sty, "n.sty": "\\DeclareOption{a}{\\add{n}}\\ProcessOptions\\relax" });
+    check(h === "R: " + want + "." || (!want && h === "R: ."), "options " + cls + pre + opt + " " + sty + ": " + want, h);
+  }
 }
 // (Codex round 1 on #18131: @ restored by an assignment, not as literal characters; \let to KaTeX's command and back
 // without a loop; an alias that doesn't follow a later redefinition; \let to an undefined command stays undefined; \ifx
