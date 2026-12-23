@@ -77,3 +77,4 @@ b - 2*pi hash => True | <class 'bool'>
 b - 2*pi latex => -3.14159265358980? | <class 'str'>
 b - 2*pi sum => -5.28318530717959? | Symbolic Ring
 480 0
+[[False, False, False, False], [False, False, False, False], [False, False, False, False], [False, False, False, False], [False, False, False, False]]
