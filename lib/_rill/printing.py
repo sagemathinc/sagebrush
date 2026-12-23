@@ -86,6 +86,10 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
         from .noquote import show
         show(sess, v, digits, width, max_print, given)
         return
+    if list(getattr(v.attrs.get("class"), "data", ())) == ["rle"] and isinstance(v, RList):
+        from .runs import show
+        show(sess, v, digits)
+        return
     if max_print is not None:
         raise NotSupported("print(max =) of a value with attributes")
     extra = [k for k in v.attrs if k not in PLAIN_ATTRS]

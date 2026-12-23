@@ -1,0 +1,1159 @@
+{
+ "cases": [
+  {
+   "id": "rle-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:3] 2 3 1\n  values : num [1:3] 1 2 3\n"
+  },
+  {
+   "id": "rle-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\n[1] 2 3 1\n\n$values\n[1] 1 2 3\n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2 2 3\n"
+  },
+  {
+   "id": "rle-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"double\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : chr [1:2] \"a\" \"b\"\n"
+  },
+  {
+   "id": "rle-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"character\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\n[1] 2 1\n\n$values\n[1]  TRUE FALSE\n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE  TRUE FALSE\n"
+  },
+  {
+   "id": "rle-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"logical\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"double\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:3] 1 1 1\n  values : num [1:3] NaN NaN NA\n"
+  },
+  {
+   "id": "rle-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\n[1] 1 1 1\n\n$values\n[1] NaN NaN  NA\n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN NaN  NA\n"
+  },
+  {
+   "id": "rle-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "rle-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"logical\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\ninteger(0)\n\n$values\ninteger(0)\n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n"
+  },
+  {
+   "id": "rle-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\ninteger(0)\n\n$values\ncharacter(0)\n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int(0) \n  values : logi(0) \n"
+  },
+  {
+   "id": "rle-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n"
+  },
+  {
+   "id": "rle-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"logical\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"double\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2\n"
+  },
+  {
+   "id": "rle-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: Named int [1:2] 1 2\n - attr(*, \"names\")= chr [1:2] \"\" \"\"\n  values : Named num [1:2] 1 2\n - attr(*, \"names\")= chr [1:2] \"a\" \"\"\n"
+  },
+  {
+   "id": "rle-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\n    \n1 2 \n\n$values\na   \n1 2 \n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 2\n"
+  },
+  {
+   "id": "rle-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : cplx [1:2] 0+1i 0+2i\n"
+  },
+  {
+   "id": "rle-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\n[1] 2 1\n\n$values\n[1] 0+1i 0+2i\n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i 0+1i 0+2i\n"
+  },
+  {
+   "id": "rle-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"complex\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 2\n  values : num 0\n"
+  },
+  {
+   "id": "rle-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\n[1] 2\n\n$values\n[1] 0\n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0\n"
+  },
+  {
+   "id": "rle-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "rle-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"integer\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "rle-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : num [1:2] Inf -Inf\n"
+  },
+  {
+   "id": "rle-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$lengths\n[1] 2 1\n\n$values\n[1]  Inf -Inf\n\n[1] \"lengths\" \"values\" \n[1] \"rle\"\n"
+  },
+  {
+   "id": "rle-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : num [1:2] 1 2\n"
+  },
+  {
+   "id": "rle-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : num [1:2] 1.23 2\n"
+  },
+  {
+   "id": "rle-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n[1] 1 2\n$lengths\n[1] 2 1\n\n[1] \"list\"\n[1] 2\n[1] TRUE\n"
+  },
+  {
+   "id": "rle-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:52] 1 1 1 1 1 1 1 1 1 1 ...\n  values : chr [1:52] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\" \"j\" \"k\" \"l\" \"m\" \"n\" \"o\" \"p\" ...\n"
+  },
+  {
+   "id": "rle-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"a\" \"b\"\n"
+  },
+  {
+   "id": "rle-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "rle-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "rle-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2\n"
+  },
+  {
+   "id": "rle-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'times' value \n"
+  },
+  {
+   "id": "rle-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "rle-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "rle-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "rle-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2 3\n[1] 2\n"
+  },
+  {
+   "id": "rle-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$names\n[1] \"lengths\" \"values\" \n\n$class\n[1] \"rle\"\n\n"
+  },
+  {
+   "id": "rle-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : num [1:2] 1 2\n"
+  },
+  {
+   "id": "rle-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: Named int 1\n - attr(*, \"names\")= chr \"\"\n  values : Named num 1\n - attr(*, \"names\")= chr \"a\"\n"
+  },
+  {
+   "id": "rle-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: Named int 2\n - attr(*, \"names\")= chr \"\"\n  values : Named num 1\n - attr(*, \"names\")= chr \"b\"\n"
+  },
+  {
+   "id": "rle-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: Named int [1:2] 1 1\n - attr(*, \"names\")= chr [1:2] \"b\" \"\"\n  values : Named num [1:2] 1 2\n - attr(*, \"names\")= chr [1:2] \"a\" \"b\"\n"
+  },
+  {
+   "id": "rle-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : num [1:2] 3.141593 314.159265\n"
+  },
+  {
+   "id": "rle-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : num [1:2] 3.14 314.16\n"
+  },
+  {
+   "id": "rle-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : num [1:2] 3.141593 314.159265\n"
+  },
+  {
+   "id": "rle-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : num [1:2] 3.141592654 1.234567890e+05\n"
+  },
+  {
+   "id": "rle-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : num [1:2] 1.234568e+05 1.234000e-05\n"
+  },
+  {
+   "id": "rle-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : chr [1:2] \"a\" \"b\"\n"
+  },
+  {
+   "id": "rle-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:60] 1 1 1 1 1 1 1 1 1 1 ...\n  values : chr [1:60] \"1\" \"2\" \"3\" \"4\" \"5\" \"6\" \"7\" \"8\" \"9\" \"10\" \"11\" \"12\" \"13\" \"14\" ...\n"
+  },
+  {
+   "id": "rle-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:30] 1 1 1 1 1 1 1 1 1 1 ...\n  values : chr [1:30] \"name1\" \"name2\" \"name3\" \"name4\" \"name5\" \"name6\" \"name7\" \"name8\" ...\n"
+  },
+  {
+   "id": "rle-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: Named int [1:2] 1 1\n - attr(*, \"names\")= chr [1:2] \"b\" \"\"\n  values : Named chr [1:2] \"x\" \"y\"\n - attr(*, \"names\")= chr [1:2] \"a\" \"b\"\n"
+  },
+  {
+   "id": "rle-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 2 1\n  values : num [1:2] 1 2\n[1] TRUE\n"
+  },
+  {
+   "id": "rle-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n"
+  },
+  {
+   "id": "rle-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n"
+  },
+  {
+   "id": "rle-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:12] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:12] 92830.5 -30375 -167698.5 -54521.5 -135960.8 ...\n"
+  },
+  {
+   "id": "rle-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:11] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:11] NA -46910.5 -68903.88 113948.5 -26300 ...\n"
+  },
+  {
+   "id": "rle-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] -1.9 -36 -75.54535 -41.419 30.3 ...\n"
+  },
+  {
+   "id": "rle-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:12] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:12] 8.209939e-04 9.606512e-12 9.656000e+07 1.400000e+14 2.148695e-06 ...\n"
+  },
+  {
+   "id": "rle-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:3] 1 1 1\n  values : num [1:3] 0.8784809 0.7194334 0.5599579\n"
+  },
+  {
+   "id": "rle-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:4] 1 1 1 1\n  values : num [1:4] 5.000000e-01 3.982000e-01 9.349203e-01 7.753000e-08\n"
+  },
+  {
+   "id": "rle-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:9] 1 1 1 1 1 1 1 1 1\n  values : num [1:9] 14 -66.7 4 Inf -40.67918 ...\n"
+  },
+  {
+   "id": "rle-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] 28.10068 -66.3 2.12437 -88 -87.109 ...\n"
+  },
+  {
+   "id": "rle-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:11] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:11] 158523.12 -25561.5 -40598.5 -34183.75 -34272.5 ...\n"
+  },
+  {
+   "id": "rle-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:7] 1 1 1 1 1 1 1\n  values : num [1:7] -99.1 -13.164902 -91.1 94.97 1.680035 ...\n"
+  },
+  {
+   "id": "rle-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:20] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:20] -13.8 -6.08486 49.9 -71.78 -69.43729 ...\n"
+  },
+  {
+   "id": "rle-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:4] 1 1 1 1\n  values : num [1:4] 0.8553131 0.2500246 0.5707525 0.2673098\n"
+  },
+  {
+   "id": "rle-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:6] 1 1 1 1 1 1\n  values : num [1:6] 0.3279261 0.9136218 0.6903351 0.7559173 0.8055698 ...\n"
+  },
+  {
+   "id": "rle-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 1\n  values : num 3.279e-06\n"
+  },
+  {
+   "id": "rle-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:5] 1 1 1 1 1\n  values : num [1:5] 0.56 0.24 0.1 0.5 0.6\n"
+  },
+  {
+   "id": "rle-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:9] 1 1 1 1 1 1 1 1 1\n  values : num [1:9] 0.5215239 0.447785 0.8809913 0.1640382 0.8511899 ...\n"
+  },
+  {
+   "id": "rle-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:6] 1 1 1 1 1 1\n  values : num [1:6] 0.1620628813 0.3465421777 0.3633121929 0.3581269868 0.5569615745 ...\n"
+  },
+  {
+   "id": "rle-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:20] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:20] 2.500000e-06 7.800000e-06 3.690000e+11 7.405185e+11 5.000000 ...\n"
+  },
+  {
+   "id": "rle-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:6] 1 1 1 1 1 1\n  values : num [1:6] 1.6020e-06 7.7185e+06 6.3974e+14 8.0000 5.0949e+02 ...\n"
+  },
+  {
+   "id": "rle-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : num [1:2] 0.1429753 0.2000007\n"
+  },
+  {
+   "id": "rle-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] 63766 -47699 67223 5225 -114976 ...\n"
+  },
+  {
+   "id": "rle-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] 7.000000e-07 3.045000e+14 7.000000e+10 4.091725e+04 4.410000e+07 ...\n"
+  },
+  {
+   "id": "rle-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:12] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:12] 6.322780e+11 5.410000e-01 9.420000e+09 6.853834e+14 3.292000e+11 ...\n"
+  },
+  {
+   "id": "rle-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:7] 1 1 1 1 1 1 1\n  values : num [1:7] -107412.5 -73683.75 45819.125 53636 106548.5 20462.125 9768\n"
+  },
+  {
+   "id": "rle-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] -125088.8 -119473.9 -148686.5 143249.5 -165863 ...\n"
+  },
+  {
+   "id": "rle-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : num [1:2] 71 -99.44\n"
+  },
+  {
+   "id": "rle-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] 184896 -112697.88 142281.12 17577.12 58882.12 ...\n"
+  },
+  {
+   "id": "rle-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:20] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:20] 1 65.71 -73.25 -65.3175 -79.942 ...\n"
+  },
+  {
+   "id": "rle-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : num [1:2] 1.830003e+07 4.591016e-07\n"
+  },
+  {
+   "id": "rle-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:20] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:20] 9.300000e+11 1.300330e+01 2.000000e-04 6.617651e-13 3.262628e-09 ...\n"
+  },
+  {
+   "id": "rle-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:9] 1 1 1 1 1 1 1 1 1\n  values : num [1:9] 49.1 88.152 32.22467 84 33.6 87.2 99.25 -3.74 19.6\n"
+  },
+  {
+   "id": "rle-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:3] 1 1 1\n  values : cplx [1:3] -1.66e+05+4.05828e-08i 8.35e+12+6.00000e+14i 7.00e+06-7.61150e+04i\n"
+  },
+  {
+   "id": "rle-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:3] 1 1 1\n  values : cplx [1:3] 3.84e-03+34786.2i 1.30e+05-18.134i -1.09e+05+3685.6i\n"
+  },
+  {
+   "id": "rle-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:5] 1 1 1 1 1\n  values : cplx [1:5] 6.00e+01+2.31723e-03i 6.09e-09+2.39210e+04i 5.43e-04+1.58323e+05i ...\n"
+  },
+  {
+   "id": "rle-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : cplx [1:2] -28.8-7.6i -53600+77549i\n"
+  },
+  {
+   "id": "rle-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:9] 1 1 1 1 1 1 1 1 1\n  values : num [1:9] 7.343965197906e-15 7.180641905471e-07 4.172343270849e+01 7.476085605812e-08 6.670405798340e-20 ...\n"
+  },
+  {
+   "id": "rle-122",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:7] 1 1 1 1 1 1 1\n  values : num [1:7] 4.9739331923477e-08 4.3608593981755e+05 2.5373159431647e-15 6.6067812788367e-11 2.3804415428469e+18 ...\n"
+  },
+  {
+   "id": "rle-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:8] 1 1 1 1 1 1 1 1\n  values : num [1:8] 3.14648441892161e+16 8.98371416534413e-13 7.94928048285653e+05 8.60738229192150e-05 2.29391775197550e+12 ...\n"
+  },
+  {
+   "id": "rle-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] 629397.84063125 -385692.94468298 -430226.13073782 35008.42726378 -889672.56210162 ...\n"
+  },
+  {
+   "id": "rle-125",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:7] 1 1 1 1 1 1 1\n  values : num [1:7] 295705.93284 -808449.984132 521478.360905 19754.430249 911682.380138 ...\n"
+  },
+  {
+   "id": "rle-126",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:8] 1 1 1 1 1 1 1 1\n  values : num [1:8] 123864.2972369 -725400.791141813 -826823.476739244 111919.467091714 391976.343362495 ...\n"
+  },
+  {
+   "id": "rle-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:9] 1 1 1 1 1 1 1 1 1\n  values : num [1:9] -537789.428663 646243.09484 459179.141718 249971.993207 751698.780702 ...\n"
+  },
+  {
+   "id": "rle-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:7] 1 1 1 1 1 1 1\n  values : num [1:7] -792759.750171658 -953091.912455719 253108.97114893 -598640.510894532 748654.404799844 ...\n"
+  },
+  {
+   "id": "rle-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:6] 1 1 1 1 1 1\n  values : num [1:6] 3.201468833e-01 1.311132479e-09 8.804433724e+05 8.445446849e-01 8.740307203e-14 ...\n"
+  },
+  {
+   "id": "rle-130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:14] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:14] 5.796088085270e+04 2.689866703570e+14 7.171034058056e-16 1.152973453389e+15 4.374587861931e-06 ...\n"
+  },
+  {
+   "id": "rle-131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:12] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:12] 7.71804358932132e+04 8.10749534288349e+12 7.94707185833712e+12 6.52169509872270e+02 8.57721729695343e-08 ...\n"
+  },
+  {
+   "id": "rle-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:9] 1 1 1 1 1 1 1 1 1\n  values : num [1:9] 5.5488583698e-20 7.7734316322e-17 8.4893187746e+02 4.9696367009e-17 3.9790940170e+05 ...\n"
+  },
+  {
+   "id": "rle-133",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] 0.767409425002087 0.96911260877195 0.186333125538589 0.531163409442051 0.932866503762014 ...\n"
+  },
+  {
+   "id": "rle-134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:9] 1 1 1 1 1 1 1 1 1\n  values : num [1:9] 7.65849377744208e-02 6.65727812825251e+01 3.38119252893888e-18 1.61105974947304e-05 4.63225069429286e-18 ...\n"
+  },
+  {
+   "id": "rle-135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:8] 1 1 1 1 1 1 1 1\n  values : num [1:8] -933872.1638858 998284.4054224 -719683.8515171 -167783.6256949 496579.6497595 ...\n"
+  },
+  {
+   "id": "rle-136",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:14] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:14] 3.088004127e+03 5.901308523e+02 5.295166076e-08 6.906651620e+13 4.707621951e-14 ...\n"
+  },
+  {
+   "id": "rle-137",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:10] 1 1 1 1 1 1 1 1 1 1\n  values : num [1:10] -418898.51857 -127641.48716 956750.9969 -152351.50236 520790.31026 ...\n"
+  },
+  {
+   "id": "rle-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:14] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:14] -869811.743593 907143.604856 -184352.688365 906732.43597 -634158.953072 ...\n"
+  },
+  {
+   "id": "rle-139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:14] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:14] 554745.1832 -106247.5036 -658222.3749 668642.3881 -467589.0817 ...\n"
+  },
+  {
+   "id": "rle-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:14] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:14] 5.2991153117e+06 8.7294882366e-03 4.7317435888e+05 6.5705727987e-04 3.1341063969e-11 ...\n"
+  },
+  {
+   "id": "rle-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:14] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:14] 369789.4749414 -319883.03128641 -263741.56679488 -413418.56427519 -586873.00582199 ...\n"
+  },
+  {
+   "id": "rle-142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:12] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:12] 0.418984061 0.718348814 0.280803595 0.653161224 0.074149418 ...\n"
+  },
+  {
+   "id": "rle-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:6] 1 1 1 1 1 1\n  values : num [1:6] 6.82362228e-08 3.39886605e-01 5.35346145e+07 5.40362793e-07 6.37754762e+12 ...\n"
+  },
+  {
+   "id": "rle-144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:14] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:14] -114898.0548764522 -57616.3593818555 -584391.9196478542 -104084.7128748137 -58421.3120774415 ...\n"
+  },
+  {
+   "id": "rle-145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:7] 1 1 1 1 1 1 1\n  values : num [1:7] 0.85729391908596 0.33222267571173 0.89247683131028 0.92419643750235 0.7889037127534 ...\n"
+  },
+  {
+   "id": "rle-146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:12] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:12] 307980.2983 -31563.5947 -371697.0058 -529751.2543 924003.3534 ...\n"
+  },
+  {
+   "id": "rle-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:11] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:11] -509454.2951691 132369.14336334 -266407.19357898 800710.20297 883678.02336076 ...\n"
+  },
+  {
+   "id": "rle-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:11] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:11] 177569.66308 90694.59649 -636435.33332 -881024.44893 504628.42074 ...\n"
+  },
+  {
+   "id": "rle-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:9] 1 1 1 1 1 1 1 1 1\n  values : num [1:9] 7.3954898385583e-06 2.4585415341433e+03 3.2440537663861e-17 1.0154882265703e-01 1.6454363258647e+20 ...\n"
+  },
+  {
+   "id": "rle-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:11] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:11] 696255.65373882 -792107.37569132 733320.25681785 -506609.6015514 28437.35876652 ...\n"
+  },
+  {
+   "id": "rle-151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:12] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:12] 990.35 931.49 985.07 720.43 239.42 ...\n"
+  },
+  {
+   "id": "rle-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:7] 1 1 1 1 1 1 1\n  values : num [1:7] 246.0329188661 739.555024141 883.0271138594 17.6336513751 602.6346170693 ...\n"
+  },
+  {
+   "id": "rle-153",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : num [1:2] 658 623\n"
+  },
+  {
+   "id": "rle-154",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 1\n  values : num 857\n"
+  },
+  {
+   "id": "rle-155",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:4] 1 1 1 1\n  values : num [1:4] 471.6 588.4 8.1 517.4\n"
+  },
+  {
+   "id": "rle-156",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:6] 1 1 1 1 1 1\n  values : num [1:6] 685 845 301 683 131 ...\n"
+  },
+  {
+   "id": "rle-157",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:7] 1 1 1 1 1 1 1\n  values : num [1:7] 75 751 819 515 102 ...\n"
+  },
+  {
+   "id": "rle-158",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 1\n  values : num 14.92563\n"
+  },
+  {
+   "id": "rle-159",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:5] 1 1 1 1 1\n  values : num [1:5] 317.6989674 625.5127764 147.5910104 961.6261868 709.8909322\n"
+  },
+  {
+   "id": "rle-160",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:5] 1 1 1 1 1\n  values : num [1:5] 776.05946906 555.74706722 756.74304465 773.7208197 499.35822005\n"
+  },
+  {
+   "id": "rle-161",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:12] 1 1 1 1 1 1 1 1 1 1 ...\n  values : num [1:12] 903.0090320680721 157.3479298313777 770.0197037500261 25.0765300232469 891.6527534149367 ...\n"
+  },
+  {
+   "id": "rle-162",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : cplx [1:2] 1.667536391-260.09i 1.870560695+161.7041687i\n"
+  },
+  {
+   "id": "rle-163",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 1\n  values : cplx 7.359-481.3i\n"
+  },
+  {
+   "id": "rle-164",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : cplx [1:2] 8.922+81.9i 0.893+278.1i\n"
+  },
+  {
+   "id": "rle-165",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : cplx [1:2] 2.427491849133-220.12655823i -8.727358728011-871.937123546i\n"
+  },
+  {
+   "id": "rle-166",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:5] 1 1 1 1 1\n  values : cplx [1:5] -8.2-938i 6.6+189i 7.6+428i ...\n"
+  },
+  {
+   "id": "rle-167",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:4] 1 1 1 1\n  values : cplx [1:4] 5.021506543-157.703i 6.00258816-298.1790225i 1.531333933-535.2270468i ...\n"
+  },
+  {
+   "id": "rle-168",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : cplx [1:2] 2.3935663-465.83019i -6.7601729+707.88498i\n"
+  },
+  {
+   "id": "rle-169",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 1\n  values : cplx -2.81-179i\n"
+  },
+  {
+   "id": "rle-170",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 1\n  values : cplx -3.7-170i\n"
+  },
+  {
+   "id": "rle-171",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 1\n  values : cplx 1.88979188399-910.119513008i\n"
+  },
+  {
+   "id": "rle-172",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:5] 1 1 1 1 1\n  values : cplx [1:5] -3.0428253716579+10.8407i 8.973161016764-985.5345i -7.0538524926027-937.24447565i ...\n"
+  },
+  {
+   "id": "rle-173",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:3] 1 1 1\n  values : cplx [1:3] -3.4+793i -2.2+740i -2+362i\n"
+  },
+  {
+   "id": "rle-174",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 2\n  values : num 1\n"
+  },
+  {
+   "id": "rle-175",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1]  TRUE  TRUE FALSE\n[1] 2\n[1] TRUE\n[1] TRUE\n[1] 2 1\n$values\n[1]  TRUE FALSE\n\n"
+  },
+  {
+   "id": "rle-176",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rle-177",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 2\n  values : chr [1:2] NA \"NA\"\nRun Length Encoding\n  lengths: int [1:2] 1 1\n  values : num [1:2] NaN NaN\nRun Length Encoding\n  lengths: int [1:3] 1 1 1\n  values : logi [1:3] FALSE NA NA\n"
+  },
+  {
+   "id": "rle-178",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (2) \n"
+  },
+  {
+   "id": "rle-179",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n[1] \"a\" \"a\"\n"
+  },
+  {
+   "id": "rle-180",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: Named int [1:2] 2 1\n - attr(*, \"names\")= chr [1:2] \"k\" \"\"\n  values : Named num [1:2] 1 2\n - attr(*, \"names\")= chr [1:2] NA \"k\"\n"
+  },
+  {
+   "id": "rle-181",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "rle-182",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "rle-183",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "rle-184",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\n[1] 1 1 2 1 1 1\n  values lengths\n1      1       2\n2      2       1\n3      1       3\n"
+  },
+  {
+   "id": "rle-185",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' not found \n"
+  },
+  {
+   "id": "rle-186",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "rle-187",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "rle-188",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "rle-189",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "rle-190",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$ operator is invalid for atomic vectors \n"
+  },
+  {
+   "id": "rle-191",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "rle-192",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  }
+ ],
+ "file": "rill-tests/rle/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

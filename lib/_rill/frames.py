@@ -61,31 +61,52 @@ def _column_ok(v):
 
 # ---------------------------------------------------------------- names
 
-_INVALID = re.compile(r"[^A-Za-z0-9._]")
+_INVALID = re.compile(r"[^A-Za-z0-9._\x80-\U0010ffff]")
 _RESERVED = {"if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE", "NULL",
              "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "in"}
 
 
-def make_name(s):
-    """make.names(s) for ASCII s: each invalid character a ".", an "X" before a name that doesn't begin with a
-    letter or a dot not followed by a digit, and a "." after a reserved word (?make.names)."""
-    if not s.isascii():
-        raise NotSupported("column names with characters other than ASCII")
+def _name_character(ch):
+    """Whether ch, not ASCII, may stand in a name, first or later (R 4.5.3 in a UTF-8 locale, every code point compared
+    by its Unicode category): letters and decimal digits may; signs, punctuation, spaces and other numbers may not."""
+    if ch.isalpha() or ch.isdecimal():
+        return True
+    if "\u0300" <= ch <= "\u0344":
+        return False
+    from unicodedata import category
+    c, o = category(ch), ord(ch)
+    if c[0] in "PZ" or c in ("No", "Sm", "Sc", "Sk", "Cc", "Cf") or c == "So" and not (
+            0x24B6 <= o <= 0x24E9 or 0x1F130 <= o <= 0x1F189):
+        return False
+    # (marks, letter numbers, circled letters: some may, some not)
+    raise NotSupported("names with the character U+%04X" % o)
+
+
+def make_name(s, allow=True):
+    """make.names(s): each invalid character a ".", an "X" before a name that doesn't begin with a letter or a dot
+    not followed by a digit, and a "." after a reserved word (?make.names); allow false: each "_" a "." too."""
     # (the X is judged on the name as given, before its characters are replaced: -a is X.a, not .a, R 4.5.3)
     t = s
-    if not t or not (t[0].isalpha() or (t[0] == "." and not (len(t) > 1 and t[1].isdigit()))):
+    if not s.isascii():
+        t = "".join(ch if ch.isascii() or _name_character(ch) else "." for ch in s)
+        first = s[0].isalpha() if s[0].isascii() else t[0] == s[0]
+    else:
+        first = bool(t) and t[0].isalpha()
+    if not first and not (t and t[0] == s[0] == "." and not (len(t) > 1 and "0" <= s[1] <= "9")):
         t = "X" + t
     t = _INVALID.sub(".", t)
+    if not allow:
+        t = t.replace("_", ".")
     if t in _RESERVED:
         t += "."
     return t
 
 
-def _repair_names(names):
+def _repair_names(names, allow=True):
     """make.names(names, unique = TRUE) as R 4.5.3 gives it: each made syntactic, then made unique with the names
     that were already syntactic first, so a repaired name gets the suffix and an existing valid name keeps its own
     (`a-b`, a.b gives a.b.1, a.b)."""
-    made = [make_name(s) for s in names]
+    made = [make_name(s, allow) for s in names]
     order = [k for k, s in enumerate(names) if made[k] == s] + [k for k, s in enumerate(names) if made[k] != s]
     unique = make_unique([made[k] for k in order])
     out = [None] * len(names)

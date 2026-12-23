@@ -164,6 +164,11 @@
    "out_sha256": "191af904f903de90668c09d5c1d7e47882ea70ab5a487a896eb2f13783ec6f7e",
    "r_sha256": "819fab8760097b1c164e0621d30e0120eb031c9e33b34df495b82c0898d2984e"
   },
+  "rill-tests/combn/test_1.R": {
+   "cases": 184,
+   "out_sha256": "56658efbc989dbb6a3e595b71409db1f8294dcecfcf0bafa98d66dba65454bba",
+   "r_sha256": "023b818460f9e342b0785248066870b3248809dcd8dc740fbdcc3e74438a4380"
+  },
   "rill-tests/core/test_1.R": {
    "cases": 103,
    "out_sha256": "b00e849f0c63a0082936f6b86aa1e1b89f6d31686a414f6d797370860f8c7477",
@@ -560,6 +565,11 @@
    "cases": 14,
    "out_sha256": "ea6a2d668bc4f97cf6cc2c75aba9e39cf41d1439c9c59706cc2434587111d4b3",
    "r_sha256": "e29e6efdf2b39cd5a77fa263c13f5102c6cb2ca4e071c0183257d3dd4ee866cf"
+  },
+  "rill-tests/everyday/test_1.R": {
+   "cases": 270,
+   "out_sha256": "4559a515a1465d74514e93b7d49bb88ba539aefceaaa673e47ee0ec343f9112e",
+   "r_sha256": "45be66acd83b7ed01ac62011208061f5008f09678e453f3e9f981cfe8d17fce0"
   },
   "rill-tests/fac/test_1.R": {
    "cases": 35,
@@ -1137,6 +1147,11 @@
    "out_sha256": "7b05d82fd5167bb64e71d267cdb8f0ddc78bbef07b898bbdbc7b175261fa324a",
    "r_sha256": "60c2e402cc54b85b8409f465eb6a6d3da3854091841d3f0fc048386f88ad573e"
   },
+  "rill-tests/rle/test_1.R": {
+   "cases": 192,
+   "out_sha256": "d3b7ab0eeec5ec4418238b829516fd6ba79171d419b81cb324d9055243c0c125",
+   "r_sha256": "5e6903352b91696b44968612184130672cfded290b75988e94d87b09e0b54c08"
+  },
   "rill-tests/rng/test_1.R": {
    "cases": 7,
    "out_sha256": "100f844b155df9ebb43aeee6737d6a5e4f9f7fdeef3737160ed0fbd9a5ee72f2",
@@ -1331,6 +1346,11 @@
    "cases": 11,
    "out_sha256": "aad715ed1d2c267541d83679249bed3e5a0332cb20f2166019df05f6fd9b8ebe",
    "r_sha256": "bbf96d9547dc85c04680e70b52ef9aad0b0bae241c7832f8a06811a2d3048c9b"
+  },
+  "rill-tests/tri/test_1.R": {
+   "cases": 121,
+   "out_sha256": "6ad56dd7fbe94a49d633f3168b786816191e686d679366acd7fe9de6077b72f3",
+   "r_sha256": "4c1de7fc8183fac2048783baa688b2df4c9688412b8c650811d0d70fcc81fd29"
   },
   "rill-tests/vec/test_1.R": {
    "cases": 30,

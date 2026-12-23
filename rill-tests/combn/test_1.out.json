@@ -1,0 +1,1111 @@
+{
+ "cases": [
+  {
+   "id": "combn-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "combn-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10]\n[1,]    1    1    1    1    1    1    2    2    2     3\n[2,]    2    2    2    3    3    4    3    3    4     4\n[3,]    3    4    5    4    5    5    4    5    5     5\n"
+  },
+  {
+   "id": "combn-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,] \"a\"  \"a\"  \"a\"  \"b\"  \"b\"  \"c\" \n[2,] \"b\"  \"c\"  \"d\"  \"c\"  \"d\"  \"d\" \n"
+  },
+  {
+   "id": "combn-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "combn-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n[4,]    4\n"
+  },
+  {
+   "id": "combn-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    1    2    3    4\n"
+  },
+  {
+   "id": "combn-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n"
+  },
+  {
+   "id": "combn-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n"
+  },
+  {
+   "id": "combn-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "combn-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n"
+  },
+  {
+   "id": "combn-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10]\n[1,]    1    1    1    1    2    2    2    3    3     4\n[2,]    2    3    4    5    3    4    5    4    5     5\n"
+  },
+  {
+   "id": "combn-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10]\n[1,]    1    1    1    1    2    2    2    3    3     4\n[2,]    2    3    4    5    3    4    5    4    5     5\n"
+  },
+  {
+   "id": "combn-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m < 0 \n"
+  },
+  {
+   "id": "combn-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]   -3\n[2,]    2\n"
+  },
+  {
+   "id": "combn-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]   NA\n"
+  },
+  {
+   "id": "combn-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "combn-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "combn-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] \"a\" \n"
+  },
+  {
+   "id": "combn-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]  [,3]\n[1,]  TRUE TRUE FALSE\n[2,] FALSE   NA    NA\n"
+  },
+  {
+   "id": "combn-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n"
+  },
+  {
+   "id": "combn-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5 5 6 7\n"
+  },
+  {
+   "id": "combn-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5 5 6 7\n"
+  },
+  {
+   "id": "combn-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "combn-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    2    2    2    4    4    6\n[2,]    4    6    8    6    8    8\n"
+  },
+  {
+   "id": "combn-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1-2\" \"1-3\" \"1-4\" \"2-3\" \"2-4\" \"3-4\"\n"
+  },
+  {
+   "id": "combn-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "combn-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "number of items to replace is not a multiple of replacement length \n"
+  },
+  {
+   "id": "combn-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "combn-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2\n\n[[2]]\n[1] 1 3\n\n[[3]]\n[1] 1 4\n\n[[4]]\n[1] 2 3\n\n[[5]]\n[1] 2 4\n\n[[6]]\n[1] 3 4\n\n"
+  },
+  {
+   "id": "combn-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 4\n\n[[3]]\n[1] 5\n\n[[4]]\n[1] 5\n\n[[5]]\n[1] 6\n\n[[6]]\n[1] 7\n\n"
+  },
+  {
+   "id": "combn-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 4\n\n[[3]]\n[1] 5\n\n[[4]]\n[1] 5\n\n[[5]]\n[1] 6\n\n[[6]]\n[1] 7\n\n"
+  },
+  {
+   "id": "combn-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\" \"ac\" \"bc\"\n"
+  },
+  {
+   "id": "combn-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a+b\" \"a+c\" \"b+c\"\n"
+  },
+  {
+   "id": "combn-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    2\n\n, , 2\n\n     [,1] [,2]\n[1,]    1    3\n\n, , 3\n\n     [,1] [,2]\n[1,]    1    4\n\n, , 4\n\n     [,1] [,2]\n[1,]    2    3\n\n, , 5\n\n     [,1] [,2]\n[1,]    2    4\n\n, , 6\n\n     [,1] [,2]\n[1,]    3    4\n\n"
+  },
+  {
+   "id": "combn-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    2    4    6\n[3,]    3    6    9\n\n, , 2\n\n     [,1] [,2] [,3]\n[1,]    1    2    4\n[2,]    2    4    8\n[3,]    4    8   16\n\n, , 3\n\n     [,1] [,2] [,3]\n[1,]    1    3    4\n[2,]    3    9   12\n[3,]    4   12   16\n\n, , 4\n\n     [,1] [,2] [,3]\n[1,]    4    6    8\n[2,]    6    9   12\n[3,]    8   12   16\n\n"
+  },
+  {
+   "id": "combn-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "combn-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n[4,]    4\n"
+  },
+  {
+   "id": "combn-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "combn-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2 3\n\n"
+  },
+  {
+   "id": "combn-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] u    u    v   \n[2,] v    w    w   \nLevels: u v w\n"
+  },
+  {
+   "id": "combn-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]  [,3]\n[1,] 19723 19723 19727\n[2,] 19727 19754 19754\n"
+  },
+  {
+   "id": "combn-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4 31 27\n"
+  },
+  {
+   "id": "combn-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]][[1]]\n[1] 1\n\n[[1]][[2]]\n[1] \"a\"\n\n\n[[2]]\n[[2]][[1]]\n[1] 1\n\n[[2]][[2]]\n[1] TRUE\n\n\n[[3]]\n[[3]][[1]]\n[1] \"a\"\n\n[[3]][[2]]\n[1] TRUE\n\n\n"
+  },
+  {
+   "id": "combn-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "combn-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]  1.5  1.5  2.5\n[2,]  2.5  3.5  3.5\n"
+  },
+  {
+   "id": "combn-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] 0+1i 0+1i 0+2i\n[2,] 0+2i 0+3i 0+3i\n"
+  },
+  {
+   "id": "combn-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "combn-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "combn-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'FUN' must be a function or NULL \n"
+  },
+  {
+   "id": "combn-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'FUN' must be a function or NULL \n"
+  },
+  {
+   "id": "combn-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "combn-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "combn-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"m\" is missing, with no default \n"
+  },
+  {
+   "id": "combn-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"m\" is missing, with no default \n"
+  },
+  {
+   "id": "combn-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "boom \n"
+  },
+  {
+   "id": "combn-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "combn-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] TRUE TRUE TRUE\n[2,]   NA   NA   NA\n"
+  },
+  {
+   "id": "combn-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"a\" \"a\"\n"
+  },
+  {
+   "id": "combn-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "combn-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n"
+  },
+  {
+   "id": "combn-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "combn-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 2 3\n\n"
+  },
+  {
+   "id": "combn-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 4 1\n\n"
+  },
+  {
+   "id": "combn-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "combn-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]     10 184756\n"
+  },
+  {
+   "id": "combn-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 120\n"
+  },
+  {
+   "id": "combn-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 25740\n"
+  },
+  {
+   "id": "combn-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5 5 6 7\n"
+  },
+  {
+   "id": "combn-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "combn-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "combn-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n"
+  },
+  {
+   "id": "combn-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "combn-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]   11   11   12\n[2,]   12   13   13\n"
+  },
+  {
+   "id": "combn-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]   11   11   12\n[2,]   12   13   13\n"
+  },
+  {
+   "id": "combn-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    0\n[2,]    1\n[3,]    1\n"
+  },
+  {
+   "id": "combn-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  2  3  4  5  6  6  8 10 12 12 15 18 20 24 30\n"
+  },
+  {
+   "id": "combn-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 2.0 2.5\n"
+  },
+  {
+   "id": "combn-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 3\n"
+  },
+  {
+   "id": "combn-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 1\n\n[1] \"integer\"\n"
+  },
+  {
+   "id": "combn-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 1\n\n[1] \"character\"\n"
+  },
+  {
+   "id": "combn-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "combn-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\ninteger(0)\n\n"
+  },
+  {
+   "id": "combn-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] \"x\"  \"x\"  \"y\" \n[2,] \"y\"  \"z\"  \"z\" \n"
+  },
+  {
+   "id": "combn-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nx y \n1 2 \n\n[[2]]\nx z \n1 3 \n\n[[3]]\ny z \n2 3 \n\n"
+  },
+  {
+   "id": "combn-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] u    v    w   \nLevels: u v w\n"
+  },
+  {
+   "id": "combn-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 2 3\n\n$levels\n[1] \"u\" \"v\" \"w\"\n\n$class\n[1] \"factor\"\n\n"
+  },
+  {
+   "id": "combn-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m < 0 \n"
+  },
+  {
+   "id": "combn-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n"
+  },
+  {
+   "id": "combn-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] u   \nLevels: u\n"
+  },
+  {
+   "id": "combn-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "combn-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    9\n[2,]    2    3    9\n"
+  },
+  {
+   "id": "combn-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "number of items to replace is not a multiple of replacement length \n"
+  },
+  {
+   "id": "combn-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "number of items to replace is not a multiple of replacement length \n"
+  },
+  {
+   "id": "combn-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n"
+  },
+  {
+   "id": "combn-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n"
+  },
+  {
+   "id": "combn-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1\n"
+  },
+  {
+   "id": "combn-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n"
+  },
+  {
+   "id": "combn-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"z\"   \"z\"   \"2.5\"\n"
+  },
+  {
+   "id": "combn-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.1\" \"0.1\" \"z\"  \n"
+  },
+  {
+   "id": "combn-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TRUE\" \"TRUE\" \"z\"   \n"
+  },
+  {
+   "id": "combn-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "combn-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[1] \"integer\"\n[1] \"integer\"\n"
+  },
+  {
+   "id": "combn-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "combn-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "combn-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "combn-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-01\" \"2024-01-05\"\n"
+  },
+  {
+   "id": "combn-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "combn-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n"
+  },
+  {
+   "id": "combn-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "combn-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2]  [,3]  [,4]  [,5]  [,6] \n[1,] \"1 q\" \"1 q\" \"1 q\" \"2 q\" \"2 q\" \"3 q\"\n[2,] \"2 q\" \"3 q\" \"4 q\" \"3 q\" \"4 q\" \"4 q\"\n"
+  },
+  {
+   "id": "combn-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 4\n\n[[3]]\n[1] 5\n\n[[4]]\n[1] 5\n\n[[5]]\n[1] 6\n\n[[6]]\n[1] 7\n\n"
+  },
+  {
+   "id": "combn-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 1 1 1 1 1 1 1 1 1 1\n"
+  },
+  {
+   "id": "combn-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 2\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 3\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 4\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 5\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 6\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 7\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 8\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 9\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 10\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n"
+  },
+  {
+   "id": "combn-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\" \"d\"\n"
+  },
+  {
+   "id": "combn-122",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n"
+  },
+  {
+   "id": "combn-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n[[2]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n[[3]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n[[4]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n[[5]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n[[6]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n"
+  },
+  {
+   "id": "combn-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"b\" \"a\"\n\n[[2]]\n[1] \"c\" \"a\"\n\n[[3]]\n[1] \"d\" \"a\"\n\n[[4]]\n[1] \"c\" \"b\"\n\n[[5]]\n[1] \"d\" \"b\"\n\n[[6]]\n[1] \"d\" \"c\"\n\n"
+  },
+  {
+   "id": "combn-125",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[[3]]\n[1] 3\n\n"
+  },
+  {
+   "id": "combn-126",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"numeric\"\n"
+  },
+  {
+   "id": "combn-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "combn-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    1    1    1\n[2,]    2    2    2    2    2    2\n"
+  },
+  {
+   "id": "combn-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"numeric\"\n"
+  },
+  {
+   "id": "combn-130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n"
+  },
+  {
+   "id": "combn-131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "combn-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: u v\n"
+  },
+  {
+   "id": "combn-133",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "combn-134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 19787 20089 20089\n"
+  },
+  {
+   "id": "combn-135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'type' (complex) of argument \n"
+  },
+  {
+   "id": "combn-136",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.5\n"
+  },
+  {
+   "id": "combn-137",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n"
+  },
+  {
+   "id": "combn-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"complex\"\n"
+  },
+  {
+   "id": "combn-139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\ncomplex(0)\n\n"
+  },
+  {
+   "id": "combn-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] NaN+NaNi\n\n"
+  },
+  {
+   "id": "combn-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,] \"6\"  \"6\"  \"6\"  \"5\" \n[2,] \"5\"  \"5\"  \"4\"  \"4\" \n[3,] \"4\"  \"3\"  \"3\"  \"3\" \n"
+  },
+  {
+   "id": "combn-142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\np q \n1 2 \n\n"
+  },
+  {
+   "id": "combn-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    5    4    3    4    3    3\n[2,]    6    6    6    5    5    4\n"
+  },
+  {
+   "id": "combn-144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 5 4 3\n"
+  },
+  {
+   "id": "combn-145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2]  [,3]  [,4]  [,5]  [,6] \n[1,] \"6 q\" \"6 q\" \"6 q\" \"5 q\" \"5 q\" \"4 q\"\n[2,] \"5 q\" \"4 q\" \"3 q\" \"4 q\" \"3 q\" \"3 q\"\n"
+  },
+  {
+   "id": "combn-146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\" \"integer\" \"integer\" \"integer\" \"integer\" \"integer\"\n"
+  },
+  {
+   "id": "combn-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n"
+  },
+  {
+   "id": "combn-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-153",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 2\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 3\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n"
+  },
+  {
+   "id": "combn-154",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4  4  4  8  8 12\n"
+  },
+  {
+   "id": "combn-155",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1140\n"
+  },
+  {
+   "id": "combn-156",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    1    3\n[3,]    1    4\n[4,]    2    3\n[5,]    2    4\n[6,]    3    4\n"
+  },
+  {
+   "id": "combn-157",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5 5 6 7\n"
+  },
+  {
+   "id": "combn-158",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"a\" \"b\"\n"
+  },
+  {
+   "id": "combn-159",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "combn-160",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m \n"
+  },
+  {
+   "id": "combn-161",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "combn-162",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m < 0 \n"
+  },
+  {
+   "id": "combn-163",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "combn-164",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-165",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s \n"
+  },
+  {
+   "id": "combn-166",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s \n"
+  },
+  {
+   "id": "combn-167",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s \n"
+  },
+  {
+   "id": "combn-168",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "combn-169",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d \n"
+  },
+  {
+   "id": "combn-170",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m x s f [1] 3 4 5 5 6 7\n"
+  },
+  {
+   "id": "combn-171",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m x s f d [[1]]\n[1] 4\n\n[[2]]\n[1] 5\n\n[[3]]\n[1] 6\n\n[[4]]\n[1] 6\n\n[[5]]\n[1] 7\n\n[[6]]\n[1] 8\n\n"
+  },
+  {
+   "id": "combn-172",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m < 0 \n"
+  },
+  {
+   "id": "combn-173",
+   "status": 0,
+   "stderr": "",
+   "stdout": "length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "combn-174",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s \n"
+  },
+  {
+   "id": "combn-175",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-176",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "combn-177",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "combn-178",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "combn-179",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "combn-180",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f \n"
+  },
+  {
+   "id": "combn-181",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "combn-182",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "combn-183",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m < 0 \n"
+  },
+  {
+   "id": "combn-184",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  }
+ ],
+ "file": "rill-tests/combn/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

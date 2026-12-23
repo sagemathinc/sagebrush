@@ -48,10 +48,11 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths",
-                "union", "is.element"} | _T_F_DISTRIBUTIONS
+                "union", "is.element", "file.path"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
-TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
+TEXT_ORDER = {"row": ("as.factor", "x"), "col": ("as.factor", "x"),
+              "grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
               "strsplit": ("x", "split", "fixed", "perl", "useBytes"), "chartr": ("x", "old", "new"),
               "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
 for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
@@ -77,7 +78,8 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "setdiff": {"y
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
-PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce"}
+PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "combn", "upper.tri", "lower.tri", "modifyList", "make.names",
+                 "inverse.rle"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",

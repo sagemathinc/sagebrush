@@ -1890,6 +1890,46 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:row": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:col": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:upper.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:lower.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:combn": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:make.names": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:file.path": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:modifyList": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rle": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:inverse.rle": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:union": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
