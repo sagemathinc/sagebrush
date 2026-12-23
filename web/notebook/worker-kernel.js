@@ -185,6 +185,14 @@ export class WorkerKernel {
   static count = 0;
   // (live data's admission for a kernel given none: set by web/notebook/kernel-live.js, which the pages import)
   static defaultLive = null;
+  /** Why this interpreter doesn't run a mode (a fallback runtime's, nbformat.js FALLBACK_BASE, whose code it would take
+   * for Python), or null for every mode it runs: its languages, none, or a name it doesn't know, which is Python as ever.
+   * (Here, not in a module of its own: this file is also loaded alone, from its text. The runs' chunk has it by its
+   * host's class, web/workspace/run-verbs.ts.) */
+  static cantRun(mode) {
+    const name = mode === "octave" ? "MATLAB (GNU Octave)" : mode === "gnur" ? "R (GNU R)" : mode === "cpython" ? "Python (CPython)" : null;
+    return name && `${name} can't run here, so nothing was run. Open the notebook in its own page and run it in a cell.`;
+  }
   /**
    * @param {object} o
    * @param {() => Worker} o.createWorker a new worker (or anything with postMessage/onmessage/terminate)
@@ -470,8 +478,15 @@ export class WorkerKernel {
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
    * which files it read and wrote ({reads, writes}: paths).
+   * A fallback runtime's mode (cantRun) is refused: an error, nothing sent and nothing journaled.
    */
   execute(code, opts, sink) {
+    const no = WorkerKernel.cantRun(opts.mode);
+    if (no) {
+      sink.start?.();
+      sink.out?.(no + "\n", true);
+      return sink.done?.(0, { error: true });
+    }
     if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
@@ -570,7 +585,8 @@ export class WorkerKernel {
   /** Ask the interpreter a question ({complete: text}, {check: source} or {warm: true}); resolves to its reply, or `fallback` if it restarts. */
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
-      if (!this.worker) return resolve(fallback);
+      // (a question about code in a language this interpreter doesn't run has no answer here)
+      if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
       const entry = { reply: resolve, stopped: () => resolve(fallback) };
