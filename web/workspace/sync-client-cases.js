@@ -2675,8 +2675,9 @@ async function readoptedWhose() {
       await until(() => settled(b, cb), 15_000);
       await sleep(1500);
       const last = {};
-      await agreeing(a, b, last)();
-      check(sent && removed && [last.a, last.b].every((o) => !Object.keys(o).some((p) => p.startsWith("/d/"))), "readopted, whose removal: a large folder the person here put in Trash stays there: " + J([sent, removed, liveOf(last.a).length, liveOf(last.b).length]));
+      // (A's side of the large move may take a moment more)
+      const both = await until(agreeing(a, b, last, (o) => !Object.keys(o).some((p) => p.startsWith("/d/"))), 12_000);
+      check(sent && removed && both, "readopted, whose removal: a large folder the person here put in Trash stays there: " + J([sent, removed, liveOf(last.a).length, liveOf(last.b).length]));
     } finally {
       W.D11.chunk = was;
       await ctl("set", { set: { dropPulled: 0, dropIndex: 0 } });
