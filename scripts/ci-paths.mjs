@@ -513,7 +513,20 @@ const slowScope = long ? "1" : "";
 // The examples gallery: the full tier, a dispatch and a schedule run every example; a pull request the ones
 // its changes select (the trigger table in scripts/examples-lib.mjs). (CI_EXAMPLES_ROOT: another corpus, for
 // test/ci-paths.test.ts. fileURLToPath, not .pathname: a checkout path with a space read as an empty corpus)
-const exampleSelection = selectExamples(files, listExamples(process.env.CI_EXAMPLES_ROOT || fileURLToPath(new URL("../examples", import.meta.url))), { all: full }).ids;
+const exampleCorpus = listExamples(process.env.CI_EXAMPLES_ROOT || fileURLToPath(new URL("../examples", import.meta.url)));
+const exampleSelection = selectExamples(files, exampleCorpus, { all: full }).ids;
+// (the sources of committed plots: a change to one keeps the notebook examples that draw a plot even under PR CI fast,
+// below; a drawing changed on purpose needs its committed output refreshed, and two trains were the first to say so
+// (#22932, #22877; the coordinator, Dec 23 2026))
+export const PLOT_PATHS = [/^lib\/_graphics\.py$/, /^lib\/_matlab[^/]*\.py$/, /^lib\/matplotlib\//];
+// (a notebook that can't be read counts as drawing one: it runs, and its run says what is wrong with it)
+const drawsPlot = (e) => {
+  if (e.kind !== "notebook") return false;
+  try {
+    return JSON.parse(readFileSync(`${e.dir}/main.ipynb`, "utf8")).cells.some((c) =>
+      (c.outputs ?? []).some((o) => Object.keys(o.data ?? {}).some((k) => k.startsWith("image/"))));
+  } catch { return true; }
+};
 const outputs = {
   full,
   docs_only: docsOnly,
@@ -657,6 +670,12 @@ if (prFast) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
+  // (but the notebooks that draw a plot, when a plotting source changed)
+  if (matches(PLOT_PATHS)) {
+    const ids = exampleCorpus.filter(drawsPlot).map((e) => e.id);
+    outputs.examples_ids = JSON.stringify(ids);
+    outputs.examples_matrix = JSON.stringify(Array.from({ length: shardCount(ids.length) }, (_, i) => i + 1));
+  }
   // (but a Sage library change keeps engine-cpython: its test_audit.py pins Sage behaviour that only trains ran before,
   // and #6665 and #15515 each broke two trains that way)
   outputs.engine_cpython = matches(sageAuditPaths);

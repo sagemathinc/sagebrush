@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { prSample, SLOW, sampleSkip, slowSkip } from "./slow-tests";
@@ -722,6 +722,30 @@ test("examples: a change selects its examples; the engines select notebooks, boa
   assert.deepEqual(run(["web/latex/test-latex-page.mjs"]).ids, ["latex/article"]);
   assert.deepEqual(run(["web/latex/engine/expand.ts"]).ids, ["board/hello", "latex/article", "notebook/hello-python", "notebook/sage-basics"]);
   assert.deepEqual(run(["README.md"], "full-ci").ids, ["board/hello", "latex/article", "notebook/hello-python", "notebook/sage-basics"]);
+});
+
+// (under PR CI fast a changed plotting source still runs the notebooks whose committed outputs hold a picture, and no
+// other example: #22932 and #22877 each passed alone and turned a train red on one)
+test("examples: under PR CI fast a plotting source's change runs the notebooks that draw a plot, no others", () => {
+  const f = join(dir, "pr-ci-fast-plots");
+  writeFileSync(f, "true\n");
+  const FAST = { CI_PR_FAST_FILE: f, GITHUB_BASE_REF: "master" };
+  const notebooks = join(__dirname, "..", "..", "examples", "notebook");
+  const draws = readdirSync(notebooks).filter((d) => /^ *"image\/(svg\+xml|png)":/m.test(readFileSync(join(notebooks, d, "main.ipynb"), "utf8"))).map((d) => `notebook/${d}`).sort();
+  assert.ok(draws.includes("notebook/matlab-volumes") && draws.includes("notebook/matlab-sparse-matrices") && draws.includes("notebook/matplotlib"));
+  assert.ok(!draws.includes("notebook/matlab-text-and-functions") && !draws.includes("notebook/number-theory"));
+  for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }])
+    for (const p of ["lib/_graphics.py", "lib/_matlab.py", "lib/_matlab_plot.py", "lib/matplotlib/pyplot.py"]) {
+      const o = classify(["design/x.md", p], "", env);
+      assert.deepEqual([o.pr_fast, JSON.parse(o.examples_ids), o.examples_matrix], ["true", draws, "[1]"], p);
+    }
+  for (const p of ["lib/_graphicsx.py", "lib/_matlabx/a.py", "lib/numpy/__init__.py", "lib/matplotlib.py", "engine/py/python/sagebrush/_sagelib/_graphics.py", "src/compile.ts"])
+    assert.deepEqual([classify([p], "", FAST).examples_ids, classify([p], "", FAST).examples_matrix], ["[]", "[]"], p);
+  // (a train and a full-ci label keep the whole selection)
+  for (const [labels, env] of [["full-ci", FAST], ["", { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }]] as const) {
+    const ids = JSON.parse(classify(["lib/_graphics.py"], labels, env).examples_ids);
+    assert.ok(ids.includes("notebook/number-theory") && ids.some((id: string) => id.startsWith("board/")), labels);
+  }
 });
 
 // (the corpus is found by its real path: a checkout whose path has a space, read as a URL's percent-encoded
