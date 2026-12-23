@@ -936,7 +936,7 @@ class Polynomial_nf:
         """
         if isinstance(x, dict):
             import _sage_rpoly
-            x = (_sage_rpoly._dict_value(self, x, kwds) or (None,))[0]
+            x = (_sage_rpoly._dict_value(self, x) or (None,))[0]
         if kwds:
             x = kwds.get(self._ring._name, x)
         if x is None:

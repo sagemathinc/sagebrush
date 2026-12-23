@@ -3605,3 +3605,12 @@ div 12 | 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 
 div 13 | TypeError
 div 14 | 0.500000000000000*t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 div 15 | 0 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+subs 1 | t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+subs 2 | TypeError
+subs 3 | TypeError
+subs 4 | TypeError
+subs 5 | TypeError
+subs 6 | (t, 0) | tuple
+subs 8 | TypeError
+subs 10 | TypeError
+subs 11 | 7/2*w | Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?

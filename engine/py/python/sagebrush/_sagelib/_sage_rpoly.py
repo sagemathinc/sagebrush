@@ -262,13 +262,14 @@ def refuse_value(g, x):
     _refuse_foreign_value(g.base_ring(), x, None)
 
 
-def _dict_value(f, d, kwds):
-    """The arguments of f(...) for f.subs(d): (d's value for f's variable,), or () without one."""
+def _dict_value(f, d):
+    """The arguments of f(...) for f.subs(d): (d's value for f's variable,), () for an
+    empty d; Sage's TypeError for a key that is not the variable."""
     x = f.parent().gen()
-    for k, v in d.items():
-        if k == x:
-            return (v,)
-    return ()
+    for k in d:
+        if not k == x:
+            raise TypeError("keys do not match self's parent")
+    return tuple(d.values())[:1]
 
 
 def is_inexact_polynomial(x):
@@ -1178,7 +1179,7 @@ class PolynomialInexact:
             (10.0000000000000, 10.0000000000000)
         """
         if args and isinstance(args[0], dict):
-            args = _dict_value(self, args[0], kwds)
+            args = _dict_value(self, args[0])
         return self(*args, **kwds)
 
     substitute = subs

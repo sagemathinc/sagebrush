@@ -51,3 +51,6 @@ c = CDF['t'].gen()
 for n, f in {'1': lambda: (3*t^2 + 1).quo_rem(2*t + 1), '2': lambda: divmod(t, 2), '3': lambda: t//RR(1.5), '4': lambda: 2 % t, '5': lambda: float(2)//t, '6': lambda: t//0, '7': lambda: t % R(0),
              '8': lambda: c // c, '9': lambda: d % 2, '10': lambda: (p^2/3 + 1)//(p + 1/7), '11': lambda: (p^2/3 + 1) % (p + 1/7), '12': lambda: t//RealField(40)['t'].gen(), '13': lambda: t//RR['s'].gen(), '14': lambda: t//CC(2), '15': lambda: 0/t}.items():
     r("div " + n, f)
+for n, f in {'1': lambda: t.subs({}), '2': lambda: t.subs({'t': 2}), '3': lambda: u.subs({'t': 2}), '4': lambda: u.subs({K['s'].gen(): 2}), '5': lambda: t.subs({RR['y'].gen(): 2}),
+             '6': lambda: (t^3 + t).quo_rem(u^2 + 1), '8': lambda: t//"a", '10': lambda: t//GF(7)(3), '11': lambda: 7//w}.items():
+    r("subs " + n, f)
