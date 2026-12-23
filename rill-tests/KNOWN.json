@@ -110,11 +110,6 @@
    "reason": "The zero-extent array callback rules (A3).",
    "sha256": "61b037aefd7c8a8e693ac6d0fe5714550ae86d526d3cfe1acede6729d10a957a"
   },
-  "rill-tests/closures/test_1.R#docs-sapply-array": {
-   "class": "not-implemented",
-   "reason": "Simplification of array-valued callback output (A3).",
-   "sha256": "5014d2bd211fb19e5c605ca1f489cac54cb23f7440f486a0baf4efa626d9a521"
-  },
   "rill-tests/closures/test_1.R#trycatch-finally-handler": {
    "class": "not-implemented",
    "reason": "General condition handling and finally expressions (A1.4).",
@@ -460,11 +455,6 @@
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
    "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
   },
-  "rill-tests/mat/test_4.R#outer-matrix-refused": {
-   "class": "not-implemented",
-   "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
-   "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
-  },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
    "reason": "Namespace resolution for qualified calls (A2).",
@@ -695,26 +685,6 @@
    "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
    "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
   },
-  "rill-tests/table/test_2.R#tabop-refused-cumsum": {
-   "class": "not-implemented",
-   "reason": "cumsum() of a table keeps the levels as names (A3: table methods; refused until checked)",
-   "sha256": "17d7ec7a845addb06dc81294a2fc0c46ad59c7ede06d89842a56191e44520226"
-  },
-  "rill-tests/table/test_2.R#tabop-refused-index": {
-   "class": "not-implemented",
-   "reason": "[[ and [ on a table (A3: table methods; refused until checked)",
-   "sha256": "513db8ca0c518d5be1bf147b8d76cba59a9ad201930b277c6e60d599f8e67905"
-  },
-  "rill-tests/table/test_2.R#tabop-refused-rev": {
-   "class": "not-implemented",
-   "reason": "rev() of a table keeps it a table (A3: table methods; refused until checked)",
-   "sha256": "78b3e81d32b9b336be5f7790a43168d868534170519c63e024508534231e8b87"
-  },
-  "rill-tests/table/test_2.R#tabop-refused-sort": {
-   "class": "not-implemented",
-   "reason": "sort() of a table keeps it a table (A3: table methods; refused until checked)",
-   "sha256": "68271ff45ab89e2c77a23b94bf8fec79924e1d5236ee2c990ef3230c6c73940f"
-  },
   "rill-tests/table/test_3.R#tabarith-refused-longer": {
    "class": "not-implemented",
    "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
@@ -799,11 +769,6 @@
    "class": "internal-call",
    "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
    "sha256": "bfaa6c28cb0f99ec145a2173652f4eeafe6483be4f28bbf04ec1010d08ae9e14"
-  },
-  "rill-tests/arr/test_1.R#subassign-matrix-coordinates-refused": {
-   "class": "not-implemented",
-   "reason": "m[k] <- v with k a matrix of coordinates (a column per dimension): R 4.5.3 writes those cells (not fitted); refused, not written elsewhere (B)",
-   "sha256": "b215c53cdf4280bda2e1c7292dfbb147f17c44f23aea843f552dd801d46428f3"
   },
   "rill-tests/syntax-shadow/test_1.R#quote-formal-missing": {
    "class": "not-implemented",

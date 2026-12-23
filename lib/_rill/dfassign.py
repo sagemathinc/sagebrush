@@ -61,6 +61,9 @@ def _positions(i, extent, names, what):
     if any(math.isinf(e) or abs(e) >= 2 ** 31 for e in i.data):
         # (R's integers: a larger position isn't one, ?.Machine)
         raise NotSupported("[<- of a data frame with this %s subscript" % what)
+    if any(e > extent and e != int(e) for e in i.data):
+        # (R makes room up to the next whole number: d[3.9, "x"] <- 1 gives a data frame of two rows four, the last NA)
+        raise NotSupported("[<- of a data frame with a fractional subscript past its last %s" % what)
     ks = [int(e) for e in i.data]
     if any(k < 0 for k in ks):
         if any(k > 0 for k in ks):
@@ -211,7 +214,9 @@ def _assign(sess, x, i, j, value):
             raise NotSupported("[<- NULL past the columns of a data frame")
         gone = set(at)
         keep = [k for k in range(len(names)) if k not in gone]
-        return renewed(x, [x.data[k] for k in keep], [names[k] for k in keep], rn)
+        kept = [names[k] for k in keep]
+        # (a name x lacks makes the others unique, R 4.5.3: x["none"] <- NULL)
+        return renewed(x, [x.data[k] for k in keep], unique_columns(kept) if new else kept, rn)
     if new and None in new:
         # (positions past the last column: only the next ones, named V and their position)
         past = [k for k in at if k >= len(names)]

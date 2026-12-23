@@ -904,6 +904,9 @@ def dimnames_(sess, call, args):
 def _head_n(args, call):
     """head()'s and tail()'s n as a number (Inf and -Inf allowed); NA and NaN are refused (R stops, naming the S3
     method)."""
+    if len(args) > 2:
+        # (keepnums =, addrownums =, or a second value)
+        raise NotSupported("head()/tail() with more than n")
     for name, v in args[1:]:
         if name == "n" or name is None:
             if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 \
@@ -933,6 +936,10 @@ def _head_tail(sess, call, args, tail):
     elif isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or _factors().is_factor(x) or
                                      _is_time_column(x)):
         total = len(x.data)
+    elif isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 2 and \
+            set(x.attrs) <= {"dim", "dimnames"}:
+        from .tablefns import head_rows
+        return head_rows(x, _head_count(n, x.attrs["dim"].data[0], tail), tail, call)
     else:
         raise NotSupported("head()/tail() of this kind of value")
     k = _head_count(n, total, tail)

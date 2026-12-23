@@ -549,7 +549,7 @@ def _matrix_frame(sess, x, given, options, unchecked, inner, data_frame):
     if d is None or set(x.attrs) - {"dim", "dimnames"}:
         raise NotSupported("as.data.frame() of this kind of matrix")
     nr, nc = d
-    rn, cn = dimnames(x)
+    rn, cn = dimnames(x, named=True)
     if rn is not None and None in rn.data or cn is not None and None in cn.data:
         raise NotSupported("as.data.frame() of a matrix with a missing name")
     names = ["V%d" % (j + 1) if cn is None or not cn.data[j] else cn.data[j] for j in range(nc)]

@@ -1362,7 +1362,10 @@ def _in_outer(err):
 def outer(sess, call, args):
     """outer(X, Y, FUN = "*", ...), as ?outer describes it: "*" as as.vector(X) %*% t(as.vector(Y));
     any other FUN, a function's name (match.fun), on X and Y each extended to the product of their lengths, with
-    the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names."""
+    the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names; an array's or a
+    table's dim and dimnames instead of its length and names."""
+    if any(k in ("X", "Y") and isinstance(v, RVector) and v.attrs and "dim" in v.attrs for k, v in args):
+        return _outer_arrays(sess, call, args)
     x = y = fun = None
     extra = []
     for name, v in args:
@@ -1426,6 +1429,36 @@ PRIMITIVE_SUMMARIES = frozenset(("sum", "prod", "min", "max", "range"))
 
 # (outer()'s ... in the call it applies FUN under)
 DOTS = Sym("...")
+
+
+def _outer_arrays(sess, call, args):
+    """outer() with an array or a table among its operands: their elements' product under dim(X), dim(Y)."""
+    dims_, labels, titles, plain, titled = [], [], [], [], False
+    for name, v in sorted(args, key=lambda a: a[0] != "X"):
+        if name not in ("X", "Y"):
+            continue
+        if not isinstance(v, RVector) or v.attrs and "class" in v.attrs and "table" not in v.attrs["class"].data:
+            raise NotSupported("outer() of an array and this kind of value")
+        attrs = v.attrs or {}
+        if "dim" in attrs:
+            dn = attrs.get("dimnames")
+            own = dn.attrs["names"].data if dn is not None and dn.attrs and "names" in dn.attrs else None
+            dims_ += attrs["dim"].data
+            labels += dn.data if dn is not None else [NULL] * len(attrs["dim"].data)
+            titles += own or [""] * len(attrs["dim"].data)
+            titled = titled or own is not None
+        else:
+            dims_.append(len(v.data))
+            labels.append(attrs.get("names", NULL))
+            titles.append("")
+        plain.append((name, RVector(v.type, v.data)))
+    out = outer(sess, call, plain + [(name, v) for name, v in args if name not in ("X", "Y")])
+    if not isinstance(out, RVector) or set(out.attrs or ()) - {"dim", "dimnames"}:
+        raise NotSupported("outer() of an array whose FUN gives this kind of value")
+    out = RVector(out.type, out.data, {"dim": RVector("integer", dims_)})
+    if any(e is not NULL for e in labels):
+        out.attrs["dimnames"] = RList(labels, {"names": RVector("character", titles)} if titled else None)
+    return out
 
 
 def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):

@@ -175,37 +175,37 @@ print(json.dumps([_calls_line(f) for f in [
   ]);
 });
 
-test("deferred callback arguments retain the table refusal policy", () => {
+test("callbacks over a table without dimnames, and tables as their options", () => {
   const rows = py(`
 import json, _rill
 from _rill.eval import Session
 from _rill.values import RVector
 codes = [
-    ("lapply", "lapply(t,function(x)x)"),
-    ("sapply", "sapply(t,function(x)x)"),
-    ("vapply", "vapply(t,function(x)x,0L)"),
-    ("apply", "apply(t,1L,function(x)x)"),
-    ("mapply", "mapply(function(x)x,t)"),
-    ("vapply", "vapply(1L,function(x)x,t)"),
-    ("sapply", "sapply(1L,function(x)x,simplify=t)"),
-    ("mapply", "mapply(function(x)x,integer(0),SIMPLIFY=t)")]
+    "lapply(t,function(x)x)",
+    "sapply(t,function(x)x)",
+    "vapply(t,function(x)x,0L)",
+    "apply(t,1L,function(x)x)",
+    "mapply(function(x)x,t)",
+    "sapply(1L,function(x)x,simplify=t)",
+    "mapply(function(x)x,integer(0),SIMPLIFY=t)",
+    "vapply(1L,function(x)x,t)"]
 rows = []
 for shape in ([2], [1,2]):
     table = RVector("integer", [1,1], {"dim":RVector("integer",shape),"class":RVector("character",["table"])})
-    for name, code in codes:
+    for code in codes:
         out, err = [], []
         sess = Session(out.append, err.append)
         sess.globals["t"] = table
         status = _rill._run(sess,code,err.append)
-        rows.append([name,status,"".join(out),"".join(err)])
+        rows.append([status,"".join(out),"".join(err)])
 print(json.dumps(rows))
 `);
-  assert.equal(rows.length, 16);
-  for (const [name, status, stdout, stderr] of rows) {
-    assert.equal(status, 1);
-    assert.equal(stdout, "");
-    assert.equal(stderr, `Error: Sagebrush's R doesn't support ${name}() of a table yet\n`);
-  }
+  // (R 4.5.3's output; it has an error of its own for the last, "values must be length 2", which Rill refuses)
+  const list = "[[1]]\n[1] 1\n\n[[2]]\n[1] 1\n\n", two = "[1] 1 1\n";
+  const refused = [1, "", "Error: Sagebrush's R doesn't support vapply with this kind of FUN.VALUE yet\n"];
+  const shape = (applied: string) =>
+    [...[list, two, two, applied, two, "[1] 1\n", "list()\n"].map((out) => [0, out, ""]), refused];
+  assert.deepEqual(rows, [...shape(two), ...shape("     [,1]\n[1,]    1\n[2,]    1\n")]);
 });
 
 test("table gap errors precede right/max/width errors without claiming wrapper diagnostic bytes", () => {

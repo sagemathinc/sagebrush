@@ -1,0 +1,103 @@
+{
+ "cases": [
+  {
+   "id": "frame-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a Var1 Freq\n1 1    u    1\n2 2    v    1\n  a n.Var1 n.Freq\n1 1      u      1\n2 2      v      1\n  Var1 Freq\n1    u    1\n2    v    1\n  n.Var1 n.Freq\n1      u      1\n2      v      1\n"
+  },
+  {
+   "id": "frame-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Var1 Freq a\n1    u    1 1\n2    v    1 2\n  a Var1 Freq\n1 1    u    1\n2 2    v    1\n  a n.Var1 n.Freq\n1 1      u      1\n2 2      v      1\n  Var1 Freq a\n1    u    1 1\n2    v    1 2\n"
+  },
+  {
+   "id": "frame-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a Var1 Var2 Freq\n1 1    u    p    1\n2 2    v    p    0\n3 3    u    q    0\n4 4    v    q    1\n  a x y Freq\n1 1 u p    1\n2 2 v p    0\n3 3 u q    0\n4 4 v q    1\n  a Var1      Freq\n1 1    1 0.6666667\n2 2    2 0.3333333\n  a Var1      Freq\n1 1    1 0.6666667\n2 2    2 0.3333333\n"
+  },
+  {
+   "id": "frame-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a n.x n.y n.Freq\n1 1   u   p      1\n2 2   v   p      0\n3 3   u   q      0\n4 4   v   q      1\n  a n.Var1 n.Freq\n1 1      u      1\n2 2      v      1\n  a b\n1 1 2\n2 1 1\n  a Var1 Freq\n1 1    v    1\n2 2    u    1\n"
+  },
+  {
+   "id": "frame-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a as.vector(table(c(\"u\", \"v\")))\n1 1                             1\n2 2                             1\n  a names(table(c(\"u\", \"v\")))\n1 1                         u\n2 2                         v\n  a Var1 Freq\n1 1    u    1\n2 2    v    1\n  a g Freq\n1 1 u    1\n2 2 v    1\n"
+  },
+  {
+   "id": "frame-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a Var1 Freq\n1 1    u    1\n2 2    v    1\n3 3    u    1\n4 4    v    1\n5 5    u    1\n6 6    v    1\n  k n\n1 u 1\n2 v 1\n  a Var1 Freq\n1 1    u    1\n2 1    v    1\n  n a\n1 x 1\n2 y 2\n"
+  },
+  {
+   "id": "frame-7",
+   "status": 1,
+   "stderr": "Error: numbers of columns of arguments do not match\nExecution halted\n",
+   "stdout": "  a b\n1 2 1\n2 1 2\n"
+  },
+  {
+   "id": "frame-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q\n1 1 2\n2 1 1\n  a Var1 Var2 Var3 Freq\n1 1    1    1    1    1\n2 2    2    1    1    0\n3 3    1    2    1    0\n4 4    2    2    1    0\n5 5    1    1    2    0\n6 6    2    1    2    0\n7 7    1    2    2    0\n8 8    2    2    2    1\n  a as.matrix(table(c(\"u\", \"v\")))\nu 1                             1\nv 2                             1\n  a p q\nu 1 1 0\nv 2 0 1\n"
+  },
+  {
+   "id": "frame-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a unclass(table(c(\"u\", \"v\")))\nu 1                           1\nv 2                           1\n  a tapply(c(1, 2, 3), c(\"x\", \"x\", \"y\"), sum)\nx 1                                         3\ny 2                                         3\n  a cut.Var1 cut.Freq\n1 1    (0,2]        1\n2 2    (2,6]        1\n  a  \nu 1 1\nv 2 1\n"
+  },
+  {
+   "id": "frame-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2]\nu    1    1\nv    1    2\n  p q Sum\nu 1 0   1\nv 0 1   2\n  cyl am Freq z\n1   4  0    3 1\n2   6  0    4 1\n3   8  0   12 1\n4   4  1    8 1\n5   6  1    3 1\n6   8  1    2 1\n  z cyl am Freq\n1 1   4  0    3\n2 2   6  0    4\n3 3   8  0   12\n4 4   4  1    8\n5 5   6  1    3\n6 6   8  1    2\n"
+  },
+  {
+   "id": "frame-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  z cyl  Freq\n1 1   4 293.3\n2 2   6 138.2\n3 3   8 211.4\n"
+  },
+  {
+   "id": "frame-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "arguments imply differing number of rows: 3, 2 \nnumbers of columns of arguments do not match \nnumbers of columns of arguments do not match \nnumbers of columns of arguments do not match \n"
+  },
+  {
+   "id": "summary-bits-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 16.784843830005123\n[1] 0.0002265779\n[1] 4.8570682191371821\n[1] 0.08816598\n[1] 58.199425046588566\n[1] 2.302266e-13\n"
+  },
+  {
+   "id": "summary-bits-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.4324176548089596\n[1] 0.6567769428\n[1] 4.9203510558705359\n[1] 0.2955680416\n[1] 11.533123824052884\n[1] 0.02118273543\n"
+  },
+  {
+   "id": "summary-approx-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "summary-no-cases",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NaN\n[1] NaN\n[1] FALSE\n"
+  }
+ ],
+ "file": "rill-tests/table/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -130,6 +130,11 @@ def index(sess, call, args):
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
             return _matrix_index(x, args[1:], call)
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
+            if "class" not in x.attrs:
+                # (its other attributes, such as scale()'s, don't stay: R 4.5.3)
+                b = RVector(x.type, x.data, {k: a for k, a in x.attrs.items() if k in ("dim", "dimnames")})
+                if dims(b) is not None:
+                    return _matrix_index(b, args[1:], call)
             raise NotSupported("indexing an array")
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
@@ -145,6 +150,11 @@ def index(sess, call, args):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
     x = unmatched(x)
+    if x.attrs and "dim" in x.attrs and set(x.attrs) <= {"dim", "dimnames"} and len(x.attrs["dim"].data) > 1 and \
+            type(x) is RVector:
+        # (a matrix's or an array's elements in their order, without names, or by a matrix of coordinates: R 4.5.3)
+        from .tablefns import elements
+        return elements(sess, x, i, call)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)

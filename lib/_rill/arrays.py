@@ -84,8 +84,9 @@ def _dimnames(dn, dims, call):
         return None
     if not isinstance(dn, RList):
         raise RError("'dimnames' must be a list", call)
-    if dn.attrs and "names" in dn.attrs:
-        raise NotSupported("array(dimnames =) with names")
+    titles = dn.attrs.get("names") if dn.attrs else None
+    if titles is not None and (len(dn.data) != len(dims) or None in titles.data):
+        raise NotSupported("array(dimnames =) with names for some of the dimensions")
     if len(dn.data) > len(dims):
         raise NotSupported("array(dimnames =) longer than dim")
     entries = []
@@ -107,7 +108,7 @@ def _dimnames(dn, dims, call):
     # list(NULL, NULL); only an empty list() gives none)
     if not entries or not dn.data:
         return None
-    return RList(entries)
+    return RList(entries, None if titles is None else {"names": titles})
 
 
 _XLEN_MAX = 2.0 ** 52  # (R's longest vector)
@@ -212,10 +213,11 @@ def print_array(v, write, opts, quote=True):
     from .mat import print_matrix
     dims = v.attrs["dim"].data
     dn = v.attrs.get("dimnames")
-    if dn is not None and dn.attrs and "names" in dn.attrs:
-        if len(dims) != 1 or dn.attrs["names"].data[0] is None:
+    titles = dn.attrs["names"].data if dn is not None and dn.attrs and "names" in dn.attrs else None
+    if titles is not None:
+        if None in titles or any(d == 0 for d in dims[1:]):
             return None
-        if v.data and dn.data[0] is not NULL:
+        if len(dims) == 1 and v.data and dn.data[0] is not NULL:
             # (one extent's dimnames' own name, on a line above: tapply(x, list(k = g), sum), R 4.5.3)
             write(dn.attrs["names"].data[0] + "\n")
     if len(dims) == 1:
@@ -237,10 +239,11 @@ def print_array(v, write, opts, quote=True):
         if slice_names[k] is NULL:
             return str(i + 1)
         e = slice_names[k].data[i]
-        return "NA" if e is None else e
+        return ("" if titles is None else titles[k + 2] + " = ") + ("NA" if e is None else e)
     rows_cols = None
     if dn is not None and (dn.data[0] is not NULL or dn.data[1] is not NULL):
-        rows_cols = RList([dn.data[0], dn.data[1]])
+        rows_cols = RList([dn.data[0], dn.data[1]],
+                          None if titles is None else {"names": RVector("character", list(titles[:2]))})
     index = [0] * len(later)
     for s in range(len(v.data) // size if size else _count(later)):
         lab = ", ".join(label(k, index[k]) for k in range(len(later)))

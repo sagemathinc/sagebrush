@@ -1,0 +1,1087 @@
+{
+ "cases": [
+  {
+   "id": "mar5-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", ,  = 1\n\n   \n     u  v  w\n  a 34 33 33\n  b  0  0  0\n\n, ,  = 2\n\n   \n     u  v  w\n  a  6  7  7\n  b  1  1  1\n\n"
+  },
+  {
+   "id": "mar5-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", ,  = 1\n\n   \n              u           v           w\n  a 0.276422764 0.268292683 0.268292683\n  b 0.000000000 0.000000000 0.000000000\n\n, ,  = 2\n\n   \n              u           v           w\n  a 0.048780488 0.056910569 0.056910569\n  b 0.008130081 0.008130081 0.008130081\n\n"
+  },
+  {
+   "id": "mar5-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", ,  = 1\n\n   \n            u         v         w\n  a 4.8571429 4.7142857 4.7142857\n  b 0.0000000 0.0000000 0.0000000\n\n, ,  = 2\n\n   \n            u         v         w\n  a 0.8571429 1.0000000 1.0000000\n  b 0.1428571 0.1428571 0.1428571\n\n"
+  },
+  {
+   "id": "mar5-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", ,  = 1\n\n   \n     u  v  w\n  a    33 33\n  b  0  0  0\n\n, ,  = 2\n\n   \n     u  v  w\n  a  6  7  7\n  b  1  1  1\n\n"
+  },
+  {
+   "id": "mar5-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", ,  = 1\n\n   \n       u    v    w\n  a      33.0 33.0\n  b  0.0  0.0  0.0\n\n, ,  = 2\n\n   \n       u    v    w\n  a  0.5  7.0  7.0\n  b  1.0  1.0  1.0\n\n"
+  },
+  {
+   "id": "mar5-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", ,  = FALSE\n\n   \n    2 3\n  1 0 1\n\n, ,  = TRUE\n\n   \n    2 3\n  1 1 0\n\n"
+  },
+  {
+   "id": "mar5-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , c = s\n\n      b\na      q r\n  p    1 0\n  <NA> 0 1\n\n"
+  },
+  {
+   "id": "mar5-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Margins computed over dimensions\nin the following order:\n1: x\n2: y\n     y\nx     u v sum\n  a   0 1   1\n  b   2 1   3\n  c   0 1   1\n  sum 2 3   5\nMargins computed over dimensions\nin the following order:\n1: x\n2: y\n      y\nx              u         v      mean\n  a    0.0000000 1.0000000 0.5000000\n  b    2.0000000 1.0000000 1.5000000\n  c    0.0000000 1.0000000 0.5000000\n  mean 0.6666667 1.0000000 0.8333333\nMargins computed over dimensions\nin the following order:\n1: x\n2: y\n   y\nx   u v B\n  a 0 1 1\n  b 2 1 2\n  c 0 1 1\n  A 2 3 3\n     y\nx     u v Sum\n  a   0 1   1\n  b   2 1   3\n  c   0 1   1\n  Sum 2 3   5\n     y\nx     u v sum\n  a   0 1   1\n  b   2 1   3\n  c   0 1   1\n  sum 2 3   5\ntable matrix array | double | 0 2 0 2 1 1 1 3 \nList of 3\n $ dim     : int [1:2] 4 2\n $ dimnames:List of 2\n  ..$ x: chr [1:4] \"a\" \"b\" \"c\" \"Sum\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr [1:3] \"table\" \"matrix\" \"array\"\n"
+  },
+  {
+   "id": "mar5-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n  f 3 3\n"
+  },
+  {
+   "id": "mar5-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               y\nx               u v\n  a             0 1\n  b             2 1\n  c             0 1\n  function(v) 1 1 1\n"
+  },
+  {
+   "id": "mar5-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table array | double | 0 1 0 1 1 1 0 2 1 2 0 3 0 1 0 1 0 0 1 1 0 1 1 2 0 2 0 2 1 1 1 3 1 3 1 5 \nList of 3\n $ dim     : int [1:3] 4 3 3\n $ dimnames:List of 3\n  ..$ x: chr [1:4] \"a\" \"b\" \"c\" \"Sum\"\n  ..$ y: chr [1:3] \"u\" \"v\" \"Sum\"\n  ..$ z: chr [1:3] \"1\" \"2\" \"Sum\"\n $ class   : chr [1:2] \"table\" \"array\"\nmatrix array | double |  1  2  3  3  4  7  4  6 10 \nList of 2\n $ dim     : int [1:2] 3 3\n $ dimnames:List of 2\n  ..$ : chr [1:3] \"\" \"\" \"Sum\"\n  ..$ : chr [1:3] \"\" \"\" \"Sum\"\ntable matrix array | double | 0.0 2.0 0.0 1.0 1.0 1.0 0.5 1.5 0.5 \nList of 3\n $ dim     : int [1:2] 3 3\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:3] \"u\" \"v\" \"mean\"\n $ class   : chr [1:3] \"table\" \"matrix\" \"array\"\ntable array | double | 0.2 0.6 0.2 1.0 \nList of 3\n $ dim     : int 4\n $ dimnames:List of 1\n  ..$ x: chr [1:4] \"a\" \"b\" \"c\" \"Sum\"\n $ class   : chr [1:2] \"table\" \"array\"\nMargins computed over dimensions\nin the following order:\n1: x\n2: y\n                    y\nx                    u v function(v) sum(v)\n  a                  0 1                  1\n  b                  2 1                  3\n  c                  0 1                  1\n  function(v) sum(v) 2 3                  5\n     y\nx     u v\n  a   0 1\n  b   2 1\n  c   0 1\n  sum 2 3\n"
+  },
+  {
+   "id": "mar5-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      y\nx              u         v\n  a    0.0000000 1.0000000\n  b    2.0000000 1.0000000\n  c    0.0000000 1.0000000\n  sum  2.0000000 3.0000000\n  mean 0.6666667 1.0000000\n, , z = 1\n\n   y\nx   u v\n  a 0 1\n  b 1 1\n  c 0 0\n\n, , z = 2\n\n   y\nx   u v\n  a 0 0\n  b 1 0\n  c 0 1\n\n, , z = Sum\n\n   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n\n, , z = 1\n\n     y\nx     u v\n  a   0 1\n  b   1 1\n  c   0 0\n  Sum 1 2\n\n, , z = 2\n\n     y\nx     u v\n  a   0 0\n  b   1 0\n  c   0 1\n  Sum 1 1\n\n, , z = Sum\n\n     y\nx     u v\n  a   0 1\n  b   2 1\n  c   0 1\n  Sum 2 3\n\n     y\nx      u  v Sum Sum\n  a    0  1   1   2\n  b    2  1   3   6\n  c    0  1   1   2\n  Sum  2  3   5  10\n  Sum  4  6  10  20\na\n   1 <NA>  Sum \n   1    1    2 \n, , \n\n        Sum\n    1 3   4\n    2 4   6\nSum 3 7  10\n\n, , \n\n          Sum\n     5  7  12\n     6  8  14\nSum 11 15  26\n\n, , Sum\n\n          Sum\n     6 10  16\n     8 12  20\nSum 14 22  36\n\n"
+  },
+  {
+   "id": "mar5-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer | integer | 5 \n NULL\narray | integer | 4 6 \nList of 2\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ : chr [1:2] \"a\" \"b\"\ntable | double | 0.2 0.6 0.2 \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\nmatrix array | double | 0.2500000 0.3333333 0.7500000 0.6666667 \nList of 1\n $ dim: int [1:2] 2 2\ntable | integer | 1 0 2 1 0 1 \nList of 3\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ z: chr [1:2] \"1\" \"2\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable | double | 0.0000000 0.6666667 0.0000000 1.0000000 0.3333333 1.0000000 \nList of 3\n $ class   : chr \"table\"\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n"
+  },
+  {
+   "id": "mar5-14",
+   "status": 1,
+   "stderr": "Error: not all elements of 'MARGIN' are names of dimensions\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-15",
+   "status": 1,
+   "stderr": "Error: 'MARGIN' does not match dim(X)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.7071068  0.7071068\n"
+  },
+  {
+   "id": "mar5-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.7071068\n"
+  },
+  {
+   "id": "mar5-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "mar5-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0 NaN\n"
+  },
+  {
+   "id": "mar5-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 NA\n"
+  },
+  {
+   "id": "mar5-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1] [,2]\n[1,] -1.414214  NaN\n[2,]  1.414214  NaN\nattr(,\"scaled:center\")\n[1] 1.5 4.0\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.0000000\n"
+  },
+  {
+   "id": "mar5-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          V1  V2\n1 -0.7071068 NaN\n2  0.7071068 NaN\n"
+  },
+  {
+   "id": "mar5-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           [,1] [,2]\n[1,] -0.7071068  NaN\n[2,]  0.7071068  NaN\n"
+  },
+  {
+   "id": "mar5-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "mar5-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "mar5-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]\n[1,] -0.71  NaN\n[2,]  0.71  NaN\nattr(,\"scaled:center\")\n[1] 1.5 4.0\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.0000000\n"
+  },
+  {
+   "id": "mar5-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           [,1]      [,2]\n[1,] -0.7071068 0.7071068\n[2,]        NaN       NaN\nattr(,\"scaled:center\")\n[1] 1.5 4.0\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.0000000\n"
+  },
+  {
+   "id": "mar5-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n"
+  },
+  {
+   "id": "mar5-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           [,1] [,2] [,3]\n[1,] -0.7071068  NaN    1\n[2,]  0.7071068  NaN    1\n"
+  },
+  {
+   "id": "mar5-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n-0.7071 -0.3536  0.0000  0.0000  0.3536  0.7071       2 \n"
+  },
+  {
+   "id": "mar5-31",
+   "status": 1,
+   "stderr": "Error: 'x' must be numeric or complex\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-32",
+   "status": 1,
+   "stderr": "Error in scale.default(matrix(1:4, 2), center = 1:3) : \n  length of 'center' must equal the number of columns of 'x'\nCalls: scale -> scale.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-33",
+   "status": 1,
+   "stderr": "Error in scale.default(matrix(1:4, 2), scale = 1:3) : \n  length of 'scale' must equal the number of columns of 'x'\nCalls: scale -> scale.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table | double | 0.2 0.6 0.2 \nList of 3\n $ class   : chr \"table\"\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\nxtabs table | integer | 0 1 2 1 0 1 \nList of 3\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr [1:2] \"xtabs\" \"table\"\ntable | double | 0.0 0.2 0.4 0.2 0.0 0.2 \nList of 3\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable | double | NaN   1 NaN   1   1   1 \nList of 3\n $ class   : chr \"table\"\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\nmatrix array | double | -0.7071068  0.7071068 -0.7071068  0.7071068 \nList of 3\n $ dim          : int [1:2] 2 2\n $ scaled:center: num [1:2] 1.5 3.5\n $ scaled:scale : num [1:2] 0.707 0.707\ntable | integer | -1  0 -3  0 -1 -2 \nList of 3\n $ dim     : int [1:2] 3 2\n $ class   : chr \"table\"\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n"
+  },
+  {
+   "id": "mar5-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table | double | 0.0000000 1.0000000 0.0000000 1.0000000 0.5000000 0.3333333 \nList of 3\n $ class   : chr \"table\"\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\nmatrix array | integer | 0 0 2 2 \nList of 2\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ : chr [1:2] \"a\" \"b\"\n  ..$ : NULL\n, , 1\n\n     [,1] [,2]\n[1,]   -9   -7\n[2,]   -8   -6\n\n, , 2\n\n     [,1] [,2]\n[1,]  -95  -93\n[2,]  -94  -92\n\n, , 1\n\n     [,1] [,2]\n[1,]    0    2\n[2,]    0    2\n\n, , 2\n\n     [,1] [,2]\n[1,]    2    4\n[2,]    2    4\n\n, , z = 1\n\n   y\nx           u         v\n  a 0.0000000 0.3333333\n  b 0.3333333 0.3333333\n  c 0.0000000 0.0000000\n\n, , z = 2\n\n   y\nx           u         v\n  a 0.0000000 0.0000000\n  b 0.5000000 0.0000000\n  c 0.0000000 0.5000000\n\n     [,1] [,2] [,3]\n[1,]    0    2    4\n[2,]    0    2    4\n"
+  },
+  {
+   "id": "mar5-36",
+   "status": 0,
+   "stderr": "Warning message:\nIn sweep(matrix(1:6, 2), 2, 1:2) :\n  STATS does not recycle exactly across MARGIN\n",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    0    1    4\n[2,]    0    3    4\n"
+  },
+  {
+   "id": "mar5-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    0    1\n[2,]    1    2\n     [,1] [,2]\n[1,]    0   NA\n[2,]    1   NA\nx\n b  c \n 2 -2 \ntable | integer |  2 -2 \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\n50% \n  1 \nnumeric | double | 1 \nList of 1\n $ names: chr \"50%\"\n"
+  },
+  {
+   "id": "mar5-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 6.0 1.5 4.0 4.0 4.0\n[1] 1 3 4 5 6 2\ntable | integer | 0 1 \nList of 3\n $ dim     : int [1:2] 1 2\n $ dimnames:List of 2\n  ..$ x: chr \"a\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\n   y\nx   u v\n  b 2 1\n  c 0 1\nx\nc \n1 \nx\na b \n1 3 \n"
+  },
+  {
+   "id": "mar5-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nb c \n3 1 \ninteger | integer | 0 0 1 1 1 2 \n NULL\nx\na c b \n1 1 3 \nx\n  a   c   b \n0.2 0.2 0.6 \nx\n  c   b   a \n0.2 0.6 0.2 \nx\na b c \n1 3 1 \n"
+  },
+  {
+   "id": "mar5-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na c \n1 1 \n"
+  },
+  {
+   "id": "mar5-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n a  c  b \n 1  1    \n"
+  },
+  {
+   "id": "mar5-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 2\n"
+  },
+  {
+   "id": "mar5-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "mar5-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "mar5-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n    a     b     c \nFALSE  TRUE FALSE \n"
+  },
+  {
+   "id": "mar5-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na c \n1 1 \n"
+  },
+  {
+   "id": "mar5-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "mar5-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "mar5-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n"
+  },
+  {
+   "id": "mar5-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n2 \n"
+  },
+  {
+   "id": "mar5-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "mar5-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 >\n[[1]]\n[1] 0\n\n[[2]]\n[1] 2\n\n  [,1] [,2]\na    1    1\nb    3    3\nc    1    1\na.a a.b a.c b.a b.b b.c \n  1   3   1   1   3   1 \n[1] 5\n[1] 1 4 5\n"
+  },
+  {
+   "id": "mar5-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\na b \n3 3 \na.b b.b \n  3   3 \n  a b\na 1 1\nb 3 3\nc 1 1\na.a b.b \n  1   3 \na b \n1 3 \n"
+  },
+  {
+   "id": "mar5-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n1 3 1 \n      x\n       a b c\n  [1,] 1 3 1\n  [2,] 2 6 2\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2 2 2\n\n[[3]]\n[1] 3\n\na b c \n2 6 2 \n     a b c\n[1,] 1 3 1\n[2,] 1 3 1\n  values ind\n1      1   a\n2      3   b\n3      1   c\n"
+  },
+  {
+   "id": "mar5-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n[1] FALSE FALSE  TRUE\n[1] 1 1 1 0 2 0\n[1] 1 3 1\nt\n1 3 \n2 1 \n\n1 3 \n2 1 \n"
+  },
+  {
+   "id": "mar5-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na b c \n1 7 1 \n"
+  },
+  {
+   "id": "mar5-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n1 8 1 \n"
+  },
+  {
+   "id": "mar5-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c z \n1 8 1 1 \n"
+  },
+  {
+   "id": "mar5-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c z y \n1 8 1 1 2 \n"
+  },
+  {
+   "id": "mar5-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c y z \n1 8 1 2 1 \n"
+  },
+  {
+   "id": "mar5-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b   c   z   y \n0.5 4.0 0.5 0.5 1.0 \n"
+  },
+  {
+   "id": "mar5-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n8 \n"
+  },
+  {
+   "id": "mar5-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 13\n"
+  },
+  {
+   "id": "mar5-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "mar5-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n2 \n"
+  },
+  {
+   "id": "mar5-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a \nTRUE \n"
+  },
+  {
+   "id": "mar5-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "mar5-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "mar5-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n4 \n"
+  },
+  {
+   "id": "mar5-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a \n0.2 \n"
+  },
+  {
+   "id": "mar5-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 3 \n"
+  },
+  {
+   "id": "mar5-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "mar5-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na b \n2 4 \n"
+  },
+  {
+   "id": "mar5-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n        a         b \n0.3333333 3.0000000 \n"
+  },
+  {
+   "id": "mar5-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n         a          b          c \n-0.6666667  1.3333333 -0.6666667 \n"
+  },
+  {
+   "id": "mar5-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n         a          b          c \n-0.5773503  1.1547005 -0.5773503 \n"
+  },
+  {
+   "id": "mar5-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na b c \n1 9 1 \n"
+  },
+  {
+   "id": "mar5-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n       a        b        c \n1.000000 1.732051 1.000000 \n"
+  },
+  {
+   "id": "mar5-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n       a        b        c \n0.000000 1.098612 0.000000 \n"
+  },
+  {
+   "id": "mar5-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n a  b  c \n-1 -3 -1 \n"
+  },
+  {
+   "id": "mar5-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na b c \n1 1 1 \n"
+  },
+  {
+   "id": "mar5-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na b c \n0 1 0 \n"
+  },
+  {
+   "id": "mar5-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n         a          b          c \n0.36787944 0.04978707 0.36787944 \n"
+  },
+  {
+   "id": "mar5-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na b c \n1 6 3 \n"
+  },
+  {
+   "id": "mar5-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n        a         b         c \n1.0000000 0.3333333 1.0000000 \n"
+  },
+  {
+   "id": "mar5-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na b c \n1 5 1 \n"
+  },
+  {
+   "id": "mar5-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n   a    b    c \nTRUE TRUE TRUE \n"
+  },
+  {
+   "id": "mar5-88",
+   "status": 0,
+   "stderr": "Warning message:\nIn t + 1:2 :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "x\na b c \n2 5 2 \n"
+  },
+  {
+   "id": "mar5-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1.5 2.5 \n  2   1 \n"
+  },
+  {
+   "id": "mar5-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.5\" \"2.5\"\n"
+  },
+  {
+   "id": "mar5-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1.5 \n  2 \n"
+  },
+  {
+   "id": "mar5-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "mar5-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5\n"
+  },
+  {
+   "id": "mar5-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5\n"
+  },
+  {
+   "id": "mar5-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1.5 2.5 \n3.0 2.5 \n"
+  },
+  {
+   "id": "mar5-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "mar5-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mid \n  0 \n"
+  },
+  {
+   "id": "mar5-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 >\n"
+  },
+  {
+   "id": "mar5-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 >\n"
+  },
+  {
+   "id": "mar5-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "mar5-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "mar5-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "mar5-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE\n[1] 2\nx\na b c \n1 3 1 \n   y\nx   u v\n  a . 1\n  b 2 1\n  c . 1\n   y\nx     u   v\n  a 0.0 0.2\n  b 0.4 0.2\n  c 0.0 0.2\n"
+  },
+  {
+   "id": "mar5-104",
+   "status": 0,
+   "stderr": "131\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "u v \n0 1 \n"
+  },
+  {
+   "id": "mar5-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   u v\n  c 0 1\n  b 2 1\n  a 0 1\n"
+  },
+  {
+   "id": "mar5-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   u v\n  a 0 2\n  b 4 2\n  c 0 2\n"
+  },
+  {
+   "id": "mar5-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      y\n       u v\n  [1,] 0 1\n  [2,] 0 1\n  [3,] 2 1\n"
+  },
+  {
+   "id": "mar5-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b     c \n\"0-1\" \"2-1\" \"0-1\" \n"
+  },
+  {
+   "id": "mar5-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$u\nb \n2 \n\n$v\na b c \n1 1 1 \n\n"
+  },
+  {
+   "id": "mar5-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b   c \n0.2 0.6 0.2 \n"
+  },
+  {
+   "id": "mar5-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        a         b         c \n1.0000000 0.6666667 1.0000000 \n"
+  },
+  {
+   "id": "mar5-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 \n3 2 \n"
+  },
+  {
+   "id": "mar5-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   z\nx   1 2\n  a 1 0\n  b 2 1\n  c 0 1\n"
+  },
+  {
+   "id": "mar5-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      z\n       1 2\n  [1,] 3 3\n  [2,] 2 2\n"
+  },
+  {
+   "id": "mar5-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      z\n       1 2\n  [1,] 0 0\n  [2,] 1 1\n  [3,] 0 0\n  [4,] 1 0\n  [5,] 1 0\n  [6,] 0 1\n"
+  },
+  {
+   "id": "mar5-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n0 1 0 \n"
+  },
+  {
+   "id": "mar5-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   z\ny   1 2\n  u 1 1\n  v 1 1\n"
+  },
+  {
+   "id": "mar5-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    2\n[2,]    5    6\n\n, , 2\n\n     [,1] [,2]\n[1,]    3    4\n[2,]    7    8\n\n"
+  },
+  {
+   "id": "mar5-121",
+   "status": 1,
+   "stderr": "Error in apply(t2, 3, sum) : 'MARGIN' does not match dim(X)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-122",
+   "status": 1,
+   "stderr": "Error in apply(t2, \"q\", sum) : \n  not all elements of 'MARGIN' are names of dimensions\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n1 3 1 \na\nb\nc\na: 1\nb: 3\nc: 1\n   y\nx   u   v  \n  a \"0\" \"1\"\n  b \"2\" \"1\"\n  c \"0\" \"1\"\n"
+  },
+  {
+   "id": "mar5-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "matrix array | integer | 0 1 2 1 0 1 \nList of 2\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"k\" \"l\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "mar5-125",
+   "status": 0,
+   "stderr": "",
+   "stdout": "matrix array | integer | 0 1 1 2 0 1 \nList of 2\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"lo\" \"hi\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\nmatrix array | integer | 1 3 2 4 \nList of 2\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ c: chr [1:2] \"lo\" \"hi\"\n  ..$ r: chr [1:2] \"a\" \"b\"\nmatrix array | integer | 0 1 2 1 0 1 \nList of 2\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$  : NULL\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\nmatrix array | integer | 1 0 1 2 1 0 \nList of 2\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"v\" \"u\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\nmatrix array | integer | 1 3 2 4 \nList of 2\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ : chr [1:2] \"lo\" \"hi\"\n  ..$ : chr [1:2] \"a\" \"b\"\nmatrix array | integer | 1 3 2 4 \nList of 2\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ : chr [1:2] \"u\" \"v\"\n  ..$ : chr [1:2] \"a\" \"b\"\n"
+  },
+  {
+   "id": "mar5-126",
+   "status": 0,
+   "stderr": "",
+   "stdout": "matrix array | integer | 1 3 2 4 \nList of 2\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ : chr [1:2] \"lo\" \"hi\"\n  ..$ : NULL\narray | integer | 0 0 1 1 0 0 1 0 1 0 0 1 \nList of 2\n $ dim     : int [1:3] 2 3 2\n $ dimnames:List of 3\n  ..$ z: chr [1:2] \"1\" \"2\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\nmatrix array | integer | 0 1 0 1 1 0 0 1 0 0 0 1 \nList of 2\n $ dim     : int [1:2] 6 2\n $ dimnames:List of 2\n  ..$  : NULL\n  ..$ z: chr [1:2] \"1\" \"2\"\nmatrix array | integer | 0 2 0 1 1 1 \nList of 2\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\nmatrix array | integer | 1 0 2 1 0 1 \nList of 2\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ z: chr [1:2] \"1\" \"2\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\ninteger | integer | 3 2 \nList of 1\n $ names: chr [1:2] \"1\" \"2\"\n"
+  },
+  {
+   "id": "mar5-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer | integer | 10 26 \n NULL\nmatrix array | integer |  6  8 10 12 \nList of 1\n $ dim: int [1:2] 2 2\ninteger | integer | 4 6 \n NULL\nmatrix array | integer | 1 3 2 4 \nList of 2\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$  : NULL\n  ..$ r: NULL\nmatrix array | integer | 1 3 2 4 \nList of 2\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ c: NULL\n  ..$ r: chr [1:2] \"a\" \"b\"\ninteger | integer | 1 3 1 \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "mar5-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "matrix array | integer | 0 1 2 1 0 1 \nList of 2\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\nmatrix array | character | y z y z y z \nList of 2\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$  : NULL\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\nList of 3\n $ a: Named int 1\n  ..- attr(*, \"names\")= chr \"v\"\n $ b: Named int [1:2] 2 1\n  ..- attr(*, \"names\")= chr [1:2] \"u\" \"v\"\n $ c: Named int 1\n  ..- attr(*, \"names\")= chr \"v\"\nList of 3\n $ a:List of 1\n  ..$ : Named int [1:2] 0 1\n  .. ..- attr(*, \"names\")= chr [1:2] \"u\" \"v\"\n $ b:List of 1\n  ..$ : Named int [1:2] 2 1\n  .. ..- attr(*, \"names\")= chr [1:2] \"u\" \"v\"\n $ c:List of 1\n  ..$ : Named int [1:2] 0 1\n  .. ..- attr(*, \"names\")= chr [1:2] \"u\" \"v\"\n NULL\nList of 2\n $ a: int 4\n $ b: int 6\n"
+  },
+  {
+   "id": "mar5-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ a:'data.frame':\t1 obs. of  1 variable:\n  ..$ k: num 1\n $ b:'data.frame':\t1 obs. of  1 variable:\n  ..$ k: num 1\n $ c:'data.frame':\t1 obs. of  1 variable:\n  ..$ k: num 1\nnumeric | double | 1 3 1 \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\nmatrix array | double | 1 2 1 1 \nList of 2\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ z: chr [1:2] \"1\" \"2\"\n   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n1 2 \n3 2 \n[1] 1\n"
+  },
+  {
+   "id": "mar5-130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] 1\n[1]  2  4  5  8 12\n  x y z\nb 2 1 1\na 1 2 1\nb 2 2 1\nb 2 1 2\nc 3 2 2\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "mar5-131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n[1] 0.4166667\n, , z = 1\n\n   y\nx   u v\n  a 1 2\n  b 2 2\n  c 1 1\n\n, , z = 2\n\n   y\nx   u v\n  a 1 1\n  b 2 1\n  c 1 2\n\n, , z = 1\n\n   y\nx   u v\n  a 0 2\n  b 2 2\n  c 0 0\n\n, , z = 2\n\n   y\nx   u v\n  a 0 0\n  b 2 0\n  c 0 2\n\n, , z = 1\n\n   y\nx     u   v\n  a 0.0 0.2\n  b 0.2 0.2\n  c 0.0 0.0\n\n, , z = 2\n\n   y\nx     u   v\n  a 0.0 0.0\n  b 0.2 0.0\n  c 0.0 0.2\n\n, , z = 1\n\n   y\nx      u    v\n  a 0.00 0.33\n  b 0.33 0.33\n  c 0.00 0.00\n\n, , z = 2\n\n   y\nx      u    v\n  a 0.00 0.00\n  b 0.50 0.00\n  c 0.00 0.50\n\n"
+  },
+  {
+   "id": "mar5-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , z = 1\n\n   y\nx       u     v\n  a FALSE  TRUE\n  b  TRUE  TRUE\n  c FALSE FALSE\n\n, , z = 2\n\n   y\nx       u     v\n  a FALSE FALSE\n  b  TRUE FALSE\n  c FALSE  TRUE\n\n, , z = 1\n\n   y\nx       u     v\n  a FALSE FALSE\n  b FALSE FALSE\n  c FALSE FALSE\n\n, , z = 2\n\n   y\nx       u     v\n  a FALSE FALSE\n  b FALSE FALSE\n  c FALSE FALSE\n\n [1] 0 1 0 1 1 0 0 1 0 0 0 1\n [1] 0 1 0 1 1 0 0 1 0 0 0 1\n[1] 12\n[1] 1\n"
+  },
+  {
+   "id": "mar5-133",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n  a   b   c \n0.2 0.6 0.2 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 0.0000  0.0000  0.0000  0.4167  1.0000  1.0000 \n[1] 0\n   z\ny   1 2\n  u 1 1\n  v 1 0\n[1] 2 2 3\n0 1 0 1 1 0 0 1 0 0 0 1 \n"
+  },
+  {
+   "id": "mar5-134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\nNULL\n[1] 3\n[1] 2\n[1] 3\n  x y z Freq\n1 a u 1    0\n2 b u 1    1\n"
+  },
+  {
+   "id": "mar5-135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   h\ng   p q r\n  a 2 0 0\n  b 0 1 0\n"
+  },
+  {
+   "id": "mar5-136",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h\n p  q  r \n    2  0 \n"
+  },
+  {
+   "id": "mar5-137",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h\np q \n2 1 \n"
+  },
+  {
+   "id": "mar5-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g\na b \n1 2 \n"
+  },
+  {
+   "id": "mar5-139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g\na b \n2 1 \n"
+  },
+  {
+   "id": "mar5-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xtabs table | integer | 2 1 \nList of 4\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ g: chr [1:2] \"a\" \"b\"\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = f, data = d)\n"
+  },
+  {
+   "id": "mar5-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p q r \n2 0 0 \n"
+  },
+  {
+   "id": "mar5-142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xtabs table | integer | 4 2 \nList of 4\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ g: chr [1:2] \"a\" \"b\"\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = n ~ g, data = d)\n"
+  },
+  {
+   "id": "mar5-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xtabs table | integer | 2 0 \nList of 4\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ g: chr [1:2] \"a\" \"b\"\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = l ~ g, data = d)\n"
+  },
+  {
+   "id": "mar5-144",
+   "status": 1,
+   "stderr": "Error in xtabs(n ~ g * h, d) : interactions are not allowed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-145",
+   "status": 1,
+   "stderr": "Error in xtabs(n ~ g:h, d) : interactions are not allowed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-146",
+   "status": 1,
+   "stderr": "Error: object 'h' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mar5-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xtabs table | integer | 1 1 \nList of 4\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ g: chr [1:2] \"a\" \"b\"\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = ~g, data = d)\n"
+  },
+  {
+   "id": "mar5-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mpg > 20 + cyl\nFALSE  TRUE \n   25     7 \n"
+  },
+  {
+   "id": "mar5-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   gear\ncyl  3  4  5\n  4  1  8  2\n  6  2  4  1\n  8 12  0  2\n"
+  },
+  {
+   "id": "mar5-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        cyl\nmpg > 20  4  6  8\n   FALSE  0  4 14\n   TRUE  11  3  0\n"
+  },
+  {
+   "id": "mar5-151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    tension\nwool   L   M   H\n   A 401 216 221\n   B 254 259 169\n"
+  },
+  {
+   "id": "mar5-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Class\nSex      1st 2nd 3rd Crew\n  Male   180 179 510  862\n  Female 145 106 196   23\n"
+  },
+  {
+   "id": "mar5-153",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         am  0  1\ncyl gear         \n4   3        1  0\n    4        2  6\n    5        0  2\n6   3        2  0\n    4        2  2\n    5        0  1\n8   3       12  0\n    4        0  0\n    5        0  2\n"
+  },
+  {
+   "id": "mar5-154",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2 32  4  0\n[1] 18.0363636363636\n[1] 0.001214066034\n"
+  },
+  {
+   "id": "mar5-155",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cyl\n   4    6    8 \n 909  856 2929 \n"
+  },
+  {
+   "id": "mar5-156",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   am\ncyl     0     1\n  4 0.273 0.727\n  6 0.571 0.429\n  8 0.857 0.143\n"
+  },
+  {
+   "id": "mar5-181",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6.342593\n"
+  },
+  {
+   "id": "mar5-182",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "mar5-183",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "mar5-184",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "mar5-185",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "mar5-186",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "mar5-187",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int 5\n"
+  },
+  {
+   "id": "mar5-188",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u v total\na 0 1     1\nb 2 1     3\nc 0 1     1\n"
+  },
+  {
+   "id": "mar5-189",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "mar5-190",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  V1 V2\n1  a  b\n"
+  },
+  {
+   "id": "mar5-191",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b c\nu 0 2 0\nv 1 1 1\n"
+  },
+  {
+   "id": "mar5-193",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a   b \n1 3 2 \n[1] a b\nLevels: a b\n$a\n[1] 1\n\n[[2]]\n[1] 2\n\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[[3]]\n[1] 3\n\n[1] 1 2 3 5\n[1] \"2024-01-01\" \"2024-01-02\"\n"
+  },
+  {
+   "id": "mar5-194",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    z 1 2\nx y      \na u   0 0\n  v   1 0\nb u   1 1\n  v   1 0\nc u   0 0\n  v   0 1\n  x a   b   c  \n  y u v u v u v\nz              \n1   0 1 1 1 0 0\n2   0 0 1 0 0 1\n    z 1 2\ny x      \nu a   0 0\n  b   1 1\n  c   0 0\nv a   1 0\n  b   1 0\n  c   0 1\n    3  4  5\n           \n4   1  8  2\n6   2  4  1\n8  12  0  2\n            Sex Male Female\nClass Age                  \n1st   Child        2      2\n      Adult        2      2\n2nd   Child        2      2\n      Adult        2      2\n3rd   Child        2      2\n      Adult        2      2\nCrew  Child        2      2\n      Adult        2      2\n       am  0  1\ncyl vs         \n4   0      0  1\n    1      3  7\n6   0      0  3\n    1      4  0\n8   0     12  2\n    1      0  0\n"
+  },
+  {
+   "id": "mar5-195",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "mar5-196",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "mar5-197",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0\n"
+  },
+  {
+   "id": "mar5-198",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ftable\"\n"
+  },
+  {
+   "id": "mar5-199",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    z   1   2\nx y          \na u   0.0 0.0\n  v   0.2 0.0\nb u   0.2 0.2\n  v   0.2 0.0\nc u   0.0 0.0\n  v   0.0 0.2\n"
+  },
+  {
+   "id": "mar5-200",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    z   1   2\nx y          \na u   0.0 0.0\n  v   0.2 0.0\nb u   0.2 0.2\n  v   0.2 0.0\nc u   0.0 0.0\n  v   0.0 0.2\n"
+  },
+  {
+   "id": "mar5-201",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x a b c\nz y        \n1 u   0 1 0\n  v   1 1 0\n2 u   0 1 0\n  v   0 0 1\n"
+  },
+  {
+   "id": "mar5-202",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    z  1  2\nx y        \na u   NA  0\n  v    1  0\nb u    1  1\n  v    1  0\nc u    0  0\n  v    0  1\n"
+  },
+  {
+   "id": "mar5-203",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   h 1 2\ng       \na    1 0\nNA   0 1\n"
+  },
+  {
+   "id": "mar5-204",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    y u v Sum\nx            \na     0 1   1\nb     2 1   3\nc     0 1   1\nSum   2 3   5\n"
+  },
+  {
+   "id": "mar5-205",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     cyl  4  6  8\ngear             \n3         1  2 12\n4         8  4  0\n5         2  1  2\n"
+  }
+ ],
+ "file": "rill-tests/table/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

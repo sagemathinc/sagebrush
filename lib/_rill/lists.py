@@ -22,7 +22,7 @@ def names_of(v):
 
 # (classes whose lists R reads with a plain list's $ and [[ (no methods of their own), and prints as a plain list
 # followed by attr(,"class"): simple.list (R.version, version) and histogram (hist()'s value), R 4.5.3)
-PLAIN_CLASSES = (["simple.list"], ["histogram"])
+PLAIN_CLASSES = (["simple.list"], ["histogram"], ["summary.table"])
 
 
 def plain(v):
@@ -76,6 +76,10 @@ def index_list(x, i, call):
     """x[i] for a list: the elements at the positions `[`'s rules pick, each a NULL where the position is past
     the end or NA, named <NA> there when x has names or the index is by name (R 4.5.3)."""
     from .access import _positions
+    if i is not MISSING and x.attrs and x.attrs.keys() == {"names", "class"} and \
+            x.attrs["class"].data == ["summary.table"]:
+        # (a part of a summary's list is a plain list, R 4.5.3)
+        x = RList(x.data, {"names": x.attrs["names"]})
     _only_names(x, "`[`")
     if i is MISSING:
         return x
@@ -112,6 +116,9 @@ def double_bracket(sess, call, args):
         from .frames import double_bracket_df, frame_element, is_df
         if is_df(rest[0]):
             return frame_element(rest[0], rest[1], double_bracket_df(rest[0], rest[2], call))
+    if len(rest) > 2 and exact and isinstance(rest[0], RVector) and rest[0].attrs and "dim" in rest[0].attrs:
+        from .tablefns import one_cell
+        return one_cell(rest[0], rest[1:], call)
     if rest[1:] in ([], [MISSING]) and "class" not in (getattr(rest[0], "attrs", None) or ()) and not isinstance(rest[0], REnv):
         raise RError("missing subscript", call)
     if len(rest) != 2 or rest[1] is MISSING:
@@ -216,7 +223,8 @@ def dollar_list(x, call):
         from .group import without_dim
         x = without_dim(x)
     cls = x.attrs.get("class") if x.attrs else None
-    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr", "eigen"}):
+    if not (cls is not None and set(x.attrs) <= {"names", "class"} and
+            set(cls.data) <= {"lm", "summary.lm", "qr", "eigen", "summary.table"}):
         _only_names(x, "$", simple_list=True)
     f = call.args[1][1]
     if isinstance(f, Sym):
@@ -256,6 +264,10 @@ def unlist_(sess, call, args):
         if x is NULL or isinstance(x, RVector):
             return x
         raise NotSupported("unlist() of this kind of value")
+    if any(type(v) is RVector and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data for v in x.data):
+        # (a table's counts, under its names when it has one dimension)
+        from .tablefns import is_table, vector_of
+        x = RList([vector_of(v) if is_table(v) else v for v in x.data], x.attrs)
     n = 0
     if any(isinstance(v, RList) for v in x.data):
         # (counted before they are walked: x <- list(1); for (i in 1:34) x <- list(1, x, x) holds 2^35 leaves)

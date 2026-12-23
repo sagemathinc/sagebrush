@@ -140,7 +140,9 @@ def _set_dimnames(sess, call, x, value):
         # (no names for an extent are NULL, R 4.5.3: dimnames of matrix(integer(), 0, 1) set to list(character(), "k"))
         value = RList([NULL if isinstance(e, RVector) and e.type == "character" and not e.data else e for e in value.data],
                       value.attrs)
-    if dim is None or not isinstance(value, RList) or value.attrs or len(value.data) != len(dim.data) or not all(
+    if isinstance(value, RList) and value.attrs and (set(value.attrs) != {"names"} or None in value.attrs["names"].data):
+        raise NotSupported("these dimnames set this way")
+    if dim is None or not isinstance(value, RList) or len(value.data) != len(dim.data) or not all(
             e is NULL or (isinstance(e, RVector) and e.type == "character" and not e.attrs and len(e.data) == d)
             for e, d in zip(value.data, dim.data)):
         raise NotSupported("these dimnames set this way")
@@ -305,7 +307,10 @@ def attributes(sess, call, args):
         with mem.reserve(len(names), "character"):
             return RList([RVector(v.type, v.data) if k == "row.names" else v for k, v in attrs.items()],
                          {"names": RVector("character", names)})
-    if "row.names" in attrs or any(_rs_class(c) and c != "factor" for c in _classes(x)):
+    if "row.names" in attrs or any(_rs_class(c) and c != "factor" for c in _classes(x)) and not (
+            type(x) is RVector and _classes(x) in (["table"], ["xtabs", "table"], ["table", "matrix", "array"],
+                                                   ["table", "array"])
+            and set(attrs) <= {"names", "dim", "dimnames", "class", "call"}):
         # (the order and form R gives a Date's, ... attributes in aren't what Rill keeps)
         raise NotSupported("attributes() of a %s" % (_classes(x) or ["value with row names"])[0])
     names = list(attrs)

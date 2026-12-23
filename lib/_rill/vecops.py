@@ -96,28 +96,35 @@ def which(sess, call, args):
 
 
 def _which_arr(x, dim, use_names):
-    """which(m, arr.ind = TRUE) for a matrix (R 4.5.3): a two-column integer matrix of the TRUE elements' rows and
-    columns, in x's order, its columns named row and col and its rows by the matrix's row names; no names with
+    """which(m, arr.ind = TRUE) for a matrix or an array (R 4.5.3): an integer matrix of the TRUE elements' rows,
+    columns, ..., in x's order, its columns named row and col (dim1, dim2, ... of an array) and its rows by the matrix's row names; no names with
     useNames = FALSE."""
     from .values import RList
-    if len(dim.data) != 2:
-        raise NotSupported("which(arr.ind = TRUE) of an array with %d dimensions" % len(dim.data))
-    nr = dim.data[0]
+    n = len(dim.data)
+    if n < 2:
+        raise NotSupported("which(arr.ind = TRUE) of an array with one dimension")
     count = sum(1 for e in x.data if e)
     dn = x.attrs.get("dimnames")
-    if dn is not None and dn.attrs and "names" in dn.attrs:
-        raise NotSupported("which(arr.ind = TRUE) of a matrix with named dimnames")
+    heads = ["row", "col"] if n == 2 else ["dim%d" % (k + 1) for k in range(n)]
+    if dn is not None and dn.attrs and "names" in dn.attrs and (n != 2 or list(dn.attrs["names"].data) != ["", ""]):
+        # (the dimnames' own names head the columns: which(table(x, y) == 1, arr.ind = TRUE), R 4.5.3)
+        heads = list(dn.attrs["names"].data)
+        if None in heads or "" in heads:
+            raise NotSupported("which(arr.ind = TRUE) of a matrix with named dimnames, one of them empty")
     rn = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
     # (the result, the hits' positions, and the two columns built before they are joined)
-    with mem.reserve(2 * count, "integer", (count, "integer"), (2 * count, "integer"),
+    with mem.reserve(n * count, "integer", (count, "integer"), (n * count, "integer"),
                      *([(count + 2, "character")] if use_names else [])):
         hits = [k for k, e in enumerate(x.data) if e]
-        out = RVector("integer", [k % nr + 1 for k in hits] + [k // nr + 1 for k in hits],
-                      {"dim": RVector("integer", [count, 2])})
+        nr, step, at = dim.data[0], 1, []
+        for d in dim.data:
+            at += [k // step % d + 1 for k in hits]
+            step *= d
+        out = RVector("integer", at, {"dim": RVector("integer", [count, n])})
         if use_names:
             # (no rows, no row names: which(matrix(FALSE, dimnames = list("a", NULL)), arr.ind = TRUE), R 4.5.3)
             rows = RVector("character", [rn.data[k % nr] for k in hits]) if rn is not None and count else NULL
-            out.attrs["dimnames"] = RList([rows, RVector("character", ["row", "col"])])
+            out.attrs["dimnames"] = RList([rows, RVector("character", heads)])
         return out
 
 

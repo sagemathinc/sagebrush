@@ -48,6 +48,11 @@ def _table(x, call, what):
         rows = None if _is_auto_rows(rn) else [str(r) for r in rn.data]
         return cols, rows, list(x.attrs["names"].data) or None, n
     from .mat import dimnames, dims
+    if isinstance(x, RVector) and x.attrs and ("class" in x.attrs or "scaled:center" in x.attrs or "scaled:scale" in x.attrs):
+        from .tablefns import bare, unscaled
+        x = unscaled(bare(x))
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+        raise _err("'x' must be an array of at least two dimensions", call, what)
     if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) != 2:
         raise NotSupported("%s() of an array of other than two dimensions" % what)
     d = dims(x) if isinstance(x, RVector) else None
@@ -62,7 +67,7 @@ def _table(x, call, what):
     if x.type not in ("logical", "integer", "double"):
         raise _err("'x' must be numeric or complex", call, what)
     nr, nc = d
-    rn, cn = dimnames(x)
+    rn, cn = dimnames(x, named=True)
     cols = _MatrixColumns(x.type, x.data, nr, nc)
     return cols, (None if rn is None else list(rn.data)), (None if cn is None else list(cn.data)), nr
 
@@ -103,6 +108,8 @@ def _sums(sess, call, args, what, by_row, mean):
     """x forced first, then (once x is an array) dims, then na.rm, as R's closures force them."""
     a = dict(args)
     x = _forced(sess, a.get("x"))
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) > 2:
+        return _array_sums(sess, x, {k: _forced(sess, v) for k, v in a.items() if k != "x"}, what, by_row, mean)
     cols, rows, names, n = _table(x, call, what)
     dims_arg = _forced(sess, a["dims"]) if "dims" in a else None
     if dims_arg is NULL:
@@ -133,6 +140,33 @@ def _sums(sess, call, args, what, by_row, mean):
         else:
             out = [_reduce(t, v, na_rm, mean) for t, v in cols]
         return RVector("double", out, {"names": RVector("character", list(labels))} if labels else None)
+
+
+def _array_sums(sess, x, a, what, by_row, mean):
+    """The same of an array of three dimensions and more: over its first dims for the rows, over the others for the
+    columns (?rowSums)."""
+    from .margins import _slices, shaped
+    from .tablefns import bare
+    x = bare(x)
+    n = len(x.attrs["dim"].data)
+
+    def one(v, kinds):
+        return isinstance(v, RVector) and v.type in kinds and len(v.data) == 1 and v.data[0] is not None and not v.attrs
+    k, na_rm = a.get("dims", RVector("integer", [1])), a.get("na.rm", RVector("logical", [False]))
+    if not one(k, ("integer", "double")) or not 1 <= k.data[0] < n or k.data[0] != int(k.data[0]) or \
+            not one(na_rm, ("logical",)) or x.type not in ("logical", "integer", "double") or \
+            set(x.attrs) - {"dim", "dimnames"} or not x.data:
+        raise NotSupported("%s() of an array with these arguments" % what)
+    k = int(k.data[0])
+    keep = list(range(k)) if by_row else list(range(k, n))
+    with mem.reserve(2 * len(x.data), "integer"):
+        kind = "double" if x.type == "double" else "integer"
+        out = [_reduce(kind, [x.data[i] for i in at], na_rm.data[0], mean) for at in _slices(x.attrs["dim"].data, keep)]
+        out = shaped("double", out, x, keep)
+    if len(keep) == 1 and out.attrs:
+        dn = out.attrs.get("dimnames")
+        return RVector("double", out.data, {"names": dn.data[0]} if dn is not None and dn.data[0] is not NULL else None)
+    return out
 
 
 def col_sums(sess, call, args):
@@ -345,12 +379,14 @@ def _set_names(sess, x, value, which, call, own=None):
         err = RError("length of 'dimnames' [%d] not equal to array extent" % (which + 1), PLAIN)
         err.frames = (what,)
         raise err
-    parts = list(dimnames(x))
+    parts = list(dimnames(x, named=True))
     parts[which] = None if value is NULL else RVector("character", list(value.data))
     attrs = {k: v for k, v in x.attrs.items() if k != "dimnames"}
     # (a matrix that had dimnames keeps the list, even of two NULLs, R 4.5.3)
     if parts[0] is not None or parts[1] is not None or "dimnames" in x.attrs:
-        attrs["dimnames"] = RList([NULL if p is None else p for p in parts])
+        # (and the names of its dimnames)
+        attrs["dimnames"] = RList([NULL if p is None else p for p in parts],
+                                  x.attrs["dimnames"].attrs if "dimnames" in x.attrs else None)
     return RVector(x.type, x.data, attrs)
 
 

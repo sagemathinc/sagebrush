@@ -1,0 +1,607 @@
+{
+ "cases": [
+  {
+   "id": "tab6-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \n<NA> \n   1 \n<NA> \n  NA \nx\n   a    c <NA>    b \n   1    1    1    2 \nx\n<NA>    c    b    a \n   1    1    2    1 \nx\n   a    c <NA>    b \n   1    1    1    2 \n"
+  },
+  {
+   "id": "tab6-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n   a    b    c <NA> \n 0.2  0.4  0.2  0.2 \nv u w \n1 0 0 \na b c \n0 0 0 \n   g\nx   w\n  a 0\n  b 0\n  c 0\nv u w \n1 1 0 \n     g\nx     v u w Sum\n  a   1 0 0   1\n  b   1 1 0   2\n  c   0 0 0   0\n  Sum 2 1 0   3\n"
+  },
+  {
+   "id": "tab6-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n   a    b    c <NA>  Sum \n   1    2    1    1    5 \n      g\nx      v u w <NA> Sum\n  a    1 0 0    0   1\n  b    1 1 0    0   2\n  c    0 0 0    1   1\n  <NA> 0 1 0    0   1\n  Sum  2 2 0    1   5\nTRUE \n   2 \n[1] 1\n\nFALSE  TRUE \n    1     2 \n[1] \"FALSE\" \"TRUE\" \n"
+  },
+  {
+   "id": "tab6-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n TRUE FALSE \n    2     1 \n\np q \n0 0 \np \n0 \n\np q \n0 0 \n\np q \n1 1 \n[1] 0\n"
+  },
+  {
+   "id": "tab6-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\np q \n    \n\n  p   q Sum \n  0   0   0 \n[1] 0.5\n  b \n0.5 \nx\n a  b  c \n25 50 25 \n"
+  },
+  {
+   "id": "tab6-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a=1, b=2, c=1\"\n[1] \"a 1\" \"b 2\" \"c 1\"\n[1] \"a: 1\" \"b: 2\" \"c: 1\"\na 1 \nb 2 \nc 1 \n[1] 1\n[1] 2\n[1] 1\na b c \n1 2 1 \n"
+  },
+  {
+   "id": "tab6-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n2 4 2 \n$a\n[1] 1\n\n$b\n[1] 2\n\n$c\n[1] 1\n\n  a   b   c \n1.5 3.0 1.5 \n$a\n[1] \"a 1\"\n\n$b\n[1] \"b 2\"\n\n$c\n[1] \"c 1\"\n\n[1] \"b\"\n[1] \"b\"\n"
+  },
+  {
+   "id": "tab6-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n2 \nb \n2 \n[1] 2\n[1] 1\n[1] 1 2\n[1] 1.333333\n  x Freq\n1 a    1\n2 b    2\n3 c    1\n  x g Freq\n1 a v    1\n2 b v    1\n3 c v    0\n4 a u    0\n5 b u    1\n6 c u    0\n7 a w    0\n8 b w    0\n9 c w    0\n     x Freq\n1    a    1\n2    b    2\n3    c    1\n4 <NA>    1\n"
+  },
+  {
+   "id": "tab6-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x Freq\n1 a    1\n2 b    2\n3 c    1\n  k n\n1 a 1\n2 b 2\n3 c 1\n  x n\n1 a 1\n2 b 2\n3 c 1\n  x Freq\n2 b    2\n1 a    1\n3 c    1\n[1] 1 2 1\n[1] 1 2 1\n"
+  },
+  {
+   "id": "tab6-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n2 0 4 \n"
+  },
+  {
+   "id": "tab6-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n2 0 4 \n"
+  },
+  {
+   "id": "tab6-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n2 0 4 \n"
+  },
+  {
+   "id": "tab6-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c z \n2 6 4 0 \n"
+  },
+  {
+   "id": "tab6-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   v  u  w\na  2 NA NA\nb  5  1 NA\nc NA NA NA\n"
+  },
+  {
+   "id": "tab6-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v u w\na 2 0 0\nb 5 1 0\nc 0 0 0\n"
+  },
+  {
+   "id": "tab6-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n1 2 1 \na b c d \n1 2 1 4 \nb \n6 \n   x\ng   a   b   c\n  v 1 0.5 NaN\n  u 0 0.5 NaN\n  w 0 0.0 NaN\nv u w \n1 1 0 \n   g\nx   v u w\n  a 2 0 0\n  b 2 2 0\n  c 0 0 0\n"
+  },
+  {
+   "id": "tab6-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n1 1 1 \n   x\ng   a   b   c\n  v 1 0.5 NaN\n  u 0 0.5 NaN\n  w 0 0.0 NaN\n   g\nx      v    u    w\n  a 0.33 0.00 0.00\n  b 0.33 0.33 0.00\n  c 0.00 0.00 0.00\n   g\nx     v   u w\n  a 0.5 0.0  \n  b 0.5 1.0  \n  c 0.0 0.0  \n   g\nx   v u w\n  a 2 0 0\n  b 2 2 0\n  c 0 0 0\n   g\nx   v u w\n  a 2 0 0\n  b 2 2 0\n  c 0 0 0\n"
+  },
+  {
+   "id": "tab6-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   g\nx    v  u  w\n  a 10  0  0\n  b  1  1  0\n  c  0  0  0\n"
+  },
+  {
+   "id": "tab6-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   g\nx    v  u  w\n  a     0  0\n  b  1  1  0\n  c  0  0  0\n"
+  },
+  {
+   "id": "tab6-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   g\nx    v  u w\n  a  1     \n  b  1  1  \n  c        \n"
+  },
+  {
+   "id": "tab6-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   g\nx       v     u     w\n  a  TRUE FALSE FALSE\n  b  TRUE  TRUE FALSE\n  c FALSE FALSE FALSE\n[1] 3\n[1] FALSE\n[1] TRUE\n[1] 3 3\n[1] 9\n[1] 3\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "tab6-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 'table' int [1:3(1d)] 1 2 1\n - attr(*, \"dimnames\")=List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n 'table' int [1:3, 1:3] 1 1 0 0 1 0 0 0 0\n - attr(*, \"dimnames\")=List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ g: chr [1:3] \"v\" \"u\" \"w\"\n[1] 4\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 0.0000  0.0000  0.0000  0.3333  1.0000  1.0000 \nx\na b c \n1 2 1 \nx\n   a    b    c \n0.25 0.50 0.25 \n"
+  },
+  {
+   "id": "tab6-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   g\nx   v u w\n  a 1 0 0\n  b 1 1 0\n  c 0 0 0\n   g\nx      v    u    w\n  a 0.33 0.00 0.00\n  b 0.33 0.33 0.00\n  c 0.00 0.00 0.00\nx\n  a   b   c \n\"1\" \"2\" \"1\" \nx\n     a      b      c \n\"0.25\" \"0.50\" \"0.25\" \n   g\nx   v   u   w  \n  a \"1\" \"0\" \"0\"\n  b \"1\" \"1\" \"0\"\n  c \"0\" \"0\" \"0\"\n   x\ng   a b c\n  v 1 1 0\n  u 0 1 0\n  w 0 0 0\n"
+  },
+  {
+   "id": "tab6-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      x\n       a b c\n  [1,] 1 2 1\n  v u w all\na 1 0 0   1\nb 1 1 0   2\nc 0 0 0   0\n  t     \na 1 0.25\nb 2 0.50\nc 1 0.25\n  a b c\nt 1 2 1\nn 1 2 3\n  count\na     1\nb     2\nc     1\n  v u w\na 1 0 0\nb 1 1 0\nc 0 0 0\n  2 1 0\n"
+  },
+  {
+   "id": "tab6-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nb a \n2 1 \nx\nb \n2 \nx\nb \n2 \n[1] \"b\"\n[1] \"b\" \"a\"\nx\na c \n1 1 \n"
+  },
+  {
+   "id": "tab6-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nb c \n2 1 \nb \n2 \nx\na c b \n1 1 2 \nx\nb a c \n2 1 1 \nx\nc a \n1 1 \nx\nb c \n2 1 \n"
+  },
+  {
+   "id": "tab6-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c \n1 \nx\nb c \n2 1 \nx\nb c \n2 1 \nx\na b \n1 2 \n[1] TRUE TRUE TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "tab6-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<NA> \nTRUE \nx\n     a      b      c \n \"one\" \"many\"  \"one\" \n   g\nx   v u w\n  a 1 0 0\n  b 1 1 0\n  c 0 0 0\n[1] (0.999,1.5] (1.5,2]     (0.999,1.5]\nLevels: (0.999,1.5] (1.5,2]\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "tab6-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] 3\n  0%  25%  50%  75% 100% \n 1.0  1.0  1.0  1.5  2.0 \n[1] 0.3333333\nx\na b c \n1 4 1 \n"
+  },
+  {
+   "id": "tab6-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n       a        b        c \n1.000000 1.414214 1.000000 \nx\n        a         b         c \n0.0000000 0.6931472 0.0000000 \nx\n        a         b         c \n0.3678794 0.1353353 0.3678794 \nx\n a  b  c \n-1 -2 -1 \nx\na b c \n0 1 0 \nx\na b c \n1 0 1 \n"
+  },
+  {
+   "id": "tab6-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n  a   b   c \n1.0 0.5 1.0 \nx\n         a          b          c \n-0.3333333  0.6666667 -0.3333333 \nx\na b c \n1 4 3 \nx\na b c \n1 4 3 \nx\n    a     b     c \n TRUE FALSE  TRUE \n   g\nx     v   u w\n  a 0.5 0.0  \n  b 0.5 1.0  \n  c 0.0 0.0  \n"
+  },
+  {
+   "id": "tab6-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   g\nx            v          u          w\n  a  0.2333333 -0.1000000 -0.1000000\n  b  0.2333333  0.2333333 -0.1000000\n  c -0.1000000 -0.1000000 -0.1000000\nx\na b c \n1 2 0 \ng\nv u w \n2 1 0 \nx\n        a         b         c \n0.3333333 0.6666667 0.0000000 \ng\nv u w \n2 1 0 \n   g\nx     v   u   w\n  a 1.0 0.0 0.0\n  b 0.5 0.5 0.0\n  c            \n"
+  },
+  {
+   "id": "tab6-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x\ng   a b c\n  v 1 1 0\n  u 0 1 0\n  w 0 0 0\n   x\ng   a b c\n  v 1 1 0\n  u 0 1 0\n  w 0 0 0\n   g\nx   v u w\n  a 1 0 0\n  b 1 1 0\n  c 0 0 0\nx\na b c \n2 6 4 \n   g\nx   v u w\n  a 1 0 0\n  b 1 1 0\n  c 0 0 0\nx\na b c \n1 2 0 \n"
+  },
+  {
+   "id": "tab6-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v u w\nx        \na   1 0 0\nb   1 1 0\nc   0 0 0\n             Age      Child     Adult    \n             Survived    No Yes    No Yes\nClass Sex                                \n1st   Male                0   5   118  57\n      Female              0   1     4 140\n2nd   Male                0  11   154  14\n      Female              0  13    13  80\n3rd   Male               35  13   387  75\n      Female             17  14    89  76\nCrew  Male                0   0   670 192\n      Female              0   0     3  20\n      Sex\nClass  Male Female\n  1st    57    140\n  2nd    14     80\n  3rd    75     76\n  Crew  192     20\nClass\n 1st  2nd  3rd Crew \n 325  285  706  885 \n      Survived\nClass   No Yes\n  1st  122 203\n  2nd  167 118\n  3rd  528 178\n  Crew 673 212\nChild Adult \n  109  2092 \n"
+  },
+  {
+   "id": "tab6-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      Survived\nClass         No       Yes\n  1st  0.3753846 0.6246154\n  2nd  0.5859649 0.4140351\n  3rd  0.7478754 0.2521246\n  Crew 0.7604520 0.2395480\n[1]    4 2201   25    0\n[1] 1637.44546601916\n[1] 0\n[1] 4 2 2 2\n  Class  Sex   Age Survived Freq\n1   1st Male Child       No    0\n2   2nd Male Child       No    0\n3   3rd Male Child       No   35\n          Gender\nAdmit      Male Female\n  Admitted  512     89\n  Rejected  313     19\n          Dept\nAdmit        A   B   C   D   E   F\n  Admitted 601 370 322 269 147  46\n  Rejected 332 215 596 523 437 668\n"
+  },
+  {
+   "id": "tab6-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"tab\"\n[1] \"def\"\n[1] \"tab\"\n[1] \"def\"\n"
+  },
+  {
+   "id": "tab6-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mat\"\n[1] \"int\"\n[1] \"def\"\n"
+  },
+  {
+   "id": "tab6-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n3 \n$t\nx\na b c \n1 9 1 \n\n"
+  },
+  {
+   "id": "tab6-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y\nu v \n2 3 \n"
+  },
+  {
+   "id": "tab6-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n   \n    u v\n  a 0 1\n  b 2 1\n  c 0 1\n[1] 1\n"
+  },
+  {
+   "id": "tab6-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "u v \n2 1 \n"
+  },
+  {
+   "id": "tab6-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 a 1\n2 b 3\n3 c 1\n   y\nx   u v\n  b 2 1\n  c 0 1\n"
+  },
+  {
+   "id": "tab6-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v\nv u \n3 2 \n"
+  },
+  {
+   "id": "tab6-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n"
+  },
+  {
+   "id": "tab6-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n"
+  },
+  {
+   "id": "tab6-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\nx\na b c \n1 3 1 \n\n$b\n   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n\nList of 1\n $ a: 'table' int [1:3(1d)] 1 3 1\n  ..- attr(*, \"dimnames\")=List of 1\n  .. ..$ x: chr [1:3] \"a\" \"b\" \"c\"\nList of 2\n $ a: 'table' int [1:3, 1:2] 0 2 0 1 1 1\n  ..- attr(*, \"dimnames\")=List of 2\n  .. ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  .. ..$ y: chr [1:2] \"u\" \"v\"\n $ n: num 1\n     \na b   1 2\n  p q 1 0\n  r   0 1\n\np\\nq    r \n   1    1 \n\n  alpha    beta   delta epsilon     eta   gamma    iota   kappa  lambda      mu \n      1       2       4       5       7       3       9      10      11      12 \n     nu   theta    zeta \n     13       8       6 \n"
+  },
+  {
+   "id": "tab6-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s\n  the brown   dog \n    3     1     1 \n"
+  },
+  {
+   "id": "tab6-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s\ni m p s \n4 1 2 4 \ns\ni s \n4 4 \n[1] \"i4m1p2s4\"\n"
+  },
+  {
+   "id": "tab6-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s\ns i p m \n4 4 2 1 \n"
+  },
+  {
+   "id": "tab6-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  s Freq\n1 i    4\n2 m    1\n3 p    2\n4 s    4\n"
+  },
+  {
+   "id": "tab6-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s\ni m p s \n5 1 2 4 \n"
+  },
+  {
+   "id": "tab6-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i m p s z \n5 1 2 4 0 \n"
+  },
+  {
+   "id": "tab6-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "tab6-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  one   two three \n    1     1     2 \n[1] 9\n"
+  },
+  {
+   "id": "tab6-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n (0,3]  (3,6] (6,10] \n     1      1      1 \n\n    (0,3]     (3,6]    (6,10] \n0.3333333 0.3333333 0.3333333 \n"
+  },
+  {
+   "id": "tab6-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1.5 \n  2 \n2 \n1 \n"
+  },
+  {
+   "id": "tab6-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n   gear\ncyl  3  4  5\n  4  1  8  2\n  8 12  0  2\n     gear\ncyl         3       4       5     Sum\n  4   0.03125 0.25000 0.06250 0.34375\n  6   0.06250 0.12500 0.03125 0.21875\n  8   0.37500 0.00000 0.06250 0.43750\n  Sum 0.46875 0.37500 0.15625 1.00000\n"
+  },
+  {
+   "id": "tab6-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 4 \n11 \n"
+  },
+  {
+   "id": "tab6-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n     4      6      8 \n34.375 21.875 43.750 \n"
+  },
+  {
+   "id": "tab6-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"34.4%\" \"21.9%\" \"43.8%\"\n"
+  },
+  {
+   "id": "tab6-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "4: 11\n6: 7\n8: 14\n"
+  },
+  {
+   "id": "tab6-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "11 7 14 \n4 6 8 \n[1] 7\n"
+  },
+  {
+   "id": "tab6-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl  n\n1   4 11\n2   6  7\n3   8 14\n"
+  },
+  {
+   "id": "tab6-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k Freq\n1 4   11\n2 6    7\n"
+  },
+  {
+   "id": "tab6-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   n  pct\n4 11 34.4\n6  7 21.9\n8 14 43.8\n"
+  },
+  {
+   "id": "tab6-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   4 6  8\nr 11 7 14\nr 11 7 14\n"
+  },
+  {
+   "id": "tab6-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   4 6  8\na 11 7 14\nb 11 7 14\n"
+  },
+  {
+   "id": "tab6-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 32\n\n 4  6  8 \n22 14 28 \n"
+  },
+  {
+   "id": "tab6-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   4 \nTRUE \n[1] \"yes\"\n"
+  },
+  {
+   "id": "tab6-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named integer(0)\n"
+  },
+  {
+   "id": "tab6-74",
+   "status": 1,
+   "stderr": "Error in r[[\"9\"]] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab6-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<NA> \n  NA \n"
+  },
+  {
+   "id": "tab6-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "tab6-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 4  6  8  9 \n11  7 14  1 \n[1] 33\n[1] 4\n"
+  },
+  {
+   "id": "tab6-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n   4    6    8 \n11.5  7.5 14.5 \n"
+  },
+  {
+   "id": "tab6-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n 6  4 \n 6 10 \n"
+  },
+  {
+   "id": "tab6-80",
+   "status": 1,
+   "stderr": "Error in r - r[2:1] : non-conformable arrays\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab6-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n 4  6  8 \n-3  0  3 \n"
+  },
+  {
+   "id": "tab6-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n     4 6  8\n  4  0 4 -3\n  6 -4 0 -7\n  8  3 7  0\n"
+  },
+  {
+   "id": "tab6-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        4         6         8 \n0.7272727 0.4285714 0.1428571 \n"
+  },
+  {
+   "id": "tab6-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n     0  1\n  6  4  3\n  4  3  8\n  8 12  2\n"
+  },
+  {
+   "id": "tab6-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n     0  1\n  6  4  3\n  8 12  2\n"
+  },
+  {
+   "id": "tab6-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    auto man\n  4    3   8\n  6    4   3\n  8   12   2\n[1] 8\n"
+  },
+  {
+   "id": "tab6-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   am\ncyl  x  y\n  a  3  8\n  b  4  3\n  c 12  2\n"
+  },
+  {
+   "id": "tab6-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n     0  1\n  4  3  8\n  6  4   \n  8 12  2\n[1] 29\n 4  6  8 \n11  4 14 \n"
+  },
+  {
+   "id": "tab6-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n     0  1\n  4  0  8\n  6  4  0\n  8 12  0\n"
+  },
+  {
+   "id": "tab6-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.1875\n"
+  },
+  {
+   "id": "tab6-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.75\n[1] 0.5\n"
+  },
+  {
+   "id": "tab6-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n     nu      mu  lambda   kappa    iota   theta     eta    zeta epsilon   delta \n     13      12      11      10       9       8       7       6       5       4 \n  gamma    beta   alpha \n      3       2       1 \n     \n          3     4     5   Sum\n  4     3.1  25.0   6.2  34.4\n  6     6.2  12.5   3.1  21.9\n  8    37.5   0.0   6.2  43.8\n  Sum  46.9  37.5  15.6 100.0\n     \n       3  4  5\n  4    1  8  2\n  6    2  4  1\n  8   12  0  2\n  Sum 15 12  5\n   \n     3  4  5 Sum\n  4  1  8  2  11\n  6  2  4  1   7\n  8 12  0  2  14\n[1] 1\n   z\ny   1 2\n  u 1 1\n  v 1 0\n[1] 1\n   y\nx   u v\n  a 0 1\n  b 1 1\n[1] 3 2\n, , z = 1\n\n   y\nx   u v\n  a 0 1\n  b 1 1\n  c 0 0\n\n"
+  },
+  {
+   "id": "tab6-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5\n     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    0    0    0\n[1] 8\n[1] 1.5\n[1] 0 0 0 1 3 5\n[1] 0 5 0 3 0 1\n[1] 0 0 0 1 3 5\n"
+  },
+  {
+   "id": "tab6-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n[1] 4\n  row col\nb   2   2\na \n1 \n[1] 4 2\n"
+  },
+  {
+   "id": "tab6-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    0    0\n[2,]    0    1    0\n[3,]    0    0    1\n     [,1] [,2] [,3]\n[1,]    1    0    0\n[2,]    1    0    1\n[3,]    0    0    1\n"
+  },
+  {
+   "id": "tab6-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "tab6-97",
+   "status": 1,
+   "stderr": "Error in m[3, 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab6-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 NA  4\n"
+  },
+  {
+   "id": "tab6-99",
+   "status": 1,
+   "stderr": "Error in m[[\"a\"]] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab6-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "tab6-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] -1.403 -0.468 -0.468 -0.468  0.000  0.000  0.935  1.871\n"
+  },
+  {
+   "id": "tab6-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        [,1]\na -0.7559289\nb -0.3779645\nc  1.1338934\nattr(,\"scaled:center\")\n[1] 3\nattr(,\"scaled:scale\")\n[1] 2.645751\n     [,1] [,2]\n[1,]  NaN   -1\n[2,]  NaN    0\n[3,]  NaN    1\nattr(,\"scaled:center\")\n[1] 1 3\nattr(,\"scaled:scale\")\n[1] 0 1\n mpg  cyl disp \n   1    1    1 \n mpg  cyl disp   hp drat   wt qsec   vs   am gear carb \n   0    0    0    0    0    0    0    0    0    0    0 \n                    mpg        cyl\nMazda RX4     0.1508848 -0.1049878\nMazda RX4 Wag 0.1508848 -0.1049878\n               mpg cyl disp\nMazda RX4     20.0   4  157\nMazda RX4 Wag 20.0   4  157\nDatsun 710    21.8   2  105\n"
+  },
+  {
+   "id": "tab6-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               mpg        cyl      disp\nMazda RX4     -0.6  0.6666667  17.33333\nMazda RX4 Wag -0.6  0.6666667  17.33333\nDatsun 710     1.2 -1.3333333 -34.66667\n     [,1] [,2] [,3]\n[1,]    1    6   15\n[2,]    2    8   18\n     [,1] [,2] [,3]\n[1,]   11   13   15\n[2,]   22   24   26\n"
+  }
+ ],
+ "file": "rill-tests/table/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

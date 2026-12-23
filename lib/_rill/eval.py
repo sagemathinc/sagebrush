@@ -74,7 +74,8 @@ LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "d
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
-LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"}}
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
+                "xtabs": {"subset", "na.action"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
@@ -1942,14 +1943,28 @@ class Session:
                 # as na.rm is its control, not a value: max(d == d, na.rm = as.Date(1)) is 1)
                 raise NotSupported("%s() of a Date and an array" % name)
         for _, v in args:
-            if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
-                    and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e, v)
+            if type(v) is RVector and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data:
+                if _table_checked(self, f, e, v):
+                    from .tablefns import call_of
+                    f, args = call_of(self, f, e, args, True)
+                    break
+            elif type(v) is RVector and v.attrs and ("scaled:center" in v.attrs or "scaled:scale" in v.attrs):
+                from .tablefns import scaled_call
+                f, args = scaled_call(self, f, args)
+                break
+            elif type(v) is RVector and v.attrs and "row.vars" in v.attrs:
+                from .tablefns import flat_call
+                f, args = flat_call(self, f, e, args)
+                break
             elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
                 if _array_checked(self, f, e, v):
+                    if len(v.attrs["dim"].data) > 2:
+                        from .tablefns import call_of
+                        f, args = call_of(self, f, e, args, False)
+                        break
                     from .group import one_extent_call
                     f, args = one_extent_call(self, f, e, args)
                     break
@@ -2272,17 +2287,24 @@ def as_name(v):
 
 
 def _table_checked(sess, f, e, v):
-    """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
-    (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
-    class)."""
+    """Whether the call goes through tablefns.py.  A table reaches only the builtins whose results on one have been
+    checked against R 4.5.3's (base.TABLE_BUILTINS), and those by themselves only as table() makes it; any other call is
+    tablefns.py's to make or refuse, never a result that drops what R keeps (its names, dim or class)."""
     from .base import TABLE_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
     # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
     # cells reversed, R 4.5.3)
     if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f:
-        return
-    if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
+        return False
+    if "summaryDefault" in v.attrs["class"].data and "dim" not in v.attrs:
+        # (summary()'s numbers under their names, a table only by its class)
+        return False
+    if name in TABLE_BUILTINS and sess.builtins.get(name) is f:
+        return v.type != "character" and (len(v.attrs) != 3 or "dimnames" not in v.attrs or "dim" not in v.attrs
+                                          or len(v.attrs["class"].data) != 1)
+    if v.type == "character" and "dim" in v.attrs:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+    return True
 
 
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
@@ -2302,7 +2324,7 @@ def _array_checked(sess, f, e, v):
     name = e.fn.name if isinstance(e.fn, Sym) else None
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
-        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
+        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs or len(v.attrs["dim"].data) > 2:
             return True
         raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 

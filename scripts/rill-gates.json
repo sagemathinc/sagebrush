@@ -2133,6 +2133,58 @@
   "builtin:NCOL": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unname": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:margin.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:marginSums": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:addmargins": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:aperm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:sweep": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:scale": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:xtabs": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:as.data.frame.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:append": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ftable": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }

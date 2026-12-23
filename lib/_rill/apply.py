@@ -29,6 +29,8 @@ def _bare(v):
     """v, an array of one dimension (tapply()'s) as the vector or list its dimnames name; any other value as it is."""
     if not getattr(v, "attrs", None):
         return v
+    if "class" in v.attrs and "table" in v.attrs["class"].data and "dim" in v.attrs and len(v.attrs["dim"]) == 1:
+        return _untabled(v)
     if "dim" in v.attrs and len(v.attrs["dim"]) == 1:
         from .group import without_dim
         return without_dim(v)
@@ -38,9 +40,19 @@ def _bare(v):
     return v
 
 
+def _flat(v):
+    """v, a matrix, an array or a table of several dimensions, as its elements alone; any other value as _bare()'s."""
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"]) > 1 and \
+            set(v.attrs) <= {"dim", "dimnames", "class"} and (
+                "class" not in v.attrs or list(v.attrs["class"].data) == ["table"]):
+        return RVector(v.type, v.data)
+    return _bare(v)
+
+
 def _data(value, caller):
     if value is NULL:
         return RList([])
+    value = _untabled(value)
     if caller in ("lapply", "sapply", "vapply") and isinstance(value, RVector) and value.attrs and "class" in value.attrs:
         from .dates import elements, is_time
         if is_time(value):
@@ -113,12 +125,16 @@ def _own_errors(call, name, steps):
 
 def _force(value, call):
     value = yield value
-    # Deferred arguments are invisible to Session._apply's eager table scan.
-    # No callback builtin is admitted for tables until its oracle checks land.
-    if (isinstance(value, RVector) and value.attrs and "dim" in value.attrs and "class" in value.attrs
-            and "table" in value.attrs["class"].data):
-        raise NotSupported("%s() of a table" % call.fn.name)
     return value
+
+
+def _untabled(v):
+    """v, a table, as the named vector (one dimension) or the vector its counts are; any other value as it is."""
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data and \
+            "summaryDefault" not in v.attrs["class"].data:
+        from .tablefns import vector_of
+        return vector_of(v)
+    return v
 
 
 def through_dots(sess, args):
@@ -296,7 +312,8 @@ def _simplify(result, scalar_names=True):
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
     if any(v.attrs and ("dim" in v.attrs or "class" in v.attrs) for v in result.data):
-        result = RList([_bare(v) for v in result.data], result.attrs)
+        # (sapply() and mapply() read a matrix as its elements, without names, R 4.5.3: rill-tests/apply/test_9.R)
+        result = RList([_flat(v) if scalar_names else _bare(v) for v in result.data], result.attrs)
         first = result.data[0]
     if not all(plain(unmatched(v)) for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
@@ -383,15 +400,50 @@ def _iterate(sess, call, args, name, callback=None):
             if "simplify" in vals:
                 vals["simplify"] = yield from _in_isfalse(callback, vals["simplify"], "simplify")
         result = RList(data, _names(names))
-        if name == "sapply" and _simplify_flag(vals, "simplify", call):
-            return _simplify(result)
+        if name == "sapply" and _simplify_flag(vals, "simplify", result):
+            return _simplified(result, vals.get("simplify"))
         return result
 
 
-def _simplify_flag(vals, key, call):
+def _simplified(result, how):
+    """sapply()'s and mapply()'s value: with simplify = "array", results that are matrices or arrays of one shape are
+    laid one after another along a new last dimension, under the first one's dimnames and the results' names; anything
+    else is simplified as with TRUE (R 4.5.3, rill-tests/apply/test_9.R)."""
+    out = _simplify(result)
+    if not isinstance(how, RVector) or how.type != "character" or how.data != ["array"] or \
+            not isinstance(out, (RVector, RList)) or not out.attrs or "dim" not in out.attrs:
+        return out
+    attrs = [v.attrs or {} for v in result.data]
+    shapes = [list(a["dim"].data) if "dim" in a else None for a in attrs]
+    if shapes[0] is None or len(shapes[0]) < 2 or any(d != shapes[0] for d in shapes):
+        return out
+    n, names, given = len(shapes), names_of(result), attrs[0].get("dimnames")
+    new = {"dim": RVector("integer", shapes[0] + [n])}
+    if given is not None or names is not None:
+        parts = list(given.data) if given is not None else [NULL] * len(shapes[0])
+        titles = given.attrs["names"].data if given is not None and given.attrs else None
+        new["dimnames"] = RList(parts + [NULL if names is None else chr_(list(names.data))],
+                                {"names": chr_(list(titles) + [""])} if titles is not None else None)
+    return RVector(out.type, out.data, new)
+
+
+def _simplify_flag(vals, key, result):
+    """Whether sapply() and mapply() simplify: unless told a single FALSE; NA, NULL, "no", 0 and several values all
+    ask for it (R 4.5.3, rill-tests/apply/test_9.R).  What isn't one value is R's error for results that are arrays:
+    refused."""
     value = vals.get(key)
-    return (value is None or isinstance(value, RVector) and value.type == "character" and (len(value.data) == 1 and list(value.data) == ["array"])
-            or _condition(value, call))
+    if value is None:
+        return True
+    if value is not NULL and not isinstance(value, (RVector, RList)):
+        raise NotSupported("%s = with this kind of value" % key)
+    if isinstance(value, RVector) and value.type == "logical" and len(value.data) == 1 and value.data[0] is not None:
+        return bool(value.data[0])
+    one = isinstance(value, RVector) and len(value.data) == 1 and value.data[0] is not None
+    lengths = {len(v) if isinstance(v, (RVector, RList)) else 1 for v in result.data}
+    if not one and any(getattr(v, "attrs", None) and "dim" in v.attrs for v in result.data) or \
+            value is not NULL and len(value.data) > 1 and len(lengths) == 1 and lengths != {1}:
+        raise NotSupported("%s = with this value, for results of several values" % key)
+    return True
 
 
 def _typed(sess, call, template, target, x, names, extra, use_names):
@@ -595,7 +647,7 @@ def _multi(sess, call, args, map_only, callback=None):
             with mem.reserve(n, "character"):
                 names = chr_(list(names.data) + [None] * (n - len(names)))
         result = RList(data, _names(names))
-        return _simplify(result) if not map_only and _simplify_flag(vals, "SIMPLIFY", call) else result
+        return _simplified(result, vals.get("SIMPLIFY")) if not map_only and _simplify_flag(vals, "SIMPLIFY", result) else result
 
 
 def mapply(sess, call, args):
@@ -872,6 +924,14 @@ def _apply(sess, call, vals, extra):
             from .dfops import as_matrix
             x = as_matrix(sess, x)
     shape = dims(x)
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+        from .tablefns import is_table, bare, titles_of
+        if is_table(x):
+            x = bare(x)
+        if shape is None or titles_of(x) is not None or isinstance(margin, RVector) and margin.type == "character":
+            from .margins import apply_array
+            whole = "simplify" not in vals or isinstance(vals["simplify"], RVector) and list(vals["simplify"].data) == [True]
+            return (yield from apply_array(sess, call, x, margin, target, extra, whole, plain_call("FUN"), APPLY_ARGS))
     if shape is None:
         if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
             raise NotSupported("apply on this kind of array")
@@ -945,6 +1005,8 @@ def ifelse(sess, call):
         return lgl([])
     if not isinstance(test, RVector) or test.type not in ("logical", "integer", "double"):
         raise NotSupported("ifelse with this kind of test")
+    if has_class(test, "table"):
+        raise NotSupported("ifelse() with a table as its test")
     if has_class(test, "Date"):
         # (ifelse negates the test, and Ops.Date has no unary !: R 4.5.3)
         err = RError('unary ! not defined for "Date" objects', PLAIN)

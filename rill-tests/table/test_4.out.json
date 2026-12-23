@@ -1,0 +1,283 @@
+{
+ "cases": [
+  {
+   "id": "tab4-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \n[1] 1\na \n1 \n[1] 3\nx\na b \n1 3 \nx\nb c \n3 1 \nx\nb c \n3 1 \nb \n3 \nx\na c \n1 1 \n[1] \"a\" \"b\" \"c\"\n[1] \"b\"\n[1] \"b\"\nb \n3 \na c \n1 3 \nx\na c b \n1 1 3 \nx\nb a c \n3 1 1 \nx\nc b a \n1 3 1 \nx\na c b \n1 1 3 \nx\nb a c \n3 1 1 \nx\nc b a \n1 3 1 \nx\nb c a \n3 1 1 \nx\nb a \n3 1 \nx\nc \n1 \nx\na b \n1 3 \n[1] 5\nx\n  a   b   c \n0.2 0.6 0.2 \nx\n  a   b   c \n0.2 0.6 0.2 \nx\n a  b  c \n20 60 20 \nx\na b c \n2 6 2 \nx\na b c \n2 4 2 \nx\n    a     b     c \n TRUE FALSE  TRUE \nx\n    a     b     c \nFALSE  TRUE FALSE \n[1] 1.666667\n[1] 1 3\n[1] 3\n[1] 3\n2 \n2 \n[1] 2\n2 \n2 \n[1]  1  2 10\n[1] 2\n[1] 1\nu v \n0 1 \na b c \n0 2 0 \n[1] 2\n[1] 2\n[1] 1\n   y\nx   u v\n  a 0 1\n  b 2 1\n   y\nx   u\n  a 0\n  b 2\n  c 0\n   y\nx   u v\n  b 2 1\n[1] 2\na b \n1 1 \n"
+  },
+  {
+   "id": "tab4-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x\ny   a b c\n  u 0 2 0\n  v 1 1 1\n[1] 3 2\n$x\n[1] \"a\" \"b\" \"c\"\n\n$y\n[1] \"u\" \"v\"\n\n[1] 3\n[1] 2\n[1] \"a\" \"b\" \"c\"\n[1] \"u\" \"v\"\n      x\n       a b c\n  [1,] 1 3 1\nx\na b c \n1 3 1 \ny\nu v \n2 3 \n[1] 5\nx\na b c \n1 3 1 \na b c \n1 3 1 \nu v \n2 3 \n   y\nx           u         v\n  a 0.0000000 1.0000000\n  b 0.6666667 0.3333333\n  c 0.0000000 1.0000000\n   y\nx           u         v\n  a 0.0000000 0.3333333\n  b 1.0000000 0.3333333\n  c 0.0000000 0.3333333\n   y\nx     u   v\n  a 0.0 0.2\n  b 0.4 0.2\n  c 0.0 0.2\n   y\nx           u         v\n  a 0.0000000 1.0000000\n  b 0.6666667 0.3333333\n  c 0.0000000 1.0000000\n     y\nx     u v Sum\n  a   0 1   1\n  b   2 1   3\n  c   0 1   1\n  Sum 2 3   5\n     y\nx     u v\n  a   0 1\n  b   2 1\n  c   0 1\n  Sum 2 3\n   y\nx   u v Sum\n  a 0 1   1\n  b 2 1   3\n  c 0 1   1\nx\n  a   b   c Sum \n  1   3   1   5 \n     y\nx       u   v Sum\n  a   0.0 0.2 0.2\n  b   0.4 0.2 0.6\n  c   0.0 0.2 0.2\n  Sum 0.4 0.6 1.0\na b c \n1 3 1 \nu v \n2 1 \n   y\nx   u v\n  a 0 2\n  b 4 2\n  c 0 2\na b c \n1 3 1 \n$a\n[1] 2\n\n$b\n[1] 4\n\n$c\n[1] 2\n\na 1 \nb 3 \nc 1 \na 1 \nb 3 \nc 1 \nx\na b c \n1 3 1 \n   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n 'table' int [1:3, 1:2] 0 2 0 1 1 1\n - attr(*, \"dimnames\")=List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n[1] TRUE\n[1] FALSE\n[1] \"table\"\nx\na b c \n1 3 1 \n"
+  },
+  {
+   "id": "tab4-3",
+   "status": 1,
+   "stderr": "Error in t[[\"zz\"]] : subscript out of bounds\nExecution halted\n",
+   "stdout": "x\nb a b c b \n3 1 3 1 3 \n\nFALSE  TRUE \n    2     3 \nTRUE \n   3 \n[1] 3\n[1] 2\n<NA> \n  NA \n"
+  },
+  {
+   "id": "tab4-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\nx\na b c \n1 3 1 \nx\na b c \n2 9 4 \n   y\nx   u v\n  a 0 2\n  b 4 5\n  c 0 4\ny\nu v \n2 3 \n"
+  },
+  {
+   "id": "tab4-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y u v\nx      \na   0 1\nb   2 1\nc   0 1\n, , z = 1\n\n   y\nx   u v\n  a 0 1\n  b 1 1\n  c 0 0\n\n, , z = 2\n\n   y\nx   u v\n  a 0 0\n  b 1 0\n  c 0 1\n\n   y\nx   u v\n  a 0 1\n  b 1 1\n  c 0 0\n    z 1 2\nx y      \na u   0 0\n  v   1 0\nb u   1 1\n  v   1 0\nc u   0 0\n  v   0 1\n[1] 3 2 2\n"
+  },
+  {
+   "id": "tab4-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n a  b  c \n 1 10  1 \n a  b  c \n 0 10  1 \n A  B  C \n 0 10  1 \n   y\nx   u v\n  a 9 1\n  b 2 1\n  c 0 1\n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "tab4-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a: 1\" \"b: 3\" \"c: 1\"\n[1] \"a=1, b=3, c=1\"\n[1] 1 3 1\n[1] 1 3 1\na b c \n1 3 1 \na b c \n1 3 1 \na b c \n1 3 1 \n  x Freq\n1 a    1\n2 b    3\n3 c    1\n  x y Freq\n1 a u    0\n2 b u    2\n3 c u    0\n4 a v    1\n5 b v    1\n6 c v    1\n  x y Freq\n1 a u    0\n2 b u    2\n3 c u    0\n4 a v    1\n5 b v    1\n6 c v    1\n   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n  [,1]\na    1\nb    3\nc    1\n  a b c\nt 1 3 1\n  u v\na 0 1\nb 2 1\nc 0 1\n  0%  25%  50%  75% 100% \n   1    1    1    2    3 \na b c \n1 4 5 \n  a   b   c \n0.2 0.8 1.0 \nx\n b  c \n 2 -2 \n[1] 1\n[1] 1.333333\n  a   b   c \n0.2 0.8 1.0 \n[1] TRUE\n[1] TRUE\nx\n     a      b      c \n \"one\" \"many\"  \"one\" \nx\n    a     b     c \nFALSE FALSE FALSE \n[1]  TRUE FALSE  TRUE\n  a   b   c \n1.5 3.0 1.5 \n   \nx   [,1] [,2]\n  a    1    2\n  b    3    6\n  c    1    2\n  x w\n1 a 1\n2 b 3\n3 c 1\na b c \n1 3 1 \n   u v\na NA 1\nb  2 1\nc NA 1\n[1] \"b\"\n[1] 1 2 0 0 1\n  [,1] [,2]\na    2    2\nb    1    5\nc    4    4\n"
+  },
+  {
+   "id": "tab4-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table integer \nList of 2\n $ names: chr [1:3] \"a\" \"b\" \"c\"\n $ class: chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ : chr [1:3] \"A\" \"B\" \"C\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"d\" \"e\" \"f\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 2\n $ names: chr [1:4] \"a\" \"b\" \"c\" \"new\"\n $ class: chr \"table\"\ntable double \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\n"
+  },
+  {
+   "id": "tab4-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table integer \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"1\" \"2\" \"3\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ r: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ c: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\n   y\nx   q v\n  a 0 1\n  b 2 1\n  c 0 1\na b c \n1 3 1 \nk\na b c \n1 3 1 \ninteger integer \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\nnumeric double \nList of 1\n $ names: chr [1:4] \"a.a\" \"a.b\" \"a.c\" \"b\"\n"
+  },
+  {
+   "id": "tab4-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table integer \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ z: chr [1:2] \"1\" \"2\"\n $ class   : chr \"table\"\ninteger integer \nList of 1\n $ names: chr [1:2] \"1\" \"2\"\ntable integer \nList of 3\n $ dim     : int [1:3] 3 2 1\n $ dimnames:List of 3\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ z: chr \"1\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ z: chr [1:2] \"1\" \"2\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ z: chr [1:2] \"1\" \"2\"\n $ class   : chr \"table\"\ntable double \nList of 3\n $ class   : chr \"table\"\n $ dim     : int [1:3] 3 2 2\n $ dimnames:List of 3\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ z: chr [1:2] \"1\" \"2\"\ntable integer \nList of 3\n $ dim     : int [1:3] 2 3 2\n $ dimnames:List of 3\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ z: chr [1:2] \"1\" \"2\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:3] 2 2 2\n $ dimnames:List of 3\n  ..$ x: chr [1:2] \"a\" \"b\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ z: chr [1:2] \"1\" \"2\"\n $ class   : chr \"table\"\n"
+  },
+  {
+   "id": "tab4-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ninteger integer \nList of 1\n $ names: chr \"a\"\ntable integer \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\ninteger integer \nList of 1\n $ names: chr \"b\"\ninteger integer \nList of 1\n $ names: chr(0) \ntable integer \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\ninteger integer \nList of 1\n $ names: chr NA\ntable integer \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"a\" NA\n $ class   : chr \"table\"\ninteger integer \n NULL\ninteger integer \n NULL\ninteger integer \n NULL\ninteger integer \nList of 1\n $ names: chr [1:2] \"u\" \"v\"\ninteger integer \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ntable integer \nList of 3\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ x: chr [1:2] \"a\" \"b\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 3 1\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr \"u\"\n $ class   : chr \"table\"\ninteger integer \n NULL\ninteger integer \n NULL\ninteger integer \n NULL\ninteger integer \nList of 1\n $ names: chr [1:2] \"a\" \"b\"\ntable integer \nList of 3\n $ dim     : int [1:2] 1 2\n $ dimnames:List of 2\n  ..$ x: chr \"a\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"c\" \"b\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"b\" \"a\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"c\" \"b\" \"a\"\n $ class   : chr \"table\"\ninteger integer \n NULL\ninteger integer \n NULL\ninteger integer \n NULL\ntable integer \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"a\" \"b\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ x: chr [1:2] \"a\" \"b\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 1 2\n $ dimnames:List of 2\n  ..$ x: chr \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 1\n $ dimnames:List of 1\n  ..$ x: chr \"a\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"a\" \"b\"\n $ class   : chr \"table\"\ninteger integer \nList of 1\n $ names: chr \"a\"\ninteger integer \nList of 1\n $ names: chr \"a\"\ntable integer \nList of 3\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int [1:2] 1 3\n $ dimnames:List of 2\n  ..$  : NULL\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ntable integer \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\ninteger integer \n NULL\ntable matrix array double \nList of 3\n $ dim     : int [1:2] 4 3\n $ dimnames:List of 2\n  ..$ x: chr [1:4] \"a\" \"b\" \"c\" \"Sum\"\n  ..$ y: chr [1:3] \"u\" \"v\" \"Sum\"\n $ class   : chr [1:3] \"table\" \"matrix\" \"array\"\ntable array double \nList of 3\n $ dim     : int 4\n $ dimnames:List of 1\n  ..$ x: chr [1:4] \"a\" \"b\" \"c\" \"Sum\"\n $ class   : chr [1:2] \"table\" \"array\"\nmatrix array integer \nList of 2\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\ninteger integer \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ninteger integer \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ninteger integer \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ninteger integer \n NULL\ninteger integer \n NULL\nmatrix array integer \nList of 2\n $ dim     : int [1:2] 3 1\n $ dimnames:List of 2\n  ..$ : chr [1:3] \"a\" \"b\" \"c\"\n  ..$ : NULL\ntable integer \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\narray integer \nList of 2\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\narray double \nList of 2\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\narray logical \nList of 2\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\ninteger integer \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ninteger integer \n NULL\ntable integer \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\nnumeric double \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ntable double \nList of 3\n $ dim     : int 5\n $ dimnames:List of 1\n  ..$ : chr [1:5] \"0%\" \"25%\" \"50%\" \"75%\" ...\n $ class   : chr \"table\"\ninteger integer \nList of 1\n $ names: chr [1:2] \"a\" \"c\"\ninteger integer \n NULL\n"
+  },
+  {
+   "id": "tab4-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table | integer | 0 3 1 \nList of 2\n $ names: chr [1:3] \"a\" \"b\" \"c\"\n $ class: chr \"table\"\na b c \n0 3 1 \ntable | integer | 3 \nList of 2\n $ names: chr \"b\"\n $ class: chr \"table\"\ntable | integer | 0 3 \nList of 2\n $ names: chr [1:2] \"a\" \"b\"\n $ class: chr \"table\"\ninteger | integer | 3 \n NULL\nlogical | logical |  TRUE FALSE FALSE \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ntable | integer | 1 4 2 \nList of 2\n $ class: chr \"table\"\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ntable | integer | 0 1 3 \nList of 2\n $ names: chr [1:3] \"a\" \"c\" \"b\"\n $ class: chr \"table\"\ntable | integer | 1 3 0 \nList of 2\n $ names: chr [1:3] \"c\" \"b\" \"a\"\n $ class: chr \"table\"\ncharacter | character | a b c \n NULL\ntable | integer | 3 1 \nList of 2\n $ names: chr [1:2] \"b\" \"c\"\n $ class: chr \"table\"\ntable | integer | 0 7 1 \nList of 2\n $ names: chr [1:3] \"a\" \"b\" \"c\"\n $ class: chr \"table\"\ninteger | integer | 8 \n NULL\ntable | double | 0.000 0.875 0.125 \nList of 2\n $ class: chr \"table\"\n $ names: chr [1:3] \"a\" \"b\" \"c\"\na b c \n0 7 1 \n"
+  },
+  {
+   "id": "tab4-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer | integer | 0 3 1 \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ninteger | integer | 0 3 1 \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ntable | integer | 0 3 \nList of 2\n $ names: chr [1:2] \"a\" \"b\"\n $ class: chr \"table\"\ninteger | integer | 1 3 2 \n NULL\ninteger | integer | 3 \n NULL\ninteger | integer | 3 \n NULL\ninteger | integer | 2 \nList of 1\n $ names: chr \"b\"\nlogical | logical | TRUE \n NULL\ninteger | integer | 0 3 1 \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ninteger | integer | 0 3 1 \n NULL\ntable | double | 0.00 1.00 0.33 \nList of 2\n $ class: chr \"table\"\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ncharacter | character | 0 3 1 \n NULL\nlogical | logical | FALSE FALSE FALSE \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\ntable | integer |  0 -3 -1 \nList of 2\n $ names: chr [1:3] \"a\" \"b\" \"c\"\n $ class: chr \"table\"\n"
+  },
+  {
+   "id": "tab4-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a    b    c \n0.00 0.75 0.25 \n"
+  },
+  {
+   "id": "tab4-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a B c \n0 3 1 \ntable | integer | 0 3 1 \nList of 2\n $ names: chr [1:3] \"a\" \"B\" \"c\"\n $ class: chr \"table\"\n"
+  },
+  {
+   "id": "tab4-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c d \n0 3 1 3 \na 0 0 \nb 3 3 \nc 1 1 \nd 3 3 \n"
+  },
+  {
+   "id": "tab4-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   u v\n  a 0 1\n  b 9 1\n  c 0 1\n   y\nx   u v\n  a 0 1\n  b 1 1\n  c 0 1\n   y\nx   u v\n  a 0 1\n  b 1 1\n  c 5 6\n   y\nx   u v\n  a 0 0\n  b 1 0\n  c 5 0\ntable | integer | 0 1 5 0 0 0 \nList of 3\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\n"
+  },
+  {
+   "id": "tab4-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table | integer |  1  3  1 NA  1 \nList of 2\n $ names: chr [1:5] \"a\" \"b\" \"c\" \"\" ...\n $ class: chr \"table\"\n a  b  c       \n 1  3  1     1 \n"
+  },
+  {
+   "id": "tab4-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n a  b  c \n    3    \ntable | integer | NA  3 NA \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\n[1] 3\n"
+  },
+  {
+   "id": "tab4-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "table | character | x 3 1 \nList of 2\n $ names: chr [1:3] \"a\" \"b\" \"c\"\n $ class: chr \"table\"\na b c \nx 3 1 \n"
+  },
+  {
+   "id": "tab4-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n  a   b   c \n2.5 3.0 1.0 \ntable | double | 2.5 3.0 1.0 \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr \"table\"\n"
+  },
+  {
+   "id": "tab4-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , z = 1\n\n   y\nx   u v\n  a 5 1\n  b 1 1\n  c 0 0\n\n, , z = 2\n\n   y\nx   u v\n  a 0 0\n  b 0 0\n  c 0 0\n\ntable | integer | 5 1 0 1 1 0 0 0 0 0 0 0 \nList of 3\n $ dim     : int [1:3] 3 2 2\n $ dimnames:List of 3\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ z: chr [1:2] \"1\" \"2\"\n $ class   : chr \"table\"\n"
+  },
+  {
+   "id": "tab4-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\ninteger | integer | 0 1 \nList of 1\n $ names: chr [1:2] \"u\" \"v\"\ntable | integer | 0 2 1 1 \nList of 3\n $ dim     : int [1:2] 2 2\n $ dimnames:List of 2\n  ..$ x: chr [1:2] \"a\" \"b\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n $ class   : chr \"table\"\ninteger | integer | 1 \n NULL\nxtabs table | integer | 0 1 2 1 0 1 \nList of 4\n $ dim     : int [1:2] 2 3\n $ dimnames:List of 2\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = ~x + y)\nxtabs table | integer | 1 3 1 2 2 2 \nList of 4\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = ~x + y)\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\nxtabs table | double | 0.0 0.4 0.0 0.2 0.2 0.2 \nList of 4\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = ~x + y)\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\ninteger | integer | 2 \n NULL\nmatrix array | logical | FALSE  TRUE FALSE  TRUE  TRUE  TRUE \nList of 2\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\ninteger | integer | 2 \n NULL\n  x y Freq\n1 a u    0\n2 b u    2\n3 c u    0\n4 a v    1\n5 b v    1\n6 c v    1\n[1] \"x\" \"y\"\nxtabs table | integer | 1 3 1 \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr [1:2] \"xtabs\" \"table\"\ntable matrix array | double | 0 2 0 2 1 1 1 3 1 3 1 5 \nList of 3\n $ dim     : int [1:2] 4 3\n $ dimnames:List of 2\n  ..$ x: chr [1:4] \"a\" \"b\" \"c\" \"Sum\"\n  ..$ y: chr [1:3] \"u\" \"v\" \"Sum\"\n $ class   : chr [1:3] \"table\" \"matrix\" \"array\"\ninteger | integer | 5 \n NULL\ninteger | integer | 1 3 1 \nList of 1\n $ names: chr [1:3] \"a\" \"b\" \"c\"\nxtabs table | double | 0.0 1.0 0.0 0.5 0.5 0.5 \nList of 4\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = ~x + y)\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n"
+  },
+  {
+   "id": "tab4-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\na b c \n1 3 1 \nxtabs table | integer | 1 3 1 \nList of 4\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n $ class   : chr [1:2] \"xtabs\" \"table\"\n $ call    : language xtabs(formula = ~x)\ninteger | integer | 1 \nList of 1\n $ names: chr \"a\"\ntable | integer | 1 3 \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"a\" \"b\"\n $ class   : chr \"table\"\ntable | integer | 1 1 3 \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"a\" \"c\" \"b\"\n $ class   : chr \"table\"\ntable | integer | 1 3 1 \nList of 3\n $ dim     : int 3\n $ dimnames:List of 1\n  ..$ x: chr [1:3] \"c\" \"b\" \"a\"\n $ class   : chr \"table\"\ncharacter | character | a b c \n NULL\ninteger | integer | 3 \n NULL\nxtabs table | integer | 3 3 1 \nList of 3\n $ names: chr [1:3] \"a\" \"b\" \"c\"\n $ class: chr [1:2] \"xtabs\" \"table\"\n $ call : language xtabs(formula = ~x)\na b c \n3 3 1 \n"
+  },
+  {
+   "id": "tab4-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , k = FALSE\n\n   h\ng   1 2\n  a 0 0\n  b 0 1\n\n, , k = TRUE\n\n   h\ng   1 2\n  a 1 1\n  b 0 0\n\n   k\nh   FALSE TRUE\n  1     0    1\n  2     1    1\ng\na b \n3 2 \ng\na b \n4 2 \npaste(g, h)\na 1 a 2 b 2 \n  1   1   1 \nfactor(g, levels = c(\"b\", \"a\", \"z\"))\nb a z \n1 2 0 \ng\na b \n2 1 \n"
+  },
+  {
+   "id": "tab4-26",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab4-27",
+   "status": 1,
+   "stderr": "Error in addmargins(1:3) : 'A' must be an array or table\nExecution halted\n",
+   "stdout": "    c d Sum\na   1 3   4\nb   2 4   6\nSum 3 7  10\n"
+  },
+  {
+   "id": "tab4-28",
+   "status": 1,
+   "stderr": "Error: 'MARGIN' does not match dim(X)\nExecution halted\n",
+   "stdout": "x\na b c \n1 3 1 \ny\nu v \n2 3 \n[1] 5\n[1] 5\n[1] 5\nx\na b c \n1 3 1 \n   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n   x\ny   a b c\n  u 0 2 0\n  v 1 1 1\nx\na b c \n1 3 1 \n[1] 4 6\n[1] 3.5 7.0\n"
+  },
+  {
+   "id": "tab4-29",
+   "status": 1,
+   "stderr": "Error in aperm.default(matrix(1:4, 2), 1:3) : \n  'perm' is of wrong length 3 (!= 2)\nCalls: aperm -> aperm.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab4-30",
+   "status": 1,
+   "stderr": "Error in aperm.default(1:3) : invalid first argument, must be an array\nCalls: aperm -> aperm.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab4-31",
+   "status": 1,
+   "stderr": "Error in aperm.default(matrix(1:4, 2), c(1, 3)) : \n  value out of range in 'perm'\nCalls: aperm -> aperm.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab4-32",
+   "status": 1,
+   "stderr": "Error in b[, , 3] : subscript out of bounds\nExecution halted\n",
+   "stdout": ", , r = x\n\n   \np   [,1] [,2] [,3]\n  a    1    3    5\n  b    2    4    6\n\n, , r = y\n\n   \np   [,1] [,2] [,3]\n  a    7    9   11\n  b    8   10   12\n\n   \np   [,1] [,2] [,3]\n  a    1    3    5\n  b    2    4    6\n      r\n       x  y\n  [1,] 1  7\n  [2,] 3  9\n  [3,] 5 11\n[1] 9\n   r\np   x  y\n  a 3  9\n  b 4 10\n, , r = x\n\n   \np   [,1]\n  a    3\n\n, , r = y\n\n   \np   [,1]\n  a    9\n\n      r\n       x  y\n  [1,] 2  8\n  [2,] 4 10\n  [3,] 6 12\n      r\n       x  y\n  [1,] 1  7\n  [2,] 3  9\n  [3,] 5 11\n"
+  },
+  {
+   "id": "tab4-33",
+   "status": 1,
+   "stderr": "Error in b[1, 1] : incorrect number of dimensions\nExecution halted\n",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n[1] 1\n     [,1] [,2]\n[1,]    2    8\n[2,]    4   10\n[3,]    6   12\n[1] 1 2\n[1] 11 12\n"
+  },
+  {
+   "id": "tab4-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     y\nx     u v\n  a   0 1\n  b   2 1\n  c   0 1\n  Sum 2 3\n   y\nx   u v Sum\n  a 0 1   1\n  b 2 1   3\n  c 0 1   1\n     y\nx     u v Sum\n  a   0 1   1\n  b   2 1   3\n  c   0 1   1\n  Sum 2 3   5\nx\n  a   b   c Sum \n  1   3   1   5 \n     y\nx       u   v Sum\n  a   0.0 0.2 0.2\n  b   0.4 0.2 0.6\n  c   0.0 0.2 0.2\n  Sum 0.4 0.6 1.0\n   y\nx           u         v       Sum\n  a 0.0000000 1.0000000 1.0000000\n  b 0.6666667 0.3333333 1.0000000\n  c 0.0000000 1.0000000 1.0000000\n      y\nx              u         v\n  a    0.0000000 1.0000000\n  b    2.0000000 1.0000000\n  c    0.0000000 1.0000000\n  mean 0.6666667 1.0000000\n       y\nx       u v\n  a     0 1\n  b     2 1\n  c     0 1\n  Total 2 3\n       y\nx       u v\n  a     0 1\n  b     2 1\n  c     0 1\n  Total 2 3\n, , z = 1\n\n     y\nx     u v Sum\n  a   0 1   1\n  b   1 1   2\n  c   0 0   0\n  Sum 1 2   3\n\n, , z = 2\n\n     y\nx     u v Sum\n  a   0 0   0\n  b   1 0   1\n  c   0 1   1\n  Sum 1 1   2\n\n, , z = Sum\n\n     y\nx     u v Sum\n  a   0 1   1\n  b   2 1   3\n  c   0 1   1\n  Sum 2 3   5\n\nMargins computed over dimensions\nin the following order:\n1: x\n2: y\n      y\nx              u         v       sum\n  a    0.0000000 1.0000000 1.0000000\n  b    2.0000000 1.0000000 3.0000000\n  c    0.0000000 1.0000000 1.0000000\n  mean 0.6666667 1.0000000 1.6666667\n   y\nx   u v Min Max\n  a 0 1   0   1\n  b 2 1   1   2\n  c 0 1   0   1\n        Sum\n    1 3   4\n    2 4   6\nSum 3 7  10\n     y\nx     u v Sum\n  a   0 1   1\n  b   2 1   3\n  c   0 1   1\n  Sum 2 3   5\n, , z = 1\n\n   y\nx   u v\n  a 0 1\n  b 1 1\n  c 0 0\n\n, , z = 2\n\n   y\nx   u v\n  a 0 0\n  b 1 0\n  c 0 1\n\n   z\ny   1 2\n  u 0 0\n  v 1 0\n1 2 \n1 1 \na b c \n1 1 0 \n[1] 1\n[1] 1\n[1] 1\n[1] 1 1 1 1 1\n[1] 3 2 2\n1 2 \n3 2 \n   z\nx   1 2\n  a 1 0\n  b 2 1\n  c 0 1\n, , z = 1\n\n   y\nx   u v\n  a 0 1\n  b 1 1\n  c 0 0\n\n, , z = 2\n\n   y\nx   u v\n  a 0 0\n  b 1 0\n  c 0 1\n\n[1] 5\n 'table' int [1:3, 1:2, 1:2] 0 1 0 1 1 0 0 1 0 0 ...\n - attr(*, \"dimnames\")=List of 3\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n  ..$ z: chr [1:2] \"1\" \"2\"\n   x y z Freq\n1  a u 1    0\n2  b u 1    1\n3  c u 1    0\n4  a v 1    1\n5  b v 1    1\n6  c v 1    0\n7  a u 2    0\n8  b u 2    1\n9  c u 2    0\n10 a v 2    0\n11 b v 2    0\n12 c v 2    1\n[1] \"x\" \"y\" \"z\"\n[1] 6.342593\n"
+  },
+  {
+   "id": "tab4-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n[1] 1\n0 2 0 1 1 1 a 1 1 \nb 3 3 \nc 1 1 \n[1] \"yes\"\n[1] \"b\"\n[1] \"b\"\n[1] \"b\" \"a\"\nx\nb a c \n3 1 1 \nb \n3 \nx\nb c \n3 1 \nb \n3 \nb \n3 \nx\na c \n1 1 \nx\nb c \n3 1 \n[1] \"b\"\nx\nb \n3 \n$u\n\nb \n2 \n\n$v\n\na b c \n1 1 1 \n\n$u\n\nb \n2 \n\n$v\n\na b c \n1 1 1 \n\n  a b c\nu 0 2 0\nv 1 1 1\nx\na b c \n2 6 2 \n    a     b     c \n\"a 1\" \"b 3\" \"c 1\" \na b c \n2 6 2 \na b c \n1 3 1 \n[1] 1 3 1 2 2 2\na b c \n1 3 1 \nb \n3 \n$a\n[1] 1\n\n$b\n[1] 3\n\n$c\n[1] 1\n\n    a   b   c\nt 1.0 3.0 1.0\n  0.2 0.6 0.2\n  n   p\na 1 0.2\nb 3 0.6\nc 1 0.2\n  u v         u         v\na 0 1 0.0000000 1.0000000\nb 2 1 0.6666667 0.3333333\nc 0 1 0.0000000 1.0000000\n      u v\na     0 1\nb     2 1\nc     0 1\ntotal 2 3\n  t t\na 1 1\nb 3 3\nc 1 1\n  t\na 1\nb 3\nc 1\n  a b c\nt 1 3 1\n  x Freq\n1 a    1\n2 b    3\n3 c    1\n  name n\n1    a 1\n2    b 3\n3    c 1\n    t\na 1 1\nb 2 3\nc 3 1\n  x y\na 1 2\nb 2 2\nc 3 2\n"
+  },
+  {
+   "id": "tab4-36",
+   "status": 1,
+   "stderr": "Error in `[.default`(t2, \"zz\", ) : subscript out of bounds\nCalls: [ -> [.table -> NextMethod\nExecution halted\n",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n[1] \"u\" \"v\"\n$x\n[1] \"a\" \"b\" \"c\"\n\n$y\n[1] \"u\" \"v\"\n\n$x\n[1] \"a\" \"b\" \"c\"\n\n[1] 3\n[1] 2\n[1] 1\n[1] 3\n[1] 3\n[1] 6\n[1] 2\nv \n1 \n[1] 1\n"
+  },
+  {
+   "id": "tab4-37",
+   "status": 1,
+   "stderr": "Error in `[.default`(t2, , \"zz\") : subscript out of bounds\nCalls: [ -> [.table -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab4-38",
+   "status": 1,
+   "stderr": "Error in `[.default`(t2, 4, ) : subscript out of bounds\nCalls: [ -> [.table -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab4-39",
+   "status": 1,
+   "stderr": "Error in t[[5]] : subscript out of bounds\nExecution halted\n",
+   "stdout": "<NA> \n  NA \n"
+  },
+  {
+   "id": "tab4-40",
+   "status": 1,
+   "stderr": "Error in t[[\"zz\"]] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab4-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nthe   a cat \n  2   1   1 \n\nthe   a \n  2   1 \n  Var1 Freq\n1  the    2\n2    a    1\n3  cat    1\n  Var1 Freq\n1    a    1\n2  cat    1\n3  the    2\nthe \n  2 \n[1] \"a\"   \"cat\"\n[1] 2\n[1] 2\n<NA> \n  NA \n<NA> \nTRUE \n\n        a       cat       the \n0.3333333 0.3333333 0.6666667 \n\n  a cat the \n 25  25  50 \n[1] 1\n\nthe cat   a \n  2   1   1 \n[1] 1 2 3\n\n  a cat the \n  2   2   4 \n\n    a   cat   the \nFALSE FALSE  TRUE \n\n     a    cat    the \n \"one\"  \"one\" \"many\" \n[1] \"a=1, cat=1, the=2\"\n  a cat the \n  1   1   2 \n[1] 2\n  a cat the \n  1   1   2 \n\n  a cat the \n  1   1   2 \n  a cat the dog \n  1   1   2   5 \n[1] 2\n"
+  },
+  {
+   "id": "tab4-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    0    1\n[2,]    1    2\n     [,1] [,2]\n[1,]    1    3\n[2,]    4    8\n   y\nx           u         v\n  a 0.0000000 1.0000000\n  b 0.6666667 0.3333333\n  c 0.0000000 1.0000000\n   y\nx           u         v\n  a 0.0000000 0.3333333\n  b 1.0000000 0.3333333\n  c 0.0000000 0.3333333\n      a  b\n[1,] -1 -1\n[2,]  0  0\n[3,]  1  1\n     a b\n[1,] 1 4\n[2,] 2 5\n[3,] 3 6\n     a b\n[1,] 0 0\n[2,] 0 0\n[3,] 0 0\n     a  b\n[1,] 1 16\n[2,] 2 25\n[3,] 3 36\n      a  b\n[1,] -4 -1\n[2,] -3  0\n[3,] -2  1\n  a b\n1 0 1\n2 1 2\n"
+  },
+  {
+   "id": "tab4-43",
+   "status": 0,
+   "stderr": "Warning message:\nIn sweep(matrix(1:6, 3), 2, 1:3) :\n  STATS is longer than the extent of 'dim(x)[MARGIN]'\n",
+   "stdout": "     [,1] [,2]\n[1,]    0    2\n[2,]   -1    4\n[3,]    1    3\n"
+  },
+  {
+   "id": "tab4-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       Survived   No  Yes\nSex                      \nMale            1364  367\nFemale           126  344\n             Age      Child     Adult    \n             Survived    No Yes    No Yes\nClass Sex                                \n1st   Male                0   5   118  57\n      Female              0   1     4 140\n2nd   Male                0  11   154  14\n      Female              0  13    13  80\n3rd   Male               35  13   387  75\n      Female             17  14    89  76\nCrew  Male                0   0   670 192\n      Female              0   0     3  20\n                   Survived  No Yes\nClass Sex    Age                   \n1st   Male   Child            0   5\n             Adult          118  57\n      Female Child            0   1\n             Adult            4 140\n2nd   Male   Child            0  11\n             Adult          154  14\n      Female Child            0  13\n             Adult           13  80\n3rd   Male   Child           35  13\n             Adult          387  75\n      Female Child           17  14\n             Adult           89  76\nCrew  Male   Child            0   0\n             Adult          670 192\n      Female Child            0   0\n             Adult            3  20\n"
+  },
+  {
+   "id": "tab4-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"n.vars\"    \"n.cases\"   \"statistic\" \"parameter\" \"approx.ok\" \"p.value\"  \n[7] \"call\"     \n[1] 5\n[1] 2.222222\n[1] 2\n[1] FALSE\n[1] 0.329193\nNULL\n[1] \"summary.table\"\n[1] \"n.vars\"  \"n.cases\"\n[1]   2 100   1   1\n[1] 0\n[1] 1\n[1] 0.329193\n"
+  },
+  {
+   "id": "tab4-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x\ny   a         b c\n  u 0 0.6666667 0\n  v 1 0.3333333 1\nu v \n2 1 \n  a   b   c \n\"v\" \"u\" \"v\" \n   x\ny   a b c\n  u 0 2 0\n  v 1 1 1\n      x\n       a b c\n  [1,] 0 1 0\n  [2,] 1 2 1\na b c \n2 4 2 \n   r\nc   a b\n  u 1 2\n  v 3 4\n   c\nr   [,1] [,2]\n  a    1    3\n  b    2    4\nu v \n2 3 \nTRUE \n   2 \n2 \n2 \n[1] 2\n2 \n2 \n[1] 1 3\n[1] 7\n\n (0,3]  (3,6] (6,10] \n     1      1      1 \nb \n3 \nd\n   a <NA> \n   1    1 \n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\nattr(,\"scaled:center\")\n[1] 2 5\nattr(,\"scaled:scale\")\n[1] 1 1\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\nattr(,\"scaled:center\")\n[1] 2 5\n             a   b\n[1,] 0.4472136 0.6\n[2,] 0.8944272 0.8\nattr(,\"scaled:scale\")\n       a        b \n2.236068 5.000000 \n     [,1]\n[1,]   -1\n[2,]    0\n[3,]    1\nattr(,\"scaled:center\")\n[1] 2\nattr(,\"scaled:scale\")\n[1] 1\n[1] -1  0  1\n              a          b\n[1,] -0.7071068 -0.7071068\n[2,]  0.7071068  0.7071068\nattr(,\"scaled:center\")\na b \n2 4 \nattr(,\"scaled:scale\")\n       a        b \n1.414214 2.828427 \n     [,1]       [,2]\n[1,]  NaN -0.7071068\n[2,]   NA  0.7071068\nattr(,\"scaled:center\")\n[1] 1.0 3.5\nattr(,\"scaled:scale\")\n[1] 0.0000000 0.7071068\n     [,1] [,2]\n[1,]  0.0  0.5\n[2,]  0.5  1.0\nattr(,\"scaled:center\")\n[1] 1 2\nattr(,\"scaled:scale\")\n[1] 2 2\n[1] 2\n[1] -1.2649111 -0.6324555  0.0000000  0.6324555  1.2649111\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] 0.000000e+00 3.700743e-17\n       a          b\n[1,] NaN -0.7071068\n[2,] NaN  0.7071068\nattr(,\"scaled:center\")\n  a   b \n1.0 1.5 \nattr(,\"scaled:scale\")\n        a         b \n0.0000000 0.7071068 \n[1] 1 2 3 4\n[1] 1 9 2 3\na b \n1 2 \n[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\n[1] 9 1 2 3\n[1]  1  2  9 10  3\n[1] \"1\" \"2\" \"3\" \"x\"\n[1] 1\n[1] 1 2 3 0\n[1] \"a\" \"z\" \"b\"\n[1] 1 2 3\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] \"table\"\n[1] TRUE\n[1] FALSE\n[1] FALSE\n"
+  }
+ ],
+ "file": "rill-tests/table/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

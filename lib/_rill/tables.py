@@ -92,6 +92,10 @@ def _levels(v, use_na, drop_nan, exclude):
         where = {l: k for k, l in enumerate(levels)}
         keys = [None if s is None else where[s] for s in factors.labels_of(v)]
     else:
+        if isinstance(v, RVector) and v.attrs and "class" in v.attrs:
+            # (a table's counts, table(table(x)): how many of each)
+            from .tablefns import vector_of
+            v = vector_of(v)
         if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and set(v.attrs) != {"names"}):
             raise NotSupported("table() of this kind of value")
         if drop_nan and v.type != "double" and exclude is not MISSING:
@@ -224,20 +228,28 @@ def prop_table(sess, call, args):
         extents = _parts(x)[0]
         if 0 in extents:
             raise NotSupported("prop.table() of an empty table")
+    elif x.attrs and "dim" in x.attrs and set(x.attrs) <= {"names", "dim", "dimnames"}:
+        extents = list(x.attrs["dim"].data)
+        if 0 in extents:
+            raise NotSupported("prop.table() of an empty array")
     elif x.attrs and set(x.attrs) != {"names"} or factors.is_factor(x):
         raise NotSupported("prop.table() of a value with attributes other than names")
     else:
         extents = [len(x.data)]
+    array = is_table(x) or x.attrs and "dim" in x.attrs
+    if array and isinstance(margin, RVector) and margin.type == "character" and not margin.attrs:
+        from .margins import margin_of
+        margin = RVector("integer", [k + 1 for k in margin_of(x, margin)])
     if margin is MISSING or margin is NULL:
         keep = []
-    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("logical", "integer", "double") \
+    elif array and isinstance(margin, RVector) and margin.type in ("logical", "integer", "double") \
             and not margin.attrs and len(margin.data) == 1 and (margin.data[0] is None or margin.data[0] != margin.data[0]
                                                                or margin.data[0] > len(extents)):
         # (one margin that is NA, NaN or past the dims: R's error from the apply() inside, R 4.5.3)
         err = RError("'MARGIN' does not match dim(X)", PLAIN)
         err.frames = ("prop.table", "sweep", "aperm", "array", "marginSums", "apply")
         raise err
-    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("integer", "double") and not margin.attrs \
+    elif array and isinstance(margin, RVector) and margin.type in ("integer", "double") and not margin.attrs \
             and 0 < len(margin.data) <= len(extents) and len(set(margin.data)) == len(margin.data) \
             and all(m is not None and m == m and not math.isinf(m) and m == int(m) and 1 <= m <= len(extents)
                     for m in margin.data):
@@ -293,7 +305,8 @@ def is_table(v):
 
 def _parts(v):
     """A table's (extents, the levels of each factor, the factors' names or None)."""
-    if set(v.attrs) != {"dim", "dimnames", "class"} or list(v.attrs["class"].data) != ["table"]:
+    if not {"dim", "dimnames", "class"} <= set(v.attrs) <= {"dim", "dimnames", "class", "call"} or \
+            "table" not in v.attrs["class"].data:
         raise NotSupported("printing a table with attributes other than dim and dimnames")
     d, dn = v.attrs["dim"], v.attrs["dimnames"]
     if not isinstance(dn, RList) or len(dn.data) != len(d.data) or (dn.attrs and set(dn.attrs) != {"names"}):
@@ -302,6 +315,8 @@ def _parts(v):
     for e, x in zip(dn.data, d.data):
         if e is NULL and x == 0:
             e = RVector("character", [])
+        if e is NULL and len(d.data) == 2:
+            e = RVector("character", ["[%d,]" % (k + 1) if not levels else "[,%d]" % (k + 1) for k in range(x)])
         if not (isinstance(e, RVector) and e.type == "character" and len(e.data) == x and not e.attrs):
             raise NotSupported("printing a table whose dimnames aren't a list of the levels")
         levels.append(e.data)
@@ -322,12 +337,75 @@ def _cells(v, opts):
     return [" " * w if m else s for m, s in zip(missing, cells)]
 
 
-def print_table(sess, v, opts, max_print=None, gap=1, left=False):
+def _print_named(sess, v, opts, gap):
+    if gap != 1 or len(v.data) > sess.options["max.print"] or not v.data:
+        raise NotSupported("printing this kind of table")
+    from .base import _print_need
+    strings, extra = _print_need(RVector(v.type, v.data, {"names": v.attrs["names"]}))
+    with mem.reserve(0, "character", (strings + 1, "character"), extra_bytes=extra):
+        cells = ["" if e is None else fmt.escape_string(e, "") for e in v.data] if v.type == "character" else _cells(v, opts)
+        fmt._print_named(cells, v.attrs["names"].data, sess.write_out, opts)
+
+
+def zeros_as(v, a):
+    """print(v, zero.print = a): what prints the table v, its counts of zero as the string a (?print.table)."""
+    from .tablefns import is_table
+    if not is_table(v) or v.type != "integer" or not (isinstance(a, RVector) and a.type == "character" and len(a.data) == 1
+                                                      and a.data[0] is not None and a.data[0].isascii()):
+        raise NotSupported("print(zero.print =) of this kind of value")
+    if "dim" not in v.attrs or not v.data:
+        raise NotSupported("print(zero.print =) of this kind of table")
+
+    def shown(sess, opts):
+        with mem.reserve(len(v.data), "character"):
+            cells = [a.data[0] if e == 0 else c.strip() for e, c in zip(v.data, _cells(v, opts))]
+            width = max(fmt.width(c) for c in _cells(v, opts))
+            if len(a.data[0]) > width:
+                raise NotSupported("print(zero.print =) with a string wider than the counts")
+            print_table(sess, v, opts, None, cells=[c.rjust(width) for c in cells])
+    return shown
+
+
+def _print_slices(sess, v, opts, max_print, gap, left, extents, levels, names, cells=None):
+    """A table of three factors and more: a two-way table for each combination of the later ones' levels, headed by them,
+    the counts of all formatted together (R 4.5.3)."""
+    if names is None or max_print is not None and len(v.data) > max_print or gap != 1 or left:
+        raise NotSupported("printing a table of more than two factors this way")
+    size = extents[0] * extents[1]
+    with mem.reserve(len(v.data), "character", (size, v.type), (size, "character")):
+        cells = _cells(v, opts) if cells is None else cells
+        width = max(fmt.width(c) for c in cells)
+        cells = [c.rjust(width) for c in cells]
+        for s in range(len(v.data) // size):
+            heads, rest = [], s
+            for d, level, name in zip(extents[2:], levels[2:], names[2:]):
+                e = level[rest % d]
+                heads.append("%s = %s" % (name, "NA" if e is None else e))
+                rest //= d
+            sess.write_out(", , " + ", ".join(heads) + "\n\n")
+            part = RVector(v.type, v.data[s * size:(s + 1) * size], {
+                "dim": RVector("integer", extents[:2]), "class": v.attrs["class"], "dimnames": RList(
+                    v.attrs["dimnames"].data[:2], {"names": RVector("character", list(names[:2]))})})
+            print_table(sess, part, opts, max_print, cells=cells[s * size:(s + 1) * size])
+            sess.write_out("\n")
+
+
+def print_table(sess, v, opts, max_print=None, gap=1, left=False, cells=None):
     """print() of a table of one or two factors (R 4.5.3, rill-tests/table/): "< table of extent 0 >" for one
     with no cells; one factor as a named vector of its counts under the factor's name (an empty line for ""); two
     as a matrix of the counts formatted together, the row factor's name over its levels, which are indented by
     two, and the column factor's name over the column heads.  An NA or NaN count prints blank.  left: the heads and
     counts of a two-way table are justified left (print(right = FALSE))."""
+    if "names" in v.attrs and "dim" not in v.attrs and v.attrs.keys() <= {"names", "class", "call"}:
+        # (a table that has lost its dim: its counts under their names, with no line for the factor's name, R 4.5.3)
+        _print_named(sess, v, opts, gap)
+        return
+    if v.attrs.keys() == {"dim", "class"} and len(v.attrs["dim"].data) <= 2:
+        from .base import print_value
+        if v.type == "character" or any(e is None or e != e for e in v.data) or not v.data:
+            raise NotSupported("printing this kind of table")
+        print_value(sess, RVector(v.type, v.data, {"dim": v.attrs["dim"]}), opts.digits)
+        return
     extents, levels, names = _parts(v)
     if v.type not in ("logical", "integer", "double"):
         raise NotSupported("printing a table of %s values" % v.type)
@@ -336,9 +414,14 @@ def print_table(sess, v, opts, max_print=None, gap=1, left=False):
         write("< table of extent %s >\n" % " x ".join(str(x) for x in extents))
         return
     if len(extents) > 2:
-        raise NotSupported("printing a table of more than two factors")
+        _print_slices(sess, v, opts, max_print, gap, left, extents, levels, names, cells)
+        return
     if len(extents) == 2 and names is None:
-        raise NotSupported("printing a two-way table without factor names")
+        if any(e is None or e != e for e in v.data) or max_print is not None and len(v.data) > max_print:
+            raise NotSupported("printing a two-way table without factor names")
+        from .base import print_value
+        print_value(sess, RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]}), opts.digits)
+        return
     from .base import _print_need
     view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) == 2
                    else {"names": RVector("character", levels[0])})
@@ -361,7 +444,8 @@ def print_table(sess, v, opts, max_print=None, gap=1, left=False):
         shown = 2 * (len(v.data) if max_print is None or len(v.data) <= max_print + 1 else max_print)
     with mem.reserve(0, "character", (strings + 2, "character"),
                      extra_bytes=extra + 2 * head + 2 * max(0, gap - 1) * shown):
-        cells = _cells(v, opts)
+        if cells is None:
+            cells = _cells(v, opts)
         if len(extents) == 1:
             if names is not None:
                 write(fmt.escape_string(names[0], "") + "\n")

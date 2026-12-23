@@ -19,7 +19,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, has_class
+from .values import MATCH_ATTRS, MISSING, NULL, Lang, RList, RVector, has_class
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
@@ -391,6 +391,9 @@ def str_lines(x, scipen=0, width=WIDTH):
             line, after = _vector_line(v, in_df, depth, scipen, width)
             out.append(prefix + line)
             out.extend(after)
+        elif isinstance(v, Lang) and not v.attrs and len(fmt.deparse(v, scipen)) <= 50:
+            # (a longer call is cut to the width in a way not checked here)
+            out.append(prefix + "language " + fmt.deparse(v, scipen))
         else:
             raise NotSupported("str() of this kind of value")
     return out

@@ -1,0 +1,505 @@
+{
+ "cases": [
+  {
+   "id": "arr3-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1   11\n[2,]    2   12\n[3,]    3   13\n[4,]    4   14\n[5,]    5   15\n[6,]    6   16\n     [,1] [,2]\n[1,]    1   11\n[2,]    2   12\n     [,1] [,2]\n[1,]    1   11\n[2,]    2   12\n[3,]    3   13\n  u v\na 1 4\nb 2 5\n  u v\na 1 4\n      [,1] [,2]\n [5,]    5   15\n [6,]    6   16\n [7,]    7   17\n [8,]    8   18\n [9,]    9   19\n[10,]   10   20\n"
+  },
+  {
+   "id": "arr3-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]\n [9,]    9   19\n[10,]   10   20\n  u v\nb 2 5\nc 3 6\n  u v\nc 3 6\n      [,1] [,2]\n [9,]    9   19\n[10,]   10   20\n     [,1] [,2]\n[1,] \"a\"  \"e\" \n     [,1] [,2]\n[4,] \"d\"  \"h\" \n"
+  },
+  {
+   "id": "arr3-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int [1:2, 1:2] 9 10 19 20\n - attr(*, \"dimnames\")=List of 2\n  ..$ : chr [1:2] \" [9,]\" \"[10,]\"\n  ..$ : NULL\n int [1:2, 1:2] 1 2 11 12\n     a b\n[2,] 2 4\n int [1, 1:2] 2 4\n - attr(*, \"dimnames\")=List of 2\n  ..$ : chr \"[2,]\"\n  ..$ : chr [1:2] \"a\" \"b\"\n int [1:10, 1:2] 1 2 3 4 5 6 7 8 9 10 ...\n - attr(*, \"dimnames\")=List of 2\n  ..$ : chr [1:10] \" [1,]\" \" [2,]\" \" [3,]\" \" [4,]\" ...\n  ..$ : NULL\n     [,1] [,2]\n"
+  },
+  {
+   "id": "arr3-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1   11\n[2,]    2   12\n      [,1] [,2]\n [8,]    8   18\n [9,]    9   19\n[10,]   10   20\n   k\nr   u v\n  a 1 4\n  b 2 5\n      k\nr      u v\n  [2,] 2 5\n  [3,] 3 6\n               mpg cyl disp  hp drat    wt  qsec vs am gear carb\nMazda RX4     21.0   6  160 110 3.90 2.620 16.46  0  1    4    4\nMazda RX4 Wag 21.0   6  160 110 3.90 2.875 17.02  0  1    4    4\nDatsun 710    22.8   4  108  93 3.85 2.320 18.61  1  1    4    1\n     a b\n[1,] 1 4\n"
+  },
+  {
+   "id": "arr3-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    2    3\n[1]  9 19\n"
+  },
+  {
+   "id": "arr3-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3 NA  2  5  4\n[1] 3 1 2 5 4\n[1] 3 2 5 4\n[1] 5\n[1]  1 NA  2  5  4\n[1]  3 NA  5\n"
+  },
+  {
+   "id": "arr3-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5 6\n[1] NA\n[1]  1 NA\n  u v\na 1 4\nb 2 5\nc 3 6\n[1] 4 2\n[1] 1 6\n"
+  },
+  {
+   "id": "arr3-8",
+   "status": 1,
+   "stderr": "Error in n[matrix(1:4, 2)] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arr3-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    3    2\n[2,]    1    5\n[3,]    0    4\n"
+  },
+  {
+   "id": "arr3-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u v\na 1 0\nb 2 0\nc 0 0\n"
+  },
+  {
+   "id": "arr3-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u v\na 1 4\nb 9 5\nc 3 6\n"
+  },
+  {
+   "id": "arr3-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u v\na 1 0\nb 0 5\nc 3 6\n"
+  },
+  {
+   "id": "arr3-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u v\na 1 7\nb 8 5\nc 3 6\n"
+  },
+  {
+   "id": "arr3-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   u  v\na  1 20\nb  2 10\nc 10 20\n"
+  },
+  {
+   "id": "arr3-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] \"a\"  \"e\" \n[2,] \"z\"  \"f\" \n[3,] \"c\"  \"g\" \n[4,] \"d\"  \"h\" \n"
+  },
+  {
+   "id": "arr3-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5 6 1\n"
+  },
+  {
+   "id": "arr3-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            a \n1 2 3 4 5 6 1 \n"
+  },
+  {
+   "id": "arr3-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u v\na 0 0\nb 0 0\nc 0 0\n"
+  },
+  {
+   "id": "arr3-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 3 4 5 6\n[1] \"b\"\n[1] \"b\"\n[1] 3 2 5 4\ninteger(0)\n"
+  },
+  {
+   "id": "arr3-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 2\n\n     [,1] [,2]\n[1,]    5    0\n[2,]    0    0\n\n"
+  },
+  {
+   "id": "arr3-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "arr3-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "arr3-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    0    3\n[2,]    2    4\n\n, , 2\n\n     [,1] [,2]\n[1,]    5    7\n[2,]    6    8\n\n"
+  },
+  {
+   "id": "arr3-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    0    0\n[2,]    0    0\n\n, , 2\n\n     [,1] [,2]\n[1,]    5    7\n[2,]    6    8\n\n"
+  },
+  {
+   "id": "arr3-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n[1] NA NA NA NA NA NA\n[1] 1\n[1] 20\n[1] 6 7 8\n[1] 2\n"
+  },
+  {
+   "id": "arr3-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u v\na 1 0\nb 2 5\nc 3 6\n"
+  },
+  {
+   "id": "arr3-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] 4\n[1] 2\n[1] 4\n"
+  },
+  {
+   "id": "arr3-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x y z\n     [,1] [,2] [,3]\n[1,]    2    1    1\n[2,]    1    2    1\n[3,]    2    2    1\n[4,]    2    1    2\n[5,]    3    2    2\n[1] 2.222222\n[1]  2 32  2  0\n[1] 8.74073295125927\n[1] 0.01264660505\n[1]  3 32 12  0\n[1] 49.2495013758172\n[1] 1.891656528e-06\n"
+  },
+  {
+   "id": "arr3-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    2 1000    1    1\n[1] 0\n[1] 1\n[1]     2 10000     1     1\n[1] 0\n[1] 1\n[1]     2 10000     1     1\n[1] 10000\n[1] 0\n[1]   2 100   1   1\n[1] 33.3333333333333\n[1] 7.764036538e-09\n[1]   2 100   1   1\n[1] 1.54266132576553e-30\n[1] 1\n[1]    2 1000    1    1\n[1] 963.022309873043\n[1] 1.95900037e-211\n"
+  },
+  {
+   "id": "arr3-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      x\n       a b c\n  [1,] 1 3 1\n  [2,] 2 6 2\n, , y = u\n\n      x\n       a b c\n  [1,] 0 2 0\n  [2,] 0 4 0\n\n, , y = v\n\n      x\n       a b c\n  [1,] 1 1 1\n  [2,] 2 2 2\n\n   x\nx   a b c\n  a 1 3 1\n  b 3 9 3\n  c 1 3 1\n   \nx   [,1] [,2]\n  a    1    2\n  b    3    6\n  c    1    2\n, , 1\n\n   y\nx   u v\n  a 0 1\n  b 2 1\n  c 0 1\n\n, , 2\n\n   y\nx   u v\n  a 0 2\n  b 4 2\n  c 0 2\n\n   \nx   [,1] [,2]\n  a    2    3\n  b    4    5\n  c    2    3\n"
+  },
+  {
+   "id": "arr3-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    z 1 2\nx y      \na u   0 0\n  v   1 0\nb u   1 1\n  v   1 0\nc u   0 0\n  v   0 1\n"
+  },
+  {
+   "id": "arr3-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"call\"     \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"call\"     \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"dim\"      \"class\"    \"call\"     \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"dim\"      \"class\"    \"call\"     \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x\n    a b c\n  p 1 3 1\n  q 2 6 2\n, , y = u, z = 1\n\n      x\n       a b c\n  [1,] 0 1 0\n  [2,] 0 2 0\n\n, , y = v, z = 1\n\n      x\n       a b c\n  [1,] 1 1 0\n  [2,] 2 2 0\n\n, , y = u, z = 2\n\n      x\n       a b c\n  [1,] 0 1 0\n  [2,] 0 2 0\n\n, , y = v, z = 2\n\n      x\n       a b c\n  [1,] 0 0 1\n  [2,] 0 0 2\n\n  y u v\nx      \na   0 1\nb   2 1\nc   0 1\n[1] \"dim\"      \"class\"    \"dimnames\"\n[1] \"class\"    \"dim\"      \"dimnames\"\nList of 3\n $ class   : chr \"table\"\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n"
+  },
+  {
+   "id": "arr3-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ dim     : int [1:2] 4 3\n $ class   : chr [1:3] \"table\" \"matrix\" \"array\"\n $ dimnames:List of 2\n  ..$ x: chr [1:4] \"a\" \"b\" \"c\" \"Sum\"\n  ..$ y: chr [1:3] \"u\" \"v\" \"Sum\"\n"
+  },
+  {
+   "id": "arr3-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx    u  v\n  a  0  1\n  b     1\n  c  0  1\n"
+  },
+  {
+   "id": "arr3-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , z = 1\n\n   y\nx   u v\n  a 0 1\n  b 9 1\n  c 0 0\n\n, , z = 2\n\n   y\nx   u v\n  a 0 0\n  b 1 0\n  c 0 1\n\n"
+  },
+  {
+   "id": "arr3-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"class\"    \"dim\"      \"dimnames\"\n"
+  },
+  {
+   "id": "arr3-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1]      [,2]\n[1,] -1.414214  1.414214\n[2,]  1.414214 -1.414214\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           [,1]       [,2]\n[1,]  0.7071068 -0.7071068\n[2,] -0.7071068  0.7071068\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,]  TRUE FALSE\n"
+  },
+  {
+   "id": "arr3-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           [,1]      [,2]\n[1,] -0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1]      [,2]\n[1,] 0.7071068 0.7071068\n[2,] 0.7071068 0.7071068\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1]      [,2]\n[1,] 0.8408964 0.8408964\n[2,] 0.8408964 0.8408964\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE FALSE\n[2,] FALSE FALSE\n"
+  },
+  {
+   "id": "arr3-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0\n"
+  },
+  {
+   "id": "arr3-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           [,1]       [,2]\n[1,] -0.7071068  0.7071068\n[2,]  0.7071068 -0.7071068\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1]       [,2]\n[1,] 9.0000000  0.7071068\n[2,] 0.7071068 -0.7071068\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              a          b\n[1,] -0.7071068  0.7071068\n[2,]  0.7071068 -0.7071068\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 3.5\n"
+  },
+  {
+   "id": "arr3-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           [,1]       [,2]\n[1,] -0.7071068  0.7071068\n[2,]  0.7071068 -0.7071068\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1]      [,2]\n[1,] -1.707107 -2.292893\n[2,] -1.292893 -4.707107\nattr(,\"scaled:center\")\n[1] 1.5 3.5\nattr(,\"scaled:scale\")\n[1] 0.7071068 0.7071068\n"
+  },
+  {
+   "id": "arr3-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"matrix\" \"array\" \n[1] \"double\"\n[1] 4\n[1] 2 2\n[1] 2\n"
+  },
+  {
+   "id": "arr3-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    0    1\n[2,]    1    0\n"
+  },
+  {
+   "id": "arr3-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] -0.7071068  0.7071068\n\n[[2]]\n[1]  0.7071068 -0.7071068\n\n"
+  },
+  {
+   "id": "arr3-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a          z\n1 1 -0.8728716\n2 2 -0.2182179\n3 4  1.0910895\n"
+  },
+  {
+   "id": "arr3-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a          z\n1 1 -0.8728716\n2 2 -0.2182179\n3 4  1.0910895\n"
+  },
+  {
+   "id": "arr3-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a g          z\n1 1 p -0.7071068\n2 2 q        NaN\n3 4 p  0.7071068\n"
+  },
+  {
+   "id": "arr3-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ class   : chr \"table\"\n $ dim     : int [1:2] 3 2\n $ dimnames:List of 2\n  ..$ x: chr [1:3] \"a\" \"b\" \"c\"\n  ..$ y: chr [1:2] \"u\" \"v\"\n[1] \"class\"    \"dim\"      \"dimnames\"\n[1] \"class\"    \"dim\"      \"dimnames\"\n[1] \"class\"    \"dim\"      \"dimnames\"\n[1] -1  0  1\n   a          b\n1 -1 -0.8320503\n2  0 -0.2773501\n3  1  1.1094004\n"
+  },
+  {
+   "id": "arr3-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                     mpg        cyl\nMazda RX4     -0.5773503  0.5773503\nMazda RX4 Wag -0.5773503  0.5773503\nDatsun 710     1.1547005 -1.1547005\nattr(,\"scaled:center\")\n      mpg       cyl \n21.600000  5.333333 \nattr(,\"scaled:scale\")\n     mpg      cyl \n1.039230 1.154701 \n               mpg  cyl\nMazda RX4     -0.6  0.6\nMazda RX4 Wag -0.6  0.6\nDatsun 710     1.2 -1.2\nattr(,\"scaled:center\")\n      mpg       cyl \n21.600000  5.333333 \nattr(,\"scaled:scale\")\n     mpg      cyl \n1.039230 1.154701 \n, , z = 1\n\n   y\nx   u v\n  a - 1\n  b 1 1\n  c - -\n\n, , z = 2\n\n   y\nx   u v\n  a - -\n  b 1 -\n  c - 1\n\n   a    b    c \n0.25 0.75 0.25 \n        1         2 \n0.5000000 0.3333333 \n[1] 144 156\n"
+  },
+  {
+   "id": "arr3-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g\na b \n4 2 \n"
+  },
+  {
+   "id": "arr3-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   w\nz   u\n  a 1\n  b 1\n"
+  },
+  {
+   "id": "arr3-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g\na b \n2 1 \n"
+  },
+  {
+   "id": "arr3-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g\na b \n8 4 \n"
+  },
+  {
+   "id": "arr3-81",
+   "status": 1,
+   "stderr": "Error: object 'nope' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arr3-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g\na \n2 \n"
+  },
+  {
+   "id": "arr3-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n"
+  },
+  {
+   "id": "arr3-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]    3   15   27   39\n[2,]    7   19   31   43\n[3,]   11   23   35   47\n     [,1] [,2] [,3]\n[1,]   40   48   56\n[2,]   44   52   60\n     [,1] [,2] [,3] [,4]\n[1,]  1.5  7.5 13.5 19.5\n[2,]  3.5  9.5 15.5 21.5\n[3,]  5.5 11.5 17.5 23.0\n   gear\ncyl  3  4  5\n  4  1  8  2\n  6  2  4  1\n  8 12  0  2\ncyl\n    4     6     8 \n293.3 138.2 211.4 \n[1] \"b\"\n"
+  },
+  {
+   "id": "arr3-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"a\" \"c\" \"a\"\n[1] \"b\"\nb \n2 \na c a \n1 3 1 \na b c \n1 2 3 \n"
+  }
+ ],
+ "file": "rill-tests/arr/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}
