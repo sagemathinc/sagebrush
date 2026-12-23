@@ -250,3 +250,15 @@ printCoefmat(cbind(a = 1, b = 2, t = 3, `Pr(t)` = .123456), dig.tst = 1.5)
 #-- coefmat-dig-tst-22-5
 printCoefmat(cbind(a = 1, t = 3), dig.tst = 22.5)
 printCoefmat(cbind(a = 1, b = 2, t = 3.123456789, `Pr(t)` = .123456789), dig.tst = 22.5)
+#-- cm-sci-large-warnings
+format.pval(NA_real_, scientific = 1e10)
+format.pval(c(0.5, 0.4), scientific = 1e10)
+format.pval(c(0.5, 1e-20), scientific = 1e10)
+format.pval(c(0.5, 1e-7, NA), scientific = 1e10)
+format.pval(c(0.5, 1e-7, 1e-20, 0), scientific = -1e10)
+#-- cm-sci-large-last
+format.pval(1e-7, scientific = 2147483100)
+format.pval(1e-7, scientific = 2147483617)
+#-- cm-coef-22-and-a-half
+printCoefmat(matrix(1.234, 1, 1), digits = 22.5)
+printCoefmat(matrix(1.234, 1, 1), digits = 22.999)

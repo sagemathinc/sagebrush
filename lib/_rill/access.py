@@ -205,12 +205,39 @@ def _without_drop(args, call):
     return rest
 
 
-def preflight_index(call, plan):
-    """A repeated drop = is an ordinary subscript of a vector but a matching error of a factor, a Date or a table, before
-    any of its values runs (drop-factor-duplicate-unforced-effect).  Which one it is shows only when x is known, so values other than constants are refused before anything runs."""
-    if len(call.args) > 2 and sum(name == "drop" for name, _ in call.args) > 1 and any(
-            not (v is MISSING or v is NULL or isinstance(v, RVector)) for _, v in call.args[1:]):
-        raise NotSupported("drop = given more than once, not as constants")
+def preflight_index(call, plan, sess):
+    """A repeated drop = is an ordinary subscript of a vector, a matrix or a list, but a matching error of a factor, a Date, a
+    table or a data frame, before any of its values runs (drop-factor-duplicate-unforced-effect).  Where a value has to be
+    computed, x must be known to be of the first kind (drop-repeated-computed); else it is refused before anything runs."""
+    if len(call.args) < 3 or sum(name == "drop" for name, _ in call.args) < 2:
+        return
+    if all(_harmless(v) for _, v in call.args[1:]):
+        return
+    x = _at_hand(call.args[0][1])
+    if x is None and isinstance(call.args[0][1], Sym):
+        # (a function's argument runs here: x comes first in every case)
+        x = sess.lookup(call.args[0][1].name)
+    if x is NULL or isinstance(x, (RVector, RList)) and "class" not in (x.attrs or ()):
+        return
+    raise NotSupported("drop = given more than once beside a value that has to be computed")
+
+
+def _harmless(v):
+    """Whether v is at hand, or a range or c() of such values: nothing shows whether it runs before a matching error."""
+    if isinstance(v, Lang):
+        return isinstance(v.fn, Sym) and v.fn.name in (":", "c", "-", "(") and all(_harmless(a) for _, a in v.args)
+    return _at_hand(v) is not None
+
+
+def _at_hand(v):
+    """The value an argument has without running anything: a constant, a value passed on (do.call's, a promise that has
+    run or stands for a constant), or MISSING; else None."""
+    from .eval import UNFORCED, _Literal, _Promise
+    if isinstance(v, _Literal):
+        v = v.value
+    if isinstance(v, _Promise):
+        v = v.expr if v.value is UNFORCED else v.value
+    return v if v is MISSING or v is NULL or isinstance(v, (RVector, RList)) else None
 
 
 def _index_factor(sess, call, args):

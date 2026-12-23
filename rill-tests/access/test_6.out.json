@@ -59,6 +59,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "NULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "drop-repeated-computed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    3\n[2,]    4\n     [,1]\n[1,]    3\n[2,]    4\n[1] 3\nNULL\nran ran [1] \"incorrect number of dimensions\"\nran ran      [,1]\n[1,]    3\n"
+  },
+  {
+   "id": "drop-repeated-forwarded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n[1] \"incorrect number of dimensions\"\n"
+  },
+  {
+   "id": "drop-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
   }
  ],
  "file": "rill-tests/access/test_6.R",
