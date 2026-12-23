@@ -1,7 +1,7 @@
 # Matrices and vectors over two different numerical fields meet as Sage's coercion has it: the lower
 # precision, the left one of RDF and RR or CDF and CC, complex when either is (CDF with a real field
-# of at least 53 bits, else ComplexField of the lower precision); as in augment and
-# stack (Sage 10.10)
+# of at least 53 bits, else ComplexField of the lower precision); augment and
+# stack are over the pushout
 def show(label, f):
     try:
         r = f()

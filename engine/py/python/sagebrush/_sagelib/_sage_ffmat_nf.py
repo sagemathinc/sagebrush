@@ -249,13 +249,6 @@ def _beside_scalar(A, o):
     return _sr_matrix(A) if P is sa.SR else FFMatrix(P, [[_in_matrix_ring(P, x) for x in r] for r in A._rows], A.ncols())
 
 
-def _integral(M):
-    """The rows of the matrix M converted into ZZ, a residue by its
-    representative in [0, n): Sage's augment of a matrix over ZZ."""
-    ZZ, lift = _sa().ZZ, _ring_class(M._base) == "mod"
-    return [[ZZ(int(x.lift()) if lift and hasattr(x, "lift") else x) for x in r] for r in M._rows]
-
-
 def _matrix_times_vector(M, v, left):
     """_sage_ffmat._matrix_times_vector for a matrix M over SR, or a TypeError."""
     if _nf_ring(v._base):

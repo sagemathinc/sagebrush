@@ -524,7 +524,7 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _sr_entry :: exact form for here is NotImplementedError, never kept unconverted.\"\"\" #0": {
+ "lib/_sage_matrix.py :: _sr_entry :: exact form for here is NotImplementedError.\"\"\" #0": {
   "class": "none",
   "owner": "Sage-mode matrices (ring inference)",
   "reason": "the docstring of a symbolic conversion's refusal: refuses nothing"
@@ -543,6 +543,11 @@
   "class": "none",
   "owner": "Sage-mode vectors (operands that are no vectors)",
   "reason": "Sage's TypeError where SR meets GF(q) or a number field without an embedding: not a limit"
+ },
+ "lib/_sage_matrix.py :: _symbolic_entry :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "An algebraic number that SR doesn't take stays an entry as it is."
  },
  "lib/_sage_matrix.py :: matrix :: raise NotImplementedError(\"matrix(..., %s=...) is not available in sagebrush yet\" % sorted(set(kwds) - {\"sparse\"})[0]) #0": {
   "class": "coverage",

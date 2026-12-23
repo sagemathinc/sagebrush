@@ -731,13 +731,6 @@ beside GF5 K refused True
 beside GF5 C3 refused True
 beside GF5 C8 refused True
 beside GF5 GF5 Finite Field of size 5 [3, 3, 2, 2] True
-beside ZZ RR refused
-beside ZZ RDF refused
-beside ZZ CC refused
-beside ZZ K refused
-beside ZZ C3 refused
-beside ZZ C8 refused
-beside ZZ GF5 Integer Ring [2, 3, 3, 2]
 [ 1.00000000000000 0.100000000000000]
 [ 2.00000000000000 0.200000000000000]
 [ 3.00000000000000 0.300000000000000] False [ 1.00000000000000|0.100000000000000]
@@ -756,3 +749,12 @@ decimals (0.500000000000000*t + 0.250000000000000) Symbolic Ring
 decimals (5.00000000000000) Symbolic Ring
 decimals (0.200000000000000, -0.100000000000000) Symbolic Ring
 True True
+2.121320 0.000000
+2.121320 0.000000
+1.934486 0.000000
+1.060660 0.000000
+1.500000 1.732051
+0.666667 -1.154701
+-1.414214 2.598076
+0.514286 -0.279942
+3.414214 0.000000

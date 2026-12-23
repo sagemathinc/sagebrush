@@ -6,7 +6,9 @@ multimodular and p-adic, certified; sagebrush.nf for the lattice algorithms).
 Dense; entries are Python ints or Sage Rationals."""
 
 import cmath as _cmath
+import functools as _ft
 import math as _math
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _F
 
@@ -44,6 +46,54 @@ def _exact_entry(base, x):
     if isinstance(x, str):
         return base(x)
     return x
+
+
+def _symbolic_entry(x):
+    """x as an entry over SR (a number field's element by its embedding, a
+    polynomial as an expression in its variable). An irrational algebraic
+    number SR doesn't take stays as it is, as Sage prints it."""
+    if type(x).__name__ == "Expression":
+        return x
+    try:
+        if type(x).__name__ == "FractionFieldElement":
+            return _sa().SR(x.numerator()) / _sa().SR(x.denominator())
+        return _sa().SR(x)
+    except NotImplementedError:
+        return x
+
+
+def _symbolic_equal(u, v):
+    """u == v in SR; an algebraic number that SR doesn't take and an inexact
+    one compare in the inexact one's field, as Sage's.
+
+    TESTS::
+
+        sage: s = AA(3).sqrt(); A = matrix(SR, [[s]])
+        sage: A == RR(s), A == matrix(RR, [[s]]), A == matrix(RR, [[2]]), vector(SR, [s]) == vector(RR, [s])
+        (True, True, False, True)
+    """
+    if type(u) is type(v):
+        return bool(u == v)
+    try:
+        u, v = _symbolic_entry(u), _symbolic_entry(v)
+    except TypeError:
+        # (an element of a tower, which has no symbolic form)
+        try:
+            return bool(u == v)
+        except TypeError:
+            return False
+    a, b = type(u).__name__ == "Expression", type(v).__name__ == "Expression"
+    if a != b:
+        e, x = (u, v) if a else (v, u)
+        try:
+            e = e.pyobject()
+        except TypeError:
+            return bool(u == v)
+        P = _inexact_parent(e)
+        if P is not None:
+            P = _ffmat()._meet_ring(x.parent(), P)
+            return bool(P(x) == P(e))
+    return bool(u == v)
 
 
 def _nf_rational(x):
@@ -104,6 +154,104 @@ def _vector_kind(data):
     return 0
 
 
+def _in_numbers(R):
+    """Whether R is AA, QQbar or a numerical field (no module is loaded for
+    the question: a matrix over GF(p) needs none of theirs)."""
+    return _ffmat()._algebraic(R) or _ffmat()._num_kind(R) is not None
+
+
+def _symbolic_pair(a, b):
+    """The operands a and b over SR when one is symbolic (a matrix or vector
+    over SR, a symbolic expression) and the other a matrix or vector over AA,
+    QQbar or a numerical field, as they meet in Sage; else None.
+
+    TESTS::
+
+        sage: s = AA(2).sqrt(); A = matrix(SR, [[s]]); C = matrix([[s]])
+        sage: A == C, C == A, [M.base_ring() for M in (A*C, C*A, A + C, C - A, C*pi/pi)] == 5*[SR]
+        (True, True, True)
+        sage: (vector([s])*A).base_ring(), A*matrix(RR, [[2]]), pi*matrix(QQbar, [[I]])
+        (Symbolic Ring, [2.82842712474619], [I*pi])
+    """
+    first = getattr(a, "_is_ffmatrix", False) or _is_ffvector(a)
+    if not first and not (getattr(b, "_is_ffmatrix", False) or _is_ffvector(b)):
+        return None
+    F, S = (a, b) if first else (b, a)
+    if not (_sr_operand(S) or _is_sr_scalar(S)) or not _in_numbers(F._base):
+        return None
+    F = _symbolic_over(F)
+    return (F, S) if first else (S, F)
+
+
+def _symbolic_over(M):
+    """The matrix or vector M over SR."""
+    into = _symbolic_entry
+    if _is_ffvector(M) or isinstance(M, Vector):
+        w = Vector(into(x) for x in (M._e if _is_ffvector(M) else list.__iter__(M)))
+        w._ring = _sa().SR
+        return w
+    return Matrix(_sa().SR, [[into(x) for x in r] for r in M._rows], M.ncols())
+
+
+def _symbolic_and_number(M, c):
+    """The symbolic matrix or vector M and the scalar c of AA, QQbar or a
+    numerical field, both over SR; else None.
+
+    TESTS::
+
+        sage: s = AA(2).sqrt(); A = matrix(SR, [[s]]); A + RR(1), 1/2 - A/s, A == s
+        ([2.41421356237309], [-1/2], True)
+    """
+    if not isinstance(M, (Matrix, Vector)) or isinstance(c, (int, _F, Matrix, Vector)) or type(c).__name__ in ("Expression", "Rational"):
+        return None
+    if type(c) is float or type(c) is complex:
+        c = _inexact_parent(c)(c)
+    P = getattr(c, "parent", None)
+    if not callable(P) or getattr(c, "_is_ffmatrix", False) or _is_ffvector(c):
+        return None
+    if not _sr_operand(M) or not _in_numbers(P()):
+        return None
+    return M, _symbolic_entry(c)
+
+
+def _meet_symbolic(cls):
+    """cls with its arithmetic taking _symbolic_pair's or _symbolic_and_number's
+    operands where they are not None (a quotient only by a scalar)."""
+    def wrap(f, op, reflected):
+        @_ft.wraps(f)
+        def method(self, other):
+            p = _symbolic_pair(self, other)
+            if p is None:
+                p = _symbolic_and_number(self, other)
+                if p is None:
+                    return f(self, other)
+                M, c = p
+                if op is _operator.mul:
+                    return f(M, c)
+                if isinstance(M, Vector) or M.nrows() != M.ncols():
+                    return NotImplemented
+                p = M, M._scalar_matrix(c, "+" if op is _operator.add else "-")
+            return op(p[1], p[0]) if reflected else op(*p)
+        return method
+    for name in ("add", "sub", "mul"):
+        for r in ("", "r"):
+            key = "__%s%s__" % (r, name)
+            f = cls.__dict__.get(key)
+            if f is not None:
+                setattr(cls, key, wrap(f, getattr(_operator, name), bool(r)))
+    divide = cls.__truediv__
+
+    @_ft.wraps(divide)
+    def __truediv__(self, other):
+        p = _symbolic_pair(self, other) if _is_sr_scalar(other) else None
+        if p is not None:
+            return p[0] / other
+        p = _symbolic_and_number(self, other)
+        return divide(self, other) if p is None else p[0] * (1 / p[1])
+    cls.__truediv__ = __truediv__
+    return cls
+
+
 def _is_scalar(x):
     """An integer, a rational, an inexact real or complex number or a symbolic
     expression: a number that c/M and c/v read as a scalar (a Python float
@@ -143,6 +291,7 @@ def _inexact_parent(o):
     return P if type(P).__name__ in ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_") else None
 
 
+@_meet_symbolic
 class Vector(list):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
 
@@ -349,6 +498,8 @@ class Vector(list):
                 w._ring = _sa().SR
             elif other._base is _sa().QQ or self.base_ring() is _sa().QQ:
                 w._ring = _sa().QQ
+            if _sr_operand(self) or _sr_operand(other):
+                w._ring = _sa().SR
             return w
         _no_sequence(self, other, "*")
         if isinstance(other, Vector):
@@ -403,12 +554,12 @@ class Vector(list):
         if w is not None:
             # (a quotient of rationals is a vector over QQ, integral entries
             # too: vector([2, 4]) / 2 is (1, 2) over QQ, the correctness review's CORR-DE2-2)
-            w._ring = _sa().QQ
+            w._ring = _sa().SR if _sr_operand(self) else _sa().QQ
             return w
         else:
             if _is_symbolic_function(other):
                 return NotImplemented
-            return Vector(_norm(a / other) for a in self)
+            return _over_qq(Vector(_norm(a / other) for a in self), self)
 
     def __rtruediv__(self, other):
         if type(other) is int and other == 0:
@@ -818,14 +969,21 @@ def _qq_operand(o):
 
 
 def _sr_operand(o):
-    return isinstance(o, Vector) and not isinstance(o, SeriesVector) and getattr(o, "_ring", None) is _sa().SR
+    # (a vector or matrix over SR; not a matrix of polynomials, whose SR
+    # stands for a ring that isn't recorded)
+    if isinstance(o, Matrix):
+        return o._base is _sa().SR and not _ffmat()._loose(o)
+    if not isinstance(o, Vector) or isinstance(o, SeriesVector):
+        return False
+    R = getattr(o, "_ring", None)
+    return R is _sa().SR or R is None and any(type(x).__name__ == "Expression" for x in list.__iter__(o))
 
 
 def _qq_scalar(x, *operands):
     """x, in QQ when it is rational and either vector is over QQ; in SR
     when either is over SR."""
     if any(_sr_operand(o) for o in operands):
-        return _sa().SR(x)
+        return _symbolic_entry(x)
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
     return x
@@ -1291,6 +1449,16 @@ def _set_column(M, j, values):
                             % (parent(values[i]), M.base_ring())) from None
 
 
+def _joins(A, B):
+    """Whether A.augment(B) and A.stack(B) go through _sage_ffmat._joined: B
+    over a field or Z/nZ of its own, or either over SR (which stands for
+    a ring that isn't recorded too)."""
+    if getattr(B, "_is_ffmatrix", False):
+        return True
+    return isinstance(B, Matrix) and _sa().SR in (A._base, B._base)
+
+
+@_meet_symbolic
 class Matrix:
     """A dense matrix over ZZ or QQ.
 
@@ -1857,17 +2025,15 @@ class Matrix:
             [ 1.00000000000000 0.500000000000000]
             [ 2.00000000000000 0.250000000000000]
         """
-        if isinstance(right, (_ffmat().FFMatrix, _ffmat().FFVector)):
-            if self._base is not _sa().ZZ:
-                # (over the ring where the two meet, as stack)
-                A, right = self._joined(right, True)
-                return A.augment(right, subdivide)
-            # (over ZZ the entries of right are converted into ZZ, as Sage)
-            if isinstance(right, _ffmat().FFVector):
-                right = _ffmat().FFMatrix(right._base, [[x] for x in right._e], 1)
-            right = Matrix(self._base, _ffmat()._nf()._integral(right), right.ncols())
-        if isinstance(right, Vector) and not isinstance(right, SeriesVector) and len(right) == self.nrows() and right.base_ring() is _sa().SR:
-            right = Matrix(right.base_ring(), [[x] for x in _raw_entries(right)], 1)
+        if _is_ffvector(right):
+            right = _ffmat().FFMatrix(right._base, [[x] for x in right], 1)
+        elif isinstance(right, Vector) and not isinstance(right, SeriesVector) and len(right) == self.nrows():
+            right = _ffmat()._vector_matrix(right, column=True)
+        if _joins(self, right):
+            m = _ffmat()._joined(self, right, "augment")
+            if subdivide:
+                m._subdiv = ([], [self.ncols()])
+            return m
         if not isinstance(right, Matrix):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
@@ -1892,11 +2058,15 @@ class Matrix:
             [1 0]
             [3 1]
         """
-        if isinstance(bottom, (_ffmat().FFMatrix, _ffmat().FFVector)):
-            A, bottom = self._joined(bottom, False)
-            return A.stack(bottom, subdivide)
-        if isinstance(bottom, Vector) and not isinstance(bottom, SeriesVector) and len(bottom) == self.ncols():
-            bottom = Matrix(bottom.base_ring(), [_raw_entries(bottom)], self.ncols())
+        if _is_ffvector(bottom):
+            bottom = _ffmat().FFMatrix(bottom._base, [list(bottom)])
+        elif isinstance(bottom, Vector) and not isinstance(bottom, SeriesVector) and len(bottom) == self.ncols():
+            bottom = _ffmat()._vector_matrix(bottom)
+        if _joins(self, bottom):
+            m = _ffmat()._joined(self, bottom, "stack")
+            if subdivide:
+                m._subdiv = ([self.nrows()], [])
+            return m
         if not isinstance(bottom, Matrix):
             try:
                 bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
@@ -2033,14 +2203,6 @@ class Matrix:
                 return _ffmat()._nf()._matrices_meet(self, other, op)
             return _ffmat().FFMatrix(base, self._rows, self.ncols()), other
         return None
-
-    def _joined(self, other, column):
-        """self and other, an FFMatrix or FFVector (a column, or a row), over
-        the ring where they meet, for augment and stack."""
-        f = _ffmat()
-        if isinstance(other, f.FFVector):
-            other = f.FFMatrix(other._base, [[x] for x in other._e], 1) if column else f.FFMatrix(other._base, [other._e], len(other._e))
-        return f._nf()._matrices_meet(self, other, "stack")
 
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number or in a number field and self is
@@ -2299,7 +2461,7 @@ class Matrix:
                 v = Vector(_norm(r[0]) for r in c)
             else:
                 v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
-            if self._base is _sa().SR or other.base_ring() is _sa().SR:
+            if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
             return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
@@ -4529,7 +4691,9 @@ def vector(*args):
             v = Vector(_sr_entry(x, False) for x in entries)
             v._ring = ring
             return v
-    if ring is sa.SR or ring is None and any(_is_sr_scalar(x) for x in entries):
+    if ring is sa.SR:
+        entries = [_sr_entry(x) for x in entries]
+    elif ring is None and any(_is_sr_scalar(x) for x in entries):
         # (an element of a number field beside symbolic entries: in SR, by the field's embedding)
         entries = [_sage_ffmat._sr_entry(x) for x in entries]
     if ring is sa.SR:
@@ -4774,6 +4938,15 @@ def _row_rings(data):
     return [ring(data)] if isinstance(data, (Vector, _sage_ffmat.FFVector)) else [ring(r) for r in data] if isinstance(data, (list, tuple)) else []
 
 
+def _beside_polynomials(rows):
+    """Whether rows hold elements of AA or QQbar and of a ring that no
+    pushout here knows (polynomials), but no other element that meets one:
+    their matrix keeps the entries as they are."""
+    f = _ffmat()
+    kinds = {f._ring_class(f._scalar_parent(x)) for r in rows for x in r if not isinstance(x, (int, _F, float, complex, str)) and x is not None}
+    return None in kinds and bool(kinds & {"AA", "QQbar"}) and kinds <= {None, "AA", "QQbar", "ZZ", "QQ"}
+
+
 def _inferred_field(rows, extra=(), adapt=True):
     """Resolve the common parent when entries include a modular or inexact
     scalar; extra: rings of the rows that meet it too (_row_rings).
@@ -4801,6 +4974,8 @@ def _inferred_field(rows, extra=(), adapt=True):
         return None
 
     sa = _sa()
+    if _beside_polynomials(rows):
+        return None
 
     py = lambda P: P is float or P is complex
 
@@ -4876,32 +5051,15 @@ def _algebraic_element(x):
     return P is not None and f._ring_class(P) in ("nf", "AA", "QQbar")
 
 
-def _sr_quadratic(x):
-    """x, an element of AA or QQbar of degree 2, as r + sqrt(d) or r - sqrt(d)
-    in SR; None for any other element."""
-    sa = _sa()
-    import _sage_qqbar as qb
-    if type(x).__name__ == "NumberFieldElement":
-        return None
-    f = x.minpoly()
-    if f.degree() != 2:
-        return None
-    c, b = sa.QQ(f[0]), sa.QQ(f[1])
-    r = -b / 2
-    d = r * r - c
-    z = qb.QQbar(x) - r
-    up = z.real() > 0 if d > 0 else z.imag() > 0
-    return sa.SR(r) + sa.SR(d).sqrt() if up else sa.SR(r) - sa.SR(d).sqrt()
-
-
 def _sr_entry(x, keep=True):
     """x as an entry over SR, as Sage converts it. keep (a matrix, or
     vector(SR, ...)): a Python float or complex stays one (0.1, inf,
     (1+2j)), one with a nan part is SR's NaN; else (vector(list) over SR): a
     finite float stays one, another is SR's NaN, +infinity or -infinity, and
     a complex is SR's complex number (1.0 + 2.0*I). An element of a quadratic
-    field with its standard embedding is c + d*sqrt(D); an element SR has no
-    exact form for here is NotImplementedError, never kept unconverted."""
+    field with its standard embedding is c + d*sqrt(D); an element of AA or
+    QQbar is _symbolic_entry's; an element of a number field that SR has no
+    exact form for here is NotImplementedError."""
     sa = _sa()
     if type(x) in (float, complex):
         import _sage_expr
@@ -4920,17 +5078,12 @@ def _sr_entry(x, keep=True):
             return sa.SR(c[0]) + sa.SR(c[1]) * sa.SR(-int(uf[0])).sqrt()
         known = _sage_nf._nf_embedded(K)  # (by the field's embedding: CyclotomicField(5)'s zeta5)
     else:
-        known = _algebraic_element(x)
-        if not known:
-            return sa.SR(x)
+        return _symbolic_entry(x)
     if known:
         try:
             return sa.SR(x)
         except (TypeError, NotImplementedError):
             pass
-        y = _sr_quadratic(x)
-        if y is not None:
-            return y
     raise NotImplementedError("%r in the symbolic ring is not available in sagebrush yet" % (x,))
 
 
@@ -5535,7 +5688,7 @@ def matrix(*args, **kwds):
             # (as rows, so that an entry that is a list stays one entry)
             rows = [ent[i * c:(i + 1) * c] for i in range(r)] if c else ent
             if base is sa.SR:
-                return Matrix(base, rows, c)
+                return Matrix(base, [[_sr_entry(x) for x in t] for t in rows] if ring else rows, c)
             return matrix(base, r, c, rows, **kwds)
     base = None
     is_graph = lambda a: any(c.__name__ == "GenericGraph" for c in type(a).__mro__)
@@ -5693,8 +5846,8 @@ def matrix(*args, **kwds):
                 return 2
         k = max([kind(x) for r in rows for x in r] + [vkind])
         base = (sa.ZZ, sa.QQ, sa.SR)[k]
-    elif base is sa.SR and _sys.modules.get("_sage_nf") is not None:
-        rows = [[_sage_ffmat._sr_entry(x) for x in r] for r in rows]
+    elif base is sa.SR:
+        rows = [[_sr_entry(x) for x in r] for r in rows]
     elif (base is sa.ZZ or base is sa.QQ) and _sys.modules.get("_sage_nf") is not None:
         rows = [[_nf_rational(x) for x in r] for r in rows]
     return Matrix(base, rows, ncols)

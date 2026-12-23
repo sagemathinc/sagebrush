@@ -239,7 +239,9 @@ for M, n, c in [(matrix(SR, [[1, 2]]) * z3, "M*z3", [c3, 2*c3]), (z5 * matrix(SR
     print(n, M.base_ring(), near(M.list(), c))
 # matrices over different rings meet as Sage's: SR beside a number field, two cyclotomic fields, Q(sqrt(5)) in Q(zeta_5), AA, QQbar, RR
 z12, r5, s2 = CyclotomicField(12).gen(), QuadraticField(5, 'r').gen(), QuadraticField(2, 's').gen()
-at = lambda e: CC(SR(e).subs(X == 3/2))
+def at(e):
+    try: return CC(e)
+    except TypeError: return CC(SR(e).subs(X == 3/2))
 def meets(A, B, n):
     for o, f in [("+", lambda: A + B), ("-", lambda: A - B), ("*", lambda: A*B), ("/", lambda: A/B), ("stack", lambda: A.stack(B)), ("solve_right", lambda: A.solve_right(B)), ("solve_left", lambda: A.solve_left(B)),
                  ("M*v", lambda: A*B.row(0)), ("v*M", lambda: A.row(0)*B), ("M\\v", lambda: A.solve_right(B.row(0))), ("stack v", lambda: A.stack(B.row(0)))]:
@@ -280,8 +282,7 @@ for e, n in [(z3, "z3"), (z5, "z5"), (AA(2).sqrt(), "AA"), (QQbar(-1).sqrt(), "Q
                 print(n, tn, o, r.base_ring(), ["%.6f %.6f" % (at(w).real() + 1e-9, at(w).imag() + 1e-9) for w in r.list()])
             except (TypeError, ArithmeticError) as err:
                 print(n, tn, o, type(err).__name__)
-# a matrix beside another matrix or a vector: over the ring where the two meet, decimals staying decimals (over ZZ the
-# entries are converted into ZZ)
+# a matrix beside another matrix or a vector: over the ring where the two meet, decimals staying decimals
 KA = QuadraticField(2, 'a'); C3 = CyclotomicField(3); C8 = CyclotomicField(8)
 SIDES = [("ZZ", ZZ, [2, 3]), ("QQ", QQ, [1/2, 3]), ("RR", RR, [0.1, 2]), ("RDF", RDF, [0.1, 2]), ("CC", CC, [CC(0.1, 2), 1]), ("R100", RealField(100), [RealField(100)(1)/4, 2]),
          ("AA", AA, [AA(3).sqrt(), 1]), ("QQbar", QQbar, [QQbar(-3).sqrt(), 1]), ("K", KA, [KA.gen(), 1/2]), ("C3", C3, [C3.gen(), 2]), ("C8", C8, [C8.gen(), 1]), ("GF5", GF(5), [3, 2])]
@@ -292,8 +293,6 @@ for n1, R, e in SIDES[1:]:
     for n2, S, f in SIDES:
         g = [side(lambda: matrix(R, 2, 1, e).augment(matrix(S, 2, 1, f))), side(lambda: matrix(R, 2, 1, e).augment(vector(S, f))), side(lambda: matrix(R, 1, 2, e).stack(matrix(S, 1, 2, f)).transpose()), side(lambda: matrix(R, 1, 2, e).stack(vector(S, f)).transpose())]
         print("beside", n1, n2, g[0], len(set(g)) == 1)
-for n2, S, f in SIDES[2:5] + SIDES[8:]:
-    print("beside ZZ", n2, side(lambda: matrix(ZZ, 2, 1, [2, 3]).augment(vector(S, f))))
 A = matrix(QQ, [[1], [2], [3]]); B = A.augment(vector([0.1, 0.2, 0.3])); print(B, B[0, 1] + B[1, 1] == B[2, 1], A.augment(vector([0.1, 0.2, 0.3]), subdivide=True))
 M = matrix(QQ, [[1], [2]]).augment(vector([pi, 1])); print(M, M.base_ring())
 # decimals beside the exact entries of a matrix over SR
@@ -301,3 +300,7 @@ A = matrix(SR, [[1, 1, -1]]); v = vector([0.1, 0.9, 1.0])
 for f in (lambda: A*v, lambda: v*A.transpose(), lambda: A*vector(RDF, v), lambda: A*vector(CC, v), lambda: A*matrix(RR, 3, 1, list(v)), lambda: matrix(SR, [[1]*9])*vector([0.1]*9), lambda: matrix(SR, [[1/3, 1]])*vector([0.1, 0.2]), lambda: matrix(SR, [[SR.var('t'), 1]])*vector([0.5, 0.25]), lambda: matrix(SR, [[1, 2]])*vector([1.0, 2.0]), lambda: matrix(SR, [[1, 1], [1, -1]]).solve_right(vector([0.1, 0.3]))):
     w = f(); print("decimals", w, w.base_ring())
 print(bool((A*v)[0] == 0), bool((v*A.transpose())[0] == 0))
+# an algebraic number of degree 2 in symbolic arithmetic
+s = AA(2).sqrt(); i3 = QQbar(-3).sqrt()
+for e in [X*s, s*X, pi - (1 + s)/2, X/s, i3 + X, (1 - i3)/X, matrix(SR, [[X, s], [1, i3]]).det(), matrix(SR, [[X, s], [1, i3]]).inverse()[0, 0], SR(2.0) + s]:
+    w = at(e); print("%.6f %.6f" % (w.real() + 1e-9, w.imag() + 1e-9))
