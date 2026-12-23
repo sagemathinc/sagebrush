@@ -179,7 +179,7 @@ def _error(message, call, *frames):
 # (typeof() of the functions R 4.5.3 makes neither closures nor builtins, and of those the evaluator's table of closures
 # leaves out, by calling typeof() on each name Rill has)
 _SPECIAL = frozenset(("[", "$", "[[", "[<-", "[[<-", "$<-", "log", "round", "signif", "rep"))
-_CLOSURES = frozenset(("colnames<-", "rownames<-", "url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz",
+_CLOSURES = frozenset(("colnames<-", "rownames<-", "row.names<-", "dimnames<-", "url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz",
                        "gzcon", "help", "?", "example", "demo", "help.start", "help.search", "stop"))
 
 
@@ -875,8 +875,14 @@ def operand(sess, name, f, e, args, before, refusal):
         from .dfops import handler
         h = handler(name, args)
         if h is not None:
+            warned = sess.warnings[before:]
             del sess.warnings[before:]
-            return _named(e, lambda: h(sess, name, f, e, args))
+            v = _named(e, lambda: h(sess, name, f, e, args))
+            if v is None:
+                # (not one of the forms the rule is for)
+                sess.warnings[before:] = warned
+                raise refusal
+            return v
     h = _HANDLERS.get(name)
     if h is None or not all(_plain(v) for _, v in args if isinstance(v, RList)):
         raise refusal

@@ -284,7 +284,7 @@ def transform_(sess, call, args):
     names from them, or warns), values that aren't plain atomic vectors or factors, lengths that don't fit (any
     value for a frame of no rows), return, break or next, and an error inside an argument."""
     from .factors import is_factor
-    from .frames import is_df, make_df, nrow_of
+    from .frames import _is_time_column, data_frame, is_df, make_df, nrow_of
     data = next((v for n, v in args if n == "_data"), None)
     if data is None:
         raise NotSupported("transform() without data")
@@ -311,9 +311,17 @@ def transform_(sess, call, args):
                 values = [(tag, sess.evaluate(e) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
         except (RError, _LoopJump):
             raise NotSupported("an error inside transform()")
-    cols, cnames = list(data.data), list(names)
+    cols, cnames, added, gone = list(data.data), list(names), [], set()
     for tag, v in values:
-        if not isinstance(v, RVector) or (v.attrs and not is_factor(v) and set(v.attrs) - {"names"}):
+        if tag in cnames and v is NULL:
+            gone.add(tag)
+            continue
+        if tag not in names:
+            # (data.frame()'s argument: a list or a matrix gives several columns, a named vector the row names)
+            added.append((tag, v))
+            continue
+        if not isinstance(v, RVector) or (v.attrs and not is_factor(v) and set(v.attrs) - (
+                {"names", "class", "units"} if _is_time_column(v) else {"names"})):
             raise NotSupported("transform() with a value that isn't an atomic vector or a factor")
         if v.attrs and v.attrs.get("names") is not None:
             raise NotSupported("transform() with a value that has element names")
@@ -322,14 +330,18 @@ def transform_(sess, call, args):
             raise NotSupported("transform() with a value whose length doesn't fit the rows")
         with mem.reserve(n, v.type):
             data_n = list(v.data) if k == n else [v.data[i % k] for i in range(n)]
-            col = RVector(v.type, data_n, dict(v.attrs) if is_factor(v) else None)
-        if tag in cnames:
-            cols[cnames.index(tag)] = col
-        else:
-            cols.append(col)
-            cnames.append(tag)
+            col = RVector(v.type, data_n, dict(v.attrs) if v.attrs else None)
+        cols[cnames.index(tag)] = col
     sess.visible = True
-    return make_df(cols, cnames, data.attrs["row.names"])
+    if gone:
+        cols, cnames = [c for c, k in zip(cols, cnames) if k not in gone], [k for k in cnames if k not in gone]
+    out = make_df(cols, cnames, data.attrs["row.names"])
+    if not added:
+        return out
+    from .dfops import _plainly
+    from .values import Lang, sym
+    with _plainly(sess):
+        return data_frame(sess, Lang(sym("data.frame"), [(None, sym("x"))] * (len(added) + 1)), [(None, out)] + added)
 
 
 ENTRIES = {"with": with_, "transform": transform_}

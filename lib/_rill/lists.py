@@ -108,6 +108,10 @@ def double_bracket(sess, call, args):
             raise NotSupported("[[ with a named argument other than exact")
         else:
             rest.append(v)
+    if len(rest) == 3 and exact:
+        from .frames import double_bracket_df, frame_element, is_df
+        if is_df(rest[0]):
+            return frame_element(rest[0], rest[1], double_bracket_df(rest[0], rest[2], call))
     if len(rest) != 2:
         raise NotSupported("[[ with %s" % ("no subscript" if len(rest) < 2 else "several dimensions"))
     x, i = rest

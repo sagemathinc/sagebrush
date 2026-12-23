@@ -1210,6 +1210,18 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
             vals = [str(c) for c in counts]
             w = max([len(v) for v in vals] + [0])
             vals = [v.rjust(w) for v in vals]
+        elif isinstance(col, RVector) and col.type == "double" and has_class(col, "Date"):
+            # (a Date column's six numbers as the days they are in, R 4.5.3)
+            from .dates import as_character
+            keep = [e for e in col.data if not _missing(e)]
+            if not keep or qtype is not MISSING or any(not math.isfinite(e) for e in keep):
+                raise NotSupported("summary() of a data frame with this Date column")
+            nas = len(col.data) - len(keep)
+            q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, call)
+            mean = _ld_mean(lambda: iter(keep), len(keep), True)
+            names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
+            vals = as_character(RVector("double", [q[0], q[1], q[2], mean, q[3], q[4]], {"class": col.attrs["class"]})).data \
+                + ([str(nas)] if nas else [])
         elif not isinstance(col, RVector) or (col.attrs and set(col.attrs) - {"names"}):
             raise NotSupported("summary() of a data frame with this kind of column")
         elif col.type == "logical":

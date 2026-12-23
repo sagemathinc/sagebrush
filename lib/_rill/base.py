@@ -2022,6 +2022,9 @@ colnames_ = _lazy("rowcol", "colnames")
 rownames_ = _lazy("rowcol", "rownames")
 colnames_assign_ = _lazy("rowcol", "colnames<-")
 rownames_assign_ = _lazy("rowcol", "rownames<-")
+row_names_ = _lazy("rowcol", "row.names")
+row_names_assign_ = _lazy("rowcol", "row.names<-")
+dimnames_assign_ = _lazy("rowcol", "dimnames<-")
 # (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
 array_ = _lazy("arrays", "array")
 dim_assign_ = _lazy("arrays", "dim<-")
@@ -2418,6 +2421,7 @@ FORMALS = {
     "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
     "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
     "rowMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "row.names": Closure("x", required=("x",)),
     "colnames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "rownames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -2709,6 +2713,9 @@ BUILTINS["colnames"] = colnames_
 BUILTINS["rownames"] = rownames_
 BUILTINS["colnames<-"] = colnames_assign_
 BUILTINS["rownames<-"] = rownames_assign_
+BUILTINS["row.names"] = row_names_
+BUILTINS["row.names<-"] = row_names_assign_
+BUILTINS["dimnames<-"] = dimnames_assign_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
@@ -3173,7 +3180,7 @@ BUILTINS["rank"] = rank_
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
 # eval._table_checked refuses the rest)
 TABLE_BUILTINS = frozenset((
-    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions",
+    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions", "as.data.frame", "as.vector", "data.frame",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
     "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim", "dimnames",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
@@ -3188,7 +3195,7 @@ TABLE_BUILTINS = frozenset((
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    "str", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
     # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
     "barplot"))
 
@@ -3199,7 +3206,7 @@ ARRAY_BUILTINS = frozenset((
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector"))
+    "toupper", "order", "median", "names<-", "rev", "as.vector", "str"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),

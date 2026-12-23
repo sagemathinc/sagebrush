@@ -522,7 +522,7 @@ def as_data_frame(sess, call, args):
     if table:
         if given:
             raise NotSupported("as.data.frame(row.names =) of a table")
-        return _table_frame(x, "Freq" if response is None else _one_string(response, "responseName"), strings)
+        return table_frame(x, "Freq" if response is None else _one_string(response, "responseName"), strings)
     with _plainly(sess):
         if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
             return _matrix_frame(sess, x, given, options, unchecked, inner, data_frame)
@@ -565,12 +565,13 @@ def _matrix_frame(sess, x, given, options, unchecked, inner, data_frame):
         return out
 
 
-def _table_frame(x, response, strings):
+def table_frame(x, response="Freq", strings=None):
+    """A table as a data frame: a column for each of its factors, the first varying fastest, then its counts."""
     if set(x.attrs) != {"dim", "dimnames", "class"}:
         raise NotSupported("as.data.frame() of a table with other attributes")
     dim, dn = x.attrs["dim"].data, x.attrs["dimnames"]
-    if any(not isinstance(v, RVector) or None in v.data for v in dn.data):
-        raise NotSupported("as.data.frame() of a table with a missing level")
+    if 0 in dim or any(not isinstance(v, RVector) for v in dn.data):
+        raise NotSupported("as.data.frame() of an empty table")
     tags = dn.attrs["names"].data if dn.attrs else [""] * len(dim)
     names = [t or "Var%d" % (k + 1) for k, t in enumerate(tags)]
     n = len(x.data)
@@ -578,8 +579,14 @@ def _table_frame(x, response, strings):
         cols, step = [], 1
         for k, size in enumerate(dim):
             codes = [i // step % size + 1 for i in range(n)]
-            levels = list(dn.data[k].data)
-            cols.append(make(codes, levels) if strings is not False else RVector("character", [levels[c - 1] for c in codes]))
+            labels = list(dn.data[k].data)
+            # (a missing level, table(useNA =)'s, is a missing value, R 4.5.3)
+            levels = [s for s in labels if s is not None]
+            if strings is False:
+                cols.append(RVector("character", [labels[c - 1] for c in codes]))
+            else:
+                at = {s: j + 1 for j, s in enumerate(levels)}
+                cols.append(make([at.get(labels[c - 1]) for c in codes], levels))
             step *= size
         return make_df(cols + [RVector(x.type, list(x.data))], names + [response], _auto_rows(n))
 
@@ -806,13 +813,31 @@ def _on_list(sess, name, f, e, args):
     return f(sess, e, [(args[0][0], _columns(args[0][1]))] + args[1:])
 
 
+def _droplevels(sess, name, f, e, args):
+    """droplevels(x, except =, exclude =) of a data frame: each factor's, but the columns except picks."""
+    df = args[0][1]
+    kept, more = (), []
+    for k, v in args[1:]:
+        if k == "except" and isinstance(v, RVector) and not v.attrs and None not in v.data and \
+                (v.type == "character" or v.type in ("integer", "double") and all(p >= 1 for p in v.data)):
+            names = _names(df)
+            kept = {names.index(p) for p in v.data if p in names} if v.type == "character" else {int(p) - 1 for p in v.data}
+        elif k == "exclude":
+            more.append((k, v))
+        else:
+            raise NotSupported("droplevels() of a data frame with these arguments")
+    out = RList([f(sess, e, [("x", c)] + more) if is_factor(c) and j not in kept else c for j, c in enumerate(df.data)],
+                dict(df.attrs))
+    return class_last(out)
+
+
 def _index(sess, name, f, e, args):
-    """x[m], m a matrix: as.matrix(x)[m]'s values."""
+    """x[m], m a matrix: as.matrix(x)[m]'s values; None for another subscript."""
     df = args[0][1]
     m = args[1][1] if len(args) == 2 else None
     if not isinstance(m, RVector) or not (m.attrs and "dim" in m.attrs and len(m.attrs["dim"].data) == 2) or \
             args[1][0] is not None or set(m.attrs) - {"dim", "dimnames"} or m.type not in _NUMBERS + ("character",):
-        raise NotSupported("selecting columns with this index")
+        return None
     nr, nc = nrow_of(df), len(df.data)
     with mem.reserve(nr * nc, "character", (max(nr * nc, len(m.data)), "integer")), _plainly(sess):
         x = as_matrix(sess, df)
@@ -883,7 +908,8 @@ def _head(sess, name, f, e, args):
 
 _HANDLERS = {"t": _on_matrix, "cor": _on_matrix, "cov": _on_matrix, "is.na": _is_na, "duplicated": _duplicated,
              "unique": _unique, "[": _index, "mean": _mean, "var": _var, "sd": _sd,
-             "median": _need_numbers("need numeric data"), "as.list": _on_list, "unlist": _on_list, "!": _not, "head": _head, "tail": _head}
+             "median": _need_numbers("need numeric data"), "as.list": _on_list, "unlist": _on_list, "!": _not, "head": _head, "tail": _head,
+             "droplevels": _droplevels}
 _HANDLERS.update((k, _operator) for k in ARITHMETIC | COMPARISONS)
 _HANDLERS.update((k, math_) for k in MATH)
 
