@@ -428,7 +428,9 @@ test("a typed lookup past an attached binding refuses a dataset Rill doesn't hol
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.equal(r.stderr, "Error: Sagebrush's R doesn't support dataset 'Nile' yet\n", src);
+    // (attach()'s message first, as R prints it)
+    assert.equal(r.stderr, "The following object is masked from package:datasets:\n\n    Nile\n\n" +
+                 "Error: Sagebrush's R doesn't support dataset 'Nile' yet\n", src);
   }
   // (one Rill holds is found: exists("rivers", mode = "numeric") is TRUE, as in R)
   assert.equal(rill('attach(list(rivers = "x")); exists("rivers", mode = "numeric")', ROOT).stdout, "[1] TRUE\n");
@@ -436,8 +438,7 @@ test("a typed lookup past an attached binding refuses a dataset Rill doesn't hol
 
 test("match.call() refuses the calls whose R form Rill doesn't make, never shows them wrong", () => {
   // (R 4.5.3 shows its own code's expressions in a builtin's call: lapply's FUN(x = X[[i]]), Map's
-  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3); and a
-  // named empty argument doesn't keep its formal, f(x = , 2) is f(x = 2))
+  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3))
   for (const [src, what] of [
     ["f <- function(x) match.call(); lapply(1:2, f)[[1]]", "a call a builtin made"],
     ["f <- function(x, y) match.call(); Map(f, 1, 2)[[1]]", "a call a builtin made"],
@@ -445,12 +446,80 @@ test("match.call() refuses the calls whose R form Rill doesn't make, never shows
     ['g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)', "a call a builtin made"],
     ['f <- function(x) match.call(); do.call("f", list(1), quote = TRUE)', "a call a builtin made"],
     ['f <- function(x, y) match.call(); do.call("f", list(1:3, list(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
-    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
-    ["f <- function(x, y) match.call(); f(x = , 2)", "a call with an empty named argument"]] as const) {
+    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"]] as const) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support match\\.call\\(\\) of ${what} yet\\n$`), src);
+  }
+});
+
+test("a builtin refuses a named empty argument R would dispatch on or count", () => {
+  // (R 4.5.3 dispatches on the empty argument, and nargs() counts it: format(x = , factor("a")) is "1", diag(x = , 3)
+  // 1 by 1)
+  for (const [src, what] of [
+    ['d <- data.frame(a = 1:3, b = 4:6); subset(x = , d, a > 1)', "subset() with an empty x = and a value for it"],
+    ['d <- data.frame(a = 1:3); subset(d, x = , a > 1)', "subset() with an empty x = and a value for it"],
+    ['f <- function(...) format(...); f(x = , factor("a"))', "format() with an empty x = and a value for it"],
+    ['f <- function(...) as.Date(...); f(x = , "2024-01-02")', "as.Date() with an empty x = and a value for it"],
+    ['f <- function(...) diff(...); f(x = , c(1, 5))', "diff() with an empty x = and a value for it"],
+    ['f <- function(...) summary(...); f(object = , factor("a"))', "summary() with an empty object = and a value for it"],
+    ['f <- function(...) print(...); f(x = , 1)', "print() with an empty x = and a value for it"],
+    ['f <- function(...) str(...); f(object = , 1)', "str() with an empty object = and a value for it"],
+    ['f <- function(...) weekdays(...); f(x = , as.Date(1))', "weekdays() with an empty x = and a value for it"],
+    ['f <- function(...) months(...); f(x = , as.Date(1))', "months() with an empty x = and a value for it"],
+    ['f <- function(...) droplevels(...); f(x = , factor("a"))', "droplevels() with an empty x = and a value for it"],
+    ['f <- function(...) mean(...); f(x = , c(1, 2))', "mean() with an empty x = and a value for it"],
+    ['f <- function(...) seq(...); f(from = , 5)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(from = , 3:7)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(from = , 2.5)', "seq() with a named empty argument"],
+    ['f <- function(...) seq(...); f(5, by = )', "seq() with a named empty argument"],
+    ['f <- function(...) diag(...); f(x = , 3)', "diag() with a named empty argument"],
+    ['f <- function(...) diag(...); f(3, nrow = )', "diag() with a named empty argument"]] as const) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, `Error: Sagebrush's R doesn't support ${what} yet\n`, src);
+  }
+});
+
+test("seq() with a factor by warns without R's internal call", () => {
+  // (R 4.5.3's warning also names a call of its own)
+  for (const [by, message] of [["factor(1)", "\u2018/\u2019 not meaningful for factors"],
+                               ["ordered(1)", "'/' is not meaningful for ordered factors"]]) {
+    const r = rill(`seq(1, 2, by = ${by})`, ROOT);
+    assert.equal(r.status, 1, by);
+    assert.equal(r.stdout, "", by);
+    assert.equal(r.stderr, `Error in seq.default(1, 2, by = ${by}) : invalid '(to - from)/by'\n` +
+      `Calls: seq -> seq.default\nIn addition: Warning message:\n${message} \n`, by);
+  }
+});
+
+test("seq() refuses the factor arguments whose NA arithmetic it doesn't make", () => {
+  // (R 4.5.3 warns and gives NA or an error; a factor is never read as its codes)
+  for (const src of ['seq(factor(1), 3, by = 1)',
+                     'seq(1, factor(3), by = 1)',
+                     'seq(1, by = factor(1), length.out = 3)',
+                     'seq(factor(5), length.out = 3)',
+                     'seq(to = factor(5), length.out = 3)',
+                     'seq(1, factor(5), length.out = 3)',
+                     'seq(factor(5), factor(5), length.out = 2)',
+                     'seq(1, 2, by = as.Date(1))']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support seq\(.* yet\n$/, src);
+  }
+});
+
+test("order(method = \"radix\") refuses a complex key beside a classed one", () => {
+  // (R 4.5.3 stops with an error)
+  for (const src of ['order(factor(c("a", "a")), c(2i, 1i), method = "radix")',
+                     'order(I(c(1, 1)), c(2i, 1i), method = "radix")']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support order\(method = "radix"\) of a complex key beside a classed one yet\n$/, src);
   }
 });
 
@@ -1695,7 +1764,7 @@ test("§8.5: long number text is refused before it is built when it doesn't fit 
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
-import _rill
+import _rill, _rill.mkfactor  # (mkfactor.py loaded before the measure)
 from _rill import mem
 from _rill.eval import Session
 CASES = [("options(scipen = 56); x <- rep(1e60 + 1e60i, 10000)", "r <- as.character(x)", 1500000),
@@ -2630,6 +2699,8 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 loaded = []
+# (the attributes' module, which the first value with names loads, imported before measuring)
+import _rill.marks
 for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
              'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
     reserved[0] = 0
@@ -6201,6 +6272,77 @@ test("warnings: a builtin or callback a builtin called inside a function is neve
   }
 });
 
+test("as.environment(-1) inside tryCatch(), try(), local() and suppressWarnings() is refused", () => {
+  // (R 4.5.3 evaluates those arguments in frames of its own)
+  for (const src of ['f <- function() { x <- 2; tryCatch(as.environment(-1)$x, error = function(e) 0) }; f()',
+                     'f <- function() { x <- 2; try(as.environment(-1)$x) }; f()',
+                     'f <- function() { x <- 2; local({ x <- 3; as.environment(-1)$x }) }; f()',
+                     'f <- function() { x <- 2; suppressWarnings(as.environment(-1)$x) }; f()']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support .* yet\n$/, src);
+  }
+});
+
+// A loop of tail calls keeps no frame but the running one once its arguments are forced; arguments never forced are
+// bounded by the memory allowance.  What asks about the function a tail call has replaced, an error in R 4.5.3, is
+// refused, never answered.
+test("tail calls: a loop's frames are let go, and match.arg(), Recall() and match.call() in an argument are refused", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem, eval as ev
+from _rill.parse import parse
+r = {}
+def run(name, src):
+    out = io.StringIO()
+    s = ev.Session(out.write, out.write)
+    try:
+        for e in parse(src):
+            v = s.evaluate(e)
+        r[name] = v.data[0]
+    except ev.NotSupported:
+        r[name] = "refused"
+    except Exception as e:
+        r[name] = "refused for memory" if type(e).__name__ == "SagebrushMemoryError" else type(e).__name__
+def frames(s):
+    """The frames reachable from the running one through its variables' promises and its parents."""
+    seen, todo = [], [s.frame]
+    while todo:
+        f = todo.pop()
+        if hasattr(f, "bindings") and not any(f is g for g in seen):
+            seen.append(f)
+            todo += [f.parent] + [v.env for v in f.bindings.values() if isinstance(v, ev._Promise)]
+    return len(seen)
+held = []
+from _rill import base
+base.BUILTINS["interactive"], real = (lambda s, c, a: (held.append(frames(s)), real(s, c, a))[1]), base.BUILTINS["interactive"]
+run("forced", 'f <- function(n, x) if (n <= 0) { interactive(); "done" } else { length(x); Tailcall(f, n - 1, x) }\\nf(500, 1)')
+run("exec", 'f <- function(n) if (n <= 0) { interactive(); "done" } else { e <- new.env(); Exec(quote(f(n - 1)), e) }\\nf(500)')
+base.BUILTINS["interactive"] = real
+r["frames held"] = max(held) < 5
+f = "g <- function(t) t\\nf <- function(type = c('aa', 'bb')) %s\\nf('b')"
+run("match.arg", f % "Tailcall(g, match.arg(type))")
+run("match.arg Exec", f % "Exec(quote(g(match.arg(type))))")
+run("match.arg builtin", f % "Tailcall(paste, match.arg(type), 'x')")
+f = "g <- function(v) v + 1\\nf <- function(n) if (n == 0) 0 else %s\\nf(3)"
+run("Recall", f % "Tailcall(g, Recall(n - 1))")
+run("Recall Exec", f % "Exec(quote(Recall(n - 1)))")
+run("match.call", "f <- function() Tailcall(c, match.call())\\nf()")
+real = mem._allowance
+mem._allowance = lambda: (0, None)
+run("never forced", "f <- function(n, u) if (n <= 0) 'done' else Tailcall(f, n - 1, u + 1)\\nf(3000, 0)")
+mem._allowance = real
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    forced: "done", exec: "done", "frames held": true, "match.arg": "refused", "match.arg Exec": "refused",
+    "match.arg builtin": "refused", Recall: "refused", "Recall Exec": "refused", "match.call": "refused",
+    "never forced": "refused for memory",
+  });
+});
+
 // (design §8.5, R-80 item 1) every environment result with one element per binding is reserved before it is built:
 // with 70,000 bindings under a 64 KiB allowance, ls(), names(), as.list(), mget(), eapply() and list2env() are
 // refused and leave nothing reserved; the same calls on 5 bindings are admitted
@@ -6332,7 +6474,6 @@ except Exception as e:
 V.__init__ = init
 for src in ('e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); as.list(e)',
             'e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); eapply(e, function(x) x)',
-            'f <- function(n, ...) if (n == 0) nargs() else Recall(n - 1, "foo", "bar"); f(1)',
             'local({on.exit(cat("bye")); 1})', "local(nargs())"):
     s2 = Session(out.write, out.write)
     try:

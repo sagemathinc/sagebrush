@@ -1,0 +1,133 @@
+{
+ "cases": [
+  {
+   "id": "searchpaths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".GlobalEnv\"\n[1] 9\n[1] \".GlobalEnv\" \"stats\"      \"graphics\"   \"grDevices\"  \"utils\"     \n[6] \"datasets\"   \"methods\"    \"Autoloads\"  \"base\"      \n[1] \".GlobalEnv\" \"D\"         \n[1] 10\n"
+  },
+  {
+   "id": "pos-to-env-positions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<environment: R_GlobalEnv>\n<environment: base>\n<environment: R_EmptyEnv>\n<environment: R_GlobalEnv>\n<environment: R_GlobalEnv>\n[1] \"R_GlobalEnv\"\n[1] \"package:stats\"\n[1] \"package:graphics\"\n[1] \"package:grDevices\"\n[1] \"package:utils\"\n[1] \"package:datasets\"\n[1] \"package:methods\"\n[1] \"Autoloads\"\n[1] \"base\"\n"
+  },
+  {
+   "id": "pos-to-env-invalid",
+   "status": 1,
+   "stderr": "Error in pos.to.env(0) : invalid 'pos' argument\nCalls: f\nExecution halted\n",
+   "stdout": "[1] \"invalid 'pos' argument\"\n[1] \"invalid 'pos' argument\"\n[1] \"invalid 'pos' argument\"\n[1] \"invalid 'pos' argument\"\n[1] \"invalid 'pos' argument\"\n"
+  },
+  {
+   "id": "pos-to-env-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"d\"\n[1] 1 2 3\n[1] \"u\"\n[1] TRUE\n[1] 9\n[1] \"u\" \"w\"\n[1] 1 2 3\n[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "attach-returns-its-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 5\n[1] \"K\"\n[1] FALSE\n"
+  },
+  {
+   "id": "environment-name-attribute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"K\"\n[1] \"package:stats\"\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "attached-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"b\"   \"d\"   \"ccc\"\n[1] \"a\"   \"b\"   \"d\"   \"ab\"  \"ccc\"\n"
+  },
+  {
+   "id": "position-errors-get",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'pos' argument \n"
+  },
+  {
+   "id": "position-errors-ls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no item called \"package:nope\" on the search list \n"
+  },
+  {
+   "id": "position-errors-exists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no item called \"nope\" on the search list \n"
+  },
+  {
+   "id": "parents-and-topenv",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n[1] \"package:stats\"\n[1] \"base\"\n<environment: R_GlobalEnv>\n<environment: R_GlobalEnv>\n[1] \"package:stats\"\n[1] \"package:graphics\"\n"
+  },
+  {
+   "id": "eapply-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 4\n\n$b\n[1] 2\n\n[1] 3\nNULL\n"
+  },
+  {
+   "id": "as-environment-minus-one-as-an-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"R_GlobalEnv\"\n[1] \"R_GlobalEnv\" \"g\"          \n[1] \"\"   \"gg\"\n"
+  },
+  {
+   "id": "minus-one-forced-in-the-functions-own-frame",
+   "status": 1,
+   "stderr": "Error in as.environment(-1) : no enclosing environment\nExecution halted\n",
+   "stdout": "[1] 4\n[1] FALSE\n[1] 2 1\n[1] 2\n[1] \"2\"\n[1] 8\n[1] \"x\"\n"
+  },
+  {
+   "id": "minus-one-in-local-own-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "minus-one-forwarded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4\"\n[1] 2\n[1] \"\"\n"
+  },
+  {
+   "id": "attached-environment-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n[1] 1\n[1] 3\n[1] 3\n[1] 4.141593\n"
+  },
+  {
+   "id": "attached-environment-parent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 8\n[1] 8\n[1] 8\n[1] FALSE\n"
+  },
+  {
+   "id": "attached-environment-skips-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.141593\n[1] FALSE\n[1] 4\nobject 'zz' not found \n"
+  },
+  {
+   "id": "detached-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] 3\n[1] FALSE\n[1] 2\n[1] \"base\"\n[1] \"base\"\n"
+  },
+  {
+   "id": "attached-environment-binds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\n[1] 3\n[1] 99\n"
+  }
+ ],
+ "file": "rill-tests/env/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}
