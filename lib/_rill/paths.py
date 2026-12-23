@@ -67,27 +67,57 @@ def make_tempdir(sess, path):
     # gate: the session's temporary directory made by the first write into it
     os.mkdir(d, 0o700)
     sess.r_tempdir_made = True
-    info = os.lstat(d)
-    atexit.register(_remove_tempdir, d, (info.st_dev, info.st_ino))
+    # (the files this session wrote in it, by device and inode: (path, identity), and the directory's own identity)
+    sess.r_tempfiles = {}
+    sess.r_tempdir_at = [_directory(d)]
+    atexit.register(_remove_tempdir, d, sess.r_tempdir_at, sess.r_tempfiles)
 
 
-def _remove_tempdir(d, identity):
-    """Removes the temporary directory and the files in it, if it is still the directory this session made. Rill makes
-    no directory in it, so one there is another program's: it is left, and so is the directory."""
+def _directory(d):
+    """What tells the directory from another one that took its place, which may have its inode: the time of its last
+    change too, which wrote() keeps up with."""
     import os
+    info = os.lstat(d)
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
+def wrote(sess, path, identity, gone=False):
+    """Notes that this session wrote or removed (gone) a file, with its identity then (conns._identity), if the file is
+    in the temporary directory it made."""
+    files = getattr(sess, "r_tempfiles", None)
+    if files is None or not path.startswith(sess.r_tempdir + "/"):
+        return
+    if gone:
+        files.pop(identity[:2], None)
+    else:
+        files[identity[:2]] = (path, identity)
     try:
-        info = os.lstat(d)
-        if (info.st_dev, info.st_ino) != identity:
-            return
-        for name in os.listdir(d):
-            try:
-                # gate: the session's own temporary files removed at exit
-                os.unlink(d + "/" + name)
-            except OSError:
-                pass
-        os.rmdir(d)
+        sess.r_tempdir_at[0] = _directory(sess.r_tempdir)
     except OSError:
         pass
+
+
+def _remove_tempdir(d, at, files):
+    """Removes the files this session wrote in its temporary directory, each only if it is still as the session left
+    it, and then the directory, if nobody else changed it. What another program put there or changed is left."""
+    import os
+    from .conns import _identity
+    try:
+        ours = _directory(d) == at[0]
+    except OSError:
+        return
+    for path, identity in files.values():
+        try:
+            if _identity(os.lstat(path)) == identity:
+                # gate: the session's own temporary files removed at exit
+                os.unlink(path)
+        except OSError:
+            pass
+    if ours:
+        try:
+            os.rmdir(d)
+        except OSError:
+            pass
 
 
 def _width(*groups):

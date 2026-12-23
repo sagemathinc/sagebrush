@@ -8,7 +8,7 @@ import re
 import stat
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError
+from .eval import PLAIN, LazyArg, NotSupported, RError
 from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, chr_
 
 # (the console's connections, as R numbers them; a text connection is numbered from 3, in the session)
@@ -185,7 +185,7 @@ def preflight(call, plan, sess):
             if (formal in ("con", "file", "description", "x") or name == "file.remove") and value.type == "character":
                 for path in value.data:
                     _check_path(path)
-                    if writing and not (name == "cat" and path == ""):
+                    if writing and not (name == "cat" and path == "") and (path or name not in ("file.remove", "unlink")):
                         if name in ("cat", "writeLines", "file"):
                             _description(path)
                         _plain(path, literal=True)
@@ -194,8 +194,49 @@ def preflight(call, plan, sess):
     if literal_input:
         # A console write cannot supply a read option. Refuse before forcing any argument.
         for _, value in call.args:
-            if isinstance(value, Lang) and getattr(value.fn, "name", None) in ("cat", "writeLines"):
+            if isinstance(value, Lang) and getattr(value.fn, "name", None) in ("cat", "writeLines") and \
+                    _is_builtin(sess, value.fn.name):
                 raise NotSupported("output calls as file read options")
+
+
+def next_arguments(sess, name, plan, order, done):
+    """order, a file function's (eval.FILE_ORDER), once the arguments in done are evaluated: cut short where R 4.5.3
+    raises its error before it evaluates the others, which the function then does; and cat's append comes before what
+    it writes to a file it opens itself, and last otherwise."""
+    i = len(done)
+    formal, v = plan[order[i - 1]], done[-1][1]
+    text = isinstance(v, RVector) and v.type == "character"
+    stop = False
+    if name == "cat":
+        if formal == "file" and text and v.data != [""]:
+            rest = sorted(order[i:], key=lambda j: plan[j] != "append")
+            return type(order)(order[:i] + rest)
+    elif name == "writeLines":
+        stop = formal == "text" and not text
+    elif name == "readLines":
+        stop = formal == "con" and text and not _opens(sess, v)
+    elif name == "scan":
+        if formal == "file":
+            stop = not _opens(sess, v) if text and v.data != [""] else not text and _number(v) is None
+        elif formal == "text":
+            stop = not text
+        elif formal == "what" and "n" in plan:
+            n = done[[plan[j] for j in order].index("n")][1]
+            stop = isinstance(n, RVector) and n.type == "character"
+    return order[:i] if stop else order
+
+
+def _opens(sess, v):
+    """Whether the file named v can be opened for reading; one that can't is an error before the other arguments."""
+    path = _file_path(sess, v)
+    try:
+        # gate: regular file reads gated by the Python file layer
+        if stat.S_ISDIR(os.stat(path).st_mode):
+            return False
+        os.close(os.open(path, os.O_RDONLY | os.O_NONBLOCK))
+    except OSError:
+        return False
+    return True
 
 
 def _option(name, formal, v):
@@ -235,7 +276,8 @@ def _option(name, formal, v):
 
 def _options(name, args):
     for formal, v in args:
-        _option(name, formal, v)
+        if not isinstance(v, LazyArg):
+            _option(name, formal, v)
 
 
 def _home(sess):
@@ -314,15 +356,24 @@ def _file_path(sess, description):
         return _expand(home, path)
 
 
+# (the bytes R 4.5.3 takes from a file at a time, measured: with 4096 or fewer in it, the first read holds them all, and
+# a later change of the file shows only past them; at 4097 the change shows from byte 4097 on)
+BUFFER = 4096
+
+
 class _FileIn:
-    __slots__ = ("path", "lines", "pos", "incomplete", "opened")
+    """A file read from. Its text is loaded when it opens. inode: the file's, None once it was removed (R's open file
+    keeps the old one); start and size: the bytes loaded, from and to; begun: some of them were read; stale: a write of
+    this session changed the file since; held: after such a change, the lines that were in R's buffer (_refresh)."""
+    __slots__ = ("path", "lines", "pos", "incomplete", "opened", "inode", "start", "size", "begun", "stale", "held")
 
     def __init__(self, path):
         self.path = path
         self.opened = False
         self.lines = None
-        self.pos = 0
-        self.incomplete = False
+        self.pos = self.start = self.size = 0
+        self.incomplete = self.begun = self.stale = False
+        self.inode = self.held = None
 
 
 def _inline_output(sess):
@@ -378,13 +429,20 @@ def _open(sess, state, where, frames=None):
         raise err
 
 
-def _read_bytes(path, size):
+def _read_bytes(state, size):
     # gate: regular file reads gated by the Python file layer
     # Nonblocking even if the path was replaced by a FIFO after stat. Check the open file too.
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    fd = os.open(state.path, os.O_RDONLY | os.O_NONBLOCK)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
             raise NotSupported("non-regular input files")
+        inode = info.st_dev, info.st_ino
+        if state.inode not in (None, inode):
+            raise NotSupported("reading a file replaced by another program")
+        state.inode = inode
+        if state.start:
+            os.lseek(fd, state.start, 0)
         data = bytearray()
         while len(data) <= size:
             # A short read need not be EOF. The one extra byte detects growth after stat.
@@ -403,14 +461,14 @@ def _load(state):
         raise IsADirectoryError(21, "Is a directory")
     if not stat.S_ISREG(info.st_mode):
         raise NotSupported("non-regular input files")
-    size = info.st_size
+    size = max(info.st_size - state.start, 0)
     # Read buffer and copies, UTF-8 decoding and up to four bytes per character. Count line ends before
     # allocating any strings for the lines, keeping the first reservation live throughout the split.
     with mem.reserve(0, "character", extra_bytes=12 * (size + 1)):
-        data = _read_bytes(state.path, size)
+        data = _read_bytes(state, size)
         # (bzip2 only with its block header: a text file may start "BZh", R 4.5.3 reads "BZhello" as text)
-        if data.startswith((b"\x1f\x8b", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"PK\x03\x04")) or \
-                re.match(rb"BZh[1-9]1AY&SY", bytes(data[:10])):
+        if not state.start and data.startswith((b"\x1f\x8b", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"PK\x03\x04")) or \
+                not state.start and re.match(rb"BZh[1-9]1AY&SY", bytes(data[:10])):
             # gate: compressed file data refused
             raise NotSupported("compressed files")
         if b"\0" in data:
@@ -425,6 +483,52 @@ def _load(state):
                 lines.pop()
             state.incomplete = bool(text) and not text.endswith(("\n", "\r"))
             state.lines = lines
+            state.size = state.start + len(data)
+            state.stale = False
+
+
+def _refresh(state):
+    """An open file that this session wrote to since it was loaded, as R 4.5.3 reads it: what R's buffer holds stays,
+    and reading goes on in the file as it is now, from the byte where the buffer ended."""
+    if state.inode is None:
+        raise NotSupported("reading on in a file that was changed and then removed")
+    if not state.begun:
+        _load(state)
+        state.pos = 0
+        return
+    if state.held is None or state.pos > state.held[0]:
+        rest = state.lines[state.pos:]
+        if rest and state.size - state.start > BUFFER:
+            # gate: a long file changed while it is partly read refused
+            raise NotSupported("reading on in a file of more than %d bytes that was changed while it was read" % BUFFER)
+        joins = bool(rest) and state.incomplete
+        start, state.start = state.start, state.size
+    else:
+        # (what was loaded past the buffer at the last change is not read yet: R hasn't taken it from the file)
+        count, last = state.held
+        rest = state.lines[state.pos:count]
+        joins = bool(rest) and last is not None
+        if joins:
+            if state.lines[count - 1] != last[1]:
+                raise NotSupported("reading on in a line of a file that was changed while it was read")
+            rest[-1] = last[0]
+        start = state.start
+    lines, old = state.lines, state.size
+    try:
+        _load(state)
+    except BaseException:
+        state.start, state.size, state.lines = start, old, lines
+        raise
+    state.pos = 0
+    last = None
+    if joins:
+        whole = rest[-1] + (state.lines.pop(0) if state.lines else "")
+        state.incomplete = state.incomplete or old == state.size
+        last = rest[-1], whole
+        rest[-1] = whole
+    state.lines = rest + state.lines
+    # (the lines still in the buffer, and the last one as it is there if it goes on past it)
+    state.held = len(rest), last
 
 
 def _input(sess, con, call):
@@ -441,6 +545,8 @@ def _input(sess, con, call):
     if not isinstance(state, _FileIn):
         raise NotSupported("%s() from the console" % call.fn.name)
     if state.lines is not None:
+        if state.stale:
+            _refresh(state)
         return state
     # file(path) is opened only for this call. Keep its close status, but no input buffer or cursor.
     current = _FileIn(state.path)
@@ -510,6 +616,8 @@ def readLines(sess, call, args):
             rest[0] = rest[0][1:]
         if isinstance(state, _FileIn) and state.incomplete and state.pos < end == len(state.lines) and flags["warn"]:
             sess.warn("incomplete final line found on '%s'" % state.path, call)
+        if isinstance(state, _FileIn) and rest:
+            state.begun = True
         state.pos = end
         if not flags["ok"] and (count < 0 or len(rest) < count):
             raise RError("too few lines read in readLines", call)
@@ -599,12 +707,16 @@ def _write(sess, call, state, data):
                 if not count:
                     raise RError("error writing to connection", call)
             after = _identity(os.fstat(fd))
+            from .paths import wrote
+            wrote(sess, state.path, after)
             # (this session's other open connections to the same file see our own write as such, not as a file
             # replaced by another program: R 4.5.3, two append connections to one file write in turn)
             if before is not None and before[:2] == after[:2]:
                 for other in _table(sess).values():
                     if isinstance(other, _FileOut) and other.identity == before:
                         other.identity = after
+                    elif isinstance(other, _FileIn) and other.inode == after[:2]:
+                        other.stale = True
             state.identity = after
         finally:
             os.close(fd)
@@ -623,6 +735,7 @@ def _write(sess, call, state, data):
 
 
 def output(sess, call, con, out, append=False):
+    once = None
     if isinstance(con, _FileOut):
         state = con
     elif isinstance(con, RVector) and con.type == "character":
@@ -631,13 +744,15 @@ def output(sess, call, con, out, append=False):
             return
         state = _FileOut(_file_path(sess, con), append, PLAIN, [call.fn.name, "file"])
     else:
+        if call.fn.name == "cat" and _number(con) is None:
+            raise NotSupported("cat(file =) of this kind")
         k, state = _connection(sess, con, call)
         if state == "terminal":
             (sess.write_err if k == STDERR else sess.write_out)(out)
             return
         if isinstance(state, _FileIn) and state.lines is None:
             # (file(path) isn't open: R opens it for this one write, replacing the file each time, whatever append is)
-            state.opened = True
+            once = state
             state = _FileOut(state.path, False, call)
         elif not isinstance(state, _FileOut):
             err = RError("cannot write to this connection", call)
@@ -646,6 +761,8 @@ def output(sess, call, con, out, append=False):
     # UTF-8 buffer and encoding scratch, while the caller still holds the joined text.
     with mem.reserve(1, "character", extra_bytes=8 * len(out)):
         _flush(sess, call, state, out.encode("utf-8"))
+    if once is not None:
+        once.opened = True
 
 
 def remove(sess, call, args):
@@ -654,26 +771,27 @@ def remove(sess, call, args):
         _options("unlink", args)
     n = chars = 0
     home = _home(sess)
-    for name, v in args:
-        if unlink and name != "x":
-            continue
-        if unlink and v is NULL:
-            continue
-        if not isinstance(v, RVector) or v.type != "character":
-            raise RError("invalid 'x' argument" if unlink else "invalid first filename", call)
+    # (file.remove() puts its arguments together as c() does: NULL adds nothing, and one string makes all of them names)
+    names = [v for name, v in args if (not unlink or name == "x") and v is not NULL]
+    if not unlink and not any(isinstance(v, RVector) and v.type == "character" for v in names):
+        if any(isinstance(v, RList) for v in names):
+            raise NotSupported("file.remove() of a list")
+        raise RError("invalid first filename", call)
+    for v in names:
+        if not isinstance(v, RVector) or not (v.type == "character" or v.type == "logical" and set(v.data) <= {None}):
+            raise NotSupported("%s() of names of this kind" % call.fn.name)
         n += len(v.data)
         chars += sum(len(path) + len(home) for path in v.data if path)
-    if not args:
-        raise RError("invalid first filename", call)
     # Validate the whole vector before removing its first file. Keep space for expanded names,
     # results and warnings even if every deletion fails.
     with mem.reserve(n, "character", (n, "logical"), (n, "character"), extra_bytes=16 * chars):
         paths = []
-        for name, v in args:
-            if (not unlink or name == "x") and v is not NULL:
+        for v in names:
+            if v is not NULL:
                 for path in v.data:
                     if not path:
-                        raise NotSupported("empty or missing file names")
+                        paths.append(path)
+                        continue
                     path = _expand(home, path)
                     try:
                         _plain(path)
@@ -683,11 +801,21 @@ def remove(sess, call, args):
                     paths.append(path)
         results = []
         for path in paths:
+            if not path:
+                # (NA isn't removed; no file is named "", which unlink() takes as done and file.remove() warns of)
+                if path == "" and not unlink:
+                    sess.warn("cannot remove file '', reason 'No such file or directory'", call)
+                results.append(unlink and path == "")
+                continue
             try:
                 # gate: plain file removal gated by the Python file layer
-                _plain(path)
+                identity = _plain(path)
+                if identity is not None:
+                    _catch_up(sess, identity)
                 os.unlink(path)
                 results.append(True)
+                if identity is not None:
+                    _removed(sess, path, identity)
             except OSError as exc:
                 if not unlink:
                     sess.warn("cannot remove file '%s', reason '%s'" % (path, exc.strerror), call)
@@ -696,6 +824,25 @@ def remove(sess, call, args):
             sess.visible = False
             return RVector("integer", [0 if all(results) else 1])
         return RVector("logical", results)
+
+
+def _catch_up(sess, identity):
+    """Before this session removes a file: a connection reading it takes in what was written since it was loaded."""
+    for other in _table(sess).values():
+        if isinstance(other, _FileIn) and other.stale and other.inode == identity[:2]:
+            try:
+                _refresh(other)
+            except (NotSupported, OSError):
+                pass  # (still stale: refused at the next read)
+
+
+def _removed(sess, path, identity):
+    """After this session removed a file: a connection reading it keeps what it had, as R's open file does."""
+    from .paths import wrote
+    wrote(sess, path, identity, gone=True)
+    for other in _table(sess).values():
+        if isinstance(other, _FileIn) and other.inode == identity[:2]:
+            other.inode = None
 
 
 def writeLines(sess, call, args):
@@ -842,6 +989,13 @@ def _fields(lines, row, sep, kinds, c, eof, end):
 
 def _leave(state, row, rest):
     """A connection's next read starts at index rest of a line, or at the next line (None)."""
+    if isinstance(state, _FileIn):
+        state.begun = True
+        if state.incomplete and row == len(state.lines) - 1 and rest == len(state.lines[row]):
+            # (a last line without a line end that was read to its end leaves no empty line, R 4.5.3)
+            rest = None
+        if rest is not None and state.held is not None and row >= state.held[0]:
+            state.held = None  # (part of a line past the buffer was read, so R has taken it in)
     if rest is not None:
         state.lines[row] = state.lines[row][rest:]
     state.pos = row if rest is not None else row + 1
@@ -1035,6 +1189,8 @@ def scan(sess, call, args):
                 records += 1
             if state is not None and not full:
                 state.pos = len(state.lines)
+                if isinstance(state, _FileIn):
+                    state.begun = True
             if not quiet:
                 sess.write_err("Read %d %s%s\n" % (records, "record" if table else "item", "" if records == 1 else "s"))
             if not table:

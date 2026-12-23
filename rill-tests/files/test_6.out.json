@@ -1,0 +1,127 @@
+{
+ "cases": [
+  {
+   "id": "order-write-lines",
+   "status": 0,
+   "stderr": "",
+   "stdout": "wl: text con sep \nwl bad text: text ERR can only write character objects\nwl bad con: text con sep ERR 'con' is not a connection\n"
+  },
+  {
+   "id": "order-read-lines",
+   "status": 0,
+   "stderr": "",
+   "stdout": "rl: con n ok warn \nrl conn: con n ok warn \nrl bad: con ERR cannot open the connection\n"
+  },
+  {
+   "id": "order-scan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "scan file: na file what nmax sep skip nlines quiet \nscan file n: na n what file sep skip nlines quiet \nscan text: na text what nmax sep skip nlines quiet \nscan text n: na n what text sep skip nlines quiet \nscan text file: file sep quiet \nscan con: na file what nmax sep skip nlines quiet \nscan n nmax: ERR either specify 'nmax' or 'n', but not both.\nscan n nmax file: ERR either specify 'nmax' or 'n', but not both.\nscan bad sep: na text what nmax sep skip nlines quiet ERR invalid 'sep' argument\nscan bad sep file: na file what nmax sep skip nlines quiet ERR invalid 'sep' argument\nscan bad na: na text what sep skip nlines quiet \nscan bad what: na text what sep skip nlines quiet ERR invalid 'what' argument\nscan bad file: file ERR 'file' must be a character string or connection\nscan missing file: file ERR cannot open the connection\nscan bad text: text ERR invalid 'text' argument\nscan bad n: n what ERR non-numeric argument to binary operator\nscan enc: text quiet \nscan encf: file fenc quiet enc \n"
+  },
+  {
+   "id": "order-cat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cat: file a b sep append A B\ncat f: file append a b sep \ncat nofile: a sep append A\ncat con: file a sep append \n"
+  },
+  {
+   "id": "order-file-unlink",
+   "status": 0,
+   "stderr": "",
+   "stdout": "file: desc open \nfile enc: desc open enc \nunlink: x rec \ntc: obj open \n"
+  },
+  {
+   "id": "write-lines-text-before-con",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"keep\"\n[1] TRUE\n"
+  },
+  {
+   "id": "write-lines-invalid-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"can only write character objects\"\n[1] TRUE\n"
+  },
+  {
+   "id": "scan-limits-order",
+   "status": 0,
+   "stderr": "Read 2 items\nRead 1 item\n",
+   "stdout": "[1] 1 2\n[1] 1\n[1] \"either specify 'nmax' or 'n', but not both.\"\n[1] TRUE\n"
+  },
+  {
+   "id": "cat-append-after",
+   "status": 0,
+   "stderr": "",
+   "stdout": "A[1] \"A\"\n[1] \"A\"\n"
+  },
+  {
+   "id": "scan-unused-text",
+   "status": 0,
+   "stderr": "Read 2 items\n",
+   "stdout": "[1] 1 2\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "write-order-forwarded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"z!\"\n[1] \"a b\"\n[1] 1 2\n[1] \"a\" \"b\"\n[1] 4\n"
+  },
+  {
+   "id": "read-options-user-functions",
+   "status": 0,
+   "stderr": "Read 2 items\n",
+   "stdout": "[1] 1 2\n[1] \"1\"\n"
+  },
+  {
+   "id": "open-reader-sees-writes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 unread, replaced: new|\n2 eof, append: old|\nmore|\n3 part read, append: a|\nb|c|\n4 part read, replaced longer: a|\nb|Z|\n5 part read, replaced shorter: a|\nb|\n|\n6 eof, replaced longer: ab|\nz|\n7 incomplete unread + append: a|\nbc|\n8 incomplete read + append: a|b|\nc|d|\n9 unread, removed: old|\n10 scan part, append: 1|\n2|3|4|5|\n11 scan eof, append: 1|2|\n5|\n12 empty, append: |\n5|\n15 zero lines read: |\nnew|\n16 cr: a|\nb|\n|c|\n"
+  },
+  {
+   "id": "open-reader-buffer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "14 big 4000 : 2 x l 3988 4 last 3988 \n14 big 4095 : 2 x l 4083 4 last 4083 \n14 big 4096 : 2 x l 4084 4 last 4084 \n"
+  },
+  {
+   "id": "end-of-file-sep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 2 1 FALSE : 1|\n0 [  ]\nE 2 2 FALSE : 1||\n0 [  ]\nE 3 1 FALSE : 1|\n1 [  ]\nE 3 2 FALSE : 1||\n0 [  ]\nE 3 1 FALSE : 1|\n1 [ 2 ]\nE 3 2 FALSE : 1|2|\n0 [  ]\nE 4 1 FALSE : 1|\n1 [ 2, ]\nE 4 2 FALSE : 1|2|\n0 [  ]\nE 3 1 FALSE : 1|\n1 [ , ]\nE 3 2 FALSE : 1||\n0 [  ]\nE 1 1 FALSE : 1|\n0 [  ]\nE 1 2 FALSE : 1|\n0 [  ]\nE 2 1 FALSE : 1|\n0 [  ]\nE 2 2 FALSE : 1|\n0 [  ]\nE 5 1 FALSE : 1|\n2 [ |2 ]\nE 5 2 FALSE : 1||\n1 [ 2 ]\nE 2 1 TRUE : 1|\n1 [  ]\nE 2 2 TRUE : 1||\n0 [  ]\nE 3 1 TRUE : 1|\n2 [ | ]\nE 3 2 TRUE : 1||\n1 [  ]\nE 3 1 TRUE : 1|\n1 [ 2 ]\nE 3 2 TRUE : 1|2|\n0 [  ]\nE 4 1 TRUE : 1|\n1 [ 2, ]\nE 4 2 TRUE : 1|2|\n1 [  ]\nE 3 1 TRUE : 1|\n1 [ , ]\nE 3 2 TRUE : 1||\n1 [  ]\nE 1 1 TRUE : 1|\n0 [  ]\nE 1 2 TRUE : 1|\n0 [  ]\nE 2 1 TRUE : 1|\n1 [  ]\nE 2 2 TRUE : 1|\n0 [  ]\nE 5 1 TRUE : 1|\n3 [ |2| ]\nE 5 2 TRUE : 1||\n2 [ 2| ]\n"
+  },
+  {
+   "id": "end-of-file-white",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 2 1 FALSE : 1|\n0 [  ]\nE 2 2 FALSE : 1|\n0 [  ]\nE 3 1 FALSE : 1|\n0 [  ]\nE 3 2 FALSE : 1|\n0 [  ]\nE 1 1 FALSE : 1|\n0 [  ]\nE 1 2 FALSE : 1|\n0 [  ]\nE 3 1 FALSE : 1|\n1 [ 2 ]\nE 3 2 FALSE : 1|2|\n0 [  ]\nE 4 1 FALSE : 1|\n1 [ 2  ]\nE 4 2 FALSE : 1|2|\n0 [  ]\nE 2 1 FALSE : 1|\n0 [  ]\nE 2 2 FALSE : 1|\n0 [  ]\nE 2 1 TRUE : 1|\n0 [  ]\nE 2 2 TRUE : 1|\n0 [  ]\nE 3 1 TRUE : 1|\n1 [  ]\nE 3 2 TRUE : 1|\n0 [  ]\nE 1 1 TRUE : 1|\n0 [  ]\nE 1 2 TRUE : 1|\n0 [  ]\nE 3 1 TRUE : 1|\n1 [ 2 ]\nE 3 2 TRUE : 1|2|\n0 [  ]\nE 4 1 TRUE : 1|\n1 [ 2  ]\nE 4 2 TRUE : 1|2|\n0 [  ]\nE 2 1 TRUE : 1|\n0 [  ]\nE 2 2 TRUE : 1|\n0 [  ]\n"
+  },
+  {
+   "id": "remove-missing-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\nFALSE TRUE \n[1] TRUE TRUE\nFALSE FALSE \n[1]  TRUE FALSE\nFALSE TRUE \n[1] FALSE  TRUE\nFALSE TRUE \nERR invalid first filename \nERR invalid first filename \nlogical(0)\nERR invalid first filename \nERR invalid first filename \n[1]  TRUE FALSE\nFALSE TRUE \n[1] TRUE\nERR invalid first filename \nFALSE TRUE \n"
+  },
+  {
+   "id": "close-after-failed-open",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot open the connection \nNULL\ncannot open the connection \nNULL\ncannot open the connection \nNULL\ncan only write character objects \n[1] 0\n"
+  },
+  {
+   "id": "remove-changed-while-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1é\"\ncharacter(0)\n"
+  },
+  {
+   "id": "open-reader-changed-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"\"\n[1] \"yzzx\" \"y\"   \n[1] \"\"    \"2 3\" \"2 3\"\n[1] \"x\"\n[1] \"y\" \"2\"\n[1] \"3\"\n"
+  }
+ ],
+ "file": "rill-tests/files/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}
