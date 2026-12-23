@@ -3576,7 +3576,9 @@ export function createNotebook(root, opts = {}) {
           if (st.journaled && !st.released && (!st.writer || !st.ready)) return;
           // (for any notebook, shown or just left, as a thrown one is: saved() names it; said only for the one shown)
           saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
-          if (mine !== shown || store !== st) return;
+          // (one left meanwhile: held until saved() sends it again (or keeps it as a copy), and said, as a thrown one is)
+          if (mine !== shown) return emit("saved", `not saved: ${sent.name ?? "a notebook"}, a notebook you left: ${refused.replace(/^not saved:?\s*/, "")}`);
+          if (store !== st) return;
           emit("saved", refused);
           return;
         }
@@ -4363,7 +4365,8 @@ export function createNotebook(root, opts = {}) {
     /** The next run's prompt number less one (after TimeTravel replayed runs). */
     setExecCount(k) { if (kernel) kernel.execCount = k; else execCount = k; },
     /** Use a store: show its document, save changes to it, apply its changes from elsewhere. */
-    async attach(s) {
+    // (`read`: called once it is read, right before it is shown: the page's edit hold, let go as this one's own is)
+    async attach(s, read) {
       // (I3: an attach that a later one overtakes while it loads shows nothing: the later one decides what's shown)
       const my = ++attachSeq;
       let finish;
@@ -4413,6 +4416,7 @@ export function createNotebook(root, opts = {}) {
       unsubscribe = null;
       store = null;
       endHold?.();
+      read?.();
       load(doc, s);
       store = s;
       finish(true);

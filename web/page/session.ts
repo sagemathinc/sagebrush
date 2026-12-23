@@ -142,6 +142,9 @@ export function pageSession(p: PageContext) {
     // R5-NAV-2 (2))
     const end = await p.navLease();
     try {
+    for (let tries = 0; ; tries++) {
+    // (a notebook being opened here, by a click: waited for, never overtaken, and the one it shows is what is reopened)
+    while (p.opening) await p.opening;
     if (!p.current.id || p.current.kind !== "browser" || (p.nb.store?.journaled && p.nb.store.synced)) return true;
     const id = p.current.id, prev = p.nb.store;
     let st: any = null;
@@ -150,12 +153,19 @@ export function pageSession(p: PageContext) {
       await p.open(st, id);
       if (p.nb.store === st && st.journaled) return true;
       throw new Error("the notebook isn't open through the journal");
-    } catch (e) {
+    } catch (e: any) {
+      // (overtaken by a click's open: no failure of the journal's; this one's store let go, and the notebook that one
+      // shows looked at again)
+      if (e?.navWon && tries < 8) {
+        if (st?.journaled && p.nb.store !== st) try { await st.release(); } catch {}
+        continue;
+      }
       if (p.trashTest.pause) await p.trashTest.pause("recovering");
       console.warn("sync: the notebook not reopened through the journal:", e);
       if (p.nb.store && (p.nb.store === st || p.nb.store === prev)) p.nb.detach();
       for (const x of new Set([st, prev])) if (x?.journaled) try { await x.release(); } catch {}
       return false;
+    }
     }
     } finally {
       end();

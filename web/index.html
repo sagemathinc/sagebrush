@@ -949,7 +949,7 @@ const session = pageSession({
   get ttEl() { return ttEl; }, ttRefresh: (toEnd) => ttRefresh(toEnd), get historyDbReady() { return historyDbReady; },
   loadHistory: () => loadHistory(), agentHistoryIdle: (id) => agentHistory?.idle(id), agentMissed: (id, key) => (key ? takeMissed(id, key) : null), IdbPatchStore, get current() { return current; }, anchorOf, restoreAnchor,
   open: (store, id, kind) => open(store, id, kind), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
-  navLease: () => navLease(), get trashTest() { return trashTest; },
+  navLease: () => navLease(), get opening() { return nameHold?.done; }, get trashTest() { return trashTest; },
   get writerBar() { return writerBar; }, writerBarHeight: () => writerBarHeight(), get statusEl() { return statusEl; },
   get handover() { return handover; }, inputNotApplied,
   DOC_SYNC_RELOAD, get nbName() { return nbName; }, get modeEl() { return modeEl; }, $: (q) => $(q),
@@ -2936,25 +2936,26 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
     if (pageMay().rename) nb.setMeta({ name: base, file_rename: null });
   } catch {}
 }
-// (the CoCalc entry's reopen on reconnect (its file read again, the only "cocalc" open with an intent) holds the editor
-//  read-only from the detach until the read has attached or failed: detached, nothing typed could be kept, and a notebook
-//  opened or a sign-out meanwhile would lose it (#15451). Another navigation lets the hold go before its own detach, so
-//  the notebook it opens is editable at once)
+// (an open holds the editor read-only from the detach until the read has attached or failed: the cells on screen are the
+//  last notebook's, detached, so nothing typed in them could be kept (#15451). Another navigation lets the hold go
+//  before its own detach, so the notebook it opens is editable at once)
 let reopenHold = null;
 // (Save As's, until the file is written and opened, or another notebook is: let go the same way; opensAsked counts the
 // openings and the Save Ases)
 let saveAsHold = null, opensAsked = 0;
-let nameHold = null; // (the title's lock while a notebook opens: the latest open's, { was })
+// (the title's lock while a notebook opens: the latest open's, { was, done }; `done` once that open has ended, for the
+// switch's reopen to wait for (session.ts reopenJournaled))
+let nameHold = null;
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
   try {
-  // (the reopen's edit hold this open made, let go in the inner finally, before the lease is given back in the
+  // (the edit hold this open made, let go in the inner finally, before the lease is given back in the
   // outermost one (C-NAV))
   let myHold = null;
   // (the title, too, from leaving one notebook until the next is shown: it is still the last one's, and a change of it
   // would rename the next. showWriter says then whether it may be edited, or, when none is shown, the last open puts
   // it back as it was before the first)
-  let myName = null;
+  let myName = null, left = null, keep = false, ended;
   try {
   for (const f of beforeSwitch) await f();
   await shareTest.beforeLeave?.();
@@ -2979,14 +2980,12 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   reopenHold?.();
   saveAsHold?.();
   opensAsked++;
-  // (a file's read, too: a slow disk's)
-  if ((intent && kind === "cocalc") || kind === "file") {
-    let on = true;
-    nb.lockEdits(true);
-    myHold = reopenHold = () => { if (!on) return; on = false; nb.lockEdits(false); if (reopenHold === myHold) reopenHold = null; };
-  }
+  let on = true;
+  nb.lockEdits(true);
+  myHold = reopenHold = () => { if (!on) return; on = false; nb.lockEdits(false); if (reopenHold === myHold) reopenHold = null; };
+  left = { store: nb.store, id: current.id, kind: current.kind };
   nb.detach();
-  myName = nameHold = { was: nameHold ? nameHold.was : nbName.readOnly };
+  myName = nameHold = { was: nameHold ? nameHold.was : nbName.readOnly, done: new Promise((r) => { ended = r; }) };
   nbName.readOnly = true;
   docGen++;
   pageRunGone?.();
@@ -3006,7 +3005,8 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   useKernel(id); // (before the document: the outputs its interpreter computed are not stale)
   if (keepHost) { kernelPick.value = keepHost; syncRunsIn(); void useRemote(); }
   await shareTest.beforeAttach?.();
-  const attachP = nb.attach(store);
+  // (the hold let go once it is read, right before it is shown, so it loads and is laid out as an editable one)
+  const attachP = nb.attach(store, myHold);
   attaching = { id, done: attachP.then(() => {}, () => {}) };
   const doc = await attachP;
   // (the CoCalc entry's trust bar follows the document shown: a project file's link, else the project's)
@@ -3049,13 +3049,57 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory), $("#cells"));
   presence.open(id);
   return doc;
+  } catch (e) {
+    // (no notebook attached, and no other open under way: never left editable with nowhere to save. The CoCalc entry
+    // says and does its own)
+    if (left && nameHold === myName && !nb.store && kind !== "cocalc" && left.kind !== "cocalc") keep = await notOpened(e, left, { store, id, kind });
+    throw e;
   } finally {
     if (myName && nameHold === myName) { nbName.readOnly = myName.was; nameHold = null; }
-    myHold?.();
+    if (!keep) myHold?.();
+    ended?.();
   }
   } finally {
     endSwitch();
   }
+}
+// (an open that failed after its detach (`e`): the notebook left (`left`: its store, id and kind) is shown again, its
+//  saves done first. If it can't be either, or there was none, or it is the one that failed, what is on screen has no
+//  store: the hold stays (true returned) until the next open, the title read-only too, and it is said, with what can be
+//  done: try again, or keep what is shown as a notebook of its own. A detach by something else meanwhile (`navWon`) is
+//  that one's to follow)
+async function notOpened(e, left, asked) {
+  if (e?.navWon) return true;
+  const why = e?.message ?? String(e), back = left.store && left.id !== asked.id, asks = opensAsked;
+  if (back) try {
+    await nb.saved().catch(() => {}); // (one that fails is held, and said, as any left notebook's)
+    if (nb.store || opensAsked !== asks) return false; // (another asked for meanwhile)
+    await open(left.store, left.id, left.kind);
+    wsTrackCurrent();
+    statusEl.textContent = `the notebook couldn't be opened (${why}): the one before is shown again`;
+    return false;
+  } catch (x) {
+    console.warn("notebook: the one shown before not opened again:", x);
+    if (x?.navWon || nb.store || opensAsked !== asks) return false; // (its own open said so, and holds, then)
+  }
+  nbName.readOnly = true;
+  nameHold = null;
+  clearTimeout(writerBarTimer);
+  const act = (label, f) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+    b.onclick = () => { b.disabled = true; f().then(wsTrackCurrent, sayNotLeft).finally(() => { b.disabled = false; }); };
+    return b;
+  }, to = back ? left : asked, shown = cells().length > 0;
+  sayWriterBar(shown ? `The notebook couldn't be opened (${why}). What is shown here can't be edited or saved as it is. ` : `The notebook couldn't be opened (${why}). `);
+  // (a journal's store let go since (openId, openArrived) takes no more saves: opened by a new one)
+  writerBar.append(act("Try again", () => (to.store.released ? openId(to.id) : open(to.store, to.id, to.kind))));
+  // (its cells and settings, not the share of the one it was)
+  if (shown) writerBar.append(" ", act("Keep it as a new notebook", () => {
+    const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...doc } = nb.snapshot();
+    return openDocument({ ...doc, name: docName() });
+  }));
+  writerBarHeight();
+  return true;
 }
 // cells: code strings, or {md: text} for Markdown (examples, share links)
 const asCell = (c) => ({ id: cellId(), ...(typeof c === "string" ? { code: c } : c.md !== undefined ? { type: "markdown", code: c.md } : c) });
@@ -3292,8 +3336,9 @@ async function openId(id, guard = null, intent = null) {
     await shareTest.afterRead?.(id);
     if (!doc) return await openArrived(id, intent);
     const st = await storeFor(id);
-    // (a switch refused before anything was detached (another opened meanwhile): its store let go, its lock with it)
-    try { await open(st, id, "browser", guard, intent); } catch (e) { if (e?.navWon && st.journaled) try { await st.release(); } catch {} throw e; }
+    // (a switch refused before anything was detached (another opened meanwhile), or a read that failed: its store let go,
+    // its lock with it, else the next try would queue read-only behind it)
+    try { await open(st, id, "browser", guard, intent); } catch (e) { if (st.journaled && nb.store !== st) try { await st.release(); } catch {} throw e; }
     savedEl.textContent = "opened";
     return true;
   } finally {
@@ -3332,16 +3377,13 @@ async function openArrived(id, intent = null) {
   if (!st.journaled) return arriving();
   // (the store itself refuses a started notebook with no history: it answers "arriving" with nothing written (N-2C3-1),
   // so the window between the check above and the load's own read (a remove's dropped rows) is said here, never a fork)
-  const prev = current;
   try {
     await open(st, id, "browser", null, intent);
   } catch (e) {
     // (a refused load, still arriving or any other: the store never became the page's (nb.attach installs it only after
     // its load succeeds), so it is let go here, its writer lock with it; else a retry would queue read-only behind it and
-    // show an empty notebook.  And the notebook shown before is opened again,
-    // or nothing is left attached, as takeOver and reopenJournaled leave the page)
+    // show an empty notebook.  The notebook shown before is opened again by open() (notOpened))
     try { await st.release(); } catch {}
-    if (!nb.store && prev.id && prev.id !== id && prev.kind === "browser") await openId(prev.id).catch((x) => console.warn("notebook: the one shown before not reopened:", x));
     if (e?.arriving) return arriving();
     throw e;
   }
@@ -3867,7 +3909,7 @@ const shareSent = {
 // trashing hook at "saved" and at "switched", so production never waits on it)
 // (test seams of B1: `pause(stage)`, null unless a test sets it; `state()`, the navigation counters, read only;
 // `nav.reopen`, the journal's reopen as sync calls it)
-const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled() } };
+const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled(), own: () => ownNotebook() } };
 const shareTest = {
   // (tests only: the notebook's record of its link read as none, as when its save lags the publish)
   lagPublished: false,
@@ -6100,7 +6142,8 @@ function showWriter(store, id) {
   // (TimeTravel's own changes too: Revert and Clear history)
   $("#ttclear").disabled = !c.history;
   if (!c.history) $("#ttrevert").disabled = true;
-  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);
+  // (and while the switch holds the notebook (ownNotebook): it sets this back when it is done)
+  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
   // (a store that can't write here, the CoCalc entry's in M1 (its runOnly): its edits locked, the page's ones below
   //  too, its cells still running as ever (Run, input(), the prompts), so nothing is offered and then refused, #6276)
   const runOnly = !!store?.runOnly;
@@ -6602,7 +6645,7 @@ function wsShowFiles(on) {
         } finally {
           for (const off of offs) off();
           // (as showWriter leaves it; another notebook opened meanwhile has had its own set by open())
-          if (same()) nb.setReadOnly(!!pageMay().readOnly || !!ws?.quarantined || docSyncNeedsReload);
+          if (same()) nb.setReadOnly(!nb.store || !!pageMay().readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
         }
       },
       // (and saved by the notebook, after what it has yet to save: CORR-0B0-2)

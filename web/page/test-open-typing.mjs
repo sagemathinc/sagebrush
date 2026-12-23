@@ -1,0 +1,219 @@
+// ci: web-runner order=487 chrome
+// What is typed as a notebook is opened is never lost, and sync's switch survives an open meanwhile.  Each moment is held
+// by the test (the save's saveHold, the next read's start), not met by timing.  With sync's journal off, then on:
+//  1. typed, and the same notebook opened again (its row clicked) before that is saved: shown and stored after;
+//  2. typed, and another notebook opened before it is saved: stored in the first, no copy made, nothing in the second;
+//  3. typed while another notebook, or the same one, is being read: the text isn't taken (the cells are read-only), or
+//     it is stored; the notebook opened takes typing at once;
+//  4. an open that fails shows the notebook before it again, editable, with what was typed in it; when that fails too, or
+//     it was the same notebook, what is on screen is read-only, and the page says so and offers to try again or to keep
+//     it as a new notebook.
+// With the journal on:
+//  4b. a save refused after its notebook was left is said, naming it; closing the page then asks first; and it is kept as
+//      a copy by the next saved(), after which closing doesn't ask;
+//  5. the switch's reopen overtaken by an open, and an open met by the switch's reopen: both end with the notebook asked
+//     for shown and editable, and the reopen says it succeeded (else the page stays read-only until a reload);
+//  6. a notebook opened while the switch holds the notebook is read-only until the switch lets go.
+// Serve web/dist first (python3 web/serve.py 8765), then
+//   node web/page/test-open-typing.mjs
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
+
+const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const J = JSON.stringify;
+const { profile, close } = launchChrome("sb-open-typing-", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,860", "about:blank"]);
+const port = await devtoolsPort(profile);
+const fails = [];
+let checks = 0;
+const check = (ok, what, detail) => { checks++; console.log((ok ? "ok   " : "FAIL ") + what + (ok || detail === undefined ? "" : " " + J(detail).slice(0, 500))); if (!ok) fails.push(what); return ok; };
+
+const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === "page");
+const ws = new WebSocket(t.webSocketDebuggerUrl);
+await new Promise((r) => (ws.onopen = r));
+let n = 0;
+const waiting = new Map(), errors = [], dialogs = [];
+let leave = true; // (whether the page may be left when it asks)
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+  if (m.method === "Runtime.exceptionThrown") errors.push((m.params.exceptionDetails?.exception?.description ?? "").slice(0, 200));
+  if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params.type); void send("Page.handleJavaScriptDialog", { accept: leave }); }
+};
+const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(J({ id, method, params })); });
+const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r?.result?.value; };
+const until = async (expr, ms = 10000) => { for (const s = Date.now(); Date.now() - s < ms; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
+
+const S = "window.sagebrush", NB = `${S}.notebook`, W = `${S}.workspace`;
+const go = async () => { await send("Page.navigate", { url: base }); await sleep(300); return until(`!!(${S}?.workspace && ${NB}?.store && document.querySelector("#cells .cell textarea"))`, 45000); };
+// (sync's journal on as Workspace.activateJournal leaves it: the fence in phase "journal", in all three databases)
+const journalOn = () => ev(`(async () => {
+  const F = "__sagebrush-workspace__", open = (n) => new Promise((ok, no) => { const r = indexedDB.open(n); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const db = await open("sagebrush");
+  const f0 = await new Promise((ok) => { const r = db.transaction("notebooks").objectStore("notebooks").get(F); r.onsuccess = () => ok(r.result); });
+  if (!f0) return false;
+  const f = { ...f0, phase: "journal", journal: 1 };
+  await new Promise((ok) => { const t = db.transaction("notebooks", "readwrite"); t.objectStore("notebooks").put(f); t.oncomplete = ok; });
+  db.close();
+  const { id: _id, ...fence } = f;
+  for (const n of ["sagebrush-history", "sagebrush-board-history"]) {
+    if (!(await indexedDB.databases()).some((d) => d.name === n)) continue;
+    const h = await open(n);
+    if (h.objectStoreNames.contains("history")) await new Promise((ok) => { const t = h.transaction("history", "readwrite"), st = t.objectStore("history"), g = st.get([F, ""]); g.onsuccess = () => st.put({ ...(g.result ?? {}), nb: F, time: "", fence }); t.oncomplete = ok; });
+    h.close();
+  }
+  return true;
+})()`);
+let made = 0;
+/** A new notebook of one code cell, `x = 0`: its id. */
+const create = async () => { const p = `/typed-${++made}.ipynb`; await ev(`${W}.create(${J(p)}, { content: { cells: [{ cell_type: "code", source: "x = 0", metadata: {}, outputs: [] }] } }).then(() => 1)`); return ev(`${W}.stat(${J(p)}).then((e) => e.ref)`); };
+const open = async (id) => { await ev(`${S}.open(${J(id)}).then(() => 1)`); return until(`${NB}.store?.id === ${J(id)} && ${editable}`); };
+const editable = `document.querySelector("#cells .cell textarea")?.readOnly === false`;
+/** Types `text` at the end of the first cell, as a person does: into the focused field, by the browser's own input. */
+const type = async (text) => { await ev(`(() => { const t = document.querySelector("#cells .cell textarea"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`); await send("Input.insertText", { text }); return ev(`document.querySelector("#cells .cell textarea").value.includes(${J(text)})`); };
+const stored = (id) => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").get(${J(id)}); g.onsuccess = () => { r.result.close(); ok((g.result?.cells ?? []).map((c) => c.code).join("|")); }; }; })`);
+const shown = () => ev(`${NB}.snapshot().cells.map((c) => c.code).join("|")`);
+const has = async (f, text, ms = 6000) => { for (const s = Date.now(); Date.now() - s < ms; await sleep(50)) if ((await f()).includes(text)) return true; return false; };
+const count = () => ev(`${W}.list("/").then((l) => l.length)`);
+/** The next read of a notebook to open held at its start (its store's load, after the open's detach), until `free()`. */
+const hold = () => ev(`(() => { window.__reached = false; const P = Object.getPrototypeOf(${NB}.store), own = Object.hasOwn(P, "load"), load = P.load; P.load = async function (...a) { if (own) P.load = load; else delete P.load; window.__reached = true; await new Promise((r) => { window.__free = r; }); return load.apply(this, a); }; })()`);
+const reached = () => until("window.__reached === true");
+const free = () => ev("window.__free()");
+
+try {
+  check(await go(), "the page is open");
+  for (const on of [false, true]) {
+    const how = on ? "journal on" : "journal off", say = (ok, what, d) => check(ok, `[${how}] ${what}`, d);
+    if (on) say((await journalOn()) && (await go()) && (await ev(`!!${NB}.store.journaled`)), "the page saves through the journal");
+    for (const same of [true, false]) {
+      // 1, 2. typed, and an open before it is saved; the journal's save held between its start and its first write
+      const a = await create(), b = same ? a : await create();
+      await open(a);
+      const files = await count();
+      await ev(`(() => { const s = window.__old = ${NB}.store; if (s.journaled) s.saveHold = new Promise((r) => { window.__save = () => { s.saveHold = null; r(); }; }); })()`);
+      const took = await type(" + 1");
+      await ev(`${S}.open(${J(b)}).then(() => 1)`);
+      await until(`${NB}.store && ${NB}.store !== window.__old`);
+      await sleep(300);
+      await ev("window.__save?.()");
+      const what = same ? "typed, and the same notebook opened again at once" : "typed, and another notebook opened at once";
+      say(took && (await has(() => stored(a), "x = 0 + 1")), `${what}: it is stored`, { took, stored: await stored(a) });
+      say(await has(shown, same ? "x = 0 + 1" : "x = 0") && (same || !(await shown()).includes("+ 1")), `${what}: ${same ? "it is shown" : "the other is shown as it was"}`, await shown());
+      say((await count()) === files, `${what}: no copy made`);
+      say((await until(editable)) && (await type(" + 2")) && (await has(() => stored(b), "+ 2")), `${what}: the notebook shown then takes typing, and keeps it`);
+    }
+    for (const same of [false, true]) {
+      // 3. typed between the detach and the read's end
+      const a = await create(), b = same ? a : await create();
+      await open(a);
+      await hold();
+      const opening = ev(`${S}.open(${J(b)}).then(() => 1)`);
+      await reached();
+      const took = await type(" + 3");
+      await sleep(700);
+      await free();
+      await opening;
+      const what = `typed while ${same ? "the same" : "another"} notebook is being read`;
+      say(!took || (await has(() => stored(a), "+ 3", 3000)), `${what}: not taken, or kept`, { took, stored: await stored(a) });
+      say((await until(`${NB}.store?.id === ${J(b)} && ${editable}`)) && (await type(" + 4")) && (await has(() => stored(b), "+ 4")), `${what}: the notebook then shown takes typing, and keeps it`);
+    }
+    {
+      // 4. an open that fails after the detach: `times` times, the page's own openings after it counted
+      const failing = (id, times) => ev(`(() => { let left = ${times}; const T = ${S}.shareTest; T.beforeAttach = () => { if (left-- > 0) throw new Error("the test's failed read"); T.beforeAttach = null; }; return ${S}.open(${J(id)}).then(() => false, () => true); })()`);
+      const bar = () => ev(`(() => { const b = document.querySelector("#writerbar"); return b.hidden ? "" : b.textContent; })()`);
+      const press = (label) => ev(`[...document.querySelectorAll("#writerbar button")].find((b) => b.textContent === ${J(label)})?.click()`);
+      const locked = async () => !(await ev(editable)) && (await ev(`document.querySelector("#nbname")?.readOnly`)) === true && !(await type(" + 9"));
+      const a = await create(), b = await create();
+      await open(a);
+      const took = await type(" + 5");
+      const failed = await failing(b, 1);
+      say(took && failed && (await until(`${NB}.store?.id === ${J(a)} && ${editable}`)) && (await shown()).includes("+ 5") && !(await bar()), "an open that fails: the notebook before it is shown again, editable, with what was typed", { took, failed, shown: await shown(), bar: await bar() });
+      say((await type(" + 6")) && (await has(() => stored(a), "+ 5 + 6")), "…and takes typing, and keeps it", await stored(a));
+      const twice = await failing(b, 99);
+      say(twice && (await locked()) && /couldn't be opened/.test(await bar()) && (await shown()).includes("+ 5 + 6"), "an open that fails, and the one before it too: what is left is read-only, its title too, and the page says so", { twice, bar: await bar(), shown: await shown() });
+      await press("Try again");
+      await sleep(500);
+      say((await locked()) && /couldn't be opened/.test(await bar()), "…tried again, failing still: the same", await bar());
+      await ev(`${S}.shareTest.beforeAttach = null`);
+      await press("Try again");
+      say((await until(`${NB}.store?.id === ${J(a)} && ${editable}`)) && !(await bar()) && (await type(" + 7")) && (await has(() => stored(a), "+ 7")), "…tried again: the notebook is open, takes typing, and keeps it", { bar: await bar(), stored: await stored(a) });
+      const same = await failing(a, 1);
+      say(same && (await locked()) && /couldn't be opened/.test(await bar()), "the same notebook opened again, and failing: read-only, and said", { same, bar: await bar() });
+      await press("Keep it as a new notebook");
+      say((await until(`${NB}.store && ${NB}.store.id !== ${J(a)} && ${NB}.store.id !== ${J(b)} && ${editable}`)) && !(await bar()) && (await shown()).includes("+ 7") && (await type(" + 8")) && (await has(async () => stored(await ev(`${NB}.store.id`)), "+ 7 + 8")), "…kept as a new notebook: its text there, editable and stored", { bar: await bar(), shown: await shown() });
+      say((await open(a)) && (await type(" + 10")) && (await has(() => stored(a), "+ 7 + 10")), "…and the one it was opens, takes typing, and keeps it", await stored(a));
+    }
+  }
+  {
+    // 4b. a save refused once its notebook was left
+    const a = await create(), b = await create();
+    await open(a);
+    await ev(`(() => { window.__said = []; ${NB}.on("saved", (t) => window.__said.push(String(t))); const s = ${NB}.store; s.save = async () => { await new Promise((r) => { window.__say = r; }); return "not saved: the test's refusal"; }; })()`);
+    const took = await type(" + 8");
+    await ev(`${S}.open(${J(b)}).then(() => 1)`);
+    await ev("window.__say()");
+    check(took && (await until(`window.__said.some((t) => /^not saved: .*a notebook you left: the test's refusal/.test(t))`)), "typed, another notebook opened, and the save refused: said, naming the notebook left", await ev("window.__said"));
+    // (held in this page only: leaving it asks. The key is a person's: the browser asks only on a page that was used)
+    leave = false;
+    dialogs.length = 0;
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: 2, y: 2, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 2, y: 2, button: "left", clickCount: 1 });
+    await send("Page.navigate", { url: "about:blank" });
+    await sleep(300);
+    check(J(dialogs) === J(["beforeunload"]) && (await ev(`!!${S}`)), "…closing the page then asks first", dialogs);
+    // (and still held here: sent again by the next saved(), refused again, kept as a copy)
+    await ev("window.__say = null");
+    const kept = ev(`${NB}.saved().then(() => 1, () => 0)`);
+    await until("!!window.__say");
+    await ev("window.__say()");
+    await kept;
+    const copy = await ev(`${W}.list("/").then((l) => l.find((e) => /your changes, not saved there/.test(e.path))?.ref ?? null)`);
+    check(!!copy && (await has(() => stored(copy), "x = 0 + 8")), "…and kept as a copy by the next saved()", copy);
+    dialogs.length = 0;
+    leave = true;
+    check((await go()) && !dialogs.length, "…and closing the page asks no more", dialogs);
+  }
+  const nav = `${S}.trashTest.nav`;
+  {
+    // 5. the switch's reopen, and an open
+    const a = await create(), b = await create();
+    await open(a);
+    await hold();
+    const re = ev(`${nav}.reopen()`);
+    await reached();
+    await ev(`${S}.open(${J(b)}).then(() => 1)`);
+    await free();
+    const out = await re;
+    check(out === true && (await until(`${NB}.store?.id === ${J(b)} && ${editable}`)) && (await type(" + 7")) && (await has(() => stored(b), "+ 7")), "the switch's reopen overtaken by an open: it succeeds, the notebook opened shown and editable", { out, store: await ev(`${NB}.store?.id === ${J(b)}`) });
+  }
+  {
+    const a = await create(), b = await create();
+    await open(a);
+    await hold();
+    const opening = ev(`${S}.open(${J(b)}).then(() => "opened", (e) => String(e?.message ?? e))`);
+    await reached();
+    const re = ev(`${nav}.reopen()`);
+    await sleep(300);
+    await free();
+    const got = [await opening, await re];
+    check(J(got) === J(["opened", true]) && (await until(`${NB}.store?.id === ${J(b)} && ${editable}`)), "an open met by the switch's reopen: both succeed, the notebook opened shown and editable", got);
+  }
+  {
+    // 6. an open while the switch holds the notebook
+    const a = await create(), b = await create();
+    await open(a);
+    await ev(`(async () => { window.__own = await ${nav}.own?.(); ${NB}.setReadOnly(true); })()`);
+    await ev(`${S}.open(${J(b)}).then(() => 1)`);
+    const locked = !(await ev(editable));
+    await ev(`(() => { window.__own?.(); ${NB}.setReadOnly(false); })()`);
+    check(locked && (await ev(editable)), "opened while the switch holds the notebook: read-only until it lets go", { locked });
+  }
+  check(!errors.length, "no page error", errors);
+} catch (e) {
+  check(false, "the test ran: " + (e?.stack ?? e));
+}
+try { ws.close(); } catch {}
+await close();
+console.log(fails.length ? `FAIL ${fails.length} of ${checks} checks:\n  ${fails.join("\n  ")}` : `ok: typed while a notebook opens, ${checks} checks`);
+process.exit(fails.length ? 1 : 0);
