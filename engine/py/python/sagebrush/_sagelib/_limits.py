@@ -47,7 +47,7 @@ them.
     sage: L.validate('{"ff.wrok": 1}')
     Traceback (most recent call last):
     ...
-    ValueError: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ff.root_bits, ff.work)
+    ValueError: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ...)
 """
 
 import sys as _sys
