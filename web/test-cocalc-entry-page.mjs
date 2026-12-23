@@ -114,6 +114,15 @@ try {
     `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);
   ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42" && readOnlyAtRun === true && runAt.w > 0 && runShown, `Python runs under the entry's headers, by the cell's Run button, its text locked here (#6276: ${JSON.stringify({ readOnlyAtRun, runAt, runShown })})`);
 
+  // (#6243: after that run, whose output isn't saved, a link asks before it is opened; stayed, the page is as it was)
+  at = "a landing link after a run";
+  const asks = [], onAsk = (m) => { if (m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void send("Page.handleJavaScriptDialog", { accept: false }); } };
+  await send("Page.enable"); events.push(onAsk);
+  await ev(`(location.hash = "#code=THIRD&project=6a1d2c3b-0000-4000-8000-000000000001&path=three.ipynb", true)`);
+  await until("location.hash === ''", 30000);
+  events.splice(events.indexOf(onAsk), 1);
+  ok(asks.length === 1 && /isn't saved will be lost/.test(asks[0]) && (await ev("sagebrush.notebook.store.path === 'two.ipynb' && sagebrush.notebook.cells()[0].out.textContent.trim()")) === "42", `after a run, a landing link asks first; stayed, the notebook and its output are kept (${JSON.stringify(asks)})`);
+
   at = "the service worker's copy";
   // Install caches the shell and activate claims this page. Reloading while
   // registration is pending can cancel it and also loses the landing fragment.

@@ -91,16 +91,21 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
   });
   // (handled by finishCocalcEntry; never an unhandled rejection while the page loads)
   ready.catch(() => {});
-  const entry = { hub, ready, shared, channel: (name) => new win.BroadcastChannel(name), keepOpen: null };
+  const entry = { hub, ready, shared, channel: (name) => new win.BroadcastChannel(name), atRisk: null, signedOut: false };
   // (a landing link opened in this tab while the page is already open (pasted into the address bar, #6243): only the
   //  fragment changes, so the page is loaded again and lands as from any link: the code read, removed and exchanged at
-  //  load, and nowhere else. With changes here not saved to CoCalc it is said instead, and the link kept, so reloading
-  //  opens it. A re-auth's link is for the tab that waits for it, never this one's to open)
+  //  load, and nowhere else. With something here that would be lost, the page asks first; to stay, the link goes from
+  //  the address bar. A re-auth's link is for the tab that waits for it, never this one's to open; and a sign-out under
+  //  way loads the page again itself, once it has cleared what it must)
+  let asked = 0;
   win.addEventListener?.("hashchange", async () => {
-    const hash = win.location.hash, link = readFragment(hash);
+    const link = readFragment(win.location.hash), n = ++asked;
     if (!link || link.reauth) return;
-    if (await entry.keepOpen?.()) return;
-    if (win.location.hash === hash) win.location.reload();
+    const risk = await entry.atRisk?.();
+    // (a later fragment meanwhile decides)
+    if (n !== asked || entry.signedOut) return;
+    if (!risk || win.confirm("Open the notebook from this link here? What you changed or ran on this page and isn't saved will be lost. To keep it, cancel and download the notebook first.")) win.location.reload();
+    else win.history.replaceState(null, "", win.location.pathname + win.location.search);
   });
   return entry;
 }
@@ -134,17 +139,16 @@ export async function finishCocalcEntry(entry, { open, shown = () => true, root,
     // (with writes on, this tab's drafts, its session marker written first: web/cocalc/drafts.js)
     const tabs = writes && path ? await entryDrafts({ session, path, channel: entry.channel ?? (() => null), ...(kv ? { kv } : {}) }) : null;
     const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, writes, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
-    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, onDownload, flushEdits, lockEdits, onSignedOut });
-    // (startCocalcEntry's hashchange: whether this notebook must stay open; the editor's edits flushed first, as sign-out does)
-    if (store) entry.keepOpen = async () => {
-      if (flushEdits) {
-        let timer;
-        await Promise.race([Promise.resolve().then(flushEdits).catch(() => {}), new Promise((r) => { timer = setTimeout(r, flushWait); })]);
-        clearTimeout(timer);
-      }
-      if (store.closed || !store.unsynced()) return false;
-      status("This link opens a notebook from CoCalc, but the one open here has changes not saved to CoCalc. Download it to keep them, then reload this page to open the link.");
-      return true;
+    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, onDownload, flushEdits, lockEdits, onSignedOut: (...a) => { entry.signedOut = true; return onSignedOut(...a); } });
+    // (startCocalcEntry's hashchange: whether loading the page again could lose something: another notebook shown than this
+    //  file's, changes or results not in the project, or edits whose flush, as sign-out's, failed or didn't end in time)
+    if (store) entry.atRisk = async () => {
+      let here = true, flushed = true, timer;
+      try { here = shown(path) !== false; } catch {}
+      if (!here) return true;
+      if (flushEdits) flushed = await Promise.race([Promise.resolve().then(flushEdits).then(() => true, () => false), new Promise((r) => { timer = setTimeout(r, flushWait, false); })]);
+      clearTimeout(timer);
+      return !flushed || store.unsynced();
     };
     if (store) {
       if (writes) store.historyStatus = bar.setHistory;
