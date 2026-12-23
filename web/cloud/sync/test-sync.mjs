@@ -735,6 +735,19 @@ async function resendLate(send, settled, tries = 5) {
   }
   return r;
 }
+/**
+ * A batch from a section that sends many for one account: 20 at once, then 4 a second (LIMITS.batchBurst, batchRate), so
+ * a fast machine uses them up where a slow one doesn't. A `rate` refusal is waited out as its answer says, at most
+ * three times; any other answer is the answer. (30 s for each: a machine slow for more than 3 s isn't a lost answer.)
+ */
+async function askRate(s, m) {
+  let r = await s.ask(m, { wait: 30_000 });
+  for (let i = 0; i < 3 && r?.code === "rate"; i++) {
+    await new Promise((ok) => setTimeout(ok, Number(r.detail?.retry_after ?? 1000) + 50));
+    r = await s.ask(m, { wait: 30_000 });
+  }
+  return r;
+}
 /** Until `doc` has no checkpoint hold left at the account object `acct`, each pass a settlement (as its alarm's) */
 const ckGone = (acct, doc) => until(async () => { await acct.testSettleCks(); return !((await acct.testCkHolds()) ?? []).some((h) => h.doc === doc); });
 // The store and count fixtures register one checkpoint at a time. Keep the normal
@@ -3300,16 +3313,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const s = await socket(sa);
   await hello(s, dev1);
   // (the account's batch rate is per account and A has sent so many by now that one more or none may be left: every
-  // batch below goes through this, a `rate` refusal waited out, once)
-  const askR = async (m) => {
-    // (30 s, as elsewhere here: a machine that is slow for more than 3 s isn't a lost answer)
-    let r = await s.ask(m, { wait: 30_000 });
-    if (r?.code === "rate") {
-      await new Promise((ok) => setTimeout(ok, Number(r.detail?.retry_after ?? 1000) + 50));
-      r = await s.ask(m, { wait: 30_000 });
-    }
-    return r;
-  };
+  // batch below goes through this)
+  const askR = (m) => askRate(s, m);
   const X = "client2bXX", Y = "client2bYY";
   const db1 = "c4a1200000b1";
   const envOf = (m) => m.patches;
@@ -3411,14 +3416,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(A)));
   const s = await socket(sa);
   await hello(s, dev1);
-  const askR = async (m) => {
-    let r = await s.ask(m);
-    if (r?.code === "rate") {
-      await new Promise((ok) => setTimeout(ok, Number(r.detail?.retry_after ?? 1000) + 50));
-      r = await s.ask(m);
-    }
-    return r;
-  };
+  const askR = (m) => askRate(s, m);
   // CORR-SYNC13-2: the account installs a total only by a newer revision, at any head; stale ones change nothing
   const dr = "c4a1200000c1", R = "client2cRR";
   let a = await askR(batch(dr, 1, [[1, pid(100, R), [], "r1"]], { kind: "board" }));
@@ -3659,7 +3657,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const k = await socket(keep);
   await hello(k, "fence-keep-0001");
   const signOut = async (session) => (await fetchAt(SITE, "/auth/logout", { method: "POST", headers: { cookie: session, origin: SITE } })).status;
-  const sendBig = (m) => k.ask(m, { wait: 30_000 });
+  const sendBig = (m) => askRate(k, m);
   const ids = async (doc) => {
     const r = await k.ask({ t: "pull", doc, epoch: 1, after: 0 }, { wait: 15_000 });
     return r?.t === "batches" ? r.items.flatMap((it) => it.patches.map((e) => e.id)) : null;
@@ -3674,11 +3672,11 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const s = await signIn(FN);
     const w = await socket(s);
     await hello(w, "fence-acct-0001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN01"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN01"), [], "seed"]], { kind: "board" }));
     const refs0 = await refsF();
     const held = pid(2, "clientFN01");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = w.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN01")], "late", [sha(blobF)]]]));
+    const p = askRate(w, batch(doc, 1, [[2, held, [pid(1, "clientFN01")], "late", [sha(blobF)]]]));
     await waitsAt(docOf(doc), `before:${held}`);
     ok((await signOut(s)) === 200, "(S07: the batch's session signs out while the batch waits at its document)");
     await docOf(doc).open({ name: `before:${held}` });
@@ -3698,12 +3696,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     await hello(w, "fence-acct-0002");
     // (seeded by the other session: this session has forwarded nothing to this document, so no fence can reach it there,
     // and only the account object's own check can refuse the batch)
-    await k.ask(batch(doc, 1, [[1, pid(1, "clientFN06"), [], "seed"]], { kind: "board" }));
+    await askRate(k, batch(doc, 1, [[1, pid(1, "clientFN06"), [], "seed"]], { kind: "board" }));
     const gateF = (on) => fetchAt(SITE, `/__test/gate?name=forward-checks&on=${on ? 1 : 0}`, { method: "POST" });
     // (its own patchflow client: the seed's belongs to the other session's device)
     const held = pid(2, "clientFN6B");
     await gateF(true);
-    const p = w.ask(batch(doc, 1, [[1, held, [pid(1, "clientFN06")], "late"]]));
+    const p = askRate(w, batch(doc, 1, [[1, held, [pid(1, "clientFN06")], "late"]]));
     await new Promise((r) => setTimeout(r, 200));
     ok((await signOut(s)) === 200, "(S07: the batch's session signs out before its forward leaves)");
     await gateF(false);
@@ -3718,13 +3716,13 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const s = await signIn(FN);
     const w = await socket(s);
     await hello(w, "fence-docs-0001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN02"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN02"), [], "seed"]], { kind: "board" }));
     const t = await w.ask({ t: "ticket", doc });
     const d = await socket(s, SITE, `/api/sync/v1/doc/${hashOf(FN)}/${doc}?ticket=${t.ticket}`);
     ok(d.status === 101, "(S07: a document socket open)");
     const held = pid(2, "clientFN02");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = d.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN02")], "late"]]));
+    const p = askRate(d, batch(doc, 1, [[2, held, [pid(1, "clientFN02")], "late"]]));
     await waitsAt(docOf(doc), `before:${held}`);
     ok((await signOut(s)) === 200, "(S07: the document socket's session signs out while its batch waits)");
     await docOf(doc).open({ name: `before:${held}` });
@@ -3739,7 +3737,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const s = await signIn(FN);
     const w = await socket(s);
     await hello(w, "fence-clr-00001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN03"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN03"), [], "seed"]], { kind: "board" }));
     const root = pid(9, "clientFN03");
     await docOf(doc).hold({ name: `clear:${root}` });
     const p = w.ask({ t: "clear", doc, expect_head: { epoch: 1, seq: 1 }, root: { patches: [{ cseq: 1, id: root, parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
@@ -3826,10 +3824,10 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const { s, until } = await shortSession(120);
     const w = await socket(s);
     await hello(w, "fence-time-0001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN08"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN08"), [], "seed"]], { kind: "board" }));
     const held = pid(2, "clientFN08");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = w.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN08")], "late"]]));
+    const p = askRate(w, batch(doc, 1, [[2, held, [pid(1, "clientFN08")], "late"]]));
     await endWhileHeld(doc, held, until);
     ok((await p)?.code === "forbidden", "the document refused the held write at session expiry");
     await docOf(doc).testSessionAt({ at: null });
@@ -3841,13 +3839,13 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const { s, until } = await shortSession(120);
     const w = await socket(s);
     await hello(w, "fence-time-0002");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN09"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN09"), [], "seed"]], { kind: "board" }));
     const t = await w.ask({ t: "ticket", doc });
     const d = await socket(s, SITE, `/api/sync/v1/doc/${hashOf(FN)}/${doc}?ticket=${t.ticket}`);
     ok(d.status === 101, "(S07: a document socket open, its session ending in seconds)");
     const held = pid(2, "clientFN09");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = d.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN09")], "late"]]));
+    const p = askRate(d, batch(doc, 1, [[2, held, [pid(1, "clientFN09")], "late"]]));
     await endWhileHeld(doc, held, until);
     ok((await p)?.code === "forbidden", "the document refused the held write at session expiry");
     await docOf(doc).testSessionAt({ at: null });
@@ -3885,12 +3883,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const { s, until } = await shortSession(120);
     const w = await socket(s);
     await hello(w, "fence-edge-0001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN0b"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN0b"), [], "seed"]], { kind: "board" }));
     const end = until * 1000;
     await docOf(doc).testSessionAt({ at: end });
-    const atEnd = await w.ask(batch(doc, 1, [[2, pid(2, "clientFN0b"), [pid(1, "clientFN0b")], "at the end"]]));
+    const atEnd = await askRate(w, batch(doc, 1, [[2, pid(2, "clientFN0b"), [pid(1, "clientFN0b")], "at the end"]]));
     await docOf(doc).testSessionAt({ at: end - 1 });
-    const before = await w.ask(batch(doc, 1, [[2, pid(3, "clientFN0b"), [pid(1, "clientFN0b")], "just before"]]));
+    const before = await askRate(w, batch(doc, 1, [[2, pid(3, "clientFN0b"), [pid(1, "clientFN0b")], "just before"]]));
     await docOf(doc).testSessionAt({ at: null });
     const got = await ids(doc);
     ok(atEnd?.t === "error" && atEnd.code === "forbidden" && !got?.includes(pid(2, "clientFN0b")), "a write at exactly its session's end is refused (forbidden), not committed: " + JSON.stringify(atEnd));
@@ -3901,14 +3899,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (control: the same hold with no sign-out commits, so the rows above are the sign-out's doing)
   {
     const doc = "fe5c00000004";
-    await k.ask(batch(doc, 1, [[1, pid(1, "clientFN04"), [], "seed"]], { kind: "board" }));
+    const seed = await askRate(k, batch(doc, 1, [[1, pid(1, "clientFN04"), [], "seed"]], { kind: "board" }));
+    ok(seed?.batch?.new === 1, "(S07: the control's document made: " + JSON.stringify(seed)?.slice(0, 200) + ")");
     const held = pid(2, "clientFN04");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = k.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN04")], "kept"]]));
+    const p = askRate(k, batch(doc, 1, [[2, held, [pid(1, "clientFN04")], "kept"]]));
     await waitsAt(docOf(doc), `before:${held}`);
     await docOf(doc).open({ name: `before:${held}` });
     const r = await p;
-    ok(r?.batch?.new === 1 && (await ids(doc))?.includes(held), "control: the same held batch, its session kept, is committed");
+    ok(r?.batch?.new === 1 && (await ids(doc))?.includes(held), "control: the same held batch, its session kept, is committed: " + JSON.stringify(r)?.slice(0, 200));
   }
   k.ws.close();
 }
