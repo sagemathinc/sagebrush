@@ -59,31 +59,59 @@ def _is_complex(value):
 
 
 def _held(value):
-    """The NumPy complex number a 0-d object array holds, any other value itself."""
-    if isinstance(value, np.ndarray) and value.ndim == 0 and isinstance(value[()], np.complexfloating):
-        return value[()] if value.dtype == object else value
+    """The NumPy real or complex floating number that an object array of one
+    item holds, any other value itself."""
+    if isinstance(value, np.ndarray) and value.dtype == object and value.size == 1:
+        item = value.reshape(())[()]
+        if isinstance(item, np.inexact):
+            return item
     return value
+
+
+def _invalid(what, stacklevel):
+    """NumPy's warning or error for an invalid floating point operation, as
+    np.errstate says"""
+    how = np.geterr()["invalid"]
+    if how == "raise":
+        raise FloatingPointError("invalid value encountered in " + what)
+    if how != "ignore":
+        _warnings.warn("invalid value encountered in " + what, RuntimeWarning, stacklevel=stacklevel)
+
+
+def _unordered(value, number, bound):
+    """Does comparing value with bound compare a NaN, for NumPy an invalid
+    operation?  Of a complex array's numbers, and of the one an object array
+    holds (number); not for a scalar or an array of floats.  Imaginary parts
+    are compared only if the real ones are equal."""
+    if number is value and not (isinstance(value, np.ndarray) and _is_complex(value)):
+        return False
+    re, im = number.real, number.imag
+    return bool(np.any((re != re) | ((re == bound) & (im != im))))
 
 
 def _less(value, bound):
     """value < bound, a real number: as NumPy orders complex numbers, by the
     real part and then by the imaginary one.  A NaN imaginary part makes the
     comparison False for an array, not for a scalar."""
-    value = _held(value)
-    if not _is_complex(value):
-        return value < bound
-    re, im = value.real, value.imag
-    if isinstance(value, np.ndarray):
+    number = _held(value)
+    if _unordered(value, number, bound):
+        _invalid("less", 4)
+    if not _is_complex(number):
+        return number < bound
+    re, im = number.real, number.imag
+    if isinstance(number, np.ndarray):
         return ((re < bound) & (im == im)) | ((re == bound) & (im < 0))
     return re < bound or (re == bound and im < 0)
 
 
 def _greater(value, bound):
-    value = _held(value)
-    if not _is_complex(value):
-        return bound < value
-    re, im = value.real, value.imag
-    if isinstance(value, np.ndarray):
+    number = _held(value)
+    if _unordered(value, number, bound):
+        _invalid("greater", 5)
+    if not _is_complex(number):
+        return bound < number
+    re, im = number.real, number.imag
+    if isinstance(number, np.ndarray):
         return ((bound < re) & (im == im)) | ((re == bound) & (0 < im))
     return bound < re or (re == bound and 0 < im)
 
@@ -99,8 +127,7 @@ def _scalar(value):
 
 def _array_float(value):
     """float(value) of an array, 0-d: its item's float, so a string's number
-    is read and a complex number is a TypeError (a NumPy complex number in an
-    object array is itself, and cast)."""
+    is read and a complex number is a TypeError."""
     number = _scalar(value)
     return float(number if value.dtype == object else number.item())
 
@@ -108,12 +135,21 @@ def _array_float(value):
 def _np_intp(value):
     """np.intp(value): a NumPy float out of range (or not finite) becomes the
     smallest intp, with NumPy's cast warning or error as np.errstate says; a
-    NumPy unsigned integer wraps."""
+    NumPy unsigned integer wraps.  An array of one item is cast before SciPy
+    refuses it for its dimensions."""
+    if not (isinstance(value, np.ndarray) and value.ndim):
+        return _cast_intp(value)
+    if value.size == 1:
+        _cast_intp(value.reshape(()))
+    return _scalar(value)
+
+
+def _cast_intp(value):
     held = isinstance(value, np.ndarray) and value.dtype == object
     value = _held(value)
     if _is_complex(value):
         _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
-                       stacklevel=4)
+                       stacklevel=5)
         value = np.asarray(value).real
     value = _scalar(value)
     if held:
@@ -125,11 +161,7 @@ def _np_intp(value):
     if isinstance(value, np.floating):
         f = float(value)
         if not (_math.isfinite(f) and _INTP_MIN <= _math.trunc(f) < 2 ** 63):
-            invalid = np.geterr()["invalid"]
-            if invalid == "raise":
-                raise FloatingPointError("invalid value encountered in cast")
-            if invalid != "ignore":
-                _warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+            _invalid("cast", 6)
             return _INTP_MIN
         return _math.trunc(f)
     return _intp(value)
@@ -145,7 +177,11 @@ def _intp(value):
 def _real(value):
     """A float argument of SciPy's compiled peak functions (a C double)."""
     if isinstance(value, np.ndarray):
-        return _array_float(value)
+        number = _held(value) if value.ndim == 0 else value
+        if not isinstance(number, np.complexfloating):
+            return _array_float(value)
+        # (cast here, not by float(): the warning names the caller's line)
+        value = number
     if isinstance(value, np.complexfloating):
         _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
                        stacklevel=4)

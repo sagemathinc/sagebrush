@@ -66,6 +66,31 @@ f(lambda: peak_widths(y, [2], rel_height=three))
 f(lambda: find_peaks(y, prominence=0, wlen=inf))
 f(lambda: peak_prominences(y, [2], wlen=inf))
 f(lambda: peak_widths(y, [2], wlen=inf))
+# (a number in an object array; the comparison of a NaN)
+def held(v):
+    a = np.empty((), dtype=object)
+    a[()] = v
+    return a
+half, nan = held(np.complex128(0.5 + 1j)), np.float32(np.nan)
+f(lambda: peak_widths(y, [2], rel_height=half))
+f(lambda: find_peaks(y, width=0, rel_height=half))
+f(lambda: find_peaks(y, distance=held(three)))
+f(lambda: peak_prominences(y, [2], wlen=held(three)))
+f(lambda: find_peaks(y, distance=held(nan)))
+def refused(call):
+    try:
+        call()
+    except ValueError:
+        pass
+f(lambda: refused(lambda: peak_prominences(y, [2], wlen=held(nan))))
+f(lambda: refused(lambda: peak_widths(y, [2], wlen=held(nan))))
+f(lambda: refused(lambda: find_peaks(y, width=0, wlen=held(nan))))
+# (each line's warning is shown once by default: two lines, two warnings)
+with warnings.catch_warnings(record=True) as ws:
+    warnings.simplefilter("default")
+    peak_widths(y, [2], rel_height=half)
+    find_peaks(y, width=0, rel_height=half)
+print(len(ws))
 `);
-  assert.equal(got, "[(True, True)]\n".repeat(9));
+  assert.equal(got, "[(True, True)]\n".repeat(17) + "2\n");
 });

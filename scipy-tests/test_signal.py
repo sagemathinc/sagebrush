@@ -354,6 +354,37 @@ for name, how in (("raise", {"invalid": "raise"}), ("ignore", {"invalid": "ignor
         show("errstate-fp-%s-%s" % (name, kind), lambda: with_errstate(how, lambda: find_peaks(y, width=0, wlen=v)))
     show("errstate-distance-" + name, lambda: with_errstate(how, lambda: find_peaks(y, distance=np.inf)))
 
+# A NaN compared with the bound of distance or wlen is an invalid operation in
+# a complex array, and for a NumPy number in an object array; an array of one
+# item is cast to intp before its dimensions are refused
+def held1(v):
+    return held(v).reshape(1)
+
+
+nan, inf = np.nan, np.inf
+for name, v in (("scalar", np.complex128(nan)), ("scalar-im", np.complex128(complex(1, nan))), ("0d", np.array(complex(nan, 0))),
+                ("0d-64", np.array(np.complex64(nan))), ("0d-im", np.array(complex(3, nan))),
+                ("0d-1-im", np.array(complex(1, nan))), ("1d", np.array([complex(nan, 0)])),
+                ("float", np.float64(nan)), ("0d-float", np.array(nan)), ("1d-float", np.array([nan])),
+                ("object", held(np.complex128(nan))), ("object-64", held(np.complex64(nan))),
+                ("object-im", held(np.complex128(complex(3, nan)))), ("object-1-im", held(np.complex128(complex(1, nan)))),
+                ("object-half-im", held(np.complex128(complex(.5, nan)))), ("object-float", held(np.float64(nan))),
+                ("object-float32", held(np.float32(nan))), ("object-python", held(nan)),
+                ("object1", held1(np.complex128(nan))), ("object1-im", held1(np.complex128(complex(3, nan)))),
+                ("object1-float", held1(np.float64(nan))),
+                ("1d-inf", np.array([complex(inf, 0)])), ("2d-inf", np.array([[complex(inf, 0)]])),
+                ("1d-float-inf", np.array([inf])), ("1d-float32-inf", np.array([inf], np.float32)),
+                ("1d-float-1e30", np.array([1e30])), ("1d-float-3", np.array([3.5])), ("1d-complex-3", np.array([3 + 1j])),
+                ("1d-int", np.array([3])), ("1d-uint64", np.array([2 ** 63], np.uint64)), ("1d-bool", np.array([True])),
+                ("object1-inf", held1(np.complex128(complex(inf, 0)))), ("object1-float-inf", held1(np.float64(inf))),
+                ("object1-3", held1(np.complex128(3 + 1j))), ("object1-half", held1(np.complex128(.5 + 1j))),
+                ("object1-complex", held1(3 + 1j)), ("object1-str", held1("7")), ("object1-big", held1(2 ** 70))):
+    for how in ("warn", "raise", "ignore"):
+        for kind, f in (("distance", lambda: find_peaks([0, 1, 0, 3, 1, 2, 0], distance=v)),
+                        ("wlen", lambda: peak_prominences(y, [2], wlen=v)), ("wlen-fp", lambda: find_peaks(y, width=0, wlen=v)),
+                        ("wlen-widths", lambda: peak_widths(y, [2], wlen=v)), ("rel", lambda: peak_widths(y, [2], rel_height=v))):
+            show("invalid-%s-%s-%s" % (kind, name, how), lambda: with_errstate({"invalid": how}, f))
+
 # (an array of strings has no C type at all)
 show("data-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array(["2"]), L, R)))
 show("data-unicode-long", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array(["2.25"], dtype="U9"), L, R)))
@@ -386,7 +417,7 @@ def line(name, f):
 line("line-prominences", lambda: peak_prominences([1, 0, 1], [1]))
 line("line-widths", lambda: peak_widths([0, 2, 0], [1], rel_height=0))
 line("line-widths-prominences", lambda: peak_widths([1, 0, 1], [1]))
-line("line-find_peaks-prominence", lambda: find_peaks([0, 2, 0], prominence=0, wlen=2.0))
+line("line-find_peaks-prominence", lambda: find_peaks([0, 2, 2, 2, 0], prominence=0, wlen=2.0))
 line("line-find_peaks-width", lambda: find_peaks([0, 2, 0], width=0, rel_height=0))
 
 # The warning's class, as SciPy names it
