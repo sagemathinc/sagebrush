@@ -850,29 +850,44 @@
    "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
    "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
   },
+  "rill-tests/str/test_802.R#regex-deep-braces": {
+   "class": "not-implemented",
+   "reason": "{} inside repeats of repeats in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "6ace032b6acb3a6411b867b9d101f597ab72a2ee5cfe69adfd58503c1daf98fb"
+  },
+  "rill-tests/str/test_802.R#regex-lazy-group": {
+   "class": "not-implemented",
+   "reason": "a lazy repeat in a group in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "8ce31532c79130f09ac26833d17006f7e3cb3bcb387707150b6f451784abd69a"
+  },
+  "rill-tests/str/test_802.R#regex-odd-empty": {
+   "class": "not-implemented",
+   "reason": "a choice between assertions in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "85205e54263e0acab579468aed32091616202af08e690c09da3307b44e839d3b"
+  },
   "rill-tests/str/test_802.R#regex-skips-first": {
    "class": "not-implemented",
-   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
    "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
   },
   "rill-tests/str/test_802.R#regex-skips-first-gsub": {
    "class": "not-implemented",
-   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
    "sha256": "ad1a8902db30c37d32962400623077ca80666b35d71b61db40ea92875cafa597"
   },
   "rill-tests/str/test_802.R#regex-skips-first-ignore-case": {
    "class": "not-implemented",
-   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
    "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
   },
   "rill-tests/str/test_802.R#regex-skips-first-middle": {
    "class": "not-implemented",
-   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
    "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
   },
   "rill-tests/str/test_802.R#regex-skips-first-strsplit": {
    "class": "not-implemented",
-   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
    "sha256": "2e5e38e24ed6dd891e725826403cc04741293cb7d3373402a42cdee8795194fa"
   },
   "rill-tests/syntax-shadow/test_1.R#function-formals-length": {

@@ -148,3 +148,10 @@ gsub("^\\s+|\\s+$", "", c("  a b  ", "", "   ", "a")); sub("a+b?a*", "-", c("xaa
 #-- regex-two-ways-empty
 # (an empty first match)
 sub("a*b?a*", "-", c("", "c", "xab")); gsub("a*b?a*", "-", c("", "ca", "xabcb")); strsplit(c("cac", ""), "a*b?a*"); sub("a*b?a*", "-", "xAB", ignore.case = TRUE)
+#-- regex-odd-empty
+# (R's own answers, which no rule for the longest match gives: these three are refused)
+sub("\\>|[^ ]|$", "-", ""); sub("\\<(\\B-*)??\\w", "-", "c a")
+#-- regex-deep-braces
+sub("((x{2}y)?z)+", "-", c("xyz", "xxyz"))
+#-- regex-lazy-group
+sub("(.*?).", "-", c("..", "abc"))
