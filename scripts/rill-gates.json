@@ -294,10 +294,6 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
-  "builtin:lengths": {
-   "decision": "internal",
-   "why": "computes on R values only: no host effect"
-  },
   "builtin:levels": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -533,10 +529,6 @@
   "host:_memguard.memory_guard": {
    "decision": "internal",
    "why": "words a memory refusal (Sagebrush's sentence)"
-  },
-  "host:sys.nframe": {
-   "decision": "internal",
-   "why": "the name of R's function sys.nframe(), in strings only: the host's sys module isn't used"
   },
   "host:sys.stderr.write": {
    "decision": "internal",
@@ -1062,6 +1054,10 @@
    "decision": "internal",
    "why": "a data frame's named values evaluated in an environment of its columns, as with(); binds only there"
   },
+  "builtin:stopifnot": {
+   "decision": "internal",
+   "why": "evaluates its arguments in the caller's frame and raises an R error when one is not all TRUE; R values only"
+  },
   "builtin:colSums": {
    "decision": "internal",
    "why": "sums of a matrix's or data frame's columns, computed in R values only"
@@ -1258,10 +1254,6 @@
    "decision": "internal",
    "why": "lists the session's attached packages: no host effect"
   },
-  "builtin:searchpaths": {
-   "decision": "internal",
-   "why": "lists the search path, R's own packages under the session's fixed R_HOME constant (sysenv.py); nothing read from the host"
-  },
   "preflight:library": {
    "decision": "refused",
    "why": "every argument but package, character.only, logical.return, quietly and warn.conflicts (lib.loc, pos, help and the rest) is refused before any argument is evaluated"
@@ -1354,10 +1346,6 @@
    "decision": "gated",
    "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown; and paths.py's tempfile()/tempdir() names (random letters in a path string, never a file made: R-80 #9)"
   },
-  "import:bisect": {
-   "decision": "internal",
-   "why": "standard-library binary search over in-memory lists (hist() bin lookup); no I/O, no host access"
-  },
   "builtin:sample": {
    "decision": "internal",
    "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
@@ -1381,10 +1369,6 @@
   "builtin:as.environment": {
    "decision": "internal",
    "why": "returns Rill's own environments only (the global one, base's, the empty one, an attached object's, a marker for a package's, or one made from a list), never a host module"
-  },
-  "builtin:pos.to.env": {
-   "decision": "internal",
-   "why": "returns the environment at a position of Rill's own search path, as as.environment does: never a host module"
   },
   "builtin:local": {
    "decision": "internal",
@@ -1446,18 +1430,6 @@
    "decision": "internal",
    "why": "counts the current R call's arguments: no host effect"
   },
-  "builtin:sys.nframe": {
-   "decision": "internal",
-   "why": "counts the R function calls running (sysframes.py): no host effect"
-  },
-  "builtin:Tailcall": {
-   "decision": "internal",
-   "why": "calls an R function or a builtin through the evaluator, which gates it as any call: no host effect of its own"
-  },
-  "builtin:Exec": {
-   "decision": "internal",
-   "why": "evaluates an R call through the evaluator, which gates it as any call: no host effect of its own"
-  },
   "builtin:as.list": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -1493,6 +1465,66 @@
   "builtin:help.search": {
    "decision": "internal",
    "why": "a soft refusal: writes a note to stderr and returns invisible NULL; its topic is read unevaluated, never run, and no help text, file or network is touched"
+  },
+  "builtin:tempfile": {
+   "decision": "internal",
+   "why": "makes a path string only: no file or directory is created or read (the session's temporary directory is not made; a later write goes through the page's write gate, design §9); names are random (paths.py)"
+  },
+  "builtin:tempdir": {
+   "decision": "internal",
+   "why": "makes a path string only: no file or directory is created or read (the session's temporary directory is not made; a later write goes through the page's write gate, design §9); names are random (paths.py)"
+  },
+  "builtin:basename": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:dirname": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:path.expand": {
+   "decision": "internal",
+   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:structure": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attr<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attributes": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attributes<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:class<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:oldClass": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:oldClass<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:unclass": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:is.object": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "import:bisect": {
+   "decision": "internal",
+   "why": "standard-library binary search over in-memory lists (hist() bin lookup); no I/O, no host access"
   },
   "builtin:pmin": {
    "decision": "internal",
@@ -1562,10 +1594,6 @@
    "decision": "internal",
    "why": "compares two R values (types, elements, attributes) and answers TRUE or FALSE; R values only"
   },
-  "builtin:stopifnot": {
-   "decision": "internal",
-   "why": "evaluates its arguments in the caller's frame and raises an R error when one is not all TRUE; R values only"
-  },
   "builtin:attach": {
    "decision": "internal",
    "why": "copies a data frame's, list's or environment's objects onto the session's search path (searchpath.py, in-memory tables): no host effect"
@@ -1577,26 +1605,6 @@
   "import:cmath": {
    "decision": "internal",
    "why": "complex arithmetic only (sqrt of a complex number, cplx.py)"
-  },
-  "builtin:tempfile": {
-   "decision": "internal",
-   "why": "makes a path string only: no file or directory is created or read (the session's temporary directory is not made; a later write goes through the page's write gate, design §9); names are random (paths.py)"
-  },
-  "builtin:tempdir": {
-   "decision": "internal",
-   "why": "makes a path string only: no file or directory is created or read (the session's temporary directory is not made; a later write goes through the page's write gate, design §9); names are random (paths.py)"
-  },
-  "builtin:basename": {
-   "decision": "internal",
-   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
-  },
-  "builtin:dirname": {
-   "decision": "internal",
-   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
-  },
-  "builtin:path.expand": {
-   "decision": "internal",
-   "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
   },
   "builtin:Mod": {
    "decision": "internal",
@@ -1878,6 +1886,10 @@
    "decision": "refused",
    "why": "unsupported connection, refused before arguments run"
   },
+  "builtin:lengths": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:hist": {
    "decision": "gated",
    "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot = FALSE it only computes and returns the histogram's values, inside the session"
@@ -1889,6 +1901,30 @@
   "builtin:boxplot": {
    "decision": "gated",
    "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; evaluates its formula, data and subset inside the session only; with plot = FALSE it only returns the box statistics"
+  },
+  "host:sys.nframe": {
+   "decision": "internal",
+   "why": "the name of R's function sys.nframe(), in strings only: the host's sys module isn't used"
+  },
+  "builtin:searchpaths": {
+   "decision": "internal",
+   "why": "lists the search path, R's own packages under the session's fixed R_HOME constant (sysenv.py); nothing read from the host"
+  },
+  "builtin:pos.to.env": {
+   "decision": "internal",
+   "why": "returns the environment at a position of Rill's own search path, as as.environment does: never a host module"
+  },
+  "builtin:sys.nframe": {
+   "decision": "internal",
+   "why": "counts the R function calls running (sysframes.py): no host effect"
+  },
+  "builtin:Tailcall": {
+   "decision": "internal",
+   "why": "calls an R function or a builtin through the evaluator, which gates it as any call: no host effect of its own"
+  },
+  "builtin:Exec": {
+   "decision": "internal",
+   "why": "evaluates an R call through the evaluator, which gates it as any call: no host effect of its own"
   },
   "builtin:strrep": {
    "decision": "internal",

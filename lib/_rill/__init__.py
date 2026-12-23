@@ -36,7 +36,11 @@ def _error_text(message, call, frames=None, scipen=None):
     from . import fmt
     if call is None or is_plain(call):
         return "Error: " + message
-    head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
+    line = fmt.deparse_call_line(call, scipen=scipen)
+    if ("<vector>" in line or "<object>" in line) and fmt.warning_call(call) is None:
+        # (a value R writes and Rill doesn't deparse yet: refused, never a placeholder for it)
+        raise NotSupported("an error that names a call with this kind of value")
+    head = "Error in %s : " % line
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
     if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
@@ -368,8 +372,11 @@ def _run_statements(sess, src, write_err, error):
                 what = _not_supported("an error in a call made with values")
                 return fail(what[len("Error: "):], what + "\n")
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
-            text = (e.top_level() if hasattr(e, "top_level") else
-                    _error_text(_shown_message(e), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+            try:
+                text = (e.top_level() if hasattr(e, "top_level") else
+                        _error_text(_shown_message(e), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+            except NotSupported as n:
+                return fail(_not_supported(n.what)[len("Error: "):], _not_supported(n.what) + "\n")
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
