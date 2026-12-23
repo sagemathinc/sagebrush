@@ -76,6 +76,30 @@ impl Mat {
         out
     }
 
+    /// Take row-major words with column zero in the low bit. Nonzero
+    /// padding would select rows past the end of the right factor.
+    pub fn from_words(rows: usize, cols: usize, data: Vec<u64>) -> Option<Self> {
+        let stride = cols.div_ceil(64);
+        if rows.checked_mul(stride)? != data.len() {
+            return None;
+        }
+        let tail = cols % 64;
+        if tail != 0 {
+            let mut poll = Poll::new();
+            for row in data.chunks_exact(stride) {
+                charge(&mut poll, Family::Move, 1);
+                if row[stride - 1] >> tail != 0 {
+                    return None;
+                }
+            }
+        }
+        Some(Self { rows, cols, stride, data })
+    }
+
+    pub fn into_words(self) -> Vec<u64> {
+        self.data
+    }
+
     pub fn unpack(&self) -> Vec<u64> {
         let mut poll = Poll::new();
         let mut out = Vec::with_capacity(self.rows.checked_mul(self.cols).expect("unpacked size"));

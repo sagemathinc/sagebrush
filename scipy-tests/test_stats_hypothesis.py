@@ -70,9 +70,9 @@ for dist, values in [(stats.kstwo(10), [.04, .05, .07, .1, .2, .3, .5, .75, .95,
     check("density", dist.pdf(values), 1e-8)
     check("ppf", dist.ppf([.001, .5, .999]), 2e-11)
     check("isf", dist.isf([.001, .5, .999]), 2e-11)
-for n in ([3, 10], (3, 10), [[3], [10]]):
+for n in ([3, 10], (3, 10), [[3], [10]], range(3, 6), np.array([3, 10])):
     for d in (stats.kstwo(n), stats.kstwo(n=n)):
-        check("frozen with a list or tuple", d.cdf(.3), 1e-13)
+        check("frozen with a sequence", d.cdf(.3), 1e-13)
         check("frozen support", np.asarray(np.broadcast_arrays(*d.support())), 0)
 try:
     stats.kstwo(0).support()
