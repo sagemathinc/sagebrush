@@ -410,7 +410,8 @@ export class Outbox {
           putPending(tx, p, this.ns, next, at);
           continue;
         }
-        if (e.trashed || within(e.path, TRASH)) { left.push(id); continue; }
+        // (but one another device put in Trash under other bytes, this device's never having gone up, goes: the edit wins)
+        if ((e.trashed || within(e.path, TRASH)) && !st.successor.out) { left.push(id); continue; }
         // (its base: what the held writes were made from; one held before `unsent` was kept: its record's answer)
         const base = st.unsent?.sha256 === e.sha256 ? st.unsent.base : st.successor.base;
         const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: "write", path: e.path, kind: "file", fid: e.fid!, sha256: e.sha256, size: e.size ?? 0, ...(base ? { base } : {}), ...(p.latest?.after?.parent ? { parent: p.latest.after.parent } : {}) };
@@ -452,10 +453,9 @@ export class Outbox {
    * outbox has room.  Journal records are taken in rounds over their key order: a record goes once its folder has
    * gone (or is no journal record, or is the root), so parents go before their children.  Each is diffed against the
    * active confirmed index:
-   * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin).  A data
-   *   file goes as a `write` with no `base` instead (#22868): the same where the server has no such file, but another
-   *   device may have put it there, unseen here, with other bytes; an `adopt` of a file already there does nothing, and
-   *   this device's bytes would be lost, where such a write is kept beside it;
+   * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin).
+   *   Another device may have put a data file there, unseen here: the adopt then does nothing, and if the bytes are
+   *   others, this device's go up after it as a write (sync-confirmed.ts adoptedOver, #22868);
    * - present in both, another folder or name: `rename`, its `parent` the folder's identity;
    * - another hash: `write`, its `base` the index's hash if this device's bytes were made from that version (`bases`,
    *   #22836), else the last version they were made from (the server then keeps both); nothing if they weren't edited
@@ -531,7 +531,7 @@ export class Outbox {
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else if (!live) {
             const at = jr.trashed ? (jr.from ?? "/" + jr.name) : placed;
-            ops.push(mk(jr.kind === "folder" ? "mkdir" : jr.kind === "file" && jr.sha256 && !jr.trashed && !conf ? "write" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
+            ops.push(mk(jr.kind === "folder" ? "mkdir" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else {
             const inTrash = !!live.trashed;
