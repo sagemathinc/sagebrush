@@ -8200,6 +8200,13 @@ class QuotientRing_:
         except (TypeError, ValueError, ArithmeticError):
             return False
 
+    def _named(self, o):
+        """Whether o is no polynomial in several variables, or one whose ring maps here by name."""
+        if not isinstance(o, MPolynomial):
+            return True
+        from _sage_quotient import _named_in
+        return _named_in(self, o._ring._names)
+
     def _to_base(self, C):
         """This quotient over the ring C, which its coefficients map to."""
         return self if self._R._base == C else self._over_field(C)
@@ -8217,7 +8224,8 @@ class QuotientRing_:
         if K not in cache:
             if len(cache) >= _PUSHOUT_CACHE:
                 del cache[next(iter(cache))]
-            cache[K] = QuotientRing_(self._R.change_ring(K), self._I.change_ring(K), list(self._show._names))
+            T = self._R.change_ring(K)
+            cache[K] = QuotientRing_(T, MPolynomialIdeal(T, [_into(T, g) for g in self._I._gens]), list(self._show._names))
         return cache[K]
 
     def __eq__(self, o):
@@ -8239,7 +8247,14 @@ class QuotientRing_:
         if R._base == S._base:
             return True
         from _sage_quotient import _coerces
-        return _coerces(R._base, S._base)
+        if _coerces(R._base, S._base):
+            return True
+        # (GF(4) in GF(16) too)
+        try:
+            C = _common_base(R._base, S._base)
+        except NotImplementedError:
+            return False
+        return C is not None and C == S._base and C.is_exact() and C.is_field()
 
     def _take(self, f):
         """The polynomial f of a compatible cover, in this one's."""
@@ -8262,15 +8277,6 @@ class QuotientRing_:
         zero ring)."""
         if Q is self:
             return self
-        if self._R._base != Q._R._base:
-            # (over the ring where the coefficients meet, GF(49) for GF(7) and GF(49))
-            try:
-                C = _common_base(self._R._base, Q._R._base)
-            except NotImplementedError:
-                C = None
-            if C is None or not C.is_exact() or not C.is_field() or C != self._R._base and C != Q._R._base:
-                return None  # (GF(4) and GF(8): neither quotient maps to the other)
-            return self._to_base(C)._common(Q._to_base(C))
         if Q._maps_to(self):
             return self
         if self._maps_to(Q):
@@ -8371,7 +8377,7 @@ class QuotientRingElement:
                 return P, P._image(self), P._image(o)
         elif hasattr(o, "_up"):
             return None  # (an ideal)
-        elif not _is_fraction(o):
+        elif not _is_fraction(o) and self._Q._named(o):
             t = _operands(self._f, o, op == "==")
             if t is None:
                 return None
@@ -8383,8 +8389,6 @@ class QuotientRingElement:
                     # (y in QQ[x,y,z] too, if not z, which Sage takes to a
                     # ring of polynomials in z)
                     if T._names != R._names:
-                        if op == "==" and not (isinstance(o, MPolynomial) and o._ring._names == T._names and T._names[:R._n] == R._names):
-                            raise TypeError
                         T = R if T._base == R._base else R.change_ring(T._base)
                     try:
                         a, b = _into(T, t[0]), _into(T, t[1])
