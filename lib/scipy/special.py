@@ -559,13 +559,38 @@ erfinv = _ufunc("erfinv", 1, _guard("erfinv", lambda y: 0.0 if y == 0 else float
 erfcinv = _ufunc("erfcinv", 1, _guard("erfcinv", lambda q: -0.0 if q == 1 else float(_S.erfcinv(q)), domain=lambda q: 0 <= q <= 2))
 
 
+# xsf/cephes/ndtr.h: erf near zero and erfc outside. A single ulp in Phi can
+# change which observation attains the maximum in a two-sided KS test.
+_NDTR_P = (2.46196981473530512524E-10, 5.64189564831068821977E-1, 7.46321056442269912687E0,
+           4.86371970985681366614E1, 1.96520832956077098242E2, 5.26445194995477358631E2,
+           9.34528527171957607540E2, 1.02755188689515710272E3, 5.57535335369399327526E2)
+_NDTR_Q = (1.32281951154744992508E1, 8.67072140885989742329E1, 3.54937778887819891062E2,
+           9.75708501743205489753E2, 1.82390916687909736289E3, 2.24633760818710981792E3,
+           1.65666309194161350182E3, 5.57535340817727675546E2)
+_NDTR_R = (5.64189583547755073984E-1, 1.27536670759978104416E0, 5.01905042251180477414E0,
+           6.16021097993053585195E0, 7.40974269950448939160E0, 2.97886665372100240670E0)
+_NDTR_S = (2.26052863220117276590E0, 9.39603524938001434673E0, 1.20489539808096656605E1,
+           1.70814450747565897222E1, 9.60896809063285878198E0, 3.36907645100081516050E0)
+_NDTR_T = (9.60497373987051638749E0, 9.00260197203842689217E1, 2.23200534594684319226E3,
+           7.00332514112805075473E3, 5.55923013010394962768E4)
+_NDTR_U = (3.35617141647503099647E1, 5.21357949780152679795E2, 4.59432382970980127987E3,
+           2.26290000613890934246E4, 4.92673942608635921086E4)
+
+
 def _ndtr(a):
     # (Cephes's ndtr, as SciPy's)
     x = a * _SQRT1_2
     z = abs(x)
-    if z < _SQRT1_2:
-        return 0.5 + 0.5 * float(_S.erf(x))
-    y = 0.5 * float(_S.erfc(z))
+    if z < 1.0:
+        erf = z * _polevl(z*z, _NDTR_T) / _p1evl(z*z, _NDTR_U)
+        if z < _SQRT1_2:
+            return 0.5 + 0.5 * (-erf if x < 0 else erf)
+        y = 0.5 * (1.0 - erf)
+    elif z*z > 709.782712893384:
+        y = 0.0
+    else:
+        p, q = (_NDTR_P, _NDTR_Q) if z < 8.0 else (_NDTR_R, _NDTR_S)
+        y = 0.5 * (_math.exp(-z*z) * _polevl(z, p) / _p1evl(z, q))
     return 1.0 - y if x > 0 else y
 
 
@@ -765,6 +790,165 @@ ellipk = _ufunc("ellipk", 1, _guard("ellipk", _ellipk, pole=lambda m: _INF))
 ellipe = _ufunc("ellipe", 1, _guard("ellipe", _ellipe))
 
 
+# SciPy 1.18.1, xsf/amos/amos.h (BSD-3-Clause, see NOTICE.md). Specialize
+# AMOS besj to J_v(x) = exp(i*pi*v/2) I_v(-ix) for positive half-integer
+# orders. Keep the two rotations separate: their rounding is visible in
+# quadrature, particularly in the difference between Gauss and Kronrod sums.
+_AMOS_TOL = 2.220446049250313e-16
+_AMOS_DIG = 52 * 0.3010299956639812
+_AMOS_RL = 1.2 * _AMOS_DIG + 3.0
+_AMOS_FNUL = 10.0 + 6.0 * (_AMOS_DIG - 3.0)
+_AMOS_ALIM = 2.303 * (1021 * 0.3010299956639812 - 3.0) - 2.303 * _AMOS_DIG
+_AMOS_CF = (8.33333333333333333e-02, -2.77777777777777778e-03, 7.93650793650793651e-04,
+            -5.95238095238095238e-04, 8.41750841750841751e-04, -1.91752691752691753e-03,
+            6.41025641025641026e-03, -2.95506535947712418e-02, 1.79644372368830573e-01,
+            -1.39243221690590112e+00, 1.34028640441683920e+01, -1.56848284626002017e+02,
+            2.19310333333333333e+03, -3.61087712537249894e+04, 6.91472268851313067e+05,
+            -1.52382215394074162e+07, 3.82900751391414141e+08, -1.08822660357843911e+10,
+            3.47320283765002252e+11, -1.23696021422692745e+13, 4.88788064793079335e+14,
+            -2.13203339609193739e+16)
+
+
+def _amos_gamln(z):
+    # Shift to AMOS's binary64 zmin = 7 before the Stirling expansion.
+    shift = max(0, 7 - int(z))
+    x = z + shift
+    p = 1.0 / x
+    p2 = p * p
+    s = _AMOS_CF[0] * p
+    tol = s * _AMOS_TOL
+    for c in _AMOS_CF[1:]:
+        p *= p2
+        term = c * p
+        if abs(term) < tol:
+            break
+        s += term
+    prod = 1.0
+    for i in range(shift):
+        prod *= z + i
+    t = _math.log(x)
+    return x * (t - 1) - _math.log(prod) + 0.5 * (1.83787706640934548 - t) + s
+
+
+def _amos_log(x):
+    # Real part of the complex logarithm on the imaginary axis.
+    return 0.5 * _math.log1p((x - 1) * (x + 1)) if 0.5 <= x < 2 else _math.log(x)
+
+
+def _amos_norm(q):
+    # Match the binary64 complex modulus used to normalize Miller's sum.
+    # Borges's differential correction, as in glibcHypot in libm.ts. The
+    # recurrence starts near underflow, so scale before squaring.
+    a, b = abs(q.real), abs(q.imag)
+    if a < b:
+        a, b = b, a
+    if b <= a * 2.0**-54:
+        return a
+    scale = 2.0**600 if b < 2.0**-459 else 1.0
+    a, b = a * scale, b * scale
+    h = _math.sqrt(a * a + b * b)
+    if h <= 2 * b:
+        d = h - b
+        residual = a * (2 * d - a) + (d - 2 * (a - b)) * d
+    else:
+        d = h - a
+        residual = 2 * d * (a - 2 * b) + ((4 * d - b) * b + d * d)
+    return (h - residual / (2 * h)) / scale
+
+
+def _amos_mlri(n, x):
+    # Miller backward recurrence with Neumann normalization for v = n + 1/2,
+    # using the forward recurrence to determine the starting order.
+    rz = 2.0 / x
+    k = int(x) + 1
+    ck = k / x
+    ack = (k + 1) / x
+    rho = ack + _math.sqrt(ack * ack - 1)
+    r2 = rho * rho
+    tst = (r2 + r2) / ((r2 - 1) * (rho - 1)) / _AMOS_TOL
+    p, q = 0j, 1.0
+    while True:
+        p, q = q, p - (ck * 1j) * q
+        ck += rz
+        if abs(q) > tst * k * k:
+            break
+        k += 1
+    k += 1
+    if n >= int(x):
+        # Also bound the relative error of the ratio at the requested order.
+        j = n + 1
+        ck = j / x
+        tst = _math.sqrt(ck / _AMOS_TOL)
+        p, q = 0j, 1.0
+        refined = False
+        while True:
+            p, q = q, p - (ck * 1j) * q
+            j += 1
+            ck += rz
+            if abs(q) >= tst:
+                if refined:
+                    break
+                rho = min(ck + _math.sqrt(ck * ck - 1), abs(q) / abs(p))
+                tst *= _math.sqrt(rho / (rho * rho - 1))
+                refined = True
+        k = max(k, j)
+    # For half orders the integer gamln table is log(k!) and log((k+1)!).
+    def logfact(j):
+        if j < 100:
+            return _math.log(float(_math.factorial(j)))
+        return _amos_gamln(j + 1.0)
+
+    bk = _math.exp(logfact(k + 1) - logfact(k))
+    p, q = 0j, 2.2250738585072014e-308 / _AMOS_TOL
+    total = 0j
+    for j in range(k, 0, -1):
+        p, q = q, p + ((j + 0.5) * rz * 1j) * q
+        ak = bk * (1 - 1.0 / (j + 1))
+        total += (ak + bk) * p
+        bk = ak
+        if j == n + 1:
+            y = q
+    q += total
+    scale = 1.0 / _amos_norm(q)
+    phase = -_math.pi / 4 - x
+    mag = _math.exp(-0.5 * _amos_log(rz) - _amos_gamln(1.5))
+    ck = complex(mag * _math.cos(phase), mag * _math.sin(phase)) * scale
+    return y * (ck * (q.conjugate() * scale))
+
+
+def _amos_jv_half(v, x):
+    n = int(v)
+    if x * x * 0.25 <= v + 1:
+        # seri, unscaled, one term of the sequence
+        z = 0.5 * x
+        logmag = _amos_log(z) * v - _amos_gamln(v + 1)
+        if logmag <= -_AMOS_ALIM:
+            return float(_S.besselj(v, x))
+        mag = _math.exp(logmag)
+        arg = -_math.pi / 2 * v
+        coef = complex(mag * _math.cos(arg), mag * _math.sin(arg))
+        cz = -z * z
+        s = v + 1
+        step = s + 2
+        term = total = 1.0
+        bound = 2.0
+        tol = _AMOS_TOL * abs(cz) / s
+        if abs(cz) >= _AMOS_TOL * s:
+            while bound > tol:
+                inv = 1.0 / s
+                term = term * cz * inv
+                total += term
+                s += step
+                step += 2
+                bound = bound * abs(cz) * inv
+        y = total * coef
+    else:
+        y = _amos_mlri(n, x)
+    angle = (v - 2 * (n // 2)) * (_math.pi / 2)
+    phase = complex(_math.cos(angle), _math.sin(angle))
+    return (y * (-phase if n // 2 % 2 else phase)).real
+
+
 def _complex_bessel(name):
     def g(v, z):
         raise NotImplementedError("scipy.special.%s: a complex argument is not supported in Sagebrush" % name)
@@ -848,6 +1032,9 @@ def _jv(v, x):
         return _NAN
     if _math.isinf(x):
         return _NAN
+    # Below AMOS's asymptotic threshold rl, away from scaled underflow.
+    if 2.2250738585072014e-305 < x < _AMOS_RL and 0 < v <= _AMOS_FNUL and v % 1 == 0.5:
+        return _amos_jv_half(v, x)
     return float(_S.besselj(v, x))
 
 
