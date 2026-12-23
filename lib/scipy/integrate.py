@@ -907,6 +907,8 @@ class _RungeKutta(OdeSolver):
         else:
             h_abs = self.h_abs
         accepted = rejected = False
+        # (_decay_error's refusal: the step to come back to, and whether the smallest step has been tried)
+        refused, smallest = None, False
         while not accepted:
             if not h_abs >= min_step:  # (a NaN step, from a NaN derivative, too: it would never be accepted)
                 return False, self.TOO_SMALL_STEP
@@ -924,9 +926,11 @@ class _RungeKutta(OdeSolver):
             if err < 1 and self._start_check:
                 # (it only refuses, and only where a smaller step is allowed: any other step goes on with SciPy's
                 # numbers)
-                other = _decay_error(self._K, h, scale)
-                if other >= 1 and h_abs * max(_MIN_FACTOR, _SAFETY * other ** self._error_exponent) >= min_step:
+                other = _decay_error(self._K, h, scale) if h_abs > min_step and not smallest else 0.0
+                if other >= 1:
                     err = other
+                    if refused is None:
+                        refused = h_abs, rejected
             if err < 1:
                 factor = _MAX_FACTOR if err == 0 else min(_MAX_FACTOR, _SAFETY * err ** self._error_exponent)
                 if rejected:
@@ -934,8 +938,15 @@ class _RungeKutta(OdeSolver):
                 h_abs *= factor
                 accepted = True
             else:
+                larger = h_abs > min_step
                 h_abs *= max(_MIN_FACTOR, _SAFETY * err ** self._error_exponent)
                 rejected = True
+                if refused is not None and not h_abs >= min_step:
+                    # (this check must not end the run: the smallest step is tried, and then SciPy's own is taken)
+                    if larger and not smallest:
+                        h_abs, smallest = min_step, True
+                    else:
+                        (h_abs, rejected), refused, self._start_check = refused, None, False
         self._start_check = False
         self.h_previous = h
         self.y_old = y

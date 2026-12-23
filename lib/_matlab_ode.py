@@ -394,6 +394,8 @@ def _solve(solver, nargout, args):
         min_step = max(min(100 * ulp, max(16 * ulp, maxstep / 4)), minstep)
         h = min(max(h, min_step), maxstep)
         rejected = False
+        # (_decay_error's refusal: the step to come back to, and whether the smallest step has been tried)
+        refused, smallest = None, False
         while True:
             if h < min_step * (1 - 1e-12):
                 failed_msg = ("%s: at t = %g the step size fell below its minimum (%g), so the tolerances cannot be "
@@ -418,9 +420,11 @@ def _solve(solver, nargout, args):
             expo = -1.0 / (meth["q"] + 1)
             if start_check and err <= 1:
                 # (it only refuses, and only where a smaller step is allowed)
-                other = _decay_error(K, hs, w, errnorm)
-                if other > 1 and abs(hs) * max(0.2, 0.9 * other ** expo) >= min_step:
+                other = _decay_error(K, hs, w, errnorm) if h > min_step and not smallest else 0.0
+                if other > 1:
                     err = other
+                    if refused is None:
+                        refused = h, rejected
             if not _math.isfinite(err):
                 err = _math.inf
             if err <= 1:
@@ -431,7 +435,14 @@ def _solve(solver, nargout, args):
                 break
             nfailed += 1
             rejected = True
+            larger = h > min_step
             h = abs(hs) * max(0.2, 0.9 * err ** expo)
+            if refused is not None and h < min_step:
+                # (this check must not end the run: the smallest step is tried, and then the pair's own is taken)
+                if larger and not smallest:
+                    h, smallest = min_step, True
+                else:
+                    (h, rejected), refused, start_check = refused, None, False
         if failed_msg:
             _m.warning_(failed_msg)
             break

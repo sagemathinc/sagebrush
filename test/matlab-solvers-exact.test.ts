@@ -61,6 +61,11 @@ test("ode23: the first step on a fast decay is within the tolerance (#23445)", (
     // (other equations keep their step: these two are exact at it, and the first allows no smaller one)
     ["[t,y] = ode23(@(t,y) 2*t-(y-t^2)/(4*t+1), [0 10], 0, odeset('MinStep',1));", "t(end) == 10 && abs(y(end) - 100) < 1e-9"],
     ["[t,y] = ode23(@(t,y) 2e8*t-12e6*(1-1e6*t)^2*(y-1e8*t^2), [0 2e-7 1e-6], 0, odeset('MaxStep',1e-6));", "abs(y(2) - 4e-6) < 1e-15"],
+    // (the smallest step allowed is tried before a refused one is taken after all)
+    ["[t,y] = ode23(@(t,y) -3e5*y, [0 5e-5], 1, odeset('MinStep',1e-6));", "abs(t(2) - 1e-6) < 1e-18 && abs(y(2) - exp(-0.3)) < 1e-3 && t(end) == 5e-5"],
+    ["[t,y] = ode23(@(t,y) -1e6*y, [0 1e-6], 1, odeset('MaxStep',1e-6,'MinStep',1.7e-7,'RelTol',1e-4));", "t(end) == 1e-6 && abs(y(2) - exp(-1e6*t(2))) < 1e-4"],
+    // (where the pair itself refuses the smallest step, the run goes on with the first one, as without this check)
+    ["[t,y] = ode23(@(t,y) -1e6*y, [0 1e-5], 1, odeset('MinStep',7e-7));", "t(end) == 1e-5 && t(2) == 1e-6 && abs(y(2) - 1/3) < 1e-15"],
     // (and so does a decay whose first step cannot be smaller)
     ["[t,y] = ode23(@(t,y) -y, [0 15], 1, odeset('MinStep',1));", "numel(t) > 1 && t(2) == 1 && abs(y(2) - 1/3) < 1e-15"],
     // (a problem whose first step is good keeps it)

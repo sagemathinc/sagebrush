@@ -55,7 +55,7 @@ $$k_3 - k_1 = \left(\tfrac32 + \tfrac34 z\right) d, \qquad k_4 - k_1 = \left(2 +
 
 The first relation gives $z$, and the second must confirm it, both to within one tolerance. Then the error of the step is known, not estimated: $\left(e^z - 1 - z - \frac{z^2}{2} - \frac{z^3}{6}\right)(y - c)$. If it is above the tolerance and $-2 < z < 0$, where the pair's estimate is too small, the step is repeated with a smaller $h$ by the usual rule. The relations also hold for a system in which one component decays fast and the others hardly change.
 
-Any other first step continues with SciPy's numbers, bit for bit. So does a decay whose step cannot be made smaller, where SciPy's rule would end the run.
+Any other first step continues with SciPy's numbers, bit for bit. If the smaller step would be below the smallest one allowed (10 spacings of the floating-point numbers at $t$, or `MinStep` in `ode23`), the smallest is tried. If the pair refuses that one too, or the step was already the smallest, SciPy's step is taken after all: this check never ends a run.
 
 What changes elsewhere: none of the RK23 values recorded in `scipy-tests/` and `test/scipy_rk_native_cases.expected`. On 10,800 random problems of nine kinds, with SciPy's own RK23, the check refuses 269 first steps, and every one of them was off by more than the tolerance, up to 345 times. Of the 10,531 it keeps, 290 were off by more than the tolerance too, as in SciPy: they are nonlinear problems or larger systems, up to 136 times on the logistic equation.
 
