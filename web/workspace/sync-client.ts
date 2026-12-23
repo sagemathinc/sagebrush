@@ -320,6 +320,8 @@ export class SyncClient {
   private conn: Conn | null = null;
   private running = false;
   private fetching = false;
+  /** A start asked for while the queue ran (fetchKick). */
+  private fetchAgain = false;
   private again = false;
   private bucket: Bucket;
   /** the retry timers of `timerNs` ("-": before a namespace is known, in memory only) */
@@ -1904,10 +1906,17 @@ export class SyncClient {
 
   // ---- downloads (C5, L1, L2, D9: sync-fetch.ts)
 
-  /** The fetch queue run, if it isn't running: lanes of at most CLIENT.downloadsAtOnce, each item reserved first. */
+  /** The fetch queue run: lanes of at most CLIENT.downloadsAtOnce, each item reserved first.  Asked for while it runs, it
+   * runs once more after (#22869): the run going on may be a connection's that has ended, or end at another file's
+   * failure, and then nothing else would start the queue for the files it left. */
   private fetchKick(c: Conn) {
-    if (!this.opts.onIndex || this.fetching || this.conn !== c) return;
+    if (!this.opts.onIndex || this.conn !== c) return;
+    if (this.fetching) {
+      this.fetchAgain = true;
+      return;
+    }
     this.fetching = true;
+    this.fetchAgain = false;
     void (async () => {
       try {
         await this.fetchQueue(c);
@@ -1915,6 +1924,7 @@ export class SyncClient {
         if (!(e instanceof Fenced)) console.warn("sync: downloads:", e);
       } finally {
         this.fetching = false;
+        if (this.fetchAgain && this.conn && !this.stopped) this.fetchKick(this.conn);
       }
     })();
   }
