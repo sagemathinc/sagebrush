@@ -30,6 +30,16 @@ export { createImmerDbCodec, decodePatchId };
 // The versions before the refusal stay as they were; the refused ones are never offered, here or after a reload.
 /** The base of a history's first version (a version's record(doc, base)): no records at all, not an empty document. */
 export const NO_VERSIONS = Object.freeze({ noVersions: true });
+/** The most a patch's payload (its envelope less time and parents, as doc-sync sends it) may be with an author: a
+ * sealed slice's bound (web/workspace/e2e/doc-payload.ts PATCH_SLICE_MAX, 256 KiB) less room for its seal's prefix,
+ * id and tag (web/workspace/test-agent-history.mjs checks it stays under PATCH_PAYLOAD_MAX). */
+export const AUTHORED_PAYLOAD_MAX = (256 << 10) - 1024;
+/** Whether an authored patch's payload is over AUTHORED_PAYLOAD_MAX. */
+export function authoredTooLarge(env, margin = 0) {
+  const { time: _t, parents: _p, ...payload } = env;
+  return new TextEncoder().encode(JSON.stringify(payload)).length > AUTHORED_PAYLOAD_MAX - margin;
+}
+
 
 export class PatchHistory {
   /** @param store a patchflow PatchStore, with clear(); @param codec an immer-db codec (createImmerDbCodec) */
@@ -175,7 +185,10 @@ export class PatchHistory {
   versions() {
     return this.editTimes().map((time, index) => ({ time, ms: decodePatchId(time).timeMs, index }));
   }
-  /** The newest version's id, or null. */
+  /** A patch's meta ({author, step} on an agent's change's versions, S6; {journal: true} on the journal's), or null:
+   *  as stored, so a reader checks it before showing any of it (web/workspace/author.ts authorOf). */
+  metaOf(time) { try { return this.session?.getPatch(time)?.meta ?? null; } catch { return null; } }
+    /** The newest version's id, or null. */
   head() { const e = this.editTimes(); return e[e.length - 1] ?? null; }
   /** The records at a version. */
   valueAt(time) {

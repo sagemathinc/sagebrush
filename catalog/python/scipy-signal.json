@@ -15,7 +15,7 @@
       }
     ],
     "differs": [
-      "With distance, of equal peaks closer than distance the later is kept; SciPy 1.18.1's choice between them follows NumPy's unstable sort, which differs by CPU, and may be an earlier one (#11663)."
+      "With distance, of equal peaks closer than distance the one kept follows argsort's tie order, NumPy 2.5.1's X86_V3 (AVX2) order, as SciPy 1.18.1 on the pinned oracle; on other CPUs SciPy's choice may differ (#11663)."
     ],
     "status": "full",
     "upstream_version": "SciPy 1.18.1"
