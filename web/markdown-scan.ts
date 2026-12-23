@@ -272,6 +272,8 @@ export interface Masked {
   text: string;
   /** Text of Marked's as it was written, its equations put back: what isn't shown as Markdown (code, addresses, HTML). */
   written(s: string): string;
+  /** Where in `src` the place `p` of the text is (outside the equations). */
+  origin(p: number): number;
   /** A paragraph's HTML, an equation alone on its line taken out as a block; `p`: whether the rest is in <p>s. */
   paragraph(html: string, p: boolean): string;
   /** Marked's HTML with its equations as the elements the page typesets. */
@@ -290,12 +292,17 @@ export function masked(src: string, o: Reading): Masked | null {
   // (a line "```x`" is text, no fence, for its last backtick: an equation that would hide that one is left as it is)
   let line = 0, next = -1;
   const ticked = (at: number) => { while (next < at && next < s.length) { line = next + 1; next = s.indexOf("\n", line); if (next < 0) next = s.length; } return /^[ \t>*+.)\d-]*```/.test(s.slice(line, at)); };
+  // (each equation's start and end, in the text and in `s`)
+  const runs = new List();
   let text = "", from = 0;
   for (const e of all) {
     if (s.slice(e.at, e.end).includes("`") && ticked(e.at)) continue;
     const tex = unquoted(s.slice(e.from, e.to), e.quotes);
     // (its opening, its TeX and its closing, a mark between them)
-    text += s.slice(from, e.at) + SYMBOL + (e.display ? D : I) + hide(s.slice(e.at, e.from)) + N + hide(tex) + N + hide(s.slice(e.to, e.end)) + E + SYMBOL;
+    text += s.slice(from, e.at);
+    runs.push(text.length); runs.push(e.at);
+    text += SYMBOL + (e.display ? D : I) + hide(s.slice(e.at, e.from)) + N + hide(tex) + N + hide(s.slice(e.to, e.end)) + E + SYMBOL;
+    runs.push(text.length); runs.push(e.end);
     from = e.end;
   }
   text += s.slice(from);
@@ -311,6 +318,13 @@ export function masked(src: string, o: Reading): Masked | null {
   return {
     text,
     written,
+    origin(p) {
+      let i = 0, at = p;
+      for (; i < runs.n && runs.get(i) <= p; i += 2) at = p - runs.get(i) + runs.get(i + 1);
+      // (the "\r\n"s before it, one character each in `s`)
+      if (src.length !== s.length) for (let k = src.indexOf("\r\n"); k >= 0 && k < at; k = src.indexOf("\r\n", k + 2)) at++;
+      return at;
+    },
     paragraph(html, p) {
       let out = "", last = 0, open = 0;
       const rest = (t: string) => { if (t.trim()) out += p ? `<p>${t.replace(/\n$/, "")}</p>\n` : t; };

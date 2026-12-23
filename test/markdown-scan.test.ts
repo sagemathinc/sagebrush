@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decodeHTMLAttribute } from "entities/decode";
 import { parseFragment } from "parse5";
-import { render } from "../web/markdown";
+import { render, renameAttachmentRefs } from "../web/markdown";
 import { equations, masked, type Equation, type Reading, type Source } from "../web/markdown-scan";
 import { decodePath, readmePath } from "../web/share-client/readme-path";
 import { ghPath } from "../web/gh/source";
@@ -261,4 +261,32 @@ test("a README's relative link: the percent-encodings read, a lone % kept", () =
   assert.match(link("[x](< a b >)"), /\/%20a%20b%20$/);
   assert.match(link("[x](docs/a&#92;b.md)"), /\/docs\/a\/b\.md$/);
   assert.match(link("[x](données/100%.ipynb)"), /\/donn%C3%A9es\/100%25\.ipynb$/);
+});
+
+test("markdown: an attachment's new name is written where the page shows the picture, beside equations and in none", () => {
+  const names = { "a.png": "b.png" };
+  for (const [src, want] of [
+    ["$x$ ![p](attachment:a.png) $y$", "$x$ ![p](attachment:b.png) $y$"],
+    ["$$\na\n$$\n\n![p][r] $x$\n\n[r]: attachment:a.png", "$$\na\n$$\n\n![p][r] $x$\n\n[r]: attachment:b.png"],
+    // (text of an equation is no picture)
+    ["$[p](attachment:a.png)$ ![p](attachment:a.png)", "$[p](attachment:a.png)$ ![p](attachment:b.png)"],
+    ["$$x\n![p](attachment:a.png)$$", "$$x\n![p](attachment:a.png)$$"],
+    ["> $$a\n> b$$ ![$p$](attachment:a.png \"$t$\")", "> $$a\n> b$$ ![$p$](attachment:b.png \"$t$\")"],
+    ["- \\\\(x\\\\) <img src=\"attachment:a.png\"> $y$", "- \\\\(x\\\\) <img src=\"attachment:b.png\"> $y$"],
+    // (raw HTML is shown as written, the picture between two dollars too)
+    ["<div>\n$x <img src=\"attachment:a.png\"> y$\n</div>", "<div>\n$x <img src=\"attachment:b.png\"> y$\n</div>"],
+    ["$x$\r\n\r\n![p](attachment:a.png)\r\n$y$ ![q](attachment:a.png)", "$x$\r\n\r\n![p](attachment:b.png)\r\n$y$ ![q](attachment:b.png)"],
+  ]) assert.equal(renameAttachmentRefs(src, names), want, src);
+  const rnd = random(77), pic = { "image/png": "iVBORw0KGgo=" };
+  const units = ["![p](attachment:a.png)", "![$q$](<attachment:a.png>)", "<img src=\"attachment:a.png\">", "![c](attachment:c.png)", "$", "$$", "$x$", "$$y$$", "\\\\(", "\\\\)", "`", "\\", "a ", " ", "\n", "\n\n", "\n> ", "\n- ", "\n\n<div>\n", "\n```\n", "{", "}"];
+  let renamed = 0, refused = 0;
+  for (let i = 0; i < 6000; i++) {
+    const src = Array.from({ length: 2 + rnd(9) }, () => units[rnd(units.length)]).join(""), out = renameAttachmentRefs(src, names);
+    if (out === null) { refused++; continue; }
+    renamed += +(out !== src);
+    // (text that only names the file stays; a picture left with the old name would no longer be one)
+    const page = (t: string, name: string) => render(t, { attachments: { [name]: pic, "c.png": pic } }).replace(/attachment:[ab]\.png/g, "attachment:*");
+    assert.equal(page(out, "b.png"), page(src, "a.png"), JSON.stringify([src, out]));
+  }
+  assert.ok(renamed > 2000 && refused < 600, String([renamed, refused]));
 });

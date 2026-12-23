@@ -15,7 +15,7 @@ import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
-import { LINUX_PROTO, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, pageAgent, setOpenArtifact, workspace } from "./state";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -42,13 +42,21 @@ export function md(src: string): string {
   return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 
+let headerFor = "";
 export function renderAll() {
   renderSidebar();
   renderThread();
   renderArtifacts();
   renderComposer();
-  // (the prototype: each chat its own agent, so the header says the shown chat's)
+  // (the prototype, and a page with its own agents (the next UI): each chat its own agent, so the header says the shown
+  //  chat's. With the page's own agents: redrawn when the chat shown or its agent changes, not on each streamed piece
+  //  of an answer, as a redraw replaces the popover's buttons and the settings line, and a click pressed on one while a
+  //  redraw comes would be lost; what else changes the header draws it itself)
   if (LINUX_PROTO) renderHeader();
+  else if (pageAgent) {
+    const id = current().id, k = `${id}\n${pageAgent.label(id) ?? ""}`;
+    if (k !== headerFor) { headerFor = k; renderHeader(); }
+  }
 }
 
 
@@ -138,7 +146,7 @@ export function copyText(text: () => string | Promise<string>, done = "Copied") 
 /** The files the chat's agent wrote: their addresses on this site, where the workspace has them. */
 export async function fileLinks(thread: Thread): Promise<(path: string) => string | null> {
   const ws = workspace, links = new Map<string, string>();
-  if (ws) for (const a of thread.artifacts) if (a.path && !links.has(a.path)) {
+  if (ws) for (const a of thread.artifacts) if (a.path && !a.location && !links.has(a.path)) {
     const e = await ws.stat(a.path).catch(() => null);
     const url = e && entryUrl(e);
     if (url) links.set(a.path, new URL(url, location.href).href);
