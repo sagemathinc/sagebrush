@@ -47,6 +47,12 @@ X3, Y3, Z3 = QQ['x,y,z'].gens(); print((X3 + Z3).lcm(s/X))
 print(v.gcd(Zmod(7)(2)), v.lcm(Zmod(7)(2)), v.gcd(GF(7)(2)))
 A.<y,x> = QQ[]; q = QQ['x'].quotient(c^2 + 1, 'w')
 print(t + c == y + x, t == y, t == x, t + y, t/y, y == t, t in A, x in q, q(x) == x, q.gen() + x, y in q)
+K.<s> = QuadraticField(2); Q.<u,v> = QQ[]
+W = PolynomialRing(QQ, 0, names=[]); S = ZZ['s,t']; U = GF(7)['x,y']; t = S.gen(1)
+print(t*W(1/5), W(1/5)*t == t*W(1/5), S(3) + W(1), (S(3) + W(1)).base_ring(), U(1) == W(1), S(1) == W(1))
+try: print(U(1) + W(1))
+except TypeError: print("TypeError")
+x = RR['x,y'].gen(0); print(1.5 % x, s + u/v, s*(u/v), (u/v)/s, ((u/v)/s)*s == u/v)
 `], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(output.trim().split("\n"), [
     "1/3*s -1/3*s + 1 True",
@@ -76,7 +82,10 @@ print(t + c == y + x, t == y, t == x, t + y, t/y, y == t, t in A, x in q, q(x) =
     "1/2*w + 1/2 True",
     "s*x/y 1/2*s/x*y True True",
     "s*x + s*z",
-    "1 y 1",
+    "1 4*y 1",
     "True True False 2*y 1 True True True True 2*w False",
+    "1/5*t True 4 Rational Field False True",
+    "TypeError",
+    "1.50000000000000 (u + s*v)/v s*u/v u/(s*v) True",
   ]);
 });
