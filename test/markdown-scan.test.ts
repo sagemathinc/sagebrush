@@ -303,7 +303,7 @@ test("markdown: an address ends where Marked ends it, and the equation beside it
   for (const [src, want] of [
     ["|a|b|\n|--|--|\n|https://a.com|$x y$|\n|c|$z$|", "a b [https://a.com](https://a.com) I(x y) c I(z)"], ["|https://a.com|$x$|\n|--|--|", "[https://a.com](https://a.com) I(x)"],
     ["see <https://a.com>$x$ ok $y$", "see [https://a.com](https://a.com)I(x) ok I(y)"], ["**https://a.com**$x$", "[https://a.com](https://a.com)I(x)"],
-    ["file://$x$ a://$y$ https://$z$", "file://I(x) a://I(y) https://I(z)"], ["https://a.com($x$", "[https://a.com](https://a.com)(I(x)"],
+    ["file://$x$ a://$y$ https://$z$", "file://I(x) a://I(y) https://I(z)"], ["file://a$x$ a://b$y$", "file://aI(x) a://bI(y)"], ["https://a.com($x$", "[https://a.com](https://a.com)(I(x)"],
     ["https://a.com/$x$ www.a.com/$y$ $z$", "[https://a.com/$x$](https://a.com/$x$) [www.a.com/$y$](http://www.a.com/$y$) I(z)"], ["https://a.com/a|b$x$", "[https://a.com/a|b$x$](https://a.com/a|b$x$)"],
     // (a tag, or a comment, that its block ends before is none)
     ["<b title=\"a\n\n$x$ c\">d", "<b title=\"a I(x) c\">d"], ["a <!-- b\n\n$x$ -->", "a <!-- b I(x) -->"], ["|a <b title=\"|$x$ \">|\n|-|-|", "a <b title=\" I(x) \">"],
