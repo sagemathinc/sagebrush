@@ -6111,7 +6111,8 @@ print(json.dumps({"n": len(shown), "purple": "#A020F0" in svg, "css_purple": "#8
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.equal(got.n, 1);
   assert.deepEqual([got.purple, got.css_purple, got.gray8, got.gray50, got.title, got.xlab], [true, false, true, true, true, true]);
-  assert.deepEqual(got.radii, [3.5, 7]);
+  // (R 4.5.3's pdf(): a circle of radius 2.70 points at cex = 1, and twice that at cex = 2)
+  assert.deepEqual(got.radii, [2.7, 5.4]);
   assert.ok(got.text.startsWith('Plot: "$test$"; line through 2 points, line through 2 points, 3 points'), got.text);
 });
 
