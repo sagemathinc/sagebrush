@@ -1160,7 +1160,8 @@ def format_summary(sess, call, args):
     places = d + 4 - round(math.log10(top)) if top > 0 else 0
     if places > 22:
         from . import fmt
-        # (a value with no more bits than the places keep is left as it is by round_digits, and is exact)
+        # (a value with no more bits than the places keep is left as it is by round_digits, and is exact; 4 units:
+        # 10^places and the division each add at most about one unit in the last place, here and in R)
         texts = [fmt.format_real([z if _missing(z) or z == 0 or math.ulp(z) * 6 > 10.0 ** -places else z + k * math.ulp(z)
                                   for z in zapped], d, sess.options["scipen"]) for k in (-4, 0, 4)]
         if not texts[0] == texts[1] == texts[2]:
@@ -1340,7 +1341,8 @@ def print_summary_default(sess, v, digits=None, limit=None):
     """print() of a summaryDefault value, print.summaryDefault's layout (digits = max(3, digits - 3), zdigits 4)."""
     from . import fmt
     from .base import _print_reservation
-    names, vals = _count_last(v)
+    # (a character summary, a logical vector's, keeps its order: R 4.5.3, stats-sum-14 in rill-tests/stats/test_6.R)
+    names, vals = _count_last(v) if v.type == "double" else (v.attrs.get("names", NULL), v.data)
     if names is NULL:
         raise NotSupported("printing a summary without names")
     if names is not v.attrs.get("names", NULL):
@@ -1350,7 +1352,7 @@ def print_summary_default(sess, v, digits=None, limit=None):
     opts = fmt.Options(d, sess.options["scipen"], sess.options["width"])
     with _print_reservation(RVector("character", ["x" * 24] * len(v.data), {"names": v.attrs.get("names")})):
         if v.type == "character":
-            strs = ["NA" if s is None else s for s in v.data]
+            strs = ["" if s is None else s for s in v.data]
         elif v.type == "double":
             has_na = bool(names) and names[-1] == "NA's"
             if has_na:

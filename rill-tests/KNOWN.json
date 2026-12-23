@@ -715,6 +715,21 @@
    "reason": "format(digits =) of a summary, where rounding to more than 22 decimals would show in the last digits (A3: statistics)",
    "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
   },
+  "rill-tests/stats/test_6.R#stats-sum-rev-missing-refused": {
+   "class": "not-implemented",
+   "reason": "rev() of a summary of strings or with missing values, a \"table\" in R (A3: statistics)",
+   "sha256": "1c447d86acf2ab38d2bfdf3112a6ed38177232bae54a8f212bb89ea9b8026d75"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-format-strings-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-rev-strings-refused": {
+   "class": "not-implemented",
+   "reason": "rev() of a summary of strings or with missing values, a \"table\" in R (A3: statistics)",
+   "sha256": "1c447d86acf2ab38d2bfdf3112a6ed38177232bae54a8f212bb89ea9b8026d75"
+  },
   "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",

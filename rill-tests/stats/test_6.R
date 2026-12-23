@@ -71,3 +71,22 @@ print.summaryDefault <- function(x, ...) cat("mine\n")
 s
 #-- stats-sum-many-digits-refused
 format(summary(c(1e-10, 1)), digits = 19)
+#-- stats-sum-14
+s <- summary(c(TRUE, FALSE, NA))
+s[["SD"]] <- 0.25
+s
+format(s)
+s <- summary(c(TRUE, FALSE, NA))
+s[2] <- NA
+s
+s <- summary(c("a", "b"))
+s[2] <- NA
+s
+rev(summary(c(1, 2, 4)))
+#-- stats-sum-own-format-strings-refused
+format.summaryDefault <- function(x, ...) "own"
+format(summary(c("a", "b")))
+#-- stats-sum-rev-missing-refused
+rev(summary(numeric(0)))
+#-- stats-sum-rev-strings-refused
+rev(summary(c("a", "b")))

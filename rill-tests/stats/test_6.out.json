@@ -95,6 +95,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "                      Min.                    1st Qu. \n\"1.000000000000000036e-10\" \"2.500000000750000062e-01\" \n                    Median                       Mean \n\"5.000000000500000041e-01\" \"5.000000000500000041e-01\" \n                   3rd Qu.                       Max. \n\"7.500000000250000021e-01\" \"1.000000000000000000e+00\" \n"
+  },
+  {
+   "id": "stats-sum-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Mode   FALSE    TRUE    NA's      SD \nlogical       1       1       1    0.25 \n     Mode     FALSE      TRUE      NA's        SD \n\"logical\" \"1      \" \"1      \" \"1      \" \"0.25   \" \n   Mode   FALSE    TRUE    NA's \nlogical               1       1 \n   Length     Class      Mode \n        2           character \n    Max.  3rd Qu.     Mean   Median  1st Qu.     Min. \n4.000000 3.000000 2.333333 2.000000 1.500000 1.000000 \n"
+  },
+  {
+   "id": "stats-sum-own-format-strings-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"own\"\n"
+  },
+  {
+   "id": "stats-sum-rev-missing-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n                                                \n"
+  },
+  {
+   "id": "stats-sum-rev-strings-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Mode     Class    Length \ncharacter character         2 \n"
   }
  ],
  "file": "rill-tests/stats/test_6.R",

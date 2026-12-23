@@ -189,6 +189,10 @@ def rev(sess, call, args):
         # (an empty x is returned as it is, its attributes kept: rev(matrix(logical(0), 0, 1)) is a 0 x 1 matrix,
         # R 4.5.3)
         return x
+    if has_class(x, "summaryDefault") and (x.type == "character" or any(v is None or v != v for v in x.data)):
+        # (R's result is a "table", which prints strings without quotes and a missing value as a blank: R 4.5.3,
+        # stats-sum-rev-missing-refused and stats-sum-rev-strings-refused in rill-tests/stats/test_6.R)
+        raise NotSupported("rev() of a summary of strings, or of one with missing values")
     nm = _names(x)
     extra = ([(len(x.data), "character")] if nm is not None else []) + _factor_extra(x)
     with mem.reserve(len(x.data), x.type, *extra):
