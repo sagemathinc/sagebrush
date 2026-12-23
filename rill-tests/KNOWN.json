@@ -1479,6 +1479,11 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/rng/test_5.R#position-625": {
+   "class": "not-implemented",
+   "reason": "a .Random.seed whose position is 625 (backlog)",
+   "sha256": "bb4f276ef3a2f442cc2a27f20a8ff9ec810fd2b510a25714834fe981c8cb6f23"
   }
  },
  "format": 1

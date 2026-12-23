@@ -12,8 +12,8 @@ NumPy's legacy RandomState uses), or the same generation in Python outside the C
 - A uniform is a 32-bit output times 2^-32; 0 is moved to about 0.5 / (2^32 - 1), inside (0, 1).
 - A normal is qnorm(u / 2^27), where u = floor(2^27 u1) + u2 for two uniforms u1 and u2.
 
-Refused: the other kinds (RNGkind, set.seed(kind =) and a .Random.seed of another kind's code), and a position R
-reads outside the state (negative or NA).
+Refused: the other kinds (RNGkind, set.seed(kind =) and a .Random.seed of another kind's code), and a position that is
+negative, NA or 625.
 """
 
 import math
@@ -78,18 +78,6 @@ def _scramble(seed):
         s = (69069 * s + 1) % 4294967296
         words.append(s)
     return words[1:]
-
-
-def _sgenrand(seed):
-    """The 1998 Mersenne-Twister seeding, which R uses for the position 625."""
-    words = []
-    for _ in range(N):
-        a = seed & 0xFFFF0000
-        seed = (69069 * seed + 1) & 0xFFFFFFFF
-        a |= (seed & 0xFFFF0000) >> 16
-        seed = (69069 * seed + 1) & 0xFFFFFFFF
-        words.append(a)
-    return words
 
 
 def _random_seed():
@@ -169,8 +157,11 @@ class _State:
         if pos is None or pos < 0:
             raise NotSupported("a .Random.seed whose position is negative or NA")
         if pos == N + 1:
-            words, pos = _sgenrand(4357), N
-        elif pos == 0 or pos > N:
+            raise NotSupported("a .Random.seed whose position is 625")
+        if pos == 0 or pos > N:
+            # (from N on, the generator makes the next N words before it tempers one: Matsumoto and Nishimura, "Mersenne
+            # Twister", ACM Trans. Model. Comput. Simul. 8 (1998), 3-30, whose index then starts again at 0.  A
+            # position of 0 draws as 624 does: rill-tests/rng/test_2.R, positions, 0, 624, 626 and 700)
             pos = N
         self.mt = _MT(words, pos)
 
@@ -192,21 +183,24 @@ class _State:
         return qnorm(u / BIG, 0.0, 1.0, True, False)
 
     def index(self, n):
-        """An index below n (a float; a population may be fractional): R's Rejection (16-bit chunks of uniforms,
-        enough for ceil(log2 n) bits, redrawn while the masked value isn't below n), or for sample.kind =
-        "Rounding" floor(n u), past the integer range from a 25-bit two-uniform u (R 4.5.3).  (A fractional n is
-        used as it is by Rejection and by the hashed path; Rounding's other paths draw against floor(n).)"""
+        """An index below n (a float; a population may be fractional), by the sample kind (?RNGkind names the two).
+        The steps are the ones that give R 4.5.3's draws and positions; the cases of rill-tests/rng/test_3.R and
+        test_5.R named here fail with the neighbouring choice.
+        Rejection: random bits, drawn again while the number they make isn't below n.  ceil(log2 n) bits are needed,
+        for a fractional n too (index-bits; fractional-populations: 2147483647.5 needs 32).  They come 16 at a time,
+        the first uniform's the highest, and bits // 16 + 1 uniforms are used, so 65536 (16 bits) takes two each time
+        (index-bits: 65535, 65536 and 65537 and the positions after them); the bits above are masked off.
+        Rounding: floor(n u); past 2147483647, u is made of two uniforms, the first giving 25 bits
+        (rounding-past-the-integer-range: 24 or 26 bits differ; rounding-at-the-integer-range: 2147483647 takes one
+        uniform a draw, 2147483648 two)."""
         if self.code // 10000 == 0:
             if n > _INT_MAX:
-                u = (math.floor(33554432.0 * self.unif()) + self.unif()) / 33554432.0
+                u = (math.floor(2.0 ** 25 * self.unif()) + self.unif()) / 2.0 ** 25
                 return int(n * u)
             return int(n * self.unif())
         if n <= 0:
             return 0
         bits = (int(n) - 1).bit_length() if n == int(n) else math.ceil(math.log2(n))
-        if bits < 0:
-            # (a population below 1: no chunk is drawn, and 0 is below it)
-            return 0
         mask = (1 << bits) - 1
         while True:
             v = 0
@@ -334,6 +328,8 @@ def _unif(st, a, b):
         return math.nan
     if a == b:
         return a
+    # (u on (0, 1) moved to (a, b); in this order: rill-tests/rng/test_5.R, runif-order-of-operations, where
+    # a (1 - u) + b u, a + (b u - a u) and b - (b - a)(1 - u) differ in the last digit)
     return a + (b - a) * st.unif()
 
 
@@ -344,6 +340,7 @@ def _norm(st, mu, sigma):
         return mu
     if st.normal_kind() != 4:
         raise NotSupported("rnorm() with another normal.kind than Inversion")
+    # (a standard normal scaled and moved; in this order: rill-tests/rng/test_5.R, rnorm-order-of-operations)
     return mu + sigma * st.norm()
 
 
@@ -436,9 +433,9 @@ def _string_number(sess, call, e, via):
 
 
 def _size_of(sess, call, size, via):
-    """sample.int's size as its .Internal reads it (R 4.5.3): exactly one element, not logical, complex or a list; a
-    string read as a number; NA, NaN, infinities and sizes past 2^52 each with R's error; above -1 truncated
-    toward zero, so -0.5 draws nothing."""
+    """sample.int's size (rill-tests/rng/test_4.R): exactly one element, not logical, complex or a list; a string read
+    as a number; NA, NaN, infinities and sizes past 2^52 each with R's error; truncated toward zero (2.9 is 2),
+    so what is above -1 draws nothing (-0.5 and -0.9999) and -1 is an error (size-forms)."""
     if not isinstance(size, RVector) or len(size.data) != 1 or size.type in ("logical", "complex"):
         raise _sample_error("invalid 'size' argument", call, via)
     if size.attrs and size.attrs.get("class") is not None:
@@ -461,9 +458,9 @@ def _size_of(sess, call, size, via):
 
 
 def _hash_size(sess, call, size, via):
-    """The size of the hashed path (its .Internal reads it as an integer, R 4.5.3): TRUE 1 and FALSE 0, a number
-    truncated toward zero, a string read as a number; past the integer range NA with R's warning; NA or negative
-    is "invalid 'size' argument"."""
+    """The size of the hashed path (rill-tests/rng/test_4.R, large-population-hash-chain): TRUE 1 and FALSE 0, a number
+    truncated toward zero (-0.5 draws nothing, -1 is an error), a string read as a number; past the integer range
+    NA with R's warning; NA or negative is "invalid 'size' argument"."""
     if size.attrs and size.attrs.get("class") is not None:
         raise NotSupported("sample() and sample.int() with this kind of size")
     e = size.data[0]
@@ -491,6 +488,7 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
     if math.isinf(n):
         sess.warn("NAs introduced by coercion to integer range", call if via is None else _sample_error("", call, via).call)
         raise _sample_error("invalid first argument", call, via)
+    # (4.5e15 is accepted, 4.5e15 + 1 isn't: rill-tests/rng/test_3.R, population-bound)
     if n < 0 or n > 4.5e15:
         raise _sample_error("invalid first argument", call, via)
     # (the population is kept as given: a fractional one is drawn against with its fraction, R 4.5.3)
@@ -516,12 +514,16 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
         st = _State(sess, call)
         out = []
         if rep:
-            # (with replacement a fractional population is truncated first, within the integer range)
+            # (with replacement a fractional population is truncated first, up to 2147483647, and drawn against with
+            # its fraction past it: rill-tests/rng/test_3.R, fractional-populations-truncated,
+            # fractional-populations and rounding-past-the-integer-range)
             m = dn if dn > _INT_MAX else n
             for _ in range(k):
                 out.append(st.index(m) + 1)
         elif hashed:
-            # (a large population, at most half of it drawn: indices drawn again while already taken)
+            # (drawn again while already taken: what is kept is uniform on the indices left, as a draw from a uniform one
+            # is on any subset it is conditioned to be in.  The fraction stays: rill-tests/rng/test_3.R,
+            # fractional-populations and fractional-populations-rounding)
             seen = set()
             while len(out) < k:
                 j = st.index(dn)
@@ -529,11 +531,14 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
                     seen.add(j)
                     out.append(j + 1)
         elif k <= 1:
-            # (no pool for zero or one draw: the one index is the element itself)
+            # (no pool for zero or one draw: the one index is the element itself, below the whole part of n:
+            # rill-tests/rng/test_5.R, one-draw-from-a-fractional-population-rounding)
             if k == 1:
                 out.append(st.index(n) + 1)
         else:
-            # (each draw from the population left, the last element moved into the drawn one's place)
+            # (each draw from the population left, the last element moved into the drawn one's place: Durstenfeld,
+            # "Algorithm 235: Random permutation", Commun. ACM 7 (1964), 420, without storing the drawn one; closing the
+            # gap instead gives other samples: rill-tests/rng/test_3.R, permutation)
             pool = list(range(n))
             m = n
             for _ in range(k):
@@ -546,10 +551,10 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
 
 
 def _forced(sess, call, a, n, via=None):
-    """Force size, replace and prob in the order R's sample.int does: its default useHash is
-    n > 1e7 && !replace && is.null(prob) && !is.null(size) && size <= n/2, so a population over 1e7 (or NA) forces
-    replace first, then prob unless replace is TRUE, then size; otherwise size, replace and prob, in the call's
-    .Internal (R 4.5.3)."""
+    """Force size, replace and prob in the order R's sample.int does, and whether the hashed path is taken.  ?sample
+    gives useHash's default, n > 1e+07 && !replace && is.null(prob) && size <= n/2, so a population over 1e7 (or
+    NA) forces replace first, then prob unless replace is TRUE, then size; otherwise size, replace and prob
+    (rill-tests/rng/test_3.R, argument-order-witness; test_5.R, population-of-ten-million)."""
     out = {}
 
     def force(name):
@@ -560,7 +565,7 @@ def _forced(sess, call, a, n, via=None):
     na_hash = use_hash = False
     if n is None or n != n or n > 10000000:
         rep = yield from force("replace")
-        # (useHash, n > 1e7 && !replace && is.null(prob) && size <= n/2, as R 4.5.3 evaluates it: ! and <= are R's
+        # (useHash's default, evaluated as any R expression: ! and <= are R's
         # (Rill's), && three-valued, stopping at FALSE; more than one element is &&'s length error, none is NA, and
         # if() refuses NA.  A FALSE !replace forces size, then prob, in the .Internal; otherwise prob before size)
         notrep = True if rep is MISSING else _hash_not(sess, rep, via)
