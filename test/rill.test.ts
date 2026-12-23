@@ -1892,7 +1892,7 @@ now = ['grepl("(a+)\\\\\\\\1$", %s)' % x, 'sub("a?(ab)?", "\\\\\\\\1", %s)' % x,
 later = ['p <- "(a*)*c"; gsub(p, "\\\\\\\\1", %s)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
          'gsub("([a-z]+[0-9])+", "\\\\\\\\1", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
          'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'gsub("[ab]{1,60}\\\\\\\\b", "", {cat("ran"); strrep("a", 1e6)})',
-         'gsub("a|a.*b", "-", {cat("ran"); strrep("a", 2e4)})', 'cat("ran"); x <- paste(sample(letters, 5e4, TRUE), collapse = ""); grepl("([a-m]*n[a-z]{60}[x-z])+[a-c]", x)',
+         'gsub("a|a.*b", "-", {cat("ran"); strrep("a", 2e4)})', 'cat("ran"); x <- paste(sample(letters, 5e4, TRUE), collapse = ""); grepl("([a-z]?){200}x", x)',
          'i <- TRUE; regexpr("(a)\\\\\\\\1", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "^(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "^(a*)*"))']
 print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later", c] for c in later])]))
 `;
