@@ -16,6 +16,12 @@ import math
 from fractions import Fraction as _F
 
 
+def _symbolic(o):
+    """Whether o is a symbolic expression in a variable: AA(2) < x is a
+    relation (it was a TypeError, #1634)."""
+    return type(o).__name__ == "Expression" and bool(o.variables())
+
+
 def _sa():
     import sage_all
     return sage_all
@@ -1251,10 +1257,10 @@ class AlgebraicNumber:
             digits *= 2
         raise ArithmeticError("comparison did not converge")
 
-    def __lt__(self, o): return self._cmp(o) < 0
-    def __le__(self, o): return self._cmp(o) <= 0
-    def __gt__(self, o): return self._cmp(o) > 0
-    def __ge__(self, o): return self._cmp(o) >= 0
+    def __lt__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) < 0
+    def __le__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) <= 0
+    def __gt__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) > 0
+    def __ge__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) >= 0
 
     # ---- conversions
     def __float__(self):
