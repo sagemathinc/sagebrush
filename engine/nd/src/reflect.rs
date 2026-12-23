@@ -3,8 +3,10 @@
 //!
 //! **One reflector** ([`larfg`], LAPACK's dlarfg): H = I - tau [1; v] [1; v]' with H [alpha; x] = [beta; 0],
 //! beta = -sign(alpha) |(alpha, x)|, tau = (beta - alpha) / beta, v = x / (alpha - beta); x = 0 gives tau = 0
-//! (H = I, and beta = alpha keeps its sign). The norm's squares are summed as they are where the sum proves that
-//! none overflowed and that underflow can't matter; otherwise the vector is scaled by a power of two first.
+//! (H = I, and beta = alpha keeps its sign). |(alpha, x)| is dlapy2's of alpha and |x|, not one sum of squares: what
+//! the reflector leaves of a column dependent on this one is rounding, and with it the next pivot's sign, so the
+//! operations are dlarfg's. The norm's squares are summed as they are where the sum proves that none overflowed and
+//! that underflow can't matter; otherwise the vector is scaled by a power of two first.
 //!
 //! **A block** ([`Block`], the compact WY form of Schreiber and Van Loan 1989): H_1 H_2 ... H_k = I - V T V',
 //! V m x k unit lower trapezoidal (the reflectors as columns), T k x k upper triangular (dlarft, forward and
@@ -59,12 +61,12 @@ pub(crate) fn larfg(x: &mut [f64]) -> f64 {
     let s = *alpha * *alpha + t;
     let mut e = 0;
     let norm = if s >= lo && s <= hi {
-        sqrt(s)
+        lapy2(*alpha, sqrt(t))
     } else {
         // (out of range: the vector scaled by a power of two that brings its largest entry to [1, 2). An Inf or a
         // NaN isn't scaled: it goes through to beta and tau)
         e = to_unit(alpha, tail);
-        sqrt(*alpha * *alpha + dot(tail, tail))
+        lapy2(*alpha, sqrt(dot(tail, tail)))
     };
     let beta = -norm.copysign(*alpha);
     let tau = (beta - *alpha) / beta;
@@ -72,6 +74,20 @@ pub(crate) fn larfg(x: &mut [f64]) -> f64 {
     tail.iter_mut().for_each(|v| *v *= inv);
     *alpha = ldexp(beta, e);
     tau
+}
+
+/// |(x, y)| as LAPACK's dlapy2 computes it.
+#[inline(always)]
+fn lapy2(x: f64, y: f64) -> f64 {
+    if x.is_nan() || y.is_nan() {
+        return f64::NAN;
+    }
+    let (x, y) = (x.abs(), y.abs());
+    let (w, z) = if x > y { (x, y) } else { (y, x) };
+    if z == 0.0 || w > f64::MAX {
+        return w;
+    }
+    w * sqrt(1.0 + (z / w) * (z / w))
 }
 
 /// [`larfg`]'s rare path: [alpha; tail] times 2^-e, its largest entry then in [1, 2); returns e (0 with an Inf).

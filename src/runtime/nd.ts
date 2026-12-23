@@ -354,9 +354,24 @@ export function ndHasQr(): boolean {
   return typeof ex!.nd_qr === "function";
 }
 
-/** The work of an nd_qr job on an A of m rows, in float64s (engine/nd/src/qr.rs qr_work_len). */
-export function ndQrWork(m: number): number {
-  return 2 * (m * 32 + 32 * 32) + 2 * 32 * 96 + ndScratch();
+/** The work of an nd_qr job on an A of m rows and an A and C of at most `cols` columns, in float64s
+ *  (engine/nd/src/qr.rs qr_work_len). */
+export function ndQrWork(m: number, cols: number): number {
+  return 2 * (m * 32 + 32 * 32) + 2 * 32 * 96 + ndScratch() + cols;
+}
+
+// An nd_qr job's layout, in bytes: the descriptor at `desc`, then the arena: A, tau, C, the work, the report, each
+// 64-byte aligned
+function qrLayout(desc: number, m: number, n: number, nc: number) {
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const lo = desc + 64, wl = ndQrWork(m, Math.max(n, nc));
+  const a = lo, tau = up(a + 8 * m * n), c = up(tau + 8 * Math.min(m, n)), work = up(c + 8 * m * nc), report = up(work + 8 * wl);
+  return { lo, a, tau, c, work, report, hi: report + 16, wl };
+}
+
+/** What an nd_qr job takes of the module's memory, in float64s, with the page the memory grows by. */
+export function ndQrUnits(m: number, n: number, nc: number): number {
+  return Math.ceil(qrLayout(0, m, n, nc).hi / 8) + 8192;
 }
 
 /** dst[d + i + j rows] = src[s + i cols + j]: the rows x cols matrix at `s`, row-major, written column-major at `d`
@@ -378,18 +393,15 @@ export function ndTranspose(src: Float64Array, s: number, rows: number, cols: nu
  *  vectors below it, tau); "q" then also forms Q's first nc columns in C (min(m, n) <= nc <= m); "qtc" then
  *  overwrites the m x nc C by Q'C; "qc" overwrites C by Q C from an A and tau factored before. `load` writes the
  *  operands at their places in the module's memory (float64 indices); the result is that memory and the places,
- *  valid until the next call. null if A or C has an Inf or NaN (nothing computed: the caller's loops show how it
- *  spreads). Only when useNd() and ndHasQr(). A RangeError if the module's memory can't hold the work. */
+ *  valid until the next call. null if A has an Inf or NaN, or a column of A or C digits that its scaling would lose
+ *  (engine/nd/src/qr.rs): nothing computed, the caller's loops show what comes. Only when useNd() and ndHasQr(). A
+ *  RangeError if the module's memory can't hold the work. */
 export function ndQr(
   op: "r" | "q" | "qtc" | "qc", m: number, n: number, nc: number,
   load: (f64: Float64Array, a: number, tau: number, c: number) => void,
 ): { f64: Float64Array; a: number; tau: number; c: number } | null {
-  // (the layout: the descriptor at the base, then the arena: A, tau, C, the work, the report, each 64-byte aligned)
   live();
-  const up = (x: number) => Math.ceil(x / 64) * 64;
-  const k = Math.min(m, n), wl = ndQrWork(m), ld = Math.max(m, 1);
-  const desc = base, lo = desc + 64;
-  const a = lo, tau = up(a + 8 * m * n), c = up(tau + 8 * k), work = up(c + 8 * m * nc), report = up(work + 8 * wl), hi = report + 16;
+  const desc = base, { lo, a, tau, c, work, report, hi, wl } = qrLayout(desc, m, n, nc), ld = Math.max(m, 1);
   reserve(hi);
   const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
   load(f64, a / 8, tau / 8, c / 8);

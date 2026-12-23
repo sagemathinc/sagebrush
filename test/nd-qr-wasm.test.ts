@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // The committed numerics-core module's QR entry, nd_qr (engine/nd; LAPACK's dgeqrf, dorgqr and dormqr), exactly as
-// shipped: its bits are the native scalar kernel family's (engine/nd/src/qr.rs QR_FNV); an Inf or NaN is reported with
-// nothing computed; and every boundary refusal leaves memory untouched.
+// shipped: its bits are the native scalar kernel family's (engine/nd/src/qr.rs QR_FNV); an Inf or NaN in A is reported
+// with nothing computed, and one in C stays in its column; and every boundary refusal leaves memory untouched.
 const root = join(__dirname, "..", "..");
 const bytes = readFileSync(join(root, "wasm", "sagebrush-nd.wasm"));
 const PAGE = 65536;
 const BASE = 8 << 20, ARENA = 16 << 20;
 // (engine/nd/src/qr.rs tests::QR_FNV)
-const QR_FNV = 0xd7be1415abe3117dn;
+const QR_FNV = 0xd726d1ea41234c33n;
 const REPORT_WORDS = 3;
 
 type Exports = { nd_qr(desc: number): number; nd_info(what: number): number };
@@ -21,8 +21,9 @@ function instance(size: number) {
   return { memory, ex: new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory } }).exports as unknown as Exports };
 }
 const SCRATCH_LEN = instance(ARENA).ex.nd_info(0);
-// (engine/nd/src/qr.rs qr_work_len: V and its transpose, T and its, the products of 96 columns, the GEMM scratch)
-const workLen = (m: number) => 2 * (m * 32 + 32 * 32) + 2 * 32 * 96 + SCRATCH_LEN;
+// (engine/nd/src/qr.rs qr_work_len: V and its transpose, T and its, the products of 96 columns, the GEMM scratch, the
+// scales of A's or C's columns)
+const workLen = (m: number, cols: number) => 2 * (m * 32 + 32 * 32) + 2 * 32 * 96 + SCRATCH_LEN + cols;
 
 function seeded(count: number, s: number): Float64Array {
   const out = new Float64Array(count);
@@ -34,10 +35,10 @@ function seeded(count: number, s: number): Float64Array {
 }
 
 function layout(op: number, m: number, n: number, nc: number, slack = 0) {
-  const k = Math.min(m, n);
-  const a = ARENA, tau = a + 8 * m * n, c = tau + 8 * k, work = c + 8 * m * nc, report = work + 8 * workLen(m);
+  const k = Math.min(m, n), wl = workLen(m, Math.max(n, nc));
+  const a = ARENA, tau = a + 8 * m * n, c = tau + 8 * k, work = c + 8 * m * nc, report = work + 8 * wl;
   const hi = report + 4 * REPORT_WORDS + slack;
-  return { a, tau, c, work, report, hi, words: [a, tau, c, work, report, m, n, nc, Math.max(m, 1), Math.max(m, 1), workLen(m), ARENA, hi, op] };
+  return { a, tau, c, work, report, hi, words: [a, tau, c, work, report, m, n, nc, Math.max(m, 1), Math.max(m, 1), wl, ARENA, hi, op] };
 }
 
 // one job on fresh memory: [status, A, tau, C]
@@ -73,13 +74,19 @@ test("nd_qr: the factors, tau, Q, Q'C and Q C of the seeded matrices are the nat
   assert.equal(h, QR_FNV, `the bits: 0x${h.toString(16)}`);
 });
 
-test("nd_qr: an Inf or NaN in A, or in the C it multiplies, is reported (status 3) and nothing is computed", () => {
+test("nd_qr: an Inf or NaN in A is reported (status 3) with nothing computed; one in C stays in its own column", () => {
   const [m, n] = [9, 5], A = seeded(m * n, 1), C = seeded(m * 2, 2);
   for (const bad of [NaN, Infinity, -Infinity]) {
     const A1 = A.slice(), C1 = C.slice();
     A1[17] = C1[11] = bad;
     for (const r of [job(1, m, n, 0, A1), job(3, m, n, n, A1), job(5, m, n, 2, A1, C)]) assert.deepEqual([r.status, r.a], [3, A1]);
-    for (const op of [5, 8]) assert.deepEqual(((r) => [r.status, r.a, r.c])(job(op, m, n, 2, A, C1)), [3, A, C1]);
+    // (C1[11] is in its column 1: the factors and column 0 are those of the finite C)
+    const q = job(5, m, n, 2, A, C), q1 = job(5, m, n, 2, A, C1);
+    const b = job(8, m, n, 2, q.a, C, q.tau), b1 = job(8, m, n, 2, q.a, C1, q.tau);
+    for (const [r, r1] of [[q, q1], [b, b1]]) {
+      assert.deepEqual([r1.status, r1.a, r1.tau, r1.c.slice(0, m)], [1, r.a, r.tau, r.c.slice(0, m)]);
+      assert.ok(r1.c.slice(m).some((x) => !Number.isFinite(x)));
+    }
   }
 });
 
@@ -92,7 +99,7 @@ test("nd_qr refuses every bad layout before writing anything (engine/nd/src/boun
   const before = new Uint8Array(memory.buffer).slice(ARENA, L.hi);
   const cases: [string, number, number][] = [
     ["A misaligned", 0, L.a + 4], ["tau misaligned", 1, L.tau + 4], ["C misaligned", 2, L.c + 4], ["work misaligned", 3, L.work + 4],
-    ["report misaligned", 4, L.report + 2], ["A at 0", 0, 0], ["lda < m", 8, m - 1], ["ldc < m", 9, m - 1], ["work one short", 10, workLen(m) - 1],
+    ["report misaligned", 4, L.report + 2], ["A at 0", 0, 0], ["lda < m", 8, m - 1], ["ldc < m", 9, m - 1], ["work one short", 10, workLen(m, nc) - 1],
     ["m overflowing", 5, 0xffffffff], ["n overflowing", 6, 0xffffffff], ["Q narrower than the reflectors", 7, n - 1], ["Q wider than tall", 7, m + 1],
     ["an unknown op", 13, 2], ["a C with op 1", 13, 1], ["report past the arena", 12, L.report + 8], ["A before the arena", 11, L.a + 8],
   ];

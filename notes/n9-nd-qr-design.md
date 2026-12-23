@@ -28,8 +28,9 @@ the first of three steps (QR, then the symmetric eigenproblem, then the SVD), so
 - `run` is the entry point's four jobs: factor; factor and form Q; factor and apply Q'; apply Q.
 
 **Provenance.** The code was written from the published algorithms named here and LAPACK's documented storage and sign
-conventions. LAPACK's source was not opened for it. The signs, tau and storage were then checked against LAPACK's results
-through NumPy and SciPy. The older TypeScript loops for modes `"r"` and `"raw"`, which follow dgeqr2 and dlarfg, were in
+conventions. The unblocked code's order of operations is LAPACK 3.12.1's (modified BSD license): dlarfg with dlapy2, and
+dlarf1f's product, v's leading 1 last. The signs, tau and storage were then checked against LAPACK's results through
+NumPy and SciPy. The older TypeScript loops for modes `"r"` and `"raw"`, which follow dgeqr2 and dlarfg, were in
 the repository already and were read.
 
 **The boundary**: one new export, `nd_qr`, with the descriptor checks of `nd_solve` and `nd_potrf`
@@ -40,17 +41,19 @@ admits the memory first, as for the LU.
 
 | caller | from | otherwise |
 |---|---|---|
-| `numpy.linalg.qr`, reduced and complete; MATLAB's `[C, R] = qr(S, B)` | m n min(m, n) >= 160^3 | the old WebAssembly kernel |
-| `numpy.linalg.qr`, `"r"`, `"raw"`, `"economic"` | 96^3 | the TypeScript loop |
-| `numpy.linalg.lstsq`'s first QR (one side at least 1.6 times the other) | 96^3 | the TypeScript loop |
+| `numpy.linalg.qr`, reduced and complete; MATLAB's `[C, R] = qr(S, B)` | m n min(m, n) >= 160^3 | the unblocked WebAssembly kernel |
+| `numpy.linalg.qr`, `"r"`, `"raw"`, `"economic"` | 96^3 | the unblocked WebAssembly kernel |
+| `numpy.linalg.lstsq`'s first QR (one side at least 1.6 times the other) | 96^3 | the unblocked WebAssembly kernel |
 
 `scipy.linalg.qr`, MATLAB's `qr` and the Sage RDF decomposition call `numpy.linalg.qr`. Warm, the new code
 overtakes the old kernel near 96 x 96. The module takes about 2 ms to load, so a session's first call breaks even near
 150 x 150, and the crossover sits past that, by the rule the LU already follows.
 
 An Inf or NaN isn't computed by the module (as for the LU). The unblocked loops run instead, so the non-finite values
-spread as in LAPACK's unblocked code (NumPy's is blocked for large matrices, where other entries become NaN). The caller
-looks for them first, so the module's memory isn't taken as well as the loops'. A session whose module predates `nd_qr` also keeps the old code.
+spread as in LAPACK's unblocked code (NumPy's is blocked for large matrices, where other entries become NaN). The module
+looks for them before it writes anything, and each call's admission covers its memory. An Inf or NaN in a right-hand side
+stays in its column: R and the other columns are the bits they are without it. A session whose module predates `nd_qr`
+runs the unblocked code.
 
 The module's call can't be interrupted, so the caller polls just before and just after it: 5.0 s for `qr` of 2500 x 2500,
 3.4 s for the first step of `lstsq` on 6000 x 1500.
@@ -59,13 +62,20 @@ The module's call can't be interrupted, so the caller polls just before and just
 
 The old kernel always reflected, even when a column was already zero below the diagonal: `qr(np.eye(3))` gave -I, and
 the last row of R had the wrong sign for every square or wide matrix. It also chose the other sign for a zero pivot.
-Both now follow dlarfg, in the old kernel and its TypeScript twin too, so the sign doesn't depend on the size.
+Both now follow dlarfg, in the kernel and its TypeScript twin too, so the sign doesn't depend on the size.
+
+A column that depends on earlier ones leaves a pivot that is only rounding error, and its sign follows the order of the
+operations. All paths use the reference order, so `A = eye(n)` with 2 and 3 in rows 0 and 2 of its first two columns has
+R[1, 1] = -1 at every size, as in NumPy. NumPy's own builds don't always agree with each other here: its AVX-512 kernels
+round differently from its AVX2 ones.
 
 ## Range
 
-`geqrf` scales the whole matrix by a power of two only if its largest entry is past 2^1000 or below 2^-400, and past
-2^1000 only back to 2^1000. A stronger scaling would flush a column near 1e-300 beside one near 1e300 to zero, which is
-what the Python layer's scaling did before.
+Each column has its own scale, a power of two: one whose largest entry is past 2^1000 is scaled back to 2^1000, one below
+2^-400 to 1, and R's column is scaled back at the end. A reflector doesn't change with its column's scale, so V, tau, Q
+and the other columns don't either, and 1e-318 beside 1e308 keeps its digits. The columns that Q or Q' multiplies have
+their own scales too. Scaling down can lose digits only in a column that also has entries near the bottom of the range.
+Such a matrix isn't computed by the module: the unblocked code runs it unscaled first, and scaled if that overflows.
 
 ## Determinism
 

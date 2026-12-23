@@ -89,20 +89,27 @@ test("each widening operation is refused one byte under the typed buffers it all
   const QR: [string, () => any][] = [];
   const nd0 = require("../src/runtime/nd");
   for (const [m, n] of [[170, 170], [400, 170], [170, 400]]) {
-    const k = Math.min(m, n), W = () => nd0.ndQrWork(m);
+    // (mat's copies, the module's memory with the columns' scales, the results and their outputs)
+    const k = Math.min(m, n), W = (nc: number, nb = 0) => nd0.ndQrUnits(m, n, nc) + 2 * (n + nb);
     for (const [bad, A] of [["", () => at("QM", m, n)], [", a NaN or Inf", () => at("QN", m, n)]] as [string, () => any][]) {
       const add = (name: string, units: () => number, f: () => any) => (EXACT.set(`${name} ${m} x ${n}${bad}`, units), QR.push([`${name} ${m} x ${n}${bad}`, f]));
-      add("qr", () => 3 * m * n + 3 * m * k + 3 * k * n + W(), () => call("L", "qr", [A(), false]));
-      add("complete qr", () => 6 * m * n + 3 * m * m + W(), () => call("L", "qr", [A(), true]));
-      add("qr_qtb", () => 4 * m * n + 12 * m + 3 * k * (n + 3) + W(), () => call("L", "qr_qtb", [A(), at("QB", m), false]));
-      add("raw", () => 5 * m * n + 2 * k + W(), () => call("L", "qr_raw", [A()]));
-      add("r", () => 5 * m * n + 2 * k + W(), () => call("L", "qr_raw", [A(), true]));
+      add("qr", () => m * n + W(k) + 2 * k * (m + n), () => call("L", "qr", [A(), false]));
+      add("complete qr", () => m * n + W(m) + 2 * m * (m + n), () => call("L", "qr", [A(), true]));
+      add("qr_qtb", () => m * (n + 3) + W(3, 3) + 2 * k * (n + 3), () => call("L", "qr_qtb", [A(), at("QB", m), false]));
+      add("raw", () => m * n + W(0) + 2 * (m * n + k), () => call("L", "qr_raw", [A()]));
+      add("r", () => m * n + W(0) + 2 * k * n, () => call("L", "qr_raw", [A(), true]));
+    }
+    // (svd takes a tall matrix's QR first, on the module)
+    if (m !== n) {
+      const mx = Math.max(m, n);
+      EXACT.set(`svd ${m} x ${n}`, () => 10 * m * n + 10 * k * k + 4 * (m + n) + nd0.ndQrUnits(mx, k, k) + 2 * k);
+      QR.push([`svd ${m} x ${n}`, () => call("L", "svd", [at("QM", m, n), false, true])]);
     }
     QR.push([`qr_qtb ${m} x ${n}, a NaN in B`, () => call("L", "qr_qtb", [at("QM", m, n), at("QBN", m), true])]);
   }
   for (const [m, n] of [[300, 100], [100, 300]]) for (const [bad, B] of [["", "QB"], [", a NaN in B", "QBN"]]) {
     const mn = Math.min(m, n), mx = Math.max(m, n), name = `lstsq ${m} x ${n}${bad}`;
-    EXACT.set(name, () => 5 * m * n + 3 * mn * mn + 9 * m + 12 * mx + 8 * (m + n) + 3 + mx * (mn + 3) + mn + nd0.ndQrWork(mx));
+    EXACT.set(name, () => 5 * m * n + 3 * mn * mn + 9 * m + 12 * mx + 8 * (m + n) + 3 + nd0.ndQrUnits(mx, mn, 3));
     QR.push([name, () => call("L", "gelsd", [at("QM", m, n), at(B, m), 1e-15])]);
   }
   for (const [m, n] of [[90, 12], [12, 90], [100, 100], [2000, 20]]) {

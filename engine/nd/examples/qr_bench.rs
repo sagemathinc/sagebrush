@@ -23,7 +23,7 @@ fn main() {
             })
             .collect();
         let (mut a, mut tau, mut q) = (a0.clone(), vec![0.0; k], vec![0.0; m * k]);
-        let mut work = vec![0.0; qr_work_len(m).unwrap()];
+        let mut work = vec![0.0; qr_work_len(m, n).unwrap()];
         let (mut r, mut reduced) = (vec![], vec![]);
         for i in 0..=reps {
             a.copy_from_slice(&a0);

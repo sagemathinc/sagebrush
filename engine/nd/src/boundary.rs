@@ -307,7 +307,7 @@ pub struct QrJob {
 }
 
 /// Every boundary rule for a QR job, as [`check_solve`]'s for its five regions (A, tau, C, work, report); lda, ldc
-/// >= max(m, 1); work at least `qr_work_len(m)`; an op and its nc as [`QR_DESC_WORDS`] states them.
+/// >= max(m, 1); work at least `qr_work_len(m, max(n, nc))`; an op and its nc as [`QR_DESC_WORDS`] states them.
 pub fn check_qr(desc: u64, d: &[u32; QR_DESC_WORDS], l: &Facts) -> Option<QrJob> {
     let rd = desc_region_of(desc, QR_DESC_WORDS, l)?;
     let [a, tau, c, work, report, m, n, nc, lda, ldc, work_len, lo, hi, op] = d.map(u64::from);
@@ -322,7 +322,7 @@ pub fn check_qr(desc: u64, d: &[u32; QR_DESC_WORDS], l: &Facts) -> Option<QrJob>
         5 | 8 => true,
         _ => false,
     };
-    if !shape || wu < crate::qr::qr_work_len(mu)? {
+    if !shape || wu < crate::qr::qr_work_len(mu, nu.max(ncu))? {
         return None;
     }
     let arena = span(lo, hi.checked_sub(lo).filter(|&len| len > 0)?, l, l.mem)?;
@@ -509,7 +509,7 @@ mod tests {
     /// A good QR layout: 10 x 6 with lda 12 and Q's 8 columns formed with ldc 11, all in the arena from LO.
     fn good_qr() -> [u32; QR_DESC_WORDS] {
         let (m, n, nc, lda, ldc) = (10u64, 6u64, 8u64, 12u64, 11u64);
-        let wl = crate::qr::qr_work_len(m as usize).unwrap() as u64;
+        let wl = crate::qr::qr_work_len(m as usize, nc as usize).unwrap() as u64;
         let a = LO;
         let tau = a + 8 * (lda * (n - 1) + m);
         let c = tau + 8 * n;
@@ -562,7 +562,7 @@ mod tests {
         }
         // (Q of 11 columns with room for them: refused for its width alone, as Q'C with 11 columns shows)
         let grow = 3 * 8 * g[9];
-        let wide = [(3, g[3] + grow), (4, g[4] + grow), (12, g[12] + grow), (7, 11)];
+        let wide = [(3, g[3] + grow), (4, g[4] + grow + 24), (12, g[12] + grow + 24), (10, g[10] + 3), (7, 11)];
         assert!(!with(&wide), "more columns of Q than rows, with room");
         assert!(with(&[&wide[..], &[(13, 5)]].concat()), "11 columns multiplied");
         // (the controls: every op, Q'C and Q C with any number of columns, no C at all, an empty matrix)

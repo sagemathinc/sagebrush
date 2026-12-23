@@ -136,10 +136,11 @@ test("which calls run on the module, from which size, and that a Ctrl-C is taken
       const A = M(m, n), B = M(m, 2);
       assert.equal(used(() => L("gelsd", A, B, 1e-15)), want, `lstsq ${m} x ${n}`);
     }
-    // an Inf or NaN never reaches it (its memory isn't admitted for the loops that run then)
+    // an Inf or NaN in A is left to the loops (the module writes nothing and says so); one in B changes nothing: the
+    // factors, and the other columns, are the ones of a finite B
     const bad = M(170, 170);
     Obj.callObj(Obj.getattr(bad, "__setitem__"), [Obj.tuple([4, 5]), NaN]);
-    for (const f of [() => L("qr", bad, false), () => L("qr_qtb", M(170, 170), bad, false), () => L("qr_raw", bad), () => L("qr_raw", bad, true), () => L("gelsd", M(170, 80), bad, 1e-15)]) assert.equal(used(f), "");
+    for (const f of [() => L("qr_qtb", M(170, 170), bad, false), () => L("gelsd", M(170, 80), bad, 1e-15)]) assert.equal(used(f), "qtc");
 
     const stopped = (e: any) => Obj.isinstance(e, Obj.T.KeyboardInterrupt);
     const A = M(170, 170), T = M(200, 100), W = M(100, 200), b = M(200, 2), c = M(100, 2);
@@ -161,5 +162,46 @@ test("which calls run on the module, from which size, and that a Ctrl-C is taken
   } finally {
     nd.ndQr = real;
     consumeCtrlC();
+  }
+});
+
+// What the reviews of the blocked QR found, each against NumPy 2.5.1's (or LAPACK's) values, on the three paths: the
+// unblocked kernel, engine/nd (n = 96 for the factors alone, 160 for Q and R) and the loops without WebAssembly.
+const FOUND = `
+import numpy as np, _nplinalg as L
+same = lambda x, y: x.tobytes() == y.tobytes()
+for n in (3, 5, 40, 96, 160):
+    # two equal columns: what is left of the second is rounding error, and its sign is LAPACK's order of operations'
+    A = np.eye(n); A[0, :2] = 2; A[2, :2] = 3
+    q, r = np.linalg.qr(A)
+    assert r[1, 1] == np.linalg.qr(A, mode="r")[1, 1] == np.linalg.qr(A, mode="raw")[0][1, 1] == -1, n
+    # each column keeps its digits, whatever the size of the others
+    A = np.eye(n); A[0, 0] = 1e308; A[1, 1] = 1e-318
+    q, r = np.linalg.qr(A)
+    assert all(np.array_equal(x, y) for x, y in ((q, np.eye(n)), (r, A), (np.linalg.qr(A, mode="r"), A), (np.linalg.qr(A, mode="raw")[0].T, A))), n
+    # a NaN or an Inf in one right-hand side: R and the other columns are those without it
+    A = np.eye(n) + 0.25; B = np.ones((n, 3)); B[:, 2] = np.arange(n)
+    c0, r0 = L.qr_qtb(A, B, True)
+    for bad in (np.nan, np.inf):
+        B1 = B.copy(); B1[n - 1, 1] = bad
+        c, r = L.qr_qtb(A, B1, True)
+        assert same(r, r0) and same(c[:, ::2].copy(), c0[:, ::2].copy()) and not np.isfinite(c[:, 1]).all(), n
+    # Q'B where its products, not its values, pass the largest double
+    A = np.zeros((n, 1)); A[1] = 1; B = np.zeros((n, 1)); B[:2] = 1e308
+    c, r = L.qr_qtb(A, B, True)
+    assert c[0, 0] == -1e308 and c[1, 0] == -1e308 and r[0, 0] == -1, (n, c[:2])
+A = np.ones((4, 3)); A[0, 1] = np.nan
+q, r = np.linalg.qr(A)
+assert r[:, 2].tolist() == [-2, 0, 0] and np.isnan(r[:2, 1]).all() and q[:, 0].tolist() == [-0.5] * 4
+# a digit that scaling its column would lose, beside 1e308: on the loops, unscaled
+A = np.eye(170); A[0, 0] = 1e308; A[1, 0] = 5e-324; A[2, 0] = 1e-318
+h = np.linalg.qr(A, mode="raw")[0].T
+assert h[0, 0] == -1e308 and np.isfinite(h).all()
+print("ok")
+`;
+
+test("what the reviews found: signs, columns of every size, NaN in A or B, products past the range", () => {
+  for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
+    assert.equal(execFileSync(process.execPath, [CLI, "-c", FOUND], { env: { ...process.env, ...env }, encoding: "utf8" }).trim(), "ok", JSON.stringify(env));
   }
 });

@@ -33,7 +33,7 @@ fn qr(kernel: Kernel, m: usize, n: usize, nrhs: usize, a: &mut [f64], b: &mut [f
     let (ld, k) = (m + 1, m.min(n));
     let mut tau = vec![f64::NAN; k];
     let mut q = vec![f64::NAN; ld * m];
-    let mut work = vec![f64::NAN; qr_work_len(m).unwrap()];
+    let mut work = vec![f64::NAN; qr_work_len(m, m.max(n).max(nrhs)).unwrap()];
     assert!(geqrf(kernel, a, m, n, ld, &mut tau, &mut work).unwrap());
     orgqr(kernel, a, m, k, ld, &tau, &mut q, m, ld, &mut work).unwrap();
     ormqr(kernel, true, a, m, k, ld, &tau, b, nrhs, ld, &mut work).unwrap();
