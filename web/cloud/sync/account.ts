@@ -4068,7 +4068,6 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.wakeBy(Math.min(...t));
   }
 
-  /** The alarm: settle pins whose answer was lost (§4.3), and forget revoked sessions past their expiry. */
   /**
    * What `device` is to this account's cloud volumes, now (cloud-route.ts and volume.ts ask on every call): "none"
    * unless it is one of the key chain's current devices; or "session" while the account has no key chain, when a signed-in
@@ -4953,6 +4952,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return { log: count("access_log"), grants: count("grants"), rates: count("agent_rates"), rateRows: rows, alarm: await this.ctx.storage.getAlarm() };
   }
 
+  /** The alarm: settle pins whose answer was lost (§4.3), and forget revoked sessions past their expiry. */
   async alarm(): Promise<void> {
     // (this alarm has fired: the next is whatever arm() sets at the end)
     this.alarmAt = null;
