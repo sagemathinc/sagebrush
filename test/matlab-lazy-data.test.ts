@@ -44,5 +44,5 @@ test("matlab-data: _matlab's stubs are exactly the built-ins _matlab_data regist
     "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] [] 29");
+  assert.equal(r.stdout.trim(), "[] [] 33");
 });

@@ -119,6 +119,8 @@ class _Enclosure:
     def __eq__(self, other):
         if _is_symbolic(other):
             return self._relation("==", other)
+        if type(other).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         try:
             a, b = self._pair(other)
         except (TypeError, ValueError):
@@ -139,6 +141,8 @@ class _Enclosure:
         """
         if _is_symbolic(other):
             return self._relation("!=", other)
+        if type(other).__name__ == "ndarray":
+            return NotImplemented
         try:
             a, b = self._pair(other)
         except (TypeError, ValueError):
@@ -153,42 +157,55 @@ class _Enclosure:
         return hash((self._lo, self._hi))
 
     def _ordered(self, other):
-        a, b = self._pair(other)
+        """self and other as enclosures to order, or None (an array answers for each of its values)."""
+        if type(other).__name__ == "ndarray" or isinstance(other, (str, bytes)):
+            return None
+        try:
+            a, b = self._pair(other)
+        except (TypeError, ValueError):
+            return None
         if a._complex:
             raise TypeError("complex enclosures are unordered")
         return a, b
 
     def __lt__(self, other):
+        """Certainly less, for every pair of numbers of the two enclosures; likewise <=, > and >=.
+
+        EXAMPLES::
+
+            sage: RIF(0, 1) < RIF(2, 3), RIF(0, 2) < RIF(1, 3), RIF(0, 1) <= 1, 2 > RIF(0, 1), RIF(1) >= 1
+            (True, False, True, True, True)
+        """
         if _is_symbolic(other):
             return self._relation("<", other)
         if self._complex:
             return NotImplemented
-        a, b = self._ordered(other)
-        return a._hi < b._lo
+        ab = self._ordered(other)
+        return NotImplemented if ab is None else ab[0]._hi < ab[1]._lo
 
     def __le__(self, other):
         if _is_symbolic(other):
             return self._relation("<=", other)
         if self._complex:
             return NotImplemented
-        a, b = self._ordered(other)
-        return a._hi <= b._lo
+        ab = self._ordered(other)
+        return NotImplemented if ab is None else ab[0]._hi <= ab[1]._lo
 
     def __gt__(self, other):
         if _is_symbolic(other):
             return self._relation(">", other)
         if self._complex:
             return NotImplemented
-        a, b = self._ordered(other)
-        return a._lo > b._hi
+        ab = self._ordered(other)
+        return NotImplemented if ab is None else ab[0]._lo > ab[1]._hi
 
     def __ge__(self, other):
         if _is_symbolic(other):
             return self._relation(">=", other)
         if self._complex:
             return NotImplemented
-        a, b = self._ordered(other)
-        return a._lo >= b._hi
+        ab = self._ordered(other)
+        return NotImplemented if ab is None else ab[0]._lo >= ab[1]._hi
 
 
 def _admit(bits):
@@ -5245,6 +5262,8 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
         if isinstance(o, (str, bytes)):
