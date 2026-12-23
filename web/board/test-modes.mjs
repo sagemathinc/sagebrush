@@ -139,6 +139,25 @@ try {
   check(await until(`${B}.snapshot().doc.nodes[0].code === '2 + 3' && !document.querySelector('.board-editing') && document.querySelector('.board-code-src')?.textContent.trim() === '2 + 3' && !!document.querySelector('.board-code-run')`, 5000), "...and, left, it is kept and shown with its code and its Run button: " + (await ev(`JSON.stringify([${B}.snapshot().doc.nodes, !!document.querySelector('.board-editing'), document.querySelector('.board-code-src')?.outerHTML.slice(0, 300), !!document.querySelector('.board-code-run')])`)));
   await ev(`${B}.editing(false), 1`);
 
+  // (the same with a real start, on a page that has just opened: a few characters typed before the Magma interpreter is
+  // ready. Its readiness is held until they are typed, so that a fast start can't come first)
+  await send("Page.navigate", { url: `${base}board/?runner=0&gate=0&fresh=${Math.random()}` });
+  await until(`${B}?.snapshot().items.length > 0`, 60000);
+  await ev("(() => { const b = window.board, real = b.setCode.bind(b), held = []; window.__ready = 0; let typed = false; b.setCode = (h) => { if (!typed) held.push(h); else { real(h); window.__ready++; } }; window.__typed = () => { typed = true; for (const h of held.splice(0)) b.setCode(h); }; return 1; })()");
+  await ev(`${B}.load(${JSON.stringify({ title: "Starting", mode: "magma", nodes: [{ id: "m", title: "Typed early", code: "", x: 0, y: 0, w: 300 }] })}).then(() => 1)`);
+  await ev(`${B}.editing(true), 1`);
+  await ev("(() => { const r = window.board.clientRect('m'); const x = r.left + 30, y = r.top + 12; document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: x, clientY: y })); return 1; })()");
+  check(await until("!!document.querySelector('.board-editing .be-code')", 5000), "(an item opened while its interpreter starts)");
+  await ev("document.querySelector('.board-editing .be-code')?.focus(), 1");
+  await send("Input.insertText", { text: "x := 2;" });
+  await ev("window.__typed(), 1");
+  check((await until("window.__ready > 0", 90000)) && (await settled(["m"])), "(its interpreter ready, after the typing)");
+  await send("Input.insertText", { text: " x;" });
+  const early = await ev("document.querySelector('.board-editing .be-code')?.value ?? null");
+  check(early === "x := 2; x;", "typed before the interpreter is ready, and on after it: all of it there: " + early);
+  await ev(`${B}.editing(false), 1`);
+  check(await until(`${B}.outputs().then((os) => os.find((o) => o.id === 'm')?.output.trim() === '2') && ${B}.snapshot().doc.nodes[0].code === 'x := 2; x;' && !!document.querySelector('.board-code-run')`, 90000), "...and, left, it is kept, runs and has its Run button: " + JSON.stringify(await outputs()));
+
   check(!errors.length, "no errors: " + errors.join(" | "));
 } catch (e) {
   fails.push(String(e?.stack ?? e));
