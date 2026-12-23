@@ -748,9 +748,9 @@
    "r_sha256": "1ee514f4d108ba968ed6407b437180eb83e83cb9bb27061a56604d347d9f9fab"
   },
   "rill-tests/group/test_2.R": {
-   "cases": 124,
-   "out_sha256": "cb9aa06f9891e6f8395a66ad9f8a9f46c7d47a06b870f5c28c19d7b55c6cf12a",
-   "r_sha256": "98dd10657bebb2fc39b73e366947696e9e241823ec291323f0f9de5461158fc6"
+   "cases": 123,
+   "out_sha256": "0d87d95be2dac044e1b5ba1eebe0050d0bbb44d63bbe7c5d77a65d21c10248cd",
+   "r_sha256": "0f522bf9e0dc7082d64bba7508dbc33819bd79947fcd2497bdc3577c3fcf1389"
   },
   "rill-tests/heldout/a1/test_1.R": {
    "cases": 93,

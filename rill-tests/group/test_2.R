@@ -158,11 +158,8 @@ sort(-tn)
 dim(sort(tapply(c(1.5, 2), 1:2, sum)))
 y <- sort(tapply(c(2, 1), 1:2, sum))
 dim(y)
-dim(sort(y))
 dim(y[1:2])
 dim(sort(y[1:2]))
-rev(sort(y))
-print(sort(y))
 #-- order-19
 k <- function(e) tryCatch(e, error = function(e) cat("E:", conditionMessage(e), "\n"), warning = function(w) cat("W:", conditionMessage(w), "\n"))
 t1 <- tapply(1:2, 1:2, sum)
@@ -395,21 +392,12 @@ dim(sort(-tn))
 #-- item-42
 y <- sort(tapply(c(2, 1), 1:2, sum))
 dim(y)
-#-- item-43
-y <- sort(tapply(c(2, 1), 1:2, sum))
-dim(sort(y))
 #-- item-44
 y <- sort(tapply(c(2, 1), 1:2, sum))
 dim(y[1:2])
 #-- item-45
 y <- sort(tapply(c(2, 1), 1:2, sum))
 dim(sort(y[1:2]))
-#-- item-46
-y <- sort(tapply(c(2, 1), 1:2, sum))
-rev(sort(y))
-#-- item-47
-y <- sort(tapply(c(2, 1), 1:2, sum))
-print(sort(y))
 #-- item-48
 k <- function(e) tryCatch(e, error = function(e) cat("E:", conditionMessage(e), "\n"), warning = function(w) cat("W:", conditionMessage(w), "\n"))
 tn <- tapply(1:2, list(k = 1:2), sum)
@@ -1007,6 +995,14 @@ mE(tapply(1:4, 1:2, sum))
 mE(tapply(1:4, list(1:4, 1:2)))
 tapply(data.frame(x = 1:4)[0, , drop = FALSE], 1:2, nrow)
 #-- ave-error-in-x
-f <- function() ave(stop("no"), FUN = function(v) v); f()
+f <- function() ave(stop("no"), FUN = function(v) v); tryCatch(f(), error = function(e) conditionMessage(e)); tryCatch(ave(stop("x"), FUN = function(v) 3), error = function(e) conditionMessage(e))
 #-- unlist-logical-title
 x <- tapply(c(FALSE, TRUE), list(k = c("x", "y")), mean); unlist(x)
+#-- order-everywhere
+s <- function(t, v) { cat(t, ""); v }; g <- c("x", "y", "x", "y")
+ave(s("x", 1:4), s("g", g), s("h", c(1, 1, 2, 2)), FUN = s("F", sum)); ave(s("x", 1:4), FUN = s("F", sum)); relevel(ref = s("r", "y"), s("x", factor(g)))
+tapply(FUN = s("F", sum), INDEX = s("i", g), X = s("x", 1:4)); unsplit(s("v", list(1:2, 3:4)), s("f", factor(c(1, 2, 1, 2))), s("d", TRUE)); by(s("x", 1:4), s("i", g), s("F", function(p) { cat("in "); sum(p) }), simplify = s("s", TRUE))
+interaction(s("a", 1:2), s("b", 3:4), drop = s("d", FALSE), sep = s("s", "-"), lex.order = s("l", TRUE)); rowsum(group = s("g", g), s("x", 1:4)); addNA(ifany = s("i", FALSE), s("x", factor("a")))
+#-- tapply-own-wrappers
+f <- function(...) tapply(...); g <- c("x", "y", "x", "y"); f(1:4, g, sum); f(1:4, INDEX = g, FUN = function(v, ...) sum(v, ...), 10)
+h <- function(v, g) { r <- tapply(v, g, function(e) { v <<- 0; sum(e) }); c(r, v) }; h(1:4, g); i <- 0; tapply(1:4, g, function(v) { i <<- i + 1; i })

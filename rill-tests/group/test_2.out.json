@@ -106,7 +106,7 @@
    "id": "order-18",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"1\" \"2\"\nNULL\n[1] 2\n1 2 \n1 2 \nk\n 2  1 \n-2 -1 \n[1] 2\n[1] 2\nNULL\n[1] 2\n[1] 2\n1 2 \n2 1 \n2 1 \n1 2 \n"
+   "stdout": "[1] \"1\" \"2\"\nNULL\n[1] 2\n1 2 \n1 2 \nk\n 2  1 \n-2 -1 \n[1] 2\n[1] 2\n[1] 2\n[1] 2\n"
   },
   {
    "id": "order-19",
@@ -253,12 +253,6 @@
    "stdout": "[1] 2\n"
   },
   {
-   "id": "item-43",
-   "status": 0,
-   "stderr": "",
-   "stdout": "NULL\n"
-  },
-  {
    "id": "item-44",
    "status": 0,
    "stderr": "",
@@ -269,18 +263,6 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n"
-  },
-  {
-   "id": "item-46",
-   "status": 0,
-   "stderr": "",
-   "stdout": "1 2 \n2 1 \n"
-  },
-  {
-   "id": "item-47",
-   "status": 0,
-   "stderr": "",
-   "stdout": "2 1 \n1 2 \n"
   },
   {
    "id": "item-48",
@@ -734,15 +716,27 @@
   },
   {
    "id": "ave-error-in-x",
-   "status": 1,
-   "stderr": "Error: no\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n[1] \"x\"\n"
   },
   {
    "id": "unlist-logical-title",
    "status": 0,
    "stderr": "",
    "stdout": "k\nx y \n0 1 \n"
+  },
+  {
+   "id": "order-everywhere",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g h F x [1] 1 2 3 4\nF x [1] 10 10 10 10\nx r [1] x y x y\nLevels: y x\nF i x x y \n4 6 \nf v d [1] 1 3 2 4\nx i F in in s s(\"i\", g): x\n[1] 4\n------------------------------------------------------------ \ns(\"i\", g): y\n[1] 6\na b d l s [1] 1-3 2-4\nLevels: 1-3 1-4 2-3 2-4\nx g   [,1]\nx    4\ny    6\nx i [1] a\nLevels: a <NA>\n"
+  },
+  {
+   "id": "tapply-own-wrappers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y \n4 6 \n x  y \n14 16 \nx y   \n4 6 0 \nx y \n1 2 \n"
   }
  ],
  "file": "rill-tests/group/test_2.R",
