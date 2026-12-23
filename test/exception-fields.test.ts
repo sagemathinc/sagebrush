@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // An exception's C fields (args, OSError's errno, SyntaxError's lineno, ...) are descriptors, never entries of its
@@ -79,4 +80,62 @@ test("a copy has the fields, args and __dict__ of the original, whatever its cla
     execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), join(ROOT, "test/exception_copy_cases.py")], { encoding: "utf8" }),
     readFileSync(join(ROOT, "test/exception_copy_cases.out"), "utf8"),
   );
+});
+
+// (what a pickle of such an exception holds for a CPython with the same classes: made there by __new__, which gives an
+// OSError no args, then the state's entries set as attributes)
+const INTERCHANGE = `
+import pickle, sys
+class RequestError(ConnectionError):
+    def __init__(self, message, retryable=False): super().__init__(message); self.retryable = retryable
+class Path(OSError):
+    def __init__(self, path, *, why): super().__init__(2, why, path); self.why = why
+class Two(Exception):
+    def __init__(self, a, b): super().__init__(a); self.b = b
+class Imp(ImportError):
+    def __init__(self, x): super().__init__("m", name=x, path="p")
+class Att(AttributeError):
+    def __init__(self, x): super().__init__("m", name=x)
+class Nam(NameError):
+    def __init__(self, x): super().__init__("m", name=x)
+class Stop(StopIteration):
+    def __init__(self, a, b): super().__init__(a); self.b = b
+class Ex(SystemExit):
+    def __init__(self, a, b): super().__init__(a)
+class Syn(SyntaxError):
+    def __init__(self, a, b): super().__init__(a, ("f", 1, b, "t"))
+class Dec(UnicodeDecodeError):
+    def __init__(self, r): super().__init__("utf-8", b"\\xff", 0, 1, r)
+class Grp(ExceptionGroup):
+    def __init__(self, a, b): self.extra = 3
+L = [RequestError("offline", True), RequestError("x"), Path("pp", why="w"), Two(1, 2), Imp("n"), Att("n"), Nam("n"), Stop(1, 2), Ex(3, 4), Syn("m", 2), Dec("r"), Grp("g", [ValueError(1)])]
+FIELDS = "errno strerror filename filename2 name path value code lineno offset text reason start end object message exceptions".split()
+def show(e): return repr((type(e).__name__, e.args, str(e), sorted(vars(e).items()), [getattr(e, k, "none") for k in FIELDS]))
+if len(sys.argv) == 1:
+    for e in L: print(*(pickle.dumps(e, p).hex() for p in range(6)), sep=",")
+else:
+    for e, line in zip(L, sys.argv[1].split()):
+        for p, h in enumerate(line.split(",")):
+            g = show(pickle.loads(bytes.fromhex(h)))
+            print("ok" if g == show(e) else (p, g, show(e)))
+`;
+test("CPython 3.14.10 reads what Sagebrush pickles of an exception with its own __init__", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "exc-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "interchange.py"), cli = join(__dirname, "../src/cli.js");
+  writeFileSync(file, INTERCHANGE);
+  const data = execFileSync(process.execPath, [cli, file], { encoding: "utf8" });
+  const all = "ok\n".repeat(72);
+  assert.equal(execFileSync(process.execPath, [cli, file, data], { encoding: "utf8" }), all);
+  // (args are in the state, whatever python3 there is)
+  const state = execFileSync(process.execPath, [cli, "-c", "class R(ConnectionError):\n    def __init__(self, m, r): super().__init__(m); self.r = r\nprint(R('offline', True).__reduce__()[2])"], { encoding: "utf8" });
+  assert.equal(state, "{'args': ('offline',), 'r': True}\n");
+  let v = "";
+  try {
+    v = execFileSync("python3", ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], { encoding: "utf8" }).trim();
+  } catch {
+    return t.skip("no python3");
+  }
+  if (v !== "3.14.10") return t.skip(`python3 is ${v}, not 3.14.10`);
+  assert.equal(execFileSync("python3", ["-I", file, data], { encoding: "utf8" }), all);
 });

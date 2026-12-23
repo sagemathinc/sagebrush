@@ -197,3 +197,38 @@ setstate {}
 12 None ''
 12 None ''
 b TypeError: cannot delete __dict__ TypeError: __traceback__ must be a traceback or None ValueError()
+before () None
+() '' (2, 'x')
+BlockingIOError BlockingIOError 4 NoneType 3
+BlockingIOError TypeError 'float' object cannot be interpreted as an integer
+BlockingIOError TypeError 'complex' object cannot be interpreted as an integer
+BlockingIOError BlockingIOError 9 NoneType 3
+BlockingIOError BlockingIOError 6 NoneType 3
+BlockingIOError TypeError 'Flt' object cannot be interpreted as an integer
+BlockingIOError BlockingIOError 1 NoneType 3
+BlockingIOError BlockingIOError unset str 2
+BlockingIOError BlockingIOError unset bytes 2
+BlockingIOError BlockingIOError unset NoneType 3
+BlockingIOError ValueError cannot fit 'int' into an index-sized integer
+Blk Blk unset int 2
+Blk Blk unset float 2
+Blk Blk unset complex 2
+Blk Blk unset Count 2
+Blk Blk unset Idx 2
+Blk Blk unset Flt 2
+Blk Blk unset bool 2
+Blk Blk unset str 2
+Blk Blk unset bytes 2
+Blk Blk unset NoneType 3
+Blk Blk unset int 2
+OSError BlockingIOError 4 NoneType 3
+OSError TypeError 'float' object cannot be interpreted as an integer
+OSError TypeError 'complex' object cannot be interpreted as an integer
+OSError BlockingIOError 9 NoneType 3
+OSError BlockingIOError 6 NoneType 3
+OSError TypeError 'Flt' object cannot be interpreted as an integer
+OSError BlockingIOError 1 NoneType 3
+OSError BlockingIOError unset str 2
+OSError BlockingIOError unset bytes 2
+OSError BlockingIOError unset NoneType 3
+OSError ValueError cannot fit 'int' into an index-sized integer

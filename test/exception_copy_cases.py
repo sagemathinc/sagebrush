@@ -61,7 +61,23 @@ class Rs(Exception):
     def __init__(self, a, b): super().__init__(a); self.b = b
     def __setstate__(self, s): self.got = sorted(s); super().__setstate__(s)
 e = Rs(1, 2); print(copy.copy(e).got)
-for bad in (3, (1, 2), ({}, {}, {}, {}), []):
+class Aa(OSError):
+    args = 5
+    def __init__(self, a): super().__init__(a)
+same(Aa(7), lambda e: (str(e), e.args, vars(e)))
+class Ns(NameError):
+    name = "unknown"
+    def __init__(self, m): super().__init__(m, name=m)
+class As(AttributeError):
+    name = "unknown"
+    def __init__(self, m): super().__init__(m, name=m)
+same(Ns("x"), lambda e: (e.name, NameError.name.__get__(e), vars(e)))
+same(As("x"), lambda e: (e.name, AttributeError.name.__get__(e), vars(e)))
+class Vs(StopIteration):
+    value = "mine"
+    def __init__(self, m): super().__init__(m)
+same(Vs("x"), lambda e: (e.value, StopIteration.value.__get__(e), vars(e)))
+for bad in (3, (1, 2), ({}, {}, {}, {}), [], [None, {"x": 42}]):
     try: ValueError().__setstate__(bad); print("no error")
     except TypeError as x: print(x)
 for k in ("$f_args", "$f_zz"):

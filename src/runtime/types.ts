@@ -1622,6 +1622,8 @@ const excReduce = (self: any, state: PyDict | null, args: any = self.$f_args): a
   const t = typeOf(self), slots = slotValues(self), bare = madeWithoutInit(self);
   if (bare || slots.length > 0) {
     const set = fieldState(self);
+    // (CPython's OSError.__new__ drops the args of a class with an __init__ of its own)
+    if (bare && isinstance(self, T.OSError)) dictSet(set, shadowed(t, "args") ? "$f_args" : "args", self.$f_args);
     for (const [k, v] of slots) dictSet(set, k, v);
     const all = oneState(self, excDict(self), set);
     return tuple(bare ? [getattr(hooks.importModule("copyreg"), "__newobj__"), tuple([t, ...self.$f_args]), all] : [t, args, all]);
@@ -1647,12 +1649,14 @@ const madeWithoutInit = (self: any): boolean => {
 };
 // (the C fields that are set, None too, other than args; one whose name the class has given to something else by its key
 // here, which __setstate__ knows)
+const shadowed = (t: any, name: string): boolean => t.$mro.find((c: any) => c.$dict.has(name))?.$heap === true;
+const OBJECT_FIELDS = new Map([["$code", "code"], ["$value", "value"], ["$name_", "name"], ["$attr_name", "name"]]);
 const fieldState = (self: any): PyDict => {
-  const d = new PyDict(), mro = typeOf(self).$mro;
+  const d = new PyDict(), t = typeOf(self);
   const own = Object.keys(Object.getOwnPropertyDescriptors(self)).filter((k) => k.startsWith("$f_") && !k.startsWith("$f___") && k !== "$f_args").map((k) => [k, k.slice(3)]);
   for (const [key, name] of [["$code", "code"], ["$value", "value"], ["$start", "start"], ["$end", "end"], ["$written", "characters_written"], ["$attr_name", "name"], ["$name_", "name"], ...own]) {
     if (self[key] === undefined) continue;
-    dictSet(d, (mro.find((c: any) => c.$dict.has(name)) as any)?.$heap === true && key.startsWith("$f_") ? key : name, self[key]);
+    dictSet(d, shadowed(t, name) && (key.startsWith("$f_") || OBJECT_FIELDS.has(key)) ? key : name, self[key]);
   }
   return d;
 };
@@ -1681,9 +1685,10 @@ const excDict = (self: any): PyDict | null => (hasInstanceDict(self) && (instanc
 method(BaseException, "__reduce__", (self: any) => excReduce(self, excDict(self)));
 // (the state: each entry set as an attribute, so "value" or "name" reaches its field through its descriptor; None
 // nothing; anything else refused)
+const isPyTuple = (x: any): x is any[] => Array.isArray(x) && (x as any).$t === true;
 method(BaseException, "__setstate__", (self: any, state: any) => {
   if (state === null) return null;
-  if (Array.isArray(state) && (state.length === 2 || state.length === 3) && state.every((x) => x === null || x instanceof PyDict)) {
+  if (isPyTuple(state) && (state.length === 2 || state.length === 3) && state.every((x) => x === null || x instanceof PyDict)) {
     // (the instance dict's entries and what is set as attributes apart, oneState; or a pickle of Sagebrush's before that,
     // whose first dict had the fields too: an entry of a slot's name was the dict's)
     const [dict, set] = state;
@@ -1707,7 +1712,7 @@ const setStateOf = (self: any, state: any): null => {
     const name = typeof key === "string" ? key : key instanceof StrLayout ? (key.$v as string) : raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
     // (a class's own __setattr__ given the key itself, a str subclass's instance too, as PyObject_SetAttr passes it;
     // the built-in store by its exact str)
-    if (/^\$f_[a-z][a-z_0-9]*$/.test(name) && name !== "$f_args" && name.slice(3) in self) {
+    if (name === "$f_args" ? isPyTuple(v) : (/^\$f_[a-z][a-z_0-9]*$/.test(name) && name.slice(3) in self) || (OBJECT_FIELDS.has(name) && lookupType(typeOf(self), OBJECT_FIELDS.get(name)!) !== undefined)) {
       storeSlot(self, name, v);
       continue;
     }
@@ -1907,7 +1912,8 @@ const osInitReads = (t: any): boolean => {
 // its own and no __new__, for that __init__ to give OSError's what it likes)
 const osNew = (cls: any, ...args: any[]) => {
   const e = newException(errnoClass(cls, args), ...args);
-  if (!osInitReads(typeOf(e))) osFields(e, args);
+  if (osInitReads(typeOf(e))) e.$f_args = tuple([]); // (none until OSError's __init__ is called, as CPython's)
+  else osFields(e, args);
   return e;
 };
 const errnoClass = (cls: any, args: any[]): any => {
@@ -5513,7 +5519,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
     self.$f_strerror = args[1];
     if (args.length < 3 || args[2] === null) return;
     const f = args[2];
-    if (isinstance(self, T.BlockingIOError) && O.isPyInt(f)) {
+    if (typeOf(self) === T.BlockingIOError && (isinstance(f, T.complex) || ["__index__", "__int__", "__float__"].some((k) => lookupType(typeOf(f), k) !== undefined))) {
       Object.defineProperty(self, "$written", { value: writtenOf(f), writable: true, configurable: true });
       return;
     }

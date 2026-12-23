@@ -15,6 +15,11 @@ Mi (2, 'f', "[Errno 2] s: 'f'", {})
 Gr ('g', (ValueError(1),), ('g', [ValueError(1)]), {'extra': 3})
 Nw ((1, 2), {'b': 2})
 ['b']
+Aa ('7', 5, {})
+Ns ('unknown', 'x', {})
+As ('unknown', 'x', {})
+Vs ('mine', 'x', {})
+state is not a dictionary
 state is not a dictionary
 state is not a dictionary
 state is not a dictionary

@@ -114,3 +114,21 @@ x = UnicodeTranslateError("x", 0, 1, "err"); print("12", x.encoding); x.encoding
 for T, a in ((UnicodeDecodeError, ("ascii", b"x", 0, 1, "r")), (UnicodeEncodeError, ("ascii", "x", 0, 1, "r"))):
     x = T(*a); print("12", x.encoding, vars(x), x.__reduce__()); del x.reason; print("12", e(lambda: x.reason), repr(str(x))); del x.object; print("12", e(lambda: x.object), repr(str(x))); del x.encoding; print("12", e(lambda: x.encoding), repr(str(x)))
 print("b", e(lambda: delattr(ValueError(1), "__dict__")), e(lambda: ValueError().with_traceback(3)), repr(ValueError().with_traceback(None)))
+# OSError's arguments: a class with its own __init__ has none until OSError's is called; characters_written is an exact
+# BlockingIOError's, of any number
+class Custom(OSError):
+    def __init__(self, msg): self.message = msg
+class Late(OSError):
+    def __init__(self, a, b): print("before", self.args, self.errno); super().__init__(a, b)
+print(Custom("abc").args, repr(str(Custom("abc"))), Late(2, "x").args)
+class Blk(BlockingIOError): pass
+class Count(int): pass
+class Idx:
+    def __index__(self): return 6
+class Flt:
+    def __float__(self): return 6.0
+for cls in (BlockingIOError, Blk, OSError):
+    for third in (4, 3.5, 2j, Count(9), Idx(), Flt(), True, "f", b"f", None, 2**70):
+        try: e = cls(11, "busy", third)
+        except Exception as x: print(cls.__name__, type(x).__name__, x)
+        else: print(cls.__name__, type(e).__name__, getattr(e, "characters_written", "unset"), type(e.filename).__name__, len(e.args))
