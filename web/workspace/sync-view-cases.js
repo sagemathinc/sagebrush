@@ -810,9 +810,203 @@ async function rebuildBases() {
   is(await run(async ({ w, ob }) => { await w.write("/f.txt", "Z"); await ob.scan(); const [r] = await ob.records(); await ob.acked([{ dseq: r.dseq, code: "busy" }]); await w.write("/f.txt", "Z2"); await w.mkdir("/d"); await ob.scan(); }, () => []), { "/f.txt": Z2 }, "Z refused, Z2 made from it: on X, no copy");
   // (interrupted while its journal drains: the next pass's journal keeps the bases of the one it replaces)
   is(await run(write, theirs(Y, X), async (t) => {
+    const next = async () => (await t.ob.status()).nextDseq;
+    const a = await W.rebuiltAcked(t.w, t.ns, await next());
     await obligateNow(t.w, t.ns);
-    await pass(t.w, t.ns, (await t.ob.status()).nextDseq, t.log.slice());
+    const d = await pass(t.w, t.ns, await next(), t.log.slice());
+    check(a === "resumed" && d === "committed", `#22836, a rebuild: the second one runs to its end (${a}, ${d})`);
   }), { "/f.txt": Y, "/f (conflict).txt": Z }, "a second rebuild before the first's journal has drained: both kept");
+  // (Y comes in as a page between the rebuild and its journal's drain: Z stays here, and goes up as a copy)
+  is(await run(write, () => [], async (t) => {
+    await t.apply([t.op({ op: "write", path: "/f.txt", kind: "file", fid: t.fid, sha256: Y, size: 1, base: X })]);
+    const e = await byIdent(t.w, t.fid);
+    check(e.sha256 === Z && !e.fetch, `#22836, a rebuild: another device's write before the journal has drained isn't listed over this device's edit (${J(e)})`);
+  }), { "/f.txt": Y, "/f (conflict).txt": Z }, "Y comes in before the journal has drained: both kept");
+}
+
+const shaOf = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Every record of `store`, rewritten by `f`. */
+const rewrite = (db, store, f) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"), c = tx.objectStore(store).openCursor(); c.onsuccess = () => { if (c.result) { c.result.update(f(c.result.value)); c.result.continue(); } }; tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+
+/** (#22836) A write an earlier build held (no `unsent`), its record confirmed and gone, the file then renamed or put in
+ * Trash: a rebuild that replaces that change still sends the write, on the version it was made from. */
+async function heldThenRebuilt(how, strip) {
+  const cap = W.PINS.capBytes;
+  const t = await setup(), { w, ns, ob } = t;
+  const sent = async () => { const rs = await ob.records(), ops = rs.map((r) => t.echo(r)); await ob.confirmed(rs.map((r) => r.dseq)); await t.apply(ops); };
+  try {
+    const f = await w.create("/f.txt", { content: "X" });
+    await ob.scan();
+    await sent();
+    W.PINS.capBytes = 0;
+    for (const s of ["Z1", "Z2"]) { await w.write("/f.txt", s); await ob.scan(); }
+    if (how === "renamed") await w.rename("/f.txt", "/g.txt"); else await w.remove("/f.txt");
+    await ob.scan();
+    const [first] = await ob.records(), e = t.echo(first);
+    await ob.confirmed([first.dseq]);
+    await t.apply([e]);
+    if (strip) await rewrite(w.ws, "pending", (p) => { for (const s of Object.values(p.byNs ?? {})) delete s.unsent; return p; });
+    await obligateNow(w, ns);
+    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, next);
+    if (how === "restored") await w.restore((await ident(w, f.fid)).path);
+    for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
+    for (let i = 0; i < 3; i++) { await ob.scan(); await sent(); }
+    const z1 = await shaOf("Z1"), z2 = await shaOf("Z2"), got = t.log.filter((o) => o.op === "write" && o.sha256 === z2);
+    check(d === "committed" && a === "resumed" && got.length === 1 && got[0].base === z1, `#22836: a write held${strip ? " by an earlier build" : ""}, the file ${how}, a rebuild: sent on the version it was made from (${J([d, a, got.map((o) => [o.op, o.base === z1])])})`);
+  } finally { W.PINS.capBytes = cap; w.close(); }
+}
+async function heldRebuilds() {
+  for (const how of ["renamed", "in Trash", "restored"]) for (const strip of [true, false]) await heldThenRebuilt(how, strip);
+}
+/** (#22836) Nothing recorded says a file was edited, and yet its bytes aren't a version the server had: a rebuild says
+ * "not known" (no `bases`), which keeps both, never "not edited here". */
+async function doubtKept() {
+  const t = await setup(), { w, ns, ob } = t;
+  const f = await w.create("/f.txt", { content: "X" });
+  await ob.scan();
+  const [c] = await ob.records(), e = t.echo(c);
+  await ob.confirmed([c.dseq]);
+  await t.apply([e]);
+  await w.write("/f.txt", "Z");
+  await w.rename("/f.txt", "/g.txt");
+  await ob.scan();
+  // (as if the write's record had been lost)
+  const z = await shaOf("Z"), y = await shaOf("Y"), rec = (await ob.records()).find((r) => r.op.sha256 === z);
+  await new Promise((ok, no) => { const tx = w.ws.transaction(["outbox", "pending"], "readwrite"); tx.objectStore("outbox").delete([ns, rec.dseq]); tx.objectStore("pending").clear(); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  t.op({ op: "write", path: "/f.txt", kind: "file", fid: f.fid, sha256: y, size: 1, base: await shaOf("X") });
+  await obligateNow(w, ns);
+  const d = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice());
+  const j = (await all(w.ws, "adoptJournal")).find((r) => r.id === f.fid);
+  check(d === "committed" && j?.sha256 === z && j.bases === undefined, `#22836, a rebuild: bytes the server never had, no record of an edit: "not known", never "not edited" (${J([d, j])})`);
+  w.close();
+}
+
+// ---- #22836, a model: random edits here and elsewhere, renames, Trash, scans, acks (some lost, some refusals), pages,
+// downloads and rebuilds, against the server's rule for a file's bytes.  No version is replaced by one not made from it,
+// this device's last edit goes up (or something made from it does), and both sides end the same.  A failing run is
+// cut down to the steps it needs.  A longer campaign: WIDE=model:FROM:COUNT or WIDE=rebuilds:FROM:COUNT (55 s at most).
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const ident = async (w, id) => { for (const d of ['/', '/Trash']) { const e = (await w.list(d, { recursive: true }).catch(() => [])).find((x) => x.ident === id); if (e) return e; } };
+const NAMES = ["write", "write", "write", "write", "same", "other", "other", "rename", "trash", "scan", "scan", "up", "down", "down", "fetch", "rebuild"];
+function plan(seed, more) {
+  const R = rng(seed), pick = (n) => Math.floor(R() * n), acts = [];
+  for (let i = 6 + pick(16); i > 0; i--) { const a = more && R() < 0.2 ? "rebuild" : NAMES[pick(16)];
+    acts.push(a === "up" ? [a, 1 + pick(3), R() < 0.25 ? "lost" : R() < 0.2 ? "refuse" : ""] : a === "down" ? [a, 1 + pick(3)] : a === "rebuild" ? [a, R() < (more ? 0.8 : 0.3), R() < 0.7] : [a]); }
+  return { cap0: R() < 0.6, acts };
+}
+async function model(seed, more, stats) {
+  let pl = plan(seed, more), err;
+  const go = async (q) => { try { await play(seed, q, stats); return null; } catch (e) { return e; } };
+  if (!(err = await go(pl))) return;
+  const kind = (e) => String(e.message).replace(/^seed \d+: /, "").slice(0, 9);
+  for (let i = 0; i < pl.acts.length; ) { const q = { ...pl, acts: pl.acts.filter((_, j) => j !== i) }, e = await go(q); if (e && kind(e) === kind(err)) { pl = q; err = e; } else i++; }
+  throw err;
+}
+async function play(seed, pl, stats) {
+  const cap = W.PINS.capBytes;
+  const t = await setup(), { w, ns, ob } = t, trace = [];
+  const names = {}, anc = {}; // sha -> label; label -> Set of labels it descends from
+  let k = 0;
+  const put = async (label, from) => { names[await shaOf(label)] = label; anc[label] ??= new Set(from ? [from, ...anc[from]] : []); return label; };
+  const fail = (m) => { throw new Error(`seed ${seed}: ${m}\n    ${trace.join("; ")}`); };
+  const srv = { cur: null, taken: 0, applied: 0 };
+  let here = null, mine = null, refusedSha = new Set();
+  const fid = { v: null };
+  const take = (o) => { // the server's rule on the file's bytes
+    if (o.kind !== "file" || !o.sha256) return;
+    if (srv.cur === null || o.op === "create") { srv.cur = o.sha256; return; }
+    if (o.op !== "write") return;
+    if (o.sha256 === srv.cur) return;
+    if (o.base !== srv.cur) { stats.copies = (stats.copies ?? 0) + 1; o.copied = true; return; }
+    const S = names[o.sha256], C = names[srv.cur];
+    if (!anc[S]?.has(C) && o.device === w.device) fail(`LOST: ${S} replaced ${C}, not made from it`);
+    srv.cur = o.sha256;
+  };
+  const deliver = async (n) => {
+    const page = t.log.slice(srv.applied, srv.applied + n); if (!page.length) return;
+    const own = page.filter((o) => o.device === w.device).map((o) => o.dseq);
+    if (own.length) await ob.confirmed(own);
+    await t.apply(page);
+    srv.applied += page.length;
+    const e = await ident(w, fid.v);
+    if (e && !e.fetch && names[e.sha256]) here = names[e.sha256];
+  };
+  const doFetch = async () => {
+    const it = (await W.fetchQueue(w, ns, 9)).find((x) => x.fid === fid.v); if (!it) return;
+    const l = names[it.sha256]; if (!l) return;
+    const r = await W.installFetched(w, ns, it, new TextEncoder().encode(l));
+    if (r === "installed") { here = l; mine = mine && t.log.some((o) => names[o.sha256] === mine) ? null : mine; }
+  };
+  const drain = async () => { for (let i = 0; i < 40; i++) if (!(await ob.drainJournal()).more) return; };
+  const sendUp = async (n, how) => {
+    const recs = (await ob.records()).filter((r) => r.accepted === undefined && r.dseq > srv.taken).slice(0, n);
+    const acks = [];
+    for (const r of recs) {
+      if (how === "refuse") { srv.taken = r.dseq; if (r.op.sha256) { refusedSha.add(r.op.sha256); stats.refused = (stats.refused ?? 0) + 1; } acks.push({ dseq: r.dseq, code: "missing" }); break; }
+      const o = t.echo(r); take(o); srv.taken = r.dseq; acks.push({ dseq: r.dseq, seq: o.seq });
+    }
+    if (how !== "lost" && acks.length) await ob.acked(acks);
+    else if (acks.length) stats.lostAck = (stats.lostAck ?? 0) + 1;
+    return acks.some((a) => "code" in a);
+  };
+  const rebuild = async (gone) => {
+    await obligateNow(w, ns);
+    const next = gone ? (await ob.status()).nextDseq : srv.taken + 1;
+    const d = await pass(w, ns, next, t.log.slice());
+    if (d !== "committed") fail("rebuild: " + d);
+    const ra = await W.rebuiltAcked(w, ns, next); if (ra !== "resumed") fail("rebuild ack: " + ra);
+    srv.taken = Math.max(srv.taken, next - 1); srv.applied = t.log.length; stats.rebuilds = (stats.rebuilds ?? 0) + 1;
+    const e = await ident(w, fid.v); if (e && !e.fetch && names[e.sha256]) here = names[e.sha256];
+  };
+  const quiesce = async () => {
+    for (let i = 0; i < 6; i++) { await drain(); await ob.scan(); await sendUp(99); await deliver(9999); await doFetch(); }
+  };
+  try {
+    W.PINS.capBytes = pl.cap0 ? 0 : cap;
+    trace.push("cap=" + W.PINS.capBytes);
+    const f = await w.create("/f.txt", { content: await put("X") }); fid.v = f.fid; here = "X"; mine = "X";
+    await ob.scan(); await sendUp(9); await deliver(9);
+    for (const [a, x, y] of pl.acts) {
+      const e = await ident(w, fid.v);
+      if (a === "write") { if (!e || e.trashed) continue; const l = await put("Z" + ++k, here); anc[l].add(here); trace.push(`${l}<-${here}`); await w.write(e.path, l); here = mine = l; }
+      else if (a === "same") { if (!e || e.trashed || e.fetch) continue; trace.push("same " + here); await w.write(e.path, here); }
+      else if (a === "other") { const from = names[srv.cur], l = await put("Y" + ++k, from), o = t.op({ op: "write", path: "/f.txt", kind: "file", fid: fid.v, sha256: await shaOf(l), size: l.length, base: srv.cur }); trace.push(`other ${l}<-${from}`); take(o); }
+      else if (a === "rename") { if (!e || e.trashed) continue; const to = e.path === "/f.txt" ? "/g.txt" : "/f.txt"; if (await w.stat(to)) continue; trace.push("rename"); await w.rename(e.path, to); }
+      else if (a === "trash") { if (!e) continue; trace.push(e.trashed ? "restore" : "trash"); if (e.trashed) await w.restore(e.path); else await w.remove(e.path); }
+      else if (a === "scan") { trace.push("scan"); await ob.scan(); }
+      else if (a === "up") { const n = x, how = y; trace.push(`up ${n} ${how}`); if (await sendUp(n, how)) { trace.push("rebuild(refused)"); await rebuild(false); await drain(); } }
+      else if (a === "down") { const n = x; trace.push("down " + n); await deliver(n); }
+      else if (a === "fetch") { trace.push("fetch"); await doFetch(); }
+      else { const g = x; trace.push("rebuild" + (g ? " all" : "")); await rebuild(g); if (y) { trace.push("drain"); await drain(); } }
+    }
+    trace.push("end");
+    const last = mine, lastSha = last && (await shaOf(last)), want = !last || refusedSha.has(lastSha);
+    await quiesce();
+    const e = await ident(w, fid.v);
+    const inLog = t.log.some((o) => o.sha256 === lastSha), kids = t.log.some((o) => anc[names[o.sha256]]?.has(last));
+    if (e?.trashed) { trace.push("restore at end"); await w.restore(e.path); await quiesce(); }
+    if (!want && !t.log.some((o) => o.sha256 === lastSha) && !kids) fail(`EDIT GONE: ${last} never sent (listed ${J(await ident(w, fid.v))}; pending ${J(await all(w.ws, "pending"))}; log ${t.log.map((o) => o.op + ":" + (names[o.sha256] ?? "")).join(",")})`);
+    const z = await ident(w, fid.v);
+    if (z?.sha256 !== srv.cur) fail(`APART: here ${names[z?.sha256]}, server ${names[srv.cur]}; outbox ${(await ob.records()).length}`);
+    if ((await ob.records()).length) fail("outbox not empty");
+    stats.runs = (stats.runs ?? 0) + 1; if (want) stats.lastRefused = (stats.lastRefused ?? 0) + 1;
+  } finally { W.PINS.capBytes = cap; w.close(); }
+}
+/** Seeds `from`..`from + n - 1` and `also`, `ms` at most. */
+async function models(kind, from, n, also = [], ms = 55_000) {
+  const t0 = performance.now(), stats = {}, seeds = [...also, ...Array.from({ length: n }, (_, i) => from + i)];
+  let bad = 0, ran = 0;
+  for (const s of seeds) {
+    if (bad >= 6 || performance.now() - t0 > ms) break;
+    ran++;
+    try { await model(s, kind === "rebuilds", stats); } catch (e) { bad++; check(false, `#22836, the model (${kind}): ${String(e?.stack ?? e).slice(0, 1800)}`); }
+  }
+  check(!bad, `#22836, the model (${kind}): ${ran} runs, figures ${J({ ...stats, ms: Math.round(performance.now() - t0) })}`);
+}
+/** A fixed set, a few seconds: seeds that lost an edit before their fix, and some more. */
+async function modelRuns() {
+  await models("rebuilds", 0, 6, [30, 62, 174, 179, 439, 1753]);
+  await models("model", 0, 6);
 }
 
 /** (N5 of D11's r8 notes: measured, not asserted here: a server forget of a 100,000-entry folder, short or maximum-width
@@ -823,11 +1017,16 @@ async function bigForget(wide) {
 }
 
 export async function run(wide = "") {
+  if (/^(model|rebuilds):/.test(wide)) {
+    const [kind, from, n] = wide.split(":");
+    await models(kind, +from, +n);
+    return results;
+  }
   if (wide === "forget" || wide === "forget-wide") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, modelRuns, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;
