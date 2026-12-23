@@ -4,11 +4,14 @@
 // second chat; switch back to the first; reload, and nothing is lost. Each page-landing slice keeps this passing both ways.
 // S2 (the chat view): a tool row the person opened stays open as the chat is drawn again (the next UI; the classic page
 // draws it closed, as before), and math with a macro defined in the chat renders (the next UI; the classic page as before).
+// N1 (Home and the places): the next UI opens on Home; the address follows the place, with Back and Forward; Home's
+// files at full width with their own tabs; the chat's ✕ and "☰ Artifacts (n)"; the agent chooser's Open model card.
 // N5 (the next UI): find in this chat (Ctrl+F: its count, ↑↓, Aa, whole words, highlights), Search chats (Ctrl+Shift+F:
 // a result opens its chat at the hit), and the Turns view (a new turn unread, Mark all read, Mark unread, High only, its
 // state kept over a reload); the classic page has none of them.
-// N1 (Home and the places): the next UI opens on Home; the address follows the place, with Back and Forward; Home's
-// files at full width with their own tabs; the chat's ✕ and "☰ Artifacts (n)"; the agent chooser's Open model card.
+// N1b (the next UI's shell as the prototype's): ☰ Artifacts (n) follows a file opened from the Files tree; a chat's ⋯ on
+// hover and focus (every row on a touch screen); the place menu's "3D view"; Stop says "Stop"; a newer build said by the
+// side panel's toggle with Reload; the chats read as the page loads (chats-early.js). The classic page as it was.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-smoke.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -51,7 +54,7 @@ try {
     // (the account's endpoint, answered by the test while a case sets fetchAnswer: {responseCode, body}; null: 404)
     else if (m.method === "Fetch.requestPaused") {
       fetchAsked++;
-      // (N1: the in-tab agents' chooser, /linux-proto/client.mjs, answered by fetchRoute while a case sets it)
+      // (a route a case answers itself, while it sets fetchRoute; none does now)
       const a = fetchRoute?.(m.params.request.url) ?? fetchAnswer ?? { responseCode: 404, body: "" };
       cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: a.responseCode, responseHeaders: [{ name: "content-type", value: a.type ?? "application/json" }], body: Buffer.from(a.body).toString("base64") } }));
     }
@@ -306,6 +309,9 @@ try {
   {
     await fresh(1600, { query: "&ui=next&chat", speed: 0.1 });
     await say("plot a Fourier series", `!document.querySelector('#stop').hidden`);
+    // (N1b: the next UI's Stop says just "Stop"; the agent is in its tooltip)
+    const stopB = await ev(`({ text: document.getElementById('stop').textContent, title: document.getElementById('stop').title })`);
+    ok("N1b-stop-label", stopB.text === "Stop" && /^Stop \S/.test(stopB.title), "a turn running: Stop says \"Stop\", the agent named in its tooltip", stopB);
     await until(`window.__sbChatStore.read().then((r) => r.threads.some((t) => t.entries.some((e) => e.kind === 'turn')))`, 30000);
     let t2;
     for (let i = 0; i < 100 && !t2; i++) t2 = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
@@ -389,10 +395,17 @@ try {
     await click("#threads .thread");
     await until(`!document.body.classList.contains('file-main') && !!document.querySelector('#threads .thread.on')`, 5000);
     await sleep(500);
-    await click(`#side-files-body .frow[data-path=${JSON.stringify(f.tabs[0])}]`);
+    // (the next UI's Files tree (N3, web/workspace/files-tree.ts): the file's row in This browser's place, once the tree
+    //  has listed it after the reload (about 1.5 s: a click before it would land on "Loading…"))
+    const rowSel = `#side-files-body .ft-row[data-place="browser"][data-path=${JSON.stringify(f.tabs[0])}]`;
+    await until(`!!document.querySelector(${JSON.stringify(rowSel)})`, 10000).catch(() => {});
+    await click(rowSel);
     await until(`document.body.classList.contains('has-artifact') && !!document.querySelector('#artifacts [data-tab]')`, 10000).catch(() => {});
     const bc = await ev(`({ home: document.body.classList.contains('file-main'), main: document.querySelector('main').getBoundingClientRect().width, pane: document.getElementById('artifacts').getBoundingClientRect().width, search: location.search, toHome: !!document.querySelector('#artifacts #to-home'), x: ${vis("#chat-close")} })`);
     ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the chat's ✕ giving way to the pane's", bc);
+    // (N1b: "☰ Artifacts (n)" follows the file just opened from the tree, without the chat being drawn again)
+    const at = await ev(`(() => { const b = document.getElementById('arts-top'); return { shown: !b.hidden && b.getBoundingClientRect().width > 0, text: b.textContent, tabs: document.querySelectorAll('#artifacts [data-tab]').length }; })()`);
+    ok("N1b-arts-top-tree", at.shown && at.text === `☰ Artifacts (${at.tabs})` && at.tabs >= 1, "a file opened from the Files tree beside a chat: ☰ Artifacts (n) shows it at once", at);
     const as = await ev(`({ shown: ${vis("#arts-top")}, text: document.getElementById('arts-top').textContent, dialog: (document.getElementById('arts-top').click(), document.querySelectorAll('dialog.arts-dlg[open] .arts-item').length) })`);
     await ev(`(document.querySelector('dialog.arts-dlg[open]')?.close(), true)`);
     ok("N1-arts-side", as.shown && as.text === "☰ Artifacts (1)" && as.dialog === 1, "a file opened from the sidebar beside an empty chat is counted in ☰ Artifacts (n) at once, and listed there", as);
@@ -526,20 +539,65 @@ try {
     }
     await size(1600);
   }
+  // ---- N1b: the shell's details as in the prototype: ⋯ on any chat row on hover and focus (on every row on a touch
+  //  screen); the place menu's "3D view"; a newer build said by the side panel's toggles; the chats read early
+  {
+    await fresh(1600, { query: "&ui=next&chat" });
+    await ev(`(document.getElementById('new').click(), true)`);
+    await until(`document.querySelectorAll('#threads .trow').length >= 2`, 5000);
+    await sleep(300);
+    // (headless Chromium is a touch screen to CSS (hover: none), and CDP can't say otherwise: the touch screen's rule is
+    //  checked as it is, then turned off here, so the page is as on a computer with a mouse)
+    const other = `[...document.querySelectorAll('#threads .trow')].find((r) => !r.querySelector('.thread.on'))`;
+    const touch = await ev(`[...document.querySelectorAll('#threads .trow .thread-more')].map((b) => getComputedStyle(b).visibility)`);
+    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads/.test(r.cssText) && /thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
+    const turnedOff = await mouseOnly(true);
+    // (a row not selected: its ⋯ hidden, then shown under the pointer and with the focus in its row)
+    const moreVis = () => ev(`getComputedStyle(${other}.querySelector('.thread-more')).visibility`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 500 });
+    await sleep(100);
+    const idle = await moreVis();
+    const [hx, hy] = await ev(`(() => { const r = ${other}.getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: hx, y: hy });
+    await sleep(100);
+    const hover = await moreVis();
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 500 });
+    await sleep(100);
+    await ev(`(${other}.querySelector('.thread').focus(), true)`);
+    await sleep(100);
+    const focus = await moreVis();
+    await ev(`(document.activeElement.blur(), true)`);
+    await mouseOnly(false);
+    ok("N1b-thread-more", turnedOff === 1 && idle === "hidden" && hover === "visible" && focus === "visible" && touch.length >= 2 && touch.every((v) => v === "visible"), "a chat's ⋯: on hover and with the focus in its row, on any chat; on a touch screen on every chat", { turnedOff, idle, hover, focus, touch });
+    // (the place's ⋯: "3D view" first, which opens This browser's files in the 3D view)
+    await ev(`(document.querySelector('#side-files-body .ft-row.ft-place[data-place="browser"] [aria-label^="More for"]').click(), true)`);
+    await until(`!!document.querySelector('.ft-menu button')`, 5000);
+    const items = await ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => b.firstElementChild?.textContent ?? b.textContent)`);
+    await ev(`([...document.querySelectorAll('.ft-menu button')].find((b) => (b.firstElementChild?.textContent ?? b.textContent) === '3D view')?.click(), true)`);
+    const opened = await until(`!!document.querySelector('[role=dialog][aria-label="All files in the 3D view"]')`, 15000).then(() => true, () => false);
+    ok("N1b-place-3d", items[0] === "3D view" && items.includes("New notebook") && opened, "the place menu starts with \"3D view\", which opens the place's files in the 3D view (as Explore in 3D)", { items: items.slice(0, 3), opened });
+    await ev(`([...document.querySelectorAll('[role=dialog][aria-label$="in the 3D view"] button')].find((b) => /Close/.test(b.textContent))?.click(), true)`);
+    await until(`!document.querySelector('[role=dialog][aria-label$="in the 3D view"]')`, 5000).catch(() => {});
+    // (a newer build: this page's id is build.json's; build.json saying another: the toggles' dot, their tooltip, Reload)
+    const own = await ev(`fetch('/agents/build.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ({ page: window.__sbPageBuild, file: j.build }))`);
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/build.json*" }] });
+    fetchRoute = () => ({ responseCode: 200, body: JSON.stringify({ build: "0123456789abcdef" }) });
+    await ev(`window.__sbCheckPageBuild()`);
+    fetchRoute = null;
+    await send("Fetch.disable");
+    const stale = await ev(`({ stale: document.body.classList.contains('page-stale'), reload: !document.getElementById('page-reload').hidden && document.getElementById('page-reload').getBoundingClientRect().width > 0, title: document.getElementById('sidetoggle').title, dot: getComputedStyle(document.getElementById('sidetoggle'), '::after').content })`);
+    ok("N1b-page-version", /^[0-9a-f]{16}$/.test(own.page ?? "") && own.page === own.file && stale.stale && stale.reload && /newer version/.test(stale.title) && stale.dot !== "none", "this page's build is build.json's; a newer one there: a dot on the side panel's toggle, its tooltip says so, and Reload", { own, stale });
+    // (the chats, read as the page loads (chats-early.js): the next UI only)
+    ok("N1b-chats-early", await ev(`window.__sbChatsEarly instanceof Promise && performance.getEntriesByName('sb-chats-early').length === 1`), "the next UI reads its chats as the page loads (chats-early.js)");
+  }
   // ---- N1: the agent chooser's Open model card (Claude/Codex in the tab, lp-proto=1): open models are reachable
   //  (they weren't: the header's status opened only Claude and Codex); and where the chooser can't load, the status
   //  opens its popover (it never opened in that mode)
   {
-    // (a stand-in for /linux-proto/client.mjs, the prototype's in-tab agents (not part of the site): its chooser's DOM)
-    const STAND_IN = `const AG = { claude: { name: "Claude in browser", short: "Claude" }, codex: { name: "Codex in browser", short: "Codex" } }; const chats = {};
-export function offer(p) { p.ready?.({ agentOf: (id) => (chats[id] ? AG[chats[id]] : null), showChat: () => {}, turn: () => ({ interrupt() {}, answer() {}, done: Promise.resolve() }),
-  choose: (id) => new Promise((done) => { const el = (t, c, x) => Object.assign(document.createElement(t), { className: c ?? "", textContent: x ?? "" }); const dlg = el("div", "lp-dlg"), box = el("div", "lp-box"), two = el("div", "lp-two");
-    for (const [aid, a] of Object.entries(AG)) { const b = el("button", "lp-opt lp-agent", a.short); b.onclick = () => { chats[id] = aid; dlg.remove(); done(aid); }; two.append(b); }
-    const row = el("div", "lp-row"), c = el("button", "", "Cancel"); c.onclick = () => { dlg.remove(); done(null); }; row.append(c); box.append(el("h2", "", "Agent for this chat"), two, row); dlg.append(box); document.body.append(dlg); }) }); }`;
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*/linux-proto/*" }] });
-    fetchRoute = (url) => (/\/linux-proto\/client\.mjs/.test(url) ? { responseCode: 200, type: "text/javascript", body: STAND_IN } : { responseCode: 404, body: "" });
+    // (the in-browser agents' chooser is the page's own (page/linux-frame.ts); this loopback page is given a loopback Linux
+    //  origin (workspace/linux-origin.ts), never loaded here: no turn is sent)
     await fresh(1600, { query: "&ui=next&chat" });
-    await ev(`(localStorage.setItem('lp-proto', '1'), true)`);
+    await ev(`(localStorage.setItem('lp-proto', '1'), localStorage.setItem('lp-linux-origin', 'http://localhost:1'), true)`);
     await send("Page.reload");
     await sleep(500);
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
@@ -555,8 +613,8 @@ export function offer(p) { p.ready?.({ agentOf: (id) => (chats[id] ? AG[chats[id
     ok("N1-chooser-picker", pk.picker && !pk.chooser, "the Open model card: the chooser closes, the open models' picker opens", pk);
     await ev(`(() => { const h = ${picker}; [...(h?.parentElement?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Cancel')?.click(); return true; })()`);
     await sleep(300);
-    // (the chooser's code not there (a site without it): the status's popover instead)
-    fetchRoute = () => ({ responseCode: 404, body: "" });
+    ok("N1-chooser-noframe", await ev(`!document.querySelector('.lp-panel') && !document.querySelector('iframe[src*="/linux/frame"]')`), "choosing never makes the Linux frame: it waits for a turn or >_");
+    // (no Linux origin for this page (a hosted origin without one, PROD): the status's popover instead)
     await fresh(1600, { query: "&ui=next&chat" });
     await ev(`(localStorage.setItem('lp-proto', '1'), true)`);
     await send("Page.reload");
@@ -566,14 +624,13 @@ export function offer(p) { p.ready?.({ agentOf: (id) => (chats[id] ? AG[chats[id
     await ev(`(document.getElementById('who').click(), true)`);
     await until(`!document.getElementById('who-info').hidden`, 10000).catch(() => {});
     const pop = await ev(`({ shown: !document.getElementById('who-info').hidden, om: !!document.querySelector('#who-info .om-who-use'), expanded: document.getElementById('who').getAttribute('aria-expanded') })`);
-    ok("N1-who-fallback", pop.shown && pop.om && pop.expanded === "true", "lp-proto with no chooser to load: the status opens its popover, with the open models' entry", pop);
-    fetchRoute = null;
-    await send("Fetch.disable");
+    ok("N1-who-fallback", pop.shown && pop.om && pop.expanded === "true", "lp-proto with no Linux origin for this page: the status opens its popover, with the open models' entry", pop);
   }
   // ---- N1: the classic page as it was: no Home, the address left alone, the Agents title and its switch, the wordmark
   {
     await fresh(1600, { query: "" });
     const k = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { next: document.body.classList.contains('ui-next'), home: document.body.classList.contains('file-main'), search: location.search, brand: d('#brand'), agents: d('nav.side .brand > span.brand-name'), sw: !!document.querySelector('nav.side .sb-mode'), wordmark: d('.top .wordmark'), homeSec: d('#home'), x: d('#chat-close'), arts: document.getElementById('arts-top').hidden, main: document.querySelector('main').getBoundingClientRect().width }; })()`);
+    ok("N1b-classic", await ev(`window.__sbChatsEarly === undefined && window.__sbPageBuild === undefined && document.getElementById('page-reload').hidden && document.getElementById('stop').textContent.startsWith('Stop ') && document.getElementById('stop').textContent !== 'Stop '`), "the classic page: no early chats' read, no build check, its Stop named after the agent, as before");
     ok("N1-classic", !k.next && !k.home && k.search === "?speed=20" && k.brand === "none" && k.agents !== "none" && k.sw && k.wordmark !== "none" && k.homeSec === "none" && k.x === "none" && k.arts && k.main > 600, "the classic page: no Home, its address left alone, Agents and its switch, the wordmark; none of the next UI's header", k);
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
