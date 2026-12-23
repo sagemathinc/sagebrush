@@ -273,3 +273,4 @@ vector refused refused 2*T + 1
 symbols refused refused refused
 symbols refused refused refused
 entries (T, g*T) (T, 0, 1/2)
+relative (2*b + 1, s*b + 1, 2*b + 1, 2*b + 1) refused refused

@@ -326,3 +326,6 @@ for k in CyclotomicField(3), GF(4,'h'):
     print("symbols", entries(lambda: vector(Frac(k['T']),[x,y])), entries(lambda: k['T'](x+1)), entries(lambda: Frac(k['T'])(x*T)))
 F = Frac(QuadraticField(2,'g')['T'])
 print("entries", vector(F,[T,sqrt(2)*T]), vector(F,{0:T,2:1/2}))
+# a vector's entries are coordinates over the base field of a relative number field
+N.<s> = QuadraticField(2); L.<b> = N.extension(polygen(N, 'y')^2 - 3)
+print("relative", entries(lambda: (L(vector([1,2])), L(vector(N,[1,s])), L(vector(GF(7),[1,2])), L([1,2]))), entries(lambda: L(vector([1,2,3]))), entries(lambda: L(vector([3]))))
