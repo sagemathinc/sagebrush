@@ -32,6 +32,7 @@ import { startInterpreter, runCells, type Mode } from "./reactive-session";
 import { collect, interactError, reportText, summary } from "./board-run";
 import { oneLine, textLines } from "./terminal-text";
 import { writeReplacing } from "./fs-write";
+import { dropNotes, parseExact, stringifyExact } from "./exact-json";
 import { confinedPath, setConfine } from "./runtime/modules";
 
 const USAGE = `usage: sagebrush notebook run FILE.ipynb [--json] [--timeout S] [--write] [--confine DIR]... [--until-stdin-ends]
@@ -100,9 +101,10 @@ const joinText = (t: unknown) => (Array.isArray(t) ? t.join("") : typeof t === "
 /** A notebook's JSON read for running: its code cells (key = the cell's id), its mode and seed; or why it can't be. */
 export function readNotebook(text: string): { nb: any; mode: Mode; seed: string; newSeed: boolean; cells: { key: string; code: string; index: number }[] } | Error {
   let nb: any;
-  try { nb = JSON.parse(text); } catch (e: any) { return new Error(`not JSON: ${e?.message ?? e}`); }
+  try { nb = parseExact(text); } catch (e: any) { return new Error(`not JSON: ${e?.message ?? e}`); }
   if (!nb || typeof nb !== "object" || Array.isArray(nb) || !Array.isArray(nb.cells)) return new Error("not a Jupyter notebook (nbformat 4): no cells");
-  if (nb.nbformat !== undefined && nb.nbformat !== 4) return new Error(`nbformat ${JSON.stringify(nb.nbformat)}: only nbformat 4 is run (open it in Sagebrush and save it first)`);
+  if (nb.nbformat !== undefined && nb.nbformat !== 4) return new Error(`nbformat ${stringifyExact(nb.nbformat)}: only nbformat 4 is run (open it in Sagebrush and save it first)`);
+  dropNotes(nb);
   const seen = new Set<string>(), cells: { key: string; code: string; index: number }[] = [];
   for (const [index, c] of nb.cells.entries()) {
     if (!c || typeof c !== "object" || c.cell_type !== "code") continue;
@@ -217,7 +219,7 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
     nb.metadata = { ...md, sagebrush: { ...sb, seed } };
     try {
       const target = at(file);
-      writeReplacing(dirname(target), basename(target), new TextEncoder().encode(JSON.stringify(nb, null, 1)));
+      writeReplacing(dirname(target), basename(target), new TextEncoder().encode(stringifyExact(nb, 1)));
     } catch (e: any) { say(`could not write ${file}: ${e?.code ?? e?.message ?? e}`); return 1; }
     wrote = true;
   }

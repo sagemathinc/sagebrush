@@ -175,7 +175,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
   const cli = join(__dirname, "..", "src", "cli.js");
   const src = [
     "Integers(1);",
-    "P<a, b, c> := PolynomialRing(Rationals(), 3);",
+    "P<a, b, c> := PolynomialRing(Rationals(), [1, 2, 3]);",
     "K := Integers(); K`__class__;",
     "x := 5; x`real;",
     "assigned x`real;",
@@ -214,7 +214,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
   const flat = out.replace(/\s+/g, " ");
   for (const said of [
     "Runtime error in 'Integers': Integers(1), the zero ring, is not supported yet",
-    "Runtime error in 'PolynomialRing': PolynomialRing in more than one variable (or with weights) is not supported yet",
+    "Runtime error in 'PolynomialRing': PolynomialRing with weights, an explicit order or an invalid rank is not supported yet",
     "Runtime error in `: the attribute __class__ of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute real of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute f of this object (not a record) is not supported yet",
@@ -654,11 +654,11 @@ test("constructors name< ... > parse; those not implemented yet raise at run tim
     "Q, f := quo< G | H >;",
     "G<a, b> := Group< a, b | a^2 = b^3, (a*b)^5 >;",
     "h := hom< A -> B | <1, 2>, <2, 4> >;",
-    "I := ideal< R | x^2 - y, sub< S | 1 > >;",
   ]) {
     const out = py(src);
     assert.match(out, /_m\._unsupported\("[A-Za-z]+", \(1, \d+\)\)/, src);
   }
+  assert.match(py("I := ideal< R | x^2 - y, sub< S | 1 > >;"), /_m\._ideal\(R, \[.*_m\._group_ctor\("sub", S,/);
   // (sub< G | ... > and PermutationGroup< n | ... > are permutation groups now; their generators are evaluated in the
   // group's context, a lambda, so that a cycle written there is made: (1, 9) is the constructor's position)
   assert.match(py("H := sub< G | x, y >;"), /_m\._group_ctor\("sub", G, lambda: \[x, y\], \(1, 9\)\)/);
