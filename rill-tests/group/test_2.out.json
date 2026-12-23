@@ -737,6 +737,204 @@
    "status": 0,
    "stderr": "",
    "stdout": "x y \n4 6 \n x  y \n14 16 \nx y   \n4 6 0 \nx y \n1 2 \n"
+  },
+  {
+   "id": "one-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\n[1]  TRUE FALSE FALSE\n[1] TRUE\n[1]  TRUE FALSE FALSE\n[1]  TRUE FALSE FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "one-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE    NA FALSE\n[1] TRUE   NA TRUE\n   z <NA>    z \nTRUE   NA TRUE \n    z  <NA>     z \nFALSE    NA FALSE \n   z \nTRUE \n<NA> \n  NA \n"
+  },
+  {
+   "id": "one-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   z    z \nTRUE TRUE \n[1] NA NA\n[1] NA NA\nnamed logical(0)\n[1] NA NA\n[1] NA NA\n"
+  },
+  {
+   "id": "one-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n[1] TRUE TRUE\n[1] TRUE TRUE\n[1] NA NA\n   a    b    c \nTRUE TRUE TRUE \n    a     b \nFALSE FALSE \n"
+  },
+  {
+   "id": "one-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   d    e    h \nTRUE TRUE TRUE \n   d    e    h \nTRUE   NA TRUE \n[1]  TRUE FALSE FALSE\n[1]  TRUE FALSE FALSE\n[1]  TRUE FALSE FALSE\n[1]  TRUE    NA FALSE\n"
+  },
+  {
+   "id": "one-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1] TRUE\n[1]  TRUE FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE TRUE\n   z    z \nTRUE TRUE \n[1] TRUE TRUE\n"
+  },
+  {
+   "id": "one-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "one-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE   NA TRUE\n[1] TRUE TRUE\n[1] TRUE TRUE\n[1] TRUE TRUE\n[1] FALSE\nz z \n1 2 \nz z \n1 1 \n[1] k k\nLevels: k\n    a     b \n TRUE FALSE \n"
+  },
+  {
+   "id": "one-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b \n-1 -2 \na b \n1 2 \n   a    b \n-1.5 -3.0 \n    a     b \nFALSE FALSE \nattr(,\"names\")\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "one-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE\n[1]  TRUE  TRUE FALSE\n[1] FALSE FALSE FALSE FALSE\n    a     b \n TRUE FALSE \n   a    b \nTRUE   NA \n    a     b \n TRUE FALSE \n    a     b \n TRUE FALSE \n1 \n3 \n[1] 1 1 2 2\n 1  2 \nNA NA \n   1    2 \n\"aa\" \"bb\" \n  p q\n1 1 1\n2 1 1\n    1     2 \n19725 19726 \n1 2 3 4 \n1 2 1 2 \nlogical(0)\n[1] \"group length is 0 but data length > 0\"\n[1] \"arguments must have same length\"\n   m \nTRUE \n"
+  },
+  {
+   "id": "one-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    m     q \n TRUE FALSE \n   a    b \nTRUE TRUE \n    z     z \nFALSE FALSE \n z  z \nNA NA \n[1] TRUE TRUE\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "one-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 2\n[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "one-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 3 \n1 1 1 \n"
+  },
+  {
+   "id": "mix-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"FALSE\" \"FALSE\"\n    x \nFALSE \n[1] TRUE TRUE TRUE\n  1   2   3 \n\"x\" \"y\"  NA \n[1] 0\n       1        2        3 \n\"factor\" \"factor\"      \"0\" \n"
+  },
+  {
+   "id": "mix-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE  TRUE\n1 2 3 4 \n0 0 0 0 \n[1] TRUE TRUE TRUE\n[1] TRUE\nnamed integer(0)\n   x \nTRUE \n"
+  },
+  {
+   "id": "mix-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"y\" \"y\"\n[1] TRUE TRUE\ninteger(0)\n     1      2      3      4 \n\"Date\" \"Date\" \"Date\" \"Date\" \n[1]   NA TRUE\n[1] 1 3\n"
+  },
+  {
+   "id": "mix-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE   NA TRUE\n   a    b \nTRUE TRUE \n< table of extent 0 >\nNULL\n$a\n[1] \"p\" \"p\"\n\n$b\n[1] NA  \"q\"\n\n[1] TRUE\n"
+  },
+  {
+   "id": "mix-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n a  b \nNA NA \ninteger(0)\n    p     q     r       \nFALSE FALSE FALSE  TRUE \nlogical(0)\n\nFALSE \n    2 \n"
+  },
+  {
+   "id": "mix-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nFALSE \n    3 \n\nFALSE \n    3 \n[1] TRUE TRUE   NA\n[1] TRUE   NA TRUE TRUE\n[1] TRUE TRUE TRUE\n[1] NA NA NA\n"
+  },
+  {
+   "id": "mix-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b \nNA NA \n$`1`\nNULL\n\n$`2`\nNULL\n\n$`3`\nNULL\n\n$`4`\nNULL\n\n[1] 3\n    p     q     r \nFALSE  TRUE FALSE \n[1] \"NA\" \"NA\"\nNULL\n"
+  },
+  {
+   "id": "mix-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\nlogical(0)\n[1] NA NA\n[1] FALSE FALSE    NA\nlogical(0)\n  a   b \n\"n\" \"n\" \n"
+  },
+  {
+   "id": "mix-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n   e    e \nTRUE TRUE \n   m    n \nTRUE TRUE \n    a     b     c \nFALSE FALSE  TRUE \n[1] FALSE FALSE FALSE\n    a     b \nFALSE FALSE \n"
+  },
+  {
+   "id": "mix-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n  m   n \n\"y\" \"n\" \n1 2 3 4 \n0 0 0 0 \nlogical(0)\n$`1`\n[1] \"factor\"\n\n   z <NA>    z \nTRUE   NA TRUE \n"
+  },
+  {
+   "id": "mixb-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\n[1] TRUE TRUE TRUE\n[1] \"TRUE\" \"TRUE\"\n  1   2   3   4 \n\"p\"  NA \"p\" \"q\" \na b \n2 2 \ninteger(0)\n"
+  },
+  {
+   "id": "mixb-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \n4 \nNULL\n[1] FALSE  TRUE  TRUE\nlogical(0)\n\nFALSE \n    3 \n  p   q   r \n\"n\" \"n\" \"n\" \n"
+  },
+  {
+   "id": "mixb-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n    e     e \nFALSE FALSE \n   b\na    1 2\n  u  1 1\n  v NA 2\n[1] NA NA NA\n 1  2  3 \nNA NA NA \n    a     b \nFALSE FALSE \n"
+  },
+  {
+   "id": "mixb-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] FALSE\n  1\n1 0\n2 0\n1 2 3 \n0 0 0 \n[1] \"n\" \"n\"\n    w       \nFALSE  TRUE \n"
+  },
+  {
+   "id": "mixb-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   b\na   1 2\n  u 1 1\n  v 1 1\n$`1`\nNULL\n\n$`2`\nNULL\n\n$`3`\nNULL\n\n$`4`\nNULL\n\n$`5`\nNULL\n\n$`6`\nNULL\n\n    1 \n\"p-p\" \n   m    n \nTRUE TRUE \n1 \n0 \n1 \n1 \n"
+  },
+  {
+   "id": "mixb-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\nNULL\n\n$b\nNULL\n\n[1] \"n\" \"n\"\n[1] FALSE FALSE\n[1] FALSE FALSE\nlogical(0)\n[1] 1\n"
+  },
+  {
+   "id": "mixb-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE\n[1] TRUE\n$`1`\nNULL\n\n$`2`\nNULL\n\n$`3`\nNULL\n\nNULL\n   x <NA>    x \n \"n\"   NA  \"n\" \n[1] 1\n"
+  },
+  {
+   "id": "mixb-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n0 0 \n1 2 3 \n0 1 0 \n\nFALSE \n    2 \n$a\n[1] \"2024-01-01-2024-01-03\"\n\n$b\n[1] \"2024-01-02-2024-01-04\"\n\n   z \nTRUE \n\nFALSE \n    2 \n"
+  },
+  {
+   "id": "mixb-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b     c \nFALSE FALSE FALSE \n[1] TRUE TRUE\n\nFALSE  TRUE \n    1     1 \n[1] 0\n[1] NA\n[1] FALSE  TRUE  TRUE\n"
+  },
+  {
+   "id": "mixb-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n[1] \"a\" \"b\" \"c\"\n[1] TRUE TRUE\n1 2 \n0 0 \n   e <NA>    e \nTRUE   NA TRUE \n"
   }
  ],
  "file": "rill-tests/group/test_2.R",

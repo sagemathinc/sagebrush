@@ -547,9 +547,8 @@ def _cells(run, fs, titles, n, every, each, vals, at):
     with mem.reserve(count, "character", *temporaries, (2 * count, "list"), (names, "character"), extra_bytes=extra):
         rows_of = [[] for _ in range(count)]
         codes = _combined(fs)
-        if every:
-            # (a data frame's rows are dealt by split(), which recycles the groups, R 4.5.3)
-            _check_lengths(run, n, codes, PLAIN, ("lapply", "split", "split.data.frame", "split.default"))
+        # (split() deals the rows, recycling the groups; tapply() has let other lengths through for a classed value only)
+        _check_lengths(run, n, codes, PLAIN, ("lapply", "split", *(("split.data.frame",) if every else ()), "split.default"))
         for i in range(n):
             c = codes[i % len(codes)]
             if c is not None:
@@ -659,9 +658,11 @@ def _tapply(run, args):
         n, take = 0, None
     else:
         n, take = _taker(x, "tapply()")
-    # (a data frame's groups may have any length; its empty ones are data frames of no rows, and FUN is called on them)
+    # (the groups of a value with a class, a data frame, a factor or a Date, may have any length, R 4.5.3; a data frame's
+    # empty ones are data frames of no rows, and FUN is called on them)
     every = is_df(x)
-    if not every and any(len(f.data) != n for f in fs):
+    recycled = every or x is not NULL and "class" in (x.attrs or {})
+    if not recycled and any(len(f.data) != n for f in fs):
         raise run.error("arguments must have same length", call)
     if x is NULL:
         raise NotSupported("tapply() of NULL")
@@ -1301,6 +1302,10 @@ def compare_factors(sess, call, args):
     if nx and ny and max(nx, ny) % min(nx, ny):
         # (R warns twice, of calls of its own)
         raise NotSupported("comparing a factor with a value whose length doesn't divide")
+    single = None if both or ranked else x if not is_factor(x) and nx == 1 else y if not is_factor(y) and ny == 1 else None
+    if single is not None and single.attrs and "dim" in single.attrs:
+        # (R compares it with the levels, whose number the array then has to have, R 4.5.3)
+        raise NotSupported("comparing a factor with an array of one element")
     if both:
         a, b = list(levels_of(x)), list(levels_of(y))
         # (== and != of a first operand of one element take any second one, R 4.5.3: factor("a") == factor("b") is FALSE)
@@ -1320,7 +1325,20 @@ def compare_factors(sess, call, args):
                 if both:
                     raise NotSupported("comparing two factors with an NA level")
                 _na_level_compared(out, v[1], w, op)
-        return out
+        return out if single is None or single.type != "character" else _spread(out, x if single is y else y, single)
+
+
+def _spread(out, f, single):
+    """== or != of factor f and one string, its names as R 4.5.3 gives them: the string is compared with the levels, and the
+    result spread over the codes, so only a named string beside a factor of one level leaves its name, on each element
+    that isn't missing."""
+    levels, name = levels_of(f), names_of(single)
+    out.attrs = None
+    if name is not None and len(levels) == 1:
+        if None in levels:
+            raise NotSupported("comparing a factor with an NA level with this value")
+        out.attrs = {"names": chr_([None if c is None else name.data[0] for c in f.data])}
+    return out
 
 
 def _levels_differ(method, call, frames):
@@ -1354,7 +1372,7 @@ def _na_level_compared(out, at, other, op):
     if other is NULL or not k:
         return
     m, n = len(other.data), max(at) + 1
-    if k % m or n > k or any(e is None for e in other.data) or m > 1:
+    if k % m or n > k or any(e is None or e != e for e in other.data) or m > 1:
         raise NotSupported("comparing a factor with an NA level with this value")
     for i in at:
         out.data[i] = op == "!="

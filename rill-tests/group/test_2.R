@@ -1006,3 +1006,283 @@ interaction(s("a", 1:2), s("b", 3:4), drop = s("d", FALSE), sep = s("s", "-"), l
 #-- tapply-own-wrappers
 f <- function(...) tapply(...); g <- c("x", "y", "x", "y"); f(1:4, g, sum); f(1:4, INDEX = g, FUN = function(v, ...) sum(v, ...), 10)
 h <- function(v, g) { r <- tapply(v, g, function(e) { v <<- 0; sum(e) }); c(r, v) }; h(1:4, g); i <- 0; tapply(1:4, g, function(v) { i <<- i + 1; i })
+#-- one-1
+f <- factor(c(u = "b", v = "a", w = "c"))
+x <- c(a = "a", b = "b")
+f == "b"
+"b" == f
+f[1] == "b"
+f == x["b"]
+x["b"] == f
+f[1] == x["b"]
+#-- one-2
+g <- factor(c("b", NA, "c"))
+k <- factor(c(p = "k", q = NA, r = "k"))
+z <- factor(c("a", "b"), levels = character(0))
+x <- c(a = "a", b = "b")
+s <- c(z = "k")
+g == x["b"]
+k == "k"
+k == s
+s != k
+k[1] == s
+k[2] == s
+#-- one-3
+k <- factor(c(p = "k", q = NA, r = "k"))
+k0 <- factor(c("k", "k"))
+z <- factor(c("a", "b"), levels = character(0))
+s <- c(z = "k")
+k0 == s
+k0 == NA
+k0 == c(y = NA)
+k0[0] == s
+z == s
+z == "a"
+#-- one-4
+f <- factor(c(u = "b", v = "a", w = "c"))
+k <- factor(c(p = "k", q = NA, r = "k"))
+z <- factor(c("a", "b"), levels = character(0))
+x <- c(a = "a", b = "b")
+s <- c(z = "k")
+n <- c(m = 1)
+num <- factor(c(1, 1))
+z[0] == s
+num == n
+n == num
+num == c(m = NaN)
+f == c(a = "b", b = "a", c = "c")
+f[1:2] == x
+#-- one-5
+f <- factor(c(u = "b", v = "a", w = "c"))
+g <- factor(c("b", NA, "c"))
+f == c(d = "b", e = "a", h = "c")
+g == c(d = "b", e = "a", h = "c")
+f == factor("b", levels = c("a", "b", "c"))
+f == f[1]
+f[1] == f
+f[1] == g
+#-- one-6
+z <- factor(c("a", "b"), levels = character(0))
+o <- ordered(c("lo", "hi"), c("lo", "hi"))
+o == c(z = "lo")
+o[1] == c(z = "lo")
+o < c(z = "hi")
+o[1] < c(z = "hi")
+ordered("a") < c(z = "a")
+ordered(c("a", "a")) <= c(z = "a")
+ordered(c("a", "a")) == c(z = "a")
+ordered(c(q = "a", r = "a")) <= "a"
+#-- one-7
+o <- ordered(c(a = "lo", b = "hi"), c("lo", "hi"))
+o == "lo"
+o < "hi"
+o[1] == o
+#-- one-8
+f <- factor(c(u = "b", v = "a", w = "c"))
+k <- factor(c(p = "k", q = NA, r = "k"))
+k0 <- factor(c("k", "k"))
+z <- factor(c("a", "b"), levels = character(0))
+x <- c(a = "a", b = "b")
+s <- c(z = "k")
+k == k[1]
+k0 == k[1]
+k[1] == k0
+k[1] == factor(c("k", "k"))
+f[1] == factor("k")
+which(k0 == s)
+ifelse(k0 == s, 1, 0)
+k0[k0 == s]
+sapply(names(x), function(z) x[z] == f[2])
+#-- one-9
+b <- tapply(1:2, c("a", "b"), sum)
+-b
++b
+-(b * 1.5)
+!b
+#-- one-10
+f <- factor(c(u = "b", v = "a", w = "c"))
+k <- factor(c(p = "k", q = NA, r = "k"))
+k0 <- factor(c("k", "k"))
+z <- factor(c("a", "b"), levels = character(0))
+x <- c(a = "a", b = "b")
+n <- c(m = 1)
+num <- factor(c(1, 1))
+f == c("b", "a", "c")
+f == c("b", "a", "z")
+f[c(1, 2, 1, 2)] == x
+k0 == c(a = "k", b = "l")
+k[1:2] == c(a = "k", b = "l")
+k0[1] == c(a = "k", b = "l")
+f[1] == c(a = "b", b = "l")
+tapply(ordered(c("a", "b", "a")), 1, length)
+tapply(ordered(c("a", "b", "a")), c(1, 1, 2, 2))
+tapply(factor("a")[0], c(1, 1, 2, 2), length)
+tapply(factor(c("a", "b", "a", "b")), 1:2, function(v) paste(v, collapse = ""))
+tapply(as.Date("2024-01-01") + 0:3, list(1:2, c("p", "p", "q", "q")), length)
+tapply(as.Date("2024-01-01") + 0:3, 1:2, max)
+tapply(factor(c("a", "b", "a", "b")), 1:4, as.integer)
+tapply(factor("a")[0], character(0), length)
+tryCatch(tapply(factor("a"), character(0), length), error = function(e) conditionMessage(e))
+tryCatch(tapply(1:3, 1:2, length), error = function(e) conditionMessage(e))
+num[1] == n
+#-- one-11
+k <- factor(c(p = "k", q = NA, r = "k"))
+k0 <- factor(c("k", "k"))
+z <- factor(c("a", "b"), levels = character(0))
+num <- factor(c(1, 1))
+num == c(m = 1, q = 2)
+factor(c(1, 2)) == c(a = 1, b = 2)
+k0 == c(z = "u")
+k0 == c(z = NA_character_)
+factor(c(TRUE, TRUE)) == c(t = TRUE)
+k0 == c(t = TRUE)
+#-- one-12
+f <- factor(c(u = "b", v = "a", w = "c"))
+g <- factor(c("b", NA, "c"))
+x <- c(a = "a", b = "b")
+d <- data.frame(g = f, v = 1:3)
+d$g[2] == x["a"]
+d[d$g == x["a"], "v"]
+sum(d$g == "a")
+subset(d, g == x["a"])$v
+#-- one-13
+tapply(addNA(factor(c("a", NA, "b"))), 1:3, length)
+#-- mix-14
+paste("m" == ordered(c("lo","hi"),c("lo","hi")))
+(c(x="NA") == factor("a")) & TRUE
+unlist(list(factor(c("b","a","c")) != TRUE))
+tapply(ordered(c("x","y")), factor(1:2,levels=1:3), function(v) paste(v, collapse = "-"))
+sum(factor("b",levels=c("a","b")) == 1, na.rm = TRUE)
+tapply(factor(c("p",NA,"p","q")), factor(1:2,levels=1:3), function(v) class(v)[1], default = 0)
+#-- mix-15
+is.na("k" == factor(c(TRUE,FALSE,NA)))
+tapply(factor("a")[0], 1:4, function(v) paste(v, collapse = "-"), default = 0)
+factor(c(1,2,1)) != "m"
+(factor("b",levels=c("a","b")) != "k") & TRUE
+which(c(z="k") == factor(c(1,1)))
+(factor("a") != c(x="NA")) & TRUE
+#-- mix-16
+ifelse(ordered(c("lo","hi"),c("lo","hi")) != "k", "y", "n")
+(factor(c(u="b",v="a")) == factor(c(u="b",v="a"))) & TRUE
+which(factor(character(0)) == c(z="k"))
+tapply(as.Date("2024-01-01")+0:3, 1:4, function(v) class(v)[1], default = 0)
+c(factor("NaN") == NA, TRUE)
+which(factor("NaN") != factor(c("k",NA,"k")))
+#-- mix-17
+c(c(z="a") != factor(c(TRUE,FALSE,NA)), TRUE)
+!(factor(c("1","x")) == c(a="a",b="b"))
+table(factor(c(TRUE,FALSE,NA)) == NA_character_)
+names(factor(c(1,1)) != NaN)
+tapply(factor(c("p",NA,"p","q")), c("a","b","a","b"), as.character, simplify = FALSE)
+!(factor("a") == 1)
+#-- mix-18
+names(c(w=2L) == factor(c(TRUE,FALSE,NA)))
+tapply(factor("a")[0], c("a","b","a","b"), length)
+which(addNA(factor(c("a",NA,"b"))) == TRUE)
+c(c(p="b",q="a",r="c") != factor(c("b","a","c")), TRUE)
+unlist(list(factor(c(1,1)) == character(0)))
+table(c(z="lo") == ordered(c("m","m")))
+#-- mix-19
+table(factor(c("b","a","c")) == "NaN")
+table(c("a","b","c") == factor(c(1,2,1)))
+!(c(x="NA") == factor(c(TRUE,FALSE,NA)))
+c(factor(c("k",NA,"k")) == factor(c("k","k","k")), TRUE)
+unlist(list(addNA(factor(c("a",NA,"b"))) != c(m=1)))
+(factor(c("b","a","c")) == NA) & TRUE
+#-- mix-20
+tapply(factor("a")[0], c("a","b","a","b"), as.character)
+tapply(factor("a")[0], 1:4, as.character, simplify = FALSE)
+sum(c(e="x") != factor(c("k","k","k")), na.rm = TRUE)
+!(factor("a") != c(p="b",q="a",r="c"))
+paste(NA_character_ == ordered(c("lo","hi"),c("lo","hi")))
+names(factor(c(1,1)) == c(m=1))
+#-- mix-21
+is.na(factor(character(0)) == "k")
+tapply(factor("a")[0], character(0), function(v) v[1])
+unlist(list(NA_character_ != ordered(c("m","m"))))
+unlist(list(c(w=2L) == factor(c(TRUE,FALSE,NA))))
+is.na(c(m=1,n=2) != factor(character(0)))
+ifelse(c(a="a",b="b") == ordered(c("m","m")), "y", "n")
+#-- mix-22
+rev(factor("b",levels=c("a","b")) == c(z="lo"))
+(c(e="x") != factor(c(1,1))) & TRUE
+!(c(m=1,n=2) == factor(c(u="b",v="a")))
+is.na(factor(c(TRUE,FALSE,NA)) == c(a=1,b=2,c=3))
+unlist(list(addNA(factor(c("a",NA,"b"))) == c(t=TRUE)))
+c(a="a",b="b") == ordered(c("lo","hi"),c("lo","hi"))
+#-- mix-23
+unlist(list(factor("NaN") == NA))
+ifelse(factor(c(1,1)) == c(m=1,n=2), "y", "n")
+tapply(as.Date("2024-01-01")+0:3, 1:4, function(v) sum(is.na(v)))
+(factor(character(0)) == NA) & TRUE
+tapply(factor(c("p",NA,"p","q")), 1, function(v) class(v)[1], simplify = FALSE)
+!(c(z="lo") == factor(c("k",NA,"k")))
+#-- mixb-24
+!(c(x="NA") != factor(c("b","a","c")))
+rev(c(x="NA") != addNA(factor(c("a",NA,"b"))))
+paste(factor(c("1","x")) != "m")
+tapply(factor(c("p",NA,"p","q")), 1:4, as.character)
+tapply(as.Date("2024-01-01")+0:3, c("a","b","a","b"), length)
+which(factor(character(0)) == "k")
+#-- mixb-25
+tapply(as.Date("2024-01-01")+0:3, 1, length)
+names(c(e="x") != factor(c(TRUE,FALSE,NA)))
+c(c(z="a") == factor(c(u="b",v="a")), TRUE)
+is.na(character(0) == factor(character(0)))
+table(factor(c("b","a","c")) == 1)
+ifelse(factor(c("k","k","k")) == c(p="b",q="a",r="c"), "y", "n")
+#-- mixb-26
+names(factor(character(0)) == c(z="a"))
+is.na(ordered(c("m","m")) == c(e="x"))
+tapply(factor(c("p",NA,"p","q")), list(a=c("u","v"),b=c(1,1,2,2)), as.integer)
+(NA_character_ == factor(c("k","k","k"))) & TRUE
+tapply(factor("a")[0], factor(1:2,levels=1:3), as.character)
+!(c(a="a",b="b") != factor(c("1","x")))
+#-- mixb-27
+names(factor("NaN") != 1:3)
+unlist(list(factor("a") == "k"))
+tapply(as.Date("2024-01-01")+0:3, list(1:2,1), function(v) sum(is.na(v)))
+tapply(factor("a")[0], factor(1:2,levels=1:3), as.character, default = 0)
+ifelse(ordered(c("lo","hi"),c("lo","hi")) == "NaN", "y", "n")
+c(factor("NaN") == c(w=2L), TRUE)
+#-- mixb-28
+tapply(as.Date("2024-01-01")+0:3, list(a=c("u","v"),b=c(1,1,2,2)), length)
+tapply(factor("a")[0], 1:6, length, simplify = FALSE)
+tapply(factor(c("p",NA,"p","q")), c(1,NA), function(v) paste(v, collapse = "-"), default = 0)
+!(c(m=1,n=2) == ordered(c("m","m")))
+tapply(factor(c("p",NA,"p","q")), c(1,NA), function(v) sum(is.na(v)), default = 0)
+tapply(as.Date(NA), 1, function(v) sum(is.na(v)))
+#-- mixb-29
+tapply(factor("a")[0], c("a","b","a","b"), function(v) class(v)[1], simplify = FALSE)
+ifelse(c(t=TRUE) == factor(c(u="b",v="a")), "y", "n")
+is.na(factor(c("1","x")) == "m")
+is.na(c(t=TRUE) != ordered(c("lo","hi"),c("lo","hi")))
+factor("a") != character(0)
+sum(factor("NaN") != c(t=TRUE), na.rm = TRUE)
+#-- mixb-30
+unlist(list("m" != factor(c("b","a","c"))))
+is.na(factor("NaN") != NaN)
+tapply(factor("a")[0], factor(1:2,levels=1:3), function(v) paste(v, collapse = "-"), simplify = FALSE)
+names(factor("a") == TRUE)
+ifelse(c(x="NA") == factor(c("k",NA,"k")), "y", "n")
+sum(factor("a") == c(z="a"), na.rm = TRUE)
+#-- mixb-31
+tapply(as.Date("2024-01-01")+0:3, c("a","b","a","b"), function(v) sum(is.na(v)))
+tapply(factor(c("p",NA,"p","q")), factor(1:2,levels=1:3), function(v) sum(is.na(v)), default = 0)
+table(c(t=TRUE) == ordered(c("lo","hi"),c("lo","hi")))
+tapply(as.Date("2024-01-01")+0:3, c("a","b","a","b"), function(v) paste(v, collapse = "-"), simplify = FALSE)
+c(z="lo") != factor("a")
+table(factor(c("1","x")) == "m")
+#-- mixb-32
+factor(c("b","a","c")) == c(a=1,b=2,c=3)
+rev("k" != factor(c("1","x")))
+table(factor(c("1","x")) == c(m=1,n=2))
+sum(factor("NaN") == factor(c("b","a","c")), na.rm = TRUE)
+ifelse(factor("a") == NaN, "y", "n")
+!(c("a","b","c") == factor("a"))
+#-- mixb-33
+names(factor(c("b","a","c")) == c(a=1,b=2,c=3))
+names(factor(c("k","k","k")) == c(a=1,b=2,c=3))
+unlist(list(1 != factor(c(u="b",v="a"))))
+tapply(factor("a")[0], 1:2, function(v) sum(is.na(v)), default = 0)
+!(c(e="x") == factor(c("k",NA,"k")))
