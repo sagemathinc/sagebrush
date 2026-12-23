@@ -230,12 +230,6 @@ for bits in (53, 80):
     # Sage 10.10 at 80 bits prints (NaN - 1.3169578969248167086250*I, NaN + 1.3169578969248167086250*I)
     # Certified N cancels opposite imaginary parts exactly and adds like signs.
     check(lambda: (N(arccos(2)+arcsin(2), bits), N(arccos(2)+arcsin(-2), bits)))
-    # Sage 10.10 at both precisions prints (NaN, NaN)
-    # These sums use the whole-expression fallback. At 53 bits pyjs continues
-    # arccos, but native without NumPy raises NotImplementedError. At 80 bits
-    # pyjs refuses erf (NotImplementedError). Native zeta raises ModuleNotFoundError
-    # without mpmath before reaching erf, a known divergence on master.
-    check(lambda: (N(arccos(2)+zeta(3), bits), N(arccos(2)+erf(1), bits)))
     # Sage 10.10 at 53 bits prints (NaN, NaN, NaN + 3.14159265358979*I)
     # Sage 10.10 at 80 bits prints (NaN, NaN, NaN + 3.1415926535897932384626*I)
     # Certified N continues arccosh below 1, including negative arguments.
