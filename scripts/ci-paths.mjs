@@ -727,7 +727,7 @@ outputs.app_build = !appSkip || matches(appBuildPaths);
 // (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
 // (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
 // (records and size-gate too: GitHub-run required checks by design, never skipped by a plan (the coordinator, Dec 11 2026))
-export const SHADOW_ALWAYS = ["changes", "census", "records", "checks", "size-base", "size-gate", "ci"];
+export const SHADOW_ALWAYS = ["changes", "census", "records", "checks", "size-totals", "size-base", "size-gate", "ci"];
 // (path -> the jobs its changes need; the first matching rule of each path counts; a path no rule matches is unmapped)
 export const SHADOW_MAP = [
   { name: "matlab", re: /^lib\/_matlab/, jobs: ["language-node", "node-tests", "conformance"] },
@@ -739,7 +739,7 @@ export const SHADOW_MAP = [
   { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
 ];
-export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
+export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-totals", "size-base", "size-gate", "web-sync", "web-export",
   "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];
