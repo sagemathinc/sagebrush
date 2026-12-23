@@ -119,11 +119,6 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' and 'maximum' in MATLAB's own message; the line raises MATLAB:pmaxsize, as MATLAB R2026b does, for an array of 2^48 bytes or more, before anything is allocated"
  },
- "lib/_matlab.py :: _setfn :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "cummax and cummin's names and an output count: refuses no work"
- },
  "lib/_matlab.py :: _ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
   "class": "none",
   "owner": "MATLAB front end",
@@ -133,6 +128,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
+ },
+ "lib/_matlab.py :: cell2mat_ :: raise _err(\"cell2mat: C cannot contain cell arrays or function handles.\", \"MATLAB:cell2mat:UnsupportedCellContent\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "cell2mat's documented restriction (no nested cells)"
  },
  "lib/_matlab.py :: clock_n :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
   "class": "none",

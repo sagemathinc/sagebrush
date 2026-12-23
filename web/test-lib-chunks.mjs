@@ -98,6 +98,12 @@ const meg = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_eigs.py": "E =
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(meg.manifest.files["_matlab_eigs.py"] === "matlab-eigs" && meg.manifest.files["_matlab_eigs_extra.py"] === "matlab-more", "_matlab_eigs: matlab-eigs; a name that only starts alike stays in matlab-more");
 ok(meg.manifest.chunks["matlab-eigs"]?.src && !meg.manifest.chunks["matlab-eigs"].pre && !meg.manifest.modes.matlab.includes("matlab-eigs"), "matlab-eigs: sources only, and no mode's start fetches it");
+// (and the text functions, _matlab_more and _matlab_text, matlab-text, the same way)
+const mtx = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_more.py": "M = 1\n", "_matlab_text.py": "", "_matlab_str2num.py": "", "_matlab_arrays.py": "", "_matlab_sets.py": "", "_matlab_files.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(mtx.manifest.files["_matlab_more.py"] === "matlab-text" && mtx.manifest.files["_matlab_text.py"] === "matlab-text" && mtx.manifest.files["_matlab_files.py"] === "matlab-more", "_matlab_more and _matlab_text: matlab-text; _matlab_files stays in matlab-more");
+ok(mtx.manifest.files["_matlab_str2num.py"] === "matlab-text" && mtx.manifest.files["_matlab_sets.py"] === "matlab-arrays" && mtx.manifest.files["_matlab_arrays.py"] === "matlab-arrays", "_matlab_str2num: matlab-text; _matlab_sets: matlab-arrays, with setxor");
+ok(mtx.manifest.chunks["matlab-text"]?.src && !mtx.manifest.chunks["matlab-text"].pre && !mtx.manifest.modes.matlab.includes("matlab-text"), "matlab-text: sources only, and no mode's start fetches it");
 // (and the sparse matrices, _matlab_sparse, matlab-sparse, the same way)
 const msp = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_sparse.py": "S = 1\n", "_matlab_sparse_extra.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
@@ -120,6 +126,14 @@ const mf = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_matfun.py": "M 
 ok(mf.manifest.files["_matlab_matfun.py"] === "matlab-matfun" && mf.manifest.files["_matlab_matfun_extra.py"] === "matlab-more" && mf.manifest.files["_matlab_plot.py"] === "matlab-more", "_matlab_matfun: matlab-matfun; the others stay in matlab-more: " + JSON.stringify(mf.manifest.files));
 ok(mf.manifest.chunks["matlab-matfun"]?.src && !mf.manifest.chunks["matlab-matfun"].pre && !mf.manifest.modes.matlab.includes("matlab-matfun"), "matlab-matfun: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(mf.chunks.get(mf.manifest.chunks["matlab-matfun"].src.file).toString()).files)) === JSON.stringify(["_matlab_matfun.py"]), "its chunk holds exactly _matlab_matfun.py");
+for (const family of ["arguments", "arrays", "text", "fileio"]) {
+  const file = `_matlab_${family}.py`, group = `matlab-${family}`;
+  const { manifest, chunks } = libChunks({ "core.py": "", "_matlab.py": "", [file]: "M = 1\n", "_matlab_extra.py": "" },
+    { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+  const chunk = manifest.chunks[group];
+  ok(chunk?.src && !chunk.pre && Object.values(manifest.modes).every((start) => !start.includes(group)), group + " is source only and lazy");
+  ok(manifest.files[file] === group && Object.keys(JSON.parse(chunks.get(chunk.src.file).toString()).files).join() === file, group + " holds only " + file);
+}
 const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }, { py: rec({}), matlab: rec({ "py|_matlab": mod("_matlab.py"), "py|_matlab_lu": mod("_matlab_lu.py") }) }, "b");
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
 // (live data, fredapi, yfinance and their bridge _sbdata_live, is one group, mod-live-data: three top-level

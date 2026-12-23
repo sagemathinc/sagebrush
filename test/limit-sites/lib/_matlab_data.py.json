@@ -234,6 +234,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
  },
+ "lib/_matlab_data.py :: missing_ :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "The string and missing-value functions check their inputs and options as the pages give them; the memory needed for padding is admitted before it is made"
+ },
  "lib/_matlab_data.py :: rescale_ :: \"\"\"R = rescale(A, l, u, 'InputMin', m, 'InputMax', M): A's elements scaled linearly to [l, u] (0 and 1 by default) #0": {
   "class": "none",
   "owner": "matlab",

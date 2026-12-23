@@ -130,34 +130,6 @@
     ]
   },
   {
-    "name": "extractAfter",
-    "kind": "function",
-    "signature": "newStr = extractAfter(str, pat)",
-    "summary": "The text after a pattern or position.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "k = strfind(str, pat); str(k(1)+numel(pat):end) for a character vector.",
-    "tags": [
-      "text",
-      "strings"
-    ]
-  },
-  {
-    "name": "extractBefore",
-    "kind": "function",
-    "signature": "newStr = extractBefore(str, pat)",
-    "summary": "The text before a pattern or position.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "k = strfind(str, pat); str(1:k(1)-1) for a character vector.",
-    "tags": [
-      "text",
-      "strings"
-    ]
-  },
-  {
     "name": "fmincon",
     "kind": "function",
     "signature": "x = fmincon(fun, x0, A, b)",
@@ -168,19 +140,6 @@
     "alternative": "fminsearch for an unconstrained minimum, fminbnd for one variable on an interval, lsqnonneg for nonnegative least squares. General constraints have no solver in Sagebrush (a penalty term only approximates them, and can return an infeasible point).",
     "tags": [
       "optimization"
-    ]
-  },
-  {
-    "name": "fscanf",
-    "kind": "function",
-    "signature": "A = fscanf(fileID, formatSpec)",
-    "summary": "Reads formatted numbers from a text file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load for a numeric file; fgetl with str2double(strsplit(line)) for others.",
-    "tags": [
-      "files"
     ]
   },
   {
@@ -287,32 +246,6 @@
     "alternative": "Sage mode's MixedIntegerLinearProgram.",
     "tags": [
       "optimization"
-    ]
-  },
-  {
-    "name": "ismissing",
-    "kind": "function",
-    "signature": "TF = ismissing(A)",
-    "summary": "Which elements are missing (NaN, NaT, empty text and so on).",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "isnan for numeric arrays; cellfun(@isempty, C) for cell arrays of text.",
-    "tags": [
-      "data cleaning"
-    ]
-  },
-  {
-    "name": "issorted",
-    "kind": "function",
-    "signature": "tf = issorted(A)",
-    "summary": "Whether an array's elements are in sorted order.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "all(diff(x) >= 0) for a numeric vector, or isequal(x, sort(x)).",
-    "tags": [
-      "sorting"
     ]
   },
   {
@@ -448,20 +381,6 @@
     ]
   },
   {
-    "name": "strtok",
-    "kind": "function",
-    "signature": "[token, remain] = strtok(str, delimiters)",
-    "summary": "Splits text at the first delimiter into a token and the rest.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "strsplit, or regexp(str, '^\\s*(\\S+)(.*)$', 'tokens', 'once'); for one delimiter, k = strfind(str, d) and indexing.",
-    "tags": [
-      "text",
-      "strings"
-    ]
-  },
-  {
     "name": "sym",
     "kind": "function",
     "signature": "x = sym('x')",
@@ -525,19 +444,6 @@
     "tags": [
       "files",
       "text"
-    ]
-  },
-  {
-    "name": "typecast",
-    "kind": "function",
-    "signature": "Y = typecast(X, type)",
-    "summary": "Reinterprets the bytes of numeric data as another type.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No byte reinterpretation in Sagebrush.",
-    "tags": [
-      "data types"
     ]
   },
   {

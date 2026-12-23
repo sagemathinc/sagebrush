@@ -1,6 +1,7 @@
-"""MATLAB's .mat files (Level 5, as save writes up to -v7) for load and save
-in MATLAB programs (lib/_matlab.py): MATLAB values in and out, without the
-translation to Python containers that scipy.io makes.
+"""load and save in MATLAB programs (lib/_matlab.py): MATLAB's .mat files
+(Level 4, and Level 5 as save writes it up to -v7) and text files (-ascii),
+MATLAB values in and out, without the translation to Python containers that
+scipy.io makes.
 
 The format is MathWorks' "MAT-File Format" (Level 5): a 128-byte header, then
 one data element per variable, each a tag (type, size) and data padded to 8
@@ -9,8 +10,7 @@ stored column-major, which is the C order of lib/_matlab.py's arrays (their
 axes are reversed), so data needs no transposing at this boundary.
 
 Not supported: MATLAB 7.3 files (HDF5) and objects (strings, tables, ...).
-Sparse matrices are read and written as sparse (single ones are written as
-double).
+Sparse matrices are read and written as sparse.
 """
 
 import struct
@@ -325,10 +325,96 @@ def _sparse(r, e, dims, nzmax, is_complex, is_logical):
     return S
 
 
-def read(data, units=False):
-    """the variables of a .mat file: [(name, value, global)]; with units, to be written again (_matrix)"""
+def _is4(data):
+    """whether a MAT-file is a Level 4 one: one of its first four bytes is zero, where Level 5's text has none"""
+    return len(data) >= 20 and 0 in data[:4]
+
+
+class _Entry:
+    """a variable of a MAT-file: its name, whether it is global, its bytes in the file, and its value on demand (so
+    that one load was not asked for, an object say, stops nothing)"""
+    __slots__ = ("name", "glob", "raw", "value")
+
+    def __init__(self, name, glob, raw, value):
+        self.name, self.glob, self.raw, self.value = name, glob, raw, value
+
+
+def _entries4(data):
+    out = []
+    p = 0
+    while p < len(data):
+        if len(data) - p < 20:
+            raise MatError("the file ends inside a variable's header")
+        e = "<" if 0 <= struct.unpack_from("<i", data, p)[0] < 1000 else ">"
+        mopt, m, n, imagf, namlen = struct.unpack_from(e + "5i", data, p)
+        M, O, P, T = mopt // 1000, mopt // 100 % 10, mopt // 10 % 10, mopt % 10
+        # (the first digit says the byte order: 0 little-endian, 1 big-endian, others are machines long gone)
+        if M != (e == ">") or O or P > 5 or T > 2 or m < 0 or n < 0 or imagf not in (0, 1) or namlen < 1:
+            raise MatError("not a MAT-file Sagebrush reads (a malformed Level 4 header)")
+        f = "dfihHB"[P]
+        size = m * n * (1 + imagf) * struct.calcsize("<" + f)
+        at = p + 20 + namlen
+        if size > len(data) - at:
+            raise MatError("a variable runs past the end of the file")
+        name = bytes(data[p + 20:at]).split(b"\0")[0].decode("latin1")
+        out.append(_Entry(name, False, data[p:at + size],
+                          lambda k=(at, m, n, imagf, T, e, f): _value4(data, *k)))
+        p = at + size
+    return out
+
+
+def _value4(data, at, m, n, imagf, T, e, f):
+    count = m * n
+    v = np.array(struct.unpack_from("%s%d%s" % (e, count * (1 + imagf), f), data, at), dtype=np.float64)
+    if T == 1:
+        return _m.Char(v[:count].reshape((n, m)))
+    if T == 0:
+        a = v[:count].reshape((n, m))
+        if imagf:
+            a = _m._cplx(a, v[count:].reshape((n, m)))
+            if not np.any(a.imag):
+                return a
+        return _m._box(a)
+    # (sparse: a row, a column and a value, or a value's two parts, for each nonzero; the last row gives the size)
+    import _matlab_sparse as sp
+    if imagf or n not in (3, 4) or m < 1:
+        raise MatError("a malformed sparse matrix: its table")
+    t = v.reshape((n, m))
+    rows, cols = t[0], t[1]
+    if not (np.all(np.isfinite(t[:2])) and np.all(t[:2] == np.floor(t[:2]))) or not (0 <= rows[-1] < 2 ** 31 and 0 <= cols[-1] < 2 ** 31):
+        raise MatError("a malformed sparse matrix: its indices")
+    M, N = int(rows[-1]), int(cols[-1])
+    ir, jc = rows[:-1].astype(np.int64) - 1, cols[:-1].astype(np.int64) - 1
+    if ir.size and (ir.min() < 0 or ir.max() >= M or jc.min() < 0 or jc.max() >= N):
+        raise MatError("a malformed sparse matrix: an index out of range")
+    order = np.lexsort((ir, jc))
+    ir, jc = ir[order], jc[order]
+    if ir.size > 1 and np.any((jc[1:] == jc[:-1]) & (ir[1:] == ir[:-1])):
+        raise MatError("a malformed sparse matrix: an element given twice")
+    vals = t[2][:-1][order]
+    if n == 4:
+        vals = _m._cplx(vals, t[3][:-1][order])
+    return sp.make(M, N, ir, jc, vals)
+
+
+def _head(payload, e):
+    """a miMATRIX element's (name, global) without its value"""
+    if len(payload) == 0:
+        return "", False
+    r = _Reader(payload, 0, len(payload))
+    r.e = e
+    flags = struct.unpack_from(e + "I", r.element()[1], 0)[0]
+    if flags & 0xFF != 17:  # (an object MATLAB keeps opaque has no size)
+        r.element()
+    return bytes(r.element()[1]).decode("latin1"), bool(flags >> 8 & 0x04)
+
+
+def entries(data):
+    """the variables of a .mat file, as _Entry's"""
     if data[:8] == b"\x89HDF\r\n\x1a\n" or data[512:520] == b"\x89HDF\r\n\x1a\n":
         raise MatError("MATLAB 7.3 files (HDF5) are not supported: save with -v7")
+    if _is4(data):
+        return _entries4(data)
     if len(data) < 128:
         raise MatError("not a MAT-file")
     if data[126:128] == b"IM":
@@ -342,6 +428,7 @@ def read(data, units=False):
     out = []
     budget = MAX_INFLATED
     while not r.done():
+        start = r.p
         t, payload = r.element()
         if t == miCOMPRESSED:
             inner = _inflate(payload, budget)
@@ -352,7 +439,9 @@ def read(data, units=False):
             if ir.p < len(inner):
                 raise MatError("a compressed variable holds more than one data element")
         if t == miMATRIX:
-            out.append(_matrix(payload, e, units))
+            name, glob = _head(payload, e)
+            if name:  # (the unnamed one holds the objects' data)
+                out.append(_Entry(name, glob, data[start:r.p], lambda units=False, x=payload: _matrix(x, e, units)[1]))
     return out
 
 
@@ -372,17 +461,18 @@ def _pack(fmt, values):
     return struct.pack("<%d%s" % (len(values), fmt), *values)
 
 
-def _array(name, v):
+def _array(name, v, glob=False):
     """a miMATRIX element for a MATLAB value"""
     t = type(v)
     dims = list(_m._dims(v))
     flags = 0
+    gl = 0x04 if glob else 0
     if t is _m.Str or t is _m.StrArr:
         _m.warning_("'%s' is a string: saved as a char array (strings are MATLAB objects in a MAT-file)" % name, note=True)
         v = _m.char_(v)
         t = _m.Char
         dims = list(_m._dims(v))
-    head = lambda cls, fl: _elem(miUINT32, struct.pack("<II", cls | (fl << 8), 0)) + _elem(miINT32, _pack("i", dims)) + _elem(miINT8, name.encode("latin1"))
+    head = lambda cls, fl: _elem(miUINT32, struct.pack("<II", cls | ((fl | gl) << 8), 0)) + _elem(miINT32, _pack("i", dims)) + _elem(miINT8, name.encode("latin1"))
     if t is _m.Char:
         a = v.a
         if a.size and np.max(a) > 65535:
@@ -415,15 +505,15 @@ def _array(name, v):
         # beyond, just the row indices in use, as Octave writes them)
         pad = nzmax - v.ir.size if nzmax - v.ir.size <= MAX_SAVED_PAD else 0
         fl = (0x02 if sp.islogical(v) else 0) | (0x08 if v.pr.dtype.kind == "c" else 0)
-        body = (_elem(miUINT32, struct.pack("<II", 5 | (fl << 8), nzmax)) + _elem(miINT32, _pack("i", dims))
+        body = (_elem(miUINT32, struct.pack("<II", 5 | ((fl | gl) << 8), nzmax)) + _elem(miINT32, _pack("i", dims))
                 + _elem(miINT8, name.encode("latin1")))
         ir = _pack("i", [int(x) for x in v.ir]) + bytes(4 * pad)
         body += _elem(miINT32, ir) + _elem(miINT32, _pack("i", [int(x) for x in v.jc]))
         vals = v.pr.astype(np.float64) if v.pr.dtype.kind == "b" else v.pr
-        if vals.dtype.kind == "c":
-            body += _elem(miDOUBLE, _pack("d", [float(x) for x in vals.real])) + _elem(miDOUBLE, _pack("d", [float(x) for x in vals.imag]))
-        else:
-            body += _elem(miDOUBLE, _pack("d", [float(x) for x in vals]))
+        # (a single one's values as singles: that is how reading knows its class)
+        mi, f = (miSINGLE, "f") if vals.dtype in (np.float32, np.complex64) else (miDOUBLE, "d")
+        for part in ((vals.real, vals.imag) if vals.dtype.kind == "c" else (vals,)):
+            body += _elem(mi, _pack(f, [float(x) for x in part]))
         return _elem(miMATRIX, body)
     if _m._iscallable(v):
         raise MatError("function handles cannot be saved")
@@ -457,17 +547,290 @@ def header():
     return text.encode("latin1")[:116].ljust(116, b" ") + b"\0" * 8 + struct.pack("<H", 0x0100) + b"IM"
 
 
-def write(variables, compress=True):
-    """a .mat file's bytes: variables is [(name, value)]"""
-    parts = [header()]
-    for name, v in variables:
-        try:
-            el = _array(name, v)
-        except MatError as e:
-            _m.warning_("Variable '%s' not saved: %s." % (name, e), note=True)
+def _array4(name, v):
+    """a Level 4 variable's bytes: a two-dimensional double, char or sparse double array, all that level holds"""
+    t = type(v)
+    if t is _m.Sparse:
+        ok = v.pr.dtype in (np.float64, np.complex128)
+    else:
+        ok = t is _m.Char or _m._isnumlike(v) and _m.class_(v) == "double"
+    if not ok:
+        raise MatError("a Level 4 MAT-file (-v4) holds double, char and sparse double arrays only")
+    dims = _m._dims(v)
+    if len(dims) != 2:
+        raise MatError("a Level 4 MAT-file (-v4) holds two-dimensional arrays only")
+    m, n = dims
+    T, parts = 0, None
+    if t is _m.Sparse:
+        T = 2
+        jc = np.repeat(np.arange(n), np.diff(np.asarray(v.jc))) + 1.0
+        pr = v.pr.astype(np.float64) if v.pr.dtype.kind != "c" else v.pr
+        table = [list(v.ir + 1.0) + [float(m)], list(jc) + [float(n)], list(pr.real) + [0.0]]
+        if pr.dtype.kind == "c":
+            table.append(list(pr.imag) + [0.0])
+        m, n = len(table[0]), len(table)
+        flat, imagf = [x for col in table for x in col], 0
+    else:
+        a = _m._arr(v).reshape(-1)
+        T, imagf = int(t is _m.Char), int(a.dtype.kind == "c")
+        flat = list(a.real) + list(a.imag) if imagf else list(a)
+    raw = name.encode("latin1") + b"\0"
+    return struct.pack("<5i", T, m, n, imagf, len(raw)) + raw + _pack("d", [float(x) for x in flat])
+
+
+def _element(name, v, glob, version, compress):
+    """a variable's bytes in a file of the version, or None (with a warning) for a value it cannot hold"""
+    try:
+        if version == 4:
+            return _array4(name, v)
+        el = _array(name, v, glob)
+    except MatError as e:
+        _m.warning_("Variable '%s' not saved: %s." % (name, e), note=True)
+        return None
+    if compress:
+        z = zlib.compress(el)
+        el = struct.pack("<II", miCOMPRESSED, len(z)) + z
+    return el
+
+
+# ------------------------------------------------------------------ load and save
+
+_LOAD_OPTIONS = ("-ascii", "-mat", "-regexp")
+_SAVE_OPTIONS = ("-append", "-ascii", "-double", "-fromstruct", "-mat", "-nocompression", "-regexp", "-struct", "-tabs",
+                 "-v4", "-v6", "-v7", "-v7.3")
+# (Octave's names for the same formats)
+_ALIASES = {"-4": "-v4", "-mat4-binary": "-v4", "-6": "-v6", "-mat-binary": "-v6", "-7": "-v7", "-mat7-binary": "-v7"}
+
+
+def _words(what, args, options):
+    """load's and save's arguments: (their options, the other words in order, the regular expressions after -regexp,
+    -fromstruct's structure)"""
+    flags, words, exprs, source = [], [], [], None
+    args = list(args)
+    while args:
+        a = args.pop(0)
+        w = _m._text(a)
+        if not w.startswith("-"):
+            (exprs if "-regexp" in flags and words else words).append(w)
             continue
-        if compress:
-            z = zlib.compress(el)
-            el = struct.pack("<II", miCOMPRESSED, len(z)) + z
-        parts.append(el)
-    return b"".join(parts)
+        f = w.lower()
+        f = _ALIASES.get(f, f)
+        if f not in options:
+            raise _m._err("%s: '%s' is not an option of %s in Sagebrush." % (what, w, what))
+        flags.append(f)
+        if f == "-fromstruct":
+            source = args.pop(0) if args else None
+            if type(source) is not _m.Struct or len(source.a) != 1:
+                raise _m._err("save: -fromstruct must be followed by a scalar structure.")
+    return flags, words, exprs, source
+
+
+def _chosen(have, names, exprs, missing):
+    """the names of `have` that the names (with wildcards) and the regular expressions choose, each once, in the order
+    asked for; missing(name) for a name that is not there"""
+    if not names and not exprs:
+        return list(have)
+    out = []
+    for n in names:
+        hit = [v for v in have if _m._glob_match(n, v)]
+        if not hit:
+            missing(n)
+        out += [v for v in hit if v not in out]
+    for x in exprs:
+        rx = _m._re.compile(_m._regex(x))
+        out += [v for v in have if v not in out and rx.search(v)]
+    return out
+
+
+def _has_extension(f):
+    base = f[f.rfind("/") + 1:]
+    return base.rfind(".") >= 0 and not base.endswith(".")
+
+
+def _read_file(fname, tries):
+    """(the path, the bytes) of the first of the names that is a file, here or on the search path"""
+    for t in tries:
+        p = _m._data_file(t)
+        if p is not None:
+            try:
+                with open(p, "rb") as fh:
+                    return p, fh.read()
+            except OSError:
+                break
+    raise _m._err("Unable to find file or directory '%s'." % fname, "MATLAB:load:couldNotReadFile")
+
+
+def _unreadable(fname, e):
+    return _m._err("Unable to read MAT-file %s: %s." % (fname, e), "MATLAB:load:unableToReadMatFile")
+
+
+def file_vars(fname):
+    """a MAT-file's variables as (name, value, global) triples, as load reads them (who/whos -file)"""
+    data = _read_file(fname, [fname] if _has_extension(fname) else [fname + ".mat", fname])[1]
+    try:
+        return [(x.name, x.value(), x.glob) for x in entries(data)]
+    except MatError as e:
+        raise _unreadable(fname, e)
+
+
+def _set(ns, name, v):
+    if "__name__" not in ns:
+        # (a function's locals() is a copy: assignments to it do not reach its variables)
+        raise _m._err("load can only create variables in a script or the Command Window here: use S = load(...) in a function.")
+    ns["_k_" + name if name in _m._PYKW else name] = v
+
+
+def load(ns, args, nargout, decl=None):
+    base = "__name__" in ns
+
+    def put(n, v, g=False):
+        # (a variable that is global here is assigned as such; one the file has as global is one in the base workspace)
+        if g and base:
+            _m.global_decl(n)
+        if g or decl and n in decl[0] or base and n in _m._base_globals:
+            _m.global_set(n, v)
+        _set(ns, n, v)
+    flags, words, exprs, _ = _words("load", args, _LOAD_OPTIONS)
+    fname = words[0] if words else "matlab.mat"
+    # (a name without an extension is that name's .mat file; the file of the very name only if there is none)
+    path, data = _read_file(fname, [fname] if _has_extension(fname) or "-ascii" in flags else [fname + ".mat", fname])
+    if "-ascii" in flags or not (data[126:128] in (b"IM", b"MI") or "-mat" in flags or path.lower().endswith(".mat")):
+        value = _read_ascii(fname, data)
+        if nargout >= 1:
+            return value
+        last = fname[fname.rfind("/") + 1:]
+        var = _m._re.sub(r"[^A-Za-z0-9_]", "_", last[:last.rfind(".")] if last.rfind(".") > 0 else last)
+        put(var if var[:1].isalpha() else "X" + var, value)
+        return _m.NOVAL
+    try:
+        found = {}
+        for x in entries(data):
+            found[x.name] = x
+        want = _chosen(found, words[1:], exprs, lambda n: "*" in n or _m.warning_("Variable '%s' not found." % n))
+        # (in the file's order)
+        got = [(n, x.value(), x.glob) for n, x in found.items() if n in want]
+    except MatError as e:
+        raise _unreadable(fname, e)
+    if nargout >= 1:
+        return _m._struct1({n: v for n, v, _ in got})
+    for n, v, g in got:
+        put(n, v, g)
+    return _m.NOVAL
+
+
+def _read_ascii(fname, data):
+    """a text file's table of numbers, separated by blanks, commas, semicolons or tabs, with % comments"""
+    rows = []
+    for k, line in enumerate(data.decode("latin1").replace("\r\n", "\n").replace("\r", "\n").split("\n"), 1):
+        line = line.split("%")[0].strip()
+        if not line:
+            continue
+        try:
+            if "_" in line:
+                raise ValueError
+            rows.append([float(x) for x in _m._re.split(r"[\s,;]+", line) if x])
+        except ValueError:
+            raise _m._err("Unknown text on line number %d of ASCII file %s\n\"%s\"." % (k, fname, line[:80]))
+        if len(rows[-1]) != len(rows[0]):
+            raise _m._err("Number of columns on line %d of ASCII file %s must be the same as previous lines." % (k, fname))
+    return _m._unmat(np.array(rows, dtype=np.float64)) if rows else np.zeros((0, 0))
+
+
+def save(ns, args, decl=None):
+    _m._latex_refuse("save")
+    flags, words, exprs, source = _words("save", args, _SAVE_OPTIONS)
+    fname = words[0] if words else "matlab.mat"
+    names = words[1:]
+    glob = set()
+
+    def missing(n):
+        raise _m._err("Variable '%s' not found." % n, "MATLAB:save:couldNotWriteFile")
+    if "-struct" in flags or source is not None:
+        # save(f, '-struct', 's' [, fields]): the fields of s as variables; -fromstruct has the structure itself
+        s = source
+        if s is None:
+            sname = names.pop(0) if names else ""
+            s = _m._ws_value(ns, decl, sname) if ("_k_" + sname if sname in _m._PYKW else sname) in ns else None
+            if type(s) is not _m.Struct or len(s.a) != 1:
+                raise _m._err("The argument to -STRUCT must be the name of a scalar structure variable.")
+        variables = [(f, s.a[0][f]) for f in _chosen(list(s.fields), names, exprs, missing)]
+    else:
+        have = _m._ws_vars(ns)
+        variables = [(v, _m._ws_value(ns, decl, v)) for v in _chosen(have, names, exprs, missing)]
+        variables = [(n, v) for n, v in variables if not _m._iscallable(v) or type(v) in (_m.Anon, _m.Handle)]
+        glob = _m._ws_globals(ns, decl, have)
+    if exprs and not variables:
+        raise _m._err("save: no variable matches the regular expression%s, so no file was written." % ("s" if len(exprs) > 1 else ""))
+    if "-ascii" in flags:
+        text = _ascii(variables, "-double" in flags, "-tabs" in flags)
+        _write_file(fname, "a" if "-append" in flags else "w", text)
+        return _m.NOVAL
+    versions = [f for f in flags if f.startswith("-v")]
+    if "-v7.3" in versions:
+        raise _m._err("Saving -v7.3 (HDF5) files is not supported: use -v7.")
+    if len(set(versions)) > 1:
+        raise _m._err("save: %s and %s cannot be used together." % tuple(sorted(set(versions))[:2]))
+    if "-nocompression" in flags and "-append" not in flags and versions != ["-v7"]:
+        raise _m._err("save: -nocompression needs the version -v7 with it.")
+    path = fname if _has_extension(fname) else fname + ".mat"
+    version = 4 if versions == ["-v4"] else 5
+    old = b""
+    if "-append" in flags and _m._os.path.isfile(path):
+        with open(path, "rb") as fh:
+            old = fh.read()
+    compress = version == 5 and versions != ["-v6"] and "-nocompression" not in flags
+    level = version
+    if old:
+        level = 4 if _is4(old) else 5
+        if versions and version != level:
+            raise _unreadable(path, "it is a Level %d file, and -append adds in a file's own level" % level)
+    new = [(n, _element(n, v, n in glob, level, compress and level == 5)) for n, v in variables]
+    new = [(n, el) for n, el in new if el is not None]
+    parts = [header()] if level == 5 else []
+    if old:
+        try:
+            # (a variable whose new value could not be saved keeps the old one)
+            parts = _kept(old, {n for n, _ in new}, level, compress)
+        except MatError as e:
+            raise _unreadable(path, e)
+    _write_file(path, "wb", b"".join(parts + [el for _, el in new]))
+    return _m.NOVAL
+
+
+def _write_file(path, mode, data):
+    try:
+        with open(path, mode) as fh:
+            fh.write(data)
+    except OSError as e:
+        raise _m._err("Unable to write file %s: %s." % (path, e.strerror or "it cannot be opened"), "MATLAB:save:couldNotWriteFile")
+
+
+def _kept(old, replaced, level, compress):
+    """what a file keeps when save adds to it: the other variables' bytes as they are, so their classes, global flags
+    and values Sagebrush does not hold stay as written"""
+    held = entries(old)
+    if level == 5 and old[126:128] == b"MI":
+        # (a big-endian file: written again, little-endian)
+        els = [_element(x.name, x.value(True), x.glob, 5, compress) for x in held if x.name not in replaced]
+        return [header()] + [el for el in els if el is not None]
+    if not any(x.name in replaced for x in held):
+        return [old]
+    if level == 5 and old[116:124] not in (b"\0" * 8, b" " * 8):
+        # (the header says where the objects' data is: moving anything would break it)
+        raise MatError("replacing a variable in a file that holds objects is not supported: save to another file")
+    return [old[:128] if level == 5 else b""] + [x.raw for x in held if x.name not in replaced]
+
+
+def _ascii(variables, double, tabs):
+    """save -ascii's text: 8 digits, or 17 with -double, in columns of 16 or 25 characters, or separated by tabs"""
+    lines = []
+    for n, v in variables:
+        if not _m._isnumlike(v) or len(_m._dims(v)) > 2:
+            _m.warning_("Attempt to write an unsupported data type to an ASCII file. Variable '%s' not written to file." % n)
+            continue
+        # (of a complex number, the real part)
+        for row in np.real(_m._mat(_m._sp.full(v) if type(v) is _m.Sparse else v)):
+            cells = [("% .16e" if double else "% .7e") % x if np.isfinite(x) else "NaN" if x != x else "Inf" if x > 0 else "-Inf"
+                     for x in (float(x) for x in row)]
+            lines.append("\t".join(cells) if tabs else "".join(c.rjust(25 if double else 16) if len(c) < (25 if double else 16) else " " + c for c in cells))
+    return "".join(x + "\n" for x in lines)

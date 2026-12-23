@@ -135,6 +135,11 @@
   "owner": "MATLAB front end",
   "reason": "refuses nothing beyond MATLAB: spdiags(B, d, m, n) with m*n past 2^48-1 is refused with the maximum-size message sparse(i, j, v, m, n) gives, as MATLAB refuses a sparse matrix of that size; the census matches 'exceeds' and 'maximum' in the text (1e20 overflowed int() before)"
  },
+ "lib/_matlab_sparse.py :: assign :: r.cap = max(nzmax(S), nnz(r)) # (the storage lasts: an element set to zero does not release it) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a sparse matrix's nzmax, MATLAB's storage count: refuses nothing"
+ },
  "lib/_matlab_sparse.py :: big_triangular_need :: \"\"\"the bytes the triangular route above MAX_DENSE_SOLVE holds at once, from its choice (before any copy of b) to #0": {
   "class": "none",
   "owner": "matlab",
@@ -172,6 +177,11 @@
   },
   "owner": "MATLAB sparse linear algebra"
  },
+ "lib/_matlab_sparse.py :: spalloc_ :: def spalloc_(nargout, m, n, nzmax=None, typename=None): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a sparse matrix's nzmax, MATLAB's storage count: refuses nothing"
+  },
  "lib/_matlab_sparse.py :: sparse_ :: S.cap = room #0": {
   "class": "none",
   "owner": "MATLAB front end",

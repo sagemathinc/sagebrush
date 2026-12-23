@@ -99,5 +99,65 @@
     "tags": [
       "files"
     ]
+  },
+  {
+    "name": "fscanf",
+    "kind": "function",
+    "signature": "[A, count] = fscanf(fileID, formatSpec)\n[A, count] = fscanf(fileID, formatSpec, sizeA)",
+    "summary": "Reads formatted text until a mismatch, the requested size or end of file.",
+    "doc": "Repeats the format and fills columns in order. A field width restricts the characters read. Put `*` after `%` to skip a field. Numeric formats return a column by default. The size and the count are in fields: `fscanf(f,'%s',1)` reads one word.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'1+2I'); fclose(f);\nf=fopen('a.txt'); [a,n]=fscanf(f,'%f'); fclose(f); fprintf('%d %d %d\\n',a,n)",
+        "expected": "1 2 2\n"
+      }
+    ],
+    "differs": [
+      "Reads local files in the encodings fopen takes; invalid UTF-8 is refused. Bracket patterns accept a list of literal nonspace characters. Inexact 64-bit integer results are refused."
+    ],
+    "tags": [
+      "files"
+    ],
+    "status": "partial"
+  },
+  {
+    "name": "fseek",
+    "kind": "function",
+    "signature": "fseek(fileID, offset, origin)\nstatus = fseek(___)",
+    "summary": "Moves to a position in an open file.",
+    "doc": "`offset` is in bytes from `origin`: `'bof'` or -1, the beginning; `'cof'` or 0, the current position; `'eof'` or 1, the end. `status` is 0, or -1 when the position would be before the beginning or after the end; the file's position then does not change.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'abcdef'); fclose(f);\nf=fopen('a.txt'); fseek(f,-2,'eof'); disp(fgetl(f)); disp(ftell(f)); fclose(f);",
+        "expected": "ef\n     6\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "ftell",
+      "fread"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "ftell",
+    "kind": "function",
+    "signature": "position = ftell(fileID)",
+    "summary": "Returns the file position in bytes from the beginning of an open file.",
+    "doc": "The first byte is at position zero.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'abc'); disp(ftell(f)); fclose(f);",
+        "expected": "     3\n"
+      }
+    ],
+    "differs": [],
+    "tags": [
+      "files"
+    ],
+    "status": "full"
   }
 ]
