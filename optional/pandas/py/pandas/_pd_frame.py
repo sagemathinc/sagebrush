@@ -925,6 +925,14 @@ class DataFrame(object):
         out = self._pd_carry_rowblk(out, range(len(self._pd_cols)))
         return out._pd_merge_rowblk() if deep else out
 
+    def merge(self, *args, **kwargs):
+        """A callable method even with a column named merge; joins remain outside the subset."""
+        raise _unsupported("DataFrame.merge")
+
+    def to_csv(self, *args, **kwargs):
+        """A callable method even with a column named to_csv; export remains outside the subset."""
+        raise _unsupported("DataFrame.to_csv")
+
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
         called with the frame so far (so it sees the earlier ones); ported
@@ -2711,10 +2719,11 @@ class _FrameILoc(object):
     def __getitem__(self, key):
         f = self._pd_obj
         rk, ck = _split(key)
-        rows, rs = X.iloc_positions(rk, len(f))
+        in_tuple = isinstance(key, tuple)
+        rows, rs = X.iloc_positions(rk, len(f), in_tuple=in_tuple)
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
-        cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0)
+        cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0, in_tuple=in_tuple)
         out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
@@ -2724,6 +2733,8 @@ class _FrameILoc(object):
     def __setitem__(self, key, value):
         f = self._pd_obj
         rk, ck = _split(key)
+        X.check_iloc_set_key(rk)
+        X.check_iloc_set_key(ck)
         rows, rs = X.iloc_set_positions(rk, len(f))
         try:
             cols, cs = X.iloc_set_positions(ck, len(f._pd_cols), axis=1)
