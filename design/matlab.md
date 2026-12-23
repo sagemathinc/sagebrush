@@ -89,7 +89,9 @@ and runs on a runtime library with MATLAB's semantics:
     double, the order for a numeric sigma (nearest first), which the page
     leaves open, IsSymmetricDefinite required for a sparse B of more than
     2000 rows, and the messages;
-  - **lib/_matlab_more.py**: split, join and replace, dec2bin, dec2hex, bin2dec
+  - **lib/_matlab_sets.py**, **lib/_matlab_random.py** (lazy, in the chunk matlab-arrays) and **lib/_matlab_str2num.py**
+    (lazy, in matlab-text): the set functions, the random numbers and str2num
+  - **lib/_matlab_more.py** (lazy, in the chunk matlab-text): split, join and replace, dec2bin, dec2hex, bin2dec
     and hex2dec, sub2ind and ind2sub, and mat2cell, from their
     documentation pages. Negative numbers in dec2bin and dec2hex are two's
     complement in the narrowest of 8, 16, 32 and 64 bits holding every
@@ -470,7 +472,12 @@ Format":
 - compressed (`-v7`, the default) or not (`-v6`);
 - `S = load(f)`, `load(f, 'x', 'y')`, `save(f, 'x', '-append')` and
   `save(f, '-struct', 's')`;
-- `-ascii` files both ways.
+- `load` and `save` with `-regexp`, `save -fromstruct`, `-nocompression`;
+- `-append` keeps the other variables' bytes as they are, so what Sagebrush
+  does not hold (an object, say) survives, and so do global flags;
+- Level 4 files (`-v4`), read in both byte orders;
+- `-ascii` files both ways, in the columns `save`'s page shows (8 digits, or
+  17 with `-double`).
 
 MAT-files store arrays column-major, which is the C order of Sagebrush's
 reversed-axes arrays, so this boundary needs no transpose. Tests pin it in
