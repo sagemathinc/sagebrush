@@ -1259,7 +1259,7 @@ z in R False | <class 'bool'>
 R(z == 2) TypeError
 z == 2 in R False | <class 'bool'>
 R(3) 0 | Multivariate P
-3 in R False | <class 'bool'>
+3 in R True | <class 'bool'>
 R(sin(x)) TypeError
 sin(x) in R False | <class 'bool'>
 R(1/x) TypeError

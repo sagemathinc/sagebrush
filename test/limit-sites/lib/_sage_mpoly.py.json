@@ -205,6 +205,11 @@
   "owner": "ideals/varieties",
   "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
  },
+ "lib/_sage_mpoly.py :: _of_expression.value :: except (ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a number that is not in the base ring is a TypeError, as in Sage; nothing is capped"
+ },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
   "owner": "multivariate polynomials",

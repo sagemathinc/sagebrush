@@ -210,7 +210,10 @@ def _pair(a, b, op, reverse=False):
         if R.characteristic():
             from _sage_ff import _no_coercion
             _no_coercion(op, *((b, a) if reverse else (a, b)))
-        return a, b if reverse and op != "/" else None
+        if R.base_ring() is not _sa().SR:
+            return a, b if reverse and op != "/" else None
+        # (a coefficient over SR: SR['t'].gen() is not the symbolic t)
+        return a, FractionFieldElement(R(b), R(1), False)
     if not _finite_polynomial(R, b):
         # Reflected sums, differences and products delegate to the
         # forward operation, which does its own coercion.
@@ -298,6 +301,28 @@ def _plain_repr(p):
             from _sage_poly import _poly_repr
             return _poly_repr(p._c, name) if p._c else "0"
     return repr(p)
+
+
+def _root(f, n):
+    """The nth root of the polynomial f over ZZ or QQ, for even n the one with a positive last nonzero
+    coefficient, as Sage's; ValueError where f has none."""
+    if not f:
+        return f
+    R = f.parent()
+    if R.base_ring() is not _sa().ZZ and R.base_ring() is not _sa().QQ:
+        raise TypeError("a root of %s is not available over %s" % (f, R.base_ring()))
+    if f.degree() == 0:
+        return R(_sa().QQ(f[0]).nth_root(n))
+    r = R(1)
+    for p, e in f.factor():
+        if e % n:
+            raise ValueError("%s is not a %d-th power" % (f, n))
+        r = r * p ** (e // n)
+    c = _sa().QQ(f.leading_coefficient()) / _sa().QQ((r ** n).leading_coefficient())
+    r = r * R(c.nth_root(n))
+    if n % 2 == 0 and next(a for a in r.list() if a) < 0:
+        r = -r
+    return r
 
 
 class FractionFieldElement:
@@ -464,7 +489,7 @@ class FractionFieldElement:
             (y/(1/t + 1), y/(t - sqrt(5)), -y + 1/x)
         """
         from _sage_expr import _expr
-        if self._num.parent().characteristic():
+        if self._num.parent().characteristic() or self._num.base_ring() is _sa().SR:
             return None
         return _expr(self._num)/_expr(self._den)
 
@@ -512,6 +537,10 @@ class FractionFieldElement:
         return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
+        if isinstance(n, _F) and n.denominator != 1:
+            # (the parts of a fraction in lowest terms are coprime: it is a power when both are)
+            q = n.denominator
+            return FractionFieldElement(_root(self._num, q), _root(self._den, q)) ** n.numerator
         k = int(n)
         if k != n:
             raise TypeError("the exponent of a fraction must be an integer, not %s" % (n,))
@@ -531,6 +560,8 @@ class FractionFieldElement:
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if _symbolic(o):
+            if self._num.base_ring() is _sa().SR and not o.is_relational():
+                return bool(self._num == self._num.parent()(o) * self._den)
             return False if self._num.parent().characteristic() or o.is_relational() else NotImplemented
         if isinstance(o, QuotientElement):
             return o == self
