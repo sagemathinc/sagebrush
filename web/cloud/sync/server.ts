@@ -41,6 +41,7 @@
 // refused before they authenticate count against a failure limit per IP (SYNC_PREAUTH); authenticated ones against
 // their account's ingress (SYNC_ACCOUNT_INGRESS): Cloudflare's rate-limiting bindings (§2).
 
+import { MAX_MARKS } from "../../sync-protocol/marks.ts";
 import { onAccountPurge, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
@@ -263,13 +264,14 @@ onSessionsEnded({
 // and which the scheduled job still runs to its end), registered at import: sync's part, the account object's purge of
 // everything it holds, under the purge's own request id, and its D1 record.  A failure throws, so sharing's purge stays
 // running and is retried when its lease ends; a repeat of the same request is one purge to the object.
-onAccountPurge(async (shareEnv, account, rid) => {
+export const syncAccountPurge = async (shareEnv: ShareEnv, account: string, rid: string): Promise<void> => {
   const env = shareEnv as unknown as Env;
   if (!env.SYNC_ACCOUNT || !env.SHARE_DB) return;
   const hash = await accountHash(account);
   const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
   await recordPurge(env, hash, r, "admin");
-});
+};
+onAccountPurge(syncAccountPurge);
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
  * toward the account's last_active (admin-visibility-plan r1d §5; sign-out's revoke doesn't). */
@@ -349,7 +351,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     // (the floors too, as /api/client-floor has them; when they can't be read the fields are absent, never zeros: the
     // status itself still answers, as an old page needs it to connect, and it ignores fields it doesn't know)
     const floors = await floorsNow(env).catch(() => null);
-    const r = json({ ...st, ...shown.fields, account, ...(floors ?? {}) });
+    // (marks: how many this server takes in hello (marks.ts): one that doesn't say so refuses a hello that has them)
+    const r = json({ ...st, ...shown.fields, account, marks: MAX_MARKS, ...(floors ?? {}) });
     if (testMode(env) && shown.read !== "skipped") r.headers.set("x-sync-test-sharing-read", shown.read);
     return r;
   }
@@ -593,7 +596,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
  * generation than it holds changes nothing, so a registration held for any
  * time can't take the row back.  If the object answers that the generation
  * was retired meanwhile, its row (and only its) is marked purged, as no
- * storage will hold it again.  Exported for the test entry, which resumes a
+ * storage will hold it again.  An account deleted meanwhile (its tombstone is
+ * written before its synced data is purged) gets no row at all, as nothing
+ * would be left to finish one.  Exported for the test entry, which resumes a
  * registration held by its seam.
  */
 export async function register(env: Env, stub: ReturnType<NonNullable<Env["SYNC_ACCOUNT"]>["get"]>, account: string, hash: string, generation: number): Promise<Response> {
@@ -601,7 +606,7 @@ export async function register(env: Env, stub: ReturnType<NonNullable<Env["SYNC_
   let reg: { state: string; generation: number } | null;
   try {
     if (testMode(env) && env.SYNC_TEST_FAIL_ENROLL === account) throw new Error("D1 unavailable (test seam)");
-    await db.prepare("INSERT INTO sync_accounts (account_hash, prefix, state, created, generation) VALUES (?1, substr(?1, 1, 32), 'active', ?2, ?3) ON CONFLICT(account_hash) DO UPDATE SET state = 'active', request_id = NULL, kind = NULL, finished = NULL, docs = NULL, bytes = NULL, claim_bytes = 0, generation = excluded.generation WHERE sync_accounts.generation < excluded.generation")
+    await db.prepare("INSERT INTO sync_accounts (account_hash, prefix, state, created, generation) SELECT ?1, substr(?1, 1, 32), 'active', ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?1) ON CONFLICT(account_hash) DO UPDATE SET state = 'active', request_id = NULL, kind = NULL, finished = NULL, docs = NULL, bytes = NULL, claim_bytes = 0, generation = excluded.generation WHERE sync_accounts.generation < excluded.generation")
       .bind(hash, Math.floor(Date.now() / 1000), generation).run();
     reg = await db.prepare("SELECT state, generation FROM sync_accounts WHERE account_hash = ?1").bind(hash).first<{ state: string; generation: number }>();
   } catch {
@@ -624,7 +629,10 @@ export async function register(env: Env, stub: ReturnType<NonNullable<Env["SYNC_
  * it says, for the generation it names, never more.  `deleting`: that
  * generation's row, unless it is purged already (its deletion finished
  * first).  `none`: every generation up to the highest retired, none of which
- * any storage can hold again.  `stale`: nothing.
+ * any storage can hold again; and for an account deletion (kind admin), every
+ * generation: the object has marked itself deleted, holds nothing and never
+ * will, so a row it doesn't know of (its storage lost, say) must not keep the
+ * deletion waiting for good.  `stale`: nothing.
  */
 async function recordPurge(env: Env, hash: string, r: { state: string; request_id: string; kind?: string; generation?: number; retired?: number }, kind: "self" | "admin" = "self"): Promise<void> {
   // (kind: "self" for the account's own "Delete my synced data"; "admin" for sharing's account deletion, onAccountPurge)
@@ -632,11 +640,11 @@ async function recordPurge(env: Env, hash: string, r: { state: string; request_i
   if (r.state === "deleting" && r.generation !== undefined) {
     await gate(env, "record-deleting");
     await db.prepare("UPDATE sync_accounts SET state = 'deleting', request_id = ?2, kind = ?3 WHERE account_hash = ?1 AND generation = ?4 AND state <> 'purged'").bind(hash, r.request_id, r.kind ?? kind, r.generation).run();
-  } else if (r.state === "none" && (r.retired ?? 0) > 0) {
+  } else if (r.state === "none" && (kind === "admin" || (r.retired ?? 0) > 0)) {
     await gate(env, "record-none");
     const now = Math.floor(Date.now() / 1000);
     const marks = [db.prepare("UPDATE sync_accounts SET state = 'purged', finished = ?2, request_id = ?3, kind = ?4, docs = COALESCE(docs, 0), bytes = COALESCE(bytes, 0), claim_bytes = 0 WHERE account_hash = ?1 AND generation <= ?5 AND state <> 'purged'")
-      .bind(hash, now, r.request_id, kind, r.retired)];
+      .bind(hash, now, r.request_id, kind, kind === "admin" ? Number.MAX_SAFE_INTEGER : r.retired)];
     await db.batch(marks);
   }
 }

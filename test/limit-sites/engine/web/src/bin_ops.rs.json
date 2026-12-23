@@ -12,6 +12,14 @@
   "owner": "engine web + finite-field linear algebra",
   "reason": "the binary echelon's admission: the modulus range (a prime below 2^63, as the JSON op) and the frame cap (its request cap); past the frame cap the library keeps its memory-admitted Python path, so no user computation is limited"
  },
+ "engine/web/src/bin_ops.rs :: echelon :: if rows.checked_mul(cols).is_none_or(|n| n > isize::MAX as usize / 8) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
  "engine/web/src/bin_ops.rs :: echelon :: let len = echelon_reply_len(rows, cols, piv.len(), want_rows).ok_or(fail(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
   "class": "none",
   "owner": "engine web + finite-field linear algebra",
@@ -25,10 +33,42 @@
   "owner": "engine web + finite-field linear algebra",
   "reason": "the binary echelon's reservation bound overflowing its u64 (no shape the frame admits reaches it): refused as Cap, as the poly ops' bound; past the frame cap the library keeps its memory-admitted Python path"
  },
- "engine/web/src/bin_ops.rs :: echelon :: sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, \"the call's memory reservation was refused\"), #0": {
+ "engine/web/src/bin_ops.rs :: echelon :: return Err(fail(Code::Cap, 0, \"an expanded matrix too large\")); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_pack :: let cap = fail(Code::Cap, 0, \"a memory bound too large\"); #0": {
   "class": "none",
   "owner": "engine web + finite-field linear algebra",
-  "reason": "the binary echelon's plumbing: the ledger's refusal mapped to its reply code (Cap), as the poly ops do; the ledger decides"
+  "reason": "Maps a ledger or size error to the binary protocol error code."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_pack :: let len = wire::ok_u641_len(&[n]).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_pack :: let n = a.rows.checked_mul(a.cols.div_ceil(64)).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: gf2_pack :: let need = words(n).and_then(|w| w.checked_add(len as u64)).and_then(|w| w.checked_add(ECH_SLACK)).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
  },
  "engine/web/src/bin_ops.rs :: irreducible :: let fv = poly_view(arg(1)?, IRRED_MAX_LEN, p)?; #0": {
   "class": "1",
@@ -38,6 +78,14 @@
   "owner": "engine web + finite-field polynomials",
   "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
  },
+ "engine/web/src/bin_ops.rs :: mat_mul :: if len > isize::MAX as usize { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
  "engine/web/src/bin_ops.rs :: mat_mul :: if p >= MAX_P || !is_prime(p) { #0": {
   "class": "1",
   "disposition": {
@@ -46,10 +94,23 @@
   "owner": "engine web + finite-field linear algebra",
   "reason": "the binary product's admission: the modulus range (a prime below 2^63, as the echelon's) and the frame cap (its request cap); past the frame cap the library keeps its memory-admitted loop, so no user computation is limited"
  },
+ "engine/web/src/bin_ops.rs :: mat_mul :: let cap = fail(Code::Cap, 0, \"a memory bound too large\"); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Maps a ledger or size error to the binary protocol error code."
+ },
  "engine/web/src/bin_ops.rs :: mat_mul :: let len = mat_mul_reply_len(r, c).ok_or(fail(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
   "class": "none",
   "owner": "engine web + finite-field linear algebra",
   "reason": "the binary product's plumbing (the ledger's refusal mapped to its Cap code; the reply's exact length, an invariant if it fails); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: mat_mul :: let len = mat_mul_reply_len(r, mb.cols).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
  },
  "engine/web/src/bin_ops.rs :: mat_mul :: let need = mat_mul_reservation(r, k, c, p).ok_or(fail(Code::Cap, 0, \"a memory bound too large\"))?; #0": {
   "class": "1",
@@ -59,34 +120,29 @@
   "owner": "engine web + finite-field linear algebra",
   "reason": "the binary product's reservation bound overflowing its u64 (no shape the frame admits reaches it): refused as Cap, as the echelon's; past the frame cap the library keeps its memory-admitted loop"
  },
- "engine/web/src/bin_ops.rs :: mat_mul :: pub const IRRED_MAX_LEN: usize = 1 << 12; #0": {
+ "engine/web/src/bin_ops.rs :: mat_mul :: let need = work.checked_add(len as u64).and_then(|w| w.checked_add(ECH_SLACK)).ok_or(cap)?; #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
   },
-  "owner": "engine web + finite-field polynomials",
-  "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
- },
- "engine/web/src/bin_ops.rs :: mat_mul :: pub const POWMOD_MAX_EXP: usize = 64; #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "engine web + finite-field polynomials",
-  "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
- },
- "engine/web/src/bin_ops.rs :: mat_mul :: pub const POWMOD_MAX_LEN: usize = 1 << 14; #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "engine web + finite-field polynomials",
-  "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
- },
- "engine/web/src/bin_ops.rs :: mat_mul :: sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, \"the call's memory reservation was refused\"), #0": {
-  "class": "none",
   "owner": "engine web + finite-field linear algebra",
-  "reason": "the binary product's plumbing (the ledger's refusal mapped to its Cap code; the reply's exact length, an invariant if it fails); refuses nothing itself"
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: mat_mul :: let work = gf2_mat::product_words(r, k, c, MAT_MUL_FAST_ALLOWANCE).and_then(words).ok_or(cap)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
+ },
+ "engine/web/src/bin_ops.rs :: mat_mul :: return Err(cap); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
  },
  "engine/web/src/bin_ops.rs :: poly_view :: fn poly_view(a: wire::Arg<'_>, max: usize, p: u64) -> Result<U64s<'_>, WireError> { #0": {
   "class": "none",
@@ -126,6 +182,30 @@
   "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
  },
  "engine/web/src/bin_ops.rs :: prime_arg :: if p >= MAX_P || !is_prime(p) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: product_reply :: pub const IRRED_MAX_LEN: usize = 1 << 12; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: product_reply :: pub const POWMOD_MAX_EXP: usize = 64; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "binary powmod/irreducibility admission: a prime below 2^63, the frame cap (poly lengths, exponent words) and the reservation's u64 overflow (Cap); past these the library keeps its memory-admitted Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: product_reply :: pub const POWMOD_MAX_LEN: usize = 1 << 14; #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
@@ -214,6 +294,11 @@
   "owner": "engine web + finite-field polynomials",
   "reason": "the binary powmod's and irreducibility test's plumbing: the ledger's refusal mapped to its reply code (Cap), the one-result reply's length (an invariant if it fails); the ledger decides, refuses nothing itself"
  },
+ "engine/web/src/bin_ops.rs :: reserve_matrix :: sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, \"the call's memory reservation was refused\"), #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "Maps a ledger or size error to the binary protocol error code."
+ },
  "engine/web/src/bin_ops.rs :: run_with :: if p >= MAX_P || !is_prime(p) { #0": {
   "class": "1",
   "disposition": {
@@ -262,6 +347,14 @@
   },
   "owner": "engine web + finite-field polynomials",
   "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: spec :: return Some(OpSpec { min_args: 1, max_args: 1, request_cap: wire::FRAME_CAP }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "SBW1 packed binary matrices: check that the frame, workspace and reply sizes are representable before allocation."
  },
  "engine/web/src/bin_ops.rs :: spec :: return Some(OpSpec { min_args: 2, max_args: 2, request_cap: request_cap(1, IRRED_MAX_LEN)? }); #0": {
   "class": "1",
