@@ -951,6 +951,9 @@ class _MPairUniverse:
             out.append(y)
         return MTuple(out)
 
+    def _magma_contains(self, x):
+        return _more().in_product(x, self)
+
     def _magma_coerce(self, x, budget=None):
         y = self.coerce(x, budget)
         if y is _NOCOERCE:
@@ -3413,7 +3416,11 @@ def _assign_path(obj, path, val):
         return obj
     if isinstance(obj, MTuple):
         l = list(obj)
+        if _int(i) and not 1 <= i <= len(l):
+            raise MagmaError("Tuple index out of range", ":=", False, pos)
         _check_index(len(l), i)
+        if len(path) == 1 and val is not _DELETE and not type(l[i - 1]) is type(val) is int:
+            val = _more().tuple_component(l[i - 1], val, pos)
         l[i - 1] = _assign_path(l[i - 1], path[1:], val)
         return MTuple(l)
     if isinstance(obj, _smat.Matrix):
@@ -3967,6 +3974,8 @@ def _map_takes(x, space):
         return _member_of(space, x)
     if isinstance(space, _MATRIX_SPACES):
         return x if _in(x, space) else _NOCOERCE
+    if isinstance(space, _MPairUniverse):
+        return space.coerce(x)
     if _is_perm_group(space):
         return _NOCOERCE if isinstance(x, MSet) else _coerce_struct(x, space)
     if _is_ring(space) and not isinstance(space, _MOrder):
@@ -5593,7 +5602,7 @@ def _eq(a, b, pos=None, op="eq"):
     if _cyc_elt(a) or _cyc_elt(b):
         _cyc_check(op, a, b, pos)
     if isinstance(a, _MModSpace) or isinstance(b, _MModSpace):
-        raise MagmaError("comparison of a module of matrices is not supported yet", "'%s'" % op, True, pos)
+        return _more().modules_equal(a, b, op, pos)
     if _is_curve(a) and _is_curve(b) and type(a) is not type(b):
         # (curves over two fields, or of two kinds: never equal, as Magma's, which says false, not an error)
         return False
@@ -5910,7 +5919,7 @@ def _in(x, s, pos=None, op="in"):
         except MagmaError as e:
             if e.pos is None and e.where == "'in'":
                 e.pos = pos  # (at the in, as Magma shows it)
-                if op == "notin" and (s is _ZZ or s is _QQ or _is_perm_group(s)):
+                if op == "notin" and (s is _ZZ or s is _QQ or _is_perm_group(s) or isinstance(s, _MPairUniverse)):
                     e.where = "'notin'"
             raise
     if isinstance(s, str):
@@ -13489,6 +13498,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                   or (isinstance(e, _MPairUniverse) and e == x)
                   or (kx in ("set", "mset") and ke in ("set", "mset") and not (kx == "mset" and ke == "set"))
                   or (kx == ke == "map") or (kx == ke == "grp")
+                  or (type(x) is type(e) and isinstance(e, (_MModSpace, _MVectorSpace)) and x.base is e.base)
                   or (kx == ke == "tup" and len(x) == len(e)))
             if ke == "seq" and _row_depth(e) == 0 and name == "Index" and not (kx == "seq" and not len(x)):
                 raise MagmaError(cannot, "'%s'" % name)
@@ -13755,6 +13765,8 @@ def Explode(s):
 
 
 def Eltseq(x):
+    if _num(x):
+        return MSeq([x], _QQ if isinstance(x, _Fraction) else _ZZ)
     if isinstance(x, (_sp.Polynomial, _MCoeffPoly)):
         return Coefficients(x)
     if _is_ff(x):
@@ -13796,6 +13808,8 @@ def Eltseq(x):
     if _groups_in(x):
         # (its group kept, as Magma's: what is put in afterwards goes into it or is refused)
         return MSeq(x, _groups().universe(x))
+    if isinstance(x, (MSet, MTuple, MReal, _MResElt)) or not hasattr(x, "__iter__"):
+        raise _bad_types("Eltseq", (x,))
     return MSeq(x)
 
 
@@ -15107,6 +15121,12 @@ class _MModSpace:
 
     def __init__(self, base, n):
         self.base, self.n = base, n
+
+    def __eq__(self, other):
+        return isinstance(other, _MModSpace) and self.base is other.base and self.n == other.n
+
+    def __hash__(self):
+        return hash((_MModSpace, self.n))
 
     def __repr__(self):
         if self.base is _sa.QQ:

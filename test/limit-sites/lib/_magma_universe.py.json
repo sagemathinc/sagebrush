@@ -9,6 +9,21 @@
   "owner": "Magma compatibility",
   "reason": "Inner sequences converted into the collection's common universe: the collection bound, before each is made"
  },
+ "lib/_magma_universe.py :: in_product :: elif one.coerce(MTuple((v,)), budget) is _NOCOERCE: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
+ },
+ "lib/_magma_universe.py :: in_product :: inside = one.coerce(MTuple((v,)), budget) is not _NOCOERCE and inside #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
+ },
+ "lib/_magma_universe.py :: in_product :: inside, budget = True, [_m._ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
+ },
  "lib/_magma_universe.py :: seq_image :: if size(s) > _m._COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {

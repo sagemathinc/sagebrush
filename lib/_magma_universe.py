@@ -880,3 +880,60 @@ def universe_of(x, s):
         if isinstance(x, MTuple) and all(ring_element(y) for y in x):
             return _MPairUniverse(tuple(Parent(y) for y in x))
     return None
+
+
+def in_product(x, P):
+    """Whether the tuple x is in the product: each part by value; Magma's error where a part's parent and the
+    factor have none in common (1/2 beside GF(7), a tuple of another length)."""
+    if not isinstance(x, MTuple):
+        raise MagmaError("Bad argument types", "'in'", True)
+    apart = MagmaError("Arguments have no covering structure", "'in'", True)
+    if len(x) != len(P.rings):
+        raise apart
+    inside, budget = True, [_m._ffsub.WORK]
+    for R, v in zip(P.rings, x):
+        one = _MPairUniverse((R,))
+        if ring_element(v):
+            try:
+                common = _m._product_ring(R, Parent(v), None)
+            except MagmaError:
+                common = None  # (finite fields of two characteristics)
+            if common is None:
+                raise apart
+            inside = one.coerce(MTuple((v,)), budget) is not _NOCOERCE and inside
+        elif one.coerce(MTuple((v,)), budget) is _NOCOERCE:
+            raise apart
+    return inside
+
+
+def tuple_component(old, val, pos):
+    """val as the component of a tuple it replaces: in the structure of the one there (t[1] := 3 in <1/2, 1> is a
+    rational, 1/2 doesn't go into <1, 2>), as Magma's, whose tuple keeps its product."""
+    refuse = lambda: MagmaError("New component not in cartesian product", ":=", False, pos)
+    if isinstance(old, _m._MPerm):
+        y = _coerce_struct(val, old.G)
+        if y is _NOCOERCE:
+            raise refuse()
+        return y
+    if _m._struct_cat(old) is not None and _m._struct_cat(val) != _m._struct_cat(old):
+        raise refuse()
+    try:
+        return _m._like(old, val, refuse)
+    except MagmaError as e:
+        # (of a structure not modelled: a value of the same type as it is)
+        if "not supported yet" in str(e) and type(old) is type(val) and not isinstance(val, (MSeq, MSet, MTuple)):
+            return val
+        raise
+
+
+def modules_equal(a, b, op, pos):
+    """a eq b, one of them a module of square matrices."""
+    # (a module of matrices, never the algebra of the same matrices; one of another shape or ring is Magma's error)
+    shape = lambda x: _m._matrix_space_data(x) if isinstance(x, _m._MModSpace) or isinstance(x, _smat.MatrixSpace_) and x.nrows() != x.ncols() else None
+    p, q = shape(a), shape(b)
+    if p is None or q is None:
+        raise _m._bad_types(op, (a, b), pos)
+    if p == q:
+        return True
+    names = tuple("ModMatFld" if x[0] is _sa.QQ else "ModMatRng" for x in (p, q))
+    raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % names, "'%s'" % op, True, pos)
