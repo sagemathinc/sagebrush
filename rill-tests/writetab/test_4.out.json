@@ -827,6 +827,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "\"V1\"\n283\n-5,4826501504211e-05\n544,1677\n-642\n"
+  },
+  {
+   "id": "writetab-quote-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"a\" \"b\"\n\"1\" \"x\" u\n\"2\" \"y\" NA\n\"\",\"a\",\"b\",\"n\"\n\"1\",\"x\",\"u\",1\n\"2\",\"y\",NA,2\n\"a\"\n\"1\" \"x\"\n\"2\" \"y\"\n[1] \"invalid numbers in 'quote'\"\n[1] \"invalid numbers in 'quote'\"\n\"\",\"a\",\"b\",\"n\"\n\"1\",x,u,1\n\"2\",y,NA,2\n\"a\" \"b\"\n\"1\" x \"u\"\n\"2\" y NA\n"
   }
  ],
  "file": "rill-tests/writetab/test_4.R",

@@ -73,7 +73,8 @@ def _quote(v, count):
     if isinstance(v, RVector) and v.type in ("integer", "double") and not _classes(v):
         if None in v.data or any(q != q for q in v.data):
             raise RError("missing value where TRUE/FALSE needed")
-        if any(not 1 <= q <= count or q != int(q) for q in v.data):
+        # (compared first, then cut to whole numbers: with two columns 1.5 is the first and 2.9 an error, R 4.5.3)
+        if any(not 1 <= q <= count for q in v.data):
             raise RError("invalid numbers in 'quote'")
         return True, {int(q) - 1 for q in v.data}, True
     if isinstance(v, RVector) and v.type == "logical":

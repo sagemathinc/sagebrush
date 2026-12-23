@@ -332,3 +332,11 @@ write.table(data.frame(x.y = c(1667020170L, -35619010L, 1021401064L, NA_integer_
 write.table(matrix(c(100.0, 739.409, -8.586651956660352e+26, 246.0, -579.8, 0.7575983786430827, -5.1773163680849857e-23, 844513, 0.0660904023054627, -7.064469084369134e-13, -864.8, -9.921912309806653e-08, NA, 0.5106165657780265, 153.84064, 2333333333.3333335, 0.5260856804549104, 8.016468254821922e-11, 90000000000000.0, -869.0), 5, dimnames = list(c("m0", "m1", "m2", "m3", "m4"), NULL)), na = "-")
 #-- writetab-552
 write.table(matrix(c(283.0, -5.482650150421102e-05, 544.1677, -642.0), 4, dimnames = list(NULL, NULL)), row.names = FALSE, dec = ",", qmethod = "double")
+#-- writetab-quote-fraction
+d <- data.frame(a = c("x", "y"), b = c("u", NA), n = 1:2)
+write.table(d[1:2], quote = 1.5)
+write.csv(d, quote = c(2.9, 1.1))
+write.table(d["a"], quote = 1)
+r <- tryCatch(write.table(d[1:2], quote = 2.9), error = function(e) conditionMessage(e)); r
+r <- tryCatch(write.table(d["a"], quote = 1.5), error = function(e) conditionMessage(e)); r
+write.csv(d, quote = numeric(0)); write.table(as.matrix(d[1:2]), quote = 2.0)
