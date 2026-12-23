@@ -15,7 +15,12 @@ import { join } from "node:path";
 
 const lib = join(fileURLToPath(new URL(".", import.meta.url)), "..", "lib");
 const setup = String.raw`
-import builtins, datetime, decimal, fractions, json, sys  # (the host's, before lib, which has its own, is on the path)
+import builtins, datetime, decimal, fractions, json, sys  # (the host's, before lib, which has its own, is on the path; printing an error loads more)
+import io, traceback
+try:
+    {}[0]
+except KeyError as e:
+    traceback.print_exception(e, file=io.StringIO())
 sys.tracebacklimit = 0
 sys.path.insert(0, sys.argv[1])
 SHOWN = {"progress", "html", "text"}
