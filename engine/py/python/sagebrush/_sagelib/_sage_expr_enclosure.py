@@ -133,8 +133,9 @@ class _EnclosureExpression(Expression, _EnclosureAtom):
             raise TypeError("the 3-argument version of pow() is not supported")
         return self._bin("pow", other)
 
-    def _rel(self, op, other):
-        return _EnclosureRelation(op, self, _expr(other))
+    def _rel(self, op, other, left=False):
+        """The relation self op other (other op self if left)."""
+        return _EnclosureRelation(op, _expr(other), self) if left else _EnclosureRelation(op, self, _expr(other))
 
 
 def _enclosure_power(a, b):
