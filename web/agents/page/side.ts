@@ -15,6 +15,7 @@ import { renderAll } from "./render";
 import { current, isRunning, save, state } from "./session";
 import { FILES, fileMode, goHome, leaveFiles, paneOf, saveHome } from "./home";
 import { delegateUi, editor, pairing, setOpenArtifact, workspace } from "./state";
+import { addTab, type TabHow } from "./tabs";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -84,7 +85,7 @@ export const refreshSideFiles = () => sideFiles?.refresh() ?? Promise.resolve();
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;
   // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
-  if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how) => void openFromSide(e, how), openLocation: (loc, e) => openLocationFile(loc, e) });
+  if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how, tab) => void openFromSide(e, how, tab), openLocation: (loc, e, tab) => openLocationFile(loc, e, undefined, tab), shows: (e) => sideShows(e) });
   sideFiles = mountBrowser($("#side-files-body"), {
     ws: workspace, heading: "This browser",
     open: (e, how) => void openFromSide(e, how),
@@ -99,9 +100,12 @@ export function mountSideFiles() {
 }
 const TEXT_KINDS: Record<string, string> = { md: "markdown", markdown: "markdown" };
 const sideOpens = (e: Entry) => { const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase(); return e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (!!TEXT_KINDS[ext] || !!entryUrl(e))); };
+/** Is it one the pane shows as this browser's own (a notebook, a board, Markdown, code, a .tex)? Else (a picture, a PDF,
+ *  any other file) the next UI shows it as a place's file (page/location-file.ts). */
+export const sideShows = (e: Entry) => sideOpens(e) && (e.kind !== "file" || !/\.tex$/i.test(e.path) || !!__SB_LATEX__);
 /** A file opened from the sidebar: a notebook, Markdown or code file in the pane beside the chat (the chat and its agent
- *  stay as they are); anything else on its own page, in a new tab. */
-export async function openFromSide(e: Entry, how: "here" | "tab") {
+ *  stay as they are); anything else on its own page, in a new tab. `tab`: the next UI's preview or kept tab. */
+export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = {}) {
   const url = entryUrl(e);
   const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
   // (a .tex: in the pane too, where this site has the LaTeX editor: the pane's tab is that editor, as for a .tex the agent
@@ -114,18 +118,20 @@ export async function openFromSide(e: Entry, how: "here" | "tab") {
   //  task's view has no pane of its own: Home)
   if (uiNext() && !fileMode && delegateUi.showing() !== null) { await goHome(); if (!fileMode) return; }
   const thread = paneOf();
+  // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
+  //  large file kept in the record would overflow the browser's storage and stop the chat being saved)
+  const body = e.kind === "notebook" ? "notebook" : "";
+  const title = e.path.split("/").pop()!;
+  const art: import("../../workspace/agent-chat/events").Artifact = e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : e.kind === "board" ? { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext };
+  // (the next UI: a tab as VS Code has it, a single click in Files a preview: page/tabs.ts)
+  if (uiNext()) return addTab(thread, art, tab);
   if (!thread.artifacts.some((a) => a.id === e.path)) {
-    // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
-    //  large file kept in the record would overflow the browser's storage and stop the chat being saved)
-    const body = e.kind === "notebook" ? "notebook" : "";
-    const title = e.path.split("/").pop()!;
-    thread.artifacts.push(e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : e.kind === "board" ? { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext });
+    thread.artifacts.push(art);
     if (thread !== FILES) save();
   }
   if (thread === FILES) saveHome();
   setOpenArtifact(e.path);
   renderArtifacts();
-  if (uiNext()) document.body.classList.remove("nav-open");
 }
 // (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
 //  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it)

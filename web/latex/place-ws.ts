@@ -1,0 +1,157 @@
+// A .tex in a place (a host's folders, or Cloud's My files) in the LaTeX editor's own page (William, Dec 19: "I just
+// tried latex and again all the controls are missing"): the page (page.ts mount) binds to a workspace, and this is one,
+// for the one document, over the Agents page's own connection to that place. The editor's page runs in a frame of the
+// Agents page (/?tex=<fid>&place=1&embed=1, this site's own); each read, write, stat and listing is asked of the
+// page around it by message (placeBridge below), which does it with the place's own verbs (fs.read, fs.write with
+// etags, ... on a host; My files' volume) and only for the document's folder and what is under it. Compiling stays here,
+// in this browser: the files a document reads (\input, \include, its pictures, its results) are read the same way, from
+// its folder on that host or in Cloud.
+//
+// The workspace's terms, as the page uses them: an entry's `fid` (one per path here, stable while the page is up), its
+// `rev` (a number per version this page has seen: the place's etag, or, where it has none, the bytes' hash) and its
+// `updated` (the same); a write over a revision that isn't the place's now is a conflict, as a workspace's is.
+
+/** The place's verbs, asked of the page around the frame. */
+export type PlaceBridge = {
+  /** what the page knows of the document: its path in the place, and the File menu's items there */
+  hello(): Promise<PlaceInfo>;
+  read(path: string): Promise<{ bytes: Uint8Array; etag?: string } | null>;
+  stat(path: string): Promise<{ etag?: string; size?: number; kind?: string } | null>;
+  write(path: string, bytes: Uint8Array, o: { etag?: string; create?: boolean }): Promise<{ etag?: string; conflict?: boolean; exists?: boolean }>;
+  list(path: string): Promise<{ name: string; kind: string; size?: number }[]>;
+  /** an action of the page around (its terminal, its Files, its History, a copy of the address) */
+  act(what: string): void;
+  /** told when a file of the place changed (by anyone: this page's own writes too) */
+  onChange(f: (path: string) => void): () => void;
+};
+export type PlaceInfo = {
+  path: string; address: string; place: string; label: string;
+  /** the actions the page offers for it: "terminal", "files", "history" */
+  acts: { key: string; label: string; title: string }[];
+};
+
+const err = (code: string, message: string) => Object.assign(new Error(message), { code });
+const hash = (b: Uint8Array) => { let h = 2166136261 >>> 0; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619) >>> 0; return `h:${b.length}:${h.toString(16)}`; };
+
+/** The workspace the LaTeX page binds to, for the document `fid` at `info.path` in the place `bridge` reaches. */
+export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo) {
+  const docPath = info.path;
+  const folder = docPath.slice(0, docPath.lastIndexOf("/")) || "/";
+  const inside = (p: string) => p === docPath || p.startsWith(folder === "/" ? "/" : folder + "/");
+  // (each path's own fid: the document's the page was given; another's, made once here)
+  const fids = new Map<string, string>([[docPath, fid]]);
+  const fidOf = (p: string) => { let f = fids.get(p); if (!f) { f = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join(""); fids.set(p, f); } return f; };
+  // (each version seen, numbered: the place's etag (or hash) -> rev, and back)
+  const revs = new Map<string, number>(), tags = new Map<number, string>();
+  let nextRev = 1;
+  const revOf = (tag: string) => { let r = revs.get(tag); if (r === undefined) { r = nextRev++; revs.set(tag, r); tags.set(r, tag); } return r; };
+  const entryOf = (p: string, tag: string, size: number) => ({ path: p, kind: "file" as const, ref: p, size, created: 0, updated: revOf(tag), rev: revOf(tag), fid: fidOf(p) });
+  // (the version each path was last read or written as: its etag, for a write over it)
+  const lastTag = new Map<string, string>();
+  // (every path this page asked about, there or not: a file made where the document looked for one is noticed too)
+  const looked = new Set<string>([docPath]);
+  const watchers = new Set<(c: { ops: { path: string; fid?: string; by?: string; origin?: string }[] }) => void>();
+  // (a change told of a file, or of its folder (a host tells a folder's): an op for it, or for each file of that folder
+  //  this page has read, so what reads them (the document, its inputs, its pictures) looks again)
+  bridge.onChange((p) => {
+    const paths = looked.has(p) ? [p] : [...looked].filter((x) => x.slice(0, x.lastIndexOf("/")) === (p === "/" ? "" : p));
+    if (!paths.length) return;
+    const ops = paths.map((x) => ({ path: x, fid: fids.get(x), by: "elsewhere" }));
+    for (const f of watchers) f({ ops });
+  });
+  const tagOfRead = (r: { bytes: Uint8Array; etag?: string }) => r.etag ?? hash(r.bytes);
+  return {
+    // (no agent of its own in the pane: the Agents page's is the one)
+    async agentGrants() { return {}; },
+    async pathOfFile(f: string) {
+      if (f !== fid) return { ok: false as const, why: "missing" };
+      const st = await bridge.stat(docPath).catch(() => null);
+      if (!st) return { ok: false as const, why: "missing" };
+      return { ok: true as const, path: docPath, entry: entryOf(docPath, st.etag ?? "s:" + (st.size ?? 0), st.size ?? 0) };
+    },
+    async stat(p: string) {
+      if (!inside(p)) return undefined;
+      looked.add(p);
+      const st = await bridge.stat(p).catch(() => null);
+      if (!st) return undefined;
+      if (st.kind === "dir") return { path: p, kind: "folder" as const, ref: null, created: 0, updated: 0, fid: fidOf(p) };
+      // (no etag from the place (My files): its size, the same for each look at it until it changes)
+      return entryOf(p, st.etag ?? "s:" + (st.size ?? 0), st.size ?? 0);
+    },
+    async readUpTo(p: string, max: number) {
+      if (!inside(p)) throw err("forbidden", `${p} isn't in this document's folder`);
+      looked.add(p);
+      const r = await bridge.read(p);
+      if (!r) throw err("missing", `${p} isn't there`);
+      if (r.bytes.length > max) throw err("limit", `${p} is larger than ${max} bytes`);
+      const tag = tagOfRead(r);
+      lastTag.set(p, tag);
+      return { entry: entryOf(p, tag, r.bytes.length), content: r.bytes };
+    },
+    async write(p: string, bytes: Uint8Array, o: { fid?: string; base?: number } = {}) {
+      if (!inside(p)) throw err("forbidden", `${p} isn't in this document's folder`);
+      const tag = o.base !== undefined ? tags.get(o.base) : undefined;
+      const etag = tag && !tag.startsWith("h:") && !tag.startsWith("s:") ? tag : undefined;
+      // (a place without etags: the version read is compared here, by its bytes' hash, before it's written over)
+      if (o.base !== undefined && !etag && tag?.startsWith("h:")) {
+        const now = await bridge.read(p);
+        if (now && hash(now.bytes) !== tag) throw err("conflict", "changed since it was read");
+      }
+      const w = await bridge.write(p, bytes, etag ? { etag } : {});
+      if (w.conflict) throw err("conflict", "changed since it was read");
+      const t = w.etag ?? hash(bytes);
+      lastTag.set(p, t);
+      return { ...entryOf(p, t, bytes.length) };
+    },
+    async createByPerson(p: string, o: { content?: Uint8Array } = {}) {
+      if (!inside(p)) throw err("forbidden", `${p} isn't in this document's folder`);
+      const bytes = o.content ?? new Uint8Array();
+      const w = await bridge.write(p, bytes, { create: true });
+      if (w.exists) throw err("exists", `${p} is there already`);
+      if (w.conflict) throw err("conflict", "changed meanwhile");
+      const t = w.etag ?? hash(bytes);
+      lastTag.set(p, t);
+      return entryOf(p, t, bytes.length);
+    },
+    async list(p: string) {
+      if (!inside(p) && p !== "/") return [];
+      const at = p === "/" ? folder : p;
+      return (await bridge.list(at).catch(() => [])).map((e) => ({ path: (at === "/" ? "" : at) + "/" + e.name, kind: e.kind === "dir" ? "folder" : "file", ref: null, size: e.size, created: 0, updated: 0 }));
+    },
+    // (a rename of the document from its title: not here (the pane has the Files tree for that))
+    async rename() { throw err("unsupported", "rename it in Files"); },
+    // (their version kept as a version of the file: the place keeps its own history, or none)
+    async keepVersion() {},
+    watch(f: (c: any) => void) { watchers.add(f); return () => watchers.delete(f); },
+    async mkdir() { throw err("unsupported", "not here"); },
+    identity: { workspace: "place:" + info.place },
+  };
+}
+
+/** The bridge to the page around this frame (the Agents page), by message: each request answered by its id, only by
+ *  that page, of this very origin; changes told by it. */
+export function frameBridge(target: Window, fid: string): PlaceBridge {
+  let seq = 0;
+  const waiting = new Map<number, (v: any) => void>();
+  const changes = new Set<(p: string) => void>();
+  addEventListener("message", (e: MessageEvent) => {
+    if (e.source !== target || e.origin !== location.origin) return;
+    const d = e.data;
+    if (d?.t === "place-reply" && d.fid === fid && waiting.has(d.id)) { const f = waiting.get(d.id)!; waiting.delete(d.id); f(d); }
+    else if (d?.t === "place-changed" && d.fid === fid && typeof d.path === "string") for (const f of changes) f(d.path);
+  });
+  const ask = (op: string, args: Record<string, unknown> = {}): Promise<any> => new Promise((ok, no) => {
+    const id = ++seq;
+    waiting.set(id, (d) => (d.error ? no(Object.assign(new Error(d.error), d.code ? { code: d.code } : {})) : ok(d.value)));
+    target.postMessage({ t: "place", fid, id, op, ...args }, location.origin);
+  });
+  return {
+    hello: () => ask("hello"),
+    read: (path) => ask("read", { path }),
+    stat: (path) => ask("stat", { path }),
+    write: (path, bytes, o) => ask("write", { path, bytes, ...o }),
+    list: (path) => ask("list", { path }),
+    act: (what) => void ask("act", { what }).catch(() => {}),
+    onChange: (f) => { changes.add(f); return () => changes.delete(f); },
+  };
+}

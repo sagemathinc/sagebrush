@@ -41,7 +41,7 @@ let placeReady = false; // (the address is the page's own once the start has rea
 
 export function saveHome() {
   const open = fileMode && FILES.artifacts.some((a) => a.id === openArtifact) ? openArtifact : homeOpen;
-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs: FILES.artifacts.map((x) => { const { id, kind, title, path, lang, location } = x; return { id, kind, title, path, lang, location }; }), open })); } catch {}
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs: FILES.artifacts.map((x) => { const { id, kind, title, path, lang, location } = x, preview = (x as { preview?: boolean }).preview; return { id, kind, title, path, lang, location, ...(preview ? { preview } : {}) }; }), open })); } catch {}
 }
 if (uiNext()) {
   try {
@@ -49,7 +49,7 @@ if (uiNext()) {
     if (v && Array.isArray(v.tabs)) {
       // (a file of another place (a Cloud volume, a machine: location-file.ts) keeps its place's id)
       FILES.artifacts = v.tabs.filter((x: any) => x && typeof x.id === "string" && typeof x.path === "string" && ["notebook", "board", "markdown", "code"].includes(x.kind))
-        .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}) }));
+        .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}), ...(x.preview === true ? { preview: true } : {}) }));
       homeOpen = typeof v.open === "string" && FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
     }
   } catch {}
@@ -80,14 +80,17 @@ export async function goHome(push = true) {
   renderAll();
   document.body.classList.remove("nav-open");
 }
-/** A file of this browser's beside a chat, opened in Home (A9): at full width, among Home's tabs. */
-export const toHomeable = (a: Artifact) => !!(a.path && workspace && !a.location && (a.kind === "notebook" || a.kind === "board" || a.kind === "markdown" || a.kind === "code"));
+/** A file of this browser's beside a chat, opened in Home (A9): at full width, among Home's tabs. Another place's file
+ *  keeps full screen beside the chat (⤢), as the prototype's place files do; in Home, the Files tree opens it there. */
+export const toHomeable = (a: Artifact) => !!(a.path && workspace && (!a.location || a.location === "browser") && (a.kind === "notebook" || a.kind === "board" || a.kind === "markdown" || a.kind === "code"));
 export async function openInHome(a: Artifact) {
-  if (!FILES.artifacts.some((x) => x.id === a.path)) FILES.artifacts.push({ id: a.path!, kind: a.kind, title: a.path!.split("/").pop()!, path: a.path!, body: a.kind === "notebook" ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}) });
-  homeOpen = a.path!;
+  // (Home's tab for it: a place's file by its own id (its place and path), this browser's by its path)
+  const id = a.location ? a.id : a.path!;
+  if (!FILES.artifacts.some((x) => x.id === id)) FILES.artifacts.push({ id, kind: a.kind, title: a.path!.split("/").pop()!, path: a.path!, body: a.kind === "notebook" && !a.location ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}), ...(a.location ? { location: a.location } : {}) });
+  homeOpen = id;
   saveHome();
   await goHome();
-  if (fileMode) { setOpenArtifact(a.path!); renderArtifacts(); }
+  if (fileMode) { setOpenArtifact(id); renderArtifacts(); }
 }
 
 // (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>; other parameters (a test's) kept.

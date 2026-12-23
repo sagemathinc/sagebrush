@@ -642,6 +642,54 @@
   .pi-mark { vertical-align: -0.12em; }
   /* ==== end of the next UI's chat polish ==== */
 </style>
+<style id="file-views">
+  /* ==== the next UI's file views beside the chat and in Home (page landing N4: page/place-views.ts, page/location-file.ts,
+     page/tabs.ts, notebook-chrome.ts), as the prototype's ==== */
+  /* (a file's head: its name, its place and folder, how it is, Copy address) */
+  .place-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; } .place-head .place-where { color: var(--muted); font-size: 12.5px; }
+  .place-head .place-name { color: var(--ink); }
+  .place-view { position: relative; } .code-wrap { position: relative; }
+  .place-lines { position: absolute; left: 0; right: 0; background: rgba(255,214,0,.22); border-left: 3px solid #e0b400; pointer-events: none; }
+  .place-offline { padding: 24px; color: var(--muted); }
+  .host-reload, .host-dl { font: inherit; font-size: 12px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; cursor: pointer; }
+  .host-file { padding: 12px 18px; } .host-file .host-md { padding: 0 12px; }
+  .host-file .host-nb-cell { margin: 10px 0; } .host-file .host-nb-in { font-size: 11px; color: var(--muted); font-family: monospace; }
+  .host-file .host-nb-out pre.out { margin: 4px 0; padding: 6px 8px; background: transparent; border-left: 2px solid var(--line); white-space: pre-wrap; } .host-file pre.out.err { color: var(--bad, #b42318); }
+  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 10px 0; }
+  .host-pdf { display: flex; gap: 10px; align-items: center; } .host-pdf p { margin: 0; }
+  /* (tabs: a preview tab (a single click in Files) in italics, the next one replaces it; dragged into another order) */
+  .tab-wrap.dragging { opacity: .4; }
+  .tab.preview { font-style: italic; }
+  .tab-wrap.drop-before { box-shadow: inset 2px 0 0 #4a6b49 !important; }
+  .tab-wrap.drop-after { box-shadow: inset -2px 0 0 #4a6b49 !important; }
+  /* (a notebook's toolbar: the notebook page's, web/notebook-bar.ts's styles; kept in view as the notebook scrolls) */
+  .hnb-bar.sbnb-bar { padding: 6px 2px; margin: 0; z-index: 5; }
+  /* (under it: where it runs, the kernel's state, saved or not) */
+  .hnb-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  .hnb-where { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } .hnb-saved { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .hnb .hnb-b { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  .hnb .hnb-kstate { font: inherit; font-size: 12px; line-height: 1.5; display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  .hnb-kstate::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #9aa09b; flex: none; }
+  .hnb-kstate[data-state="idle"]::before { background: #2f7d3a; }
+  .hnb-kstate[data-state="busy"]::before { background: #c27c0e; animation: pulse 1.2s infinite; } .hnb-kstate[data-state="starting"]::before { background: #2a6fb0; animation: pulse 1.2s infinite; }
+  .hnb .hnb-kstate[data-state="error"] { color: #b3261e; border-color: #e3a39b; background: #fff4f2; } .hnb-kstate[data-state="error"]::before { background: #b3261e; }
+  .hnb-kpop[hidden] { display: none; }
+  .hnb-kpop { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card, #fff); font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+  .hnb-kinfo { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; } .hnb-kinfo dt { color: var(--muted); } .hnb-kinfo dd { margin: 0; overflow-wrap: anywhere; }
+  .hnb-knote { font-size: 12.5px; margin: 0 0 8px; }
+  .hnb-kerr { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; margin: 4px 0 8px; padding: 8px 10px; border-radius: 6px; background: #fff4f2; border: 1px solid #f1c4bd; color: #7a1d12; font: 12.5px/1.45 ui-monospace, Menlo, monospace; }
+  .hnb-kacts { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* (⋯ ▸ Python's files and TimeTravel: the notebook page's panels, in the pane) */
+  .hnb-pyfiles[hidden], .hnb-tt[hidden], .nb-artifact[hidden] { display: none; }
+  .hnb-pyfiles { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card, #fff); font-size: 13px; }
+  .hnb-pyhead, .hnb-tthead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .hnb-pyhead .sp, .hnb-tthead .sp { flex: 1; }
+  .hnb-pylist { list-style: none; margin: 6px 0 0; padding: 0; } .hnb-pylist li { display: flex; gap: 8px; align-items: center; padding: 2px 0; } .hnb-pyname { font-family: ui-monospace, Menlo, monospace; flex: 1; overflow-wrap: anywhere; }
+  .hnb-tt { margin: 0 0 8px; } .hnb-tthead input[type=range] { flex: 1 1 140px; min-width: 100px; } .hnb-ttinfo { color: var(--muted); font-size: 13px; } .hnb-ttnote { font-size: 12px; margin: 6px 0 8px; }
+  .hnb .hnb-b.primary { background: #4a6b49; border-color: #4a6b49; color: #fff; } .hnb .hnb-b:disabled { opacity: .45; cursor: default; }
+  .hnb-warn[hidden] { display: none; }
+  .hnb-warn { background: #fff4e5; color: #5c3b00; border: 1px solid #f0b46a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  /* ==== end of the next UI's file views ==== */
+</style>
 </head>
 <body class="agents-host">
 <!-- (the next UI's Home layout before anything draws, where the address will open on Home (page/home.ts startHome, by

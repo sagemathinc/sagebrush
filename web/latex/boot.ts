@@ -13,6 +13,7 @@ import { render as markdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
 import { desktopApp } from "../desktop-app";
+import { frameBridge, placeWorkspace, type PlaceBridge, type PlaceInfo } from "./place-ws";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
@@ -137,6 +138,14 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   // a published document, read only (?tex-doc=/articles/<series>/<name>.tex; the page module's openDoc checks the path)
   const doc = p.get("tex-doc");
   if (doc !== null) { const root = el("div"); document.body.append(root); await (await import(PAGE)).openDoc(root, doc, ws, g.__sbTex); return true; }
+  // (a file of another place (a Cloud volume, a machine) in the Agents page's pane: ?place=1&embed=1, in a frame of this
+  //  site's own; the document read and written by that page, over its connection to the place: place-ws.ts)
+  if (tex !== null && p.get("place") === "1" && p.get("embed") === "1" && parent !== window) {
+    const root = el("div");
+    document.body.append(root);
+    await mountPlaceTex(root, tex, sandbox);
+    return true;
+  }
   if (tex === null || !ws) return false;
   const root = el("div");
   document.body.append(root);
@@ -153,4 +162,42 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
  * the app's engine (`sandbox`, index.html texSandbox), and only without one says why it doesn't (`app`). */
 export async function mountTex(root: HTMLElement, ws: Workspace, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null, share: TexShare | null | undefined, embed = false, noAgent = false) {
   await (await import(PAGE)).mount(root, { ws, fid, back: () => leave(pageAt()), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true } : {}), ...(noAgent ? { noAgent: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
+}
+
+/** A file of another place in the editor, its workspace the page around this frame's (place-ws.ts): the same page as
+ * /?tex=, embedded, with its File menu (Print or save as PDF, the .tex downloaded, its address, and the place's own). */
+export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null) {
+  const bridge = frameBridge(parent, fid);
+  let info: PlaceInfo;
+  try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); return; }
+  const ws = placeWorkspace(bridge, fid, info);
+  await (await import(PAGE)).mount(root, { ws, fid, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, noAgent: true, markdown: commentMarkdown,
+    fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
+}
+/** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
+function placeFileMenu(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }, bridge: PlaceBridge, info: PlaceInfo) {
+  renderFileMenu(menu, {
+    attr: "data-f", latex: true, hideDisabled: true, chosen: o.close,
+    keys: { print: "texprint" },
+    downloads: [{ key: "texsrc", label: ".tex", title: "The document's source, as it is now" }],
+    extra: [
+      { after: "print", key: "copyaddr", label: "Copy address", title: info.address },
+      ...info.acts.map((a) => ({ after: "print" as const, key: "act:" + a.key, label: a.label, title: a.title })),
+    ],
+  });
+  // (what doesn't apply isn't there at all: its items, an empty group and its box, a rule left over)
+  for (const x of menu.querySelectorAll<HTMLElement>("[hidden]:not(.fmgroup)")) if ((x as HTMLButtonElement).disabled || x.tagName === "HR" || x.dataset.group) x.remove();
+  for (const g of menu.querySelectorAll<HTMLElement>(".fmgroup")) if (!(g.previousElementSibling as HTMLElement | null)?.dataset.group) g.remove();
+  menu.addEventListener("click", (ev) => {
+    const k = (ev.target as HTMLElement).closest("[data-f]")?.getAttribute("data-f");
+    if (!k) return;
+    o.close();
+    if (k === "texprint") o.print();
+    else if (k === "texsrc") {
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([o.text() ?? ""], { type: "text/x-tex;charset=utf-8" })), download: info.path.split("/").pop() || "document.tex" });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    } else if (k === "copyaddr") bridge.act("copy");
+    else if (k.startsWith("act:")) bridge.act(k.slice(4));
+  });
+  return (e: KeyboardEvent) => { const it = fileMenuKey(e); if (it === "print") { e.preventDefault(); o.print(); } };
 }

@@ -10,7 +10,11 @@ import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast } from "./dom";
 import { md, typeset } from "./render";
 import { hosts, openArtifact, workspace } from "./state";
-import { current } from "./session";
+import { FILES, paneOf, saveHome } from "./home";
+import { hostKey, renderArtifacts, type Host } from "./pane";
+import { movedArtifact, movedKept } from "./location-file";
+import { save, state } from "./session";
+import { setHeadKey, setOpenArtifact } from "./state";
 import { hooks } from "./hooks";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } from "../../workspace/files-tree";
@@ -271,7 +275,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
 // editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
 // of this very origin. The file is the editor's to write: nothing here writes it.
 const TEX_CLOSE_MS = 30_000;
-export function mountTexFrame(path: string, box: HTMLElement): FileHost {
+export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
   let frame: HTMLIFrameElement | null = null;
   let text = "";
@@ -286,7 +290,8 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
       frame.className = "tex-frame";
       frame.title = path.split("/").pop()!;
       frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1";
+      // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
+      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
       host.append(frame);
     },
     () => alive && (host.textContent = "(not in this browser's workspace)"),
@@ -317,6 +322,9 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
   return {
     text: () => (frame?.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? text),
     flush: async () => {},
+    // (renamed next: its last edit written first)
+    settle: async () => { if (!(await mayClose())) throw new Error(`${path.split("/").pop()}'s last edit isn't written yet`); },
+    stay: () => frame?.contentWindow?.postMessage({ t: "stay" }, location.origin),
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${path}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
       await dispose();
@@ -332,7 +340,9 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
 //      place-io.ts's placeIOOf; the classic UI keeps the file browser (browser.ts). A file opens beside the chat: This
 //      browser's as the Files section opens it (`openEntry`: a notebook as a notebook, Markdown, code, a .tex in the
 //      LaTeX editor, the rest on its own page), another place's as the pane's location file (`openLocation`).
-type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab") => void; openLocation: (loc: FileLocation, e: LocationEntry) => void };
+// (`tab`: the tree's single click (a preview tab) or double click (kept), page/tabs.ts)
+type TabHow = { preview?: boolean; pin?: boolean };
+type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab", tab?: TabHow) => void; openLocation: (loc: FileLocation, e: LocationEntry, tab?: TabHow) => void; shows?: (e: Entry) => boolean };
 let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
@@ -370,20 +380,62 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
   const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
   // (an artifact's file as the tree names it: a place's own, or this browser's)
+  // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
+  //  view keeps what a refused save left as a copy, as its close does)
+  const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
+    if (h.handOver) return h.handOver(place, path);
+    if (!a.location && (a.kind === "markdown" || a.kind === "code") && h.release) { const r = await h.release(); if (!r.ok) treeToast(r.why, { ms: 8000 }); }
+    await h.dispose?.();
+  };
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
   tree = createFiles({
     places,
-    open: (a) => {
+    open: (a, o) => {
       const loc = locations().find((l) => l.id === a.place);
       if (!loc) return;
-      if (loc.kind === "browser") void ws.stat(a.path).then((e) => e ? how.openEntry(e, "here") : treeToast(`${a.path} isn't there any more`, { ms: 4000 }), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
-      else how.openLocation(loc, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" });
+      const tab = { ...(o?.preview ? { preview: true } : {}), ...(o?.pin ? { pin: true } : {}) };
+      const asPlace = (l: FileLocation) => how.openLocation(l, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" }, tab);
+      // (this browser's: as the Files section opens it (a notebook, a board, Markdown, code, a .tex); a picture, a PDF or
+      //  any other file as a place's file, shown as it is)
+      if (loc.kind === "browser") void ws.stat(a.path).then((e) => !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 }) : !how.shows || how.shows(e) ? how.openEntry(e, "here", tab) : asPlace(loc), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
+      else asPlace(loc);
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)
     moving: async (a) => {
       const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
       const pathOfId = (id: string) => (id.startsWith(`loc:${a.place}:`) ? id.slice(`loc:${a.place}:`.length) : a.place === "browser" && id.startsWith("/") ? id : null);
-      await Promise.all([...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h.flush?.().catch(() => {})));
+      const open = [...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h);
+      // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
+      const back = () => { for (const h of open) { h.el.inert = false; h.stay?.(); } };
+      for (const h of open) h.el.inert = true;
+      try { await Promise.all(open.map((h) => (h.settle ? h.settle() : h.flush?.().catch(() => {})))); } catch (e) { back(); throw e; }
+      return back;
+    },
+    // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:
+    //  its new place, path, title and view (read again from where it is now), what wasn't written yet with it)
+    moved: (from, to) => {
+      const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
+      movedKept(from, to);
+      for (const t of [FILES, ...state.threads]) {
+        let changed = false;
+        for (const art of t.artifacts) {
+          if (!art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
+          const now = to.path + art.path.slice(from.path.length), was = art.id;
+          const there = from.place === to.place ? null : movedArtifact(to.place, now);
+          const id = there ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
+          if (t.artifacts.some((x) => x.id === id && x !== art)) { const h = hosts.get(hostKey(t.id, was)); if (h) h.el.inert = false; continue; }
+          const k = hostKey(t.id, was), h = hosts.get(k);
+          if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
+          if (there) { delete art.location; Object.assign(art, there, { turn_id: art.turn_id }); }
+          art.id = id; art.path = now; art.title = now.split("/").pop() || now;
+          if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
+          if (openArtifact === was && paneOf() === t) setOpenArtifact(id);
+          changed = true;
+        }
+        if (changed) (t === FILES ? saveHome() : save());
+      }
+      setHeadKey("");
+      renderArtifacts();
     },
     toast: (t, o) => treeToast(t, o),
     copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
@@ -398,7 +450,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (Examples…: the gallery's, copied into this browser and opened beside the chat)
     examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
     // (the file shown beside the chat: its row highlighted)
-    shown: () => fileOf(current().artifacts.find((x) => x.id === openArtifact)),
+    shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
   });
   // (in a box of its own that scrolls: the rows in view are the ones drawn)
   const box = Object.assign(document.createElement("div"), { className: "ft-scroll" });

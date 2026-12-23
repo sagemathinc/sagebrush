@@ -129,6 +129,9 @@ type Host = {
   /** No Agent button or pairing, as the hosting notebook page has none (boot.ts latexBoot's opts.agent: a phone app's,
    * whose origin the pairing doesn't accept; the CLI's page) */
   noAgent?: boolean;
+  /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
+   *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
+  embedMenu?: boolean;
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -194,7 +197,10 @@ let mounts = 0;
 let closing: Promise<unknown> = Promise.resolve();
 // (a controlled switch waits for the editor shown to settle first, held read-only, and only the newest intent goes on:
 //  leave.ts)
-const { intent, leaveOk } = leaver(() => current, (lost) => confirm(lost ? LEAVE_LOST : LEAVE));
+const { intent, leaveOk } = leaver(() => current, (lost) => confirm(placeDoc ? LEAVE_PLACE : lost ? LEAVE_LOST : LEAVE));
+// (the document shown is another place's (place-ws.ts): a draft here isn't offered again, so what isn't in its file is asked
+//  about before leaving, whatever kept it from being saved)
+let placeDoc = false;
 // the history entry shown, so a declined Back or Forward goes back to exactly it: its id (history.state.sbTexId), URL
 // and Navigation API key where there is one (traverseTo); else its position (history.state.sbTex: every entry this
 // page sees is numbered, from 0 at the first file, a fragment's entry too). Whether that return is under way: where it
@@ -324,6 +330,7 @@ const fenceStale = (ev: PopStateEvent) => {
 const LEAVE = "Your last changes couldn't be saved. Leave this file anyway? They're kept in this browser and offered when you open it again.";
 // (and when this browser couldn't keep them either: said as it is)
 const LEAVE_LOST = "Your last changes couldn't be saved, and this browser couldn't keep a copy of them. Leave this file anyway? They will be lost.";
+const LEAVE_PLACE = "Your last changes aren't saved in the file. Leave it anyway? They will be lost.";
 
 export async function mount(root: HTMLElement, host: Host): Promise<void> {
   mark("tex-mount", {});
@@ -348,7 +355,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let dispose = () => { life.abort(); };
   current = { dispose: () => dispose(), close: async () => dispose(), dirty: () => false, pending: () => false, settle: async () => true, hold: () => {} };
   mine = current;
-  if (!document.getElementById("sb-tex-style")) { const style = el("style"); style.id = "sb-tex-style"; style.textContent = PAGE_CSS + PRINT_CSS; document.head.appendChild(style); }
+  if (!document.getElementById("sb-tex-style")) { const style = el("style"); style.id = "sb-tex-style"; style.textContent = PAGE_CSS + PRINT_CSS + EMBEDDED_CSS; document.head.appendChild(style); }
   if (!document.getElementById("sb-katex")) {
     const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("katex/katex.min.css", location.href).href; document.head.appendChild(link);
   }
@@ -441,7 +448,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  (none in the desktop app: no Agent button there either)
   // (embedded: the pane has its tab, Close and the file's name, and the Agents page's pairing is the only one: none here,
   //  so the agent chunk isn't fetched at all; the page's left edge is the frame's, whatever the hosting page's files do)
-  if (host.embed) { for (const e of [back, home, title, fileBtn, agentBtn, shareBtn]) e.hidden = true; page.classList.add("tex-embedded"); page.style.left = "0"; }
+  if (host.embed) { for (const e of [back, home, title, ...(host.embedMenu ? [] : [fileBtn]), agentBtn, shareBtn]) e.hidden = true; page.classList.add("tex-embedded"); page.style.left = "0"; }
+  // (a place's file: its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
+  if (host.embedMenu) page.classList.add("tex-place");
   if (host.app || host.desktop || host.embed || host.noAgent) agentBtn.hidden = true;
   else if ((globalThis as any)[Symbol.for("sagebrush.pairLink")] || new URLSearchParams(location.search).has("pair") || reloadNow) void pairAgent(host.ws).catch(agentFailed);
   else void host.ws.agentGrants().then((k) => { if (Object.keys(k ?? {}).length) void pairAgent(host.ws).catch(agentFailed); }, () => {});
@@ -1051,12 +1060,18 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); };
   // (embedded, the pane's own record for the file, and the document alone until the person chooses: William, Nov 18)
   const viewKey = host.embed ? "pane:" + host.fid : host.fid;
-  setView(keptViewOf(viewKey) ?? (host.embed ? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
+  // (embedded at full width (the Agents page's Home asks with &view=both): both, as on its own page)
+  const askedView = new URLSearchParams(location.search).get("view");
+  setView(keptViewOf(viewKey) ?? (host.embed ? (askedView === "both" || askedView === "source" ? askedView : "pdf") : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
   for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
   // (embedded: the pane asks before it closes, {t: "may-close", id}, and this page's leave guard answers, its edit
   //  written or the person asked, {t: "may-close", id, ok}; only from the frame's own parent, of this very origin)
+  placeDoc = !!host.embedMenu;
   if (host.embed) addEventListener("message", (e: MessageEvent) => {
-    if (e.source !== parent || e.origin !== location.origin || e.data?.t !== "may-close") return;
+    if (e.source !== parent || e.origin !== location.origin) return;
+    // (it stays after all (its file wasn't renamed): written in again)
+    if (e.data?.t === "stay") return void current?.hold(false);
+    if (e.data?.t !== "may-close") return;
     const id = String(e.data.id ?? "").slice(0, 64);
     void leaveOk().then((ok) => parent.postMessage({ t: "may-close", id, ok }, location.origin));
   }, on);
@@ -1105,7 +1120,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  its last write is under way it says so, rather than leaving an older state shown: a slow close write read as a
   //  failure (#551's DB3 follow-up))
   const closingSaid = () => { if (saver && saver.state.k !== "saved" && saver.state.k !== "readonly") { saveState.classList.remove("failed"); saveState.textContent = "Saving before switching…"; } };
-  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed, pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
+  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (placeDoc && !!saver && isDirty()), pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
   mine = current;
   // (the test build only: the page test tells this workspace an op as sync's view would; elsewhere this folds away)
   if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) { (globalThis as any).__sbTexWs = host.ws; (globalThis as any).__sbTexActor = () => actor; (globalThis as any).__sbTexSession = () => sageSession; }
@@ -1402,5 +1417,20 @@ export const PRINT_CSS = `
   html.tex-print .tex-preview h1.chapter, html.tex-print .tex-preview h1.part { break-before: page; }
   html.tex-print .tex-preview section.slide { break-before: page; break-inside: avoid; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
   html.tex-print .tex-preview header.slide-title { display: block !important; }
+}
+`;
+
+// (in the Agents page's pane, a frame as wide as the pane: the source and the preview side by side, with the edge between
+//  them, down to 520 px, as the embeddable editor has them (component.ts), rather than one at a time below 700 px as on
+//  a phone; its home link and the notebook page's Terminal button never shown there)
+const EMBEDDED_CSS = `
+.tex-page.tex-embedded .tex-home { display: none !important; }
+.tex-page.tex-place .sb-termbtn { display: none !important; }
+@media (min-width: 521px) and (max-width: 700px) {
+  .tex-page.tex-embedded .tex-view [data-view="both"] { display: inline-block; }
+  .tex-page.tex-embedded[data-view="both"] .tex-main > .tex-left { display: block !important; flex: 1 1 50% !important; }
+  .tex-page.tex-embedded[data-view="both"] .tex-main > .tex-right { display: block !important; flex: 1 1 0 !important; }
+  .tex-page.tex-embedded[data-view="both"] .tex-main.sb-split > .tex-left { flex: 0 0 var(--tex-split, 50%) !important; }
+  .tex-page.tex-embedded[data-view="both"] .tex-main > .sb-edge { display: block !important; }
 }
 `;
