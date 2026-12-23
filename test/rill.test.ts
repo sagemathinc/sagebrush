@@ -1299,6 +1299,15 @@ print(json.dumps(out))
   }
 });
 
+// (R's header would be the called function's own definition: refused, never shown as Rill's "<vector>"; no R output is
+// recorded for it, since that is a line of R's source)
+test("an error in a call do.call() makes of values is refused", () => {
+  const src = `import json, sys; sys.path.insert(0, "lib"); import _rill; print(json.dumps(_rill.run_cases([["a", "do.call(data.frame, list(1:2, 1:3))"]])))`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(JSON.parse(r.stdout)[0].stderr, /^Error: Sagebrush's R doesn't support an error in a call made with values yet\n/);
+});
+
 // gl(): its codes and its levels' text stay within its reservation, for a long result, for many levels and with
 // given labels (on the host's CPython, whose tracemalloc counts every allocation)
 test("§8.5: gl() stays within its reservation (measured)", () => {
@@ -1822,7 +1831,8 @@ from _rill.eval import Session
 out = []
 s = Session(out.append, out.append)
 _rill._run(s, 's <- strrep("a,", 200000); b <- strrep("b", 100000); v <- rep(c("a,b", "x"), 10000); n <- 0', out.append)
-_rill._run(s, 'n <- sub("a", "b", "a")', out.append)
+_rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000)', out.append)
+_rill._run(s, 'n <- sub("a", "b", "a"); n <- strtoi("1")', out.append)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
@@ -1845,7 +1855,10 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
              'y <- grep("a", rep(v, 5))', 'y <- grep("a", rep(v, 5), invert = TRUE)', 'y <- regmatches(v, regexpr("a", v))', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)',
              'y <- gsub("x?a|a", "-", s)', 'y <- strsplit(s, "a*,a*")', 'y <- sub("a*,?a*", "-", v)',
              'y <- gsub("[a]", "0123456789", s)', 'y <- gsub("([a])", "<\\\\1>", s)', 'y <- gsub("x*", "-", s)', 'y <- strsplit(s, "[,]")',
-             'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- grep("[a]", rep(v, 5), value = TRUE)']:
+             'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- grep("[a]", rep(v, 5), value = TRUE)',
+             'y <- gsub(s, "😀", s, fixed = TRUE)', 'y <- sub("a", "😀", s)', 'y <- grepl(s, w)', 'y <- regexpr(s, w)', 'y <- gregexpr(s, w)', 'y <- strsplit(w, s)',
+             'y <- gsub("😀", s, "😀")', 'y <- strtoi(d)', 'y <- strtoi("10", rep(10, 1e5))', 'y <- regexpr("c", l)', 'y <- gregexpr("c", l)',
+             'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))']:
     res["ran"][code] = measure(code)
     _rill._run(s, "y <- 0", out.append)
 mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)
@@ -1903,6 +1916,32 @@ print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later",
     assert.equal(status, 1);
     if (id === "now") assert.equal(stdout, "", stderr);
     else assert.match(stdout, /^ran/, stderr);
+  }
+});
+
+// (textfns.py) Match data changed after regexpr() or gregexpr() made it is refused, never read as something else and
+// never a Python error; regmatches() takes a logical invert only.
+test("regmatches() refuses match data that isn't as regexpr() and gregexpr() give it", () => {
+  const src = `
+import json, sys
+sys.path.append("lib")
+import _rill
+first = 'x <- "abcabc"; m <- regexpr("b", x); g <- gregexpr("b", x); '
+rows = ['regmatches(x, m * NaN)', 'regmatches(x, m * Inf)', 'regmatches(x, m + 0.5)', 'regmatches(x, m + 2147483645)',
+        'regmatches(x, m - 2L, invert = TRUE)', 'regmatches(x, list(g[[1]] * c(1, -1)))',
+        'regmatches(x, list(g[[1]] * c(-0.5, 1)), invert = TRUE)', 'regmatches(x, list(g[[1]] * NaN))',
+        'regmatches(x, list(6L - g[[1]]), invert = TRUE)', 'regmatches(x, list(6L - g[[1]]), invert = NA)',
+        'regmatches(x, g, invert = 1L)', 'regmatches(x, m, invert = 0)']
+print(json.dumps(_rill.run_cases([[r, first + r] for r in rows] + [["fine", first + 'regmatches(x, m + 1L)']])))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(rows.length, 13);
+  assert.equal(rows.pop().stdout, '[1] "c"\n');
+  for (const { id, stdout, stderr, status } of rows) {
+    assert.match(stderr, /^Error: Sagebrush's R doesn't support regmatches\(/, id);
+    assert.deepEqual([stdout, status], ["", 1], id);
   }
 });
 
