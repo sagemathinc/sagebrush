@@ -1251,24 +1251,26 @@
     }
   },
   "NP251-result-type-004": {
-    "reason": "Structured dtypes are not supported: refused with a TypeError, not NumPy's DTypePromotionError (B40 F8).",
+    "reason": "Structured dtypes are explicitly unsupported; NumPy reports that int8 and void have no common dtype.",
     "observed": {
-      "id": "NP251-result-type-004",
       "error": {
-        "class": "TypeError",
-        "message": "Cannot interpret '[('x', 'i4')]' as a data type",
+        "class": "NotImplementedError",
+        "message": "structured dtype is not supported yet",
         "phase": "expression"
       },
+      "id": "NP251-result-type-004",
       "warnings": []
     }
   },
   "NP251-result-type-005": {
-    "reason": "Structured dtype promotion is silently replaced by float64 (B40 F8).",
+    "reason": "Structured dtypes are explicitly unsupported; NumPy reports that int8 and void have no common dtype.",
     "observed": {
-      "id": "NP251-result-type-005",
-      "value": {
-        "dtype": "float64"
+      "error": {
+        "class": "NotImplementedError",
+        "message": "structured dtype is not supported yet",
+        "phase": "expression"
       },
+      "id": "NP251-result-type-005",
       "warnings": []
     }
   }

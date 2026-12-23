@@ -1071,7 +1071,8 @@ def issubdtype(arg1, arg2):
 def result_type(*arrays_and_dtypes):
     if not arrays_and_dtypes:
         raise ValueError("at least one array or dtype is required")
-    return _np.result_type(*arrays_and_dtypes)
+    # (an np.str_ is a string of its own length, never the name of a dtype)
+    return _np.result_type(*[x.dtype if isinstance(x, str_) else x for x in arrays_and_dtypes])
 
 
 def promote_types(type1, type2):
@@ -1098,7 +1099,7 @@ def can_cast(from_, to, casting="safe"):
     if mode not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     casting = mode
-    a = from_.dtype if isinstance(from_, ndarray) else dtype(from_)
+    a = from_.dtype if isinstance(from_, (ndarray, str_)) else dtype(from_)
     if a == b or casting == "unsafe":
         return True
     # (an unsized string target, str or 'U0', takes any string of its kind, in every mode)
@@ -1114,6 +1115,9 @@ def can_cast(from_, to, casting="safe"):
             return casting == "same_kind" or a.itemsize <= b.itemsize
         if a.kind in _KIND_RANK and (casting == "same_kind" or not b.itemsize):
             return True
+    # (a string to a number only by "unsafe")
+    if a.kind == "U":
+        return False
     if _np.result_type(a, b) == b:
         return True
     if casting == "same_kind":
@@ -8518,13 +8522,23 @@ def _vectorize_otypes(otypes):
     raise ValueError("Invalid otype specification")
 
 
+def _with_bytes(a):
+    # (Python data of text and bytes: its objects, as the function is called with them, not the text array it makes)
+    x = asarray(a)
+    if x.dtype.kind == "U" and not isinstance(a, (ndarray, str)):
+        o = asarray(a, dtype=object)
+        if _builtins.any(isinstance(v, bytes) for v in o.ravel().tolist()):
+            return o
+    return x
+
+
 def vectorize(pyfunc, otypes=None, excluded=None, signature=None):
     ots = _vectorize_otypes(otypes)
 
     def f(*args):
         if not args:
             return pyfunc()
-        arrs = broadcast_arrays(*[asarray(a) for a in args])
+        arrs = broadcast_arrays(*[_with_bytes(a) for a in args])
         shape = arrs[0].shape
         # (as NumPy's: without otypes, the outputs' number and types come from
         # the first call, so an empty input is an error)
