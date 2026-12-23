@@ -31,6 +31,7 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Dec 23, 2026 | A probe list for `pkg::name` with the bare line `ggplot2::ggplot` | The printed function: its formals and a body of one dispatching call | Not used; output deleted, the line removed; probes use `is.function()`, `class()` or `identical()` on such values |
 | Dec 23, 2026 | A reviewer's probe of `grepl()` with an invalid pattern on a factor | One line of R's own code, in a warning header | Not used, not copied; later runs print `conditionMessage()` alone; the recorder refused the `grep()` form unread |
 | Dec 23, 2026 | Six recorded cases of the introduction that call `help()` or `?` | Whole help pages (documentation, no source) | The outputs replaced by one line with the topic and the package; the recorder does that by itself and refuses other documentation text |
+| Dec 23, 2026 | A probe with the bare line `stats::lag;` | The printed generic, one line | Not used; output deleted; the prober now throws away any output that holds a printed function |
 
 ## Rules for probes
 
