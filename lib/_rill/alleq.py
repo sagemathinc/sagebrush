@@ -70,6 +70,9 @@ def _lists(t, c, tol, scale):
     if framed is not is_df(c) or not framed and any(v.attrs and set(v.attrs) != {"names"} for v in (t, c)):
         raise NotSupported("all.equal() of these two kinds of lists")
     msgs, tn, cn = [], _names_of(t), _names_of(c)
+    if framed:
+        # (a frame of no columns counts as one without names, R 4.5.3)
+        tn, cn = tn or None, cn or None
     n = min(len(t.data), len(c.data))
     if (tn is None) is not (cn is None):
         msgs.append("names for %s but not for %s" % (("current", "target") if tn is None else ("target", "current")))
@@ -83,6 +86,8 @@ def _lists(t, c, tol, scale):
         for k in ("class", "row.names"):
             a, b = t.attrs[k], c.attrs[k]
             if a is not b:
+                if (a.type == "character") is not (b.type == "character") and (not a.data or not b.data):
+                    raise NotSupported("all.equal() of row names that are strings and none")
                 # (row names are compared as numbers when they are, with the tolerance given, R 4.5.3)
                 own = atomic_differences(RVector(a.type, list(a.data)), RVector(b.type, list(b.data)), tol, scale)
                 msgs += _tagged("Attributes: < Component \u201c%s\u201d: " % k, own, " >")

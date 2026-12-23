@@ -136,6 +136,9 @@ def index(sess, call, args):
                 if dims(b) is not None:
                     return _matrix_index(b, args[1:], call)
             raise NotSupported("indexing an array")
+        if x is NULL and all(v is MISSING or isinstance(v, RVector) for _, v in args[1:]):
+            # (NULL[1, 1] is NULL, R 4.5.3)
+            return NULL
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
         from .lists import index_list

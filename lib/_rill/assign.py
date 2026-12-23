@@ -28,7 +28,7 @@ import math
 from . import mem
 from .access import _positions, names_or_1d
 from .eval import PLAIN, NotSupported, RError, plain_error
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, sym
 
 ORDER = ("logical", "integer", "double", "complex", "character", "list")
 # (a vector of one element, as a list holds a vector's elements: the vector, its data and the number)
@@ -80,6 +80,9 @@ def _assign_positions(i, x, call):
     if i is MISSING:
         return list(range(len(x.data))), {}
     if isinstance(i, RVector) and i.type == "character":
+        if not i.data and dim is not None:
+            # (R drops the dim)
+            raise NotSupported("[<- of a matrix with an empty character subscript")
         # (a Date made from a one-way table is matched by its dimnames, R 4.5.3)
         nm = names_or_1d(x)
         # (an empty name never matches, not even an empty name of x: each "" adds an element, R 4.5.3)
@@ -104,6 +107,8 @@ def _assign_positions(i, x, call):
         return _positions(i, x, call), {}
     if isinstance(i, RVector) or i is NULL:
         return _positions(i, x, call), {}
+    if isinstance(i, (RClosure, RBuiltin)):
+        raise NotSupported("[<- with a function as a subscript")
     raise RError("invalid subscript type '%s'" % _kind(i), call)
 
 
@@ -144,6 +149,9 @@ def _kept_attrs(x, names, grown):
             out[k] = v
     if names is not None and "names" not in out:
         out["names"] = names
+        if has_class(x, "factor"):
+            # (between the levels and the class, R 4.5.3)
+            out["class"] = out.pop("class")
     return out or None
 
 
@@ -343,6 +351,9 @@ def subassign2(sess, call, args):
         from .listassign import _list_assign2
         return _list_assign2(sess, call, args[0][1], i, value)
     x = _target(args[0][1], call)
+    if (value is NULL or isinstance(value, RVector) and not value.data) and isinstance(i, RVector) and len(i.data) > 1:
+        # (R's error is about the subscript: attempt to select more than one element)
+        raise NotSupported("[[<- of a vector with several subscripts")
     if value is NULL or (isinstance(value, RVector) and not value.data):
         # (a factor's under its method's call and frames, R 4.5.3: "Error in x[[...]] <- m")
         return _in_method(x, True, call, lambda c: _raise(RError("replacement has length zero", c)))
@@ -367,7 +378,15 @@ def subassign2(sess, call, args):
             raise NotSupported("[[<- with an NA subscript")
         if e < 1:
             from .listassign import _one_position
-            i = RVector("integer", [_one_position(i.type, int(e), len(x.data), call)])
+            try:
+                i = RVector("integer", [_one_position(i.type, int(e), len(x.data), call)])
+            except RError as err:
+                if has_class(x, "factor"):
+                    # (the warning of a value that isn't a level comes first, R 4.5.3)
+                    from .classassign import class_value
+                    class_value(sess, x, value, call, True)
+                    raise RError(err.message, PLAIN) from None
+                raise
     elif i.type != "character":
         raise NotSupported("[[<- with a %s subscript" % i.type)
     elif i.data[0] is None or i.data[0] == "NA":

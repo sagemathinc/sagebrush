@@ -114,19 +114,8 @@ def _numbers(t, raw, e):
     if t in (miUTF8,):
         return [ord(c) for c in bytes(raw).decode("utf-8")]
     if t == miUTF16:
-        # (by hand: the runtime has no utf-16 codec) code units, surrogate pairs joined
-        units = list(struct.unpack_from("%s%dH" % (e, len(raw) // 2), raw, 0))
-        out = []
-        k = 0
-        while k < len(units):
-            u = units[k]
-            if 0xD800 <= u < 0xDC00 and k + 1 < len(units) and 0xDC00 <= units[k + 1] < 0xE000:
-                out.append(0x10000 + ((u - 0xD800) << 10) + (units[k + 1] - 0xDC00))
-                k += 2
-                continue
-            out.append(u)
-            k += 1
-        return out
+        # (code units: _char_array joins surrogate pairs)
+        return list(struct.unpack_from("%s%dH" % (e, len(raw) // 2), raw, 0))
     if t == miUTF32:
         return list(struct.unpack_from("%s%dI" % (e, len(raw) // 4), raw, 0))
     if t not in _MI_FMT:
@@ -134,6 +123,51 @@ def _numbers(t, raw, e):
     f, size = _MI_FMT[t]
     n = len(raw) // size
     return list(struct.unpack_from("%s%d%s" % (e, n, f), raw, 0))
+
+
+def _units(codes):
+    """characters' codes as UTF-16 code units"""
+    out = []
+    for c in codes:
+        out += [c] if c < 0x10000 else [0xD800 + ((c - 0x10000) >> 10), 0xDC00 + ((c - 0x10000) & 0x3FF)]
+    return out
+
+
+def _joined(units):
+    """UTF-16 code units as characters' codes"""
+    out = []
+    for u in units:
+        if 0xDC00 <= u < 0xE000 and out and 0xD800 <= out[-1] < 0xDC00:
+            out[-1] = 0x10000 + ((out[-1] - 0xD800) << 10) + (u - 0xDC00)
+        else:
+            out.append(u)
+    return out
+
+
+def _by_rows(M, f):
+    """a character matrix's codes (stored transposed) with f applied to each row, padded with blanks to one length"""
+    rows = [f([int(c) for c in r]) for r in M.T.tolist()]
+    w = max(len(r) for r in rows)
+    return np.array([[float(c) for c in r + [32] * (w - len(r))] for r in rows]).reshape((len(rows), w)).T
+
+
+def _char_array(codes, dims, units_only):
+    """a char array's codes as the file has them, of UTF-16 code units or characters, in its size; with units_only, code
+    units, to be written again as they were"""
+    size = _stored(dims)
+    if len(codes) == int(np.prod(size)) and max(codes) > 0xFFFF:
+        # (as SciPy writes text, in UTF-8: the size counts characters)
+        return np.array([float(c) for c in codes]).reshape(size)
+    units = _units(codes)
+    a = np.array([float(c) for c in units]).reshape(size)
+    if not units_only and a.ndim == 2 and any(0xD800 <= c < 0xE000 for c in units):
+        # (a pair is one character here, along its row; a row's blanks that made up for another row's pairs, off)
+        short = min(len(_joined([int(c) for c in r])) for r in a.T.tolist())
+        a = _by_rows(a, _joined)
+        while a.shape[0] > short and np.all(a[-1] == 32):
+            a = a[:-1]
+        return np.ascontiguousarray(a)
+    return a
 
 
 def _stored(dims):
@@ -154,8 +188,8 @@ def _count(r):
     return k
 
 
-def _matrix(payload, e):
-    """a miMATRIX element's (name, value, global)"""
+def _matrix(payload, e, units=False):
+    """a miMATRIX element's (name, value, global); with units, its char arrays as UTF-16 code units (_char_array)"""
     if len(payload) == 0:
         return "", np.zeros((0, 0)), False
     r = _Reader(payload, 0, len(payload))
@@ -204,13 +238,13 @@ def _matrix(payload, e):
         if not r.done():
             t, raw = r.element()
             codes = _numbers(t, raw, e)
-        a = np.array([float(c) for c in codes]).reshape(_stored(dims)) if n else np.zeros(_stored(dims))
+        a = _char_array(codes, dims, units) if n else np.zeros(_stored(dims))
         return name, _m.Char(a), is_global
     if cls == 1:  # cell
         items = []
         for _ in range(n):
             t, raw = r.element()
-            items.append(_matrix(raw, e)[1])
+            items.append(_matrix(raw, e, units)[1])
         return name, _m.Cell(items, dims), is_global
     if cls == 2:  # struct
         t, raw = r.element()
@@ -223,7 +257,7 @@ def _matrix(payload, e):
             d = {}
             for f in names:
                 t, raw = r.element()
-                d[f] = _matrix(raw, e)[1]
+                d[f] = _matrix(raw, e, units)[1]
             elems.append(d)
         return name, _m.Struct(elems, dims, names), is_global
     if cls == 5:  # sparse: ir (nzmax row indices), jc (column starts), pr and pi (the nonzeros)
@@ -291,8 +325,8 @@ def _sparse(r, e, dims, nzmax, is_complex, is_logical):
     return S
 
 
-def read(data):
-    """the variables of a .mat file: [(name, value, global)]"""
+def read(data, units=False):
+    """the variables of a .mat file: [(name, value, global)]; with units, to be written again (_matrix)"""
     if data[:8] == b"\x89HDF\r\n\x1a\n" or data[512:520] == b"\x89HDF\r\n\x1a\n":
         raise MatError("MATLAB 7.3 files (HDF5) are not supported: save with -v7")
     if len(data) < 128:
@@ -318,7 +352,7 @@ def read(data):
             if ir.p < len(inner):
                 raise MatError("a compressed variable holds more than one data element")
         if t == miMATRIX:
-            out.append(_matrix(payload, e))
+            out.append(_matrix(payload, e, units))
     return out
 
 
@@ -345,12 +379,19 @@ def _array(name, v):
     flags = 0
     if t is _m.Str or t is _m.StrArr:
         _m.warning_("'%s' is a string: saved as a char array (strings are MATLAB objects in a MAT-file)" % name, note=True)
-        v = _m.char_n(v)
+        v = _m.char_(v)
         t = _m.Char
         dims = list(_m._dims(v))
     head = lambda cls, fl: _elem(miUINT32, struct.pack("<II", cls | (fl << 8), 0)) + _elem(miINT32, _pack("i", dims)) + _elem(miINT8, name.encode("latin1"))
     if t is _m.Char:
-        codes = [int(c) for c in v.a.reshape(-1)]
+        a = v.a
+        if a.size and np.max(a) > 65535:
+            # (a character past U+FFFF is two UTF-16 code units, MATLAB's characters)
+            if a.ndim != 2:
+                raise MatError("an N-D character array with characters past U+FFFF cannot be saved")
+            a = _by_rows(a, _units)
+            dims = [a.shape[1], a.shape[0]]
+        codes = [int(c) for c in a.reshape(-1)]
         return _elem(miMATRIX, head(4, 0) + (_elem(miUINT16, _pack("H", codes)) if codes else _elem(miUINT16, b"")))
     if t is _m.Cell:
         body = head(1, 0)

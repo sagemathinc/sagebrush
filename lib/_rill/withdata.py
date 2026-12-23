@@ -290,7 +290,7 @@ def transform_(sess, call, args):
     names from them, or warns), values that aren't plain atomic vectors or factors, lengths that don't fit (any
     value for a frame of no rows), return, break or next, and an error inside an argument."""
     from .factors import is_factor
-    from .frames import _is_time_column, data_frame, is_df, make_df, nrow_of
+    from .frames import _auto_rows, _is_time_column, data_frame, is_df, make_df, nrow_of
     data = next((v for n, v in args if n == "_data"), None)
     if data is None:
         raise NotSupported("transform() without data")
@@ -341,13 +341,18 @@ def transform_(sess, call, args):
     sess.visible = True
     if gone:
         cols, cnames = [c for c, k in zip(cols, cnames) if k not in gone], [k for k in cnames if k not in gone]
-    out = make_df(cols, cnames, data.attrs["row.names"])
+    if not values:
+        return data
+    # (no rows: no row names either, not even the type of their own, R 4.5.3)
+    out = make_df(cols, cnames, data.attrs["row.names"] if n or not gone else _auto_rows(0))
     if not added:
         return out
     from .dfops import _plainly
     from .values import Lang, sym
     with _plainly(sess):
-        return data_frame(sess, Lang(sym("data.frame"), [(None, sym("x"))] * (len(added) + 1)), [(None, out)] + added)
+        # (the new columns' names as they are, not made syntactic or unique, R 4.5.3)
+        return data_frame(sess, Lang(sym("data.frame"), [(None, sym("x"))] * (len(added) + 2)),
+                          [(None, out)] + added + [("check.names", RVector("logical", [False]))])
 
 
 ENTRIES = {"with": with_, "transform": transform_}

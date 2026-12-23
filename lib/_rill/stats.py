@@ -494,11 +494,6 @@ def var(sess, call, args):
     na_rm = _var_args(args, "var")
     y, use = _arg(args, "y", NULL), _arg(args, "use")
     use = _use(use, call) if use is not MISSING else "na.or.complete" if na_rm else "everything"
-    m = _arg(args, "x")
-    if y is NULL and isinstance(m, RVector) and m.attrs and set(m.attrs) <= {"dim", "dimnames"} and \
-            len(m.attrs["dim"].data) == 2 and m.type in ("logical", "integer", "double"):
-        # (a matrix: its columns' covariances, R 4.5.3)
-        return _matrix(sess, call, m, use, "pearson", False)
     if y is not NULL:
         # (var(x, y) is cov(x, y) of x and y as var coerces them)
         x = _var_values(sess, _arg(args, "x"), call)
@@ -757,6 +752,11 @@ def _matrix(sess, call, x, use, method, cor):
     if method != "pearson":
         raise NotSupported("cor() and cov() of a matrix with method = \"%s\"" % method)
     nr, nc = d
+    if any(e is None or e != e for e in x.data):
+        raise NotSupported("cor() and cov() of a matrix with NA or NaN")
+    if use == "pairwise.complete.obs":
+        # (R 4.5.3 gives a constant column's own correlation NA there, not 1: not fitted)
+        raise NotSupported("cor() and cov() of a matrix with use = \"pairwise.complete.obs\"")
     if nc == 0 or (nr == 0 and use != "everything"):
         # (no columns is a 0 x 0 matrix, or R's "'x' is empty" with use = "all.obs": not fitted)
         raise NotSupported("cor() and cov() of a matrix with no rows or no columns")
@@ -764,32 +764,22 @@ def _matrix(sess, call, x, use, method, cor):
     dn = x.attrs.get("dimnames")
     if dn is not None and isinstance(dn, RList) and len(dn.data) == 2 and dn.data[1] is not NULL:
         names = dn.data[1]
-    with mem.reserve(nc * nc, "double", (nr * nc, "double"), (nr, "integer")):
-        cols = [RVector("double", [None if _missing(e) else float(e) for e in x.data[j * nr:(j + 1) * nr]]) for j in range(nc)]
-        holes = {j for j, v in enumerate(cols) if None in v.data}
-        if holes and use in ("complete.obs", "na.or.complete"):
-            whole = [i for i in range(nr) if all(cols[j].data[i] is not None for j in holes)]
-            cols, holes = [RVector("double", [v.data[i] for i in whole]) for v in cols], ()
+    with mem.reserve(nc * nc, "double", (nr * nc, "double")):
+        cols = [RVector("double", [float(e) for e in x.data[j * nr:(j + 1) * nr]]) for j in range(nc)]
         c = [None] * (nc * nc)
-        if use == "pairwise.complete.obs" and cor:
-            return RVector("double", _pairwise(sess, call, cols, nc, c), _square_attrs(nc, names))
         for i in range(nc):
             for j in range(i, nc):
                 c[i + j * nc] = c[j + i * nc] = _two(sess, call, cols[i], cols[j], use, method, False).data[0]
         out = c
         if cor:
             sd = [None if c[i + i * nc] is None else math.sqrt(c[i + i * nc]) for i in range(nc)]
-            alone = 1.0 if nr > 1 else None
             out = [None] * (nc * nc)
             zero = False
             for i in range(nc):
                 for j in range(nc):
-                    if i == j and i in holes:
-                        # (a column with an NA is 1 with itself, NA with the others, R 4.5.3)
-                        out[i + j * nc] = alone
-                    elif sd[i] is None or sd[j] is None:
+                    if sd[i] is None or sd[j] is None:
                         continue
-                    elif i == j:
+                    if i == j:
                         out[i + j * nc] = 1.0
                     elif sd[i] == 0 or sd[j] == 0:
                         zero = True
@@ -800,27 +790,10 @@ def _matrix(sess, call, x, use, method, cor):
                         out[i + j * nc] = q if q != q else max(-1.0, min(1.0, q))
             if zero:
                 sess.warn("the standard deviation is zero", call)
-        return RVector("double", out, _square_attrs(nc, names))
-
-
-def _square_attrs(n, names):
-    from .values import RList
-    attrs = {"dim": RVector("integer", [n, n])}
-    if names is not None:
-        attrs["dimnames"] = RList([names, names])
-    return attrs
-
-
-def _pairwise(sess, call, cols, nc, out):
-    """cor(m, use = "pairwise.complete.obs")'s cells in out: cor(x, y) of each two columns, a column with itself 1, or
-    NA where its values are all equal or fewer than two; one warning for all the standard deviations of 0 (R 4.5.3)."""
-    before = len(sess.warnings)
-    for i in range(nc):
-        for j in range(i, nc):
-            r = _two(sess, call, cols[i], cols[j], "pairwise.complete.obs", "pearson", True).data[0]
-            out[i + j * nc] = out[j + i * nc] = 1.0 if i == j and r is not None else r
-    del sess.warnings[before + 1:]
-    return out
+        attrs = {"dim": RVector("integer", [nc, nc])}
+        if names is not None:
+            attrs["dimnames"] = RList([names, names])
+        return RVector("double", out, attrs)
 
 
 cor = _cor_cov(True)

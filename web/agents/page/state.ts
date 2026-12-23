@@ -11,7 +11,9 @@ import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
 
 // (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
-export const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+// (41961, the integration preview of the next UI, as the prototype's 41959: so the preview behaves as the prototype does
+//  there, with no flag to set; elsewhere only with localStorage lp-proto=1)
+export const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || location.port === "41961" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
 // (the in-browser agents (client.mjs): each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
@@ -22,6 +24,20 @@ type LinuxAgents = {
   setPreamble?(chat: string, log: string): void;
 };
 export let linuxClaude: LinuxAgents | null = null;
+// (an agent that runs in this page for some chats (the next UI's open models, page/open-models.ts): a chat it has goes
+//  to it whatever else is connected; registered by its module as the page starts, none in the classic UI)
+export type PageAgent = {
+  has(chat: string): boolean;
+  /** the chat's agent's name for its turns ("Qwen3.5-9B · OpenRouter in browser") */
+  name(chat: string): string | null;
+  /** its short name, for the header, the composer's placeholder and Stop ("Qwen3.5-9B · OpenRouter") */
+  label(chat: string): string | null;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[]): import("../../workspace/agent-chat/session").LocalTurn;
+  /** the files open beside a chat now, by address: taken as the person sends a message, given to its turn */
+  opened(chat: string): OpenFile[];
+};
+type OpenFile = { address: string; shown?: boolean };
+export let pageAgent: PageAgent | null = null;
 /** The chat's in-browser agent, if it has one. */
 export const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)
@@ -62,6 +78,7 @@ export let chatHereSection: ReturnType<typeof chatHere>;
 
 // The setters: another module changes these through them (an imported binding can't be assigned).
 export function setLinuxClaude(v: typeof linuxClaude) { linuxClaude = v; }
+export function setPageAgent(v: typeof pageAgent) { pageAgent = v; }
 export function setPendingFirst(v: typeof pendingFirst) { pendingFirst = v; }
 export function setPlaceholderTo(v: typeof placeholderTo) { placeholderTo = v; }
 export function setDraftOf(v: typeof draftOf) { draftOf = v; }

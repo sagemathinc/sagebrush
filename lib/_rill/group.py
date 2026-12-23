@@ -16,7 +16,7 @@ from . import mem
 from .apply import FUN_ARGS, FUN_CALL, _args, _force, _invoke, _target, vector_expr, written_name
 from .eval import PLAIN, Callback, NotSupported, RError, _aliased, _later, argument_expr, is_plain, method_call, plain_call
 from .factors import droplevels, is_factor, labels_of, levels_of, make
-from .frames import is_df, make_df, nrow_of
+from .frames import class_last, is_df, make_df, nrow_of
 from .lists import RANK, names_of
 from .mkfactor import factor
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_, lgl, sym
@@ -505,7 +505,7 @@ def _unsplit_frames(run, parts, groups, n):
         rn.put(rows, chr_([str(r) for r in p.attrs["row.names"].data]))
     if len(set(rn.data)) != n:
         raise NotSupported("unsplit() of data frames with repeated row names")
-    return make_df(cols, names, chr_(rn.data))
+    return class_last(make_df(cols, names, chr_(rn.data)))
 
 
 # ---------------------------------------------------------------- tapply
@@ -1034,7 +1034,7 @@ def _rowsum(run, args):
         n, width = shape if shape is not None else (len(x.data), 1)
         cols = [RVector(x.type, x.data[j * n:(j + 1) * n]) for j in range(width)] if shape is not None else [x]
         names = dimnames(x)[1] if shape is not None else None
-    if group is not NULL and not isinstance(group, (RVector, RList)):
+    if group is not NULL and not isinstance(group, (RVector, RList)) or is_df(group):
         raise NotSupported("rowsum() by this kind of value")
     if (0 if group is NULL else len(group.data)) != n:
         raise run.error("incorrect length for 'group'", head, method)
@@ -1056,7 +1056,7 @@ def _rowsum(run, args):
         groups, labels = _row_groups(run, group, n, reorder)
         sums = [_group_sums(c, groups, na_rm) for c in cols]
         if frame:
-            return make_df([RVector(c.type, s) for c, s in zip(cols, sums)], names, chr_(labels))
+            return class_last(make_df([RVector(c.type, s) for c, s in zip(cols, sums)], names, chr_(labels)))
         return _make(x.type, [e for s in sums for e in s], len(labels), len(cols), chr_(labels), names)
 
 
@@ -1275,7 +1275,10 @@ def combine_factors(sess, call, args):
                                                     else None)))
         ordered = all(has_class(v, "ordered") for _, v in vals) and \
             all(list(levels_of(v)) == levels for _, v in vals)
-        return make(codes, levels, ordered, chr_(names) if named and n else None)
+        out = make(codes, levels, ordered, chr_(names) if named and n else None)
+        # (the names come after the levels, R 4.5.3)
+        out.attrs = {k: out.attrs[k] for k in ("levels", "names", "class") if k in out.attrs}
+        return out
 
 
 

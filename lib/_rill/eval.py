@@ -85,7 +85,7 @@ PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce"}
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
                "curve", "data", "local", "delayedAssign", "Tailcall", "Exec",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 # (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)
@@ -2324,7 +2324,9 @@ def _array_checked(sess, f, e, v):
     name = e.fn.name if isinstance(e.fn, Sym) else None
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
-        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs or len(v.attrs["dim"].data) > 2:
+        if len(v.attrs["dim"].data) > 2 or "dimnames" in v.attrs and len(v.attrs["dim"].data) == 1 and not (
+                name == "which" and len(e.args) > 1):
+            # (one dimension: as a named vector; which(x, arr.ind = TRUE) gives a matrix, R 4.5.3)
             return True
         raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 

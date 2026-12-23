@@ -72,7 +72,8 @@ def _set_column(x, at, name, value, what):
         # (the column list and names, at most as many as x's, reserved before anything is copied)
         with mem.reserve(0, "list", (len(x.data), "list"), (len(old), "character")):
             if at is None:
-                return x
+                # (nothing to remove, but the class goes last, R 4.5.3)
+                return class_last(RList(list(x.data), dict(x.attrs)))
             kept = list(old[:at]) + list(old[at + 1:])
             return class_last(RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept))))
     if not _column_ok(value) and not _is_time_column(value):
@@ -231,7 +232,18 @@ def _rows(sess, f, e, x, rest):
                         for j, c in enumerate(x.data)], x.attrs)
         r = f(sess, e, [(rest[0], marked)] + rest[1])
 
-    def back(c):
+    def lost(k):
+        """Whether the result, or its column k, is of a list column: of rows that aren't there no mark is left, so f
+        runs again with the list columns as logical ones."""
+        again = f(sess, e, [(rest[0], RList([RVector("logical", [None] * n) if isinstance(c, RList) else c for c in x.data],
+                                            x.attrs))] + rest[1])
+        return (again if k is None else again.data[k]).type == "logical"
+
+    def back(c, k=None):
+        if isinstance(c, RVector) and c.type == "character" and c.data and not any(t is not None for t in c.data) and lost(k):
+            if any(isinstance(l, RList) and l.attrs for l in x.data):
+                raise NotSupported("rows of a data frame with a named list column")
+            return RList([NULL] * len(c.data))
         if not (isinstance(c, RVector) and c.type == "character" and any(t is not None and t.startswith(_MARK) for t in c.data)):
             return c
         out, col, names = [], None, []
@@ -255,9 +267,9 @@ def _rows(sess, f, e, x, rest):
         return back(r)
     if "row.names" not in r.attrs:
         # (a single row with drop = TRUE: the list of its values, a list column's a list of one, R 4.5.3)
-        return RList([back(c) for c in r.data], r.attrs)
+        return RList([back(c, k) for k, c in enumerate(r.data)], r.attrs)
     if nrow_of(r):
-        cols = [back(c) for c in r.data]
+        cols = [back(c, k) for k, c in enumerate(r.data)]
     else:
         old, new = x.attrs["names"].data, r.attrs["names"].data
         if len(set(old)) < len(old) or not set(new) <= set(old):
