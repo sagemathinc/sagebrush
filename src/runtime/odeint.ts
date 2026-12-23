@@ -1125,7 +1125,7 @@ export function odeintDrive(func: any, args: any, tfirst: any, jac: any, y0: any
   let inf: any[] | null = null;
   if (info !== null) {
     if (!Array.isArray(info) || info.length !== 9) raise(T.SystemError, "odeint core: info");
-    for (let i = 0; i < 9; i++) if (!contiguous(info[i], FL[i]) || info[i].shape.length !== 1 || info[i].shape[0] !== m - 1) raise(T.SystemError, "odeint core: info");
+    for (let i = 0; i < 9; i++) if (!contiguous(info[i], FL[i]) || info[i].shape.length !== 1 || info[i].shape[0] !== Math.max(0, m - 1)) raise(T.SystemError, "odeint core: info");
     inf = info.map((a: any) => a.data);
   }
   S.n = n;
