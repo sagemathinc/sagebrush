@@ -2755,15 +2755,13 @@ async function firstTrashFolder() {
       let { a, b, ca, cb, f, dir } = await start();
       const what = `first sync, Trash's folder (${order}), new`;
       try {
-        await stop(ca);
-        await stop(cb);
-        await account();
+        await again({ a, b, ca, cb }, []);
         await a.mkdir(dir + "/in");
         await a.rename("/f.txt", dir + "/in/f.txt");
         const nb = await a.create(dir + "/n.ipynb");
         await a.remove(dir);
         ca = viewClient(a);
-        check(await until(() => settled(a, ca), 20_000), `${what}: up: ` + J([ca.status, ca.debug(), await outbox(a), await metaGet(a.ws, `sync:${nsOf(ca)}:scanned`), (await all(a.ws, "ops")).map((o) => [o.seq, o.op, o.path, o.to, o.origin])]));
+        check(await until(() => settled(a, ca), 20_000), `${what}: up`);
         const sent = (await serverOps(a)).all, at = (g) => sent.findIndex(g), rm = at((o) => o.op === "remove");
         check(at((o) => o.fid === f.fid) >= 0 && at((o) => o.fid === f.fid) < rm && at((o) => o.ref === nb.ref) >= 0 && at((o) => o.ref === nb.ref) < rm && sent.filter((o) => o.op === "remove").length === 1, `${what}: its files sent, then its removal, once: ` + J(await log(a)));
         const here = await a.list("/", { recursive: true }), listed = await metaGet(a.ws, `sync:${nsOf(ca)}:listed`);
