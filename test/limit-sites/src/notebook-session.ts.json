@@ -45,15 +45,42 @@
   "owner": "notebook/kernel",
   "row": "src-17"
  },
+ "src/notebook-session.ts :: exitNotes :: let left = STATUS_MAX - cpCount(value), text = \"\"; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "notebook/kernel",
+  "reason": "The existing SystemExit text budget counts Unicode code points and includes note lines."
+ },
  "src/notebook-session.ts :: exitStatus :: export class LimitsError extends Error {} #0": {
   "class": "1",
   "owner": "notebook/kernel",
   "row": "src-17"
  },
- "src/notebook-session.ts :: exitText :: return t.length > STATUS_MAX ? `${t.slice(0, STATUS_MAX)}… (${t.length - STATUS_MAX} more characters)` : t; #0": {
+ "src/notebook-session.ts :: exitText :: if (n <= STATUS_MAX) return t; #0": {
   "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
   "owner": "notebook/kernel",
-  "row": "src-17"
+  "reason": "The existing SystemExit text budget counts Unicode code points and includes note lines."
+ },
+ "src/notebook-session.ts :: exitText :: if (t.length <= STATUS_MAX) return t; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "notebook/kernel",
+  "reason": "The existing SystemExit text budget counts Unicode code points and includes note lines."
+ },
+ "src/notebook-session.ts :: exitText :: return `${prefix(t, STATUS_MAX)}… (${n - STATUS_MAX} more characters)`; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "notebook/kernel",
+  "reason": "The existing SystemExit text budget counts Unicode code points and includes note lines."
  },
  "src/notebook-session.ts :: interact :: if (n > room() || used.displays >= opts.limit.displays) { #0": {
   "class": "1",

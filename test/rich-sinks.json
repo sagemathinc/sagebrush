@@ -20,7 +20,7 @@
    "owner": "phase-4",
    "role": "board"
   },
-  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] }; #0": {
+  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(nb.problemOf(c) ? { error: nb.problemOf(c) } : {}) })) }) }] }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -57,6 +57,18 @@
    "role": "host"
   },
   "web/notebook/notebook.js :: markStale :: if (cell.type !== \"code\" || (!cell.out.childNodes.length && !ran)) return; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: sayProblem :: const said = problemOf(cell), was = cell.el.querySelector(\".problem\"), out = cell.out.firstChild; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: sayProblem :: const same = [...cell.out.querySelectorAll(\":scope > pre\")].map((p) => p.textContent).join(\"\").trim() === said; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: ownError :: const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); }; #0": {
    "owner": "phase-2",
    "role": "host"
   },
