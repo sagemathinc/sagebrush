@@ -323,6 +323,330 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 6 8\n"
+  },
+  {
+   "id": "with-callback-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 7\n[1]   3 100\n[1] 3 7\n"
+  },
+  {
+   "id": "with-callback-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 2 4\n\n[[2]]\n[1] 6 8\n\n[1] 4 9\n[1] 2\n[1] 2 4\n"
+  },
+  {
+   "id": "with-callback-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z w\n1 1 2 1\n2 2 4 1\n  v z w\n1 3 6 1\n2 4 8 1\n  v z\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "with-callback-4",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In eval(substitute(expr), data, enclos = parent.frame()) :\n  NAs introduced by coercion\n2: In eval(substitute(expr), data, enclos = parent.frame()) :\n  NAs introduced by coercion\n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "with-callback-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n[1] 1 3\n"
+  },
+  {
+   "id": "with-callback-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 3\n\n[1] 3 4\n"
+  },
+  {
+   "id": "with-callback-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-callback-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 7\n[1] 1 3\n"
+  },
+  {
+   "id": "with-callback-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 3\n"
+  },
+  {
+   "id": "with-callback-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v v2\n1 2  1\n2 3  2\n"
+  },
+  {
+   "id": "review-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "base::quote(1:2)\n1 2 \n1 1 \nbase::quote(1L)\n1 \n1 \n"
+  },
+  {
+   "id": "review-2",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -1e+01) : invalid 'scipen' -10, used -9\n",
+   "stdout": "[1] \"X100000.100001\"\n[1] \"X1.2\"\n[1] \"c.1e.00..3e.00.\"\n"
+  },
+  {
+   "id": "review-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X99999.100001\"\n[1] \"X.1.1\"\n[1] \"X1000000.999999\"\n[1] \"c.100000L..100002L.\"\n"
+  },
+  {
+   "id": "review-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5\n5 Levels: 1 ...\n[1] 1 2 3 4 5\n5 Levels: 1 ...\n[1] 1 2 3 4 5\nLevels: 1 2 3 4 5\n[1] 1 2 3 4 5\n5 Levels: 1 ...\n[1] 1 2 3 4 5\n5 Levels: 1 ...\n[1] 1 2 3 4 5\n5 Levels: 1 ...\n"
+  },
+  {
+   "id": "review-5",
+   "status": 1,
+   "stderr": "Error in f(init, x[[i]]) : arguments imply differing number of rows: 2, 3\nCalls: Reduce -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-6",
+   "status": 1,
+   "stderr": "Error in f(init, x[[i]]) : all arguments must have the same length\nCalls: Reduce -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-7",
+   "status": 1,
+   "stderr": "Error in f(init, x[[i]]) : invalid 'type' (character) of argument\nCalls: Reduce\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-8",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : all arguments must have the same length\nCalls: lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-9",
+   "status": 1,
+   "stderr": "Error in f(init, x[[i]]) : arguments imply differing number of rows: 2, 3\nCalls: g -> Reduce -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-10",
+   "status": 1,
+   "stderr": "Error in data.frame(a, b) : \n  arguments imply differing number of rows: 2, 3\nCalls: Reduce -> f -> data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-11",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : \n  arguments imply differing number of rows: 2, 3\nCalls: sapply -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 7\n"
+  },
+  {
+   "id": "review-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   3 100\n"
+  },
+  {
+   "id": "review-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   yyyy\nx   1\n  1 1\n  2 1\n   yyyy\nx   1\n  1 1\n  2 1\n     \n      a bbbbbb\n  2   0 1     \n  3   1 0     \n  100 1 0     \n"
+  },
+  {
+   "id": "review-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   \"a\" \"bbb\"\n    x     y \n  \"a\" \"bbb\" \n[1]   \"a\" \"bbb\"\n[1] \"a\"   \"bbb\"\n    x     y \n  \"a\" \"bbb\" \n"
+  },
+  {
+   "id": "review-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na b \n1 2 \n\na b \n1 2 \n"
+  },
+  {
+   "id": "with-callback-of-the-callers-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "error-frames-of-closures-in-r",
+   "status": 1,
+   "stderr": "Error in data.frame(1:2, 1:3) : \n  arguments imply differing number of rows: 2, 3\nCalls: f -> data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-frames-of-closures-in-r-2",
+   "status": 1,
+   "stderr": "Error in g(1:3, labels = 1:2) : \n  invalid 'labels'; length 2 should be 1 or 3\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-frames-of-closures-in-r-3",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : invalid 'nrow' value (< 0)\nCalls: lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "not-of-a-numeric-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b     c \n TRUE FALSE    NA \nattr(,\"names\")\n[1] \"a\" \"b\" \"c\"\n[1] 3\n[1] \"a\" \"b\" \"c\"\n[1] 3\n[1] 1\n    a     b     c \n TRUE FALSE    NA \n    a     b     c \nFALSE  TRUE    NA \nattr(,\"names\")\n[1] \"a\" \"b\" \"c\"\n[1]  TRUE FALSE    NA\n[1] \"TRUE\"  \"FALSE\" \"NA\"   \n    a     b     c \nFALSE  TRUE    NA \n a  b  c \n 1  2 NA \nattr(,\"names\")\n[1] \"a\" \"b\" \"c\"\n[1]  TRUE FALSE\nlogical(0)\n[1] 2\n    a     b \n TRUE FALSE \nattr(,\"names\")\n[1] \"a\" \"b\"\n   [,1]  [,2]\na  TRUE FALSE\nb FALSE FALSE\n"
+  },
+  {
+   "id": "not-of-a-numeric-array-times-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p q \n2 0 \nattr(,\"names\")\n[1] \"p\" \"q\"\n"
+  },
+  {
+   "id": "apply-of-two-margins-with-empty-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\nNULL\n"
+  },
+  {
+   "id": "apply-error-header",
+   "status": 1,
+   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: apply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-header-in-a-function",
+   "status": 1,
+   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: g -> apply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-header-alias",
+   "status": 1,
+   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: g -> a -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-header-do-call",
+   "status": 1,
+   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: do.call -> apply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-builtin",
+   "status": 1,
+   "stderr": "Error in log(\"a\") : non-numeric argument to mathematical function\nCalls: g -> apply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-primitive-callback",
+   "status": 1,
+   "stderr": "Error in FUN(newX[, i], ...) : invalid 'type' (character) of argument\nCalls: apply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-missing-argument",
+   "status": 1,
+   "stderr": "Error in FUN(newX[, i], ...) : argument \"k\" is missing, with no default\nCalls: apply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-nested",
+   "status": 1,
+   "stderr": "Error in FUN(newX[, i], ...) : z\nCalls: lapply -> FUN -> apply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-own-argument",
+   "status": 1,
+   "stderr": "Error in apply(1:3, 1, sum) : dim(X) must have a positive length\nCalls: g -> apply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-warning-header",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In FUN(newX[, i], ...) : z\n2: In FUN(newX[, i], ...) : z\n",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n"
+  },
+  {
+   "id": "apply-data-frame-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"newX...i.\"\n"
+  },
+  {
+   "id": "apply-data-frame-error",
+   "status": 1,
+   "stderr": "Error in FUN(newX[, i], ...) : \n  arguments imply differing number of rows: 2, 3\nCalls: apply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-callback-inside-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n"
+  },
+  {
+   "id": "with-callback-inside-with-vapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n"
+  },
+  {
+   "id": "transform-callback-inside-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] FALSE FALSE FALSE FALSE FALSE  TRUE  TRUE  TRUE  TRUE  TRUE\n"
+  },
+  {
+   "id": "with-inside-with-keeps-the-outer-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "with-callback-restores-the-outer-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 13 13\n    x y\n1   6 5\n2   7 5\n3   8 5\n4   9 5\n5  10 5\n6  11 5\n7  12 5\n8  13 5\n9  14 5\n10 15 5\n[1] 5\n"
+  },
+  {
+   "id": "with-callback-inside-with-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    6    6\n[2,]    7    7\n"
+  },
+  {
+   "id": "with-callback-inside-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    v\n2 200\n"
+  },
+  {
+   "id": "print-table-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   1  2 \n  1 10  0\n  2  0 10\n   yy\nx   a   b   cccccc\n  1 100   0   0   \n  2   0  10   0   \n  3   0   0   1   \n"
+  },
+  {
+   "id": "print-array-right-empty-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    \"a\" \"long\"\n"
   }
  ],
  "file": "rill-tests/apply/test_2.R",

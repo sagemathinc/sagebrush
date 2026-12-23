@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts, sym
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -478,34 +478,14 @@ class VectorCall(Lang):
     __slots__ = ()
 
 
-def vector_expr(value, nm=None):
-    """The expression a vector named nm deparses as (R 4.5.3), its first line right however long it is, or None."""
-    vals = value.data
-    if value.type == "integer" and len(vals) > 1 and nm is None and None not in vals and \
-            (all(b == a + 1 for a, b in zip(vals, vals[1:])) or all(b == a - 1 for a, b in zip(vals, vals[1:]))):
-        # (consecutive integers, up or down: R deparses 7:8 and 2:1)
-        return Lang(sym(":"), [(None, RVector("double", [float(vals[0])])), (None, RVector("double", [float(vals[-1])]))])
-    if len(vals) == 1 and nm is None:
-        return RVector(value.type, vals)
-    if value.type not in ("character", "logical", "integer", "double", "complex"):
-        return None
-    # (several elements break as a vector's, also after the last one; a named one, c(y = "z"), as a call's; integers
-    # not consecutive as c(1L, 3L), R 4.5.3.  An NA among other values is plain NA, its type theirs: c("z", NA),
-    # c(5L, NA); all NA keep theirs, c(NA_integer_, NA_integer_))
-    some = any(e is not None for e in vals)
-    # (an element is a character and a separator at least, so the first line never reaches past DEPARSE_CUTOFF of them)
-    return (VectorCall if len(vals) > 1 else Lang)(
-        sym("c"), [(None if nm is None else nm.data[k], RVector("logical" if some and e is None else value.type, [e]))
-                   for k, e in enumerate(vals[:DEPARSE_CUTOFF])])
-
-
 NEWLINE = object()  # (a line break deparse always makes: inside braces)
 INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
 
 def warning_call(e):
     """Reject internal fallback tokens, never user strings (which deparse with quotes)."""
-    if e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
+    from .eval import PLAIN
+    if e is PLAIN or e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
         return None
     return e
 
@@ -671,7 +651,8 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None):
                 cur, width = ["    "], 4
             continue
         cur.append(p)
-        width += len(p)
+        # (R counts bytes: rep("é", 20) breaks after ten, rep("ab", 20) after eleven, R 4.5.3)
+        width += len(p) if p.isascii() else len(p.encode("utf-8", "surrogatepass"))
     lines.append("".join(cur))
     return lines
 

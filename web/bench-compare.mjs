@@ -64,7 +64,7 @@ const DIST = join(here, "dist");
 // warm-up and timed, of every workload in every cold start of both
 // engines, prints what Sagebrush's first warm-up printed, which is not empty
 // or an error; there are `reps` timed runs, each a finite non-negative time
-// (astra's TEST-272-1).  The problems found, or [].
+// (the correctness review's TEST-272-1).  The problems found, or [].
 function check(results, names, reps) {
   const bad = [];
   const engines = ["Sagebrush", "Pyodide"];

@@ -13,8 +13,7 @@ import math
 
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
-from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .gl import gl
+from .factors import as_vector, cut, droplevels, is_factor_, is_ordered, levels, nlevels
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
@@ -23,12 +22,10 @@ from .access import (option_refused, as_character, as_complex, as_double, as_int
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
-from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
+from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters, nchar, paste, paste0,
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
-                     sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
 from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
@@ -113,6 +110,9 @@ def _recycled_attrs(recycle1, n, x, y, rtype=None, call=None):
         return {"names": x.attrs["names"]} if x.attrs and "names" in x.attrs else None
     if recycle1:
         return None
+    if any(v.attrs and "names" in v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1 for v in (x, y)):
+        # (R 4.5.3 keeps such an array's names attribute here, though not in a comparison: (!a) * 2)
+        raise NotSupported("arithmetic with an array of one dimension that has names of its own")
     return _result_attrs(n, x, y)
 
 
@@ -674,12 +674,19 @@ def logic(sess, call, args):
         _check_attrs(x)
         if x.type not in ("logical", "integer", "double", "complex"):
             raise RError("invalid argument type", call)
-        if x.type != "logical" and x.attrs and "dimnames" in x.attrs and len(x.attrs["dim"].data) == 1:
-            # (R 4.5.3 drops the dim of a number's array and prints its names as an attribute; a logical one's stays)
-            raise NotSupported("! of a numeric array of one dimension with dimnames")
+        attrs = _result_attrs(len(x.data), x)
+        if x.type != "logical" and attrs and "dimnames" in attrs and len(attrs["dim"].data) == 1:
+            # (R 4.5.3: a number's array of one extent keeps its dim and dimnames and has its names as an attribute
+            # too, which prints after it; an empty dimnames is NULL; a logical array has no such attribute)
+            names = attrs["dimnames"].data[0]
+            if attrs["dimnames"].attrs:
+                raise NotSupported("! of a numeric array of one dimension with named dimnames")
+            if names is NULL or not names.data:
+                attrs = {**attrs, "dimnames": RList([NULL])}
+            else:
+                attrs = {"names": names, **attrs}
         with mem.reserve(len(x.data), "logical", (len(x.data), "logical")):
-            return RVector("logical", [None if e is None else not e for e in _logical_data(x)],
-                           _result_attrs(len(x.data), x))
+            return RVector("logical", [None if e is None else not e for e in _logical_data(x)], attrs)
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     for v in (x, y):
@@ -921,45 +928,6 @@ def _print_control_order(args):
                 yield name, value
 
 
-def _frame_print_args(call, args):
-    """print(<a data frame>)'s arguments that count.  print.data.frame has digits, quote, right, row.names and max after
-    its `...`, so only their full names reach them: print(d, dig = 3), print(d, 3) and print(d, qu = TRUE) print as
-    print(d) does (R 4.5.3).  What `...` passes on is still checked, print(d, dig = 0) is "invalid printing digits 0":
-    a value that isn't valid digits is refused, and so are two such arguments where one has no name."""
-    kept, passed = [], []
-    for (name, v), (tag, _) in zip(args, call.args):
-        if name not in ("digits", "quote") or tag == name:
-            kept.append((name, v))
-            continue
-        passed.append(tag)
-        if name == "digits" or not tag:
-            d, warning = _digits_integer(v)
-            if v is not NULL and (warning or d is None or not 1 <= d <= 22):
-                raise NotSupported("print() of a data frame with this argument")
-    if len(passed) > 1 and not all(passed):
-        raise NotSupported("print() of a data frame with these arguments")
-    return kept
-
-
-def _list_class(v, name):
-    return isinstance(v, RList) and v.attrs and "class" in v.attrs and name in v.attrs["class"].data
-
-
-def _unjustified(v):
-    """Whether print(v, right = TRUE) is print(v): a value without strings to justify (R 4.5.3)."""
-    if v is NULL or isinstance(v, (RClosure, RBuiltin, REnv, Lang, Sym)):
-        return True
-    if isinstance(v, RList):
-        return any(_list_class(v, c) for c in ("lm", "summary.lm", "warnings"))
-    if not isinstance(v, RVector) or factors.is_factor(v):
-        return False
-    if _is_table_class(v):
-        # (counts and proportions are justified right already; summary("a") is a table of strings under its names)
-        return v.type != "character" or "dim" not in v.attrs
-    return v.type != "character" and (set(v.attrs or ()) <= {"names", "dim", "dimnames", "origin"}
-                                      or any(has_class(v, c) for c in ("AsIs", "difftime")))
-
-
 def print_(sess, call, args):
     # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
     if sess.s3_methods:
@@ -973,9 +941,11 @@ def print_(sess, call, args):
     v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
     method = Lang(sym("print.default"), call.args)
     if any(name == "x" and frames.is_df(a) for name, a in args):
-        args = _frame_print_args(call, args)
+        from .tables import frame_print_args
+        args = frame_print_args(call, args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
+    factor = any(name == "x" and factors.is_factor(a) for name, a in args)
     for name, a in _print_control_order(args):
         if name == "x":
             v = a
@@ -994,6 +964,10 @@ def print_(sess, call, args):
             if d is None or not 1 <= d <= 22:
                 raise _print_error("invalid printing digits %d" % (-2147483648 if d is None else d), method)
             digits = d
+        elif name == "width" and factor:
+            from .tables import check_factor_width
+            check_factor_width(a)
+            width = a.data[0]
         elif name == "width" and a is not NULL:
             width, warning = _digits_integer(a)
             if warning:
@@ -1026,28 +1000,9 @@ def print_(sess, call, args):
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
-    summary_lm = _list_class(v, "summary.lm")
-    if quote and (table and v.data or factors.is_factor(v) or summary_lm):
-        # (R quotes a factor's labels and levels, and a table's and a summary's numbers)
-        raise NotSupported("print(quote = TRUE) of this kind of value")
-    if quote is False and not date and not table and not frames.is_df(v) and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
-            # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
-            # <0 x 0 matrix>, then attr(,"names") and character(0))
-            isinstance(v, RVector) and v.type != "character" and v.attrs and "dim" in v.attrs
-            and set(v.attrs) <= {"dim", "dimnames", "names"}
-            and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
-        raise NotSupported("print(quote = FALSE) of this kind of value")
-    if right and not frames.is_df(v) and not _unjustified(v) and not (
-            factors.is_factor(v) and "dim" not in v.attrs) and not (
-            # (strings with a class, more than two extents or other attributes aren't fitted; a list's are justified
-            # element by element)
-            isinstance(v, (RVector, RList)) and (set(v.attrs or ()) <= {"names"} or isinstance(v, RVector)
-            and "dim" in v.attrs and len(v.attrs["dim"].data) == 2 and set(v.attrs) <= {"dim", "dimnames"})):
-        raise NotSupported("print(right = TRUE) of this kind of value")
-    if right is False and (summary_lm or table and v.type != "character" and "dim" in v.attrs
-                           and len(v.attrs["dim"].data) > 1):
-        # (their heads are justified left, a one-way table's not)
-        raise NotSupported("print(right = FALSE) of this kind of value")
+    if quote is not None or right is not None:
+        from .tables import check_print_args
+        check_print_args(v, quote, right, date, table)
     print_value(sess, v, digits, width, max_print, gap, quote=quote, right=right)
     sess.visible = False
     return v
@@ -1177,7 +1132,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         return
     if _is_table_class(v):
         from .tables import print_table
-        print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
+        print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap, right is False)
         return
     if isinstance(v, (RVector, RList)) and v.attrs and "dim" in v.attrs and (isinstance(v, RList) or "call" in v.attrs):
         # (by()'s value, and a list of one dimension: group.py)
@@ -1233,7 +1188,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "class"}), digits)
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" not in v.attrs:
-        _print_classed(sess, v, digits)
+        _print_classed(sess, v, digits, right)
         return
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
         _print_with_attributes(sess, v, digits)
@@ -1254,6 +1209,10 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
             return
         if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
             raise NotSupported("printing an array longer than max.print")
+    if right and isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames"} and \
+            "dim" in v.attrs and len(v.attrs["dim"].data) == 1 and ("dimnames" not in v.attrs or v.attrs["dimnames"].data[0] is NULL):
+        # (an array of one extent without names is justified as its vector is)
+        v = RVector(v.type, v.data)
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts, right=bool(right)) is None:
             raise NotSupported("printing this value")
@@ -1284,14 +1243,14 @@ def _print_prefix(sess, v, opts, limit):
 PRINTED_CLASSES = {"omit", "exclude"}
 
 
-def _print_classed(sess, v, digits):
+def _print_classed(sess, v, digits, right=None):
     """A classed vector without a print method of its own: the vector with its names, then attr(,"class"); an AsIs
     vector without it."""
     cls = list(v.attrs["class"].data)
     if set(v.attrs) - {"names", "class"} or not (cls == ["AsIs"] or (len(cls) == 1 and cls[0] in PRINTED_CLASSES)):
         raise NotSupported("printing this value")
     plain = RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
-    print_value(sess, plain, digits)
+    print_value(sess, plain, digits, right=right)
     if cls != ["AsIs"]:
         sess.write_out('attr(,"class")\n')
         print_value(sess, v.attrs["class"])
@@ -1362,6 +1321,12 @@ def _print_list(sess, v, opts, right=False):
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
     with the longest tag (§8.5).  right justifies its strings (fmt.print_value).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
     write = sess.write_out
+    cls = v.attrs.get("class") if v.attrs else None
+    if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) == ["histogram"]:
+        # (hist()'s value: print.default's plain list, then its class attribute, R 4.5.3)
+        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts)
+        write('attr(,"class")\n[1] "histogram"\n')
+        return
     strings = extra = tag_chars = 0
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
     while stack:
@@ -1736,6 +1701,10 @@ def _lazy(module, name):
             from .mat import ENTRIES
         elif module == "arrays":
             from .arrays import ENTRIES
+        elif module == "vecops":
+            from .vecops import ENTRIES
+        elif module == "gl":
+            from .gl import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
         elif module == "dates":
@@ -1810,6 +1779,10 @@ def _lazy(module, name):
             from .helpstub import ENTRIES
         elif module == "datasets":
             from .datasets import ENTRIES
+        elif module == "mkfactor":
+            from .mkfactor import ENTRIES
+        elif module == "formatc":
+            from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
         elif module == "group":
@@ -1820,6 +1793,9 @@ def _lazy(module, name):
     return run
 
 
+factor_ = _lazy("mkfactor", "factor")
+ordered_ = _lazy("mkfactor", "ordered")
+formatc_ = _lazy("formatc", "formatC")
 warning_ = _lazy("warnings", "warning")
 warnings_ = _lazy("warnings", "warnings")
 suppress_warnings_ = _lazy("warnings", "suppressWarnings")
@@ -1851,6 +1827,10 @@ arrows_g = _lazy("graphics", "arrows")
 rect_g = _lazy("graphics", "rect")
 polygon_g = _lazy("graphics", "polygon")
 curve_g = _lazy("graphics", "curve")
+# (R-80 family 6: hist(), barplot(), boxplot(); graphics.py)
+hist_g = _lazy("graphics", "hist")
+barplot_g = _lazy("graphics", "barplot")
+boxplot_g = _lazy("graphics", "boxplot")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -1899,6 +1879,25 @@ det_ = _lazy("mat", "det")
 chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 eigen_ = _lazy("mat", "eigen")
+gl_ = _lazy("gl", "gl")
+which_ = _lazy("vecops", "which")
+which_max_ = _lazy("vecops", "which.max")
+which_min_ = _lazy("vecops", "which.min")
+range_ = _lazy("vecops", "range")
+cumsum_ = _lazy("vecops", "cumsum")
+cumprod_ = _lazy("vecops", "cumprod")
+cummax_ = _lazy("vecops", "cummax")
+cummin_ = _lazy("vecops", "cummin")
+diff_ = _lazy("vecops", "diff")
+unique_ = _lazy("vecops", "unique")
+duplicated_ = _lazy("vecops", "duplicated")
+any_ = _lazy("vecops", "any")
+all_ = _lazy("vecops", "all")
+in_ = _lazy("vecops", "%in%")
+match_ = _lazy("vecops", "match")
+sort_ = _lazy("vecops", "sort")
+order_ = _lazy("vecops", "order")
+rank_ = _lazy("vecops", "rank")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
 as_date_ = _lazy("dates", "as.Date")
@@ -2091,6 +2090,17 @@ FORMALS = {
     "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
     "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
                      required=("expr",)),
+    # (hist.default's, barplot.default's and boxplot.default's formals, ?hist, ?barplot, ?boxplot; boxplot's data
+    # is its formula method's)
+    "hist": Closure("x", "breaks", "freq", "probability", "include.lowest", "right", "fuzz", "density", "angle",
+                    "col", "border", "main", "xlim", "ylim", "xlab", "ylab", "axes", "plot", "labels", "nclass",
+                    "warn.unused", DOTS, required=("x",)),
+    "barplot": Closure("height", "width", "space", "names.arg", "legend.text", "beside", "horiz", "density", "angle",
+                       "col", "border", "main", "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "log", "axes",
+                       "axisnames", "cex.axis", "cex.names", "inside", "plot", "axis.lty", "offset", "add", "ann",
+                       "args.legend", DOTS, required=("height",)),
+    "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
+                       "log", "pars", "ann", "horizontal", "add", "at", "data"),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2593,8 +2603,8 @@ BUILTINS["df"] = df_
 BUILTINS["pf"] = pf_
 BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
-BUILTINS["factor"] = factor
-BUILTINS["ordered"] = ordered
+BUILTINS["factor"] = factor_
+BUILTINS["ordered"] = ordered_
 BUILTINS["levels"] = levels
 BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
@@ -2613,7 +2623,7 @@ BUILTINS["addNA"] = add_na_
 BUILTINS["levels<-"] = levels_assign_
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
-BUILTINS["gl"] = gl
+BUILTINS["gl"] = gl_
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
@@ -2645,6 +2655,9 @@ BUILTINS["arrows"] = arrows_g
 BUILTINS["rect"] = rect_g
 BUILTINS["polygon"] = polygon_g
 BUILTINS["curve"] = curve_g
+BUILTINS["hist"] = hist_g
+BUILTINS["barplot"] = barplot_g
+BUILTINS["boxplot"] = boxplot_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -2667,7 +2680,7 @@ BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["prettyNum"] = pretty_num
 BUILTINS["format"] = format_
-BUILTINS["formatC"] = formatC
+BUILTINS["formatC"] = formatc_
 BUILTINS["format.pval"] = format_pval_
 BUILTINS["printCoefmat"] = print_coefmat_
 # A3 calendar values (dates.py, rill-more)
@@ -2880,25 +2893,25 @@ BUILTINS["names<-"] = names_assign
 BUILTINS["array"] = array_
 BUILTINS["dim<-"] = dim_assign_
 BUILTINS["is.array"] = is_array_
-# vector operations (vecops.py)
-BUILTINS["which"] = which
-BUILTINS["which.max"] = which_max
-BUILTINS["which.min"] = which_min
+# vector operations (vecops.py, imported at the first call of one)
+BUILTINS["which"] = which_
+BUILTINS["which.max"] = which_max_
+BUILTINS["which.min"] = which_min_
 BUILTINS["range"] = range_
-BUILTINS["cumsum"] = cumsum
-BUILTINS["cumprod"] = cumprod
-BUILTINS["cummax"] = cummax
-BUILTINS["cummin"] = cummin
-BUILTINS["diff"] = diff
-BUILTINS["unique"] = unique
-BUILTINS["duplicated"] = duplicated
+BUILTINS["cumsum"] = cumsum_
+BUILTINS["cumprod"] = cumprod_
+BUILTINS["cummax"] = cummax_
+BUILTINS["cummin"] = cummin_
+BUILTINS["diff"] = diff_
+BUILTINS["unique"] = unique_
+BUILTINS["duplicated"] = duplicated_
 BUILTINS["any"] = any_
 BUILTINS["all"] = all_
 BUILTINS["%in%"] = in_
-BUILTINS["match"] = match
-BUILTINS["sort"] = sort
-BUILTINS["order"] = order
-BUILTINS["rank"] = rank
+BUILTINS["match"] = match_
+BUILTINS["sort"] = sort_
+BUILTINS["order"] = order_
+BUILTINS["rank"] = rank_
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
@@ -2912,11 +2925,16 @@ TABLE_BUILTINS = frozenset((
     "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",
     "mean", "min", "names", "ncol", "nlevels", "nrow", "numeric", "order", "outer", "paste", "paste0", "pbinom",
     "pexp", "pf", "pnorm", "ppois", "print", "printCoefmat", "prod", "pt", "punif", "qbinom", "qf", "qpois", "qt",
+    # (pretty.py: a table counts by its values, pretty(table(c("a", "b", "a"))) as pretty(c(2, 1)), and by its
+    # length in nclass.Sturges)
+    "pretty", ".pretty", "nclass.Sturges",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
+    "barplot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)

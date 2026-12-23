@@ -71,6 +71,468 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"v\"\n"
+  },
+  {
+   "id": "labels-forwarded-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"\n[1] \"v\"\n[1] \"v\"       \"{ ... }\"\n"
+  },
+  {
+   "id": "labels-forwarded-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"                                                                                          \n[2] \"ifelse(v > 1, \\\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\", \\\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\\")\"\n"
+  },
+  {
+   "id": "labels-forwarded-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"    \"+...\"\n"
+  },
+  {
+   "id": "labels-forwarded-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"                  \"if (TRUE) 1 else 2\"\n"
+  },
+  {
+   "id": "labels-forwarded-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"       \"(v + 1)\"\n[1] \"v\"  \"-v\"\n[1] \"v\"    \"v%%2\"\n[1] \"v\"     \"\\\"a\\\"\"\n[1] \"v\"  \"1L\"\n[1] \"v\"   \"1.5\"\n[1] \"v\"    \"TRUE\"\n[1] \"v\"  \"NA\"\n"
+  },
+  {
+   "id": "labels-forwarded-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"     \"<int>\" \"<chr>\" \"<dbl>\" \"<lgl>\"\n"
+  },
+  {
+   "id": "labels-forwarded-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"     \"<fct>\"\n[1] \"v\"      \"<date>\"\n"
+  },
+  {
+   "id": "labels-forwarded-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"     \"1L\"    \"\\\"z\\\"\" \"2.5\"  \n"
+  },
+  {
+   "id": "labels-forwarded-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<int>\" \"<chr>\"\n"
+  },
+  {
+   "id": "labels-forwarded-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1:2\"             \"c(\\\"a\\\", \\\"b\\\")\"\n"
+  },
+  {
+   "id": "labels-forwarded-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\"\n[1] \"a b\"\n[1] \"1:3\"\n"
+  },
+  {
+   "id": "labels-forwarded-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"   \"a b\"\n[1] \"v\"   \"a b\"\n"
+  },
+  {
+   "id": "labels-forwarded-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"                  \".data[[\\\"v\\\"]] + 1\"\n[1] \"v\"                  \".data[[\\\"v\\\"]] + 1\"\n[1] \"v\"\n"
+  },
+  {
+   "id": "labels-forwarded-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 6\n[1] 1\n"
+  },
+  {
+   "id": "labels-forwarded-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"n1\"\n[1] 1\n"
+  },
+  {
+   "id": "labels-forwarded-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n"
+  },
+  {
+   "id": "labels-forwarded-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n"
+  },
+  {
+   "id": "labels-forwarded-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n# Groups:   k [2]\n      v     k\n  <int> <dbl>\n1     1     1\n2     2     0\n# A tibble: 2 × 2\n# Groups:   v%%2 [2]\n      v `v%%2`\n  <int>  <dbl>\n1     1      1\n2     2      0\n# A tibble: 2 × 1\n# Groups:   v [2]\n      v\n  <int>\n1     1\n2     2\nERR Must group by variables found in `.data`.\n✖ Column `zz` is not found. \n# A tibble: 2 × 2\n# Groups:   { ... } [2]\n      v `{ ... }`\n  <int>     <int>\n1     1         1\n2     2         2\n"
+  },
+  {
+   "id": "labels-forwarded-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR Must group by variables found in `.data`.\n✖ Column `z` is not found. \n# A tibble: 2 × 2\n# Groups:   k [1]\n      v     k\n  <int> <dbl>\n1     1     7\n2     2     7\n# A tibble: 2 × 2\n# Groups:   k [2]\n      v     k\n  <int> <dbl>\n1     1     7\n2     2    14\n"
+  },
+  {
+   "id": "labels-forwarded-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v  z\n1 1 50\n2 2 50\n[1] v\n<0 rows> (or 0-length row.names)\n  v  z\n1 1 53\n2 2 53\n"
+  },
+  {
+   "id": "labels-forwarded-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v  z\n1 1 50\n2 2 50\n   z\n1 50\n    z\n1 1.5\n"
+  },
+  {
+   "id": "labels-forwarded-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v  z\n1 1 50\n2 2 50\n  v  z\n1 1 53\n2 2 53\n"
+  },
+  {
+   "id": "labels-forwarded-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z\n1 1 1\n2 2 2\n  v  z\n1 1 51\n2 2 51\n  v  z\n1 1 50\n2 2 50\n"
+  },
+  {
+   "id": "labels-pronoun-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"    \"+...\"\n[1] \"v\"     \"(...)\"\n[1] \"v\"    \"-...\"\n[1] \"v\"        \"abs(...)\"\n"
+  },
+  {
+   "id": "labels-pronoun-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"           \".data$v + 1\"\n[1] \"v\"                  \".data[[\\\"v\\\"]] * 2\"\n[1] \"v\"        \"-.data$v\"\n"
+  },
+  {
+   "id": "labels-pronoun-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `{ ... }`.\nCaused by error:\n! x \nERR ℹ In argument: `{ ... }`.\nCaused by error:\n! x \nERR ℹ In argument: `.data$v + \"a\"`.\nCaused by error in `.data$v + \"a\"`:\n! non-numeric argument to binary operator \nERR ℹ In argument: `z = { ... }`.\nCaused by error in `v + \"a\"`:\n! non-numeric argument to binary operator \nERR ℹ In argument: `z = { ... }`.\nCaused by error in `v + \"a\"`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "labels-pronoun-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR oops \nERR ℹ In argument: `z = .data[[\"zz\"]]`.\nCaused by error in `.data[[\"zz\"]]`:\n! Column `zz` not found in `.data`. \nERR ℹ In argument: `z = .data[[\"zz\"]]`.\nCaused by error in `.data[[\"zz\"]]`:\n! Column `zz` not found in `.data`. \nERR ℹ In argument: `.data[[\"zz\"]]`.\nCaused by error in `.data[[\"zz\"]]`:\n! Column `zz` not found in `.data`. \nERR ℹ In argument: `.data$zz`.\nCaused by error in `.data$zz`:\n! Column `zz` not found in `.data`. \n"
+  },
+  {
+   "id": "labels-pronoun-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 3\n[1] 1\n"
+  },
+  {
+   "id": "labels-pronoun-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"                                                    \n[2] \"v > 1 & v < 1e+11 & v < 2e+11 & v < 3e+11 & v < 4e+06\"\n[1] \"v\"                                           \n[2] \"v * 1e+12 + v * 2e+12 + v * 3e+09 + v * 4000\"\n[1] \"v\"                                                  \n[2] \"pmax(v, 1e+12 + v, 2e+12 + v, 3e+09 + v, 40000 + 1)\"\n"
+  },
+  {
+   "id": "labels-pronoun-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"                                    \n[2] \"v * 1e+12 + v * 2e+12 + v * 3e+09 + v\"\n[1] \"v\"                                        \n[2] \"v * 1e+12 + v * 2e+12 + v * 3e+09 + v * 4\"\n[1] \"v\"                                         \n[2] \"v * 1e+12 + v * 2e+12 + v * 3e+09 + v * 44\"\n"
+  },
+  {
+   "id": "labels-pronoun-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"                                               \n[2] \"!(v > 1e+12 & v < 1e+11 & v < 2e+11 & v < 30000)\"\n[1] \"v\"                                              \n[2] \"(v > 1e+12 & v < 1e+11 & v < 2e+11 & v < 30000)\"\n"
+  },
+  {
+   "id": "labels-pronoun-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"\n[1] \"v\" \"n\"\n[1] \"v\" \"n\"\n[1] \"v\"\n[1] \"v\"\n[1] \".data$v[1]\"\n[1] \"v\"\n"
+  },
+  {
+   "id": "labels-pronoun-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR Column name `a` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are duplicated:\n  * \"a\" at locations 1 and 2. \nERR Column name `a` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are duplicated:\n  * \"a\" at locations 1 and 2. \n"
+  },
+  {
+   "id": "labels-pronoun-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"w\"\n[1] \"w\"\n[1] \"w\"\n[1] \"x\"\n[1] \"w\" \"v\"\n"
+  },
+  {
+   "id": "labels-long-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = +...`.\nCaused by error in `\"a\" + v`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "labels-long-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `abs(...)`.\nCaused by error in `\"a\" + v`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "labels-long-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: ``a b` + \"a\"`.\nCaused by error in `` `a b` + \"a\" ``:\n! non-numeric argument to binary operator \nERR ℹ In argument: `c d`.\nCaused by error:\n! object 'c d' not found \nERR ℹ In argument: `zz`.\nCaused by error:\n! object 'zz' not found \nERR ℹ In argument: `a b = \"a\" + 1`.\nCaused by error in `\"a\" + 1`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "labels-long-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `{ ... }`.\nCaused by error:\n! x \nERR ℹ In argument: `.data[[\"zz\"]] > 1`.\nCaused by error in `.data[[\"zz\"]]`:\n! Column `zz` not found in `.data`. \nERR ℹ In argument: ``c d` > 1`.\nCaused by error:\n! object 'c d' not found \nERR ℹ In argument: `zz`.\nCaused by error:\n! object 'zz' not found \nERR ℹ In argument: `{ ... }`.\nCaused by error:\n! x \nERR ℹ In argument: `a = { ... }`.\nCaused by error:\n! `a` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n"
+  },
+  {
+   "id": "labels-long-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v  z\n1 1 51\n2 2 51\nERR ℹ In argument: `z = sum(...)`.\nCaused by error:\n! x \n  v z\n1 1 1\n2 2 1\n"
+  },
+  {
+   "id": "labels-long-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v  z\n1 1 51\n2 2 52\n  v z\n1 1 2\n2 2 3\n"
+  },
+  {
+   "id": "labels-long-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v  z\n1 1 50\n2 2 50\n  v\n1 1\n     z\n1 51.5\n"
+  },
+  {
+   "id": "forwarded-more-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"    \"-...\"\n[1] \"v\"    \"*...\"\n[1] \"v\"        \"`/`(...)\"\n[1] \"v\"        \"`^`(...)\"\n[1] \"v\"    \"&...\"\n[1] \"v\"     \"==...\"\n[1] \"v\"         \"`%%`(...)\"\n[1] \"v\"          \"`%/%`(...)\"\n[1] \"v\"           \"`%in%`(...)\"\n"
+  },
+  {
+   "id": "forwarded-more-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"    \"<...\"\n[1] \"v\"     \">=...\"\n[1] \"v\"     \"!=...\"\n[1] \"v\"    \">...\"\n[1] \"v\"     \"<=...\"\n[1] \"v\"     \"&&...\"\n[1] \"v\"     \"||...\"\n[1] \"v\"    \"|...\"\n"
+  },
+  {
+   "id": "forwarded-more-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"    \"!...\"\n[1] \"v\"    \"+...\"\n[1] \"v\"     \"...[]\"\n[1] \"v\"       \"...[[]]\"\n[1] \"v\"     \"(...)\"\n[1] \"v\"        \"abs(...)\"\n[1] \"v\"      \"c(...)\"\n"
+  },
+  {
+   "id": "forwarded-more-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"                                                              \n[2] \"pmax(v, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11)\"\n[1] \"v\"         \"pmax(...)\"\n"
+  },
+  {
+   "id": "forwarded-more-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<int>\"\n[1] \"<int>\"\n[1] \"NA\"\n[1] \"NA_character_\"\n[1] \"<cpl>\"\n"
+  },
+  {
+   "id": "forwarded-more-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] 2 3\n[1] 2 3\n[1] 3 6\n"
+  },
+  {
+   "id": "forwarded-more-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v n\n1 1 1\n2 2 1\n[1] \"v\"\n[1] \"k\"\n[1] \"v\"\n"
+  },
+  {
+   "id": "forwarded-more-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n[1] 10 10\n"
+  },
+  {
+   "id": "forwarded-more-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3\nERR the ... list contains fewer than 1 elements \nERR '...' used in an incorrect context \n"
+  },
+  {
+   "id": "forwarded-more-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v2\n1  2\n  q\n1 2\n[1] 1\n  col\n1   2\n  v n\n1 1 1\n2 2 1\n"
+  },
+  {
+   "id": "forwarded-more-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"g\"\n"
+  },
+  {
+   "id": "forwarded-more-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v  z\n1 1 51\n2 2 52\n  v  z\n1 1 54\n2 2 55\n  v  z\n1 1 50\n2 2 50\n"
+  },
+  {
+   "id": "forwarded-more-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = { ... }`.\nCaused by error in `` `a b` + \"x\" ``:\n! non-numeric argument to binary operator \nERR ℹ In argument: `z = sum(\"a\")`.\nCaused by error in `sum()`:\n! invalid 'type' (character) of argument \nERR ℹ In argument: `q r = stop(\"x\")`.\nCaused by error:\n! x \nERR ℹ In argument: `stop(\"y\") > 1`.\nCaused by error:\n! y \nERR ℹ In argument: `z = stop(\"q\")`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! q \n"
+  },
+  {
+   "id": "forwarded-more-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `.data[[\"v\"]] * \"a\"`.\nCaused by error in `.data[[\"v\"]] * \"a\"`:\n! non-numeric argument to binary operator \nERR ℹ In argument: `+...`.\nCaused by error in `.data[[\"v\"]] * \"a\"`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "forwarded-more-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v \"a\"\n1 1   a\n2 2   a\n  v\n1 1\n2 2\n  v .data$v * 2L\n1 1            2\n2 2            4\n# A tibble: 2 × 3\n      x     y `.data$x + 1L`\n  <int> <int>          <int>\n1     1     1              2\n2     2     2              3\n  v .data[[\"v\"]] * 2L\n1 1                 2\n2 2                 4\n"
+  },
+  {
+   "id": "forwarded-more-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w nrow(.)\n1 1 2       2\n2 2 2       2\n  v z\n1 1 2\n2 2 2\n  v\n1 2\n"
+  },
+  {
+   "id": "error-call-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = log(\"a\")`.\nCaused by error in `log()`:\n! non-numeric argument to mathematical function \n"
+  },
+  {
+   "id": "error-call-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 1\n2 2\n"
+  },
+  {
+   "id": "error-call-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = v[[5]]`.\nCaused by error in `v[[5]]`:\n! subscript out of bounds \n"
+  },
+  {
+   "id": "error-call-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = -\"a\"`.\nCaused by error in `-\"a\"`:\n! invalid argument to unary operator \n"
+  },
+  {
+   "id": "error-call-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = !\"a\"`.\nCaused by error in `!\"a\"`:\n! invalid argument type \n"
+  },
+  {
+   "id": "error-call-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = \"a\"%%2`.\nCaused by error in `\"a\" %% 2`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "error-call-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = (\"a\" + 1)`.\nCaused by error in `\"a\" + 1`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "error-call-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = if (\"x\") 1`.\nCaused by error in `if (\"x\") ...`:\n! argument is not interpretable as logical \n"
+  },
+  {
+   "id": "error-call-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = if (NA) 1`.\nCaused by error in `if (NA) ...`:\n! missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "error-call-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = rep(1:2, times = -1)`.\nCaused by error in `rep()`:\n! invalid 'times' argument \n"
+  },
+  {
+   "id": "error-call-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = matrix(1:4, 2) %*% 1:3`.\nCaused by error in `matrix(1:4, 2) %*% 1:3`:\n! non-conformable arguments \n"
+  },
+  {
+   "id": "error-call-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = nosuch(1)`.\nCaused by error in `nosuch()`:\n! could not find function \"nosuch\" \n"
+  },
+  {
+   "id": "error-call-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = mean()`.\nCaused by error in `mean.default()`:\n! argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "error-call-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = v[1, 2]`.\nCaused by error in `v[1, 2]`:\n! incorrect number of dimensions \n"
+  },
+  {
+   "id": "error-call-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = sum(...)`.\nCaused by error in `sum()`:\n! invalid 'type' (character) of argument \n"
+  },
+  {
+   "id": "error-call-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = \"a\" & TRUE`.\nCaused by error in `\"a\" & TRUE`:\n! operations are possible only for numeric, logical or complex types \n"
+  },
+  {
+   "id": "error-call-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = +...`.\nCaused by error in `\"a\" + 1111111111 * (1111111111 + 1111111111 + 1111111111 + 1111111111 +\n    1111111111)`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "injection-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w\n1 1 2\n2 2 2\n"
+  },
+  {
+   "id": "embrace-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z\n1 1 2\n2 2 4\n"
+  },
+  {
+   "id": "with-callback-inside-a-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    v  z\n1 100  3\n2 200 10\n   z\n1 13\n"
   }
  ],
  "file": "rill-tests/dplyr/test_6.R",

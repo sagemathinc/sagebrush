@@ -1494,3 +1494,25 @@ def _c341():
     assume(x,'real')
     return solve(SR('arg(a)')*sin(x)==b,x,algorithm='maxima')
 show("rseven341", _c341)
+# floor and ceil of a real argument are real (backlog #18018): with a assumed real, the root
+# needs no realness condition, as in Sage 10.10
+def _c342():
+    assume(x,'real')
+    assume(a,'real')
+    return solve(x==floor(a),x)
+show("floorceil342", _c342)
+def _c343():
+    assume(x,'real')
+    assume(a,'real')
+    return solve(x==ceil(a)+1,x)
+show("floorceil343", _c343)
+def _c344():
+    assume(x,'real')
+    assume(a,'real')
+    return solve(2*x==floor(a),x)
+show("floorceil344", _c344)
+def _c345():
+    assume(x,'real')
+    assume(a,'real')
+    return solve(x==floor(a)+ceil(a),x,solution_dict=True)
+show("floorceil345", _c345)

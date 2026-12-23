@@ -23,7 +23,7 @@ def _method_call(call, value, double):
             and target.args and isinstance(target.args[0][1], Sym)):
         return None
     nm = _names(value)
-    from .fmt import vector_expr
+    from .apply import vector_expr
     shown = vector_expr(value, nm)
     if shown is None:
         return None
