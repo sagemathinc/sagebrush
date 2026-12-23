@@ -10,7 +10,8 @@ const CLI = __dirname + "/../src/cli.js";
 test("combn, row and modifyList refuse what is too large", { timeout: 300000 }, () => {
   const forms: [string, string][] = [
     ["combn(2e9, 1e9)", "invalid 'ncol' value (too large or NA)"],
-    ["combn(60, 30, sum)", "combn() with more than 2147483647 combinations"],
+    ["combn(60, 30, sum)", "invalid 'ncol' value (too large or NA)"],
+    ["combn(2e9, 1e9, sum)", "A vector of 1000000000 integers needs about"],
     ["combn(20000, 10000, simplify = FALSE)", "combn() with more than 2147483647 combinations"],
     ["row(matrix(0, 1e9, 0), as.factor = TRUE)", "row(as.factor = TRUE) of a matrix without elements"],
     ["l <- list(a = 1); for (i in 1:40) l <- list(a = l, b = l); modifyList(l, list(a = 1))",

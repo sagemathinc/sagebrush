@@ -153,17 +153,19 @@ def _steps(sess, call, args):
     if fun is not NULL and not isinstance(fun, (RClosure, RBuiltin)):
         raise RError("'FUN' must be a function or NULL", call)
     count = _count(n, k)
+    t = "integer" if isinstance(x, range) else "list" if x is NULL else x.type
     if count is None:
         if simplify:
             # (FUN is called once, for the extents)
-            first = fun if fun is NULL else (
-                yield _invoke(fun, [(None, _taker(x)(range(k)))], extra))
+            first = NULL
+            if fun is not NULL:
+                with mem.reserve(k, t):
+                    first = yield _invoke(fun, [(None, _taker(x)(range(k)))], extra)
             sess.warn("NAs introduced by coercion to integer range", call)
             if fun is not NULL:
                 _fits(first, first, call)
             raise RError("invalid 'ncol' value (too large or NA)", call)
         raise NotSupported("combn() with more than %d combinations" % INT_MAX)
-    t = "integer" if isinstance(x, range) else "list" if x is NULL else x.type
     if fun is NULL and simplify:
         if x is NULL:
             raise RError("'data' must be of a vector type, was 'NULL'", call)
