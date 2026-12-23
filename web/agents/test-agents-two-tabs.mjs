@@ -40,12 +40,14 @@ const stub = createServer((req, res) => {
     if (/\/key$/.test(req.url)) return json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } });
     const j = JSON.parse(body || "{}"), last = j.messages.at(-1);
     asked.push(j.messages);
-    if (last.role === "user" && /TOGETHER/.test(words(last))) {
+    // (the message itself: the chat's words so far may be given before it)
+    const now = last.role === "user" ? words(last).split("The person's new message:\n").at(-1) : "";
+    if (/TOGETHER/.test(now)) {
       await new Promise((go) => { together.push(go); if (together.length === 2) { met++; for (const f of together) f(); together = []; } else setTimeout(go, 20000); });
     }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     const say = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
-    const open = last.role === "user" && /OPEN (\S+)/.exec(words(last))?.[1];
+    const open = /OPEN (\S+)/.exec(now)?.[1];
     if (open) { say({ role: "assistant", tool_calls: [{ index: 0, id: `c${asked.length}`, type: "function", function: { name: "open", arguments: JSON.stringify({ path: open }) } }] }); say({}, "tool_calls"); }
     else { say({ role: "assistant", content: last.role === "tool" ? `done: ${words(last).slice(0, 80)}` : "heard" }); say({}, "stop"); }
     res.end("data: [DONE]\n\n");
@@ -74,7 +76,7 @@ try {
     const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
     const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
     const seen = async (expr, ms = 10000) => { const at = Date.now(); while (Date.now() - at < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
-    const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr); };
+    const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr + "\n" + (await ev(`document.getElementById("log")?.innerText.slice(-1500) + "\\nbox: " + document.getElementById("editor")?.innerText`).catch(() => ""))); };
     await send("Runtime.enable"); await send("Page.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     const front = () => send("Page.bringToFront");
@@ -133,7 +135,8 @@ try {
   // (sent in both at once, before either tab knows of the other's turn: each turn's model has only its own exchange)
   await one.until(`/and now/.test(document.getElementById('log').innerText)`);
   const n1at = await one.type("TOGETHER the third word is GAMMA"), n2at = await two.type("TOGETHER the fourth word is DELTA");
-  await Promise.all([one.enter(), two.enter()]);
+  // (by the Send button: a tab behind the other gets no keys)
+  await Promise.all([one.click("#send"), two.click("#send")]);
   await Promise.all([one.settled(n1at), two.settled(n2at)]);
   await one.until(`/DELTA/.test(document.getElementById('log').innerText)`);
   await two.until(`/GAMMA/.test(document.getElementById('log').innerText)`);
