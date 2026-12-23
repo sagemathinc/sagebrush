@@ -847,6 +847,16 @@ export class SyncClient {
     await this.timerOk(c.ns, "connect");
     c.welcomed = true;
     c.serverNext = m.next_dseq;
+    // (this device has read, or had accepted, seqs the server's log doesn't reach: the server went back to older data, as
+    // after a restore from a backup.  Seqs are given again there, so what others change now would be passed over here,
+    // unseen, once the log is longer again: kept, so that this device stops for good and never says "synced".  Every seq
+    // compared was in the log before this hello was sent)
+    if (isNat(m.index_head)) {
+      const read = Math.max(this.cursor, c.target, this.opts.onIndex ? await cursorOf(this.w, c.ns) : 0);
+      if (read > m.index_head) await this.metaPut(key(c.ns, "ahead"), { read, head: m.index_head, at: this.clock.now() });
+    }
+    const ahead = (await this.metaGet(key(c.ns, "ahead"))) !== undefined;
+    if (ahead) c.halted = "ahead";
     // (step 4's confirmed index reads the whole log as it stood: up to the head welcome gives, no further)
     if (this.opts.onIndex && isNat(m.index_head)) c.target = Math.max(c.target, m.index_head);
     // (a refresh asked for before this connection: read to the log's end on it)
@@ -862,7 +872,9 @@ export class SyncClient {
     // (the server has decided dseqs this device never allocated: its log isn't this namespace's any more, as after
     // a restore of an older copy of the workspace; nothing more is sent until the rebuild, step 4)
     const st = await c.ob.status();
-    if (m.next_dseq > st.nextDseq) await this.halt(c, "diverged", `the server has decided up to dseq ${m.next_dseq - 1}; this device allocated up to ${st.nextDseq - 1}`);
+    if (ahead) {
+      // (no rebuild: it would leave out what this device has and the server's older log doesn't)
+    } else if (m.next_dseq > st.nextDseq) await this.halt(c, "diverged", `the server has decided up to dseq ${m.next_dseq - 1}; this device allocated up to ${st.nextDseq - 1}`);
     else {
       const rb = await this.metaGet<{ why: string }>(key(c.ns, "rebuild"));
       if (rb?.why === "invalid" || rb?.why === "diverged") c.halted = rb.why;
@@ -1470,6 +1482,7 @@ export class SyncClient {
     // (D11 r8 N1: a large move's plan being made: nothing sent, scanned or drained until its publication; the replay
     // runs in this connection's message chain, so acks wait there meanwhile)
     if (SENDER_HOLD.has(c.ns)) return;
+    if (c.halted === "ahead") return this.showWaiting(c, (await c.ob.status()).count);
     // (an obligation recorded (a refusal, the server's invalid, a divergence): the rebuild runs before anything is
     // sent (D6); with the confirmed index only, step 3 has none)
     if (this.opts.onIndex && !c.rebuilding && c.halted !== "reset-unsupported") {
@@ -1605,6 +1618,7 @@ export class SyncClient {
     if (c.halted === "sealed-log-full") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's encrypted change log is full" });
     if (c.halted === "not-a-device") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device isn't one of this account's encryption devices any more" });
     if (c.halted === "blob-conflict") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server holds other bytes for one of this device's files. Delete my synced data to start again" });
+    if (c.halted === "ahead") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "the server has older data than this device, as after a restore from a backup. Download what you changed since then, then use Delete my synced data to start again" });
     if (c.halted === "stuck") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's queue can't continue here: Delete my synced data to start again" });
     if (c.rebuilding) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "rebuilding sync", stuck: true });
     if (c.largeHalt) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.largeHalt, stuck: true });
