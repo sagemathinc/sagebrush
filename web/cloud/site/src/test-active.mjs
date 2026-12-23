@@ -292,7 +292,9 @@ async function cases() {
     let seenRow = null; const p = ping().then((r) => { seenRow = r; return r; });
     await sleep(500); const early = seenRow; const r2 = await p; await site("/__test/d1?mode=ok");
     const b = await row(ymd(T0), "browser");
-    c("T-B5", r1.status === 503 && !early && r2.status === 200 && b?.first_day === 1, `failing ${r1.status}; delayed: answered early ${!!early}, ${r2.status}, ${J(b)}`); }
+    c("T-B5", r1.status === 503 && !early && r2.status === 200 && b?.first_day === 1, `failing ${r1.status}; delayed: answered early ${!!early}, ${r2.status}, ${J(b)}`);
+    // (a write that came after its answer (K-12) lands up to 1.5 s later: here, not in the next case's empty tables)
+    for (let i = 0; i < 60 && !(await row(ymd(T0), "browser")); i++) await sleep(50); }
 
   // T-B7 (a reviewer's R2): a cookie-bearing ping whose session read fails (D1 failing at every statement, "readfail") is 503 and counts nothing: no account
   // row and no browser row (no fallback to the browser count), in either table
