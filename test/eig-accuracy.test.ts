@@ -54,7 +54,7 @@ test("balancing a graded matrix keeps every row's cumulative scale in range: eig
 
 test("MATLAB eig(A, 'nobalance') solves both the right and the left eigenvector problems unbalanced; the default balances both", () => {
   const out = execFileSync(process.execPath, [cli, "-c", [
-    "import numpy as np, _matlab as m",
+    "import numpy as np, _matlab as m, _matlab_linalg as la",
     "seen = []",
     "orig = np.linalg._eig",
     "def spy(a, balance=True):",
@@ -62,10 +62,10 @@ test("MATLAB eig(A, 'nobalance') solves both the right and the left eigenvector 
     "    return orig(a, balance)",
     "np.linalg._eig = spy",
     "A = m._box(np.array([[1.0, 2.0], [3.0, 4.0]]))",
-    "m.eig_(3, A, m.Char('nobalance'))",
+    "la.eig_(3, A, m.Char('nobalance'))",
     "print(seen)",
     "seen.clear()",
-    "m.eig_(3, A)",
+    "la.eig_(3, A)",
     "print(seen)",
   ].join("\n")], { encoding: "utf8" }).trim();
   assert.equal(out, "[False, False]\n[True, True]");
