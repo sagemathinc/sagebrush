@@ -74,6 +74,7 @@ import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
+import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
@@ -101,24 +102,26 @@ declare const __SB_LATEX__: boolean | undefined;
 //  storage as on any reload. The pages this one shares its parts with (Files, boards) keep their documents: a kernel or
 //  unsaved work may be in them)
 let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
-let back = false, reloading = false;
+let back = loading();
 let chatsHere = false; // (chats of the classic page, or a draft, that storage refused as it went: in this document alone)
 started();
 addEventListener("pagehide", (e) => {
   flushDrafts();
   // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it.
   //  Into the cache: the same, and nothing after)
+  let refused = storeFailed; // (the classic page's last save, unless one made now is kept)
   if (chatStore) { if (e.persisted) chatStore.cached(); else chatStore.pagehide(); }
   else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
-    } catch { chatsHere = true; }
+      refused = false;
+    } catch { refused = true; }
   }
   // (one that stayed, below, then left or reloaded by the person: the grant's age counted up to now)
-  if (over && !reloading) endOverdue();
+  if (over) endOverdue();
   if (!e.persisted || over) return;
   setOver();
-  if (storeFailed || draftsPending.size) chatsHere = true;
+  if (refused || draftsPending.size) chatsHere = true;
   agentUi?.cached();
   stopSession();
   leg?.close(); // (one not yet a pairing's: Chat here still connecting)
@@ -134,34 +137,39 @@ function watchUse() {
 if (over) watchUse(); // (gone into the cache before this ran: page/left.ts)
 addEventListener("pageshow", (e) => { if (e.persisted) void comeBack(); });
 const endOverdue = () => { try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} }; // (no sessionStorage: no record)
-/** A cached document shown again: the page loads afresh, once what is typed in the pane is saved. Text that can't be
- * saved (a conflict, a write refused) is in this document alone: then it stays, and says what it is, as it also does
- * while a save takes over a second. Once: a document that stayed stays. */
+/** A cached document shown again: the page loads afresh (page/afresh.ts), once what is typed in the pane is saved. Text
+ * that can't be saved (a conflict, a write refused) is in this document alone: then it stays, and says what it is, as it
+ * also does while a save takes over a second. Once: a document that stayed stays. */
 async function comeBack() {
   if (back) return;
   back = true;
-  const slow = setTimeout(stay, 1000);
+  setHold("all");
+  const slow = setTimeout(() => {
+    if (unsavedText()) older(true); else say("Checking that what was changed in the pane is saved…", false);
+    setHold("text"); // (Copy works, and what the pane may ask)
+  }, 1000);
   // (the next UI's chats, where storage was full as it left: neither written nor in the journal, tried again now)
   const saved = await Promise.all([chatStore?.shownAgain() ?? true, ...[...hosts.values()].map(async (h) => {
     try { return h.leave ? await h.leave() : (await h.flush?.(), true); } catch { return false; }
   })]);
   clearTimeout(slow);
-  if (!saved.every(Boolean) || unsavedText()) return stay();
-  endOverdue();
-  reloading = true;
-  // (nothing typed or pressed from here until the new page is there: it would be lost)
-  document.body.inert = true;
-  setTimeout(() => { reloading = false; document.body.inert = false; stay(); }, 3000); // (the browser asked, for a notebook, and it was called off)
-  location.reload();
+  if (!saved.every(Boolean) || unsavedText()) return stay(true);
+  loadAfresh();
 }
 const unsavedText = () => [...hosts.values()].some((h) => h.unsaved?.()) || locationsUnsaved() || chatsHere;
-function stay() {
-  const m = $("#older-copy");
-  if (!m.hidden) return;
-  m.hidden = false;
-  m.textContent = `This is an older copy of the page, kept because a change in ${chatsHere || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload. Chats and drafts changed here aren't saved.`;
-  addEventListener("beforeunload", (e) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } });
+/** What a document that stays says of itself: `unsaved`, that a change is in it alone. */
+function older(unsaved: boolean) {
+  const why = unsaved ? `kept because a change in ${chatsHere || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload.` : "kept because loading the current version was stopped. Reload to get it.";
+  say(`This is an older copy of the page, ${why} Chats and drafts changed here aren't saved.`);
 }
+let staying = false;
+function stay(unsaved: boolean) {
+  setHold("");
+  older(unsaved);
+  if (!staying) addEventListener("beforeunload", (e) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } });
+  staying = true;
+}
+onCalledOff((asked) => stay(asked || unsavedText()));
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
 watchSidebarPress();
 wireConnBar();

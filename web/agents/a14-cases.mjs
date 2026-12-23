@@ -1864,6 +1864,151 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(said && st.doc && /typed last/.test(st.text) && st.asks === 0, "A14-11y: text another place refuses: back from the cache the page stays with it and says so, unasked", { said, ...st });
   });
 
+  // A14-11na: Back while the site answers slowly, never, or can't be reached: the page says which, never that something
+  // isn't saved; it can be read and copied from, takes nothing that would be lost, and does nothing of its own; it loads
+  // afresh when the site answers
+  /** Requests for the page itself, each let go by `how(n)`: ms to wait, "never", or "fail". */
+  const pageAnswers = async (B, P, how) => {
+    const A = { n: 0, how };
+    B.handlers.add((m) => {
+      if (m.sessionId !== P.sessionId || m.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = m.params, h = new URL(request.url).pathname === "/agents/" ? (A.n++, A.how(A.n)) : 0;
+      if (h === "never") return;
+      if (h === "fail") return void P.send("Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" }).catch(() => {});
+      setTimeout(() => void P.send("Fetch.continueRequest", { requestId }).catch(() => {}), h);
+    });
+    await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/*" }] });
+    return A;
+  };
+  const saysTop = (P) => P.ev(`(() => { const m = document.querySelector("#older-copy"); return m.hidden ? "" : m.textContent; })()`);
+  /** What a person tries on the page: typing, pasting, sending, another chat, a rename; and reading: scroll, select. */
+  const tryOut = async (P) => {
+    const was = await P.ev(`JSON.stringify([document.querySelector("#editor").textContent, document.querySelector("#editor textarea")?.value, location.search, document.querySelectorAll("#log .turn").length, document.querySelector("#log").textContent.length])`);
+    await click(P, "#editor");
+    await P.send("Input.insertText", { text: "typed while it waits" });
+    for (const [key, code] of [["x", 88], ["Enter", 13]]) for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, windowsVirtualKeyCode: code, ...(type === "keyDown" && key === "x" ? { text: "x" } : {}) });
+    await click(P, "#send");
+    await click(P, `#threads .thread[data-thread="three"]`);
+    const now = await P.ev(`JSON.stringify([document.querySelector("#editor").textContent, document.querySelector("#editor textarea")?.value, location.search, document.querySelectorAll("#log .turn").length, document.querySelector("#log").textContent.length])`);
+    const at = await P.ev(`(() => { const u = [...document.querySelectorAll("#log *")].find((e) => !e.children.length && e.textContent.trim() === "first words"), r = document.createRange(); r.selectNodeContents(u); const b = r.getBoundingClientRect(); return [b.left + 1, b.right - 1, b.top + b.height / 2]; })()`);
+    await P.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[2], button: "left", clickCount: 1 });
+    await P.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[1], y: at[2], button: "left", buttons: 1 });
+    await P.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[1], y: at[2], button: "left", clickCount: 1 });
+    return { took: was !== now, was, now, selected: await P.ev(`String(getSelection())`) };
+  };
+  for (const [id, how] of [["A14-11na.slow", "slow"], ["A14-11na.never", "never"], ["A14-11na.offline", "offline"], ["A14-11na.long", "offline"]]) await run(id, async (B, A) => {
+    const T = 1_900_000_000_000, long = id.endsWith("long");
+    const P = await B.tab({ retry: true, clock: long });
+    if (long) await P.clock(site, T);
+    await seedNext(P, THREE);
+    if (long) { await pair(P, A, site, "page"); await sleep(500); }
+    await openNext(P, "ui=next&chat=one");
+    if (long) await connectedNow(P);
+    await P.draft("a draft kept");
+    const Q = await B.tab({ retry: true });
+    await openNext(Q, "ui=next&chat=two");
+    await P.send("Page.bringToFront");
+    await naming(P, "one");
+    await markDoc(P);
+    const R = await pageAnswers(B, P, () => (how === "slow" ? 7000 : how === "never" ? "never" : "fail")), hellos = A.hellos;
+    if (how === "offline") { await P.send("Network.enable"); await P.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); }
+    await P.ev(`(${NAME("Named as it left")}, ${HIDE}, setTimeout(() => ${WATCH_WRITES}, 700), true)`);
+    await sleep(1000);
+    await P.ev(`(${SHOW}, true)`);
+    const seen = new Set();
+    const watch = async (ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) seen.add(await saysTop(P).catch(() => "")); };
+    await watch(1500);
+    const tried = await tryOut(P);
+    await watch(3000);
+    const mid = await saysTop(P);
+    if (how !== "slow") await watch(8000);
+    const st = { doc: await P.ev(`!!window.__a14doc`), writes: (await P.ev(`window.__writes`)).filter((w) => !w.endsWith("__a14cached")), hellos: A.hellos - hellos, asked: R.n, late: await saysTop(P), said: [...seen] };
+    const right = how === "offline" ? /can't be loaded: there's no network/.test(mid) : /^Loading the current version of this page/.test(mid) && (how !== "never" || /slow to answer/.test(st.late));
+    ok(st.doc && right && !st.said.some((x) => /saved|older copy/.test(x)), `${id}: Back while ${how === "slow" ? "the site takes 7 s" : how === "never" ? "the site never answers" : "there's no network"}: the page stays and says so, never that something isn't saved`, { mid, ...st });
+    ok(!tried.took && tried.selected.length > 1 && st.writes.length === 0 && st.hellos === 0, `${id}: meanwhile it takes no typing, press or shortcut, its text can be selected, and it writes nothing and calls no agent`, { tried, writes: st.writes, hellos: st.hellos });
+    // (the site answers from here on)
+    if (long) await P.ev(`(window.__sbAdvance(${T + 600001}), true)`);
+    R.how = () => 0;
+    if (how === "never") await P.ev(`(dispatchEvent(new Event("online")), true)`);
+    if (how === "offline") await P.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await freshDoc(P);
+    await P.until(`!!window.__sbChatStore`);
+    await sleep(1500);
+    const one = byId(await storedNext(P), "one"), top = await saysTop(P), draft = await P.composer();
+    ok(one.title === "Named as it left" && top === "" && draft === "a draft kept" && /chat=one/.test(await P.ev(`location.search`)), `${id}: once the site answers it loads afresh by itself: the same chat, its name and its draft`, { one, top, draft });
+    if (long) ok(A.hellos === hellos && (await P.bar()).act === "Connect", `${id}: over 10 min by then since it left: no hello, Connect offered`, { hellos: A.hellos - hellos, bar: await P.bar() });
+  });
+
+  // A14-11nb: something in the page asks as it reloads, and the person stays; or the load is stopped (the browser's Stop):
+  // it says it's an older copy, and can be used again (`.old`: a browser that doesn't say a navigation was called off)
+  for (const [id, stop] of [["A14-11nb", false], ["A14-11nb.old", false], ["A14-11nb.stop", true]]) await run(id, async (B) => {
+    const P = await B.tab({ retry: true });
+    let asks = 0;
+    B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks++; setTimeout(() => void P.send("Page.handleJavaScriptDialog", { accept: false }), 4000); } });
+    await seedNext(P, THREE);
+    await openNext(P, "ui=next&chat=one");
+    await click(P, "#editor");
+    await markDoc(P);
+    if (id.endsWith("old")) await P.ev(`(Object.defineProperty(window, "navigation", { value: undefined }), window.navigation === undefined)`);
+    if (!stop) await P.ev(`(addEventListener("beforeunload", (e) => { e.preventDefault(); }), true)`);
+    if (stop) await P.ev(`(() => { const W = (window.__said = []), m = document.querySelector("#older-copy"), t = setInterval(() => { if (!m.hidden && !W.includes(m.textContent)) W.push(m.textContent); }, 100); setTimeout(() => clearInterval(t), 3700); return true; })()`);
+    const R = await pageAnswers(B, P, (n) => (stop && n > 1 ? "never" : 0));
+    await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+    if (stop) {
+      // (what it said, kept by the page: nothing can be asked of it while its reload is under way)
+      await until2(async () => R.n > 1, 5000);
+      await sleep(4000);
+      await P.send("Page.stopLoading");
+      const w = await P.ev(`window.__said`);
+      ok(w.length > 0 && w.every((x) => /^Loading/.test(x)), `${id}: the reload itself slow: still said to be loading, over 3 s on`, w);
+    }
+    const said = await until2(async () => /older copy of the page/.test(await saysTop(P)), 12000), text = await saysTop(P);
+    await P.draft("typed after");
+    ok(said && (stop ? /was stopped/.test(text) && !/isn't saved/.test(text) && asks === 0 : /older copy of the page.*isn't saved/.test(text) && asks === 1) && (await P.ev(`!!window.__a14doc`)) && (await P.composer()) === "typed after", `${id}: ${stop ? "the load stopped" : "asked as it reloads, the person stays"}: said to be an older copy, and usable`, { said, text, asks });
+  });
+
+  // A14-11nc: the classic page: a save its storage refused, then one made as it left, which was kept: nothing is only in
+  // it, and it loads afresh
+  await run("A14-11nc", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "page");
+    const c = await chat(P, A);
+    await P.ev(`(() => { const set = Storage.prototype.setItem; window.__full = true; Storage.prototype.setItem = function (k, ...a) { if (window.__full && k === "sagebrush-agents-preview-v1") throw new DOMException("full", "QuotaExceededError"); return set.call(this, k, ...a); }; return true; })()`);
+    await naming(P, c);
+    await P.ev(`(${NAME("refused")}, true)`);
+    await sleep(800);
+    await P.ev(`(window.__full = false, true)`);
+    await naming(P, c);
+    await markDoc(P);
+    await P.ev(`(${NAME("kept as it left")}, ${HIDE}, ${SHOW}, true)`).catch(() => {});
+    const fresh = await freshDoc(P).then(() => true, () => false);
+    const title = await P.ev(`JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1")).threads.find((t) => t.id === ${JSON.stringify(c)}).title`);
+    ok(fresh && title === "kept as it left" && (await saysTop(P)) === "", "A14-11nc: a save refused, then one kept as it left: back, the page loads afresh, the change in it", { fresh, title, says: await saysTop(P) });
+  });
+
+  // A14-11nd: into the cache while it still waits for its chats: a grant with no end, shown after 11 min and after one
+  for (const [id, ms] of [["A14-11nd", 660_000], ["A14-11nd.in", 60_000]]) await run(id, async (B, A) => {
+    const T = 1_900_000_000_000, P = await B.tab({ clock: true, retry: true });
+    await P.clock(site, T);
+    await P.ev(`(localStorage.setItem("sb-ui", "next"), true)`);
+    await pair(P, A, site, "page");
+    await sleep(500);
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("__slowOnce")) { sessionStorage.setItem("__slowOnce", "1"); ${SLOW_WS_OPEN(3000, 1, "sagebrush-agents-chats")}; }` });
+    void P.send("Page.reload", {}).catch(() => {});
+    await P.until(`window.__slowWs?.made > 0`);
+    await markDoc(P);
+    await P.ev(`(${HIDE}, true)`);
+    await sleep(100);
+    const h = A.hellos, early = await P.ev(`!window.__sbChatStore`);
+    await P.ev(`(window.__sbAdvance(${T + ms}), ${SHOW}, true)`).catch(() => {});
+    await freshDoc(P);
+    await P.until(`!!window.__sbChatStore`);
+    await sleep(3000);
+    const bar = await P.bar();
+    if (ms > 600_000) ok(early && A.hellos === h && bar.act === "Connect" && !(await recordFacts(P)), `${id}: cached before its chats were read, shown 11 min after it left: no hello, the record gone, Connect offered`, { early, hellos: A.hellos - h, bar });
+    else ok(early && A.hellos > h && (await P.connected()), `${id}: the same shown a minute after: connected by itself`, { early, hellos: A.hellos - h, bar });
+  });
+
   // A14-11n: the pages that share the pairing's code (a board, the Files page) keep their documents, as before
   await run("A14-11n", async (B) => {
     const P = await B.tab();
