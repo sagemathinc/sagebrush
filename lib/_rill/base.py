@@ -28,7 +28,7 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, MATCH_ATTRS, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
+from .values import GLOBAL_ENV, MATCH_ATTRS, MISSING, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1594,8 +1594,8 @@ def _cat_reservation(args, sep, scipen=0):
     the string's own header, reserved before any is built (§8.5)."""
     count, chars, seps, width, made = 0, 0, 0, _char_bytes(sep), 0
     for name, v in args:
-        # (every argument but sep is printed: a named one went to `...`, e.g. cat(1, se = "-"))
-        if name != "sep" and isinstance(v, RVector):
+        # (only the arguments in ... are printed: a named one went to `...`, e.g. cat(1, se = "-"))
+        if name not in ("sep", "file", "append") and isinstance(v, RVector):
             count += len(v.data)
             # (a separator per element, and one more for a zero-length argument, which writes only its separator)
             seps += len(v.data) or 1
@@ -1632,29 +1632,38 @@ def _char_bytes(s):
 
 def cat(sess, call, args):
     sep = " "
+    target = MISSING
+    append = False
     for name, v in args:
-        if name == "sep" and isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
+        if name == "sep":
+            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
+                raise NotSupported("cat(sep =) other than one string")
             sep = v.data[0]
+        elif name == "file":
+            target = v
+        elif name == "append":
+            from .conns import _option
+            _option("cat", name, v)
+            append = v.data[0]
     with _cat_reservation(args, sep, sess.options["scipen"]):
-        _cat(sess, args)
+        out = _cat(sess, args, sep)
+        if target is MISSING:
+            sess.write_out(out)
+        else:
+            from .conns import output
+            output(sess, call, target, out, append)
     sess.visible = False
     return NULL
 
 
-def _cat(sess, args):
-    sep = " "
-    for name, v in args:
-        if name == "sep":
-            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1):
-                raise NotSupported("cat(sep =) other than one string")
-            sep = v.data[0]
+def _cat(sess, args, sep):
     # (a separator goes before every argument but NULL and the first, which is first even when it is NULL:
     # cat(NULL, "b") is " b", and a zero-length vector is its separator alone, cat("a", character(0), "b") "a  b";
     # the pieces are the element strings and sep themselves, joined once, so the output is the only new text)
     out = []
     k = 0
     for name, v in args:
-        if name == "sep":
+        if name in ("sep", "file", "append"):
             continue
         if v is not NULL:
             if not isinstance(v, RVector) or v.type == "complex":
@@ -1677,18 +1686,17 @@ def _cat(sess, args):
         k += 1
     if "\n" in sep:
         out.append("\n")
-    sess.write_out("".join(out))
+    return "".join(out)
 
 
 # the shapes of calls Rill refuses, checked after R's matching (args.match: `plan`, the formal each actual
 # matched, None for `...`) and before any argument is evaluated (Session._enter): a refusal never follows an
 # argument's effect (astra's R1)
-def _preflight_cat(call, plan):
+def _preflight_cat(call, plan, sess):
+    if "file" in plan or "append" in plan:
+        _preflight_connection(call, plan, sess)
     for formal in plan:
-        if formal == "file":
-            # gate: cat(file =) refused (a file route, until Rill's files go through the file gate: design §9)
-            raise NotSupported("cat(file =)")
-        if formal in ("fill", "labels", "append"):
+        if formal in ("fill", "labels"):
             raise NotSupported("cat(%s =)" % formal)
 
 
@@ -1736,10 +1744,13 @@ def _preflight_plot(call, plan):
     match(call, PLOT_GENERIC, "plot")
 
 
-def _preflight_connection(call, plan):
+def _preflight_connection(call, plan, sess):
     # Refuse unsupported options before evaluating the path or any other argument.
     from .conns import preflight
-    preflight(call, plan)
+    preflight(call, plan, sess)
+
+
+_preflight_cat.with_session = _preflight_connection.with_session = True
 
 
 def _refuse_connection(call, plan):
@@ -1753,6 +1764,8 @@ def _unsupported_connection(sess, call, args):
 
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_connection}
 PREFLIGHT["file"] = _preflight_connection
+PREFLIGHT["file.remove"] = _preflight_connection
+PREFLIGHT["unlink"] = _preflight_connection
 PREFLIGHT["readLines"] = _preflight_connection
 PREFLIGHT["writeLines"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
@@ -2053,6 +2066,8 @@ conns_file = _lazy("conns", "file")
 conns_file_exists = _lazy("conns", "file.exists")
 conns_textConnection = _lazy("conns", "textConnection")
 conns_readLines = _lazy("conns", "readLines")
+conns_file_remove = _lazy("conns", "file.remove")
+conns_unlink = _lazy("conns", "unlink")
 conns_writeLines = _lazy("conns", "writeLines")
 conns_close = _lazy("conns", "close")
 conns_stdout = _lazy("conns", "stdout")
@@ -2893,6 +2908,18 @@ BUILTINS["file"] = conns_file
 BUILTINS["file.exists"] = conns_file_exists
 FORMALS["file"] = Closure("description", "open", "blocking", "encoding", "raw", "method", "headers")
 FORMALS["file.exists"] = Closure(DOTS)
+BUILTINS["file.remove"] = conns_file_remove
+BUILTINS["unlink"] = conns_unlink
+FORMALS["file.remove"] = Closure(DOTS)
+FORMALS["unlink"] = Closure("x", "recursive", "force", "expand", required=("x",))
+BUILTINS["sink"] = _unsupported_connection
+BUILTINS["setwd"] = _unsupported_connection
+BUILTINS["dir.create"] = _unsupported_connection
+BUILTINS["file.rename"] = _unsupported_connection
+PREFLIGHT["sink"] = _refuse_connection
+PREFLIGHT["setwd"] = _refuse_connection
+PREFLIGHT["dir.create"] = _refuse_connection
+PREFLIGHT["file.rename"] = _refuse_connection
 BUILTINS["url"] = _unsupported_connection
 BUILTINS["pipe"] = _unsupported_connection
 BUILTINS["fifo"] = _unsupported_connection
