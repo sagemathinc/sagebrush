@@ -15,8 +15,9 @@
 //!     Gamma(a) and the k = m term of gamma(a, z) cancel in closed form
 //!     (below), which avoids subtracting the singular terms at and near
 //!     a = 0, -1, ...;
-//!   - otherwise Legendre's continued fraction (A&S 6.5.31), evaluated by
-//!     the modified Lentz method.
+//!   - otherwise Legendre's continued fraction (A&S 6.5.31, DLMF 8.9.2):
+//!     a forward pass finds how many terms are needed, a backward one gives
+//!     the value (PROVENANCE.md).
 //!
 //! The error is measured against max(|Gamma(a)|, |Gamma(a, z)|) (against
 //! |z^a e^(-z)| at the poles of Gamma(a)): the L-series divides each term
@@ -356,46 +357,308 @@ fn near_pole(a: C64, m: usize, z: C64) -> (Scaled, f64) {
     (Scaled { ln: base, m: m_val }, loss)
 }
 
-/// Legendre's continued fraction (A&S 6.5.31):
-///   Gamma(a, z) = e^(-z) z^a / (z + 1 - a - 1 (1 - a) / (z + 3 - a - 2 (2 - a) / (z + 5 - a - ...)))
-/// by the modified Lentz method.
+/// Gamma(a, z) = exp(ln) * m with ln = a ln z - z and m = F(a, z), by Legendre's continued fraction (DLMF 8.9.2,
+/// A&S 6.5.31), for Re z >= 0, z != 0:
+///     F = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - ...))),   b_n = z + 2n + 1 - a,   c_n = n (n - a).
+/// A forward pass finds how many terms N are needed, a backward pass from b_N gives the value.
+/// Where the convergents settle on another function before they go on to F see late_convergence.
 fn continued_fraction(a: C64, z: C64) -> Result<Scaled, String> {
     let _phase = sagebrush_interrupt::enter("lfun.gamma_cf");
-    const TINY: f64 = 1e-300;
-    let tiny = C64::real(TINY);
-    let mut f = z + 1.0 - a;
-    if f.abs() < TINY {
-        f = tiny;
+    let fail = || Err("gamma_inc: the continued fraction did not converge".into());
+
+    // With a power of two h the fraction for F/h has b_n = h z - h a + (2n + 1) h and c_n = (n h)(n h - h a). h = 1 but
+    // for huge arguments, where it keeps the products below finite.
+    let size = z.re.abs().max(z.im.abs()).max(a.re.abs()).max(a.im.abs());
+    if !(size < f64::INFINITY) {
+        return fail();
     }
-    let mut c = f;
-    let mut d = C64::ZERO;
-    for k in 1..=CF_MAX_ITER {
-        let kf = k as f64;
-        let an = (a - kf) * kf; // -k (k - a)
-        let bn = z + (2.0 * kf + 1.0) - a;
-        d = bn + an * d;
-        if d.abs() < TINY {
-            d = tiny;
+    let h = if size < 1e12 {
+        1.0
+    } else {
+        f64::from_bits((2046 - (size.to_bits() >> 52)).max(1) << 52)
+    };
+    let (ha, hz) = (a * h, z * h);
+    let w = hz - ha;
+    let b = |n: usize| C64::new(w.re + (2 * n + 1) as f64 * h, w.im);
+    // c_n q
+    let c_times = |n: usize, q: C64| {
+        let t = n as f64 * h;
+        let (re, im) = (t * (t - ha.re), t * ha.im);
+        C64::new(re * q.re + im * q.im, re * q.im - im * q.re)
+    };
+    let norm = |v: C64| v.re * v.re + v.im * v.im;
+
+    // The fixed points of r = b_n - c_n/r are (B +- s)/2 with s^2 = (z - a)^2 + 4 n z, B = z - a + 2n, up to O(1). The
+    // convergents start out along s = z - a, and F belongs to s ~ 2 sqrt(n z), n -> oo. If continuing the first leads to
+    // the negative of the second, that is if Re((z - a) conj sqrt z) < 0 (n z runs along a ray), the convergents first
+    // come near F - G, G = Gamma(a) z^(-a) e^z, and only later go to F. That matters unless G is negligible, by Stirling.
+    let root = C64::new(hz.re + hz.abs(), hz.im); // a positive multiple of sqrt z
+    if w.re * root.re + w.im * root.im <= 0.0 {
+        let ln_g = (ha * (ha.ln() - hz.ln() - C64::ONE) + hz).re / h + 0.92 - 0.5 * (ha.abs() / h).ln()
+            + (w.abs() / h + 1.0).ln();
+        if !(ln_g < -37.5) {
+            return match late_convergence(ha, hz, h, ln_g.max(0.0)) {
+                Some(m) if m.is_finite() => Ok(Scaled { ln: a * z.ln() - z, m }),
+                _ => fail(),
+            };
         }
-        c = bn + an / c;
-        if c.abs() < TINY {
-            c = tiny;
+    }
+
+    // Forward: A_n = b_n A_(n-1) - c_n A_(n-2), A_(-1) = 0, A_0 = 1 (the numerators of the convergents, DLMF 3.10.5)
+    // and P_n = c_1 ... c_n. Step n changes 1/F by -P_n/(A_(n-1) A_n) (determinant formula). Every block of terms is
+    // followed by the division of (A_(n-1), A_n) by A_n and of P_n by A_n^2, which changes no such quotient.
+    let (mut p, mut q, mut prod) = (C64::ZERO, C64::ONE, C64::ONE);
+    let mut n = 0;
+    // |1/F| is about |w + 1|, or sqrt|z| where that is small; checked at the end against the value itself.
+    let mut tol = 1e-17 * (0.5 * w.re.abs().max(w.im.abs())).max(0.5 * (size * h).sqrt() * h.sqrt());
+    let im_scale = ha.im.abs().max(hz.im.abs());
+    loop {
+        let tail = loop {
+            if n >= CF_MAX_ITER {
+                return fail();
+            }
+            let end = if n < 8 { n + 4 } else { n + 8 };
+            while n < end {
+                n += 1;
+                let next = b(n) * q - c_times(n, p);
+                p = q;
+                q = next;
+                prod = c_times(n, prod);
+            }
+            if n % 32 == 0 {
+                sagebrush_interrupt::check();
+            }
+            if norm(q) == 0.0 {
+                continue;
+            }
+            let s = q.recip();
+            p = p * s;
+            q = C64::ONE;
+            prod = prod * s * s;
+            if prod.re == 0.0 && prod.im == 0.0 {
+                break C64::ZERO; // c_m = 0: the fraction ends
+            }
+            // What follows changes 1/F by -(P_n/(A_(n-1) A_n)) T/(A_n/A_(n-1) - T), T = c_(n+1)/(b_(n+1) - ...), exactly.
+            // With A_(n+1)/A_n = b_(n+1) - y, y = c_(n+1) A_(n-1)/A_n, for the denominator of T that is
+            // P_n c_(n+1)/(b_(n+1) - 2 y).
+            let den = b(n + 1) - c_times(n + 1, p) * 2.0;
+            let next = c_times(n + 1, prod);
+            if norm(prod) <= tol * tol * norm(p) && norm(next) <= tol * tol * norm(den) {
+                let tail = next * den.recip();
+                if tail.im.abs() <= 1e-17 * im_scale {
+                    break tail;
+                }
+            }
+        };
+
+        // Backward: Q_N = b_N, Q_(N+1) = 1, Q_(k-1) = b_(k-1) Q_k - c_k Q_(k+1), so that Q_k/Q_(k+1) is the tail
+        // b_k - c_(k+1)/(b_(k+1) - ...). Each block is followed by the division of the pair by Q_k.
+        let (mut k, mut u, mut v) = (n, C64::ONE, b(n));
+        while k > 1 {
+            let stop = if k > 8 { (k - 1) / 8 * 8 } else { 1 };
+            while k > stop {
+                let next = b(k - 1) * v - c_times(k, u);
+                u = v;
+                v = next;
+                k -= 1;
+            }
+            u = u * v.recip();
+            v = C64::ONE;
+            if k % 32 == 0 {
+                sagebrush_interrupt::check();
+            }
         }
-        d = d.recip();
-        let delta = c * d;
-        f = f * delta;
-        let change = delta - 1.0;
-        // Norm convergence alone can miss an imaginary correction when the
-        // arguments are almost real, especially near an integer a where a
-        // real numerator vanishes. Use the scale of the imaginary parts.
-        let imag_scale = f.im.abs().max(a.im.abs()).max(z.im.abs());
-        if change.abs() < 1e-16 && (f * change).im.abs() <= 8.0 * f64::EPSILON * imag_scale {
-            return Ok(Scaled { ln: a * z.ln() - z, m: f.recip() });
+        // 1/F = b_0 - c_1 Q_2/Q_1
+        let t = c_times(1, u);
+        let inv = C64::new(w.re + (h - t.re), w.im - t.im);
+        let bound = 2e-17 * inv.re.abs().max(inv.im.abs());
+        if tail.re.abs().max(tail.im.abs()) <= bound {
+            let m = inv.recip() * h;
+            if !m.is_finite() {
+                return fail();
+            }
+            return Ok(Scaled { ln: a * z.ln() - z, m });
         }
-        // (every 32 steps: a sweep of inputs used by the L-series observed about 130 at its slowest sampled point)
-        if k.is_multiple_of(32) {
+        if !(bound > 0.0) {
+            return fail();
+        }
+        tol = 0.5 * bound;
+    }
+}
+
+/// An unevaluated sum of two f64, and what the recurrence needs of its arithmetic: the exact sum and product of two
+/// f64 (Knuth; Dekker, Numer. Math. 18, 1971), and sums and products of pairs made of them (Joldes, Muller and Popescu,
+/// ACM TOMS 44, 2017).
+#[derive(Clone, Copy)]
+struct Twofold(f64, f64);
+
+impl Twofold {
+    #[inline(always)]
+    fn sum(a: f64, b: f64) -> Twofold {
+        let s = a + b;
+        let t = s - a;
+        Twofold(s, (a - (s - t)) + (b - t))
+    }
+    #[inline(always)]
+    fn prod(a: f64, b: f64) -> Twofold {
+        let halves = |x: f64| {
+            let t = 134217729.0 * x;
+            let hi = t - (t - x);
+            (hi, x - hi)
+        };
+        let ((a1, a0), (b1, b0)) = (halves(a), halves(b));
+        let p = a * b;
+        Twofold(p, ((a1 * b1 - p) + a1 * b0 + a0 * b1) + a0 * b0)
+    }
+    #[inline(always)]
+    fn add(self, o: Twofold) -> Twofold {
+        let (s, t) = (Twofold::sum(self.0, o.0), Twofold::sum(self.1, o.1));
+        let u = Twofold::sum(s.0, s.1 + t.0);
+        Twofold::sum(u.0, u.1 + t.1)
+    }
+    #[inline(always)]
+    fn mul(self, o: Twofold) -> Twofold {
+        let p = Twofold::prod(self.0, o.0);
+        Twofold::sum(p.0, p.1 + (self.0 * o.1 + self.1 * o.0))
+    }
+    #[inline(always)]
+    fn scale(self, s: f64) -> Twofold {
+        Twofold(self.0 * s, self.1 * s) // s a power of two, or -1
+    }
+}
+
+/// F(a, z) (h, ha = h a, hz = h z as in continued_fraction) where the terms of 1/F fall, rise again, and fall at last.
+/// The same two passes in double-double arithmetic, since the rounding errors made at the least term grow with the
+/// terms after it. If the terms fall below the rounding of an f64 before they rise, the convergents there are F - G to
+/// full precision, and G = Gamma(a) z^(-a) e^z is added by Stirling's series (DLMF 5.11.1). None if neither works.
+/// exp(ln_g) is about how much larger F may be than 1/(z - a + 1).
+#[cold]
+fn late_convergence(ha: C64, hz: C64, h: f64, ln_g: f64) -> Option<C64> {
+    type Pair = (Twofold, Twofold);
+    let w = (Twofold::sum(hz.re, -ha.re), Twofold::sum(hz.im, -ha.im));
+    let mul = |x: Pair, y: Pair| -> Pair {
+        (x.0.mul(y.0).add(x.1.mul(y.1).scale(-1.0)), x.0.mul(y.1).add(x.1.mul(y.0)))
+    };
+    let b = |n: usize| (w.0.add(Twofold((2 * n + 1) as f64 * h, 0.0)), w.1);
+    let c = |n: usize| {
+        let t = Twofold(n as f64 * h, 0.0);
+        (Twofold::sum(t.0, -ha.re).mul(t), Twofold::prod(t.0, -ha.im))
+    };
+    // b x - c y
+    let step = |b: Pair, x: Pair, c: Pair, y: Pair| -> Pair {
+        let (s, t) = (mul(b, x), mul(c, y));
+        (s.0.add(t.0.scale(-1.0)), s.1.add(t.1.scale(-1.0)))
+    };
+    let round = |x: Pair| C64::new(x.0 .0, x.1 .0);
+    // a power of two that brings x near 1
+    let unit = |x: C64| {
+        let e = (x.re.abs().max(x.im.abs()).to_bits() >> 52).clamp(1, 2045);
+        f64::from_bits((2046 - e) << 52)
+    };
+    let zero = Twofold(0.0, 0.0);
+    let one = Twofold(1.0, 0.0);
+
+    // Forward, as in continued_fraction, but with powers of two instead of the divisions.
+    let (mut p, mut q, mut prod) = ((zero, zero), (one, zero), C64::ONE);
+    let scale = (round(w).abs() + h) * (-ln_g).exp(); // about |1/F|
+    let tol = 1e-18 * scale;
+    let low = 6e-17 * (round(w).abs() + h);
+    let im_scale = ha.im.abs().max(hz.im.abs());
+    let root = C64::new(hz.re + hz.abs(), hz.im);
+    let (mut least, mut loss) = (f64::INFINITY, 0.0f64);
+    let mut n = 0;
+    let tail = loop {
+        if n >= CF_MAX_ITER {
+            return None;
+        }
+        for _ in 0..4 {
+            n += 1;
+            let cn = c(n);
+            let next = step(b(n), q, cn, p);
+            p = q;
+            q = next;
+            prod = prod * round(cn);
+        }
+        if n % 32 == 0 {
+            sagebrush_interrupt::check();
+        }
+        let s = unit(round(q));
+        p = (p.0.scale(s), p.1.scale(s));
+        q = (q.0.scale(s), q.1.scale(s));
+        prod = prod * s * s;
+        if prod.re == 0.0 && prod.im == 0.0 {
+            break Some(C64::ZERO);
+        }
+        let (p1, b1) = (round(p) * round(q).recip(), round(b(n)));
+        let term = prod * round(p).recip() * round(q).recip();
+        // A rounding error at the least term reaches F multiplied by (later term)^2/(least term), and while the terms
+        // rise, what the forward recurrence rounds grows against A_n like (term)/(least term).
+        let size = term.abs();
+        least = least.min(size);
+        loss = loss.max(size * (size / least));
+        if size > low {
+            continue;
+        }
+        // The terms have fallen for good only if the root s with the larger |B + s| is the one that goes on to +2 sqrt(n z), and
+        // the ratio r = A_n/A_(n-1) is by then near (B + s)/2, not near (B - s)/2.
+        let (w1, t) = (round(w), n as f64 * h);
+        let s = (w1 * w1 + hz * (4.0 * t)).ln();
+        let s = (s * 0.5).exp();
+        let s = if s.re * b1.re + s.im * b1.im < 0.0 { -s } else { s };
+        let excess = p1.recip() * 2.0 - b1;
+        if s.re * root.re + s.im * root.im <= 0.0 || s.re * excess.re + s.im * excess.im <= 0.0 {
+            break None;
+        }
+        if size > tol {
+            continue;
+        }
+        let c1 = round(c(n + 1));
+        let y = c1 * p1;
+        let tail = term * y * (round(b(n + 1)) - y * 2.0).recip();
+        if tail.abs() <= 10.0 * tol && tail.im.abs() <= 1e-17 * im_scale {
+            break Some(tail);
+        }
+    };
+
+    // Backward, down to Q_0 and Q_1: F = Q_1/Q_0.
+    let (mut u, mut v) = ((one, zero), b(n));
+    for k in (1..=n).rev() {
+        let next = step(b(k - 1), v, c(k), u);
+        u = v;
+        v = next;
+        if k % 4 == 0 {
+            let s = unit(round(v));
+            u = (u.0.scale(s), u.1.scale(s));
+            v = (v.0.scale(s), v.1.scale(s));
+        }
+        if k % 32 == 0 {
             sagebrush_interrupt::check();
         }
     }
-    Err("gamma_inc: the continued fraction did not converge".into())
+    let r = round(v);
+    let size = r.abs();
+    let m = round(mul(u, (v.0, v.1.scale(-1.0)))) * (1.0 / size) * (1.0 / size) * h;
+    match tail {
+        Some(tail) => {
+            let inv = size / round(u).abs(); // |1/F|
+            (tail.abs() <= 3e-17 * inv && loss <= 3e16 * inv).then_some(m)
+        }
+        None => {
+            // G; an error of |a| 2^-52 or so is left in the exponent
+            let a = ha * (1.0 / h);
+            let size = a.abs();
+            if !(20.0..1e5).contains(&size) {
+                return None;
+            }
+            let (r, x) = (a.recip(), a * hz.recip() * h);
+            let r2 = r * r;
+            let mut series = C64::real(-691.0 / 360360.0);
+            for coeff in [1.0 / 1188.0, -1.0 / 1680.0, 1.0 / 1260.0, -1.0 / 360.0, 1.0 / 12.0] {
+                series = series * r2 + C64::real(coeff);
+            }
+            let half_ln_2pi = 0.918_938_533_204_672_7;
+            let ln_g = a * x.ln() + (hz - ha) * (1.0 / h) - a.ln() * 0.5 + series * r + C64::real(half_ln_2pi);
+            Some(m + ln_g.exp())
+        }
+    }
 }
