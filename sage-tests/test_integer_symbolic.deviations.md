@@ -98,12 +98,16 @@ Sage refuses these inputs.
 
 `floor`, `ceil`, `round` and `int` of a constant such as `100*zeta(3)` are not
 decided by proof.  They come from its values with 384 and 768 bits, which must
-agree to 320, or from a double and an estimate of its error where only doubles
-exist (polylog, elliptic integrals, gamma and zeta of a complex number).  An
-integer nearer than that is not decided: `Integer(floor(...))` is then a
-TypeError and `int(...)` a ValueError, as `int` is in Sage.  So
-`Integer(floor(polylog(2,SR(1)/3)*10^30))` is refused, where Sage has the value.
+agree to 320.  Where only doubles exist (polylog, elliptic integrals, `Ei`,
+`lambert_w`, functions of a complex number) `int`, `math.floor` and
+`Integer(floor(...))` use the double, as they did before this file, so an
+integer closer than its error is not seen: `Integer(floor(4-polylog(3,SR(1)/2)/10^16))`
+is 4, and 3 in Sage.  `round` is then a ValueError, also where Sage has the
+value: `round(SR(10)^11*elliptic_kc(SR(999999)/SR(1000000)))` is 829405146362.
 `Integer(floor(imag_part(gamma(2+I))*10^8))` is 34306583, a TypeError in Sage.
+
+`floor` and `ceil` of a constant that is infinite, as `tan(pi/2)`, stay
+symbolic; Sage raises a ValueError.
 
 `Zmod(mpmath.mpf(7))` and `Integers(mpmath.mpf(7))` are the ring modulo 7,
 where Sage has a TypeError; an mpf that is not an integer is a TypeError.

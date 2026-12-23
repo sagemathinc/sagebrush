@@ -36,15 +36,14 @@ _NOT_NUMBERS = ("c+", "c-", "cu", "c?")
 _TINY = Fraction(1, 1 << 20)
 _FAR = Fraction(1, 1 << 320)
 _VALUED = frozenset(("zeta", "psi", "beta", "gamma", "log_gamma", "erf", "erfc"))
-_GOOD_DOUBLES = frozenset(("polylog", "dilog", "elliptic_kc", "elliptic_ec", "lambert_w"))
-_ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError)
+_ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, LookupError, AttributeError, RecursionError)
 
 
 class _Stop(Exception):
     """Out of work, or an inexact number: not decided here."""
 
 
-def _exact_integer(x):
+def _exact_integer(x, reader=None):
     """The integer the constant x is, or None: not one, or not proved to be.
 
     EXAMPLES::
@@ -64,20 +63,21 @@ def _exact_integer(x):
     if len(x._s) > _CHARS:
         return None
     try:
-        return _Reader().integer(x)
-    except _Stop:
+        return (reader or _Reader()).integer(x)
+    except (_Stop,) + _ERRORS:
         return None
 
 
 def _truncated(x):
     """int(x) for a real constant x, or None when it is not decided."""
-    n = _exact_integer(x)
+    reader = _Reader()
+    n = _exact_integer(x, reader)
     if n is not None:
         return n
+    reader.work = 0
     if x.is_relational() or x.variables() or len(x._s) > _CHARS:
         return None
     try:
-        reader = _Reader()
         x = reader.readable(x)
         s = reader.sign(x)
         n = reader.floor(x if s != -1 else -x)
@@ -88,27 +88,26 @@ def _truncated(x):
 
 def _whole(x, which):
     """floor(x) or ceil(x) of a real constant x, or None when it is not decided."""
-    n = _exact_integer(x)
-    if n is not None or len(x._s) > _CHARS:
+    reader = _Reader()
+    n = _exact_integer(x, reader)
+    reader.work = 0
+    if n is not None or len(x._s) > _CHARS or x.is_relational() or x.variables():
         return n
     try:
-        reader = _Reader()
         return reader.whole(reader.readable(x), _floor_of if which == "floor" else _ceil_of)
     except (_Stop,) + _ERRORS:
         return None
 
 
-def _by_float(x, which):
-    """trunc, floor, ceil or round of x from its double, for a constant with
-    inexact parts or one far from the numbers where the result changes."""
-    v = float(x)
-    if not math.isfinite(v):
-        raise ValueError("cannot convert %s to an integer" % x)
-    q = Fraction(v) + (_HALF if which == "round" else 0)
-    from _sage_expr import _has_float
-    if not _has_float(x._s) and (abs(q - round(q)) <= max(1, abs(q)) / (1 << 40) or _Reader().enclosure(x, 128) == "base"):
-        raise ValueError("cannot decide %s of %s: its distance from an integer is 0 or too small" % (which, x))
-    return round(v) if which == "round" else getattr(math, which)(v)
+def _floors(x):
+    """Whether x is made of floors, ceilings and integers by +, * and -, and
+    so an integer if it is a number."""
+    tag = x._op()[0]
+    if tag in ("fun:floor", "fun:ceil"):
+        return True
+    if tag in ("add", "mul"):
+        return all(map(_floors, x.operands()))
+    return isinstance(_py_number(x._s), int)
 
 
 def _rounded(x):
@@ -837,27 +836,22 @@ class _Reader:
     def two_values(self, e):
         """Bounds of a real constant with a function that has no enclosure:
         its values with 384 and 768 bits must agree to 320, and only what is
-        true within that distance is used.  Where only doubles exist, see
-        double().  No integer is proved by this."""
+        true within that distance is used.  No integer is proved by this."""
         key = e._s, "values"
         if key not in self.signs:
-            self.signs[key] = v = w = None
+            self.signs[key] = None
             cost = 3000 * (e._s.count("F") + 1)
             if 2 * cost < _WORK - self.work and self.has_value(e):
                 self.spend(cost)
                 try:
                     v, w = _parts(e.n(384)), _parts(e.n(768))
                 except _ERRORS:
-                    v = w = None
-            if v is None or w is None:
-                z = self.double(e)
-                if z is None or z[1]:
                     return None
-                w, d = z[0], z[2]
-            else:
-                w, d = w[0] if not v[1] and not w[1] and abs(v[0] - w[0]) <= max(1, abs(w[0])) * _FAR else None, max(1, abs(w[0])) * _FAR
-            if w is not None:
-                self.signs[key] = (w - d, False), (w + d, False)
+                if v is None or w is None or v[1] or w[1]:
+                    return None
+                d = max(1, abs(w[0])) * _FAR
+                if abs(v[0] - w[0]) <= d:
+                    self.signs[key] = (w[0] - d, False), (w[0] + d, False)
         return self.signs[key]
 
     def has_value(self, e):
@@ -868,60 +862,6 @@ class _Reader:
             return v is not None and v[2] == (0, 0)
         tag = e._op()[0]
         return (tag in ("add", "mul", "pow") or tag[4:] in _VALUED) and all(self.has_value(o) for o in e.operands())
-
-    def double(self, e):
-        """(re, im, d): a value near the constant e and a distance, for
-        functions with double values only, whose relative error is taken as
-        2^-46 or 2^-38 (measured: under 2^-48 and 2^-44).  Sums and products
-        are exact, and the distance grows through them and through arguments,
-        so cancellation shows.  None when there is no value."""
-        key = e._s, "double"
-        if key not in self.signs:
-            self.spend(200)
-            self.signs[key] = None
-            try:
-                self.signs[key] = self._double(e)
-            except _ERRORS:
-                pass
-        return self.signs[key]
-
-    def _double(self, e):
-        v = self.enclosure(e, 128)
-        if v is None:
-            return None
-        if v != "base":
-            return (v[0][0] + v[1][0]) / 2, (v[2][0] + v[2][1]) / 2, v[1][0] - v[0][0] + v[2][1] - v[2][0]
-        tag = e._op()[0]
-        ops = e.operands()
-        parts = [self.double(o) for o in ops]
-        if any(p is None for p in parts):
-            return None
-        if tag == "add":
-            return tuple(map(sum, zip(*parts)))
-        if tag == "mul":
-            a, b, d = parts[0]
-            for p, q, c in parts[1:]:
-                a, b, d = a * p - b * q, a * q + b * p, (abs(a) + abs(b)) * c + (abs(p) + abs(q)) * d + c * d
-            return a, b, d
-        a, b, d = parts[0]
-        if tag in ("fun:real_part", "fun:imag_part"):
-            return a if tag == "fun:real_part" else b, Fraction(0), d
-        z = complex(e)
-        r = abs(Fraction(z.real)) + abs(Fraction(z.imag))
-        d = r / (1 << (46 if tag[4:] in _GOOD_DOUBLES else 38))
-        for i, (a, b, c) in enumerate(parts):
-            if self.enclosure(ops[i], 128) != "base":
-                continue
-            # (an argument that is a double itself: what its error does)
-            if b:
-                if tag != "fun:abs":
-                    return None
-                d += c
-                continue
-            for u in (a - c, a + c):
-                xs = [Expression(_rat_s(u.numerator, u.denominator)) if j == i else o for j, o in enumerate(ops)]
-                d += 4 * Fraction(abs(complex(_build(e, tag, xs)) - z))
-        return Fraction(z.real), Fraction(z.imag), d
 
     def limits(self, e, prec):
         key = e._s, prec, "limits"

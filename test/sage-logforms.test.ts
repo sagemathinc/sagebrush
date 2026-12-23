@@ -149,7 +149,7 @@ except TypeError: print("done")
 test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 misses, in bounded time", () => {
   // Each value is proved in test_integer_symbolic.deviations.md; Sage refuses the input or rounds it.
   const scale = Number(process.env.SAGEBRUSH_TIME_SCALE) || 1;
-  const rows: [string, number][] = [
+  const rows: [string, number | string][] = [
     ["Integer(floor(erfc(-SR(10^2))))", 1],
     ["floor(erf(SR(10^20)))", 0],
     ["ceil(1/cosh(SR(10^30)))", 1],
@@ -420,12 +420,29 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["beta(SR(1)/2,SR(-1)/2)", 0],
     ["round(zeta(SR(3))/2/zeta(SR(3))+zeta(SR(5)/3)-zeta(SR(5)/3))", 0],
     ["Integer(floor(zeta(SR(5)/2)-zeta(SR(5)/2)+zeta(SR(3))))", 1],
+    // (an infinite value stays symbolic; round() needs more than a double)
+    ["floor(tan(pi/2))", "floor(Infinity)"],
+    ["ceil(tan(pi/2))", "ceil(Infinity)"],
+    ["floor(x+tan(pi/2))", "floor(Infinity)"],
+    ["int(tan(pi/2))", "ValueError"],
+    ["round(tan(pi/2))", "ValueError"],
+    ["Integer(tan(pi/2))", "TypeError"],
+    ["floor(sec(pi/2))", "floor(Infinity)"],
+    ["floor(cot(SR(0)))", "floor(Infinity)"],
+    ["floor(csc(pi))", "floor(Infinity)"],
+    ["floor(gamma(SR(0)))", "floor(Infinity)"],
+    ["ceil(zeta(SR(1)))", "ceil(Infinity)"],
+    ["[floor(tan(k*pi/4)) for k in range(4)]", "[0, 1, floor(Infinity), -1]"],
+    ["floor(tan(x)).subs(x=pi/2)", "floor(Infinity)"],
+    ["round(SR(10)^11*elliptic_kc(SR(999999)/SR(1000000)))", "ValueError"],
+    ["round(SR(10)^10*elliptic_kc(1-SR(10)^(-9)))", "ValueError"],
+    ["round(psi(-3+SR(10)^(-9)))", "ValueError"],
   ];
   // (the first two ran for minutes, the others are near misses and values without a proof)
   const timed = ["Integer(floor(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi))", "Integer(ceil(gamma(SR(1)/4)*gamma(SR(3)/4)/(pi*sqrt(2))))",
     "Integer(real_part(3+exp(SR(-90))))", "Integer(imag_part(I*(3-exp(SR(-90)))))", "Integer(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100)))",
     "Integer(cos(SR(10)^-9)^1000)", "Integer(floor(abs(gamma(1+I))^2*sinh(pi)/pi))",
-    "Integer(floor(sum(zeta(SR(k)+1/2)-zeta(SR(k)+1/2)*(1+exp(-SR(300))) for k in range(1,20))))", "int(abs(gamma(1+I))^2*sinh(pi)/pi)", "Integer(sum(cos(SR(i)) for i in range(1, 41))^2)",
+    "Integer(sum(zeta(SR(k)+1/2)-zeta(SR(k)+1/2)*(1+exp(-SR(300))) for k in range(1,20)))", "int(abs(gamma(1+I))^2*sinh(pi)/pi)", "Integer(sum(cos(SR(i)) for i in range(1, 41))^2)",
     "Integer(tan(arctanh(log(SR(-6))+pi)))", "Integer(1/(I^(log(SR(1)/243)/log(SR(3)))+I))"];
   const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
 import time
@@ -463,7 +480,7 @@ print("slow" if max(times) > ${15 * scale} else "in time")
 import mpmath
 for f in [lambda: Zmod(mpmath.mpf(7)), lambda: Integers(mpmath.mpf(7)), lambda: Zmod(mpmath.mpf(7.5)), lambda: GF(mpmath.mpf(7))]: print(value(f))
 `], { encoding: "utf8", timeout: 120000 * scale });
-  assert.equal(output, ["[]", "2", "1", ...Array(6).fill("TypeError"), "ValueError", "TypeError", "TypeError", "TypeError", "counted", "in time",
+  assert.equal(output, ["[]", "2", "1", ...Array(4).fill("TypeError"), "1", "TypeError", "1", ...Array(3).fill("TypeError"), "counted", "in time",
     "Ring of integers modulo 7", "Ring of integers modulo 7", "TypeError", "TypeError", ""].join("\n"));
 });
 

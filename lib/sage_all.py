@@ -2015,8 +2015,11 @@ def _int_value(x=0, base=0):
         v = _py_number(x._s)
         if v is None:
             # (an exact constant: its integer only when that is proved)
-            from _sage_constants import _exact_integer
+            from _sage_constants import _exact_integer, _floors
             v = _exact_integer(x)
+            if v is None and _floors(x):
+                # (an integer by its form, not decided there: from its double)
+                v = int(float(x))
         if v is None or isinstance(v, complex):
             raise TypeError("unable to convert %s to an integer" % x)
         return _int_value(v)

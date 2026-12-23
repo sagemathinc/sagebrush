@@ -1930,11 +1930,15 @@ class Expression:
     def __int__(self):
         v = _py_number(self._s)
         if v is None:
-            from _sage_constants import _by_float, _truncated
+            # (decided by an enclosure, or as before from the double)
+            from _sage_constants import _truncated
             v = _truncated(self)
             if v is None:
-                v = _by_float(self, "trunc")
+                v = float(self)
         return int(v)
+
+    def __trunc__(self):
+        return int(self)
 
     def __floor__(self):
         return self._whole_number("floor")
@@ -1962,7 +1966,7 @@ class Expression:
 
     def _whole_number(self, which):
         import math
-        from _sage_constants import _by_float, _rounded, _whole
+        from _sage_constants import _rounded, _whole
         from sage_all import Integer
         v = _py_number(self._s)
         if self._names():
@@ -1970,7 +1974,9 @@ class Expression:
         if not isinstance(v, (int, _Fraction, float)):
             v = _rounded(self) if which == "round" else _whole(self, which)
             if v is None:
-                v = _by_float(self, which)
+                v = float(self)
+                if which == "round":
+                    raise ValueError("cannot decide the integer nearest to %s" % self)
         return Integer(round(v) if which == "round" else getattr(math, which)(v))
 
     def _integer_(self, ZZ=None):
@@ -6181,26 +6187,30 @@ def _integer_if_constant(r, which):
     if len(ops) != 1 or r.variables() or not isinstance(ops[0], Expression):
         return r
     # a constant the engine left unevaluated (floor(sqrt(2)*10^20)): refine an interval until
-    # both of its ends give the same floor (ceil), as Sage does
-    from sage_all import RealIntervalField
-    c = ops[0]
-    for bits in (64, 256):
-        try:
-            iv = RealIntervalField(bits)(c)
-        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-            # (a function without an interval, or a non-real constant:
-            # floor(4*I + 3) stays symbolic, as in Sage)
-            break
-        lo, hi = iv.lower(), iv.upper()
-        a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
-        if a == b:
-            return a
-    # (within 2^-200 of an integer: floor(log(1000)/log(10)) is 3, by proof,
-    # and floor(tanh(60)) 0)
-    from sage_all import Integer
+    # both of its ends give the same floor (ceil), as Sage does.  Within 2^-200 of an integer
+    # try a proof before more bits: floor(log(1000)/log(10)) is 3, floor(tanh(60)) 0
+    from sage_all import Integer, RealIntervalField
     from _sage_constants import _whole
-    n = _whole(c, which)
-    return r if n is None else Integer(n)
+    c = ops[0]
+
+    def refined(*precisions):
+        for bits in precisions:
+            try:
+                iv = RealIntervalField(bits)(c)
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                # (a function without an interval, or a non-real constant: floor(4*I + 3)
+                # stays symbolic, as in Sage)
+                return None
+            lo, hi = iv.lower(), iv.upper()
+            a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
+            if a == b:
+                return a
+
+    n = refined(64, 256)
+    if n is None:
+        n = _whole(c, which)
+        n = refined(1024, 4096, 16384) if n is None else Integer(n)
+    return r if n is None else n
 
 
 def floor(*args, **kwds):
