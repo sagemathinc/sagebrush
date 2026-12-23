@@ -2554,16 +2554,8 @@ def _text_size_arg(fontdict, kw):
     return given, size
 
 
-def _text_props(t, kw):
-    """a title's or label's Text given x=, y= and its alignments, as matplotlib's Text.update"""
-    from matplotlib.text import _check, _HA, _VA
-    for k in ("x", "y"):
-        if kw.get(k) is not None:
-            setattr(t, "_" + k, kw[k])
-    for keys, attr, ok in ((("horizontalalignment", "ha"), "_ha", _HA), (("verticalalignment", "va"), "_va", _VA)):
-        for k in keys:
-            if k in kw:
-                setattr(t, attr, _check(kw[k], ok, "align"))
+# (what a title's or a label's Text keeps and is drawn with itself: matplotlib._titles)
+_OWN_TEXT = ("fontsize", "color", "visible", "position", "horizontalalignment", "verticalalignment", "rotation", "fontstyle", "bbox")
 
 
 class _Artist:
@@ -6774,8 +6766,12 @@ class Axes:
             raise AttributeError("Text.set() got an unexpected keyword argument 's'")
         self._opts["title_size"] = pt * PT if given else _rc_size("axes.titlesize", "large")
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
-        if kw.get("pad") is not None:
-            self._opts["_title_pad"] = float(kw["pad"])
+        # (every title's, rcParams['axes.titlepad'] again when none is given, as matplotlib's)
+        pad = rcParams._given("axes.titlepad") if kw.get("pad") is None else kw["pad"]
+        if pad is None:
+            opts.pop("_title_pad", None)
+        else:
+            opts["_title_pad"] = float(pad)
         # (the title's Text, as matplotlib's, one per location: get_text/set_text read and change the title at loc.
         # It belongs to these options: once the Axes is cleared it keeps its text, and changing it doesn't change the
         # Axes, whose next set_title makes a new one, as matplotlib's cla makes new titles)
@@ -6786,7 +6782,7 @@ class Axes:
                 opts["_titles"][loc] = t
                 if opts.get("_title_drawn") == loc:
                     opts["title"] = t
-            texts[loc] = Text_._bound(lambda: opts["_titles"][loc], put)
+            texts[loc] = Text_._bound(lambda: opts["_titles"][loc], put, own=_OWN_TEXT)
             texts[loc]._x = {"left": 0.0, "center": 0.5, "right": 1.0}[loc]
         t = texts[loc]
         # (y: rcParams['axes.titley'] by default, 1.0 when that is None; the alignments loc and 'baseline', each
@@ -6794,14 +6790,15 @@ class Axes:
         y = kw.get("y")
         y = rcParams.get("axes.titley") if y is None else y
         t._y = 1.0 if y is None else y
+        opts.setdefault("_title_y", {})[loc] = y
         # (its weight rcParams['axes.titleweight'] again when none is given, as matplotlib's)
-        from matplotlib.text import _font_weight, _weight_arg
+        from matplotlib.text import _font_weight, _set_props, _weight_arg
         heavy, weight = _weight_arg(fontdict, kw, update=False)
         weight = weight if heavy else _font_weight(rcParams["axes.titleweight"])
         t._ha, t._va, t._size, t._weight = loc, "baseline", pt, weight
-        if isinstance(fontdict, dict):
-            _text_props(t, fontdict)
-        _text_props(t, kw)
+        for d in (fontdict, {k: v for k, v in kw.items() if k not in ("pad", "y")}):
+            if isinstance(d, dict):
+                _set_props(t, d, "Text.set() got an unexpected keyword argument %r")
         return t
 
     def _label_text(self, a, s, fontdict, labelpad, kw):
@@ -6833,12 +6830,14 @@ class Axes:
             self._opts["_%slabel_size" % a] = pt * PT
             if size:
                 self._opts["label_size"] = pt * PT
-        if labelpad is not None and a == "y":
-            self._opts["ylabel_pad"] = float(labelpad) * PT
+        if labelpad is not None:
+            # (beyond matplotlib's default 4 points, which the labels' place already holds; tight_layout's whole)
+            self._opts["_%slabelpad" % a] = float(labelpad)
+            self._opts[a + "label_pad"] = (float(labelpad) - 4) * PT
         t = self._label_texts()[a]
         if pt is not None:
             t._size = pt
-        from matplotlib.text import _font_weight, _weight_arg
+        from matplotlib.text import _font_weight, _set_props, _weight_arg
         heavy, weight = _weight_arg(fontdict, kw)
         if heavy:
             t._weight = weight
@@ -6846,19 +6845,11 @@ class Axes:
             _font_weight(t._weight)  # (a light one's warning, as it is drawn)
         # (fontdict's properties, then loc's place and alignment, then the keywords, as matplotlib's)
         if isinstance(fontdict, dict):
-            _text_props(t, fontdict)
+            _set_props(t, fontdict, "'Text' object has no property %r")
         if loc is not None:
-            xy = places[loc][0]
-            if a == "x":
-                t._x = xy
-            else:
-                t._y = xy
+            setattr(t, "_" + a, places[loc][0])
             t._ha = places[loc][1]
-        _text_props(t, kw)
-        if "visible" in kw:
-            t._visible = bool(kw["visible"])
-        if "alpha" in kw:
-            t._alpha = None if kw["alpha"] is None else float(kw["alpha"])
+        _set_props(t, {k: v for k, v in kw.items() if k != "loc"}, "'Text' object has no property %r")
         return t
 
     def _label_texts(self):
@@ -6869,7 +6860,8 @@ class Axes:
             texts = self._texts = {}
             for a in ("x", "y"):
                 texts[a] = Text_._bound((lambda a: lambda: self._opts.get(a + "label", ""))(a),
-                                        (lambda a: lambda t: self._opts.update({a + "label": t}))(a))
+                                        (lambda a: lambda t: self._opts.update({a + "label": t}))(a), own=_OWN_TEXT)
+            texts["y"]._rotation = 90.0
             self._reset_label_texts()
         return texts
 
@@ -8085,6 +8077,13 @@ class Axes:
         # (10 pt ticks and labels, a 12 pt title), titles not bold
         for k, v in self._style["_sizes"].items():
             o.setdefault(k, v)
+        if o.get("title") is not None or any(o.get(a + "label") for a in "xy") and self.__dict__.get("_texts"):
+            # (the titles and labels with a place, color, turn or box of their own)
+            from matplotlib import _titles
+            own = {a: _titles.label(self, a, o) for a in "xy" if o.get(a + "label")}
+            own["title"] = _titles.titles(self, o)
+            if any(own.values()):
+                o["own_texts"] = own
         if self._title_bold():
             o["title_weight"] = "bold"
         o.setdefault("title_weight", "normal")

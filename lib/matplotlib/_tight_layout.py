@@ -384,8 +384,8 @@ def _layout_input(ax, dpi):
         xrot=xrot, yrot=yrot,
         xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
         ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
-        xlabelpad=float(rcParams["axes.labelpad"]),
-        ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
+        xlabelpad=float(o.get("_xlabelpad", rcParams["axes.labelpad"])),
+        ylabelpad=float(o.get("_ylabelpad", rcParams["axes.labelpad"])),
         titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],
         titlepad=float(o["_title_pad"]) if o.get("_title_pad") is not None else float(rcParams["axes.titlepad"]), spines={})
 

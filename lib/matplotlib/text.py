@@ -144,6 +144,59 @@ def _check(v, ok, what):
     return v
 
 
+def _font_style(style):
+    """a font style as matplotlib's FontProperties.set_style reads it: normal, italic or oblique, None rcParams'"""
+    from matplotlib import rcParams
+    return _check(rcParams["font.style"] if style is None else style, ("normal", "italic", "oblique"), "style")
+
+
+# (Text's properties beside the ones _set_props reads, as matplotlib's set() and update() take them)
+_PROPS = frozenset("""agg_filter animated antialiased clip_box clip_on clip_path figure family font font_properties fontfamily
+    fontfeatures fontname fontproperties fontsize fontstretch fontvariant fontweight gid in_layout label language linespacing
+    ma math_fontfamily mouseover multialignment name parse_math path_effects picker rasterized size sketch_params snap stretch
+    text transform transform_rotates_text url usetex variant weight wrap zorder""".split())
+
+
+def _set_props(t, kw, error):
+    """a title's or label's Text given the properties in kw (its size and weight set by its caller), as matplotlib's
+    Text.update; error % the name for one it hasn't"""
+    kw = dict(kw)
+    for names in (("horizontalalignment", "ha"), ("verticalalignment", "va"), ("color", "c"), ("style", "fontstyle")):
+        _both_weights(kw, names)
+        if names[1] in kw:
+            kw[names[0]] = kw.pop(names[1])
+    if "position" in kw:
+        kw["x"], kw["y"] = kw.pop("position")
+    for k, v in kw.items():
+        if k in ("x", "y"):
+            if v is not None:
+                setattr(t, "_" + k, v)
+        elif k == "horizontalalignment":
+            t._ha = _check(v, _HA, "align")
+        elif k == "verticalalignment":
+            t._va = _check(v, _VA, "align")
+        elif k == "color":
+            if v is not None:
+                _check_color(v)
+                t._color, t._page_color = v, False
+        elif k == "style":
+            t._slant = _font_style(v)
+        elif k == "alpha":
+            t._alpha = _alpha(v)
+        elif k == "visible":
+            t._visible = bool(v)
+        elif k == "rotation":
+            t._rotation = _rotation(v)
+        elif k == "rotation_mode":
+            t._mode = None if v is None else _check(v, ("anchor", "default", "xtick", "ytick"), "rotation_mode")
+        elif k == "bbox":
+            t._bbox = v
+        elif k == "backgroundcolor":
+            t._bbox = {**(t._bbox or {}), "facecolor": v, "edgecolor": v}
+        elif k not in _PROPS:
+            raise AttributeError(error % (k,))
+
+
 class Text:
     """A string at (x, y): get_text() and set_text(s); its alignments,
     font size, color and visibility (a table cell's text draws with them)."""
@@ -187,6 +240,7 @@ class Text:
         self._clip_on = kwargs.pop("clip_on", False)
         self._alpha = _alpha(kwargs.pop("alpha", None))
         self._transform = kwargs.pop("transform", None)
+        self._slant, self._mode = "normal", None  # (its style, and rotation_mode as given)
         self._prim, self.axes = None, None
 
     @classmethod
@@ -212,6 +266,19 @@ class Text:
             self._set(s)
         else:
             self._text = s
+
+    def get_fontstyle(self):
+        return self._slant
+
+    def set_fontstyle(self, style):
+        self._own("fontstyle")
+        self._slant = _font_style(style)
+
+    get_style, set_style = get_fontstyle, set_fontstyle
+
+    def set_bbox(self, props):
+        self._own("bbox")
+        self._bbox = props
 
     def _own(self, what):
         if self._get is not None and what not in self.__dict__.get("_owns", ()):
@@ -287,10 +354,17 @@ class Text:
         self._own("position")
         self._x, self._y = xy
 
+    def set_x(self, x):
+        self.set_position((x, self._y))
+
+    def set_y(self, y):
+        self.set_position((self._x, y))
+
     def get_rotation(self):
         return self._rotation
 
     def set_rotation(self, s):
+        self._own("rotation")
         self._rotation = _rotation(s)
 
     def get_zorder(self):
