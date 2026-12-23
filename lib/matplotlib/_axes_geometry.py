@@ -444,7 +444,7 @@ def ticklabels(ax, a):
             labs = [seq[i] if i < len(seq) else "" for i in range(len(pos))]
     if pos is None and log and min(lo, hi) > 0:
         # (matplotlib's LogLocator and LogFormatterSciNotation: decades, as 10^k)
-        ks = _log_decades(min(lo, hi), max(lo, hi), _tick_space(ax, a))
+        ks = _log_decades(*(p.options.get(a + "locator_range") or (min(lo, hi), max(lo, hi))), _tick_space(ax, a))
         pos, texts = [10.0 ** k for k in ks], ["$\\mathdefault{10^{%d}}$" % k for k in ks]
         # (labels set without ticks: by position among the locator's, as matplotlib's FixedFormatter)
         seq = ax._opts.get(a + "ticklabels_pos")

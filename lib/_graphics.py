@@ -2929,6 +2929,15 @@ class Panel:
                 labs = [_num(v, step) for v in pos]
             return [(v, s) for v, s in zip(pos, labs) if lo - 1e-9 * abs(hi - lo) <= v <= hi + 1e-9 * abs(hi - lo)]
         seq = self.options.get(axis + "ticklabels_pos")
+        located = self.options.get(axis + "locator_range")
+        if log and located and self.options.get(axis + "tick_strfmt") is None:
+            # (the locator's own range, where the axis is drawn from a tiny number instead of 0: its decades, with the
+            # labels set by position or 10^k)
+            from matplotlib._axes_geometry import _log_decades
+            every = [10.0 ** k for k in _log_decades(located[0], located[1], self.options[axis + "tick_space"])]
+            self._majors[axis] = every
+            labs = [_pow10_label(t) for t in every] if seq is None else [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
+            return [(t, s) for t, s in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         if log and mpl and seq is not None and self.options.get(axis + "tick_space") and lo > 0:
             # (labels set without ticks on a log axis: by position among its LogLocator's decades, those just
             # outside the view too, as matplotlib's FixedFormatter)
@@ -2942,7 +2951,7 @@ class Panel:
             # (a colorbar's format= on a log axis: its LogLocator's decades, those just outside the view too, as the
             # getters list them, each labelled by its position among them; those in the view drawn)
             from matplotlib._axes_geometry import _log_decades
-            every = [10.0 ** k for k in _log_decades(lo, hi, self.options[axis + "tick_space"])]
+            every = [10.0 ** k for k in _log_decades(*(located or (lo, hi)), self.options[axis + "tick_space"])]
             self._majors[axis] = every
             labs = [rich(x) for x in _strfmt_labels(strfmt, every)]
             return [(t, x) for t, x in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]

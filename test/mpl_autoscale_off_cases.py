@@ -498,15 +498,18 @@ print("3-D margins", float(a.get_xmargin()), float(a.get_ymargin()))
 
 
 # A log axis whose limits reach 0 or below: its ticks, drawn and read, begin at the smallest positive value of its data.
-def log_ticks(k, data, lims, more=lambda a: None):
+def log_ticks(k, data, lims, more=lambda a: None, labels=None):
     a = one()
     getattr(a, "plot" if k == "y" else "bar")(*data)
     more(a)
     getattr(a, "set_%slim" % k)(*lims)
     getattr(a, "set_%sscale" % k)("log")
+    if labels is not None:
+        getattr(a, "set_%sticklabels" % k)(labels)
     a.figure.savefig(io.BytesIO(), format="svg")
     lo, hi = sorted(getattr(a, "get_%slim" % k)())
     print("log ticks", k, data, lims, (lo, hi), [float("%.6g" % t) for t in getattr(a, "get_%sticks" % k)() if lo <= t <= hi])
+    print("   ", [t.get_text() for t in getattr(a, "get_%sticklabels" % k)()])
 
 
 import io
@@ -515,3 +518,5 @@ for data, lims in ((([1, 9],), (0, 9)), (([1, 9],), (-1, 9)), (([.003, 9000],), 
     log_ticks("y", data, lims)
 log_ticks("x", ([1, 5, 9], [3, 5, 2]), (0, 9))
 log_ticks("y", ([1, 9],), (0, 9), lambda a: a.autoscale(False))
+for labels in ([], ["p", "q", "r"], ["p"]):
+    log_ticks("y", ([1, 9],), (0, 9), labels=labels)

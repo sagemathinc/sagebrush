@@ -7302,10 +7302,7 @@ class Axes:
             # (matplotlib's LogLocator, base 10, major ticks: its tick_values, ported from matplotlib (NOTICE.md), with
             # the axis's tick space as its get_tick_space estimates it: the axes' length in points over three
             # (x) or two (y) tick label sizes, 10 points)
-            lo, hi = sorted(view)
-            if lo <= 0 < hi:
-                # (from the smallest positive value of its data)
-                lo, hi = sorted((owner._minpos(axis, [owner]), hi))
+            lo, hi = owner._log_range(axis, view)
             if lo > 0 and math.isfinite(hi):
                 pos = self.get_position()
                 fw, fh = self.figure._size
@@ -7355,6 +7352,12 @@ class Axes:
         return bool(o.get("_frame_off") and not o.get("_axis_off")
                     and (any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor"))
                          or self._label_drawn("x") or self._label_drawn("y")))
+
+    def _log_range(self, a, view):
+        """what a log axis' locator ticks: this Axes' view, one that reaches 0 or below from the smallest positive value
+        of its data, as matplotlib's LogLocator has it"""
+        lo, hi = sorted(view)
+        return sorted((self._minpos(a, [self]), hi)) if lo <= 0 < hi else [lo, hi]
 
     def _drawn_view(self, a, ticks=True):
         """the a axis's limits to draw between (ticks: its ticks are asked for too): a limit at or below 0 of a log axis
@@ -7446,7 +7449,9 @@ class Axes:
             view = o[a + "min"], o[a + "max"] = self._drawn_view(a, a in ticks) if read else self._shown(a)
             if view != self._shown(a) and a in ticks and o.get(a + "ticks") is None and not self._opts.get("_" + a + "linloc"):
                 # (a log axis' limit at or below 0, drawn as 1e-300: no ticks down there, but the locator's)
-                o[a + "ticks"] = [t for t in self._ticks(a).tolist() if t <= max(view)]
+                from matplotlib._axes_geometry import _tick_space
+                owner = self._locator_axes(a)
+                o[a + "locator_range"], o[a + "tick_space"] = owner._log_range(a, owner._view(a)), _tick_space(self, a)
         for k, v in self._style.items():
             if not k.startswith("_"):
                 o.setdefault(k, v)
