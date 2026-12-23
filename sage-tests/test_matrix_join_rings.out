@@ -1,0 +1,1023 @@
+Z1 augment Z1 -> Integer Ring | [3, 3]
+Z1 stack Z1 -> Integer Ring | [3, 3]
+Z1 stack Q3 -> Rational Field | [3, 1/3]
+Z1 stack Q2 -> Rational Field | [3, 1/2]
+Z1 stack RR -> Real Field with 53 bits of precision | [3.00000000000000, 2.00000000000000]
+Z1 stack CC -> Complex Field with 53 bits of precision | [3.00000000000000, 1.00000000000000*I]
+Z1 stack G2 -> Finite Field of size 2 | [1, 1]
+Z1 stack Z2 -> Ring of integers modulo 2 | [1, 1]
+Z1 stack G5 -> Finite Field of size 5 | [3, 3]
+Z1 stack G4 -> Finite Field in u of size 2^2 | [1, 1]
+Z1 stack G4u -> Finite Field in u of size 2^2 | [1, u]
+Z1 stack G25 -> Finite Field in w of size 5^2 | [3, w]
+Z1 stack K -> Number Field in a with defining polynomial x^2 + 5 | [3, a]
+Z1 stack E -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [3, r]
+Z1 stack T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [3, b]
+Z1 stack iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [3, b]
+Z1 stack X -> Univariate Polynomial Ring in x over Rational Field | [3, x]
+Z1 stack t -> Univariate Polynomial Ring in t over Integer Ring | [3, 5*t + 10]
+Z1 stack AA -> Algebraic Real Field | [3, 1.414213562373095?]
+Z1 stack QB -> Algebraic Field | [3, I]
+Z1 stack SRpi -> Symbolic Ring | [3, pi]
+Z1 stack SRci -> Symbolic Ring | [3, 1.00000000000000*I]
+Q3 augment Z1 -> Rational Field | [1/3, 3]
+Q3 stack Z1 -> Rational Field | [1/3, 3]
+Q3 augment Q3 -> Rational Field | [1/3, 1/3]
+Q3 stack Q3 -> Rational Field | [1/3, 1/3]
+Q3 augment Q2 -> Rational Field | [1/3, 1/2]
+Q3 stack Q2 -> Rational Field | [1/3, 1/2]
+Q3 augment RR -> Real Field with 53 bits of precision | [0.333333333333333, 2.00000000000000]
+Q3 stack RR -> Real Field with 53 bits of precision | [0.333333333333333, 2.00000000000000]
+Q3 augment CC -> Complex Field with 53 bits of precision | [0.333333333333333, 1.00000000000000*I]
+Q3 stack CC -> Complex Field with 53 bits of precision | [0.333333333333333, 1.00000000000000*I]
+Q3 augment G2 -> TypeError
+Q3 stack G2 -> TypeError
+Q3 augment Z2 -> TypeError
+Q3 stack Z2 -> TypeError
+Q3 augment G5 -> TypeError
+Q3 stack G5 -> TypeError
+Q3 augment G4 -> TypeError
+Q3 stack G4 -> TypeError
+Q3 augment G4u -> TypeError
+Q3 stack G4u -> TypeError
+Q3 augment G25 -> TypeError
+Q3 stack G25 -> TypeError
+Q3 augment K -> Number Field in a with defining polynomial x^2 + 5 | [1/3, a]
+Q3 stack K -> Number Field in a with defining polynomial x^2 + 5 | [1/3, a]
+Q3 augment E -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [1/3, r]
+Q3 stack E -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [1/3, r]
+Q3 augment T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/3, b]
+Q3 stack T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/3, b]
+Q3 augment iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/3, b]
+Q3 stack iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/3, b]
+Q3 augment X -> Univariate Polynomial Ring in x over Rational Field | [1/3, x]
+Q3 stack X -> Univariate Polynomial Ring in x over Rational Field | [1/3, x]
+Q3 augment t -> Univariate Polynomial Ring in t over Rational Field | [1/3, 5*t + 10]
+Q3 stack t -> Univariate Polynomial Ring in t over Rational Field | [1/3, 5*t + 10]
+Q3 augment AA -> Algebraic Real Field | [1/3, 1.414213562373095?]
+Q3 stack AA -> Algebraic Real Field | [1/3, 1.414213562373095?]
+Q3 augment QB -> Algebraic Field | [1/3, I]
+Q3 stack QB -> Algebraic Field | [1/3, I]
+Q3 augment SRpi -> Symbolic Ring | [1/3, pi]
+Q3 stack SRpi -> Symbolic Ring | [1/3, pi]
+Q3 augment SRci -> Symbolic Ring | [1/3, 1.00000000000000*I]
+Q3 stack SRci -> Symbolic Ring | [1/3, 1.00000000000000*I]
+Q2 augment Z1 -> Rational Field | [1/2, 3]
+Q2 stack Z1 -> Rational Field | [1/2, 3]
+Q2 augment Q3 -> Rational Field | [1/2, 1/3]
+Q2 stack Q3 -> Rational Field | [1/2, 1/3]
+Q2 augment Q2 -> Rational Field | [1/2, 1/2]
+Q2 stack Q2 -> Rational Field | [1/2, 1/2]
+Q2 augment RR -> Real Field with 53 bits of precision | [0.500000000000000, 2.00000000000000]
+Q2 stack RR -> Real Field with 53 bits of precision | [0.500000000000000, 2.00000000000000]
+Q2 augment CC -> Complex Field with 53 bits of precision | [0.500000000000000, 1.00000000000000*I]
+Q2 stack CC -> Complex Field with 53 bits of precision | [0.500000000000000, 1.00000000000000*I]
+Q2 augment G2 -> TypeError
+Q2 stack G2 -> TypeError
+Q2 augment Z2 -> TypeError
+Q2 stack Z2 -> TypeError
+Q2 augment G5 -> TypeError
+Q2 stack G5 -> TypeError
+Q2 augment G4 -> TypeError
+Q2 stack G4 -> TypeError
+Q2 augment G4u -> TypeError
+Q2 stack G4u -> TypeError
+Q2 augment G25 -> TypeError
+Q2 stack G25 -> TypeError
+Q2 augment K -> Number Field in a with defining polynomial x^2 + 5 | [1/2, a]
+Q2 stack K -> Number Field in a with defining polynomial x^2 + 5 | [1/2, a]
+Q2 augment E -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [1/2, r]
+Q2 stack E -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [1/2, r]
+Q2 augment T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/2, b]
+Q2 stack T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/2, b]
+Q2 augment iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/2, b]
+Q2 stack iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/2, b]
+Q2 augment X -> Univariate Polynomial Ring in x over Rational Field | [1/2, x]
+Q2 stack X -> Univariate Polynomial Ring in x over Rational Field | [1/2, x]
+Q2 augment t -> Univariate Polynomial Ring in t over Rational Field | [1/2, 5*t + 10]
+Q2 stack t -> Univariate Polynomial Ring in t over Rational Field | [1/2, 5*t + 10]
+Q2 augment AA -> Algebraic Real Field | [1/2, 1.414213562373095?]
+Q2 stack AA -> Algebraic Real Field | [1/2, 1.414213562373095?]
+Q2 augment QB -> Algebraic Field | [1/2, I]
+Q2 stack QB -> Algebraic Field | [1/2, I]
+Q2 augment SRpi -> Symbolic Ring | [1/2, pi]
+Q2 stack SRpi -> Symbolic Ring | [1/2, pi]
+Q2 augment SRci -> Symbolic Ring | [1/2, 1.00000000000000*I]
+Q2 stack SRci -> Symbolic Ring | [1/2, 1.00000000000000*I]
+RR augment Z1 -> Real Field with 53 bits of precision | [2.00000000000000, 3.00000000000000]
+RR stack Z1 -> Real Field with 53 bits of precision | [2.00000000000000, 3.00000000000000]
+RR augment Q3 -> Real Field with 53 bits of precision | [2.00000000000000, 0.333333333333333]
+RR stack Q3 -> Real Field with 53 bits of precision | [2.00000000000000, 0.333333333333333]
+RR augment Q2 -> Real Field with 53 bits of precision | [2.00000000000000, 0.500000000000000]
+RR stack Q2 -> Real Field with 53 bits of precision | [2.00000000000000, 0.500000000000000]
+RR augment RR -> Real Field with 53 bits of precision | [2.00000000000000, 2.00000000000000]
+RR stack RR -> Real Field with 53 bits of precision | [2.00000000000000, 2.00000000000000]
+RR augment CC -> Complex Field with 53 bits of precision | [2.00000000000000, 1.00000000000000*I]
+RR stack CC -> Complex Field with 53 bits of precision | [2.00000000000000, 1.00000000000000*I]
+RR augment G2 -> TypeError
+RR stack G2 -> TypeError
+RR augment Z2 -> TypeError
+RR stack Z2 -> TypeError
+RR augment G5 -> TypeError
+RR stack G5 -> TypeError
+RR augment G4 -> TypeError
+RR stack G4 -> TypeError
+RR augment G4u -> TypeError
+RR stack G4u -> TypeError
+RR augment G25 -> TypeError
+RR stack G25 -> TypeError
+RR augment K -> TypeError
+RR stack K -> TypeError
+RR augment T -> TypeError
+RR stack T -> TypeError
+RR augment iT -> TypeError
+RR stack iT -> TypeError
+RR augment X -> Univariate Polynomial Ring in x over Real Field with 53 bits of precision | [2.00000000000000, x]
+RR stack X -> Univariate Polynomial Ring in x over Real Field with 53 bits of precision | [2.00000000000000, x]
+RR augment t -> Univariate Polynomial Ring in t over Real Field with 53 bits of precision | [2.00000000000000, 5.00000000000000*t + 10.0000000000000]
+RR stack t -> Univariate Polynomial Ring in t over Real Field with 53 bits of precision | [2.00000000000000, 5.00000000000000*t + 10.0000000000000]
+RR augment QB -> Complex Field with 53 bits of precision | [2.00000000000000, 1.00000000000000*I]
+RR stack QB -> Complex Field with 53 bits of precision | [2.00000000000000, 1.00000000000000*I]
+RR augment SRpi -> Symbolic Ring | [2.00000000000000, pi]
+RR stack SRpi -> Symbolic Ring | [2.00000000000000, pi]
+RR augment SRci -> Symbolic Ring | [2.00000000000000, 1.00000000000000*I]
+RR stack SRci -> Symbolic Ring | [2.00000000000000, 1.00000000000000*I]
+CC augment Z1 -> Complex Field with 53 bits of precision | [1.00000000000000*I, 3.00000000000000]
+CC stack Z1 -> Complex Field with 53 bits of precision | [1.00000000000000*I, 3.00000000000000]
+CC augment Q3 -> Complex Field with 53 bits of precision | [1.00000000000000*I, 0.333333333333333]
+CC stack Q3 -> Complex Field with 53 bits of precision | [1.00000000000000*I, 0.333333333333333]
+CC augment Q2 -> Complex Field with 53 bits of precision | [1.00000000000000*I, 0.500000000000000]
+CC stack Q2 -> Complex Field with 53 bits of precision | [1.00000000000000*I, 0.500000000000000]
+CC augment RR -> Complex Field with 53 bits of precision | [1.00000000000000*I, 2.00000000000000]
+CC stack RR -> Complex Field with 53 bits of precision | [1.00000000000000*I, 2.00000000000000]
+CC augment CC -> Complex Field with 53 bits of precision | [1.00000000000000*I, 1.00000000000000*I]
+CC stack CC -> Complex Field with 53 bits of precision | [1.00000000000000*I, 1.00000000000000*I]
+CC augment G2 -> TypeError
+CC stack G2 -> TypeError
+CC augment Z2 -> TypeError
+CC stack Z2 -> TypeError
+CC augment G5 -> TypeError
+CC stack G5 -> TypeError
+CC augment G4 -> TypeError
+CC stack G4 -> TypeError
+CC augment G4u -> TypeError
+CC stack G4u -> TypeError
+CC augment G25 -> TypeError
+CC stack G25 -> TypeError
+CC augment K -> TypeError
+CC stack K -> TypeError
+CC augment T -> TypeError
+CC stack T -> TypeError
+CC augment iT -> TypeError
+CC stack iT -> TypeError
+CC augment X -> Univariate Polynomial Ring in x over Complex Field with 53 bits of precision | [I, x]
+CC stack X -> Univariate Polynomial Ring in x over Complex Field with 53 bits of precision | [I, x]
+CC augment t -> Univariate Polynomial Ring in t over Complex Field with 53 bits of precision | [I, 5.00000000000000*t + 10.0000000000000]
+CC stack t -> Univariate Polynomial Ring in t over Complex Field with 53 bits of precision | [I, 5.00000000000000*t + 10.0000000000000]
+CC augment QB -> Complex Field with 53 bits of precision | [1.00000000000000*I, 1.00000000000000*I]
+CC stack QB -> Complex Field with 53 bits of precision | [1.00000000000000*I, 1.00000000000000*I]
+CC augment SRpi -> Symbolic Ring | [1.00000000000000*I, pi]
+CC stack SRpi -> Symbolic Ring | [1.00000000000000*I, pi]
+CC augment SRci -> Symbolic Ring | [1.00000000000000*I, 1.00000000000000*I]
+CC stack SRci -> Symbolic Ring | [1.00000000000000*I, 1.00000000000000*I]
+G2 augment Z1 -> Finite Field of size 2 | [1, 1]
+G2 stack Z1 -> Finite Field of size 2 | [1, 1]
+G2 augment Q3 -> Finite Field of size 2 | [1, 1]
+G2 stack Q3 -> TypeError
+G2 augment Q2 -> ZeroDivisionError
+G2 stack Q2 -> TypeError
+G2 augment RR -> Finite Field of size 2 | [1, 0]
+G2 stack RR -> TypeError
+G2 augment CC -> TypeError
+G2 stack CC -> TypeError
+G2 augment G2 -> Finite Field of size 2 | [1, 1]
+G2 stack G2 -> Finite Field of size 2 | [1, 1]
+G2 augment Z2 -> Finite Field of size 2 | [1, 1]
+G2 stack Z2 -> Finite Field of size 2 | [1, 1]
+G2 augment G5 -> Finite Field of size 2 | [1, 1]
+G2 stack G5 -> TypeError
+G2 stack G4 -> Finite Field in u of size 2^2 | [1, 1]
+G2 stack G4u -> Finite Field in u of size 2^2 | [1, u]
+G2 augment G25 -> TypeError
+G2 stack G25 -> TypeError
+G2 augment K -> TypeError
+G2 stack K -> TypeError
+G2 augment E -> TypeError
+G2 stack E -> TypeError
+G2 augment T -> TypeError
+G2 stack T -> TypeError
+G2 augment iT -> TypeError
+G2 stack iT -> TypeError
+G2 augment X -> TypeError
+G2 stack X -> TypeError
+G2 stack t -> Univariate Polynomial Ring in t over Finite Field of size 2 (using GF2X) | [1, t]
+G2 augment AA -> ValueError
+G2 stack AA -> TypeError
+G2 augment QB -> ValueError
+G2 stack QB -> TypeError
+G2 augment SRpi -> TypeError
+G2 stack SRpi -> TypeError
+G2 augment SRci -> TypeError
+G2 stack SRci -> TypeError
+Z2 augment Z1 -> Ring of integers modulo 2 | [1, 1]
+Z2 stack Z1 -> Ring of integers modulo 2 | [1, 1]
+Z2 augment Q3 -> Ring of integers modulo 2 | [1, 1]
+Z2 stack Q3 -> TypeError
+Z2 augment Q2 -> ZeroDivisionError
+Z2 stack Q2 -> TypeError
+Z2 augment RR -> Ring of integers modulo 2 | [1, 0]
+Z2 stack RR -> TypeError
+Z2 augment CC -> TypeError
+Z2 stack CC -> TypeError
+Z2 stack G2 -> Finite Field of size 2 | [1, 1]
+Z2 augment Z2 -> Ring of integers modulo 2 | [1, 1]
+Z2 stack Z2 -> Ring of integers modulo 2 | [1, 1]
+Z2 augment G5 -> Ring of integers modulo 2 | [1, 1]
+Z2 stack G5 -> TypeError
+Z2 stack G4 -> Finite Field in u of size 2^2 | [1, 1]
+Z2 stack G4u -> Finite Field in u of size 2^2 | [1, u]
+Z2 augment G25 -> TypeError
+Z2 stack G25 -> TypeError
+Z2 augment K -> TypeError
+Z2 stack K -> TypeError
+Z2 augment E -> TypeError
+Z2 stack E -> TypeError
+Z2 augment T -> TypeError
+Z2 stack T -> TypeError
+Z2 augment iT -> TypeError
+Z2 stack iT -> TypeError
+Z2 augment X -> TypeError
+Z2 stack X -> TypeError
+Z2 stack t -> Univariate Polynomial Ring in t over Ring of integers modulo 2 (using GF2X) | [1, t]
+Z2 augment AA -> ValueError
+Z2 stack AA -> TypeError
+Z2 augment QB -> ValueError
+Z2 stack QB -> TypeError
+Z2 augment SRpi -> TypeError
+Z2 stack SRpi -> TypeError
+Z2 augment SRci -> TypeError
+Z2 stack SRci -> TypeError
+G5 augment Z1 -> Finite Field of size 5 | [3, 3]
+G5 stack Z1 -> Finite Field of size 5 | [3, 3]
+G5 augment Q3 -> TypeError
+G5 stack Q3 -> TypeError
+G5 augment Q2 -> TypeError
+G5 stack Q2 -> TypeError
+G5 augment RR -> TypeError
+G5 stack RR -> TypeError
+G5 augment CC -> TypeError
+G5 stack CC -> TypeError
+G5 augment G2 -> TypeError
+G5 stack G2 -> TypeError
+G5 augment Z2 -> TypeError
+G5 stack Z2 -> TypeError
+G5 augment G5 -> Finite Field of size 5 | [3, 3]
+G5 stack G5 -> Finite Field of size 5 | [3, 3]
+G5 augment G4 -> TypeError
+G5 stack G4 -> TypeError
+G5 augment G4u -> TypeError
+G5 stack G4u -> TypeError
+G5 augment G25 -> Finite Field in w of size 5^2 | [3, w]
+G5 stack G25 -> Finite Field in w of size 5^2 | [3, w]
+G5 augment K -> TypeError
+G5 stack K -> TypeError
+G5 augment E -> TypeError
+G5 stack E -> TypeError
+G5 augment T -> TypeError
+G5 stack T -> TypeError
+G5 augment iT -> TypeError
+G5 stack iT -> TypeError
+G5 augment X -> TypeError
+G5 stack X -> TypeError
+G5 augment t -> Univariate Polynomial Ring in t over Finite Field of size 5 | [3, 0]
+G5 stack t -> Univariate Polynomial Ring in t over Finite Field of size 5 | [3, 0]
+G5 augment AA -> TypeError
+G5 stack AA -> TypeError
+G5 augment QB -> TypeError
+G5 stack QB -> TypeError
+G5 augment SRpi -> TypeError
+G5 stack SRpi -> TypeError
+G5 augment SRci -> TypeError
+G5 stack SRci -> TypeError
+G4 stack Z1 -> Finite Field in u of size 2^2 | [1, 1]
+G4 augment Q3 -> TypeError
+G4 stack Q3 -> TypeError
+G4 augment Q2 -> TypeError
+G4 stack Q2 -> TypeError
+G4 augment RR -> TypeError
+G4 stack RR -> TypeError
+G4 augment CC -> TypeError
+G4 stack CC -> TypeError
+G4 stack G2 -> Finite Field in u of size 2^2 | [1, 1]
+G4 stack Z2 -> Finite Field in u of size 2^2 | [1, 1]
+G4 augment G5 -> TypeError
+G4 stack G5 -> TypeError
+G4 augment G4 -> Finite Field in u of size 2^2 | [1, 1]
+G4 stack G4 -> Finite Field in u of size 2^2 | [1, 1]
+G4 augment G4u -> Finite Field in u of size 2^2 | [1, u]
+G4 stack G4u -> Finite Field in u of size 2^2 | [1, u]
+G4 augment K -> TypeError
+G4 stack K -> TypeError
+G4 augment E -> TypeError
+G4 stack E -> TypeError
+G4 augment T -> TypeError
+G4 stack T -> TypeError
+G4 augment iT -> TypeError
+G4 stack iT -> TypeError
+G4 augment X -> TypeError
+G4 stack X -> TypeError
+G4 stack t -> Univariate Polynomial Ring in t over Finite Field in u of size 2^2 | [1, t]
+G4 augment AA -> TypeError
+G4 stack AA -> TypeError
+G4 augment QB -> TypeError
+G4 stack QB -> TypeError
+G4 augment SRpi -> TypeError
+G4 stack SRpi -> TypeError
+G4 augment SRci -> TypeError
+G4 stack SRci -> TypeError
+G4u stack Z1 -> Finite Field in u of size 2^2 | [u, 1]
+G4u augment Q3 -> TypeError
+G4u stack Q3 -> TypeError
+G4u augment Q2 -> TypeError
+G4u stack Q2 -> TypeError
+G4u augment RR -> TypeError
+G4u stack RR -> TypeError
+G4u augment CC -> TypeError
+G4u stack CC -> TypeError
+G4u stack G2 -> Finite Field in u of size 2^2 | [u, 1]
+G4u stack Z2 -> Finite Field in u of size 2^2 | [u, 1]
+G4u augment G5 -> TypeError
+G4u stack G5 -> TypeError
+G4u augment G4 -> Finite Field in u of size 2^2 | [u, 1]
+G4u stack G4 -> Finite Field in u of size 2^2 | [u, 1]
+G4u augment G4u -> Finite Field in u of size 2^2 | [u, u]
+G4u stack G4u -> Finite Field in u of size 2^2 | [u, u]
+G4u augment K -> TypeError
+G4u stack K -> TypeError
+G4u augment E -> TypeError
+G4u stack E -> TypeError
+G4u augment T -> TypeError
+G4u stack T -> TypeError
+G4u augment iT -> TypeError
+G4u stack iT -> TypeError
+G4u augment X -> TypeError
+G4u stack X -> TypeError
+G4u stack t -> Univariate Polynomial Ring in t over Finite Field in u of size 2^2 | [u, t]
+G4u augment AA -> TypeError
+G4u stack AA -> TypeError
+G4u augment QB -> TypeError
+G4u stack QB -> TypeError
+G4u augment SRpi -> TypeError
+G4u stack SRpi -> TypeError
+G4u augment SRci -> TypeError
+G4u stack SRci -> TypeError
+G25 augment Z1 -> Finite Field in w of size 5^2 | [w, 3]
+G25 stack Z1 -> Finite Field in w of size 5^2 | [w, 3]
+G25 augment Q3 -> TypeError
+G25 stack Q3 -> TypeError
+G25 augment Q2 -> TypeError
+G25 stack Q2 -> TypeError
+G25 augment RR -> TypeError
+G25 stack RR -> TypeError
+G25 augment CC -> TypeError
+G25 stack CC -> TypeError
+G25 augment G2 -> TypeError
+G25 stack G2 -> TypeError
+G25 augment Z2 -> TypeError
+G25 stack Z2 -> TypeError
+G25 augment G5 -> Finite Field in w of size 5^2 | [w, 3]
+G25 stack G5 -> Finite Field in w of size 5^2 | [w, 3]
+G25 augment G25 -> Finite Field in w of size 5^2 | [w, w]
+G25 stack G25 -> Finite Field in w of size 5^2 | [w, w]
+G25 augment K -> TypeError
+G25 stack K -> TypeError
+G25 augment E -> TypeError
+G25 stack E -> TypeError
+G25 augment T -> TypeError
+G25 stack T -> TypeError
+G25 augment iT -> TypeError
+G25 stack iT -> TypeError
+G25 augment X -> TypeError
+G25 stack X -> TypeError
+G25 augment t -> Univariate Polynomial Ring in t over Finite Field in w of size 5^2 | [w, 0]
+G25 stack t -> Univariate Polynomial Ring in t over Finite Field in w of size 5^2 | [w, 0]
+G25 augment AA -> TypeError
+G25 stack AA -> TypeError
+G25 augment QB -> TypeError
+G25 stack QB -> TypeError
+G25 augment SRpi -> TypeError
+G25 stack SRpi -> TypeError
+G25 augment SRci -> TypeError
+G25 stack SRci -> TypeError
+K augment Z1 -> Number Field in a with defining polynomial x^2 + 5 | [a, 3]
+K stack Z1 -> Number Field in a with defining polynomial x^2 + 5 | [a, 3]
+K augment Q3 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1/3]
+K stack Q3 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1/3]
+K augment Q2 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1/2]
+K stack Q2 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1/2]
+K augment RR -> TypeError
+K stack RR -> TypeError
+K augment CC -> TypeError
+K stack CC -> TypeError
+K augment G2 -> TypeError
+K stack G2 -> TypeError
+K augment Z2 -> TypeError
+K stack Z2 -> TypeError
+K augment G5 -> TypeError
+K stack G5 -> TypeError
+K augment G4 -> TypeError
+K stack G4 -> TypeError
+K augment G4u -> TypeError
+K stack G4u -> TypeError
+K augment G25 -> TypeError
+K stack G25 -> TypeError
+K augment K -> Number Field in a with defining polynomial x^2 + 5 | [a, a]
+K stack K -> Number Field in a with defining polynomial x^2 + 5 | [a, a]
+K augment E -> TypeError
+K stack E -> TypeError
+K augment T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [a, b]
+K stack T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [a, b]
+K augment iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [a, b]
+K stack iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [a, b]
+K augment X -> Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | [a, x]
+K stack X -> Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | [a, x]
+K augment t -> Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 + 5 | [a, 5*t + 10]
+K stack t -> Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 + 5 | [a, 5*t + 10]
+K augment AA -> TypeError
+K stack AA -> TypeError
+K augment QB -> TypeError
+K stack QB -> TypeError
+K augment SRpi -> TypeError
+K stack SRpi -> TypeError
+K augment SRci -> TypeError
+K stack SRci -> TypeError
+E augment Z1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 3]
+E stack Z1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 3]
+E augment Q3 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1/3]
+E stack Q3 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1/3]
+E augment Q2 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1/2]
+E stack Q2 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1/2]
+E augment G2 -> TypeError
+E stack G2 -> TypeError
+E augment Z2 -> TypeError
+E stack Z2 -> TypeError
+E augment G5 -> TypeError
+E stack G5 -> TypeError
+E augment G4 -> TypeError
+E stack G4 -> TypeError
+E augment G4u -> TypeError
+E stack G4u -> TypeError
+E augment G25 -> TypeError
+E stack G25 -> TypeError
+E augment K -> TypeError
+E stack K -> TypeError
+E augment E -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, r]
+E stack E -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, r]
+E augment T -> TypeError
+E stack T -> TypeError
+E augment iT -> TypeError
+E stack iT -> TypeError
+E augment X -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, x]
+E stack X -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, x]
+E augment t -> Univariate Polynomial Ring in t over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 5*t + 10]
+E stack t -> Univariate Polynomial Ring in t over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 5*t + 10]
+T augment Z1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 3]
+T stack Z1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 3]
+T augment Q3 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1/3]
+T stack Q3 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1/3]
+T augment Q2 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1/2]
+T stack Q2 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1/2]
+T augment RR -> TypeError
+T stack RR -> TypeError
+T augment CC -> TypeError
+T stack CC -> TypeError
+T augment G2 -> TypeError
+T stack G2 -> TypeError
+T augment Z2 -> TypeError
+T stack Z2 -> TypeError
+T augment G5 -> TypeError
+T stack G5 -> TypeError
+T augment G4 -> TypeError
+T stack G4 -> TypeError
+T augment G4u -> TypeError
+T stack G4u -> TypeError
+T augment G25 -> TypeError
+T stack G25 -> TypeError
+T augment K -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, a]
+T stack K -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, a]
+T augment E -> TypeError
+T stack E -> TypeError
+T augment T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, b]
+T stack T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, b]
+T augment iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, b]
+T stack iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, b]
+T augment AA -> TypeError
+T stack AA -> TypeError
+T augment QB -> TypeError
+T stack QB -> TypeError
+T augment SRpi -> TypeError
+T stack SRpi -> TypeError
+T augment SRci -> TypeError
+T stack SRci -> TypeError
+iT augment Z1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 3]
+iT stack Z1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 3]
+iT augment Q3 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1/3]
+iT stack Q3 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1/3]
+iT augment Q2 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1/2]
+iT stack Q2 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1/2]
+iT augment RR -> TypeError
+iT stack RR -> TypeError
+iT augment CC -> TypeError
+iT stack CC -> TypeError
+iT augment G2 -> TypeError
+iT stack G2 -> TypeError
+iT augment Z2 -> TypeError
+iT stack Z2 -> TypeError
+iT augment G5 -> TypeError
+iT stack G5 -> TypeError
+iT augment G4 -> TypeError
+iT stack G4 -> TypeError
+iT augment G4u -> TypeError
+iT stack G4u -> TypeError
+iT augment G25 -> TypeError
+iT stack G25 -> TypeError
+iT augment K -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, a]
+iT stack K -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, a]
+iT augment E -> TypeError
+iT stack E -> TypeError
+iT augment T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, b]
+iT stack T -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, b]
+iT augment iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, b]
+iT stack iT -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, b]
+iT augment AA -> TypeError
+iT stack AA -> TypeError
+iT augment QB -> TypeError
+iT stack QB -> TypeError
+iT augment SRpi -> TypeError
+iT stack SRpi -> TypeError
+iT augment SRci -> TypeError
+iT stack SRci -> TypeError
+X augment Z1 -> Univariate Polynomial Ring in x over Rational Field | [x, 3]
+X stack Z1 -> Univariate Polynomial Ring in x over Rational Field | [x, 3]
+X augment Q3 -> Univariate Polynomial Ring in x over Rational Field | [x, 1/3]
+X stack Q3 -> Univariate Polynomial Ring in x over Rational Field | [x, 1/3]
+X augment Q2 -> Univariate Polynomial Ring in x over Rational Field | [x, 1/2]
+X stack Q2 -> Univariate Polynomial Ring in x over Rational Field | [x, 1/2]
+X augment RR -> Univariate Polynomial Ring in x over Real Field with 53 bits of precision | [x, 2.00000000000000]
+X stack RR -> Univariate Polynomial Ring in x over Real Field with 53 bits of precision | [x, 2.00000000000000]
+X augment CC -> Univariate Polynomial Ring in x over Complex Field with 53 bits of precision | [x, I]
+X stack CC -> Univariate Polynomial Ring in x over Complex Field with 53 bits of precision | [x, I]
+X augment G2 -> TypeError
+X stack G2 -> TypeError
+X augment Z2 -> TypeError
+X stack Z2 -> TypeError
+X augment G5 -> TypeError
+X stack G5 -> TypeError
+X augment G4 -> TypeError
+X stack G4 -> TypeError
+X augment G4u -> TypeError
+X stack G4u -> TypeError
+X augment G25 -> TypeError
+X stack G25 -> TypeError
+X augment K -> Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | [x, a]
+X stack K -> Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | [x, a]
+X augment E -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [x, r]
+X stack E -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [x, r]
+X augment X -> Univariate Polynomial Ring in x over Rational Field | [x, x]
+X stack X -> Univariate Polynomial Ring in x over Rational Field | [x, x]
+X augment t -> TypeError
+X stack t -> TypeError
+X augment AA -> Univariate Polynomial Ring in x over Algebraic Real Field | [x, 1.414213562373095?]
+X stack AA -> Univariate Polynomial Ring in x over Algebraic Real Field | [x, 1.414213562373095?]
+X augment QB -> Univariate Polynomial Ring in x over Algebraic Field | [x, I]
+X stack QB -> Univariate Polynomial Ring in x over Algebraic Field | [x, I]
+X augment SRpi -> Symbolic Ring | [x, pi]
+X stack SRpi -> Symbolic Ring | [x, pi]
+X augment SRci -> Symbolic Ring | [x, 1.00000000000000*I]
+X stack SRci -> Symbolic Ring | [x, 1.00000000000000*I]
+t augment Z1 -> Univariate Polynomial Ring in t over Integer Ring | [5*t + 10, 3]
+t stack Z1 -> Univariate Polynomial Ring in t over Integer Ring | [5*t + 10, 3]
+t augment Q3 -> Univariate Polynomial Ring in t over Rational Field | [5*t + 10, 1/3]
+t stack Q3 -> Univariate Polynomial Ring in t over Rational Field | [5*t + 10, 1/3]
+t augment Q2 -> Univariate Polynomial Ring in t over Rational Field | [5*t + 10, 1/2]
+t stack Q2 -> Univariate Polynomial Ring in t over Rational Field | [5*t + 10, 1/2]
+t augment RR -> Univariate Polynomial Ring in t over Real Field with 53 bits of precision | [5.00000000000000*t + 10.0000000000000, 2.00000000000000]
+t stack RR -> Univariate Polynomial Ring in t over Real Field with 53 bits of precision | [5.00000000000000*t + 10.0000000000000, 2.00000000000000]
+t augment CC -> Univariate Polynomial Ring in t over Complex Field with 53 bits of precision | [5.00000000000000*t + 10.0000000000000, I]
+t stack CC -> Univariate Polynomial Ring in t over Complex Field with 53 bits of precision | [5.00000000000000*t + 10.0000000000000, I]
+t augment G2 -> Univariate Polynomial Ring in t over Finite Field of size 2 (using GF2X) | [t, 1]
+t stack G2 -> Univariate Polynomial Ring in t over Finite Field of size 2 (using GF2X) | [t, 1]
+t augment Z2 -> Univariate Polynomial Ring in t over Ring of integers modulo 2 (using GF2X) | [t, 1]
+t stack Z2 -> Univariate Polynomial Ring in t over Ring of integers modulo 2 (using GF2X) | [t, 1]
+t augment G5 -> Univariate Polynomial Ring in t over Finite Field of size 5 | [0, 3]
+t stack G5 -> Univariate Polynomial Ring in t over Finite Field of size 5 | [0, 3]
+t augment G4 -> Univariate Polynomial Ring in t over Finite Field in u of size 2^2 | [t, 1]
+t stack G4 -> Univariate Polynomial Ring in t over Finite Field in u of size 2^2 | [t, 1]
+t augment G4u -> Univariate Polynomial Ring in t over Finite Field in u of size 2^2 | [t, u]
+t stack G4u -> Univariate Polynomial Ring in t over Finite Field in u of size 2^2 | [t, u]
+t augment G25 -> Univariate Polynomial Ring in t over Finite Field in w of size 5^2 | [0, w]
+t stack G25 -> Univariate Polynomial Ring in t over Finite Field in w of size 5^2 | [0, w]
+t augment K -> Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 + 5 | [5*t + 10, a]
+t stack K -> Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 + 5 | [5*t + 10, a]
+t augment E -> Univariate Polynomial Ring in t over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [5*t + 10, r]
+t stack E -> Univariate Polynomial Ring in t over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [5*t + 10, r]
+t augment X -> TypeError
+t stack X -> TypeError
+t augment t -> Univariate Polynomial Ring in t over Integer Ring | [5*t + 10, 5*t + 10]
+t stack t -> Univariate Polynomial Ring in t over Integer Ring | [5*t + 10, 5*t + 10]
+t augment AA -> Univariate Polynomial Ring in t over Algebraic Real Field | [5*t + 10, 1.414213562373095?]
+t stack AA -> Univariate Polynomial Ring in t over Algebraic Real Field | [5*t + 10, 1.414213562373095?]
+t augment QB -> Univariate Polynomial Ring in t over Algebraic Field | [5*t + 10, I]
+t stack QB -> Univariate Polynomial Ring in t over Algebraic Field | [5*t + 10, I]
+t augment SRpi -> Symbolic Ring | [5*t + 10, pi]
+t stack SRpi -> Symbolic Ring | [5*t + 10, pi]
+t augment SRci -> Symbolic Ring | [5*t + 10, 1.00000000000000*I]
+t stack SRci -> Symbolic Ring | [5*t + 10, 1.00000000000000*I]
+AA augment Z1 -> Algebraic Real Field | [1.414213562373095?, 3]
+AA stack Z1 -> Algebraic Real Field | [1.414213562373095?, 3]
+AA augment Q3 -> Algebraic Real Field | [1.414213562373095?, 1/3]
+AA stack Q3 -> Algebraic Real Field | [1.414213562373095?, 1/3]
+AA augment Q2 -> Algebraic Real Field | [1.414213562373095?, 1/2]
+AA stack Q2 -> Algebraic Real Field | [1.414213562373095?, 1/2]
+AA augment G2 -> TypeError
+AA stack G2 -> TypeError
+AA augment Z2 -> TypeError
+AA stack Z2 -> TypeError
+AA augment G5 -> TypeError
+AA stack G5 -> TypeError
+AA augment G4 -> TypeError
+AA stack G4 -> TypeError
+AA augment G4u -> TypeError
+AA stack G4u -> TypeError
+AA augment G25 -> TypeError
+AA stack G25 -> TypeError
+AA augment K -> TypeError
+AA stack K -> TypeError
+AA augment T -> TypeError
+AA stack T -> TypeError
+AA augment iT -> TypeError
+AA stack iT -> TypeError
+AA augment X -> Univariate Polynomial Ring in x over Algebraic Real Field | [1.414213562373095?, x]
+AA stack X -> Univariate Polynomial Ring in x over Algebraic Real Field | [1.414213562373095?, x]
+AA augment t -> Univariate Polynomial Ring in t over Algebraic Real Field | [1.414213562373095?, 5*t + 10]
+AA stack t -> Univariate Polynomial Ring in t over Algebraic Real Field | [1.414213562373095?, 5*t + 10]
+AA augment AA -> Algebraic Real Field | [1.414213562373095?, 1.414213562373095?]
+AA stack AA -> Algebraic Real Field | [1.414213562373095?, 1.414213562373095?]
+AA augment QB -> Algebraic Field | [1.414213562373095?, I]
+AA stack QB -> Algebraic Field | [1.414213562373095?, I]
+QB augment Z1 -> Algebraic Field | [I, 3]
+QB stack Z1 -> Algebraic Field | [I, 3]
+QB augment Q3 -> Algebraic Field | [I, 1/3]
+QB stack Q3 -> Algebraic Field | [I, 1/3]
+QB augment Q2 -> Algebraic Field | [I, 1/2]
+QB stack Q2 -> Algebraic Field | [I, 1/2]
+QB augment RR -> Complex Field with 53 bits of precision | [1.00000000000000*I, 2.00000000000000]
+QB stack RR -> Complex Field with 53 bits of precision | [1.00000000000000*I, 2.00000000000000]
+QB augment CC -> Complex Field with 53 bits of precision | [1.00000000000000*I, 1.00000000000000*I]
+QB stack CC -> Complex Field with 53 bits of precision | [1.00000000000000*I, 1.00000000000000*I]
+QB augment G2 -> TypeError
+QB stack G2 -> TypeError
+QB augment Z2 -> TypeError
+QB stack Z2 -> TypeError
+QB augment G5 -> TypeError
+QB stack G5 -> TypeError
+QB augment G4 -> TypeError
+QB stack G4 -> TypeError
+QB augment G4u -> TypeError
+QB stack G4u -> TypeError
+QB augment G25 -> TypeError
+QB stack G25 -> TypeError
+QB augment K -> TypeError
+QB stack K -> TypeError
+QB augment T -> TypeError
+QB stack T -> TypeError
+QB augment iT -> TypeError
+QB stack iT -> TypeError
+QB augment X -> Univariate Polynomial Ring in x over Algebraic Field | [I, x]
+QB stack X -> Univariate Polynomial Ring in x over Algebraic Field | [I, x]
+QB augment t -> Univariate Polynomial Ring in t over Algebraic Field | [I, 5*t + 10]
+QB stack t -> Univariate Polynomial Ring in t over Algebraic Field | [I, 5*t + 10]
+QB augment AA -> Algebraic Field | [I, 1.414213562373095?]
+QB stack AA -> Algebraic Field | [I, 1.414213562373095?]
+QB augment QB -> Algebraic Field | [I, I]
+QB stack QB -> Algebraic Field | [I, I]
+QB augment SRpi -> Symbolic Ring | [I, pi]
+QB stack SRpi -> Symbolic Ring | [I, pi]
+QB augment SRci -> Symbolic Ring | [I, 1.00000000000000*I]
+QB stack SRci -> Symbolic Ring | [I, 1.00000000000000*I]
+SRpi augment Z1 -> Symbolic Ring | [pi, 3]
+SRpi stack Z1 -> Symbolic Ring | [pi, 3]
+SRpi augment Q3 -> Symbolic Ring | [pi, 1/3]
+SRpi stack Q3 -> Symbolic Ring | [pi, 1/3]
+SRpi augment Q2 -> Symbolic Ring | [pi, 1/2]
+SRpi stack Q2 -> Symbolic Ring | [pi, 1/2]
+SRpi augment RR -> Symbolic Ring | [pi, 2.00000000000000]
+SRpi stack RR -> Symbolic Ring | [pi, 2.00000000000000]
+SRpi augment CC -> Symbolic Ring | [pi, 1.00000000000000*I]
+SRpi stack CC -> Symbolic Ring | [pi, 1.00000000000000*I]
+SRpi augment G2 -> TypeError
+SRpi stack G2 -> TypeError
+SRpi augment Z2 -> TypeError
+SRpi stack Z2 -> TypeError
+SRpi augment G5 -> TypeError
+SRpi stack G5 -> TypeError
+SRpi augment G4 -> TypeError
+SRpi stack G4 -> TypeError
+SRpi augment G4u -> TypeError
+SRpi stack G4u -> TypeError
+SRpi augment G25 -> TypeError
+SRpi stack G25 -> TypeError
+SRpi augment K -> TypeError
+SRpi stack K -> TypeError
+SRpi augment T -> TypeError
+SRpi stack T -> TypeError
+SRpi augment iT -> TypeError
+SRpi stack iT -> TypeError
+SRpi augment X -> Symbolic Ring | [pi, x]
+SRpi stack X -> Symbolic Ring | [pi, x]
+SRpi augment t -> Symbolic Ring | [pi, 5*t + 10]
+SRpi stack t -> Symbolic Ring | [pi, 5*t + 10]
+SRpi augment AA -> Symbolic Ring | [pi, 1.414213562373095?]
+SRpi stack AA -> Symbolic Ring | [pi, 1.414213562373095?]
+SRpi augment QB -> Symbolic Ring | [pi, I]
+SRpi stack QB -> Symbolic Ring | [pi, I]
+SRpi augment SRpi -> Symbolic Ring | [pi, pi]
+SRpi stack SRpi -> Symbolic Ring | [pi, pi]
+SRpi augment SRci -> Symbolic Ring | [pi, 1.00000000000000*I]
+SRpi stack SRci -> Symbolic Ring | [pi, 1.00000000000000*I]
+SRci augment Z1 -> Symbolic Ring | [1.00000000000000*I, 3]
+SRci stack Z1 -> Symbolic Ring | [1.00000000000000*I, 3]
+SRci augment Q3 -> Symbolic Ring | [1.00000000000000*I, 1/3]
+SRci stack Q3 -> Symbolic Ring | [1.00000000000000*I, 1/3]
+SRci augment Q2 -> Symbolic Ring | [1.00000000000000*I, 1/2]
+SRci stack Q2 -> Symbolic Ring | [1.00000000000000*I, 1/2]
+SRci augment RR -> Symbolic Ring | [1.00000000000000*I, 2.00000000000000]
+SRci stack RR -> Symbolic Ring | [1.00000000000000*I, 2.00000000000000]
+SRci augment CC -> Symbolic Ring | [1.00000000000000*I, 1.00000000000000*I]
+SRci stack CC -> Symbolic Ring | [1.00000000000000*I, 1.00000000000000*I]
+SRci augment G2 -> TypeError
+SRci stack G2 -> TypeError
+SRci augment Z2 -> TypeError
+SRci stack Z2 -> TypeError
+SRci augment G5 -> TypeError
+SRci stack G5 -> TypeError
+SRci augment G4 -> TypeError
+SRci stack G4 -> TypeError
+SRci augment G4u -> TypeError
+SRci stack G4u -> TypeError
+SRci augment G25 -> TypeError
+SRci stack G25 -> TypeError
+SRci augment K -> TypeError
+SRci stack K -> TypeError
+SRci augment T -> TypeError
+SRci stack T -> TypeError
+SRci augment iT -> TypeError
+SRci stack iT -> TypeError
+SRci augment X -> Symbolic Ring | [1.00000000000000*I, x]
+SRci stack X -> Symbolic Ring | [1.00000000000000*I, x]
+SRci augment t -> Symbolic Ring | [1.00000000000000*I, 5*t + 10]
+SRci stack t -> Symbolic Ring | [1.00000000000000*I, 5*t + 10]
+SRci augment AA -> Symbolic Ring | [1.00000000000000*I, 1.414213562373095?]
+SRci stack AA -> Symbolic Ring | [1.00000000000000*I, 1.414213562373095?]
+SRci augment QB -> Symbolic Ring | [1.00000000000000*I, I]
+SRci stack QB -> Symbolic Ring | [1.00000000000000*I, I]
+SRci augment SRpi -> Symbolic Ring | [1.00000000000000*I, pi]
+SRci stack SRpi -> Symbolic Ring | [1.00000000000000*I, pi]
+SRci augment SRci -> Symbolic Ring | [1.00000000000000*I, 1.00000000000000*I]
+SRci stack SRci -> Symbolic Ring | [1.00000000000000*I, 1.00000000000000*I]
+X_1 augment X_1 -> Univariate Polynomial Ring in x over Rational Field | [x, 1, x, 1]
+X_1 stack X_1 -> Univariate Polynomial Ring in x over Rational Field | [x, 1, x, 1] det 0 sq [x^2 + x, x + 1, x^2 + x, x + 1]
+X_1 augment K_1 -> Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | [x, 1, a, 1]
+X_1 stack K_1 -> Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | [x, 1, a, 1] det x - a sq [x^2 + a, x + 1, a*x + a, a + 1]
+X_1 augment Q_1 -> Univariate Polynomial Ring in x over Rational Field | [x, 1, 1/2, 1]
+X_1 stack Q_1 -> Univariate Polynomial Ring in x over Rational Field | [x, 1, 1/2, 1] det x - 1/2 sq [x^2 + 1/2, x + 1, 1/2*x + 1/2, 3/2]
+X_1 augment Z_1 -> Univariate Polynomial Ring in x over Rational Field | [x, 1, 3, 1]
+X_1 stack Z_1 -> Univariate Polynomial Ring in x over Rational Field | [x, 1, 3, 1] det x - 3 sq [x^2 + 3, x + 1, 3*x + 3, 4]
+X_1 augment t_1 -> TypeError
+X_1 stack t_1 -> TypeError
+X_1 augment G5_1 -> TypeError
+X_1 stack G5_1 -> TypeError
+X_1 augment RR_1 -> Univariate Polynomial Ring in x over Real Field with 53 bits of precision | [x, 1.00000000000000, 3.00000000000000, 1.00000000000000]
+X_1 stack RR_1 -> Univariate Polynomial Ring in x over Real Field with 53 bits of precision | [x, 1.00000000000000, 3.00000000000000, 1.00000000000000] det x - 3.00000000000000 sq [x^2 + 3.00000000000000, x + 1.00000000000000, 3.00000000000000*x + 3.00000000000000, 4.00000000000000]
+X_1 augment AA_1 -> Univariate Polynomial Ring in x over Algebraic Real Field | [x, 1, 1.414213562373095?, 1]
+X_1 stack AA_1 -> Univariate Polynomial Ring in x over Algebraic Real Field | [x, 1, 1.414213562373095?, 1] det x - 1.414213562373095? sq [x^2 + 1.414213562373095?, x + 1, 1.414213562373095?*x + 1.414213562373095?, 2.414213562373095?]
+X_1 augment SR_1 -> Symbolic Ring | [x, 1, pi, 1]
+X_1 augment E_1 -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [x, 1, r, 1]
+X_1 stack E_1 -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [x, 1, r, 1] det x - r sq [x^2 + r, x + 1, r*x + r, r + 1]
+K_1 augment X_1 -> Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | [a, 1, x, 1]
+K_1 stack X_1 -> Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | [a, 1, x, 1] det -x + a sq [x - 5, a + 1, (a + 1)*x, x + 1]
+K_1 augment K_1 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1, a, 1]
+K_1 stack K_1 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1, a, 1] det 0 sq [a - 5, a + 1, a - 5, a + 1]
+K_1 augment iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [a, 1, b, 1]
+K_1 stack iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [a, 1, b, 1] det -b + a sq [b - 5, a + 1, (a + 1)*b, b + 1]
+K_1 augment T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [a, 1, b, 1]
+K_1 stack T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [a, 1, b, 1] det -b + a sq [b - 5, a + 1, (a + 1)*b, b + 1]
+K_1 augment Q_1 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1, 1/2, 1]
+K_1 stack Q_1 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1, 1/2, 1] det a - 1/2 sq [-9/2, a + 1, 1/2*a + 1/2, 3/2]
+K_1 augment Z_1 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1, 3, 1]
+K_1 stack Z_1 -> Number Field in a with defining polynomial x^2 + 5 | [a, 1, 3, 1] det a - 3 sq [-2, a + 1, 3*a + 3, 4]
+K_1 augment t_1 -> Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 + 5 | [a, 1, t, 1]
+K_1 stack t_1 -> Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 + 5 | [a, 1, t, 1] det -t + a sq [t - 5, a + 1, (a + 1)*t, t + 1]
+K_1 augment G5_1 -> TypeError
+K_1 stack G5_1 -> TypeError
+K_1 augment RR_1 -> TypeError
+K_1 stack RR_1 -> TypeError
+K_1 augment AA_1 -> TypeError
+K_1 stack AA_1 -> TypeError
+K_1 augment SR_1 -> TypeError
+K_1 stack SR_1 -> TypeError
+K_1 augment E_1 -> TypeError
+K_1 stack E_1 -> TypeError
+iT_1 augment K_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, a, 1]
+iT_1 stack K_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, a, 1] det b - a sq [a + 3, b + 1, a*b + a, a + 1]
+iT_1 augment iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, b, 1]
+iT_1 stack iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, b, 1] det 0 sq [b + 3, b + 1, b + 3, b + 1]
+iT_1 augment T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, b, 1]
+iT_1 stack T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, b, 1] det 0 sq [b + 3, b + 1, b + 3, b + 1]
+iT_1 augment Q_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, 1/2, 1]
+iT_1 stack Q_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, 1/2, 1] det b - 1/2 sq [7/2, b + 1, 1/2*b + 1/2, 3/2]
+iT_1 augment Z_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, 3, 1]
+iT_1 stack Z_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, 3, 1] det b - 3 sq [6, b + 1, 3*b + 3, 4]
+iT_1 augment G5_1 -> TypeError
+iT_1 stack G5_1 -> TypeError
+iT_1 augment RR_1 -> TypeError
+iT_1 stack RR_1 -> TypeError
+iT_1 augment AA_1 -> TypeError
+iT_1 stack AA_1 -> TypeError
+iT_1 augment SR_1 -> TypeError
+iT_1 stack SR_1 -> TypeError
+iT_1 augment E_1 -> TypeError
+iT_1 stack E_1 -> TypeError
+T_1 augment K_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, a, 1]
+T_1 stack K_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, a, 1] det b - a sq [a + 3, b + 1, a*b + a, a + 1]
+T_1 augment iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, b, 1]
+T_1 stack iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, b, 1] det 0 sq [b + 3, b + 1, b + 3, b + 1]
+T_1 augment T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, b, 1]
+T_1 stack T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, b, 1] det 0 sq [b + 3, b + 1, b + 3, b + 1]
+T_1 augment Q_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, 1/2, 1]
+T_1 stack Q_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, 1/2, 1] det b - 1/2 sq [7/2, b + 1, 1/2*b + 1/2, 3/2]
+T_1 augment Z_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, 3, 1]
+T_1 stack Z_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [b, 1, 3, 1] det b - 3 sq [6, b + 1, 3*b + 3, 4]
+T_1 augment G5_1 -> TypeError
+T_1 stack G5_1 -> TypeError
+T_1 augment RR_1 -> TypeError
+T_1 stack RR_1 -> TypeError
+T_1 augment AA_1 -> TypeError
+T_1 stack AA_1 -> TypeError
+T_1 augment SR_1 -> TypeError
+T_1 stack SR_1 -> TypeError
+T_1 augment E_1 -> TypeError
+T_1 stack E_1 -> TypeError
+Q_1 augment X_1 -> Univariate Polynomial Ring in x over Rational Field | [1/2, 1, x, 1]
+Q_1 stack X_1 -> Univariate Polynomial Ring in x over Rational Field | [1/2, 1, x, 1] det -x + 1/2 sq [x + 1/4, 3/2, 3/2*x, x + 1]
+Q_1 augment K_1 -> Number Field in a with defining polynomial x^2 + 5 | [1/2, 1, a, 1]
+Q_1 stack K_1 -> Number Field in a with defining polynomial x^2 + 5 | [1/2, 1, a, 1] det -a + 1/2 sq [a + 1/4, 3/2, 3/2*a, a + 1]
+Q_1 augment iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/2, 1, b, 1]
+Q_1 stack iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/2, 1, b, 1] det -b + 1/2 sq [b + 1/4, 3/2, 3/2*b, b + 1]
+Q_1 augment T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/2, 1, b, 1]
+Q_1 stack T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [1/2, 1, b, 1] det -b + 1/2 sq [b + 1/4, 3/2, 3/2*b, b + 1]
+Q_1 augment Q_1 -> Rational Field | [1/2, 1, 1/2, 1]
+Q_1 stack Q_1 -> Rational Field | [1/2, 1, 1/2, 1] det 0 sq [3/4, 3/2, 3/4, 3/2]
+Q_1 augment Z_1 -> Rational Field | [1/2, 1, 3, 1]
+Q_1 stack Z_1 -> Rational Field | [1/2, 1, 3, 1] det -5/2 sq [13/4, 3/2, 9/2, 4]
+Q_1 augment t_1 -> Univariate Polynomial Ring in t over Rational Field | [1/2, 1, t, 1]
+Q_1 stack t_1 -> Univariate Polynomial Ring in t over Rational Field | [1/2, 1, t, 1] det -t + 1/2 sq [t + 1/4, 3/2, 3/2*t, t + 1]
+Q_1 augment G5_1 -> TypeError
+Q_1 stack G5_1 -> TypeError
+Q_1 augment RR_1 -> Real Field with 53 bits of precision | [0.500000000000000, 1.00000000000000, 3.00000000000000, 1.00000000000000]
+Q_1 stack RR_1 -> Real Field with 53 bits of precision | [0.500000000000000, 1.00000000000000, 3.00000000000000, 1.00000000000000] det -2.50000000000000 sq [3.25000000000000, 1.50000000000000, 4.50000000000000, 4.00000000000000]
+Q_1 augment AA_1 -> Algebraic Real Field | [1/2, 1, 1.414213562373095?, 1]
+Q_1 stack AA_1 -> Algebraic Real Field | [1/2, 1, 1.414213562373095?, 1] det -0.9142135623730951? sq [1.664213562373095?, 3/2, 2.121320343559643?, 2.414213562373095?]
+Q_1 augment SR_1 -> Symbolic Ring | [1/2, 1, pi, 1]
+Q_1 stack SR_1 -> Symbolic Ring | [1/2, 1, pi, 1] det -pi + 1/2 sq [pi + 1/4, 3/2, 3/2*pi, pi + 1]
+Q_1 augment E_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [1/2, 1, r, 1]
+Q_1 stack E_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [1/2, 1, r, 1] det -r + 1/2 sq [r + 1/4, 3/2, 3/2*r, r + 1]
+Z_1 stack X_1 -> Univariate Polynomial Ring in x over Rational Field | [3, 1, x, 1] det -x + 3 sq [x + 9, 4, 4*x, x + 1]
+Z_1 stack K_1 -> Number Field in a with defining polynomial x^2 + 5 | [3, 1, a, 1] det -a + 3 sq [a + 9, 4, 4*a, a + 1]
+Z_1 stack iT_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [3, 1, b, 1] det -b + 3 sq [b + 9, 4, 4*b, b + 1]
+Z_1 stack T_1 -> Number Field in b with defining polynomial x^2 - 3 over its base field | [3, 1, b, 1] det -b + 3 sq [b + 9, 4, 4*b, b + 1]
+Z_1 stack Q_1 -> Rational Field | [3, 1, 1/2, 1] det 5/2 sq [19/2, 4, 2, 3/2]
+Z_1 augment Z_1 -> Integer Ring | [3, 1, 3, 1]
+Z_1 stack Z_1 -> Integer Ring | [3, 1, 3, 1] det 0 sq [12, 4, 12, 4]
+Z_1 stack t_1 -> Univariate Polynomial Ring in t over Integer Ring | [3, 1, t, 1] det -t + 3 sq [t + 9, 4, 4*t, t + 1]
+Z_1 stack G5_1 -> Finite Field of size 5 | [3, 1, 3, 1] det 0 sq [2, 4, 2, 4]
+Z_1 stack RR_1 -> Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, 3.00000000000000, 1.00000000000000] det 0.000000000000000 sq [12.0000000000000, 4.00000000000000, 12.0000000000000, 4.00000000000000]
+Z_1 stack AA_1 -> Algebraic Real Field | [3, 1, 1.414213562373095?, 1] det 1.585786437626905? sq [10.414213562373095?, 4, 5.656854249492380?, 2.414213562373095?]
+Z_1 stack SR_1 -> Symbolic Ring | [3, 1, pi, 1] det -pi + 3 sq [pi + 9, 4, 4*pi, pi + 1]
+Z_1 stack E_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [3, 1, r, 1] det -r + 3 sq [r + 9, 4, 4*r, r + 1]
+t_1 augment X_1 -> TypeError
+t_1 stack X_1 -> TypeError
+t_1 augment K_1 -> Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 + 5 | [t, 1, a, 1]
+t_1 stack K_1 -> Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 + 5 | [t, 1, a, 1] det t - a sq [t^2 + a, t + 1, a*t + a, a + 1]
+t_1 augment Q_1 -> Univariate Polynomial Ring in t over Rational Field | [t, 1, 1/2, 1]
+t_1 stack Q_1 -> Univariate Polynomial Ring in t over Rational Field | [t, 1, 1/2, 1] det t - 1/2 sq [t^2 + 1/2, t + 1, 1/2*t + 1/2, 3/2]
+t_1 augment Z_1 -> Univariate Polynomial Ring in t over Integer Ring | [t, 1, 3, 1]
+t_1 stack Z_1 -> Univariate Polynomial Ring in t over Integer Ring | [t, 1, 3, 1] det t - 3 sq [t^2 + 3, t + 1, 3*t + 3, 4]
+t_1 augment t_1 -> Univariate Polynomial Ring in t over Integer Ring | [t, 1, t, 1]
+t_1 stack t_1 -> Univariate Polynomial Ring in t over Integer Ring | [t, 1, t, 1] det 0 sq [t^2 + t, t + 1, t^2 + t, t + 1]
+t_1 augment G5_1 -> Univariate Polynomial Ring in t over Finite Field of size 5 | [t, 1, 3, 1]
+t_1 stack G5_1 -> Univariate Polynomial Ring in t over Finite Field of size 5 | [t, 1, 3, 1] det t + 2 sq [t^2 + 3, t + 1, 3*t + 3, 4]
+t_1 augment RR_1 -> Univariate Polynomial Ring in t over Real Field with 53 bits of precision | [t, 1.00000000000000, 3.00000000000000, 1.00000000000000]
+t_1 stack RR_1 -> Univariate Polynomial Ring in t over Real Field with 53 bits of precision | [t, 1.00000000000000, 3.00000000000000, 1.00000000000000] det t - 3.00000000000000 sq [t^2 + 3.00000000000000, t + 1.00000000000000, 3.00000000000000*t + 3.00000000000000, 4.00000000000000]
+t_1 augment AA_1 -> Univariate Polynomial Ring in t over Algebraic Real Field | [t, 1, 1.414213562373095?, 1]
+t_1 stack AA_1 -> Univariate Polynomial Ring in t over Algebraic Real Field | [t, 1, 1.414213562373095?, 1] det t - 1.414213562373095? sq [t^2 + 1.414213562373095?, t + 1, 1.414213562373095?*t + 1.414213562373095?, 2.414213562373095?]
+t_1 augment SR_1 -> Symbolic Ring | [t, 1, pi, 1]
+t_1 augment E_1 -> Univariate Polynomial Ring in t over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [t, 1, r, 1]
+t_1 stack E_1 -> Univariate Polynomial Ring in t over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [t, 1, r, 1] det t - r sq [t^2 + r, t + 1, r*t + r, r + 1]
+G5_1 augment X_1 -> TypeError
+G5_1 stack X_1 -> TypeError
+G5_1 augment K_1 -> TypeError
+G5_1 stack K_1 -> TypeError
+G5_1 augment iT_1 -> TypeError
+G5_1 stack iT_1 -> TypeError
+G5_1 augment T_1 -> TypeError
+G5_1 stack T_1 -> TypeError
+G5_1 augment Q_1 -> TypeError
+G5_1 stack Q_1 -> TypeError
+G5_1 augment Z_1 -> Finite Field of size 5 | [3, 1, 3, 1]
+G5_1 stack Z_1 -> Finite Field of size 5 | [3, 1, 3, 1] det 0 sq [2, 4, 2, 4]
+G5_1 augment t_1 -> Univariate Polynomial Ring in t over Finite Field of size 5 | [3, 1, t, 1]
+G5_1 stack t_1 -> Univariate Polynomial Ring in t over Finite Field of size 5 | [3, 1, t, 1] det 4*t + 3 sq [t + 4, 4, 4*t, t + 1]
+G5_1 augment G5_1 -> Finite Field of size 5 | [3, 1, 3, 1]
+G5_1 stack G5_1 -> Finite Field of size 5 | [3, 1, 3, 1] det 0 sq [2, 4, 2, 4]
+G5_1 augment RR_1 -> TypeError
+G5_1 stack RR_1 -> TypeError
+G5_1 augment AA_1 -> TypeError
+G5_1 stack AA_1 -> TypeError
+G5_1 augment SR_1 -> TypeError
+G5_1 stack SR_1 -> TypeError
+G5_1 augment E_1 -> TypeError
+G5_1 stack E_1 -> TypeError
+RR_1 augment X_1 -> Univariate Polynomial Ring in x over Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, x, 1.00000000000000]
+RR_1 stack X_1 -> Univariate Polynomial Ring in x over Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, x, 1.00000000000000] det -x + 3.00000000000000 sq [x + 9.00000000000000, 4.00000000000000, 4.00000000000000*x, x + 1.00000000000000]
+RR_1 augment K_1 -> TypeError
+RR_1 stack K_1 -> TypeError
+RR_1 augment iT_1 -> TypeError
+RR_1 stack iT_1 -> TypeError
+RR_1 augment T_1 -> TypeError
+RR_1 stack T_1 -> TypeError
+RR_1 augment Q_1 -> Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, 0.500000000000000, 1.00000000000000]
+RR_1 stack Q_1 -> Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, 0.500000000000000, 1.00000000000000] det 2.50000000000000 sq [9.50000000000000, 4.00000000000000, 2.00000000000000, 1.50000000000000]
+RR_1 augment Z_1 -> Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, 3.00000000000000, 1.00000000000000]
+RR_1 stack Z_1 -> Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, 3.00000000000000, 1.00000000000000] det 0.000000000000000 sq [12.0000000000000, 4.00000000000000, 12.0000000000000, 4.00000000000000]
+RR_1 augment t_1 -> Univariate Polynomial Ring in t over Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, t, 1.00000000000000]
+RR_1 stack t_1 -> Univariate Polynomial Ring in t over Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, t, 1.00000000000000] det -t + 3.00000000000000 sq [t + 9.00000000000000, 4.00000000000000, 4.00000000000000*t, t + 1.00000000000000]
+RR_1 augment G5_1 -> TypeError
+RR_1 stack G5_1 -> TypeError
+RR_1 augment RR_1 -> Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, 3.00000000000000, 1.00000000000000]
+RR_1 stack RR_1 -> Real Field with 53 bits of precision | [3.00000000000000, 1.00000000000000, 3.00000000000000, 1.00000000000000] det 0.000000000000000 sq [12.0000000000000, 4.00000000000000, 12.0000000000000, 4.00000000000000]
+RR_1 augment SR_1 -> Symbolic Ring | [3.00000000000000, 1.00000000000000, pi, 1]
+RR_1 stack SR_1 -> Symbolic Ring | [3.00000000000000, 1.00000000000000, pi, 1] det -1.00000000000000*pi + 3.00000000000000 sq [1.00000000000000*pi + 9.00000000000000, 4.00000000000000, 4.00000000000000*pi, 1.00000000000000*pi + 1]
+AA_1 augment X_1 -> Univariate Polynomial Ring in x over Algebraic Real Field | [1.414213562373095?, 1, x, 1]
+AA_1 stack X_1 -> Univariate Polynomial Ring in x over Algebraic Real Field | [1.414213562373095?, 1, x, 1] det -x + 1.414213562373095? sq [x + 2.000000000000000?, 2.414213562373095?, 2.414213562373095?*x, x + 1]
+AA_1 augment K_1 -> TypeError
+AA_1 stack K_1 -> TypeError
+AA_1 augment iT_1 -> TypeError
+AA_1 stack iT_1 -> TypeError
+AA_1 augment T_1 -> TypeError
+AA_1 stack T_1 -> TypeError
+AA_1 augment Q_1 -> Algebraic Real Field | [1.414213562373095?, 1, 1/2, 1]
+AA_1 stack Q_1 -> Algebraic Real Field | [1.414213562373095?, 1, 1/2, 1] det 0.9142135623730951? sq [2.500000000000000?, 2.414213562373095?, 1.207106781186548?, 3/2]
+AA_1 augment Z_1 -> Algebraic Real Field | [1.414213562373095?, 1, 3, 1]
+AA_1 stack Z_1 -> Algebraic Real Field | [1.414213562373095?, 1, 3, 1] det -1.585786437626905? sq [5.000000000000000?, 2.414213562373095?, 7.242640687119285?, 4]
+AA_1 augment t_1 -> Univariate Polynomial Ring in t over Algebraic Real Field | [1.414213562373095?, 1, t, 1]
+AA_1 stack t_1 -> Univariate Polynomial Ring in t over Algebraic Real Field | [1.414213562373095?, 1, t, 1] det -t + 1.414213562373095? sq [t + 2.000000000000000?, 2.414213562373095?, 2.414213562373095?*t, t + 1]
+AA_1 augment G5_1 -> TypeError
+AA_1 stack G5_1 -> TypeError
+AA_1 augment AA_1 -> Algebraic Real Field | [1.414213562373095?, 1, 1.414213562373095?, 1]
+SR_1 augment X_1 -> Symbolic Ring | [pi, 1, x, 1]
+SR_1 augment K_1 -> TypeError
+SR_1 stack K_1 -> TypeError
+SR_1 augment iT_1 -> TypeError
+SR_1 stack iT_1 -> TypeError
+SR_1 augment T_1 -> TypeError
+SR_1 stack T_1 -> TypeError
+SR_1 augment Q_1 -> Symbolic Ring | [pi, 1, 1/2, 1]
+SR_1 stack Q_1 -> Symbolic Ring | [pi, 1, 1/2, 1] det pi - 1/2 sq [pi^2 + 1/2, pi + 1, 1/2*pi + 1/2, 3/2]
+SR_1 augment Z_1 -> Symbolic Ring | [pi, 1, 3, 1]
+SR_1 stack Z_1 -> Symbolic Ring | [pi, 1, 3, 1] det pi - 3 sq [pi^2 + 3, pi + 1, 3*pi + 3, 4]
+SR_1 augment t_1 -> Symbolic Ring | [pi, 1, t, 1]
+SR_1 augment G5_1 -> TypeError
+SR_1 stack G5_1 -> TypeError
+SR_1 augment RR_1 -> Symbolic Ring | [pi, 1, 3.00000000000000, 1.00000000000000]
+SR_1 stack RR_1 -> Symbolic Ring | [pi, 1, 3.00000000000000, 1.00000000000000] det 1.00000000000000*pi - 3.00000000000000 sq [pi^2 + 3.00000000000000, pi + 1.00000000000000, 3.00000000000000*pi + 3.00000000000000, 4.00000000000000]
+SR_1 augment AA_1 -> Symbolic Ring | [pi, 1, 1.414213562373095?, 1]
+SR_1 augment SR_1 -> Symbolic Ring | [pi, 1, pi, 1]
+E_1 augment X_1 -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, x, 1]
+E_1 stack X_1 -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, x, 1] det -x + r sq [x + 2, r + 1, (r + 1)*x, x + 1]
+E_1 augment K_1 -> TypeError
+E_1 stack K_1 -> TypeError
+E_1 augment iT_1 -> TypeError
+E_1 stack iT_1 -> TypeError
+E_1 augment T_1 -> TypeError
+E_1 stack T_1 -> TypeError
+E_1 augment Q_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, 1/2, 1]
+E_1 stack Q_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, 1/2, 1] det r - 1/2 sq [5/2, r + 1, 1/2*r + 1/2, 3/2]
+E_1 augment Z_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, 3, 1]
+E_1 stack Z_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, 3, 1] det r - 3 sq [5, r + 1, 3*r + 3, 4]
+E_1 augment t_1 -> Univariate Polynomial Ring in t over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, t, 1]
+E_1 stack t_1 -> Univariate Polynomial Ring in t over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, t, 1] det -t + r sq [t + 2, r + 1, (r + 1)*t, t + 1]
+E_1 augment G5_1 -> TypeError
+E_1 stack G5_1 -> TypeError
+E_1 augment E_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, r, 1]
+E_1 stack E_1 -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095? | [r, 1, r, 1] det 0 sq [r + 2, r + 1, r + 2, r + 1]
