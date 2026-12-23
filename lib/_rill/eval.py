@@ -1947,7 +1947,7 @@ class Session:
                 if name != "print":
                     # (print() takes every table; a summary of a data frame prints without tables.py)
                     from .tables import check_builtin
-                    check_builtin(self, f, e, v)
+                    check_builtin(self, f, e, args, v)
             elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value

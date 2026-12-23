@@ -4,8 +4,9 @@ is reserved before it is built (§8.5).
 
 A table is an integer vector of counts with three attributes: "dim", one extent per factor; "dimnames", a list
 of each factor's levels as strings (NA as an NA string), named by the factors' names unless dnn = NULL; and
-"class", "table" (as.table() makes one of numbers or of an array).  Its levels are factor()'s: a factor's own levels, else the vector's distinct values in R's
-order (numbers by value, strings by R's collation) as strings, values that print alike counted together.
+"class", "table" (as.table() makes one of numbers or of an array).  Its levels are factor()'s: a factor's own levels,
+else the vector's distinct values in R's order (numbers by value, strings by R's collation) as strings, values that
+print alike counted together.
 
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
@@ -25,32 +26,65 @@ USE_NA = ("no", "ifany", "always")
 GROUP_BYTES = 192
 
 
-# (R's generics among base.TABLE_BUILTINS, each with its group: a program's own length.table or Ops.table is refused)
-GENERICS = {**dict.fromkeys(("dimnames", "dim", "length", "levels", "names", "as.character", "as.complex", "as.double",
-                             "as.integer", "as.logical", "as.numeric", "duplicated", "unique", "mean", "pretty", "seq",
-                             "unlist", "is.numeric", "rev", "is.na", "$")),
-            **dict.fromkeys(("+", "-", "*", "/", "^", "%%", "%/%"), "Ops"),
-            **dict.fromkeys(("all", "any", "max", "min", "prod", "sum"), "Summary"),
-            **dict.fromkeys(("abs", "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc",
-                             "round", "signif"), "Math")}
+# The other generics R's own function of each of base.TABLE_BUILTINS was seen to call on a table: a method for class
+# "table" that reports itself was defined for each generic of s3.DISPATCHES and some more, and each builtin called on
+# seven tables (R 4.5.3; the main ones in rill-tests/table/test_7.R, tab7-own-*).  A program's own such method is refused.
+_TEXT = "as.character as.vector "
+CONSULTED = {k: v.split() for ks, v in (
+    ("as.character", "as.vector"), ("IQR", "as.double"), ("as.formula formula", "formula"), ("terms", "terms $"),
+    ("nrow ncol", "dim"), ("nlevels", "levels"), ("outer %o%", "as.vector dim dimnames length rep"),
+    ("prop.table proportions", "Ops Summary as.array c dim dimnames length"),
+    ("match %in%", _TEXT + "length mtfrm"), ("mean", "anyNA dim is.na is.numeric length"), ("as.numeric", "as.double"), ("rev", "dim length"),
+    ("order", "dim is.na is.numeric length names xtfrm"), ("paste paste0 tolower toupper trimws", _TEXT),
+    ("substr", _TEXT + "as.integer"), ("substring", _TEXT + "as.integer length"), ("pretty", "Ops as.double"),
+    ("nclass.Sturges seq_along", "length"), ("rep_len", "rep"),
+    ("seq", "is.finite length"),
+    ("table", _TEXT + "anyNA c is.na length mtfrm names unique"),
+    ("printCoefmat", "Math Ops as.matrix dim dimnames format is.finite is.na is.nan"),
+    ("barplot", "Ops Summary c cbind dim dimnames is.numeric length mean names rep")) for k in ks.split()}
 
 
-def check_builtin(sess, f, e, v):
+def refuse_own_methods(sess, name, v, direct=True, more=False):
+    """Refuse builtin name's call with table v among its arguments where the program defines a method R runs: name's
+    own, or its group's, when v is the argument R looks at (direct), or one of CONSULTED (more: with arguments that make mean() and seq() call others)."""
+    from .dispatch import refuse_own_method
+    from .s3 import DISPATCHES, GROUP
+    generics = list(CONSULTED.get(name, ()))
+    if direct and name in DISPATCHES:
+        generics += [name, GROUP.get(name)]
+    if more:
+        # (trim =, and by = or length.out =: the same trace)
+        generics += {"mean": ["Ops"], "seq": ["Math", "Ops", "as.double", "as.integer", "dim"]}[name]
+    for g in generics:
+        if g is not None:
+            refuse_own_method(sess, g, v.attrs["class"].data)
+            if g in ("Ops", "Math", "Summary") and g != GROUP.get(name):
+                for member, group in GROUP.items():
+                    if group == g:
+                        refuse_own_method(sess, member, v.attrs["class"].data)
+
+
+def check_builtin(sess, f, e, args, v):
     """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
     (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
     class)."""
     from .base import TABLE_BUILTINS
+    from .s3 import GROUP, position
     name = e.fn.name if isinstance(e.fn, Sym) else None
-    generic = "dimnames" if f is sess.builtins.get("dimnames") else name
-    if generic in GENERICS:
-        from .dispatch import refuse_own_method
-        for g in (generic, GENERICS[generic]):
-            if g is not None:
-                refuse_own_method(sess, g, v.attrs["class"].data)
     # (by the function itself: dimnames(t) <- v calls `dimnames<-`, and names(dimnames(t)) <- v dimnames() too,
     # under the call `<-`)
-    if f is sess.builtins.get("dimnames") or f is sess.builtins.get("dimnames<-"):
+    if f is sess.builtins.get("dimnames"):
+        refuse_own_methods(sess, "dimnames", v)
         return
+    if f is sess.builtins.get("dimnames<-"):
+        return
+    if GROUP.get(name) == "Ops":
+        direct = any(a is v for _, a in args[:2])
+    else:
+        direct = args[position(name, e) if len(e.args) == len(args) else 0][1] is v
+    more = name == "mean" and any(n not in ("x", "na.rm") for n, _ in args[1:]) or \
+        name == "seq" and (len(args) > 2 or any(n not in (None, "", "from", "to") for n, _ in args))
+    refuse_own_methods(sess, name, v, direct, more)
     # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
     # cells reversed, R 4.5.3)
     if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f and \

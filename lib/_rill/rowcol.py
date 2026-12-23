@@ -10,7 +10,7 @@ it (base._lazy).
   numeric or complex". Arrays of other than two dimensions, complex values and dims other than 1 are refused."""
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import NULL, RList, RVector, Sym, sym
+from .values import NULL, Lang, RList, RVector, Sym, sym
 from .summary import _LD
 
 
@@ -252,9 +252,25 @@ def dimnames_assign(sess, call, args):
     """`dimnames<-`(x, value) of a matrix, an array or a table (R 4.5.3, rill-tests/table/): value is NULL, or a list
     of at most one entry per extent, each NULL or as many names as the extent, as strings; an empty entry is NULL.
     Refused: a data frame, entries with attributes, and leaving a table's extent without names."""
+    if len(args) != 2:
+        raise NotSupported("dimnames<- with arguments other than x and value")
+    # (by position, whatever their names, R 4.5.3: `dimnames<-`(value = list("a", "b"), x = m) sets the list's)
+    (_, x), (_, value) = args
+    try:
+        return _set_dimnames(sess, call, x, value)
+    except RError as err:
+        if not (isinstance(call.fn, Sym) and call.fn.name in ("<-", "=", "<<-")):
+            # (`dimnames<-`(1, NULL): its errors are under the call of the function that has it, R 4.5.3,
+            # rill-tests/table/test_7.R tab7-direct-error; do.call()'s and lapply()'s are under those)
+            if type(call) is not Lang:
+                raise NotSupported("an error of `dimnames<-`() called by another function") from err
+            err.call = sess._context_call()
+        raise
+
+
+def _set_dimnames(sess, call, x, value):
     from .factors import is_factor, labels_of
     from .frames import is_df
-    x, value = _assign_args(args, "dimnames<-")
     attrs = getattr(x, "attrs", None) or {}
     if x is NULL:
         if value is NULL:

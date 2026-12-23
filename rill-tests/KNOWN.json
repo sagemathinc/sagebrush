@@ -810,6 +810,66 @@
    "reason": "the value of dimnames(x) <- list(1:2, 1:2), which R converts to strings in place (A3; refused, never the numbers)",
    "sha256": "f7342f9dc5938b952b545c7cc44e2147f2675cb0b268b75706ddeb2b9de27679"
   },
+  "rill-tests/table/test_7.R#tab7-direct-error-docall-refused": {
+   "class": "not-implemented",
+   "reason": "an error of `dimnames<-`() called by do.call(), which R puts under that call (B)",
+   "sha256": "7c87df4d689e29484b78798bd451e69761379fbb90974500e56d586ff1de7dc7"
+  },
+  "rill-tests/table/test_7.R#tab7-own-as-double-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "87f7d8235c939bfd3a0e3959aade57f3130fe848862b78dfb85e000e8dd9849f"
+  },
+  "rill-tests/table/test_7.R#tab7-own-match-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "65a12842c112cf940179fd599e108eb4002e0ebf04679822087cd7b041423fc3"
+  },
+  "rill-tests/table/test_7.R#tab7-own-in-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "65a12842c112cf940179fd599e108eb4002e0ebf04679822087cd7b041423fc3"
+  },
+  "rill-tests/table/test_7.R#tab7-own-outer-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "887a6633d792cd802702d37d45ef773bf9160adf3f2d93c62d8693a868d1bfcd"
+  },
+  "rill-tests/table/test_7.R#tab7-own-outer-rep-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "3b555f6eff9ea0d1f29f72aef3a596bf5234241b1cd8b0a9949b9672b66bbf00"
+  },
+  "rill-tests/table/test_7.R#tab7-own-math-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "e0ca508ebefc43e67559456ec9773e2cdfa6872748cdf3e8244453daaf32238f"
+  },
+  "rill-tests/table/test_7.R#tab7-own-prop-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "de7f5e3b35994ed15f96f99fd4eef2353c8fd8a4620e9a80246047eab12a66b9"
+  },
+  "rill-tests/table/test_7.R#tab7-own-order-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "cc5abe81bf59e86d3be3e4000e5e1a9b33c46e88f6bc3c2b9e75f84cf293f2e2"
+  },
+  "rill-tests/table/test_7.R#tab7-own-table-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "65a12842c112cf940179fd599e108eb4002e0ebf04679822087cd7b041423fc3"
+  },
+  "rill-tests/table/test_7.R#tab7-own-pretty-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "404c39ab6001d605ece4d7790cfa51ed47fcea5d46ea60102b3ac402380e138e"
+  },
+  "rill-tests/table/test_7.R#tab7-own-print-dim-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "699f9aebc89b1aac77d006690ddb2bd3a9612b3a5e8029e932f58b56a49cdfc0"
+  },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
    "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",

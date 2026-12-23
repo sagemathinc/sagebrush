@@ -1,0 +1,133 @@
+{
+ "cases": [
+  {
+   "id": "tab7-label-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     z\n<NA> a\n     <NA>\n<NA> a   \nb        \n      h\ng      <NA>\n  <NA> a   \n  b    b   \n     z\n<NA> -\n, , NA\n\n      \n<NA> a\n\n, , b\n\n      \n<NA> b\n\n"
+  },
+  {
+   "id": "tab7-label-repeated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    b\na 1 3\na 2 4\n   \n  a\nb  \n"
+  },
+  {
+   "id": "tab7-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  A B C D\nA a b c d\n  E\nA e\n       a      \n Min.   :1.0  \n 1st Qu.:1.5  \n Median :2.0  \n Mean   :2.0  \n 3rd Qu.:2.5  \n Max.   :3.0  \n       b      \n Min.   :2.0  \n 1st Qu.:2.5  \n Median :3.0  \n Mean   :3.0  \n 3rd Qu.:3.5  \n Max.   :4.0  \n  A B C D\nA 1 2 3 4\n  E\nA 5\n"
+  },
+  {
+   "id": "tab7-direct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\na 1\n  b\na 1\n  b\na 1\n  b\na 1\n"
+  },
+  {
+   "id": "tab7-direct-error",
+   "status": 1,
+   "stderr": "Error: 'dimnames' applied to non-array\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab7-direct-error-null",
+   "status": 1,
+   "stderr": "Error: attempt to set an attribute on NULL\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab7-direct-error-called",
+   "status": 1,
+   "stderr": "Error in f(1) : 'dimnames' applied to non-array\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab7-direct-error-docall-refused",
+   "status": 1,
+   "stderr": "Error in do.call(\"dimnames<-\", list(value = list(\"a\", \"b\"), x = matrix(1))) : \n  'dimnames' applied to non-array\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tab7-other-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "tab7-as-numeric-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "tab7-own-as-double-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n"
+  },
+  {
+   "id": "tab7-own-match-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "tab7-own-in-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "tab7-own-outer-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1]\nA    7\nB    9\n"
+  },
+  {
+   "id": "tab7-own-outer-rep-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1]\nA  100\nB  100\n"
+  },
+  {
+   "id": "tab7-own-math-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n"
+  },
+  {
+   "id": "tab7-own-prop-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n"
+  },
+  {
+   "id": "tab7-own-order-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "tab7-own-table-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1 2 \n0 0 \n"
+  },
+  {
+   "id": "tab7-own-pretty-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n"
+  },
+  {
+   "id": "tab7-own-print-dim-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "A B \n1 2 \n"
+  }
+ ],
+ "file": "rill-tests/table/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

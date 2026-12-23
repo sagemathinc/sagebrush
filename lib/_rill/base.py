@@ -1193,7 +1193,9 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         return
     if _is_table_class(v):
         from .dispatch import refuse_own_method
-        refuse_own_method(sess, "print", v.attrs["class"].data)
+        # (the generics R's print.table() was seen to call, as tables.CONSULTED's)
+        for g in ("print", "dim", "is.na", "is.numeric"):
+            refuse_own_method(sess, g, v.attrs["class"].data)
         if v.type == "character":
             from .stats import print_table
         else:
