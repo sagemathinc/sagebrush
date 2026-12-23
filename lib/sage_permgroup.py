@@ -78,21 +78,22 @@ def _named_degree(n):
     3), as Sage's named groups take it."""
     import sage_all
     value = sage_all._int_value(n)
-    if n is not None and not isinstance(n, (str, bytes)) and not bool(n == value) and not _undecided(n, value):
+    if n is not None and not isinstance(n, (str, bytes)) and not _is_value(n, value):
         # (the symbolic 1/2 is 0 to int())
         raise TypeError("%s is not an integer" % (n,))
     return value
 
 
-def _undecided(n, value):
-    """Whether the symbolic n may be the integer though == does not show it,
-    as for sqrt(e^2)/e*5: they agree to 1900 bits after the point."""
-    if not hasattr(n, "_op"):
-        return False
-    try:
-        return all(bool(abs(n.n(prec) - value) * 2**(prec - 100) < 1) for prec in (200, 2000))
-    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-        return False
+def _is_value(n, value):
+    """Whether the number n is the integer value. A symbolic n that is no
+    plain rational is compared by its decimals, to 1900 bits after the point:
+    == does not decide sqrt(e^2)/e*5, and expands products and powers."""
+    if hasattr(n, "_op") and n._op()[0] != "rational":
+        try:
+            return all(bool(abs(n.n(prec) - value) * 2**(prec - 100) < 1) for prec in (200, 2000))
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            pass
+    return bool(n == value)
 
 
 def _parse_cycles(s, projective=False):

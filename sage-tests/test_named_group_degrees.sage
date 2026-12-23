@@ -29,14 +29,15 @@ for bad in (None, -1, -1/2, 'x'):
     row('SymmetricGroup(%r)' % (bad,), lambda: SymmetricGroup(bad))
     row('AlternatingGroup(%r)' % (bad,), lambda: AlternatingGroup(bad))
 # strings, as Integer() reads them: a prefix without a space inside, then digits
-for s in ('4', ' 4 ', '+4', '-4', '0x4', '0X4', '0x 4', '+0x4', '- 0x4', '0b100', '0o4', '04', '4 4', '0x_4', '0_x4', '0xb1', '0x+4', '0x-4', '0x+b', '0X+4', '0b+100', '0o-4', '0 x 4', '0 x4', '-0 x4', '0x0x4', '0o0o4', '0b0b1', '0x', '', '+', '4.0', '1/2', '0xg'):
-    row('Integer(%r)' % (s,), lambda: Integer(s))
-    row('SymmetricGroup(%r)' % (s,), lambda: str(SymmetricGroup(s)))
+for s in ('4', ' 4 ', '+4', '-4', '0x4', '0X4', '0x 4', '+0x4', '- 0x4', '0b100', '0o4', '04', '4 4', '0x_4', '0_x4', '0xb1', '0x+4', '0x-4', '0x+b', '0X+4', '0b+100', '0o-4', '0 x 4', '0 x4', '-0 x4', '0x0x4', '0o0o4', '0b0b1', '0x', '', '+', '  0x4', '+  0x4', ' ' * 100000 + 'y', '4.0', '1/2', '0xg'):
+    row('Integer(%r)' % (s[-20:],), lambda: Integer(s))
+    row('SymmetricGroup(%r)' % (s[-20:],), lambda: str(SymmetricGroup(s)))
 for s in ('0x+b', '0xb'): row('MathieuGroup(%r)' % (s,), lambda: MathieuGroup(s).order())
 for s in ('0x+2', '0x2'): row('TransitiveGroup(4, %r)' % (s,), lambda: TransitiveGroup(4, s).order())
 # symbolic integers that == does not decide, and near ones that are none
 one = sqrt(e^2)/e; un = sqrt(pi^2)/pi
-for name, v in (('sqrt(e^2)/e*5', 5*one), ('sqrt(pi^2)/pi*5', 5*un), ('5 + 10^-40', SR(5) + 10^-40), ('5 + 10^-40*pi', 5 + 10^-40*pi), ('5 + 10^-400*pi', 5 + SR(10)^-400*pi), ('sqrt(25 + 10^-30)', sqrt(SR(25) + 10^-30)), ('one + 1/2', one + 1/2), ('sqrt(2)*sqrt(8) + 1', sqrt(2)*sqrt(8) + 1), ('floor(pi) + 2', floor(pi) + 2), ('log(e^5)', log(e^5)), ('5 + I', 5 + I), ('x', SR.var('x'))):
+for name, v in (('sqrt(e^2)/e*5', 5*one), ('sqrt(pi^2)/pi*5', 5*un), ('5 + 10^-40', SR(5) + 10^-40), ('5 + 10^-40*pi', 5 + 10^-40*pi), ('5 + 10^-400*pi', 5 + SR(10)^-400*pi), ('sqrt(25 + 10^-30)', sqrt(SR(25) + 10^-30)), ('one + 1/2', one + 1/2), ('sqrt(2)*sqrt(8) + 1', sqrt(2)*sqrt(8) + 1), ('floor(pi) + 2', floor(pi) + 2), ('log(e^5)', log(e^5)), ('5 + I', 5 + I),
+                ('5 + 10^-700', SR(5) + 10^-700), ('a product of 29 undecided ones', 5*prod(one + k for k in range(1, 30))/factorial(30)), ('((one + 1)/2)^(10^6)*5', 5*((one + 1)/2)^(10^6)), ('x', SR.var('x'))):
     row(name, lambda: [SymmetricGroup(v).order(), AlternatingGroup(v).order(), CyclicPermutationGroup(v).order(), DihedralGroup(v).order(), TransitiveGroup(v, 1).order(), TransitiveGroups(v).cardinality()])
     row(name + ' in PGL and PSL', lambda: [PGL(2, v).order(), PSL(v - 3, 3).order()])
 row('MathieuGroup of a symbolic 12', lambda: MathieuGroup(12*one).order())

@@ -164,6 +164,12 @@ Integer(''): TypeError
 SymmetricGroup(''): TypeError
 Integer('+'): TypeError
 SymmetricGroup('+'): TypeError
+Integer('  0x4'): 4
+SymmetricGroup('  0x4'): Symmetric group of order 4! as a permutation group
+Integer('+  0x4'): 4
+SymmetricGroup('+  0x4'): Symmetric group of order 4! as a permutation group
+Integer('                   y'): TypeError
+SymmetricGroup('                   y'): TypeError
 Integer('4.0'): TypeError
 SymmetricGroup('4.0'): TypeError
 Integer('1/2'): TypeError
@@ -196,6 +202,12 @@ log(e^5): [120, 60, 5, 10, 5, 5]
 log(e^5) in PGL and PSL: [120, 12]
 5 + I: TypeError
 5 + I in PGL and PSL: GAPError
+5 + 10^-700: TypeError
+5 + 10^-700 in PGL and PSL: GAPError
+a product of 29 undecided ones: [120, 60, 5, 10, 5, 5]
+a product of 29 undecided ones in PGL and PSL: [120, 12]
+((one + 1)/2)^(10^6)*5: [120, 60, 5, 10, 5, 5]
+((one + 1)/2)^(10^6)*5 in PGL and PSL: [120, 12]
 x: TypeError
 x in PGL and PSL: GAPError
 MathieuGroup of a symbolic 12: 95040

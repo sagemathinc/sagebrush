@@ -2439,7 +2439,7 @@ def _integer_from_str(s, base):
     if m is not None:
         b = {"x": 16, "o": 8, "b": 2}[m.group(2).lower()]
         if base == 0:
-            written = re.match(r"\s*[+-]?\s*0[xXoObB]", s) and re.fullmatch(r"(?!0%s)[0-9a-z]+" % "xob"[(16, 8, 2).index(b)], m.group(3).lower())
+            written = re.match(r"\s*(?:[+-]\s*)?0[xXoObB]", s) and re.fullmatch(r"(?!0%s)[0-9a-z]+" % "xob"[(16, 8, 2).index(b)], m.group(3).lower())
             t, base = m.group(1) + m.group(3) if written else None, b
         elif base == b:
             t = None  # (Integer('0xff', 16) is refused: int() would accept it)
