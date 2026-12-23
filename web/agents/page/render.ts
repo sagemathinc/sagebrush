@@ -15,7 +15,7 @@ import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
-import { LINUX_PROTO, pageAgent, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, editor, pageAgent, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
@@ -96,6 +96,7 @@ export const renderedNode = (id: string): HTMLElement | null => (renderedThread 
 export function renderThread() {
   const thread = current();
   const log = $("#log");
+  const pressed = renderedThread === thread.id ? pressedOf() : null;
   if (renderedThread !== thread.id) {
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
@@ -140,6 +141,24 @@ export function renderThread() {
   for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k));
   if (nearEnd) scrollToEnd(false);
   for (const f of hooks.threadRender) f(thread);
+  if (pressed && !pressed.button.isConnected) focusNext(pressed);
+}
+
+/** The button of a waiting message (Send, Remove) that has the focus, by its place in the message's row and the message. */
+function pressedOf() {
+  const button = document.activeElement, row = button?.closest<HTMLElement>("#log .user .att-actions");
+  if (!button || !row) return null;
+  const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
+  if (id === undefined) return null;
+  const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button) };
+}
+/** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
+ *  next one that does; with none, the message box. */
+function focusNext({ ids, at }: { ids: string[]; at: number }) {
+  const row = ids.map((x) => rendered.get(x)?.node.querySelector(".att-actions")).find((x) => x?.children.length);
+  if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
+  else editor.focus();
 }
 
 export function scrollToEnd(force: boolean) {

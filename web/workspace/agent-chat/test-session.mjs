@@ -2516,6 +2516,48 @@ for (const how of ["remove", "taken from the list"]) {
   }
 }
 
+// a chat as a page before this one wrote it (master's session.ts, 2636e77f1f): its queue was in that page's memory alone, so
+// the messages that waited say "queued" and nothing of whom they are for, nor is there a queue. They are left to the person
+{
+  const RUN = "a".repeat(16);
+  const kept = (openModel) => ({ threads: [{ id: "c", title: "first", entries: [{ kind: "user", id: "u1", text: "first", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", state: "running", parts: [], tools: {}, attention: {}, started: 2, agent: "Claude", answers: "u1" }, { kind: "user", id: "u2", text: "waiting", mode: "queued", time: 3 }, { kind: "user", id: "u3", text: "second", mode: "queued", time: 3 }], artifacts: [], applied_seq: 1, agent: true, agent_instance: RUN, agent_seq: 1, ...(openModel ? { openModel: { id: "m" } } : {}) }], current: "c" });
+  const open = (paired, page = false) => {
+    const { h, host: hs } = host({ mayDemo: () => page, ...(page ? { inPage: () => true } : { demo: undefined }) }), sent = [];
+    const pair = () => { const p = (h.pairing = pairing()); p.sent = sent; p.hello = { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance: RUN } }; };
+    h.kept = kept(page);
+    if (paired) pair();
+    const s = new ChatSession(hs), t = s.current();
+    s.endInterrupted();
+    if (paired) s.resume();
+    return { h, s, t, sent, pair, e: (id) => t.entries.find((x) => x.id === id) };
+  };
+  const texts = (sent) => sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join();
+  const log = (x, events) => x.s.onAgent("chat.replay", { conversation: "c", instance: RUN, last: 9, done: true, running: [], events });
+  const over = { seq: 9, method: "turn.event", params: { conversation: "c", turn_id: "T1", in_reply_to: "u1", event: { type: "turn_finished", outcome: "completed" } } };
+  for (const paired of [false, true]) {
+    const x = open(paired), how = paired ? "connected" : "not connected";
+    check(x.e("u2").unsent && x.e("u3").unsent && !texts(x.sent) && x.h.stored.threads[0].entries.filter((e) => e.unsent).length === 2, `a message that waited in a page before this one, ${how}: not sent, and kept so`, x.t.entries);
+    x.s.removeUnsent(x.t, "u3");
+    check(!x.e("u3") && x.s.sendUnsent(x.t, "u2") === true && x.e("u2").to.agent === "Claude", `…the person's to remove, or to send to its chat's agent (${how})`, x.t.entries);
+    if (!paired) { check(x.s.waitsFor(x.t, x.e("u2"))?.agent === "Claude", "…which it then waits for, by name", x.e("u2")); x.pair(); x.s.resume(); }
+    log(x, [over]);
+    check(texts(x.sent) === "waiting" && x.e("u2").mode === "sent", `…and it goes once, as the log is in (${how})`, x.sent);
+  }
+  {
+    const x = open(true);
+    log(x, [{ seq: 2, method: "chat.message", params: { conversation: "c", id: "u2", author: "person", text: "waiting" } }, over]);
+    check(x.e("u2").mode === "sent" && !x.e("u2").unsent && x.e("u3").unsent && !texts(x.sent), "…one the agent's log has went after all; the other is still the person's", x.t.entries);
+  }
+  {
+    const x = open(false, true);
+    check(x.e("u2").unsent && x.e("u3").unsent && !x.h.demos.length, "…in a chat with an agent in the page too", x.t.entries);
+    // (a copy written meanwhile by a page like that one, merged in)
+    x.t.entries.push({ kind: "user", id: "u4", text: "later", mode: "queued", time: 9 });
+    x.s.merged(["c"]);
+    check(x.e("u4").unsent && !x.h.demos.length, "…and one such a page wrote since, once no tab runs the chat", x.e("u4"));
+  }
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);

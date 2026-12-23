@@ -74,6 +74,8 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
       b.type = "button";
       b.textContent = words;
       b.onclick = f;
+      // (a key held down presses it once: the focus goes on to the next message's)
+      b.onkeydown = (ev) => { if (ev.repeat) ev.preventDefault(); };
       row.append(b);
     }
     div.append(row);

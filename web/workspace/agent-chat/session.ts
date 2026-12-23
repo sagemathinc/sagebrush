@@ -193,8 +193,9 @@ export class ChatSession {
   endInterrupted(skip?: (id: string) => boolean) {
     for (const t of [...this.state.threads]) {
       // (what waits behind another tab's turn is that tab's to send)
-      if (this.orphans(t, skip) || skip?.(t.id)) { this.look(t); this.queues.delete(t.id); }
-      else if (this.host.inPage?.(t)) this.goOn(t);
+      if (this.orphans(t, skip) || skip?.(t.id)) { this.look(t); this.queues.delete(t.id); continue; }
+      this.unnamed(t);
+      if (this.host.inPage?.(t)) this.goOn(t);
     }
   }
   /** The thread's turns that no session runs any more (`skip`: another tab does: left to it, never ended here; whether
@@ -361,6 +362,7 @@ export class ChatSession {
       if (!this.busyElsewhere(t, elsewhere)) {
         // (a turn that ran in a tab gone since: as one that ran as this page was closed)
         this.orphans(t);
+        this.unnamed(t);
         // (what this connection hasn't said: a chat of the agent's it never asked about, a gap that tab left, a turn not
         //  running here, a message waiting there. The log says how each is)
         const more = this.live() && !this.host.inPage?.(t) && this.adopt(t);
@@ -901,7 +903,17 @@ export class ChatSession {
     const inPage = !!this.host.inPage?.(thread), live = this.live();
     if (!inPage && (live ? this.held.has(thread.id) : this.isAway(thread) || !this.host.demo || !this.host.mayDemo(thread))) return;
     const lost = this.waiting(thread).filter((e) => !this.may(thread, e) && (inPage || e.to?.agent === undefined || (live && e.to.agent === this.run?.name)));
+    this.leave(thread, lost);
+  }
+  /** The messages waiting in the kept chat that don't say whom they are for, as a page before this one wrote them (it kept
+   *  its queue in memory alone, so none is in the chat's either): no one will send them, so they are the person's, whoever
+   *  is connected. The agent's log may yet say that one went. */
+  private unnamed(thread: Thread) {
+    this.leave(thread, thread.entries.filter((e): e is UserEntry => e.kind === "user" && e.mode === "queued" && !e.unsent && !e.to?.here && e.to?.agent === undefined && !this.sure.has(e.id)));
+  }
+  private leave(thread: Thread, lost: UserEntry[]) {
     if (!lost.length) return;
+    const inPage = !!this.host.inPage?.(thread), live = this.live();
     for (const e of lost) {
       e.mode = "queued";
       e.unsent = true;
