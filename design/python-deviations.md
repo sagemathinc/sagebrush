@@ -345,3 +345,36 @@ rounds the exact value once, so it gives the nearest 10-bit float.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/python-deviations.test.ts`.
+
+## NumPy and pandas: more values nearer to the exact one
+
+| Input | Reference | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.complex64(3+4j)**1.5` | `2.0000005+11.000001j` | `2+11j` | $(2 + i)^3 = 2 + 11i$ |
+| `np.complex64(1j)**100` | `1+2.9406276e-06j` | `1-6.1232338e-15j` | $i^{100} = 1$ |
+| `np.prod(a).real` with `a = np.array([[1.2+1.5j, 1+0.8j], [1, 1]], np.complex64).T` | `0.0` | `2.9802322387695312e-08` | `2.9802322387695312e-08` for the float32 entries |
+| `d.sum(axis=None)`, `d.mean(axis=None)` with `d = pd.DataFrame(np.array([[.25, 1.3, .1], [.4, .5, .6], [.7, .8, 1.1]]).T, dtype='float32')` | `5.7499995`, `0.63888884` | `5.75`, `0.6388889` | `5.75000000745...`, `0.63888888971...` |
+| `pd.DataFrame([r, r]).sum(axis=1)` with `r = [1e16, 1., 1e16, 0., 1., 1., -1., -1e16, -1e16]` | `0.0`, `0.0` | `2.0`, `2.0` | 2 |
+
+The references are NumPy 2.5.1 and pandas 3.1.0. In the two pandas sums only the order of the additions differs:
+Sagebrush's sum is the nearer one for these inputs, and pandas' is for some others.
+
+Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the CPU
+
+| Input | Reference | Sagebrush | Why |
+|---|---|---|---|
+| `np.fft.irfft(np.array([7+0j])[:0], n=4)` | four times `1.75`, but four times `2.25` with 9 in place of 7 | four zeros | The input is empty in both cases; padded with zeros, as documented, its transform is zero |
+| `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
+| `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
+| `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
+| `np.interp(1, [0, 361, 722, 1080, 1441, 1802, 2160, 2521], range(8), period=360)` | `4.0`, or `7.0` with the AVX2 and AVX-512 code turned off | `7.0` | Three knots coincide at 1, so the sort decides which one counts |
+| `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
+
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows no order is more right than
+the other; Sagebrush's doesn't depend on the CPU.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.

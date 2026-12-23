@@ -84,3 +84,33 @@ test("comments and named escapes inside f-string fields (Sage 10.10: SyntaxError
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
   assert.equal(out, "3\n\u4e00\n1 2 3\n");
 });
+
+test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => {
+  const src = [
+    "import warnings; warnings.simplefilter('ignore')",
+    "from fractions import Fraction",
+    "print(arctanh(RR(2)))",
+    "print(GF(65536, 'a')(['2', '1']))",
+    "print(GF(131072, 'a')(['-3', '0']))",
+    "u = var('u', domain='real'); print(log(1 + sqrt(u^6)).is_real())",
+    "print(is_prime(Fraction(7r, 2r)))",
+    "C, D = [codes.BCHCode(GF(2), 3, 2, offset=i) for i in (1, 2)]",
+    "print(C == D)",
+    "F.<a> = GF(9)",
+    "G, H = [codes.BCHCode(F, 8, d, primitive_root=a) for d in (2, 3)]",
+    "print(G == H)",
+    "K = GF(4, 'a')",
+    "print(codes.LinearRankMetricCode(matrix(K, [[1, 0]])).vector_form_of_matrix(matrix(K, 1, 0)).base_ring())",
+    "print((RR(-2)^RR(0.5)).imag().sign_mantissa_exponent())",
+    "print(GF(9, 'b', modulus=x^2 + 1).multiplicative_generator())",
+    // (the reasons: the same words, different dimensions, an element of order 8, and the nearest 53-bit sqrt(2))
+    "print(sorted(map(tuple, C)) == sorted(map(tuple, D)), G.dimension(), H.dimension())",
+    "print(GF(9, 'b', modulus=x^2 + 1).multiplicative_generator().multiplicative_order())",
+    "m = 6369051672525773; print((2*m - 1)^2 < 2*4^53 < (2*m + 1)^2)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  const sage = ["NaN", "a^2", "TypeError", "False", "TypeError", "False", "True", "Integer Ring", "(1, 6369051672525772, -52)", "2*b + 2"];
+  const sagebrush = ["0.549306144334055 + 1.57079632679490*I", "a", "1", "True", "False", "True", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
+  assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
+  assert.ok(sagebrush.every((l, i) => l !== sage[i]));
+});

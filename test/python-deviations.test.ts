@@ -160,3 +160,54 @@ test("SymPy: a nested root rounded once, to the nearest 10-bit float", () => {
   assert.equal(ours, 883 / 512); // SymPy: 884/512
   assert.ok(Math.abs(ours - 26.4 ** (1 / 6)) < Math.abs(884 / 512 - 26.4 ** (1 / 6)));
 });
+
+// (pandas is an optional package: from the repository's own copy)
+const PANDAS = `import sys\nsys.path.insert(0, ${JSON.stringify(__dirname + "/../../optional/pandas/py")})\nimport numpy as np, pandas as pd\n`;
+
+test("NumPy and pandas: more values nearer to the exact one", () => {
+  const out = run(PANDAS + [
+    "z, w = np.complex64(3+4j)**1.5, np.complex64(1j)**100",
+    "print(float(z.real)); print(float(z.imag)); print(float(w.imag))",
+    "print(float(np.prod(np.array([[1.2+1.5j, 1+0.8j], [1, 1]], np.complex64).T).real))",
+    "d = pd.DataFrame(np.array([[.25, 1.3, .1], [.4, .5, .6], [.7, .8, 1.1]]).T, dtype='float32')",
+    "print(float(d.sum(axis=None))); print(float(d.mean(axis=None)))",
+    "r = [1e16, 1., 1e16, 0., 1., 1., -1., -1e16, -1e16]",
+    "print(pd.DataFrame([r, r]).sum(axis=1).tolist()[1])",
+    "print(pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))['a'].tolist()[0])",
+  ].join("\n")).split("\n").map(Number);
+  // [Sagebrush, NumPy 2.5.1 or pandas 3.1.0, the exact value: rational arithmetic on the float entries]
+  const near: [number, number, number][] = [
+    [2, 2.000000476837158, 2],
+    [11, 11.00000095367431640625, 11],
+    [-6.123233765014039e-15, 2.9406276e-6, 0],
+    [2.9802322387695312e-8, 0, 2.9802322387695312e-8],
+    [5.75, 5.749999523162842, 5.750000007450581],
+    [0.6388888955116272, 0.6388888359069824, 0.6388888897167312],
+    [2, 0, 2],
+    [0.08163265138864517, 0.08163265883922577, 4 / 49],
+  ];
+  assert.deepEqual(out.map(Math.fround), near.map((r) => Math.fround(r[0])));
+  for (const [ours, reference, exact] of near) assert.ok(Math.abs(ours - exact) < Math.abs(reference - exact));
+});
+
+test("NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the reference's CPU", () => {
+  const out = run(PANDAS + [
+    "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",
+    "print(np.power(-0.0, 0.5), np.power([-0., -0.], [.5, .5]).tolist(), np.power([-0., -0.], .5).tolist())",
+    "s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3",
+    "print(g.sum().tolist(), g.size().tolist(), [x.tolist() for _, x in g])",
+    "print(np.interp(1, [0, 361, 722, 1080, 1441, 1802, 2160, 2521], range(8), period=360))",
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "ax = plt.figure().add_subplot(projection='3d'); X, Y = np.meshgrid(range(3), range(3))",
+    "c = np.zeros((3, 3, 4)); c[..., 0] = np.arange(9).reshape(3, 3)/8; c[..., 3] = 1",
+    "p = ax.plot_surface(X, Y, np.zeros((3, 3)), facecolors=c, shade=False); ax.view_init(0, 90); plt.gcf().canvas.draw()",
+    "print((p.get_facecolor()[:, 0]*8).tolist())",
+  ].join("\n")).split("\n");
+  assert.deepEqual(out, [
+    "[0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 0.0]", // NumPy: 1.75 four times, 2.25 four times
+    "0.0 [0.0, 0.0] [-0.0, -0.0]", // NumPy: -0.0 first, then the same
+    "[1, 2] [1, 1] [[1], [2]]", // pandas: [1, 5], then the same
+    "7.0", // NumPy: 4.0 with AVX2 or AVX-512
+    "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
+  ]);
+});
