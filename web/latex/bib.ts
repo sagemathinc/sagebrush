@@ -5,7 +5,7 @@
 // bundled. Plain's style only (sorted by author, year and title; numbered labels); fields it has no place for are left
 // out, but a doi, an eprint and a url are shown, simply. Pure: test-latex-units.mjs checks it.
 
-import { PLAIN_MACROS, nameParts, plainBbl, titleCase } from "./bib-plain";
+import { PLAIN_MACROS, nameParts, plainBbl, titleCase, wrapLine } from "./bib-plain";
 type Entry = import("./bib-plain").Entry;
 /** `preamble`: each @preamble's text. */
 export type Bib = { entries: Map<string, Entry>; strings: Map<string, string>; preamble: string[] };
@@ -15,17 +15,8 @@ const macroName = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS), preamble: [] });
 
-/** `s` as BibTeX writes it to the .bbl: over 79 characters, broken at the last space up to the 80th (or the first after
- * it), the next line begun with two spaces. A "%" in it is a comment to that line's end only. */
-function bblLines(s: string): string {
-  const out: string[] = []; let at = 0, pad = "";
-  while (s.length - at + pad.length > 79) {
-    let p = s.lastIndexOf(" ", at + 79 - pad.length); if (p - at + pad.length < 3) p = s.indexOf(" ", at + 80 - pad.length);
-    if (p < 0) break;
-    out.push(pad + s.slice(at, p)); at = p + 1; pad = "  ";
-  }
-  return [...out, pad + s.slice(at)].map((l) => l.replace(/ +$/, "")).join("\n");
-}
+/** `s` as BibTeX writes it to the .bbl, its long lines broken: a "%" in it is a comment to that line's end only. */
+const bblLines = (s: string) => wrapLine(s).replace(/ +$/gm, "").replace(/\n$/, "");
 /** Whether TeX reads the groups in these lines as closed (a comment's braces are none): a @preamble with one left open
  * would take the list after it. */
 const closed = (s: string) => { let d = 0; for (const m of s.matchAll(/\\[^]|%.*|[{}]/g)) if (m[0] === "{") d++; else if (m[0] === "}" && --d < 0) return false; return d === 0; };
