@@ -255,7 +255,7 @@ for (const [f, bytes] of libChunkFiles) writeFileSync(join(DIST, f), bytes);
 libManifest.tzdata = tz.ref;
 mkdirSync(join(DIST, "lib", "tzdata"), { recursive: true });
 for (const [f, bytes] of tz.files) writeFileSync(join(DIST, f), bytes);
-console.log(`zone data: tzdata ${tz.ref.version}, ${tz.files.size - 1} zone files (${([...tz.files.values()].reduce((n, b) => n + b.length, 0) / 1e3).toFixed(0)} kB), index ${(tz.ref.size / 1e3).toFixed(0)} kB`);
+console.log(`zone data: tzdata ${tz.ref.version}, ${tz.files.size - 1} packs of zones (${([...tz.files.values()].reduce((n, b) => n + b.length, 0) / 1e3).toFixed(0)} kB), index ${(tz.ref.size / 1e3).toFixed(0)} kB`);
 const LIB_CHUNKS = [...libChunkFiles.keys(), ...tz.files.keys()];
 // (background loading's table, web/preload.ts: each library group's chunk files and bytes, each mode's groups, and the
 // group of each top-level module's entry file (`a/__init__.py` or `a.py`), from this manifest, so the page fetches

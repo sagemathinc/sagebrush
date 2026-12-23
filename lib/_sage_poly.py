@@ -21,7 +21,7 @@ def _norm(c):
     """A coefficient as an int when integral, else a Sage Rational."""
     if isinstance(c, int):
         return int(c)
-    f = _F(c)
+    f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement") else c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
@@ -260,6 +260,9 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
+            return x._is_rational() and (self._field or x.is_integer())
         try:
             return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
         except Exception:
@@ -2609,6 +2612,13 @@ class Polynomial:
             ([], [])
             sage: sorted((x^2 - 2).roots(QuadraticField(2, 'a')), key=str)
             [(-a, 1), (a, 1)]
+
+        A root far below 1 is kept to RR's precision; Sage 10.10 returns 0.0
+        here, an intentional divergence (design/sage-deviations.md, "Roots that
+        Sage rounds below its own precision")::
+
+            sage: (x - 1/2^125).roots(RR)  # sagebrush only
+            [(2.35098870164458e-38, 1)]
         """
         R = ring if ring is not None else self._ring._base
         sa = _sa()
