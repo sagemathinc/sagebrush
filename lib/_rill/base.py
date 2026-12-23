@@ -594,6 +594,9 @@ def unary(sess, call, op, x):
         return _match_op(sess, call, [(None, x)], arith)
     if x.type == "character":
         raise RError("invalid argument to unary operator", call)
+    if x.type == "logical" and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+        # (R 4.5.3 gives it names beside its dimnames, a value Rill has no form for)
+        raise NotSupported("the sign of a logical array of one dimension")
     rtype = "complex" if x.type == "complex" else ("integer" if x.type in ("logical", "integer") else "double")
     with mem.reserve(len(x.data), rtype, (len(x.data), rtype)):
         data = coerce(x, rtype)
@@ -629,6 +632,8 @@ _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a,
 
 def compare(sess, call, args, op=None):
     """A comparison; op is the operator when call names a method (Ops.Date's `<.default`(d, m))."""
+    if any(_factor_kind(v) for _, v in args):
+        return _lazy("group", "compare")(sess, call, args)
     if any(has_class(v, "Date") for _, v in args):
         from .dates import comparison
         return comparison(sess, call, args)
@@ -821,6 +826,8 @@ def _c_use_names(v):
 
 
 def combine(sess, call, args):
+    if any(_factor_kind(v) for _, v in args):
+        return _lazy("group", "c")(sess, call, args)
     if any(has_class(v, "Date") for _, v in args):
         from .dates import combine_dates
         return combine_dates(sess, call, args)
@@ -1168,6 +1175,11 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         from .tables import print_table
         print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap, right is False)
         return
+    if isinstance(v, (RVector, RList)) and v.attrs and "dim" in v.attrs and (isinstance(v, RList) or "call" in v.attrs):
+        # (by()'s value, and a list of one dimension: group.py)
+        from .group import print_grouped
+        if print_grouped(sess, v, digits):
+            return
     if frames.is_df(v):
         # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
         v, omitted = frames.print_head(v, sess.options["max.print"])
@@ -1400,6 +1412,9 @@ def _printable_list_leaf(v):
     if "match.length" in v.attrs:
         return set(v.attrs) <= MATCH_ATTRS
     from .mat import dims
+    if set(v.attrs) == {"dim", "dimnames"} and len(v.attrs["dim"]) == 1:
+        from .group import printable_extent
+        return printable_extent(v)
     return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
 
@@ -1844,6 +1859,8 @@ def _lazy(module, name):
             from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
+        elif module == "group":
+            from .group import ENTRIES
         elif module == "textfns":
             from .textfns import ENTRIES
         else:
@@ -2107,6 +2124,16 @@ parent_frame_ = _lazy("envs", "parent.frame")
 nargs_ = _lazy("envs", "nargs")
 as_list_ = _lazy("envs", "as.list")
 eapply_ = _lazy("envs", "eapply")
+split_ = _lazy("group", "split")
+unsplit_ = _lazy("group", "unsplit")
+tapply_ = _lazy("group", "tapply")
+by_ = _lazy("group", "by")
+ave_ = _lazy("group", "ave")
+rowsum_ = _lazy("group", "rowsum")
+interaction_ = _lazy("group", "interaction")
+relevel_ = _lazy("group", "relevel")
+add_na_ = _lazy("group", "addNA")
+levels_assign_ = _lazy("group", "levels<-")
 # (function-call frames: sysframes.py)
 sys_nframe_ = _lazy("sysframes", "sys.nframe")
 Tailcall_ = _lazy("sysframes", "Tailcall")
@@ -2247,6 +2274,16 @@ FORMALS = {
     "is.factor": Closure("x", required=("x",)),
     "is.ordered": Closure("x", required=("x",)),
     "droplevels": Closure("x", DOTS, required=("x",)),
+    # (grouping, group.py: no argument is required here, as each method's own error names it)
+    "split": Closure("x", "f", "drop", "sep", "lex.order", DOTS),
+    "unsplit": Closure("value", "f", "drop"),
+    "tapply": Closure("X", "INDEX", "FUN", DOTS, "default", "simplify"),
+    "by": Closure("data", "INDICES", "FUN", DOTS, "simplify"),
+    "ave": Closure("x", DOTS, "FUN"),
+    "rowsum": Closure("x", "group", "reorder", "na.rm", DOTS),
+    "interaction": Closure(DOTS, "drop", "sep", "lex.order"),
+    "relevel": Closure("x", "ref", DOTS),
+    "addNA": Closure("x", "ifany"),
     "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
@@ -2666,6 +2703,17 @@ BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
 BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
+# grouping (group.py)
+BUILTINS["split"] = split_
+BUILTINS["unsplit"] = unsplit_
+BUILTINS["tapply"] = tapply_
+BUILTINS["by"] = by_
+BUILTINS["ave"] = ave_
+BUILTINS["rowsum"] = rowsum_
+BUILTINS["interaction"] = interaction_
+BUILTINS["relevel"] = relevel_
+BUILTINS["addNA"] = add_na_
+BUILTINS["levels<-"] = levels_assign_
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
 BUILTINS["gl"] = gl_

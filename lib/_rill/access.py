@@ -58,7 +58,7 @@ def _shape(v, names_with_dim=True):
 def names_or_1d(v):
     """names(v): its names, or a one-dimensional array's (a table's) dimnames, R 4.5.3."""
     nm = _names(v)
-    if nm is None and isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
+    if nm is None and isinstance(v, (RVector, RList)) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
         dn = v.attrs.get("dimnames")
         if isinstance(dn, RList) and len(dn.data) == 1 and isinstance(dn.data[0], RVector):
             return dn.data[0]
