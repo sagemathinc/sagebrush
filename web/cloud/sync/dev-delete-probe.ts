@@ -23,7 +23,7 @@
 //   cleanup  empties both, whatever state a run left them in; to be repeated until it answers ok (again 70 minutes).
 //
 // A run killed on the way leaves at most its two volumes, 14 small objects of made-up data each (the staged ones expire
-// at 2 days); every run leaves two volume objects' few rows, which say "deleted".  And the runner has written down the run id that cleanup needs.
+// at 2 days); the two volume objects keep a few rows for good, saying "deleted" once both are emptied.  And the runner has written down the run id that cleanup needs.
 //
 // It calls the volume's purge itself: the registry's alarm and an account's purge are not exercised.
 import { same } from "../../sync-protocol/protocol.ts";

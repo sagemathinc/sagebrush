@@ -220,13 +220,13 @@ export function check(text, { enabled = false } = {}) {
   for (const x of checkD1Step(dj, { mode: "dev", token: "CF_DEV_WORKER_TOKEN", input: "migrations_applied", after: ["npm ci --ignore-scripts", "dev-state.mjs prior", "attempt.mjs start"] })) fail(x);
   if (lines.filter((l) => /inputs\.migrations_applied\b/.test(l)).length !== 2 || !pj.includes("          ACK: ${{ inputs.migrations_applied }}")) fail("migrations_applied doesn't reach exactly plan's decision (ACK) and deploy's D1 migrations step (MIGRATIONS)");
   for (const x of checkKeysJob(jobs)) fail(x);
-  // (the probe of DEV: its whole job, to the letter; its two inputs in its one step's env only)
+  // (the probe of DEV: its whole job, to the letter; its two inputs in its own steps only)
   if ((jobs["dev-probe"] ?? []).map(([, l]) => l).filter((l) => l.trim() && !/^ *#/.test(l)).join("\n") !== DEV_PROBE_JOB) fail("job dev-probe isn't exactly DEV_PROBE_JOB");
-  const code = lines.filter((l) => !/^\s*#/.test(l)).join("\n");
-  if (code.split("inputs.probe").length !== 4) fail("the inputs probe and probe_run are used outside dev-probe's steps");
-  if (code.split("'dev-probe'").length !== 3) fail("the mode dev-probe is named outside plan's and dev-probe's if:");
-  // (an input by its own name only: inputs['probe_run'], inputs.* or toJSON(inputs) would pass the rules above)
-  if (/\binputs\s*\[|\binputs\s*\.\s*\*|\binputs\s*\)|\binputs\s*\}\}/.test(code)) fail("the inputs are used other than each by its name");
+  // (on the whole text, comments too: Actions substitutes an expression in a run: script's comment as well)
+  if (text.split("inputs.probe").length !== 4) fail("the inputs probe and probe_run are used outside dev-probe's steps");
+  if (text.split("'dev-probe'").length !== 3) fail("the mode dev-probe is named outside plan's and dev-probe's if:");
+  // (an input by its own name only: inputs['probe_run'], inputs.*, toJSON(inputs) or the event itself would pass the rules above)
+  if (/\binputs\s*\[|\binputs\s*\.\s*\*|\(\s*inputs\s*[,)]|\binputs\s*\}\}|\bgithub\s*(?:\[|\.\s*(?:event\b|\*))|\(\s*github\s*[,)]/.test(text)) fail("the inputs are used other than each by its name");
   for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);
   if (deployModes !== paired) fail(`${deployModes - paired} of ${deployModes} inputs.mode == 'deploy' tests don't also take a schedule event (github.event_name == 'schedule' || ...)`);
   return problems;

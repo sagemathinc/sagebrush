@@ -58,7 +58,7 @@ if (record.cleanup) console.log("no answer: a cleanup was sent"), record.cleanup
 // (the one line to read: what passed, what didn't, and what that says about the switch)
 const bad = record.steps.filter((s) => s.ok !== true).map((s) => s.what);
 const why = bad.length ? `failed: ${bad.join("; ")}` : a.answered ? "its answer isn't this run's, or isn't this deployment's" : `no answer (${a.status ?? a.error})`;
-const says = op === "cleanup" ? "" : !record.pass ? "; deletes may NOT be switched on for DEV" : op === "run" ? "; deletes may be switched on for DEV only once this run's check passes too" : a.ran === a.version ? "; its run passed on the same deployment: deletes may be switched on for DEV" : `; its run passed on another deployment, ${a.ran}: deletes may be switched on for DEV only if volume.ts, r2-delete.mjs and r2-auth.mjs (web/cloud/sync) are the same in both`;
+const says = op === "cleanup" ? "" : !record.pass ? "; deletes may NOT be switched on for DEV" : op === "run" ? "; deletes may be switched on for DEV only once this run's check passes too" : a.ran === a.version ? "; its run passed on the same deployment: deletes may be switched on for DEV" : `; its run passed on another deployment, ${a.ran}: deletes may be switched on for DEV only if volume.ts, r2-delete.mjs and r2-auth.mjs (web/cloud/sync) are the same in both, and no R2_PARENT_ secret changed between them`;
 record.result = `RESULT: ${op} ${record.pass ? "PASSED" : "DID NOT PASS"}, ${record.steps.length - bad.length} of ${record.steps.length} steps${record.pass ? "" : `; ${why}`}${says} (run ${run}, deployment ${a.version})`;
 save();
 console.log(record.result);
@@ -66,6 +66,7 @@ if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMM
 console.log(`not covered: ${NOT_COVERED}`);
 if (op === "run" && record.pass) console.log(`next: OP=check RUN=${run} in 70 minutes to 40 hours`);
 else if (a.again) console.log(`next: OP=check RUN=${run} again (the volumes are as they were), within 40 hours of the run`);
+else if (op === "run" && record.steps.length && !record.steps.some((s) => s.what === "cloud volumes are on")) console.log("nothing was made: no cleanup is needed");
 else if (op !== "cleanup" || !record.pass) console.log(`next: OP=cleanup RUN=${run} in 70 minutes or more, and again until it passes`);
 console.log(`record: ${file}`);
 process.exit(record.pass ? 0 : 1);

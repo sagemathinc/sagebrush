@@ -294,13 +294,13 @@ try {
   ok(done.code === 0 && !done.out.includes("next:") && done.out.includes("\nRESULT: cleanup PASSED, 3 of 3 steps (run "), "the runner's cleanup finishes: " + done.out);
   const denied = await runner({ OP: "check", RUN: run, DEV_AUTH_TOKEN: "wrong-token" }), wrongVersion = await runner({ OP: "run", DEV_AUTH_TOKEN: TOKEN, EXPECT_VERSION: "another" });
   ok(denied.code === 1 && denied.out.includes("DID NOT PASS, 0 of 0 steps; no answer (404); deletes may NOT be switched on for DEV"), "a wrong token: fails, with the status");
-  ok(wrongVersion.code === 1 && wrongVersion.out.includes("1 of 2 steps; failed: this is the deployment expected; deletes may NOT be switched on"), "another deployment than the one expected: the run fails: " + wrongVersion.out);
+  ok(wrongVersion.code === 1 && wrongVersion.out.includes("1 of 2 steps; failed: this is the deployment expected; deletes may NOT be switched on") && wrongVersion.out.includes("nothing was made: no cleanup is needed") && !wrongVersion.out.includes("next:"), "another deployment than the one expected: the run fails: " + wrongVersion.out);
   ok((await runner({ OP: "delete-cleanup", RUN: run, DEV_AUTH_TOKEN: TOKEN, EXPECT_VERSION: "another" })).code === 0, "a cleanup passes whichever deployment answers, and takes the workflow's name");
   const nowhere = await runner({ OP: "run", DEV_AUTH_TOKEN: TOKEN, PROBE_ORIGIN: "http://127.0.0.1:1" });
   ok(nowhere.code === 1 && /run id: [0-9a-f]{16}/.test(nowhere.out) && nowhere.out.includes("no answer: a cleanup was sent"), "nothing answers: fails, the run id still printed");
   // (no answer: one cleanup is sent; an answered failure sends none.  And a failure's line names the step; and the job's summary)
   {
-    const asked = [], reply = createServer((req, res) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { const { op, run } = JSON.parse(t); asked.push(op); if (op === "run" && hangUp) return req.socket.destroy(); if (lie) return res.end(JSON.stringify({ op, run, version: "v-1", pass: true, steps: [{ what: "one", ok: true }], ran: "v-1", ...lie })); res.end(JSON.stringify({ op, run, version: "v-1", pass: op !== "run", steps: [{ what: "one", ok: true }, { what: "two", ok: op !== "run", secret: "x" }] })); }); });
+    const asked = [], reply = createServer((req, res) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { const { op, run } = JSON.parse(t); asked.push(op); if (op === "run" && hangUp) return req.socket.destroy(); if (lie) return res.end(JSON.stringify({ op, run, version: "v-1", pass: true, steps: [{ what: "one", ok: true }], ran: "v-1", ...lie })); res.end(JSON.stringify({ op, run, version: "v-1", pass: op !== "run", steps: [{ what: "one", ok: true }, { what: "two", ok: op !== "run", extra: "not-for-the-record" }] })); }); });
     let hangUp = true, lie = null;
     await new Promise((r) => reply.listen(0, "127.0.0.1", r));
     const env = { OP: "run", DEV_AUTH_TOKEN: TOKEN, OUT_DIR: mkdtempSync(join(tmpdir(), "delete-probe-")), PROBE_ORIGIN: `http://127.0.0.1:${reply.address().port}`, GITHUB_STEP_SUMMARY: join(dir, "../" + randomUUID()) };
@@ -317,14 +317,14 @@ try {
     ok(same.code === 0 && same.out.includes("RESULT: check PASSED, 1 of 1 steps; its run passed on the same deployment: deletes may be switched on for DEV (run"), "a passed check's line: " + same.out);
     lie = { ran: "v-0" };
     const moved = await runner(ask);
-    ok(moved.code === 0 && moved.out.includes("its run passed on another deployment, v-0: deletes may be switched on for DEV only if volume.ts, r2-delete.mjs and r2-auth.mjs (web/cloud/sync) are the same in both (run"), "a deploy between the two: the line says what must be the same: " + moved.out);
+    ok(moved.code === 0 && moved.out.includes("its run passed on another deployment, v-0: deletes may be switched on for DEV only if volume.ts, r2-delete.mjs and r2-auth.mjs (web/cloud/sync) are the same in both, and no R2_PARENT_ secret changed between them (run"), "a deploy between the two: the line says what must be the same: " + moved.out);
     lie = { version: "v-9" };
     ok((await runner(ask)).code === 1, "a check answered by another deployment: a failure");
     lie = { pass: false, again: true, steps: [{ what: "one", ok: false }] };
     ok((await runner(ask)).out.includes("next: OP=check RUN=0123456789abcdef again"), "a check to repeat says so, not a cleanup");
     lie = null;
     const sum = readFileSync(env.GITHUB_STEP_SUMMARY, "utf8");
-    ok(sum.includes(LINE) && !sum.includes(TOKEN) && !readdirSync(env.OUT_DIR).some((f) => readFileSync(join(env.OUT_DIR, f), "utf8").includes("secret")), "the summary has the line, and no token; a record only its own fields");
+    ok(sum.includes(LINE) && !sum.includes(TOKEN) && !readdirSync(env.OUT_DIR).some((f) => readFileSync(join(env.OUT_DIR, f), "utf8").includes("not-for-the-record")), "the summary has the line, and no token; a record only its own fields");
     // (an answer that says it passed, but not of a step, or not of this run: no pass)
     lie = { steps: [{ what: "one", ok: false }] };
     ok((await runner(env)).code === 1, "an answer that passes over a failed step: a failure");
