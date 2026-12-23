@@ -10,6 +10,8 @@ const CLI = __dirname + "/../src/cli.js";
 const run = (code: string) => execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
 const REFUSED = "this operation on string arrays is not supported by sagebrush's numpy yet (string arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, isin and printing)";
 
+// (a number array and a text one have no sum: NumPy 2.5.1's UFuncTypeError)
+const NO_ADD = "ufunc 'add' did not contain a loop with signature matching types (dtype('float64'), dtype('<U2')) -> None";
 test("string arrays refuse, in words, the operations they don't have", () => {
   const got = run([
     "import numpy as np",
@@ -24,11 +26,11 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "]):",
     "    try:",
     "        r = f(); print(k, 'no error', repr(r))",
-    "    except NotImplementedError as e:",
+    "    except (NotImplementedError, TypeError) as e:",
     "        print(k, e)",
   ].join("\n"));
   assert.equal(got.length, 18);
-  for (const [k, line] of got.entries()) assert.equal(line, `${k} ${REFUSED}`, `call ${k}`);
+  for (const [k, line] of got.entries()) assert.equal(line, `${k} ${k === 6 ? NO_ADD : REFUSED}`, `call ${k}`);
 });
 
 // (np.nextafter refuses a string operand as NumPy 2.5.1 does, by its TypeError (B1410), not as an unsupported operation)
@@ -52,7 +54,7 @@ test("a string dtype reaches no numeric operation: a typed array is never made o
     "for f in [lambda: np.eye(2, dtype=d), lambda: np.frombuffer(b'abcd', dtype=d), lambda: np.array([1.5]).view() + np.zeros(1, d)]:",
     "    try:",
     "        f(); print('no error')",
-    "    except NotImplementedError as e:",
+    "    except (NotImplementedError, TypeError) as e:",
     "        print('refused')",
   ].join("\n"));
   assert.deepEqual(got, ["True True True", "refused", "refused", "refused"]);
