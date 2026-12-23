@@ -25,7 +25,7 @@ test("exception_fields_cases.out is what CPython 3.14.10 prints", (t) => {
   assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8" }), readFileSync(OUT, "utf8"));
 });
 
-// CPython loses the slots of such a copy, and raises TypeError where the class's own __init__ can't be called with args
+// CPython loses the slots of such a copy, and calls the class's own __init__ with args, which can raise or change them
 // (design/python-deviations.md); Sagebrush keeps both.
 test("a copy or a pickle keeps an exception's __slots__, and one whose __init__ takes other arguments than args", () => {
   const src = `
@@ -72,4 +72,11 @@ print("slots ok")
 `;
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", src], { encoding: "utf8" });
   assert.equal(out, ["F", "O", "I", "S", "T", "Y", "U", "D", "N", "slots"].map((n) => `${n} ok\n`).join(""));
+});
+
+test("a copy has the fields, args and __dict__ of the original, whatever its class's __init__ takes; pickles of earlier versions load", () => {
+  assert.equal(
+    execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), join(ROOT, "test/exception_copy_cases.py")], { encoding: "utf8" }),
+    readFileSync(join(ROOT, "test/exception_copy_cases.out"), "utf8"),
+  );
 });

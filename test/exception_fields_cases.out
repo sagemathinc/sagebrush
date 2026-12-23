@@ -143,3 +143,57 @@ attribute name must be string, not 'int'
 [Errno 1] a: None -> None (<class 'PermissionError'>, (1, 'a', None, None, None))
 __traceback__ must be a traceback or None
 getset_descriptor True
+1 (3, 'x', '{}', '[Errno 3] x', (3, 'x'), MI(3, 'x'))
+1 f None f ((3, 'x', 'f'),) [Errno 3] x: 'f'
+1 n m None {} n (('m',), {'name': 'n'})
+1 3 {} (<class 'OSError'>, <class 'ValueError'>)
+2 {} (('m',),)
+2 {'name': None} (('m',), {'name': None})
+2 {'path': None} (('m',), {'path': None})
+2 {'name_from': None} (('m',), {'name_from': None})
+2 {'name': 'a', 'path': None} (('m',), {'name': 'a', 'path': None})
+2 {} (('m',), {'args': ('m',)}) {'args': ('m',)}
+2 {'name': None} (('m',), {'name': None, 'args': ('m',)}) {'name': None, 'args': ('m',)}
+2 {'obj': None} (('m',), {'args': ('m',)}) {'args': ('m',)}
+2 {'name': 'a', 'obj': 5} (('m',), {'name': 'a', 'args': ('m',)}) {'name': 'a', 'args': ('m',)}
+2 {} (('m',),)
+2 {'name': None} (('m',),)
+2 {'name': 'a'} (('m',),)
+9 ValueError ((1,), {})
+9 ((1,),)
+9 ImportError ((1,), {})
+9 ((1,),)
+9 OSError ((1,), {})
+9 ((1,),)
+9 AttributeError ((1,), {'args': (1,)})
+9 ((1,), {'args': (1,)})
+9 NameError ((1,), {})
+9 ((1,),)
+9 KeyError ((1,), {})
+9 ((1,),)
+9 StopIteration ((1,), {})
+9 ((1,),)
+9 SyntaxError ((1,), {})
+9 ((1,),)
+setstate {}
+10 {'name': 'n'} n
+10 (2,) 42 2 ValueError(2)
+10 [Errno 1] a: 'f' 1 {'errno': 9, 'strerror': 'b', 'filename': 'g'} (<class 'PermissionError'>, (1, 'a', 'f'), {'errno': 9, 'strerror': 'b', 'filename': 'g'})
+10 m (f, line 1) 1 m
+11 b a [Errno 1] x: 'a' -> 'b' (1, 'x')
+11 b a 1 [Errno 1] x: 'a' -> 'b'
+11 b a 1 x [Errno 1] x: 'a' -> 'b'
+11 1 a [Errno 1] x: 'a' -> 'b'
+11 1 x [Errno 1] x (1, 'x')
+12 None
+12 q {} x err 0 1 can't translate character '\x78' in position 0: err
+12 None
+12 ascii {} (<class 'UnicodeDecodeError'>, ('ascii', b'x', 0, 1, 'r'), {})
+12 None "'ascii' codec can't decode byte 0x78 in position 0: <NULL>"
+12 None ''
+12 None ''
+12 ascii {} (<class 'UnicodeEncodeError'>, ('ascii', 'x', 0, 1, 'r'), {})
+12 None "'ascii' codec can't encode character '\\x78' in position 0: <NULL>"
+12 None ''
+12 None ''
+b TypeError: cannot delete __dict__ TypeError: __traceback__ must be a traceback or None ValueError()

@@ -81,3 +81,36 @@ x = ValueError(); x.__traceback__ = None
 try: x.__traceback__ = 5
 except TypeError as y: print(y)
 print(type(vars(BaseException)["__traceback__"]).__name__, x.with_traceback(None) is x)
+
+# more than one exception base, fields given as None, entries of __dict__ with a field's name, __init__ called again
+def e(f):
+    try: return f()
+    except BaseException as x: return "%s: %s" % (type(x).__name__, x)
+class MI(ValueError, OSError): pass
+class MJ(ValueError, ImportError): pass
+class MK(OSError, ValueError): pass
+
+class SL(ValueError): __slots__ = ("code",)
+class SA(AttributeError): __slots__ = ("code",)
+class RI(Exception):
+    def __setstate__(self, s): print("setstate", s); super().__setstate__(s)
+print("1", (lambda x: (x.errno, x.strerror, repr(vars(x)), str(x), x.args, x))(MI(3, "x")))
+x = MI(3, "x", "f"); print("1", x.filename, x.filename2, copy.copy(x).filename, x.__reduce__()[1:], str(x))
+x = MJ("m", name="n"); print("1", x.name, x.msg, x.path, vars(x), copy.copy(x).name, x.__reduce__()[1:])
+x = MK(3, "x"); print("1", x.errno, vars(x), type(x).__mro__[1:3])
+for kw in ({}, {"name": None}, {"path": None}, {"name_from": None}, {"name": "a", "path": None}): print("2", kw, e(lambda: ImportError("m", **kw).__reduce__()[1:]))
+for kw in ({}, {"name": None}, {"obj": None}, {"name": "a", "obj": 5}): print("2", kw, e(lambda: AttributeError("m", **kw).__reduce__()[1:]), e(lambda: AttributeError("m", **kw).__getstate__()))
+for kw in ({}, {"name": None}, {"name": "a"}): print("2", kw, e(lambda: NameError("m", **kw).__reduce__()[1:]))
+for T in (ValueError, ImportError, OSError, AttributeError, NameError, KeyError, StopIteration, SyntaxError):
+    x = T(1); vars(x); print("9", T.__name__, x.__reduce__()[1:]); x = T(1); print("9", x.__reduce__()[1:])
+x = RI(1); vars(x); copy.copy(x); x = RI(1); copy.copy(x)
+x = ImportError("m", name="n"); vars(x)["name"] = "fake"; print("10", x.__reduce__()[2], x.name)
+x = ValueError(1); vars(x)["args"] = 42; x.__init__(2); print("10", x.args, vars(x)["args"], str(x), repr(x))
+x = OSError(1, "a", "f"); vars(x).update(errno=9, strerror="b", filename="g"); print("10", str(x), x.errno, vars(x), x.__reduce__())
+x = SyntaxError("m", ("f", 1, 2, "t")); vars(x).update(msg="k", lineno=9); print("10", str(x), x.lineno, x.msg)
+x = OSError(1, "x", "a", None, "b"); x.__init__(3, "z", "c"); print("11", x.filename2, x.filename, str(x), x.args); x.__init__(5, "q"); print("11", x.filename2, x.filename, x.errno, str(x)); x.__init__("only"); print("11", x.filename2, x.filename, x.errno, x.strerror, str(x)); x.__init__(); print("11", x.errno, x.filename, str(x))
+x = OSError(1, "x"); x.__init__("only"); print("11", x.errno, x.strerror, str(x), x.args)
+x = UnicodeTranslateError("x", 0, 1, "err"); print("12", x.encoding); x.encoding = "q"; print("12", x.encoding, vars(x), x.object, x.reason, x.start, x.end, str(x)); del x.encoding; print("12", e(lambda: x.encoding))
+for T, a in ((UnicodeDecodeError, ("ascii", b"x", 0, 1, "r")), (UnicodeEncodeError, ("ascii", "x", 0, 1, "r"))):
+    x = T(*a); print("12", x.encoding, vars(x), x.__reduce__()); del x.reason; print("12", e(lambda: x.reason), repr(str(x))); del x.object; print("12", e(lambda: x.object), repr(str(x))); del x.encoding; print("12", e(lambda: x.encoding), repr(str(x)))
+print("b", e(lambda: delattr(ValueError(1), "__dict__")), e(lambda: ValueError().with_traceback(3)), repr(ValueError().with_traceback(None)))

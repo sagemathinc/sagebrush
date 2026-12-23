@@ -1,0 +1,26 @@
+N1 (None, ('m',), {})
+N2 (None, ('m',), {})
+L (23, ('msg',), {})
+Sh ('7', 5, {})
+Ro ('7', 'p', {})
+Fn ("[Errno 1] x: 'f'", 'mine', (1, 'x'), {})
+H (('0xf',), {})
+Dbl ((6,), {})
+Sd (7, {'code': 42}, ('v',))
+Se (7, 1, {'errno': 9, 'args': 3}, (1, 'x'), '[Errno 1] x')
+On ('[Errno 7] None', 7, None, (7, None), {})
+Nn ('q', ('m',), {})
+St (2, (1,), {})
+Mi (2, 'f', "[Errno 2] s: 'f'", {})
+Gr ('g', (ValueError(1),), ('g', [ValueError(1)]), {'extra': 3})
+Nw ((1, 2), {'b': 2})
+['b']
+state is not a dictionary
+state is not a dictionary
+state is not a dictionary
+state is not a dictionary
+refused $f_args
+refused $f_zz
+('q',) 42 {'note': 1}
+('q',) 42 n {}
+('q',) 7 {'code': 42}

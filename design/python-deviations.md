@@ -361,23 +361,27 @@ It shows only when `f` counts its calls or changes the state in place:
 the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
 `test/python-deviations.test.ts`.
 
-## An exception is copied with its slots, and without calling an `__init__` it can't call
+## An exception is copied with its slots, and without calling its class's own `__init__`
 
 `copy.copy`, `copy.deepcopy` and `pickle` make an exception again as `type(e)(*e.args)` and then set the entries of its
-`__dict__`. In CPython this fails for two ordinary kinds of class; Sagebrush copies both.
+`__dict__`. In CPython this fails, or gives another exception, for ordinary kinds of class; Sagebrush copies them.
 
 | Input | CPython 3.14.10 | Sagebrush |
 |---|---|---|
 | `class E(ValueError): __slots__ = ("code",)`; `e.code = 7`; `copy.copy(e).code` | AttributeError: the value is lost | `7` |
 | `class F(Exception)` with `def __init__(self, a, b): super().__init__(a); self.b = b`; `copy.copy(F(1, 2)).b` | TypeError: `__init__()` missing 1 required positional argument | `2` |
+| `class H(Exception)` with `def __init__(self, n): super().__init__(hex(n))`; `copy.copy(H(15)).args` | TypeError: `'str'` object cannot be interpreted as an integer | `('0xf',)` |
+| `class D(Exception)` with `def __init__(self, n): super().__init__(n * 2)`; `copy.copy(D(3)).args` | `(12,)` | `(6,)` |
 
 **Rule.** The values of a class's `__slots__` are added to the state that `__reduce__` returns, whose entries
-`__setstate__` sets as attributes. Where the class's own `__init__`, a Python function, can't be called with `e.args`,
-the exception is made without it (`copyreg.__newobj__`), and its `args` and built-in fields (`errno`, `lineno`, ...) are
-in the state too. Any other exception is reduced as CPython's, and its `__init__` runs again.
+`__setstate__` sets as attributes. An exception whose class has its own `__init__`, a Python function, is made without
+it (`copyreg.__newobj__`), as `pickle` makes any other object, and its built-in fields (`errno`, `lineno`, ...) are in the
+state too. (Not one whose own `__new__` can't take `e.args`.) Where `__dict__` has an entry with the name of a slot or
+a field, the state is `(__dict__, the rest, None)`. Any other exception is reduced as CPython's.
 
 **Proof.** `copy` documents a new object with the same contents; the copies above have the same `args`, fields, slots and
-`__dict__` as the original. Both pickles load in CPython too. Pinned by `test/exception-fields.test.ts`.
+`__dict__` as the original. The pickles load in CPython too, but those whose state is three items. Pinned by
+`test/exception-fields.test.ts`.
 
 ## SciPy: the more accurate value, and input it refuses
 

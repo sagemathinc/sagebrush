@@ -163,6 +163,12 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     const up = bases.find((b: any) => b.$excFields === true) as any;
     const proto = Object.create(up === undefined ? null : up.$ctor.prototype);
     if (up !== undefined) (cls as any).$excFields = true;
+    // (another base's fields too, class E(ValueError, OSError): one prototype, so its accessors copied)
+    for (const b of bases as any[]) {
+      if (b === up || b.$excFields !== true) continue;
+      for (let q = b.$ctor.prototype; q !== null; q = Object.getPrototypeOf(q))
+        for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(q))) if ((d as any).get !== undefined && !(k in proto)) Object.defineProperty(proto, k, d as any);
+    }
     Object.defineProperty(proto, "$cls", { value: cls, writable: true, enumerable: true, configurable: true });
     Ctor = function () {} as any;
     Ctor.prototype = proto;
@@ -1448,6 +1454,8 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
+    // (an exception's is a C descriptor's, which refuses)
+    if (t.$mro.includes(T.BaseException as any)) raise(T.TypeError, "cannot delete __dict__");
     detachInstanceDict(o);
     for (const k of attrNames(o)) delete o[k];
     return;
@@ -2197,6 +2205,7 @@ const instanceDicts = new WeakMap<object, PyDict>();
 function forgetKeyObject(o: any, name: string): void {
   instanceDicts.get(o)?.$orig?.delete(name);
 }
+export const instanceDictMade = (o: any): boolean => instanceDicts.get(o) !== undefined;
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {
