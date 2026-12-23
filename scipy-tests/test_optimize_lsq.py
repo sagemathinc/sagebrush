@@ -187,3 +187,13 @@ for method in ('trf', 'lm'):
 for s in (1e-320, 1e-300, 1e-160, 1e160, 1e300, 1e308):
     for x0 in (0., 1., 1e-320, 1e300):
         row(f'range {s} {x0}', lambda: least_squares(lambda x: s*(x - 2), [x0], method='lm'))
+
+# The names of keyword arguments are the residual function's own.
+def named(p, x, self, fun):
+    return p[0]*x - self + fun
+
+
+kw = {'x': np.array([1., 2.]), 'self': np.array([3., 6.]), 'fun': 0.}
+for method in ('trf', 'lm'):
+    for jac in ('2-point', '3-point', lambda p, x, self, fun: x[:, None]):
+        row(f'names {method} {callable(jac) or jac}', lambda: least_squares(named, [1.], jac=jac, method=method, kwargs=kw))

@@ -576,7 +576,7 @@ class VectorFunction:
         self.workers = workers
         self.x = None
 
-    def evaluate(self, x, *args, **kwargs):
+    def evaluate(self, x, /, *args, **kwargs):
         # A copy: the function may return one buffer from every call, which
         # makes SciPy's differences vanish (a stated difference).
         return np.array(np.atleast_1d(self.fun(x, *args, **kwargs)))
