@@ -80,6 +80,14 @@
   "owner": "the LaTeX preview's TikZ",
   "reason": "an unsupported feature, not a cap: a line cap TikZ doesn't have is named, not drawn"
  },
+ "web/latex/engine/tikz.mjs :: dim :: case \"regular polygon sides\": { const n = num(val); if (!(Number.isInteger(n) && n >= 3 && n <= TIKZ_LIMITS.ITEMS)) fail(\"a regular polygon's sides the preview doesn't draw: \" + val); st.polySides = n; return; } #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX preview's TikZ",
+  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
+ },
  "web/latex/engine/tikz.mjs :: evalMath :: if (s.length > TIKZ_LIMITS.EXPR_LEN) fail(\"an expression over \" + TIKZ_LIMITS.EXPR_LEN + \" characters\"); #0": {
   "class": "1",
   "disposition": {
