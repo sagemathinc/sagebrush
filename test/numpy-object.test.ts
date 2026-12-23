@@ -69,6 +69,25 @@ test("object arrays: arrays cut off by shape discovery broadcast as in NumPy 2.5
   ]);
 });
 
+// (a .flat into one element is stored whole by an integer index, a tuple of them or (); only an Ellipsis, a 0-d
+// view, broadcasts it: NumPy 2.5.1's answers)
+test("object arrays: one element set to a .flat", () => {
+  const code = `import numpy as np
+for key in [0, (0,), (np.array(0),), (0, ...)]:
+    a = np.empty(1, object); x = np.array([[9]]); a[key] = x.flat; print(type(a[0]).__name__)
+for key in [(), ...]:
+    for x in [np.array([9]), np.array([1, 2]), np.array(['w'])]:
+        a = np.empty((), object)
+        try: a[key] = x.flat; print(type(a.item()).__name__)
+        except ValueError as e: print(e)`;
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, [
+    "flatiter", "flatiter", "flatiter", "int",
+    "flatiter", "flatiter", "flatiter",
+    "int", "could not broadcast input array from shape (2,) into shape ()", "str",
+  ]);
+});
+
 // (shared sublists make the walk's levels grow as 2**depth from a few bytes: each level is admitted, as the
 // array it becomes, before it is built, so a lowered element limit refuses at once, with MemoryError)
 test("object arrays: discovery of shared sublists is admitted level by level (elements lowered to 2**16)", { timeout: 60_000 }, async () => {
