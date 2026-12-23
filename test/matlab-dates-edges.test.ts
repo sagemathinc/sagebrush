@@ -58,6 +58,27 @@ test("ranges of durations and datetimes: rounding in the step keeps the end, a t
   ]);
 });
 
+test("a range made again from its own times keeps its last one, in both directions", () => {
+  const again = (t: string, d: string, n: number) => `isequal(feval(@(x, d) [numel(x) numel(x(2):d:x(end)) numel(x(end):-d:x(2))], ${t}:${d}:${t}+${n}*${d}, ${d}), [${n + 1} ${n} ${n}])`;
+  checks([
+    again("datetime(2024, 1, 1)", "milliseconds(0.1)", 12),
+    again("datetime(2024, 1, 1)", "seconds(1/60)", 5),
+    again("datetime(2024, 3, 5, 1, 2, 3.4567)", "milliseconds(0.1)", 12),
+    again("datetime(2024, 3, 5, 1, 2, 3.4567)", "seconds(2^-16)", 9),
+  ]);
+  // (every part of a range, for dates whose times are stored in steps of 2^-13 to 2^-5 ms)
+  assert.deepEqual(run([
+    "bad = 0; for y = [1995 2024 2040 2200 9999], for s = [1/60 1/44100 2^-16 1e-3/3 .7 1 3600/7]",
+    "  d = seconds(s); if y == 9999 && s < .01, continue, end",
+    "  x = datetime(y, 3, 5, 1, 2, 3.4567) + (0:15)*d;",
+    "  for i = 1:3:13, for j = i+1:4:16",
+    "    bad = bad + (numel(x(i):d:x(j)) ~= j-i+1) + (numel(x(j):-d:x(i)) ~= j-i+1);",
+    "  end, end",
+    "end, end, disp(bad)",
+    "t = datetime(2120, 1, 1); z = datetime(2120, 1, 1, 23, 59, 59.999999); disp([numel(t:hours(1/7):z) numel(z:-hours(1):t)])",
+  ]).trim().split(/\s*\n\s*/), ["0", "168    24"]);
+});
+
 test("a time just before midnight stays in its day", () => {
   checks([
     `strcmp(datestr(${Z}, 'ddd yyyy-mm-dd'), 'Thu 2024-02-29') && weekday(${Z}) == 5`,

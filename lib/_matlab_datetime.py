@@ -1643,6 +1643,12 @@ def _range(a, st, b, exact=False):
     # are hours or days times their length in milliseconds, both ends rounded, twice)
     from fractions import Fraction
     slack = Fraction(np.spacing(abs(b)).item()) / 2 if exact else 2 * Fraction(np.spacing(max(abs(a), abs(b))).item())
+    if exact:
+        # (a start that is itself a sum, x(2) of a range x, was rounded too. Not one at a whole second; nor with a step
+        # that is a whole number of its last places, whose sums are exact, unless the end is stored more finely)
+        ua, ub = np.spacing(abs(a)).item(), np.spacing(abs(b)).item()
+        if a % 1000 and (_math.fmod(st, ua) or ua > ub):
+            slack += Fraction(ua) / 2
     slack += Fraction(np.spacing(abs(st)).item()) * (int(q) + 1) / 2
     n = int(((Fraction(b) - Fraction(a)) / Fraction(st) + slack / abs(Fraction(st))) // 1) + 1
     with _m._made((1, n), 8):
