@@ -18,7 +18,7 @@
     "differs": [
       "General pencils use a solve with b. A singular b or homogeneous generalized eigenvalues are supported only for selected diagonal and two-by-two problems. Order and vector phases can differ from LAPACK.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -49,7 +49,7 @@
     "differs": [
       "General pencils use a solve with b. A singular b or homogeneous generalized eigenvalues are supported only for selected diagonal and two-by-two problems. Order and vector phases can differ from LAPACK.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -76,7 +76,7 @@
     "differs": [
       "Driver choices share a solver.",
       "Eigenvectors can differ from SciPy's in sign (SciPy's default LAPACK driver is another one), and eigenvalues in their last bits.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -102,8 +102,9 @@
     ],
     "differs": [
       "Driver choices share a solver.",
+      "With rows as different in size as 1e200 and 1e-200 the small eigenvalues keep their digits; SciPy 1.18.1's can lose them.",
       "Eigenvalues can differ from SciPy's in their last bits.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -133,7 +134,7 @@
     "differs": [
       "No LinAlgWarning for an ill-conditioned matrix.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -164,6 +165,7 @@
     "differs": [
       "Banded systems use dense workspace.",
       "No LinAlgWarning for an ill-conditioned matrix.",
+      "A 1 x 1 matrix divides a stack of right-hand sides too; SciPy 1.18.1 raises ValueError.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
       "A float32 system (a and b both single precision) is computed in float64 and returned as float32; with a float64 or int64 b the result is float64, as SciPy's."
     ],
@@ -219,7 +221,8 @@
       }
     ],
     "differs": [
-      "A vector's 2-norm can differ from SciPy's (BLAS's) in its last bit."
+      "A vector's 2-norm can differ from SciPy's (BLAS's) in its last bit.",
+      "The Frobenius norm of a matrix whose entries' squares overflow or underflow is right without axis or keepdims; SciPy 1.18.1 gives inf or 0."
     ],
     "status": "partial",
     "see_also": [
@@ -272,7 +275,7 @@
       "gesdd and gesvd share a bidiagonal QR solver.",
       "Singular vectors can differ from SciPy's in sign.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -297,7 +300,7 @@
     ],
     "differs": [
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -326,7 +329,7 @@
     ],
     "differs": [
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -355,7 +358,7 @@
     ],
     "differs": [
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -381,7 +384,7 @@
     "differs": [
       "No LinAlgWarning for an exactly singular matrix.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -433,7 +436,7 @@
     "differs": [
       "Q's columns and R's rows can differ from SciPy's in sign.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input is computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
     "status": "partial",
     "see_also": [
@@ -461,7 +464,7 @@
       }
     ],
     "differs": [
-      "SciPy uses another algorithm (Al-Mohy and Higham, 2009): results agree to rounding, about 1e-14 relative, not to the last bit.",
+      "Results agree with SciPy's to rounding, not to the last bit. Where SciPy 1.18.1 loses digits (a triangular matrix with nearly equal diagonal entries, a generator of a Markov process of large norm) or gives NaN (entries or exponentials near the ends of float64's range), Sagebrush does neither. Entries that rounding leaves undetermined (stiff matrices of norm about 1e14 or more) are NaN; SciPy can return a wrong number.",
       "float32 input is computed in float64 and returned as float32."
     ],
     "status": "partial",
