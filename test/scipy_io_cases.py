@@ -450,3 +450,41 @@ for fmt in ("4", "5"):
              lambda: mat(fmt, {"grades": ["AA", "", "B"]}, oned_as=order))
 raw_elements()
 raw_names()
+
+
+def element(tag, payload):
+    return struct.pack("<II", tag, len(payload)) + payload + b"\0" * (-len(payload) % 8)
+
+
+def text_elements():
+    # (the text a character matrix holds: laid over its dimensions, more characters left out, fewer an error; none at
+    # all, blanks; the types that are text)
+    for dims in ((1, 0), (1, 1), (1, 2), (2, 2)):
+        for tag, payload in ((16, b""), (16, b"\xff\xa9"), (16, b"\xc3\xa9b"), (16, b"\xe2\x82"), (2, b"a\xe9b\0"), (4, b"a\0b"),
+                             (17, b"a\0b\0"), (18, b"a\0\0\0"), (5, b""), (5, b"a\0\0\0"), (9, b"abcdefgh")):
+            body = element(6, struct.pack("<II", 4, 0)) + element(5, struct.pack("<2i", *dims)) + element(1, b"x")
+            data = b"MATLAB 5.0 MAT-file".ljust(124, b"\0") + b"\0\1IM" + element(14, body + element(tag, payload))
+            for strings in (True, False):
+                try:
+                    a = sio.loadmat(BytesIO(data), chars_as_strings=strings)["x"]
+                    print(dims, tag, payload, a.tolist(), a.shape)
+                except (TypeError, ValueError) as e:
+                    print(dims, tag, payload, type(e).__name__, e)
+
+
+def names_first():
+    # (a variable's name is checked before its fields; the digits a field may not start with are ASCII's)
+    for name in ("\u20ac", "\xe9", "x"):
+        for field in ("", "\xe9", "ok", "\u0663", "\xb2x", "\uff11a", "1a", "_a"):
+            f = BytesIO()
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                try:
+                    sio.savemat(f, {name: {field: 1, "z": 2}})
+                    print(ascii(name), ascii(field), sio.loadmat(f, simplify_cells=True)[name], [str(i.message) for i in w])
+                except (IndexError, UnicodeEncodeError) as e:
+                    print(ascii(name), ascii(field), type(e).__name__, ascii(str(e)))
+
+
+case("MAT text elements", text_elements)
+case("MAT names first", names_first)

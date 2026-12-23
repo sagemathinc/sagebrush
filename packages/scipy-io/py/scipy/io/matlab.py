@@ -136,15 +136,19 @@ class _Loader:
         return a
 
     def chars(self, text, dims, process=True):
-        if len(text) != math.prod(dims):
-            raise MatReadError("invalid MATLAB character dimensions")
+        # SciPy lays the decoded text over the declared shape: characters past it are left out, too few are an error.
+        n = math.prod(dims)
+        if len(text) < n:
+            raise TypeError("buffer is too small for requested array")
+        text = text[:n]
         if not (self.strings and process):
             return _reshape(np.array(list(text), dtype="U1"), dims)
         # Collect complete strings in column-major order. Converting each
         # character to U1 first loses embedded NULs as trailing padding.
         count = math.prod(dims[:-1])
         rows = [text[i::count] for i in range(count)] if dims[-1] else []
-        return _reshape(np.array(rows, dtype="U%d" % max(dims[-1], 1)), dims[:-1])
+        # (rows of no characters are no strings: an empty array, as SciPy's)
+        return _reshape(np.array(rows, dtype="U%d" % max(dims[-1], 1)), dims[:-1] if dims[-1] else (0,))
 
     def nested(self, r):
         tag, raw = r.element()
@@ -172,7 +176,9 @@ class _Loader:
             return finish(_reshape(a, dims))
         if cls == 4:
             tag, data = r.element()
-            if tag == miUTF8:
+            if not data:
+                text = " " * math.prod(dims)  # (no text at all: blanks, whatever type it is said to have, as SciPy's)
+            elif tag == miUTF8:
                 text = data.decode("utf-8", "replace")
             elif tag in (miUTF16, miUTF32):
                 encoding = "utf-16" if tag == miUTF16 else "utf-32"
@@ -180,14 +186,13 @@ class _Loader:
             elif tag == 4 and self.codec and len("A".encode(self.codec)) - len("".encode(self.codec)) == 2:
                 # A two-byte codec needs the original uint16 payload, including both bytes of each unit.
                 text = data.decode(self.codec, "replace")
+            elif tag in (1, 2):
+                text = data.decode("ascii", "replace")
+            elif tag == 4:
+                units = _numbers(tag, data[:len(data) & -2], r.e).tolist()
+                text = bytes(c & 255 for c in units).decode(self.codec, "replace") if self.codec else "".join(map(chr, units))
             else:
-                units = _numbers(tag, data, r.e).tolist()
-                if tag == 1:
-                    # (a negative signed byte is no character)
-                    units = [c if c >= 0 else 0xfffd for c in units]
-                elif units and not 0 <= min(units) <= max(units) <= 0x10ffff:
-                    raise ValueError("Type %d does not appear to be char type" % tag)
-                text = bytes(units).decode(self.codec, "replace") if self.codec and tag != 1 else "".join(map(chr, units))
+                raise ValueError("Type %d does not appear to be char type" % tag)
             return finish(self.chars(text, dims, process))
         if cls == 5:
             raise NotImplementedError(_SPARSE)
@@ -440,7 +445,7 @@ class _Writer:
         for k in obj:
             if not isinstance(k, str):
                 continue
-            if k[0] == "_" or k[0].isdigit():
+            if k[0] in "_0123456789":
                 warnings.warn("Starting field name with a underscore or a digit (%s) is ignored" % k, MatWriteWarning)
             else:
                 names.append(k)
@@ -517,6 +522,7 @@ def savemat(file_name, mdict, appendmat=True, format="5", do_compression=False, 
             if key[0] == "_":
                 warnings.warn("Starting field name with a underscore (%s) is ignored" % key, MatWriteWarning)
                 continue
+            key.encode("latin1")  # (the variable's own name is checked before its value, as SciPy's)
             el = writer.matrix(key, val)
             if do_compression:
                 z = zlib._deflate(el)
