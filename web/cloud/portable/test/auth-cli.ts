@@ -209,7 +209,7 @@ ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join
 //      the config (a FIFO in its place, which its open waits on), the second is run to its end, then the first goes on
 {
   const site = join(root, "both"), file = join(site, "config.json");
-  type Cfg = { signup?: boolean; backup_recipient: string; session_key: string };
+  type Cfg = { signup?: boolean; relay?: { accounts: unknown }; backup_recipient: string; session_key: string };
   const cfg = () => JSON.parse(readFileSync(file, "utf8")) as Cfg;
   ok(run("init", "--data", site, "--admin-email", "admin@example.org", "--signup").status === 0, "(a site with sign-up on)");
   const race = async (first: string[], second: string[]) => {
@@ -240,6 +240,17 @@ ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join
   r = await race(sign("on"), key(2));
   ok(r.stopped && r.first === 0 && cfg().signup === true && r.second === 2 && !existsSync(join(root, "both.key2")) && cfg().backup_recipient === c1.backup_recipient, `backup-key during a signup on: refused, no key file left that the config doesn't name (${JSON.stringify(r)})`);
   ok(run(...key(2)).status === 0 && cfg().signup === true && cfg().backup_recipient !== c1.backup_recipient && cfg().session_key === c0.session_key, "...and run again after it, both changes are there");
+  // (the relay's command too, on and off, either one first)
+  const rel = (v: string) => ["relay", "--data", site, v], now = () => `signup ${cfg().signup}, relay ${JSON.stringify(cfg().relay)}`;
+  for (const [relay, was] of [["on", undefined], ["off", { accounts: "*" }]] as const) {
+    const other = cfg().signup ? "off" : "on", s0 = cfg().signup, same = () => JSON.stringify(cfg().relay) === JSON.stringify(was);
+    ok(same(), `(the relay before relay ${relay}: ${now()})`);
+    r = await race(sign(other), rel(relay));
+    ok(r.stopped && r.first === 0 && cfg().signup === !s0 && r.second === 2 && /nothing was changed, try again/.test(r.says) && same(), `relay ${relay} during a signup ${other}: refused, never done and then lost (${JSON.stringify(r)}, ${now()})`);
+    r = await race(rel(relay), sign(s0 ? "on" : "off"));
+    ok(r.stopped && r.first === 0 && !same() && r.second === 2 && /nothing was changed, try again/.test(r.says) && cfg().signup === !s0, `signup during a relay ${relay}: refused, never done and then lost (${JSON.stringify(r)}, ${now()})`);
+  }
+  ok(cfg().relay === undefined && cfg().session_key === c0.session_key, `...and with no other running each is done (${now()})`);
 }
 
 // ---- serve: the lock, the control socket

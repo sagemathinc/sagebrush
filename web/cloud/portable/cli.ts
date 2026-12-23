@@ -738,6 +738,14 @@ export function relayProblem(r: unknown): string | null {
   const no = a.find((e) => typeof e !== "string" || canonEmail(e) !== e);
   return no === undefined ? null : `config.json: relay.accounts: ${JSON.stringify(no)} isn't an email address as this site writes it (lower case): ${fix}`;
 }
+/** init's lock, for a command that reads the config, changes it and writes it back: taken before the read, so two of them
+ * never undo each other.  (The server may be running.) */
+function configLock(dir: string): Database {
+  const lockDb = takeLock(paths(dir).initLock);
+  if (!lockDb) die("an init, a backup or another command that changes the config is running for this directory: nothing was changed, try again when it's done");
+  return lockDb!;
+}
+
 const relayFor = (r: NonNullable<SiteConfig["relay"]>) => (r.accounts === "*" ? "every account" : r.accounts.join(", "));
 
 /** The site's own relay on or off, in the config.  On: a running server reads it at its next start.  Off: a running server
@@ -757,9 +765,11 @@ async function relay(argv: string[]) {
   if (words.length !== 1 || (want !== "on" && want !== "off")) die(`${words.length > 1 ? `${words.slice(1).join(" ")}: not understood. ` : ""}${usage}`);
   if (want === "off" && "accounts" in opt) die(`--accounts goes with on. ${usage}`);
   const dir = dataDir(opt.data);
+  const lockDb = configLock(dir);
   const { relay: _, ...c } = readConfig(dir);
   if (want === "off") {
     writeConfig(dir, c);
+    lockDb.close();
     const free = takeLock(paths(dir).serverLock);
     free?.close();
     if (!free) {
@@ -776,6 +786,7 @@ async function relay(argv: string[]) {
     if (!accounts.length) die("--accounts EMAIL,EMAIL");
   }
   writeConfig(dir, { ...c, relay: { accounts } });
+  lockDb.close();
   console.log(`The relay is on, for ${relayFor({ accounts })}, at ${c.public_url.replace(/^http/, "ws")}/relay, when the server next starts.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts EMAIL,EMAIL names who may use it." : ""}`);
 }
 
@@ -784,13 +795,11 @@ async function signup(argv: string[]) {
   const dir = dataDir(arg(argv, "data"));
   const want = argv.find((a, i) => (a === "on" || a === "off") && argv[i - 1] !== "--data");
   if (!want) die("signup --data DIR on|off");
-  // (init's lock only: the server may be running)
-  const lockDb = takeLock(paths(dir).initLock);
-  if (!lockDb) die("an init, a backup or a backup-key is running for this directory: nothing was changed, try again when it's done");
+  const lockDb = configLock(dir);
   const c = readConfig(dir);
   if (c.auth !== "builtin") die("sign-up is for the built-in sign-in: this site's accounts are made in WorkOS");
   writeConfig(dir, { ...c, signup: want === "on" });
-  lockDb!.close();
+  lockDb.close();
   console.log(`Sign-up is ${want}${want === "on" ? `: whoever can reach ${c.public_url} can make an account there, with any address they type (nothing is mailed to check it)` : ": only an admin makes accounts"}. It takes effect when the server next starts.`);
 }
 
