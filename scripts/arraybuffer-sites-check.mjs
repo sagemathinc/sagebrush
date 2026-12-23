@@ -146,8 +146,9 @@ export function classify(c, table, derived) {
     const site = table.sites?.[r.key];
     if (site) {
       usedSites.add(r.key);
-      // a code sink's entry is bound to its local producer fingerprint, any other to its declaration's
-      const bound = r.kind === "code-sink" ? r.producer : r.decl;
+      // a code sink's entry is bound to its local producer fingerprint, any other to its declaration's (for a
+      // module-level site, the function or statement around it: siteDecl)
+      const bound = r.kind === "code-sink" ? r.producer : r.siteDecl ?? r.decl;
       if ((r.kind === "code-sink" ? site.producer : site.decl) !== bound) {
         problems.push({ problem: "stale", what: "site entry", key: r.key, detail: `its ${r.kind === "code-sink" ? "producer" : "declaration"} changed (${site.producer ?? site.decl} -> ${bound})` });
         continue;

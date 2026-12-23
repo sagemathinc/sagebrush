@@ -8,7 +8,7 @@ category columns (or `columns`), after the others, in their order."""
 import numpy as np
 
 from ._pd_column import Column, column_from
-from ._pd_dtypes import STR, is_missing
+from ._pd_dtypes import STR, INTS, is_missing
 
 
 def _unsupported(what):
@@ -55,7 +55,8 @@ def _encode(col, prefix, sep, dummy_na, drop_first, d):
     cats, codes = _categories_and_codes(col)
     labels, cols = [], []
     for k, cat in enumerate(cats):
-        labels.append(_label(prefix, sep, cat))
+        # (ints beside a missing value are floats)
+        labels.append(_label(prefix, sep, float(cat) if dummy_na and col.dtype in INTS else cat))
         cols.append(np.array([c == k for c in codes], dtype=bool))
     if dummy_na:
         labels.append(_label(prefix, sep, NaT if col.dtype == DT else float("nan")))
