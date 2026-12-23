@@ -177,6 +177,7 @@ export class Engine {
     // (one clock for a whole result: a minute or a day later, a document that prints it is expanded again)
     if (this.clock && clockMoved(this.clock)) cold = true;
     if (!this.clock || cold) this.clock = newClock();
+    else this.clock.at = new Date();   // (what was read of it is the same now: a first \today or \time in an edit reads the present)
     setClock(this.clock);
     this.fellBack = null;
     const edit = this.prev && this.text !== null ? diffEdit(this.text, text) : null;

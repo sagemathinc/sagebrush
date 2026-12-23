@@ -224,7 +224,7 @@ export class Machine extends CoreMachine {
     for (const t of ts) {
       if (!isCs(t) || seen.has(t) || seen.size > 500) continue;
       seen.add(t); const m = this.mean(t);
-      if (this.intern.name(t) === "today" || (m?.type === "xprim" && m.name === "today") || (/^l?macro$/.test(m?.type) && this.namesToday(m.body, seen))) return true;
+      if (this.intern.name(t) === "today" || (m?.type === "xprim" && m.name === "today") || (/^l?macro$/.test(m?.type) && (this.namesToday(m.body, seen) || this.namesToday(m.dflt ?? [], seen)))) return true;
     }
     return false;
   }

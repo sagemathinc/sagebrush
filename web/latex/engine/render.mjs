@@ -2231,7 +2231,7 @@ const CMDS = {
   maketitle: function (nodes, i, ctx, flow) {
     const tp = this.titlePage() && !flow.inline;
     if (tp) { flow.pageBreak(); this.col = 1; }
-    this.titleSeen = true; flow.block("\u0001TITLE\u0002");
+    this.titleSeen = true; flow.block(this.cls === "beamer" ? this.titleMark() : "\u0001TITLE\u0002");
     if (tp) {
       if (this.ams()) { this.tnHold = true; flow.pageBreak(); this.tnHold = false; this.titleNotesHere(flow); }
       else { this.titleNotesHere(flow); flow.pageBreak(); }

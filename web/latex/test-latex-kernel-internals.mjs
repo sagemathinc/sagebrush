@@ -284,6 +284,11 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
     const a = eng.update(doc("A"), {}), b0 = eng.update(doc("AB"), {}); at += 60000; const b = eng.update(doc("B"), {});
     check(times(a) === "357 357" && b0.stats.mode !== "cold" && times(b) === "358 358", "\\time a minute later", [times(a), b0.stats.mode, times(b)]);
     const p = new Engine({}), q = (x) => doc(x).replaceAll("\\the\\time", "t"); p.update(q("A"), {}); at += 864e5; check(p.update(q("B"), {}).stats.mode !== "cold", "a document without a date isn't expanded again for the clock");
+    // (the first use of the clock in an edit reads the present, whatever the document was opened at)
+    const day = (x) => "\\documentclass{article}\n\\title{T}\\author{A}\n\\begin{document}\nFirst Last" + x + ".\n\\end{document}\n", say = (e, x) => e.update(day(x), {}).chunks.join(" ").replace(/<[^>]+>/g, " ");
+    const e1 = new Engine({}), e2 = new Engine({}), e3 = new Engine({}), d0 = new Date().getDate(); for (const e of [e1, e2]) say(e, ""); say(e3, " \\today"); at += 864e5;
+    const d1 = new Date().getDate(); check(d1 !== d0 && say(e1, " \\today").includes("December " + d1 + ",") && say(e2, " \\maketitle").includes("December " + d1 + ","), "the first \\today after midnight");
+    say(e3, " \\today A"); at += 60000; check(say(e3, " \\today A \\the\\time").includes(String(new Date().getHours() * 60 + new Date().getMinutes())), "the first \\time after the date was read");
   } finally { globalThis.Date = D; }
 }
 // ---- \today in a title: the one \maketitle finds, in any field, before or after its \title or \date; pdflatex's outputs
@@ -330,6 +335,11 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
     ["article", "\\title{T\\thanks{On \\today}}\\author{A}\\date{}\\renewcommand{\\today}{Red}", "\\maketitle Body.", "T \u2217 A Body. \u2217 On Red"],
     ["article", TA + "\\date{\\today}", "{\\renewcommand{\\today}{In}\\maketitle} Body \\today.", "T A In Body " + now + "."],
     ["beamer", TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\titlepage\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\titlepage\\end{frame}", "T A Red T A Blue"],
+    ["beamer", TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\maketitle\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\maketitle\\end{frame}", "T A Red T A Blue"],
+    // (the footline's fields are the frame's: Madrid's "A T Red 1 / 2")
+    ["beamer", "\\usetheme{Madrid}" + TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\titlepage\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\titlepage\\end{frame}", "T A Red A T Red 1 / 2 T A Blue A T Blue 2 / 2"],
+    ["beamer", "\\usetheme{Madrid}" + TA + "\\date[S1]{May}", "\\begin{frame}X\\end{frame}\\date{June}\\begin{frame}Y\\end{frame}\\title{N}\\maketitle", "X A T S1 1 / 3 Y A T June 2 / 3 N A June A N June 3 / 3"],
+    ["article", TA + "\\newcommand{\\updated}[1][\\today]{Updated #1}\\date{\\updated}\\renewcommand{\\today}{June 1, 2025}", "\\maketitle", "T A Updated June 1, 2025"],
   ]) { const g = page1(cls, pre, body); check(g === want, "\\today in " + cls + "'s title: " + pre + " " + body, [want, g]); }
 }
 
