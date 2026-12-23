@@ -292,6 +292,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         }
       }
       this.alarmAt = await ctx.storage.getAlarm();
+      if (testMode(env)) await this.testKept();
       // (a stored DEV test plan whose guard no longer holds, after a deploy changed the bindings: dropped, CORR-CLOUD26-1)
       if (this.exists()) this.revokeTestPlan();
       if (this.hasMeta()) this.arm();
@@ -2850,10 +2851,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
     }
   }
-  /** Tests only: R2's delete or HEAD fails, for the alarm's outbox drain and backfill (r2()), as an outage would. */
+  /** Tests only: R2's delete or HEAD fails, for the alarm's outbox drain and backfill (r2()), as an outage would.  Kept through
+   * a restart (testKept), whose first alarm may come before the next call here. */
   private failR2 = { delete: false, head: false };
   async testFailR2(a: { delete?: boolean; head?: boolean }): Promise<void> {
-    if (testMode(this.env)) this.failR2 = { delete: !!a.delete, head: !!a.head };
+    if (!testMode(this.env)) return;
+    this.failR2 = { delete: !!a.delete, head: !!a.head };
+    await this.ctx.storage.put("test:failR2", this.failR2);
   }
   /** The bucket the alarm's outbox work uses: SHARE_BUCKET, behind testFailR2's failures in test mode. */
   private r2(): R2Bucket | undefined {
@@ -3880,9 +3884,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   async holdPurge(a: { on: boolean }): Promise<void> {
     if (!testMode(this.env)) return;
     this.purgeHeld = a.on;
+    await this.ctx.storage.put("test:purgeHeld", a.on);
     if (!a.on) this.wakeBy(Date.now());
   }
   private purgeHeld = false;
+  /** Tests only: the switches a restart keeps, as the outage or the hold they stand for would go on through it. */
+  private async testKept(): Promise<void> {
+    this.failR2 = (await this.ctx.storage.get<{ delete: boolean; head: boolean }>("test:failR2")) ?? this.failR2;
+    this.purgeHeld = (await this.ctx.storage.get<boolean>("test:purgeHeld")) ?? false;
+  }
   /** A purge step that stopped at a full page: the next runs at once (LIMIT-445-1). */
   private purgeAgain = false;
   private purgeSteps: number[] = [];
@@ -4208,7 +4218,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
     if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
     if (a.sealedHold !== undefined) this.sealedHold = a.sealedHold;
@@ -4234,7 +4244,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_keys"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
