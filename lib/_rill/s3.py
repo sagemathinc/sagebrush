@@ -63,10 +63,21 @@ def dispatch_class(v):
 def caller_of(sess, frame):
     """The frame the closure of frame was called from (None: the global environment)."""
     for konts in reversed(sess.stacks):
-        for k in reversed(konts):
+        for i in range(len(konts) - 1, -1, -1):
+            k = konts[i]
             if k[0] in ("closure", "closure_exit") and k[1] is frame:
+                _no_functions(konts, i)
                 return k[2]
     raise NotSupported("a method called from a function that has returned")
+
+
+def _no_functions(konts, i):
+    """Refuse a method looked for from where the function whose entry is konts[i] was called, among with()'s data, if
+    data has functions: R would find a method there (find_method)."""
+    from .envs import data_around
+    scopes, columns = data_around(konts, i) or ((), None)
+    if any(isinstance(v, (RClosure, RBuiltin)) for d in (*(scope for scope, _ in scopes), columns or {}) for v in d.values()):
+        raise NotSupported("a method called beside functions among with()'s data")
 
 
 def find_method(sess, name, frame):
@@ -475,6 +486,10 @@ def next_method(sess, call):
     m = getattr(frame, "s3", None)
     if m is None or m.generic is None:
         raise NotSupported("NextMethod() in a function that UseMethod() didn't call")
+    for konts in sess.stacks:
+        for i, k in enumerate(konts):
+            if k[0] in ("closure", "closure_exit") and k[1] is frame:
+                _no_functions(konts, i)
     actuals = [(t, a if a is MISSING or f is None else _Promise(sym(f), frame))
                for (t, a), f in zip(frame.actuals, frame.plan)]
     extra = list(call.args)

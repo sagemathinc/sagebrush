@@ -25,7 +25,7 @@ import _graphics
 
 from . import fmt, mem
 from .args import Closure, DOTS, match
-from .eval import MISSING, PLAIN, NotSupported, RError
+from .eval import MISSING, PLAIN, NotSupported, RError, ended
 from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
 # the page size, in pixels: R's default device is 7 inches square
@@ -2420,11 +2420,11 @@ def _curve(sess, call, expr, vals, fn_value):
             # (R calls it as f(x): curve(cbind) has a column "x", R 4.5.3)
             y = yield Callback.call(fn_value, [(None, xv)], written=(Sym("x"),))
         else:
-            sess.scopes.append(({"x": xv}, len(sess.stacks)))
+            sess.scopes.append([{"x": xv}, len(sess.stacks)])
             try:
                 y = sess.evaluate(expr)
             finally:
-                sess.scopes.pop()
+                ended(sess.scopes.pop())
         ys = _numbers(y, "curve() of this kind of value")
         if len(ys) != n:
             raise RError("'expr' did not evaluate to an object of length 'n'", call)
@@ -3062,10 +3062,12 @@ def _in_formula(sess, call, x, expr, fn, data=None, scope=None, here=False):
     else:
         sess.scopes = list(sess.scopes)
     if scope is not None:
-        sess.scopes.append((scope, len(sess.stacks)))
+        sess.scopes.append([scope, len(sess.stacks)])
     try:
         return sess.evaluate(expr)
     finally:
+        if scope is not None:
+            ended(sess.scopes[-1])
         sess.frame, sess.scopes, sess.data_columns = saved
 
 

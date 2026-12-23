@@ -89,7 +89,7 @@ def positions(sess, e, names):
     n = len(names)
     if isinstance(e, Quosure):
         # (a caller's selection: its helpers' arguments are the caller's variables, never columns)
-        with written_in(sess, e.env):
+        with written_in(sess, e.env, e.data):
             return positions(sess, e.expr, names)
     if e is NULL:
         return []

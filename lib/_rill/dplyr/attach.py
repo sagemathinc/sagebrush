@@ -253,7 +253,7 @@ def _arranged(sess, call, data, dots, n):
         key = e.expr if isinstance(e, Quosure) else e
         descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
         if descending:
-            e = Quosure(key.args[0][1], e.env) if isinstance(e, Quosure) else key.args[0][1]
+            e = Quosure(key.args[0][1], e.env, e.data) if isinstance(e, Quosure) else key.args[0][1]
         # (its errors number the key: "In argument: `..1 = x`.")
         v = evaluate(sess, mask, e, "arrange", call, "..%d" % (len(keys) + 1))
         if not isinstance(v, RVector):

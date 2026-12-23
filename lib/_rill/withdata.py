@@ -34,7 +34,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, _ReturnJump, pending_calls
+from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, _ReturnJump, ended, pending_calls
 from .values import NULL, Lang, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
@@ -106,6 +106,19 @@ class NullScope(dict):
     formula made there keeps the global environment (R 4.5.3: with(NULL, y ~ x) prints y ~ x)."""
 
 
+def no_jump_through(entry):
+    """Whether entry (of Session.scopes) is with()'s, whose eval() ends a break or next: an error under the call it is
+    an argument of (R 4.5.3, "Error in f(break) :").  A dplyr verb's lets one written outside it through."""
+    from .dplyr.mask import MASKS
+    return type(entry[0]) in (dict, NullScope) and not any(e is entry for e in MASKS)
+
+
+def in_function(sess, scopes):
+    """Whether a function of the user's called since the data scopes is running: a warning there is under its call, one
+    in an argument written among the data too (R 4.5.3, with(list(y = "a"), f(as.integer(y))): "In f(as.integer(y))")."""
+    return any(k[0] in ("closure", "closure_exit") for konts in sess.stacks[scopes[-1][1]:] for k in konts)
+
+
 def own_scopes(sess):
     """The with() scopes that are an environment of their own (not NULL data's)."""
     return [s for s, _ in sess.scopes if not isinstance(s, NullScope)]
@@ -165,10 +178,10 @@ class _DataScope:
         self.held = sess.scopes, sess.data_columns
         if self.alone:
             sess.scopes, sess.data_columns = [], None
-        sess.scopes.append((self.scope, len(sess.stacks)))
+        sess.scopes.append([self.scope, len(sess.stacks)])
 
     def __exit__(self, *error):
-        self.sess.scopes.pop()
+        ended(self.sess.scopes.pop())
         self.sess.scopes, self.sess.data_columns = self.held
 
 
@@ -246,7 +259,8 @@ def with_(sess, call, args):
                 # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
                 # primitive none, and a function that isn't found none)
                 name = getattr(err.call.fn, "name", None)
-                if name not in PRIMITIVES and not err.message.startswith("could not find function") and not any(
+                if name not in PRIMITIVES and not hasattr(err, "unused") and not err.message.startswith(
+                        "could not find function") and not any(
                         c is err.call or getattr(c, "written", None) is err.call for c in pending):
                     # (a stop() in an argument is under the call it is the argument of, pending already)
                     frames.append(name)

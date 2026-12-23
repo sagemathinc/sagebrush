@@ -710,11 +710,6 @@
    "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
    "sha256": "07983d5bc23070a162cd0f30425e9af35557de633e504c1a8907fa1fe0bd1a5e"
   },
-  "rill-tests/table/test_6.R#tab6-own-with-refused": {
-   "class": "not-implemented",
-   "reason": "f(x) <- value where the program defines f or `f<-` (A3; refused, never ignored)",
-   "sha256": "5bd942a058cfa77b3ec6581c7fd3c64dd0efe12771a0d402a5712549af68680c"
-  },
   "rill-tests/table/test_6.R#tab6-value-call-refused": {
    "class": "not-implemented",
    "reason": "the value of dimnames(x) <- list(1:2, 1:2), which R converts to strings in place (A3; refused, never the numbers)",
@@ -1499,6 +1494,31 @@
    "class": "internal-call",
    "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (design/rill.md §14), the message the same",
    "sha256": "f3860a3adabb324eacd8212db5813e132db4c1209a9044e60a3a408c05c96a60"
+  },
+  "rill-tests/dplyr/test_7789.R#scope-late-next-group": {
+   "class": "not-implemented",
+   "reason": "an argument written in a dplyr verb and evaluated in a later expression or group, for which R uses the columns of that time (A4; refused in words, never a wrong value)",
+   "sha256": "cf32752dbfcb2abb0ad4a32ff96aac66d0857445cf14a8d63045fd52178127fa"
+  },
+  "rill-tests/dplyr/test_7789.R#scope-late-changed-column": {
+   "class": "not-implemented",
+   "reason": "an argument written in a dplyr verb and evaluated in a later expression or group, for which R uses the columns of that time (A4; refused in words, never a wrong value)",
+   "sha256": "cf32752dbfcb2abb0ad4a32ff96aac66d0857445cf14a8d63045fd52178127fa"
+  },
+  "rill-tests/env/test_10.R#scope-quote-eval": {
+   "class": "not-implemented",
+   "reason": "eval(quote(x)) inside with(), whose environment would be the data's own (A4; refused in words, never a wrong value)",
+   "sha256": "cfd7676db99349c1cb8dc760d7ae86e0eb4f57b93d454911d3f4c06e79fefb47"
+  },
+  "rill-tests/env/test_10.R#scope-parent-frame": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function called inside with(), the data's own environment (A4; refused in words, never a wrong value)",
+   "sha256": "163a4f29d06b8ad0e93f217367198333a83ba2e0fb6aecaf5cb0fe9fb5707faa"
+  },
+  "rill-tests/env/test_10.R#scope-closure-made-inside": {
+   "class": "not-implemented",
+   "reason": "a function made inside with(), whose environment is the data's own (A4; refused in words, never a wrong value)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
   },
   "rill-tests/lang/test_8.R#lang-get-missing": {
    "class": "not-implemented",

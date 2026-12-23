@@ -763,6 +763,8 @@ def _calling(sess, call, what):
             if k[0] in ("closure", "closure_exit"):
                 if _called_by_builtin(konts, i):
                     raise NotSupported("%s of -1 in a function a builtin called" % what)
+                if data_around(konts, i):
+                    raise NotSupported("%s of -1 in a function called inside with()'s data" % what)
                 if isinstance(getattr(k[1].call, "shown", None), HiddenCall):
                     # (a condition's handler, or a restart's function: conditions.py)
                     raise unknown
@@ -1180,8 +1182,18 @@ def _caller(sess, frame):
                 if _called_by_builtin(konts, i):
                     # (R's apply functions are closures: their frame would be FUN's parent)
                     raise NotSupported("parent.frame() of a function a builtin called")
+                if data_around(konts, i):
+                    # (with()'s environment, which Rill marks but doesn't keep)
+                    raise NotSupported("parent.frame() of a function called inside with()'s data")
                 return k[2]
     raise NotSupported("parent.frame() of a function that isn't running")
+
+
+def data_around(konts, i):
+    """The data, (scopes, data_columns), among which the function whose entry is konts[i] was called, or None."""
+    k = konts[i - 1] if i else ("",)
+    from .eval import UNFORCED
+    return k[2:4] if k[0] == "environment" and k[4] is UNFORCED and (k[2] or k[3] is not None) else None
 
 
 def nargs(sess, call, args):

@@ -173,6 +173,8 @@ class _Promise:
     """An expression in its original environment, forced at most once successfully.  Once it is, env is released
     where only missing() could still ask for it, whose answer absent keeps (Session._release)."""
     __slots__ = ("expr", "env", "value", "forcing", "interrupted", "absent")
+    # (_ScopedPromise's: the data it sees)
+    data = None
 
     def __init__(self, expr, env):
         self.expr = expr
@@ -181,9 +183,33 @@ class _Promise:
         self.forcing = self.interrupted = False
 
 
-class _DataPromise(_Promise):
-    """An argument of a builtin called inside with()'s data, which the builtin forces there: any other promise is
-    forced without the data's names (R 4.5.3: k <- 1; delayedAssign("z", k + 1); with(list(k = 5), z) is 2)."""
+class _ScopedPromise(_Promise):
+    """An argument written inside with()'s data, of a function that is called there: it sees data (Session.scopes and
+    Session.data_columns) wherever it is forced, the function's body doesn't."""
+    __slots__ = ("data",)
+
+    def __init__(self, expr, env, data):
+        _Promise.__init__(self, expr, env)
+        self.data = data
+
+
+def ended(entry, columns=False):
+    """entry (of Session.scopes) is left by its evaluation: a promise that kept it is forced under whatever runs then.
+    columns: a dplyr verb's, which R's own changes from one evaluation to the next."""
+    entry[1] = -1 if columns else 0
+
+
+def still_there(data):
+    """Refuse data (Session._data()) with the columns of a dplyr verb's evaluation that has ended: the variables would
+    be those of the group being computed now, or R's error that the mask is obsolete (dplyr 1.2.1)."""
+    for entry in data[0]:
+        if entry[1] < 0:
+            raise NotSupported("an argument written in a dplyr verb and evaluated after its expression")
+
+
+class _DataPromise(_ScopedPromise):
+    """An argument of a builtin called inside with()'s data, which the builtin forces there, or passes on: any other
+    promise is forced without the data's names (R 4.5.3: k <- 1; delayedAssign("z", k + 1); with(list(k = 5), z) is 2)."""
     __slots__ = ()
 
 
@@ -203,6 +229,9 @@ class _Exits(collections.deque):
 
 
 class _ReturnJump(Exception):
+    # the innermost data (an entry of Session.scopes) among which the return() is written
+    written = None
+
     def __init__(self, frame, value, visible):
         self.frame = frame
         self.value = value
@@ -658,7 +687,8 @@ class Session:
     def _bind(self, frame, name, value):
         if name in SYNTAX_CALLS:
             self.shadowed.add(name)
-        if frame is None and self.scopes:
+        if self.scopes:
+            # (x[i] <- v among data, whose variable it becomes: in a dplyr verb called in a function too)
             self.scopes[-1][0][name] = value
             return
         self._bindings(frame)[name] = value
@@ -770,10 +800,9 @@ class Session:
                                 if e.interrupted or e.forcing:
                                     self.warn("restarting interrupted promise evaluation")
                                 e.forcing = self.run
-                                if (self.scopes or self.data_columns is not None) and not isinstance(e, _DataPromise):
-                                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED, None))
-                                    self.scopes, self.data_columns = [], None
-                                    self.depth += 1
+                                if (e.data is not None or self.scopes or self.data_columns is not None) and not (
+                                        type(e) is _DataPromise and self._sees(e.data)):
+                                    self._leave_data(konts, e.data)
                                 konts.append(("promise", e, self.frame))
                                 self.depth += 1
                                 self.frame, expr = e.env, e.expr
@@ -1083,6 +1112,9 @@ class Session:
         if getattr(x, "attrs", None) and "class" in x.attrs and _FORCES_SUBSCRIPT.intersection(x.attrs["class"].data):
             return False
         name, frame, seen = symbol.name, self.frame, set()
+        if self.scopes or self.data_columns is not None:
+            # (among data a variable there, or an error: dplyr 1.2.1, h <- function(i) mutate(d, z = v[i]); h())
+            return False
         while frame is not None and (frame, name) not in seen:
             seen.add((frame, name))
             value, k = frame.bindings.get(name), _dot_index(name)
@@ -1093,6 +1125,8 @@ class Session:
             if value is MISSING:
                 return True
             if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
+                return False
+            if value.data is not None:
                 return False
             name, frame = value.expr.name, value.env
         return False
@@ -1171,13 +1205,14 @@ class Session:
                 return False
             seen.add(id(promise))
             symbol = promise.expr.name
+            if promise.data is not None and any(symbol in d for d in (
+                    *(scope for scope, _ in promise.data[0]), promise.data[1] or ())):
+                return False
             promise, _ = self._binding(symbol, promise.env)
             if not isinstance(promise, _Promise):
                 return promise is None and symbol == name
 
     def _invoke(self, target, call, konts):
-        if isinstance(target, RClosure) and (self.scopes or self.data_columns is not None):
-            raise NotSupported("a user closure called inside a data environment")
         if isinstance(target, RClosure):
             return self._enter_closure(target, call, konts)
         if isinstance(target, ExitFunction):
@@ -1235,9 +1270,32 @@ class Session:
                 for (tag, _), name in zip(actuals, plan):
                     if tag is not None and name is not None and tag != name:
                         self.warn("partial argument match of '%s' to '%s'" % (tag, name), call)
+        if self.scopes or self.data_columns is not None:
+            # (the body sees the variables of where the function was made, not data's)
+            self._leave_data(konts)
         konts.append(("closure", frame, self.frame))
         self.frame = frame
         return "eval", definition[1][1], None
+
+    def _data(self):
+        """with()'s data around, for a promise to keep: each entry of scopes is the data's own, the list a copy.  An
+        entry is [variables, depth of Session.stacks where its evaluation begins], and is told when that has ended
+        (ended())."""
+        return list(self.scopes), self.data_columns
+
+    def _sees(self, data):
+        """Whether data (_data()) is the data around."""
+        scopes, columns = data
+        return columns is self.data_columns and len(scopes) == len(self.scopes) and (
+            not scopes or scopes[-1] is self.scopes[-1])
+
+    def _leave_data(self, konts, data=None):
+        """Until the continuation this adds ends, with()'s data around is out of sight, and data's in its place."""
+        if data is not None:
+            still_there(data)
+        konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED, None))
+        self.scopes, self.data_columns = data or ([], None)
+        self.depth += 1
 
     def _release(self, promise):
         """Let go of a forced promise's environment, which would keep every frame of a loop of tail calls: each one's
@@ -1247,16 +1305,20 @@ class Session:
         if isinstance(promise.expr, Sym):
             if env is None or not (env.left or isinstance(env, EnvFrame)):
                 return
-            promise.absent = self._leads_to_missing(promise.expr.name, env)
+            promise.absent = promise.data is None and self._leads_to_missing(promise.expr.name, env)
         promise.env = _RELEASED
 
     def _promise(self, arg):
-        return arg if isinstance(arg, _Promise) or arg is MISSING else _Promise(arg, self.frame)
+        if isinstance(arg, _Promise) or arg is MISSING:
+            return arg
+        if self.scopes or self.data_columns is not None:
+            return _ScopedPromise(arg, self.frame, self._data())
+        return _Promise(arg, self.frame)
 
     def _argument(self, arg):
         """The promise of a builtin's argument, forced by the builtin: with()'s data is there for it."""
         if (self.scopes or self.data_columns is not None) and not isinstance(arg, _Promise) and arg is not MISSING:
-            return _DataPromise(arg, self.frame)
+            return _DataPromise(arg, self.frame, self._data())
         return self._promise(arg)
 
     def _dots(self, frame):
@@ -1323,6 +1385,10 @@ class Session:
                 return False
             if value.env is _RELEASED:
                 return value.absent
+            if value.data is not None:
+                # (written among data: a variable there, or none, and no argument of a call, dplyr 1.2.1: m <-
+                # function(x) missing(x); h <- function(d, y) mutate(d, z = m(y)); h(data.frame(y = 1)) is FALSE)
+                return False
             name, frame = value.expr.name, value.env
         return frame is not None
 
@@ -1444,6 +1510,12 @@ class Session:
             if not callback.preserve_visibility:
                 self.visible = True
             return "return", None, end.value
+        except _LoopJump as jump:
+            # (one the function evaluated itself, as in _apply_now: h <- function(x) mutate(d, z = x); for (i in 1:3)
+            # h(break) ends the loop, dplyr 1.2.1)
+            closure, sequence, _, uncalled, crossed = jump.state or NO_JUMP
+            state = closure or callback.frame_call, sequence, True, uncalled, crossed
+            return self._loop_jump(jump.call, konts, jump.scope, state)
         konts.append(("callback", callback))
         return "eval", expr, None
 
@@ -1912,29 +1984,35 @@ class Session:
         # crossed: whether the jump has left the code it is written in (a promise, a function or an eval()): only a
         # loop with a context of its own catches it then (_has_context).
         closure, sequence, opaque, uncalled, crossed = state or NO_JUMP
-        current = self.frame
-        data = bool(self.scopes) or self.data_columns is not None
+        current, scopes, columns = self.frame, self.scopes, self.data_columns
         if scope is UNFORCED:
-            scope = current
+            # (the environment the jump is written in, the data around it too)
+            scope = current, scopes[-1] if scopes else None, columns
+        jump, (scope, variables, variable_columns) = scope, scope
         for i in range(len(konts) - 1, -1, -1):
             frame = konts[i]
-            if frame[0] in LOOP_FRAMES and current is scope and (
-                    not crossed and not (sequence and opaque) or data or self._has_context(frame[1], scope, i)):
-                return self._transfer(_LoopJump(call, scope), i, frame, konts)
+            if frame[0] in LOOP_FRAMES and current is scope and columns is variable_columns and (
+                    scopes[-1] if scopes else None) is variables and (
+                    not crossed and not (sequence and opaque) or variables is not None or columns is not None
+                    or self._has_context(frame[1], scope, i)):
+                return self._transfer(_LoopJump(call, jump), i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current, crossed = frame[2], True
-                if frame[0] != "promise" and current is scope:
-                    opaque = True
+                if frame[0] != "promise":
+                    opaque = opaque or current is scope
                     if closure is None:
+                        # (the innermost function's call: g <- function(x) f(x); g(break) is an error in f(x), R 4.5.3)
                         closure = frame[1].call
             elif frame[0] in ("environment", "eval_exit"):
                 kont = frame if frame[0] == "environment" else frame[1]
                 if kont[5] is not None and closure is None:
                     closure = kont[5].call
-                current, data, crossed = kont[1], bool(kont[2]) or kont[3] is not None, True
+                current, scopes, columns, crossed = kont[1], kont[2], kont[3], True
             # A promise can run in its caller's environment while its callee's for sequence remains on
             # the continuation stack. Only the loop owner's environment contributes sequence barriers.
             if current is not scope:
+                if closure is None and crossed and frame[0] == "args" and self._jump_kind(frame) == "closure":
+                    closure = frame[1]
                 continue
             if frame[0] == "for_sequence":
                 sequence = True
@@ -1954,8 +2032,12 @@ class Session:
                     closure = frame[1]
                 elif kind == "uncalled" and not sequence:
                     uncalled = True
+        if closure is not None and not uncalled and scopes and scopes[-1][1] == len(self.stacks) - 1:
+            from .withdata import no_jump_through
+            if no_jump_through(scopes[-1]):
+                raise RError("no loop for break/next, jumping to top level", closure)
         if self._eval_level > 1:
-            return self._transfer(_LoopJump(call, scope, (closure, sequence, opaque, uncalled, crossed)), 0, _ONWARD, konts)
+            return self._transfer(_LoopJump(call, jump, (closure, sequence, opaque, uncalled, crossed)), 0, _ONWARD, konts)
         from .errors import callback_call
         error_call = closure or (call if sequence and not uncalled else callback_call(self))
         raise RError("no loop for break/next, jumping to top level", error_call)

@@ -390,6 +390,19 @@ def closure_special(sess, name, call, konts):
         arg = sym(arg.data[0])
     if not isinstance(arg, Sym):
         raise RError("invalid use of 'missing'", call)
+    from .withdata import own_scopes
+    own = own_scopes(sess)
+    if own:
+        # (among data the environment is the data's, whose variables aren't missing, R 4.5.3: with(list(y = 1),
+        # missing(y)) is FALSE; it is a dplyr verb's own, above its columns, dplyr 1.2.1: never one of its variables)
+        from .dplyr.mask import MASKS
+        if arg.name in own[-1] and not any(entry is sess.scopes[-1] for entry in MASKS):
+            sess.depth -= 1
+            sess.visible = True
+            return "return", None, lgl([False])
+        from .deparse import deparse_call_line
+        from .errors import context_call
+        raise RError("'%s' did not find an argument" % deparse_call_line(call), context_call(sess))
     frame = sess.frame
     if frame is None and arg.name in sess.globals:
         # (R 4.5.3: x <- 1; missing(x) is FALSE, and TRUE where x is the empty symbol)

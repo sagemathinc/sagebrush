@@ -21,7 +21,8 @@ Scoped to the verbs' arguments: no general rlang (no quosures as values, no !!, 
 import contextlib
 import re
 
-from ..eval import EMPTY_DOT, MISSING, UNFORCED, NotSupported, RError, _DataPromise, _dot_index, _Entry, _Literal, _Promise
+from ..eval import (EMPTY_DOT, MISSING, UNFORCED, NotSupported, RError, _DataPromise, _dot_index, _Entry, _Literal,
+                    _LoopJump, _Promise, _ReturnJump, ended, still_there)
 from ..deparse import deparse, deparse_lines
 from ..fmt import DEPARSE_CUTOFF, deparse_symbol, syntactic
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
@@ -81,16 +82,20 @@ class Quosure(_Entry):
     evaluator enters it wherever it stands.  Evaluated afresh each time (once in each group, in each call lapply()
     makes), never through the promise R keeps for the argument, which has one value (dplyr 1.2.1:
     f <- function(d, ...) summarise(d, ...); f(group_by(d, g), s = sum(v)))."""
-    __slots__ = ("expr", "env")
+    # data: the variables of a with() or of another verb around that code, under the verb's columns (Session._data()):
+    # b <- function(d, ...) mutate(d, ...); with(list(k = 3), b(d, z = v + k)), dplyr 1.2.1
+    __slots__ = ("expr", "env", "data")
 
-    def __init__(self, expr, env):
+    def __init__(self, expr, env, data=None):
         self.expr = expr
         self.env = env
+        self.data = data
 
     def enter(self, sess, konts):
         konts.append(("environment", sess.frame, sess.scopes, sess.data_columns, UNFORCED, None))
-        sess.frame, sess.data_columns = self.env, None
-        sess.scopes = [MASKS[-1]] if MASKS and MASKS[-1] is not None else []
+        sess.frame, sess.scopes, sess.data_columns = self.env, *_around(self.data)
+        if MASKS and MASKS[-1] is not None:
+            sess.scopes.append(MASKS[-1])
         return "eval", self.expr, None
 
 
@@ -98,11 +103,18 @@ class Quosure(_Entry):
 MASKS = []
 
 
+def _around(data):
+    if data is None:
+        return [], None
+    still_there(data)
+    return list(data[0]), data[1]
+
+
 @contextlib.contextmanager
-def written_in(sess, env):
-    """The session where code written in env, outside any data, is evaluated."""
+def written_in(sess, env, data=None):
+    """The session where code written in env, among data (Session._data()) or outside any, is evaluated."""
     saved = sess.frame, sess.scopes, sess.data_columns
-    sess.frame, sess.scopes, sess.data_columns = env, [], None
+    sess.frame, sess.scopes, sess.data_columns = env, *_around(data)
     try:
         yield
     finally:
@@ -185,13 +197,13 @@ def _argument_code(sess, e, verb):
         if not (code is NULL or isinstance(code, (RVector, RList, RClosure, RBuiltin))):
             raise NotSupported("this kind of value as a dplyr verb's argument")
         return code
-    if isinstance(e, _DataPromise) and e.env is sess.frame:
+    if isinstance(e, _DataPromise) and e.env is sess.frame and sess._sees(e.data):
         # (written where the verb runs, beside a with() or in another verb, lapply() say having called this one: it
         # sees that data too, as code in the verb's own call does)
         return _injected(sess, code, verb)
-    with written_in(sess, e.env):
+    with written_in(sess, e.env, e.data):
         code = _injected(sess, code, verb)
-    return Quosure(code, e.env) if isinstance(code, (Sym, Lang)) else code
+    return Quosure(code, e.env, e.data) if isinstance(code, (Sym, Lang)) else code
 
 
 def _embraced(e):
@@ -539,20 +551,31 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     for a group "ℹ In group i: `g = key`.", then "Caused by error in `call`:" (or "Caused by error:" without one)
     and the error's own message."""
     if isinstance(expr, Quosure):
-        with written_in(sess, expr.env):
+        with written_in(sess, expr.env, expr.data):
             return evaluate(sess, mask, expr.expr, verb, call, argname, group)
     try:
         # (.data$x and .data[["x"]] run as written: the pronoun's own $ and [[ (pronoun_get) give the column even
         # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
-        MASKS.append((mask.scope(), len(sess.stacks)))
+        MASKS.append([mask.scope(), len(sess.stacks)])
         sess.scopes.append(MASKS[-1])
         SIZES.append(mask.size)
         try:
             return sess.evaluate(expr)
+        except _LoopJump as jump:
+            # (dplyr 1.2.1: for (i in 1:3) mutate(d, z = break) is an error, the loop isn't left; a break written
+            # outside goes on: h <- function(x) mutate(d, z = x); for (i in 1:3) h(break))
+            if jump.scope[1] is not MASKS[-1]:
+                raise
+            raise RError("no loop for break/next, jumping to top level", jump.state[0] if jump.state else None)
+        except _ReturnJump as jump:
+            if jump.written is not MASKS[-1]:
+                raise
+            # (nor the function the verb is called in: h <- function(d) { mutate(d, z = return(y)); 5 })
+            raise RError("no function to return from, jumping to top level")
         finally:
             SIZES.pop()
             sess.scopes.pop()
-            MASKS.pop()
+            ended(MASKS.pop(), columns=True)
     except RlangError as err:
         if verb is None:
             raise

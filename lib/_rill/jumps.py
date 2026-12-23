@@ -204,6 +204,10 @@ def returned(sess, e, val, konts):
         from .errors import context_call
         raise RError("no function to return from, jumping to top level", context_call(sess))
     jump = _ReturnJump(sess.frame, val, sess.visible)
+    jump.written = sess.scopes[-1] if sess.scopes else None
+    if sess.scopes and not sess.scopes[-1][1]:
+        # (written in a with() that has ended, R 4.5.3: h <- with(list(y = 2), F(return(y))); h() is an error in h())
+        raise RError("no function to return from, jumping to top level", _argument_call(sess, konts))
     if sess.scopes or sess.data_columns is not None:
         raise jump
     if sess.frame is None:
