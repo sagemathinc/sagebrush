@@ -391,10 +391,10 @@ try {
   await foreignDrop({ mark: DRAG, items: [item] }, row("/docs"));
   await sleep(1000);
   await until(`localStorage.getItem('sb-files-drag-v2') === null`, 8000).catch(() => {}); // (a drag just dropped: its mark goes soon after)
-  const after = [await state("/keep.txt"), await ev(`localStorage.getItem('sb-files-drag-v2')`)];
+  const once = [await state("/keep.txt"), await ev(`localStorage.getItem('sb-files-drag-v2')`)];
   await drag(row("/keep.txt"), row("/keep.txt"), true);
   await until(`localStorage.getItem('sb-files-drag-v2') === null`, 8000).catch(() => {});
-  ok("FT-drop-once", JSON.stringify(after) === JSON.stringify([JSON.stringify(["again"]), null]) && (await ev(`localStorage.getItem('sb-files-drag-v2')`)) === null, "the mark works once: the same drop again does nothing, and none is left after a drag", after);
+  ok("FT-drop-once", JSON.stringify(once) === JSON.stringify([JSON.stringify(["again"]), null]) && (await ev(`localStorage.getItem('sb-files-drag-v2')`)) === null, "the mark works once: the same drop again does nothing, and none is left after a drag", once);
 
   // ---- Copy address: the canonical address, to the clipboard
   await ev(`(navigator.clipboard.writeText = async (t) => { window.__copied = t; }, true)`);

@@ -372,6 +372,7 @@ export async function open3d(path: string, kind: "folder" | "notebook") {
     await (kind === "notebook" ? m.openNotebookIn3D(ws, path) : m.openIn3D(ws, path));
   } catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
 }
+
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
 export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
