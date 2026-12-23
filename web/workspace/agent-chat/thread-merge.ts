@@ -84,15 +84,17 @@ const partKey = (p: Part, i: number) => {
   const x = p as { kind: string; id?: string; call?: string };
   return x.kind + ":" + (x.id ?? x.call ?? "#" + i);
 };
+/** Whether a turn has ended as its agent, or its log, says: not only by a page that found it left running (`left`). */
+const ended = (t: Turn) => !!t.outcome && !t.left;
 /** How far on a copy of a turn is: finished (as its agent said, before "interrupted", which may be a page's own word for
- *  a turn it lost), then its messages' revisions (a revision starts a message over, often
+ *  a turn it lost; one a page only found left running says nothing), then its messages' revisions (a revision starts a message over, often
  *  shorter: "OK" after "long answer" is further on), then the number of its parts, then how much it holds (what the page itself noted of it aside). */
 function turnRank(t: Turn): number[] {
   const rev = new Map<string, number>();
   for (const p of t.parts) if (p.kind === "message") rev.set(p.id, Math.max(rev.get(p.id) ?? 0, p.revision || 0));
   let revs = 0;
   for (const r of rev.values()) revs += r;
-  return [t.outcome ? (t.outcome === "interrupted" ? 1 : 2) : 0, revs, t.parts.length, JSON.stringify({ ...t, state: undefined, outcome: undefined, away: undefined, left: undefined, started: undefined, finished: undefined }).length];
+  return [ended(t) ? (t.outcome === "interrupted" ? 1 : 2) : 0, revs, t.parts.length, JSON.stringify({ ...t, state: undefined, outcome: undefined, away: undefined, left: undefined, started: undefined, finished: undefined }).length];
 }
 /** Whether mine is further on by rank (as far on: theirs). */
 function rankedMine(m: Turn, t: Turn): boolean {
@@ -107,11 +109,11 @@ function keepsMine(m: Turn, t: Turn, mine: Thread, theirs: Thread, b: Turn | und
   const own = !!here.turns?.has(m.turn_id), logged = !m.here && !t.here && sameRun(mine, theirs);
   const at = logged ? turnAt(mine, m.turn_id) - turnAt(theirs, m.turn_id) : 0;
   if (own) return at >= 0;
-  if (at && !m.outcome && !t.outcome && !same(m, t)) return at > 0;
+  if (at && !ended(m) && !ended(t) && !same(m, t)) return at > 0;
   if (b && !same(m, t)) { if (same(t, b)) return true; if (same(m, b)) return false; }
   return rankedMine(m, t);
 }
-function furtherTurn(m: Turn, t: Turn, mine = rankedMine(m, t)): Turn {
+function furtherTurn(m: Turn, t: Turn, mine = rankedMine(m, t), runs = false): Turn {
   if (m === t) return m;
   const win = mine ? m : t, lose = mine ? t : m;
   // (a tool call or a card only the other copy has: kept, never dropped with that copy (a copy recovered from only
@@ -124,8 +126,10 @@ function furtherTurn(m: Turn, t: Turn, mine = rankedMine(m, t)): Turn {
     return more.length ? Object.fromEntries([...Object.entries(w), ...more]) : null;
   };
   const tools = extra("tools"), attention = extra("attention");
+  // (left running, by a page's word, in the copy that isn't as far on: so it is, but where it runs, `runs`)
+  const over = lose.left && lose.outcome && !win.outcome && !(mine && runs) ? { state: lose.state, outcome: lose.outcome, left: lose.left, ...(lose.finished !== undefined ? { finished: lose.finished } : {}) } : {};
   // (tried again, or the message it answers known, in one copy: so it is)
-  const more = { ...(lose.retried && !win.retried ? { retried: true as const } : {}), ...(lose.answers !== undefined && win.answers === undefined ? { answers: lose.answers } : {}) };
+  const more = { ...over, ...(lose.retried && !win.retried ? { retried: true as const } : {}), ...(lose.answers !== undefined && win.answers === undefined ? { answers: lose.answers } : {}) };
   const out = tools || attention || Object.keys(more).length ? { ...win, ...more, ...(tools ? { tools: tools as Turn["tools"] } : {}), ...(attention ? { attention: attention as Turn["attention"] } : {}) } : win;
   // (a steer drawn inside the turn in one copy only: kept there, where it went in)
   if (!lose.parts.some((p) => p.kind === "steer" && !win.parts.some((q) => q.kind === "steer" && q.id === p.id))) return out;
@@ -143,11 +147,11 @@ function furtherUser(m: UserEntry, t: UserEntry, b: UserEntry | undefined): User
 
 /** The entries of both copies: every message and turn once, in theirs' order with mine's own put in, each copy of one
  *  the further on (as far on: theirs). `keep`: which copy of a turn (true: mine), else by rank; `base`: the entries both
- *  began from. */
-export function mergeEntries(mine: Entry[], theirs: Entry[], keep?: (m: Turn, t: Turn) => boolean, base?: Entry[]): Entry[] {
+ *  began from; `here`: what this tab has under way. */
+export function mergeEntries(mine: Entry[], theirs: Entry[], keep?: (m: Turn, t: Turn) => boolean, base?: Entry[], here?: Here): Entry[] {
   const users = new Map((base ?? []).flatMap((e) => (e.kind === "user" ? [[e.id, e] as const] : [])));
   return mergeSeq(theirs, mine, entryKey, (t, m) =>
-    m.kind === "turn" && t.kind === "turn" ? furtherTurn(m, t, keep?.(m, t)) : m.kind === "user" && t.kind === "user" ? furtherUser(m, t, users.get(m.id)) : t);
+    m.kind === "turn" && t.kind === "turn" ? furtherTurn(m, t, keep?.(m, t), here?.turns?.has(m.turn_id)) : m.kind === "user" && t.kind === "user" ? furtherUser(m, t, users.get(m.id)) : t);
 }
 
 /** What the merged copy of a chat still lacks of the agent's log, both of one run: undefined, nothing. `out`: the merge;
@@ -206,7 +210,7 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
     const k = keepsMine(m, t, mine, theirs, turnsWere.get(m.turn_id), here);
     kept.set(m.turn_id, k);
     return k;
-  }, base?.entries);
+  }, base?.entries, here);
   out.entries = entries;
   // (the agent's log cursor: of one run, the further; of two runs, the one this tab's agent is in now, else the one begun
   //  later, else the one this side moved to since the base, else theirs)

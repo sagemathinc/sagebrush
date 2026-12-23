@@ -22,15 +22,16 @@ const mulberry32 = (a) => () => {
 };
 
 // (the timers, run by hand)
-let now = 0, timerId = 0, timers = new Map();
+let now = 0, begun = 0, timerId = 0, timers = new Map();
 globalThis.setTimeout = (f, ms = 0) => (timers.set(++timerId, { at: now + ms, f }), timerId);
 globalThis.clearTimeout = (i) => void timers.delete(i);
-Date.now = () => 1e12 + now;
+// (no two of the agent's runs begin at the same time, though no timer passes between them here)
+Date.now = () => 1e12 + now + begun / 1000;
 const immediate = globalThis.setImmediate;
 
 async function sequence(seed, trace) {
   const rnd = mulberry32(seed), int = (n) => Math.floor(rnd() * n), chance = (p) => rnd() < p, pick = (xs) => xs[int(xs.length)];
-  now = 0;
+  now = begun = 0;
   timers = new Map();
   // (which faults this sequence has: with none of them, not even text inside a turn may be missing)
   const cardsShown = chance(0.7); // (over a runner, a card without its digest is refused, never shown)
@@ -464,6 +465,7 @@ async function sequence(seed, trace) {
         say("the agent starts again");
         // (what was on its way to it goes with it: the page can't know)
         if (conn) conn.up = conn.up.filter(([m]) => m !== "chat.message");
+        begun++;
         begin();
         toPage({ method: "ready", params: { instance: A.instance, told: chance(0.5) } });
       }],

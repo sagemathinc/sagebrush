@@ -77,6 +77,8 @@ export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", featur
             A.pending.delete(m.id);
           } else if (m.method) {
             A.notes.push(m);
+            // (A.script: a test answers the chats' messages itself)
+            if (A.script && m.method.startsWith("chat.")) return void A.script(m, (method, params) => ws.send(JSON.stringify({ jsonrpc: "2.0", method, params })));
             // (`log`: the run its log is of, in which it has nothing yet)
             if (m.method === "chat.resume" && log) ws.send(JSON.stringify({ jsonrpc: "2.0", method: "chat.replay", params: { conversation: m.params.conversation, instance: log, last: 0, running: [], reset: true, events: [], done: true } }));
             if (m.method === "chat.message") {
