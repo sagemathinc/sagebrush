@@ -127,7 +127,7 @@ window.select = (useRemote) => { window.K = routeNotebookKernel(useRemote ? remo
 select(false);
 window.exec = (mode, code, o = {}) => new Promise((res) => {
   const r = { out: "", disp: [] };
-  K.execute(code, { mode, ...o }, { start() {}, input(prompt, reply) { r.prompt = prompt; reply(window.answer ?? null); }, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(mode === "octave" ? b : b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); }, skipped() { r.skipped = true; res(r); } });
+  K.execute(code, { mode, ...o }, { start() {}, input(prompt, reply) { r.prompt = prompt; reply(window.answer ?? null); }, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(mode === "octave" ? b : b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, interact(spec) { (r.interacts ??= []).push(spec); }, clear() {}, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); }, skipped() { r.skipped = true; res(r); } });
 });
 // Observe package traffic at the notebook boundary, without changing the runtime's CSP.
 window.requests = [];
@@ -137,6 +137,13 @@ window.fetch = (url, options) => {
   return window.corrupt && String(url).endsWith(".whl") ? new Response("changed wheel") : direct(url, options);
 };
 const nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel: K, reactive: false });
+// (a control moved: the interact's function run again; its own output area stood in by a buffer)
+window.areas = {};
+K.targetSink = (t) => { const a = (areas[t] ??= { out: "" }); return { out(x) { a.out += x; }, display() {}, interact() {}, clear() { a.out = ""; } }; };
+window.move = (iid, values) => new Promise((res) => {
+  const r = { out: "" };
+  K.interact(iid, values, { start() {}, out(t) { r.out += t; }, display() {}, interact() {}, clear() {}, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); } });
+});
 // (K is the router's proxy, whose get trap always answers its own ask: record the fallback's answers at the class, so a
 //  Tab row waits for the very ask the notebook made)
 const ask = FallbackKernel.prototype.ask;
@@ -533,6 +540,19 @@ __snapped = __snap()`);
   // (a class's own names in its annotations, read when they are evaluated: the class's namespace, else the module's)
   const an = await py("from dataclasses import dataclass, fields\nfrom typing import TYPE_CHECKING\n_kind = str\n@dataclass\nclass C:\n    if TYPE_CHECKING: _kind = int\n    x: _kind\nclass D:\n    _kind = int\n    y: _kind\n(fields(C)[0].type is str, D.__annotations__['y'] is int)", { cell: "c14", mangle: true, above: [] });
   check(J(an.disp) === J(["(True, True)"]), "Python: a class's names in its annotations, read when evaluated (the class's if bound there, else the module's)", an);
+  // (widgets: Sagebrush's own, drawn by the page; a move runs the function again and reports the globals it changed)
+  const wi = await py("from ipywidgets import interact, IntSlider\n@interact(n=(1, 10))\ndef sq(n=3):\n    print('square', n * n)\nt = IntSlider(2, 0, 10)\nt");
+  const ids = (wi.interacts ?? []).map((s) => s.id);
+  const initial = await ev("areas");
+  const mv = await ev(`move(${J(ids[0])}, { n: 7 })`);
+  const mt = await ev(`move(${J(ids[1])}, { _w0: 8 })`);
+  const tv = await py("t.value");
+  check(ids.length === 2 && ids.every((x) => /^f\d+$/.test(x)) && /square 9/.test(initial[ids[0]]?.out), "Python: widgets drawn (an @interact and a slider), their ids the fallback's", { ids, wi });
+  check(/square 49/.test((await ev("areas"))[ids[0]]?.out) && J(mt.info?.names) === J(["t"]) && J(tv.disp) === J(["8"]), "Python: a move runs the function again, sets the widget's value, and reports the global that holds it", { mv, mt, tv });
+  // A move queued between two cells must see the first save and finish its own save before the next snapshot.
+  await py("from pathlib import Path\nt.observe(lambda c: Path('moved.txt').write_text(Path('start.txt').read_text() + str(c['new'])), names='value')");
+  const [, movedFile, readBack] = await ev(`Promise.all([exec("cpython", "Path('start.txt').write_text('value=')"), move(${J(ids[1])}, { _w0: 6 }), exec("cpython", "Path('moved.txt').read_text()")])`);
+  check(movedFile.info?.names?.includes("t") && movedFile.info.files?.writes.includes("/lesson/moved.txt") && readBack.disp[0] === "'value=6'", "Python: widget callbacks share the project save queue and report changed names", { movedFile, readBack });
   const se = await py("1/0", { cell: "c10", mangle: true, above: [], scoped: { "": "x" } });
   check(se.out.length < 400 && /ZeroDivisionError/.test(se.out), "Python: an empty scoped name changes nothing", se);
   check(J(p1.disp) === J(["1"]) && /NameError: name '_tmp' is not defined\n$/.test(p2.out) && J(p3.disp) === J(["'_h'"]), "Python: a cell's private names are its own, shown as written (and no other cell's spelling suggested)", [p1, p2, p3]);
@@ -627,9 +647,27 @@ __snapped = __snap()`);
   const [l1, l2] = await loop;
   const kept = await py("kept, n > 0");
   check(l1.info?.interrupted === true && /KeyboardInterrupt/.test(l1.out) && l2.info?.interrupted === true && l2.out === "" && J(kept.disp) === J(["(7, True)"]), "Python: Stop raises KeyboardInterrupt, the queued run skipped, every variable kept", [l1, l2, kept]);
+  // The notebook cancels a dirty interact on interrupted:true. Check the worker's flag
+  // separately from the page's pending change (test-widgets.mjs).
+  const spin = await py("history=[]\n@interact(n=(1,10))\ndef spin(n=1):\n    history.append(n)\n    print(n)\n    while n == 2: pass");
+  const spinId = spin.interacts?.[0]?.id;
+  const stopped = await ev(`(async () => {
+    const pending = move(${J(spinId)}, { n: 2 });
+    for (let i = 0; i < 100 && !areas[${J(spinId)}]?.out.includes("2"); i++) await new Promise(r => setTimeout(r, 30));
+    K.interrupt();
+    return pending;
+  })()`);
+  const history = await py("history");
+  check(stopped.info?.interrupted === true && !stopped.info.error && J(history.disp) === '["[1, 2]"]', "CPython 5: interrupted interact keeps history and reports Stop", { stopped, history });
   const slp = await ev('(async () => { const a = exec("cpython", "import time\\ntime.sleep(60)"); await new Promise((r) => setTimeout(r, 1500)); K.interrupt(); return await a; })()');
   const fresh = await py("'kept' in globals()");
   check(typeof slp.stopped === "string" && J(fresh.disp) === J(["False"]), "Python: a run Stop can't interrupt (time.sleep) is restarted 2 s later, the runtime fresh", [slp, fresh]);
+
+  // The old first id (ids[0]) and this slider both have runtime id 1.
+  const newSlider = await py("from ipywidgets import IntSlider\nfresh_slider=IntSlider(3)\nfresh_slider");
+  const gone = await ev(`move(${J(ids[0])}, { _w0: 8 })`);
+  const current = await py("fresh_slider.value");
+  check(newSlider.interacts?.length === 1 && newSlider.interacts[0].id !== ids[0] && /gone/.test(gone.out) && J(current.disp) === '["3"]', "CPython 6: stale move says gone, restarted slider stays at 3", { gone, current });
 
   await ev('store.create("/lesson/pkg/__init__.py", { content: "import scipy.special as sp; count=sp.factorial(5)" }).then(() => true)');
   const pkg = await py("import pkg; pkg.count");
