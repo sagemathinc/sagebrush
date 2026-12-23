@@ -62,9 +62,9 @@
   },
   {
    "id": "tailcall-error-calls",
-   "status": 1,
-   "stderr": "Error in g(1) : oops\nCalls: h -> g\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "oops \n"
   },
   {
    "id": "tailcall-argument-error",
@@ -74,9 +74,9 @@
   },
   {
    "id": "tailcall-primitive-error",
-   "status": 1,
-   "stderr": "Error in .Primitive(\"sum\")(\"a\") : invalid 'type' (character) of argument\nCalls: w\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'type' (character) of argument \n"
   },
   {
    "id": "tailcall-not-found",

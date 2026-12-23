@@ -8,7 +8,7 @@ plain name), so search() lists it at its position."""
 import collections
 
 from .eval import DATASETS, NotSupported, RError, _Promise, force_arg, LazyArg
-from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym
+from .values import NULL, RBuiltin, RClosure, REnv, RList, RVector, Sym
 
 
 class Database:
@@ -187,9 +187,8 @@ def _conflicts(sess, entry, k):
 
 
 def position(sess, x, call, what):
-    """The frame of x as as.environment() reads it (get(), assign(), ls() and rm() call it on pos, exists() on
-    where): a position on the search path, cut to a whole number, an entry's name, or a list's objects; its
-    attributes don't matter.  For what = as.environment() or pos.to.env() themselves, the environment, or a list of
+    """The frame of x as as.environment() reads it: a position on the search path, cut to a whole number, an
+    entry's name, or a list's objects; its attributes don't matter.  For what = as.environment() or pos.to.env() themselves, the environment, or a list of
     them for several positions, which is the others' "invalid 'envir' argument" (R 4.5.3)."""
     from . import envs
     own = what in ("as.environment()", "pos.to.env()")
@@ -199,8 +198,8 @@ def position(sess, x, call, what):
             return RError(message, call)
         if what not in ("get()", "assign()", "ls()", "rm()", "exists()"):
             return NotSupported("%s of this search path entry" % what)
-        err = RError(message, Lang(sym("as.environment"), [(None, sym("where" if what == "exists()" else "pos"))]))
-        err.frames = [what[:-2]]
+        err = RError(message)
+        err.contextualized = True  # (no header: R's names a call of its own)
         return err
     if x is NULL:
         raise error("using 'as.environment(NULL)' is defunct")

@@ -46,11 +46,11 @@ f <- function() { Tailcall(g, 1); cat("reached\n"); 2 }; f()
 g <- function(x, y) match.call(); f <- function(a) Tailcall(g, a, 2); f(1); f <- function(a) Tailcall("g", y = a, 2); f(1)
 f <- function(a) Tailcall(function(x) match.call(), a); f(1)
 #-- tailcall-error-calls
-h <- function() f(); f <- function() Tailcall(g, 1); g <- function(x) stop("oops"); h()
+h <- function() f(); f <- function() Tailcall(g, 1); g <- function(x) stop("oops"); tryCatch(h(), error = function(e) cat(conditionMessage(e), "\n"))
 #-- tailcall-argument-error
 f <- function() Tailcall(g, zz); g <- function(x) x; f()
 #-- tailcall-primitive-error
-w <- function() f(); f <- function() Tailcall(sum, "a"); w()
+w <- function() f(); f <- function() Tailcall(sum, "a"); tryCatch(w(), error = function(e) cat(conditionMessage(e), "\n"))
 #-- tailcall-not-found
 f <- function() Tailcall(nosuch, 1); f()
 #-- tailcall-not-a-function

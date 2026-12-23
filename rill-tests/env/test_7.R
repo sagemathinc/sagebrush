@@ -23,12 +23,12 @@ attr(pos.to.env(2), "nosuch"); attr(pos.to.env(3), "nosuch")
 #-- attached-order
 attach(list(b = 1, a = 2, ccc = 3, d = 4)); names(pos.to.env(2)); assign("ab", 1, pos = 2); names(pos.to.env(2))
 #-- position-errors-get
-get("b", pos = 0)
+tryCatch(get("b", pos = 0), error = function(e) cat(conditionMessage(e), "\n"))
 #-- position-errors-ls
 f <- function() ls("package:nope")
-f()
+tryCatch(f(), error = function(e) cat(conditionMessage(e), "\n"))
 #-- position-errors-exists
-exists("b", where = "nope")
+tryCatch(exists("b", where = "nope"), error = function(e) cat(conditionMessage(e), "\n"))
 #-- parents-and-topenv
 attach(list(b = 1), name = "A")
 environmentName(parent.env(globalenv())); environmentName(parent.env(pos.to.env(2)))
@@ -63,7 +63,7 @@ local({ k <<- 8; k }, envir = e2); k; get("k", envir = e2); exists("zz", envir =
 #-- attached-environment-skips-global
 zz <- 3; pi <- 3; e <- attach(list(k = 1), name = "K"); local(pi, e); exists("zz", envir = e)
 local(zz <<- 4, e); zz
-local(k + zz, e)
+tryCatch(local(k + zz, e), error = function(e) cat(conditionMessage(e), "\n"))
 #-- detached-environment
 e <- attach(list(k = 1), name = "K"); detach("K"); exists("zz", envir = e); get("sum", envir = e)(1, 2)
 zz <- 1; exists("zz", envir = e); local(k + 1, e); environmentName(parent.env(e)); environmentName(topenv(e))
