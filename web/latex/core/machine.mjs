@@ -91,7 +91,7 @@ function computeVh(m) {
 
 const COUNTER_CLASS = /^(c@|the|p@|cl@)/;
 const MKEY_CLASS = new Map();
-const FORMAT_PRIMS = new Set(["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol", "value"]);
+const FORMAT_PRIMS = new Set(["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol"]);
 // (\fnsymbol's nine marks, as pdfLaTeX prints them; past 9 or below 1, nothing, as \alph past 26)
 const FNSYMBOL = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
 
@@ -189,7 +189,8 @@ export class Machine {
     const old = map.get(k);
     if (this.groups.length) {
       if (global || this.prefix & 1) { for (const g of this.groups) g.saved.delete(k); }
-      else { const g = this.groups[this.groups.length - 1]; if (!g.saved.has(k)) g.saved.set(k, { inC, old }); }
+      // (the value kept for the group's end is read: it is what the text after the group sees)
+      else { const g = this.groups[this.groups.length - 1]; if (!g.saved.has(k)) { g.saved.set(k, { inC, old }); if (inC && this.groups.length > this.docLevel) this.readSet.add(k); } }
     }
     const nm = v === undefined ? map.delete(k) : map.set(k, v);
     if (inC) { this.C = nm; this.writeSet.add(k); } else this.A = nm;
@@ -737,7 +738,7 @@ export class Machine {
   // (\arabic and the other formats are counter-class keys, read from C (isCounterKey): installed there, or getS never
   //  finds them and they reach the renderer as unknown commands. \value stays where it was: without \the, the register
   //  it gives would be read as an assignment from the text after it, a silently changed counter)
-  xprim(name, fn, cond = false) { const k = "m:" + name, v = meaning("xprim", { name, fn, cond }); if (FORMAT_PRIMS.has(name) && name !== "value") this.C = this.C.set(k, v); else this.A = this.A.set(k, v); }
+  xprim(name, fn, cond = false) { const k = "m:" + name, v = meaning("xprim", { name, fn, cond }); if (FORMAT_PRIMS.has(name)) this.C = this.C.set(k, v); else this.A = this.A.set(k, v); }
   installPrimitives() {
     const P = this;
     // --- expandable
