@@ -356,6 +356,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+The filters, filter design, windows, splines, linear systems, waveforms
+and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
+`scipy/signal` Python modules, identified at the top of each file.
+The array operations use NumPy, including its FFTs. The compiled signal
+kernels are replaced by Python and NumPy implementations.
+
 `lib/scipy/ndimage.py` follows SciPy 1.18.1 (`scipy/ndimage`), including its
 filter accumulation order, distance transforms and spline recursions. The
 image tests include examples from its tutorial and docstrings.
