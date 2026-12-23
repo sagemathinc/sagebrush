@@ -6,7 +6,7 @@ def check(label, f):
         r = f()
         print(label, r)
     except (TypeError, ValueError) as e:
-        print(label, "refused")
+        print(label, type(e).__name__)
 
 v = SR.var('v'); Q = SR.var('q'); T = SR.var('t')
 rings = [("L", LaurentSeriesRing(QQ, 'q')), ("P", PowerSeriesRing(QQ, 'q')), ("Z", PowerSeriesRing(ZZ, 'q')),
@@ -16,8 +16,10 @@ for name, R in rings:
     for s in (v, Q, v + Q):
         check(name + " arithmetic", lambda: [g - s])
         check(name + " reflected", lambda: [s - g])
-        check(name + " product", lambda: [g * s, s * g])
+        check(name + " product", lambda: [g * s])
+        check(name + " reflected product", lambda: [s * g])
         check(name + " quotient", lambda: [g / s])
+        check(name + " reflected quotient", lambda: [s / g])
         check(name + " equal", lambda: [g == s, bool(s == g), g != s, g + 1 == s + 1, s in [g], s in R, [g, s].index(s)])
     check(name + " R(v)", lambda: R(v))
     check(name + " R(v + q)", lambda: R(v + Q))
@@ -48,3 +50,35 @@ for R in (LaurentSeriesRing(SR, 'q'), PowerSeriesRing(SR, 'q'), PowerSeriesRing(
 # substitution is not coercion
 g = P.gen()
 check("substituted", lambda: (1 + g + g^2)(v))
+
+# nested rings: the series variable first, then the coefficient ring's own
+for ring in (PowerSeriesRing, LaurentSeriesRing):
+    for name, B in (("QQ[t]", QQ['t']), ("ZZ[t]", ZZ['t']), ("GF(5)[t]", GF(5)['t']), ("QQ[[t]]", PowerSeriesRing(QQ, 't')),
+                    ("QQ[t,u]", QQ['t,u']), ("QQ[t][u]", QQ['t']['u']), ("QQ(t)", Frac(QQ['t'])), ("QQ[q]", QQ['q'])):
+        R = ring(B, 'q'); g = R.gen()
+        for l, e in (("q", Q), ("q^2 + 1", Q^2 + 1), ("t", T), ("t*q", T*Q), ("(t + 1)*q", (T + 1)*Q), ("v", v), ("v*q", v*Q), ("3", SR(3)), ("sin(t)", sin(T))):
+            check("%s %s" % (name, l), lambda: [R(e)])
+        check(name + " [1, v]", lambda: R([1, v]))
+        check(name + " [1, t]", lambda: R([1, T]))
+        check(name + " mixed", lambda: [g == T, g == Q, T in R, v in R, R(Q) == g])
+        check(name + " g - t", lambda: g - T)
+    R = ring(RR['t'], 'q')
+    check("RR[t]", lambda: [R(Q*T) == R.gen()*R(RR['t'].gen()), R(T) == R(RR['t'].gen())])
+    check("RR[t] v", lambda: R(v))
+    check("RR[t] v*q", lambda: R(v*Q))
+    R = ring(GF(9, 'a'), 'q')
+    check("GF(9)", lambda: [R(Q^2 + 1), R(SR(1)/2)])
+    check("GF(9) a", lambda: R(SR.var('a')))
+
+    # over the symbolic ring, the generators are not the symbolic variables
+    B = SR['t,u']; R = ring(B, 'q'); g = R.gen()
+    check("SR[t,u]", lambda: [R(T) == R(B.gen()), R(T)[0].degree(), v in R, R(v), g - v, v - g, g*v, g == Q, R(Q) == g])
+    B = PowerSeriesRing(SR, 't'); R = ring(B, 'q'); g = R.gen()
+    check("SR[[t]]", lambda: [R(T) == R(B.gen()), v in R, R(v), g - v, g == Q])
+
+    # a truncated symbolic series
+    R = ring(QQ, 'q'); g = R.gen(); s = v.series(v, 4); w = Q.series(Q, 4)
+    for l, f in (("q - s", lambda: g - s), ("s - q", lambda: s - g), ("q*s", lambda: g*s), ("R(s)", lambda: R(s)), ("q - w", lambda: g - w)):
+        check(l, f)
+    check("q == s", lambda: [g == s, g == w, s in R])
+    check("R(w)", lambda: R(w))

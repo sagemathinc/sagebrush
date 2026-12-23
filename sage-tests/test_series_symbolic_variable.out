@@ -1,123 +1,395 @@
-L arithmetic refused
-L reflected refused
-L product refused
-L quotient refused
+L arithmetic TypeError
+L reflected TypeError
+L product TypeError
+L reflected product TypeError
+L quotient TypeError
+L reflected quotient TypeError
 L equal [False, False, True, False, False, False, 1]
-L arithmetic refused
-L reflected refused
-L product refused
-L quotient refused
+L arithmetic TypeError
+L reflected TypeError
+L product TypeError
+L reflected product TypeError
+L quotient TypeError
+L reflected quotient TypeError
 L equal [False, False, True, False, False, False, 1]
-L arithmetic refused
-L reflected refused
-L product refused
-L quotient refused
+L arithmetic TypeError
+L reflected TypeError
+L product TypeError
+L reflected product TypeError
+L quotient TypeError
+L reflected quotient TypeError
 L equal [False, False, True, False, False, False, 1]
-L R(v) refused
-L R(v + q) refused
-L R([1, v]) refused
-P arithmetic refused
-P reflected refused
-P product refused
-P quotient refused
+L R(v) TypeError
+L R(v + q) TypeError
+L R([1, v]) TypeError
+P arithmetic TypeError
+P reflected TypeError
+P product TypeError
+P reflected product TypeError
+P quotient TypeError
+P reflected quotient TypeError
 P equal [False, False, True, False, False, False, 1]
-P arithmetic refused
-P reflected refused
-P product refused
-P quotient refused
+P arithmetic TypeError
+P reflected TypeError
+P product TypeError
+P reflected product TypeError
+P quotient TypeError
+P reflected quotient TypeError
 P equal [False, False, True, False, False, False, 1]
-P arithmetic refused
-P reflected refused
-P product refused
-P quotient refused
+P arithmetic TypeError
+P reflected TypeError
+P product TypeError
+P reflected product TypeError
+P quotient TypeError
+P reflected quotient TypeError
 P equal [False, False, True, False, False, False, 1]
-P R(v) refused
-P R(v + q) refused
-P R([1, v]) refused
-Z arithmetic refused
-Z reflected refused
-Z product refused
-Z quotient refused
+P R(v) TypeError
+P R(v + q) TypeError
+P R([1, v]) TypeError
+Z arithmetic TypeError
+Z reflected TypeError
+Z product TypeError
+Z reflected product TypeError
+Z quotient TypeError
+Z reflected quotient TypeError
 Z equal [False, False, True, False, False, False, 1]
-Z arithmetic refused
-Z reflected refused
-Z product refused
-Z quotient refused
+Z arithmetic TypeError
+Z reflected TypeError
+Z product TypeError
+Z reflected product TypeError
+Z quotient TypeError
+Z reflected quotient TypeError
 Z equal [False, False, True, False, False, False, 1]
-Z arithmetic refused
-Z reflected refused
-Z product refused
-Z quotient refused
+Z arithmetic TypeError
+Z reflected TypeError
+Z product TypeError
+Z reflected product TypeError
+Z quotient TypeError
+Z reflected quotient TypeError
 Z equal [False, False, True, False, False, False, 1]
-Z R(v) refused
-Z R(v + q) refused
-Z R([1, v]) refused
-F arithmetic refused
-F reflected refused
-F product refused
-F quotient refused
+Z R(v) TypeError
+Z R(v + q) TypeError
+Z R([1, v]) TypeError
+F arithmetic TypeError
+F reflected TypeError
+F product TypeError
+F reflected product TypeError
+F quotient TypeError
+F reflected quotient TypeError
 F equal [False, False, True, False, False, False, 1]
-F arithmetic refused
-F reflected refused
-F product refused
-F quotient refused
+F arithmetic TypeError
+F reflected TypeError
+F product TypeError
+F reflected product TypeError
+F quotient TypeError
+F reflected quotient TypeError
 F equal [False, False, True, False, False, False, 1]
-F arithmetic refused
-F reflected refused
-F product refused
-F quotient refused
+F arithmetic TypeError
+F reflected TypeError
+F product TypeError
+F reflected product TypeError
+F quotient TypeError
+F reflected quotient TypeError
 F equal [False, False, True, False, False, False, 1]
-F R(v) refused
-F R(v + q) refused
-F R([1, v]) refused
-R arithmetic refused
-R reflected refused
-R product refused
-R quotient refused
+F R(v) TypeError
+F R(v + q) TypeError
+F R([1, v]) TypeError
+R arithmetic TypeError
+R reflected TypeError
+R product TypeError
+R reflected product TypeError
+R quotient TypeError
+R reflected quotient TypeError
 R equal [False, False, True, False, False, False, 1]
-R arithmetic refused
-R reflected refused
-R product refused
-R quotient refused
+R arithmetic TypeError
+R reflected TypeError
+R product TypeError
+R reflected product TypeError
+R quotient TypeError
+R reflected quotient TypeError
 R equal [False, False, True, False, False, False, 1]
-R arithmetic refused
-R reflected refused
-R product refused
-R quotient refused
+R arithmetic TypeError
+R reflected TypeError
+R product TypeError
+R reflected product TypeError
+R quotient TypeError
+R reflected quotient TypeError
 R equal [False, False, True, False, False, False, 1]
-R R(v) refused
-R R(v + q) refused
-R R([1, v]) refused
-K arithmetic refused
-K reflected refused
-K product refused
-K quotient refused
+R R(v) TypeError
+R R(v + q) TypeError
+R R([1, v]) TypeError
+K arithmetic TypeError
+K reflected TypeError
+K product TypeError
+K reflected product TypeError
+K quotient TypeError
+K reflected quotient TypeError
 K equal [False, False, True, False, False, False, 1]
-K arithmetic refused
-K reflected refused
-K product refused
-K quotient refused
+K arithmetic TypeError
+K reflected TypeError
+K product TypeError
+K reflected product TypeError
+K quotient TypeError
+K reflected quotient TypeError
 K equal [False, False, True, False, False, False, 1]
-K arithmetic refused
-K reflected refused
-K product refused
-K quotient refused
+K arithmetic TypeError
+K reflected TypeError
+K product TypeError
+K reflected product TypeError
+K quotient TypeError
+K reflected quotient TypeError
 K equal [False, False, True, False, False, False, 1]
-K R(v) refused
-K R(v + q) refused
-K R([1, v]) refused
-in place refused
+K R(v) TypeError
+K R(v + q) TypeError
+K R([1, v]) TypeError
+in place TypeError
 L R(q) [q, 1 + q^2, True, True]
 P R(q) [q, 1 + q^2, True, True]
 Z R(q) [q, 1 + q^2, True, True]
 F R(q) [q, 1 + q^2, True, True]
 precision [q + O(q^3), O(q^3)]
 a coefficient's fraction 1/2*q
-not a polynomial refused
-not a polynomial refused
+not a polynomial TypeError
+not a polynomial TypeError
 constants [3, 1/2, 3.14159265358979]
-a constant with no coefficient refused
+a constant with no coefficient TypeError
 symbolic [v + q, v*q, False, True, v, False, False]
 symbolic [v + q, v*q, False, True, v, False, False]
 symbolic [v + q, v*q, False, True, v, False, False]
 substituted v^2 + v + 1
+QQ[t] q [q]
+QQ[t] q^2 + 1 [1 + q^2]
+QQ[t] t [t]
+QQ[t] t*q [t*q]
+QQ[t] (t + 1)*q [(t + 1)*q]
+QQ[t] v TypeError
+QQ[t] v*q TypeError
+QQ[t] 3 [3]
+QQ[t] sin(t) TypeError
+QQ[t] [1, v] TypeError
+QQ[t] [1, t] 1 + t*q
+QQ[t] mixed [False, False, False, False, True]
+QQ[t] g - t TypeError
+ZZ[t] q [q]
+ZZ[t] q^2 + 1 [1 + q^2]
+ZZ[t] t [t]
+ZZ[t] t*q [t*q]
+ZZ[t] (t + 1)*q [(t + 1)*q]
+ZZ[t] v TypeError
+ZZ[t] v*q TypeError
+ZZ[t] 3 [3]
+ZZ[t] sin(t) TypeError
+ZZ[t] [1, v] TypeError
+ZZ[t] [1, t] 1 + t*q
+ZZ[t] mixed [False, False, False, False, True]
+ZZ[t] g - t TypeError
+GF(5)[t] q [q]
+GF(5)[t] q^2 + 1 [1 + q^2]
+GF(5)[t] t [t]
+GF(5)[t] t*q [t*q]
+GF(5)[t] (t + 1)*q [(t + 1)*q]
+GF(5)[t] v TypeError
+GF(5)[t] v*q TypeError
+GF(5)[t] 3 [3]
+GF(5)[t] sin(t) TypeError
+GF(5)[t] [1, v] TypeError
+GF(5)[t] [1, t] 1 + t*q
+GF(5)[t] mixed [False, False, False, False, True]
+GF(5)[t] g - t TypeError
+QQ[[t]] q [q]
+QQ[[t]] q^2 + 1 [1 + q^2]
+QQ[[t]] t [t]
+QQ[[t]] t*q [t*q]
+QQ[[t]] (t + 1)*q [(1 + t)*q]
+QQ[[t]] v TypeError
+QQ[[t]] v*q TypeError
+QQ[[t]] 3 [3]
+QQ[[t]] sin(t) TypeError
+QQ[[t]] [1, v] TypeError
+QQ[[t]] [1, t] 1 + t*q
+QQ[[t]] mixed [False, False, False, False, True]
+QQ[[t]] g - t TypeError
+QQ[t,u] q [q]
+QQ[t,u] q^2 + 1 [1 + q^2]
+QQ[t,u] t [t]
+QQ[t,u] t*q [t*q]
+QQ[t,u] (t + 1)*q [(t + 1)*q]
+QQ[t,u] v TypeError
+QQ[t,u] v*q TypeError
+QQ[t,u] 3 [3]
+QQ[t,u] sin(t) TypeError
+QQ[t,u] [1, v] TypeError
+QQ[t,u] [1, t] 1 + t*q
+QQ[t,u] mixed [False, False, False, False, True]
+QQ[t,u] g - t TypeError
+QQ[t][u] q [q]
+QQ[t][u] q^2 + 1 [1 + q^2]
+QQ[t][u] t [t]
+QQ[t][u] t*q [t*q]
+QQ[t][u] (t + 1)*q [(t + 1)*q]
+QQ[t][u] v TypeError
+QQ[t][u] v*q TypeError
+QQ[t][u] 3 [3]
+QQ[t][u] sin(t) TypeError
+QQ[t][u] [1, v] TypeError
+QQ[t][u] [1, t] 1 + t*q
+QQ[t][u] mixed [False, False, False, False, True]
+QQ[t][u] g - t TypeError
+QQ(t) q [q]
+QQ(t) q^2 + 1 [1 + q^2]
+QQ(t) t [t]
+QQ(t) t*q [t*q]
+QQ(t) (t + 1)*q [(t + 1)*q]
+QQ(t) v TypeError
+QQ(t) v*q TypeError
+QQ(t) 3 [3]
+QQ(t) sin(t) TypeError
+QQ(t) [1, v] TypeError
+QQ(t) [1, t] 1 + t*q
+QQ(t) mixed [False, False, False, False, True]
+QQ(t) g - t TypeError
+QQ[q] q [q]
+QQ[q] q^2 + 1 [1 + q^2]
+QQ[q] t TypeError
+QQ[q] t*q TypeError
+QQ[q] (t + 1)*q TypeError
+QQ[q] v TypeError
+QQ[q] v*q TypeError
+QQ[q] 3 [3]
+QQ[q] sin(t) TypeError
+QQ[q] [1, v] TypeError
+QQ[q] [1, t] TypeError
+QQ[q] mixed [False, False, False, False, True]
+QQ[q] g - t TypeError
+RR[t] [True, True]
+RR[t] v TypeError
+RR[t] v*q TypeError
+GF(9) [1 + q^2, 2]
+GF(9) a TypeError
+SR[t,u] [False, 0, True, v, -v + q, v - q, v*q, False, False]
+SR[[t]] [False, True, v, -v + q, False]
+q - s TypeError
+s - q TypeError
+q*s TypeError
+R(s) TypeError
+q - w TypeError
+q == s [False, False, False]
+R(w) q + O(q^4)
+QQ[t] q [q]
+QQ[t] q^2 + 1 [1 + q^2]
+QQ[t] t [t]
+QQ[t] t*q [t*q]
+QQ[t] (t + 1)*q [(t + 1)*q]
+QQ[t] v TypeError
+QQ[t] v*q TypeError
+QQ[t] 3 [3]
+QQ[t] sin(t) TypeError
+QQ[t] [1, v] TypeError
+QQ[t] [1, t] 1 + t*q
+QQ[t] mixed [False, False, False, False, True]
+QQ[t] g - t TypeError
+ZZ[t] q [q]
+ZZ[t] q^2 + 1 [1 + q^2]
+ZZ[t] t [t]
+ZZ[t] t*q [t*q]
+ZZ[t] (t + 1)*q [(t + 1)*q]
+ZZ[t] v TypeError
+ZZ[t] v*q TypeError
+ZZ[t] 3 [3]
+ZZ[t] sin(t) TypeError
+ZZ[t] [1, v] TypeError
+ZZ[t] [1, t] 1 + t*q
+ZZ[t] mixed [False, False, False, False, True]
+ZZ[t] g - t TypeError
+GF(5)[t] q [q]
+GF(5)[t] q^2 + 1 [1 + q^2]
+GF(5)[t] t [t]
+GF(5)[t] t*q [t*q]
+GF(5)[t] (t + 1)*q [(t + 1)*q]
+GF(5)[t] v TypeError
+GF(5)[t] v*q TypeError
+GF(5)[t] 3 [3]
+GF(5)[t] sin(t) TypeError
+GF(5)[t] [1, v] TypeError
+GF(5)[t] [1, t] 1 + t*q
+GF(5)[t] mixed [False, False, False, False, True]
+GF(5)[t] g - t TypeError
+QQ[[t]] q [q]
+QQ[[t]] q^2 + 1 [1 + q^2]
+QQ[[t]] t [t]
+QQ[[t]] t*q [t*q]
+QQ[[t]] (t + 1)*q [(1 + t)*q]
+QQ[[t]] v TypeError
+QQ[[t]] v*q TypeError
+QQ[[t]] 3 [3]
+QQ[[t]] sin(t) TypeError
+QQ[[t]] [1, v] TypeError
+QQ[[t]] [1, t] 1 + t*q
+QQ[[t]] mixed [False, False, False, False, True]
+QQ[[t]] g - t TypeError
+QQ[t,u] q [q]
+QQ[t,u] q^2 + 1 [1 + q^2]
+QQ[t,u] t [t]
+QQ[t,u] t*q [t*q]
+QQ[t,u] (t + 1)*q [(t + 1)*q]
+QQ[t,u] v TypeError
+QQ[t,u] v*q TypeError
+QQ[t,u] 3 [3]
+QQ[t,u] sin(t) TypeError
+QQ[t,u] [1, v] TypeError
+QQ[t,u] [1, t] 1 + t*q
+QQ[t,u] mixed [False, False, False, False, True]
+QQ[t,u] g - t TypeError
+QQ[t][u] q [q]
+QQ[t][u] q^2 + 1 [1 + q^2]
+QQ[t][u] t [t]
+QQ[t][u] t*q [t*q]
+QQ[t][u] (t + 1)*q [(t + 1)*q]
+QQ[t][u] v TypeError
+QQ[t][u] v*q TypeError
+QQ[t][u] 3 [3]
+QQ[t][u] sin(t) TypeError
+QQ[t][u] [1, v] TypeError
+QQ[t][u] [1, t] 1 + t*q
+QQ[t][u] mixed [False, False, False, False, True]
+QQ[t][u] g - t TypeError
+QQ(t) q [q]
+QQ(t) q^2 + 1 [1 + q^2]
+QQ(t) t [t]
+QQ(t) t*q [t*q]
+QQ(t) (t + 1)*q [(t + 1)*q]
+QQ(t) v TypeError
+QQ(t) v*q TypeError
+QQ(t) 3 [3]
+QQ(t) sin(t) TypeError
+QQ(t) [1, v] TypeError
+QQ(t) [1, t] 1 + t*q
+QQ(t) mixed [False, False, False, False, True]
+QQ(t) g - t TypeError
+QQ[q] q [q]
+QQ[q] q^2 + 1 [1 + q^2]
+QQ[q] t TypeError
+QQ[q] t*q TypeError
+QQ[q] (t + 1)*q TypeError
+QQ[q] v TypeError
+QQ[q] v*q TypeError
+QQ[q] 3 [3]
+QQ[q] sin(t) TypeError
+QQ[q] [1, v] TypeError
+QQ[q] [1, t] TypeError
+QQ[q] mixed [False, False, False, False, True]
+QQ[q] g - t TypeError
+RR[t] [True, True]
+RR[t] v TypeError
+RR[t] v*q TypeError
+GF(9) [1 + q^2, 2]
+GF(9) a TypeError
+SR[t,u] [False, 0, True, v, -v + q, v - q, v*q, False, False]
+SR[[t]] [False, True, v, -v + q, False]
+q - s TypeError
+s - q TypeError
+q*s TypeError
+R(s) TypeError
+q - w TypeError
+q == s [False, False, False]
+R(w) q + O(q^4)
