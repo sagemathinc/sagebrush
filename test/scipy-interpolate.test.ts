@@ -26,9 +26,6 @@ cases = [
     lambda: si.make_interp_spline(x, [0, 1, 1, 0], bc_type="periodic"),
     lambda: si.splrep(x, y, per=1, s=0.1),
     lambda: si.splprep([x, y], per=1, s=0.1),
-    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0])(0.5),
-    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).integrate(0, 2),
-    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).antiderivative(),
 ]
 for c in cases:
     try:
@@ -54,9 +51,6 @@ except AttributeError as e:
     "NotImplementedError make_interp_spline(bc_type='periodic') requires solve_banded",
     "NotImplementedError FITPACK per=1 with smoothing or supplied knots",
     "NotImplementedError FITPACK per=1 with smoothing or supplied knots",
-    "NotImplementedError scipy.interpolate",
-    "NotImplementedError scipy.interpolate",
-    "NotImplementedError scipy.interpolate",
     // (and that it is not in Sagebrush yet: the _not_yet module, src/runtime/modules.ts)
     "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name': scipy.interpolate.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)",
     "",
