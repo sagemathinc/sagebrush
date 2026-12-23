@@ -31,16 +31,23 @@ test("a label typed with spaces is that curve, never the current one", async () 
     ["Please plot  37\ta  1, thanks", "37a1"], ["plot 11\u00a0a\u00a01", "11a1"], ["plot 11 a 1 in 3 dimensions", "11a1"],
     ["draw 11 a 3 with 5 ticks", "11a3"], ["plot 11a 3 please", "11a3"], ["plot 11a 3 in 3 d", "11a3"], ["plot (11a 3)", "11a3"],
     ["plot 11 a 1 and 37a", "11a1"], ["plot 11 a 1, not 389a", "11a1"], ["plot 11 a 1 a 2nd time", "11a1"],
+    ["switch to 11 a 2 and plot it", "11a2"], ["plot 11a 2 this time", "11a2"], ["plot 11a 2 plus its rational points", "11a2"],
+    ["plot 11a 2 in 3 dimensions", "11a2"], ["plot 11 a 2 now", "11a2"],
   ]) assert.deepEqual((await ask(text)).ran, [curve], text);
 });
 
 test("a number and a lone letter are refused by name, and the curve stays", async () => {
-  for (const [text, named] of [["plot 11 a", "11 a"], ["plot 11 a please", "11 a"], ["plot 11 a 1.5", "11 a"], ["plot 11 A 1", "11A1"], ["plot 11.a 1", "11.a"]]) {
+  for (const [text, named] of [["plot 11 a", "11 a"], ["plot 11 a please", "11 a"], ["plot 11 a 1.5", "11 a"], ["plot 11 A 1", "11A1"], ["plot 11.a 1", "11.a"],
+    ["plot 11 a, not 389a", "11 a"], ["plot 11 a 2 times", "11 a"], ["switch to 11 a", "11 a"],
+    ["plot 11a 2 quickly", "11a 2"], ["plot 11a 2 nicely with points", "11a 2"], ["plot 11 a 2 quickly", "11 a 2"], ["plot 11a 2 3", "11a 2"]]) {
     const { ran, last } = await ask(text);
     assert.deepEqual(ran, [], text);
     assert.ok(last.includes(`can't resolve ${named}`) && last.includes("Cremona"), `${text}: ${last}`);
   }
   assert.deepEqual((await ask("plot 37a", "plot 11 a", "plot that curve")).ran, ["37a", "37a"]);
+  assert.deepEqual((await ask("plot 37a", "plot 11 a, not 389a", "plot that curve")).ran, ["37a", "37a"]);
+  // (out of the demo's table, but named: never the current curve)
+  assert.deepEqual((await ask("plot 1600 x1", "plot 1728 ba1")).ran, ["1600x1", "1728ba1"]);
 });
 
 test("requests that name a curve as before, or none, are read as before", async () => {
@@ -50,6 +57,8 @@ test("requests that name a curve as before, or none, are read as before", async 
     ["draw the curve in 3D", "389a"], ["plot it 2 times", "389a"],
     ["plot 11a 5 points", "11a"], ["draw 11a 5 rational points", "11a"], ["plot 11a, 5 points", "11a"], ["plot 11a and 37a 1", "11a"],
     ["draw it 5 a second time", "389a"], ["show the curve 2 x bigger", "389a"], ["draw a 5 x 5 plot", "389a"], ["show the curve in 4 d", "389a"],
+    ["plot 11a 2 more rational points", "11a"], ["show 11a 3 complex points", "11a"], ["show 11a 3 d surface", "11a"], ["plot 11a 2 x bigger", "11a"],
+    ["plot it modulo the primes below 50 a second time", "389a"], ["plot it at prime 11 a second time", "389a"], ["plot it at 11 a 2nd time", "389a"],
     ["plot it modulo 11 a second time", "389a"], ["reduce it mod 5 a second time", "389a"], ["plot it at the primes up to 50 a bit larger", "389a"],
   ]) {
     const { ran } = await ask(text);

@@ -10,19 +10,46 @@ import type { AgentSession } from "./session.ts";
 const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
 // Recognize label-like tokens before checking their syntax. A dotted label
 // must never fall back to the current curve. 3D and 4-space describe the view.
-// A label may be typed with spaces: "11 a 1" and "11a 1" are 11a1 ("11a 3 times" and "11a 5 points" are counts, not
-// labels). "11 a" alone is returned as typed, and send refuses it by name; conductors start at 11, so "5 a" is no label,
-// nor is a number after "mod" or "up to", nor "5 x 5" or "3 d".
+// A label may be typed with spaces: "11 a 1", "11 a1" and "11a 1" are 11a1. What follows the number decides: a mark,
+// the end or a word of FOLLOW leaves it the curve's, and a counted thing makes it a count ("11a 5 rational points" is
+// about 11a). Anything else is returned as typed, and so is "11 a" alone: send refuses them by name, never guessing.
+// Conductors start at 11, so "5 a" is no label; nor is a number after "mod", or before the article "a" ("up to 50 a
+// second time").
 const LABEL = /\b(?!3d\b|4-?space\b)\d+[._-]?[a-z][a-z\d]*(?:[._-][a-z\d]+)*\b/i;
-const NUMBER = /^\s+(\d+)(?![\w-]|\.\d|\s+(?:(?:more|rational|integral)\s+)?(?!thanks)[a-z]{3,}s\b)/i;
-const SPACED = /(?<![\w.^-]|\b(?:mod|modulo|to)\s+)(?![2-4]\s+d\b)(\d+)\s+([a-wyz])(?:\s*(\d+)(?![\w-]|\.\d)|(?<=\d\d\s+[a-z])\b)/i;
-function label(text: string): string | undefined {
-  const whole = LABEL.exec(text), spaced = SPACED.exec(text);
-  if (whole && !(spaced?.[3] && spaced.index < whole.index)) {
-    const number = /^\d+[a-z]+$/i.test(whole[0]) && NUMBER.exec(text.slice(whole.index + whole[0].length));
-    return whole[0] + (number ? number[1] : "");
+const FOLLOW = new Set(("a again also an and as at but first for from here if in instead is it its modulo mod next not now on or over please plus " +
+  "reduced so that thanks the then this to too using with without").split(" "));
+const COUNTED = /^(?:x|d|by|dim(?:ension(?:al|s)?)?|percent|(?:axe|color|colour|copie|curve|degree|digit|dot|generator|line|panel|picture|pixel|plot|point|prime|second|sheet|step|surface|tick|time)s?)$/;
+const NUMBER = /^\s+(\d+)(?![\w/^*%-]|\.\d)/;
+const SPACED = /(?<![\w.^-]|\b(?:mod|modulo)\s+)(?![2-4]\s+d\b)(\d+)\s+(?:([a-z]{1,2})(\d+)\b|([a-wyz])\b)/gi;
+function follows(rest: string): "label" | "count" | "unclear" {
+  if (!/^\s+\w/.test(rest)) return "label";
+  for (let k = 0; k < 4; k++) {
+    const word = /^\s+([a-z]+)\b(?!-)/i.exec(rest);
+    if (!word) break;
+    const w = word[1].toLowerCase();
+    if (FOLLOW.has(w)) return k ? "unclear" : "label";
+    if (COUNTED.test(w)) return "count";
+    rest = rest.slice(word[0].length);
   }
-  return spaced?.[3] ? spaced[1] + spaced[2] + spaced[3] : spaced?.[0];
+  return "unclear";
+}
+// (name, the label as far as typed, with a number after a space joined, or left out as a count, or kept with its space)
+function numbered(name: string, joined: string, rest: string): string {
+  const n = NUMBER.exec(rest), how = n && follows(rest.slice(n[0].length));
+  return how === "label" ? joined + n![1] : how === "unclear" ? `${name} ${n![1]}` : name;
+}
+function label(text: string): string | undefined {
+  const whole = LABEL.exec(text);
+  for (const m of text.matchAll(SPACED)) {
+    if (whole && whole.index < m.index) break;
+    if (m[3]) return m[1] + m[2] + m[3];
+    const rest = text.slice(m.index + m[0].length);
+    if (NUMBER.test(rest)) return numbered(m[0], m[1] + m[4], rest);
+    const word = /^\s+(?:\d+(?:st|nd|rd|th)\b|([a-z]+))/i.exec(rest);
+    if (m[1].length > 1 && !(m[4] === "a" && word && !FOLLOW.has(word[1]?.toLowerCase()))) return m[0];
+  }
+  if (!whole) return undefined;
+  return /^\d+[a-z]+$/i.test(whole[0]) ? numbered(whole[0], whole[0], text.slice(whole.index + whole[0].length)) : whole[0];
 }
 const lastJson = (out: string) => { for (const l of String(out).trim().split("\n").reverse()) { try { if (l.startsWith("{")) return JSON.parse(l); } catch {} } return null; };
 // (the Weierstrass equation from its a-invariants, as TeX)
