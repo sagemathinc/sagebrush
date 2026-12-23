@@ -21,7 +21,7 @@ def _norm(c):
     """A coefficient as an int when integral, else a Sage Rational."""
     if isinstance(c, int):
         return int(c)
-    f = _F(c)
+    f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement") else c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
@@ -1782,18 +1782,64 @@ class Polynomial:
             ....: except TypeError as e:
             ....:     print(e)
             no canonical coercion of this exponent to Rational Field
+
+        A result that cannot be one product of the engine is refused before any work::
+
+            sage: def refused(f):  # sagebrush only
+            ....:     try:
+            ....:         f()
+            ....:     except MemoryError as e:
+            ....:         return str(e).splitlines()[1].split(" needs")[0]
+            sage: refused(lambda: (t + 1)^(2^40)), refused(lambda: (t + 1)^(2^14))  # sagebrush only
+            ('A power of degree 1099511627776 of a polynomial', 'A power of degree 16384 of a polynomial')
+            sage: refused(lambda: (2^256*(t + 1))^400)  # a common factor counts too; sagebrush only
+            'A power of degree 400 of a polynomial'
+            sage: S.<s> = QQ[]; refused(lambda: ((s + 1)/2^256)^400)  # sagebrush only
+            'A power of degree 400 of a polynomial'
+            sage: refused(lambda: ((2^1100+1)/2^1100*s^1000 + 1/2^1100)^4)  # sagebrush only
+            'A power of degree 4000 of a polynomial'
+            sage: refused(lambda: (s^1000 + (2^1100+1)/2^1100*s^500 + 1)^4)  # sagebrush only
+            'A power of degree 4000 of a polynomial'
+            sage: A.<u> = Zmod(16)[]; refused(lambda: A([0]*350000 + [2])^3)  # sagebrush only
+            'A power of degree 1050000 of a polynomial'
+            sage: B.<v> = Zmod(4)[]; refused(lambda: B([0]*349525 + [1, 2])^3)  # sagebrush only
+            'A power of degree 1048576 of a polynomial'
+            sage: (B([0]*349524 + [1, 2])^3).degree()
+            1048573
+            sage: (t^1000000).degree(), (-2*t^3)^5
+            (1000000, -32*t^15)
+
+        The powers of 0, 1 and -1 are made for every exponent (Sage 10.10 raises an OverflowError)::
+
+            sage: R(0)^(10^30), R(1)^(10^30), R(-1)^(10^30 + 1)  # sagebrush only
+            (0, 1, -1)
         """
         n = self._exponent(n)
         if type(n) is tuple:
             return self._root_power(*n)
         if n < 0:
             raise ValueError("negative exponent")
-        r, b = Polynomial(self._ring, [1]), self
-        while n:
-            if n & 1:
-                r = r * b
-            b = b * b
-            n >>= 1
+        if n > 1 and self._c:
+            if not any(self._c[:-1]):
+                return _monomial_power(self, n)
+            _admit_power(self, n)
+        r, b, k = Polynomial(self._ring, [1]), self, n
+        try:
+            while k:
+                if k & 1:
+                    r = r * b
+                k >>= 1
+                if k:
+                    b = b * b
+        except ValueError as e:
+            # (a product past the engine's caps, which _admit_power's lower bound let through: the same refusal)
+            m = _re.search(r"(bits [^=]*|points|bytes) = (\d+) is more than (\d+) \(a smaller product per call\)", str(e))
+            if m is None:
+                raise
+            import _memguard
+            need, most = (int(m.group(i)) * 8 // {"bi": 64, "po": 1, "by": 8}[m.group(1)[:2]] for i in (2, 3))
+            raise _memguard.memory_guard("A power of degree %d of a polynomial" % ((len(self._c) - 1) * n),
+                                         need, most, "one polynomial", fixed=True) from None
         return r
 
     @staticmethod
@@ -2713,6 +2759,13 @@ class Polynomial:
             ([], [])
             sage: sorted((x^2 - 2).roots(QuadraticField(2, 'a')), key=str)
             [(-a, 1), (a, 1)]
+
+        A root far below 1 is kept to RR's precision; Sage 10.10 returns 0.0
+        here, an intentional divergence (design/sage-deviations.md, "Roots that
+        Sage rounds below its own precision")::
+
+            sage: (x - 1/2^125).roots(RR)  # sagebrush only
+            [(2.35098870164458e-38, 1)]
         """
         R = ring if ring is not None else self._ring._base
         sa = _sa()
@@ -2819,6 +2872,11 @@ def _remake_factorization(cls, pairs, state):
     return F
 
 
+def _arithmetic():
+    import _sage_factorization
+    return _sage_factorization
+
+
 class FactorizationOrder:
     """How the factorizations (lists of (factor, exponent) pairs with a
     unit) compare, as Sage's: equal when their units and their pairs are,
@@ -2875,90 +2933,24 @@ class FactorizationOrder:
         # (equal factorizations have equal pairs; sort() may reorder them)
         return hash(frozenset(self))
 
-    def _numbers(self):
-        """The value when it is an integer or a rational number, else None."""
-        v = self.value() if hasattr(self, "value") else None
-        return v if isinstance(v, (int, _F)) else None
-
     def __add__(self, other):
-        # (a list's own + would join the pairs)
-        if not hasattr(self, "value") or isinstance(other, list) and not hasattr(other, "value"):
-            return NotImplemented
-        return self.value() + (other.value() if isinstance(other, FactorizationOrder) else other)
+        return _arithmetic()._add(self, other)
 
     __radd__ = __iadd__ = __add__
 
     def __mul__(self, other):
-        # (a list's own * would repeat the pairs)
-        if not hasattr(self, "value") or isinstance(other, list) and not hasattr(other, "value"):
-            return NotImplemented
-        w = other.value() if isinstance(other, FactorizationOrder) else other
-        if isinstance(w, (int, _F)) and not w and self._numbers() is not None:
-            import sage_all
-            return sage_all.Factorization([(sage_all.Integer(0), 1)] + [t for t in self if t[0]], self._unit)
-        if isinstance(w, (int, _F)) and not w and self:
-            return _remake_factorization(type(self), [(self[0][0] * 0, 1)] + [t for t in self if t[0]], self.__dict__)
-        if self._numbers() is None or not isinstance(w, (int, _F)) or not w:
-            v = self.value() * w
-            return v.factor() if hasattr(v, "factor") else NotImplemented
-        import sage_all
-        e = dict(self)
-        G = other if isinstance(other, FactorizationOrder) else sage_all.factor(w)
-        for p, k in G:
-            e[p] = e.get(p, 0) + k
-        return sage_all.Factorization(sorted((p, k) for p, k in e.items() if k), self._unit * G._unit)
+        return _arithmetic()._multiply(self, other)
 
     __rmul__ = __imul__ = __mul__
 
     def __pow__(self, n):
-        """The n-th power, for the factorization of a number.
-
-        EXAMPLES::
-
-            sage: factor(12)^2, factor(12)^-1, ~factor(-2/3), factor(12) * factor(12)^-1
-            (2^4 * 3^2, 2^-2 * 3^-1, -1 * 2^-1 * 3, 1)
-        """
-        if self._numbers() is None or not isinstance(n, int):
-            return NotImplemented
-        import sage_all
-        return sage_all.Factorization([(p, k * n) for p, k in self] if n else [], self._unit if n % 2 else 1)
+        return _arithmetic()._power(self, n)
 
     def __invert__(self):
-        r = self.__pow__(-1)
-        if r is NotImplemented:
-            raise TypeError("the inverse of this factorization is not available in sagebrush")
-        return r
+        return _arithmetic()._invert(self)
 
     def _order(self, other, op):
-        if not isinstance(other, FactorizationOrder):
-            if isinstance(other, list):
-                # (a list's own comparison would answer)
-                raise TypeError("'%s' not supported between instances of '%s' and '%s'"
-                                % (op, type(self).__name__, type(other).__name__))
-            return None
-        if not hasattr(self, "value") or not hasattr(other, "value"):
-            if type(self) is not type(other):
-                raise TypeError("'%s' not supported between factorizations of an ideal and of a number" % op)
-            return self._order_ideals(other)
-        a, b = self.value(), other.value()
-        if not all(isinstance(v, (int, _F)) for v in (a, b)):
-            P, Q = _parents.parent_of(a), _parents.parent_of(b)
-            if P is not Q:
-                # (in the ring where the two meet)
-                c, d = _parents._characteristic(a), _parents._characteristic(b)
-                try:
-                    if c != d and not any(isinstance(v, int) or P.base_ring() is _parents._ZZ[0] for v, P in ((a, P), (b, Q))):
-                        raise TypeError
-                    a, b = (a - b) + b, (b - a) + a
-                except TypeError:
-                    raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, P, Q)) from None
-        r = _compare_values(a, b)
-        if not r:
-            try:
-                r = (self._unit > other._unit) - (self._unit < other._unit)
-            except TypeError:
-                pass  # (units without an order, equal values)
-        return r
+        return _arithmetic()._order(self, other, op)
 
     def __lt__(self, other):
         r = self._order(other, "<")
@@ -2975,27 +2967,6 @@ class FactorizationOrder:
     def __ge__(self, other):
         r = self._order(other, ">=")
         return NotImplemented if r is None else r >= 0
-
-
-def _compare_values(a, b):
-    """-1, 0 or 1: how two numbers, or two polynomials of one ring, compare:
-    polynomials in one variable by degree, then by the coefficients from the
-    leading one."""
-    if any(_parents._is_a(v, _parents._SEVERAL) or not (isinstance(v, (int, _F)) or hasattr(v, "list")) for v in (a, b)) or all(
-            isinstance(v, (int, _F)) for v in (a, b)):
-        return (a > b) - (a < b)
-    K = _parents.parent_of(a)
-    K = getattr(K, "_base", None)
-    a, b = ([v] if isinstance(v, (int, _F)) else list(v.list())[::-1] for v in (a, b))
-    if len(a) != len(b):
-        return -1 if len(a) < len(b) else 1
-    for s, t in zip(a, b):
-        if s != t:
-            if _parents._is_a(s, _parents._NUMBER_FIELD):
-                from _sage_nfpoly import _element_key
-                return -1 if _element_key(K)(s, t) < 0 else 1
-            return -1 if s < t else 1
-    return 0
 
 
 class PolyFactorization(FactorizationOrder, list):
@@ -3193,6 +3164,72 @@ def _admit_terms(n, what):
     if n > _MAX_DENSE_COEFFS:
         import _memguard
         raise _memguard.memory_guard(what, n * 8, _MAX_DENSE_COEFFS * 8, "one polynomial", fixed=True)
+
+
+# The most bits of one engine product of polynomials over ZZ or QQ (its
+# number of coefficients times the width of each).
+_ENGINE_PRODUCT_BITS = 1 << 25
+
+
+def _monomial_power(f, n):
+    """(c x^d)^n for c != 0 and n > 1, made without a product of polynomials."""
+    d, c = (len(f._c) - 1) * n, f._c[-1]
+    _admit_terms(d + 1, "A power of degree %d of a polynomial" % d)
+    if c != 1 and c != -1:
+        m = max(abs(int(c.numerator)), int(c.denominator)) if isinstance(c, _F) else abs(int(c))
+        # (m^n has more than (bits(m) - 1) n bits: a lower bound; 2^30 bits is the longest int of a JavaScript engine)
+        bits = (m.bit_length() - 1) * n
+        if bits > 1 << 30:
+            import _memguard
+            raise _memguard.memory_guard("A coefficient of this power of a polynomial", bits // 8, 1 << 27, "one number", fixed=True)
+    return Polynomial(f._ring, [0] * d + [c ** n])
+
+
+def _admit_power(f, n):
+    """Refuse f^n, for n > 1 and f of at least two terms, before its first
+    product when the result cannot be one engine product: by its degree, or
+    by a lower bound of its size, so that no power the engine can make is
+    refused.  With L the lcm of f's denominators and P = L f, the numerators
+    of f^n over the common denominator L^n are P^n's coefficients (Gauss: L
+    is prime to P's content), the largest at least M^n / (n deg f + 1), M
+    the largest absolute value of P on the unit circle, itself at least
+    |P(1)|, |P(-1)| and the 2-norm of P's coefficients (Parseval).  The
+    engine's slot for a coefficient also holds the denominators and the
+    largest numerators of the last product's two factors f^i and f^(n - i):
+    together L^n, and a numerator at least the n-th power of f's content
+    (its numerators' gcd), of its first and of its last nonzero one."""
+    import math
+    d = (len(f._c) - 1) * n
+    what = "A power of degree %d of a polynomial" % d
+    _admit_terms(d + 1, what)
+    if f._ring._base is ZZ and \
+            (d + 1) * n * (max(abs(c) for c in f._c).bit_length() + len(f._c).bit_length()) <= _ENGINE_PRODUCT_BITS:
+        return  # (an upper bound of its size: the usual case)
+    pairs = [(int(c.numerator), int(c.denominator)) if isinstance(c, _F) else (int(c), 1) for c in f._c]
+    content, L = 0, 1
+    for p, q in pairs:
+        content = math.gcd(content, p)
+        if L % q:
+            L = L // math.gcd(L, q) * q
+    # the coefficients in units of 2^-s, cut towards 0, the largest of about 64 bits
+    s = 64 - max(p.bit_length() - q.bit_length() for p, q in pairs if p)
+    v = []
+    for p, q in pairs:
+        a = (abs(p) << s) // q if s >= 0 else (abs(p) >> -s) // q
+        v.append(-a if p < 0 else a)
+    # (at 1 and at -1 the cuts cost less than a unit for each coefficient)
+    value = max(0, max(abs(sum(v)), abs(sum(v[::2]) - sum(v[1::2]))) - len(v))
+
+    def lg(m):
+        k = max(m.bit_length() - 53, 0)
+        return k + math.log2(m >> k)
+
+    each = n * (lg(max(sum(a * a for a in v), value * value)) / 2 - s + lg(L) - 1e-9) - math.log2(d + 1)
+    ends = max(content, abs(pairs[-1][0]), abs(next(p for p, q in pairs if p)))
+    each = max(each, n * (lg(L) + lg(ends) - 1e-9))
+    if each > 0 and (d + 1) * each > _ENGINE_PRODUCT_BITS:
+        import _memguard
+        raise _memguard.memory_guard(what, int((d + 1) * each) // 8, _ENGINE_PRODUCT_BITS // 8, "one polynomial", fixed=True)
 
 
 def _admit_resultant(A, B, da=1, db=1):

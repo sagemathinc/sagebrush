@@ -1228,6 +1228,10 @@ class RealField_(_ParentMethods):
             Univariate Polynomial Ring in t over Real Field with 100 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, prec, rnd="RNDN"):
@@ -1540,6 +1544,9 @@ def _to_real(R, x, base=10):
             # (Sage's AA(0) rounded up is -0, so 1/it is -infinity: audit B1876; QQ(0) stays +0)
             return -_to_real(R, 0)
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
+    if type(x).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        # (a rational element of a number field is that rational: its float gave 1/3 to 53 bits)
+        return _to_real(R, _F(x._rational_()))
     try:
         return _to_real(R, _F(x))
     except (TypeError, ValueError):
@@ -4445,6 +4452,10 @@ class ComplexField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, prec):
@@ -5050,6 +5061,8 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
@@ -5060,6 +5073,12 @@ class ComplexNumberMP:
                 return equal
             if o.variables():
                 return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
+        m = _sys.modules.get("_sage_ff")
+        if m is not None and m.is_generic_polynomial(o):
+            return NotImplemented  # (a polynomial over AA or QQbar compares its constant)
+        m = _sys.modules.get("_sage_qqbar")
+        if m is not None and isinstance(o, m.AlgebraicNumber):
+            return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 

@@ -19,6 +19,11 @@
   "owner": "ordinary error or text",
   "reason": "names a mathematical precondition or describes a value; refuses no size"
  },
+ "lib/_sage_nf.py :: CyclotomicField :: raise NotImplementedError(\"CyclotomicField(0), Sage's universal cyclotomic field, is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage's universal cyclotomic field, a different object that is not implemented (it was a field \"of order 0 and degree 1\"); refuses nothing for size"
+ },
  "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -28,11 +33,6 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
- },
- "lib/_sage_nf.py :: NumberFieldElement._symbolic_ :: raise NotImplementedError(\"an element of a number field of degree %d has no symbolic form in sagebrush yet\" % K._n) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a symbolic form needs radicals for a root of higher degree; quadratic fields and rational elements have one"
  },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",

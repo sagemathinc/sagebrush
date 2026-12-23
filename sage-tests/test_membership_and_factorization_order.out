@@ -116,3 +116,6 @@ True | True | False | True | True | True | False | False | True | True | True | 
 the zero ring and a factorization times 0
 True | True | True | False | True | True | False
 0 * 2^2 * 3 | 0 * (x - 1) * (x + 1) | 0 * (x + 1) * (x + 6) | 0 * (x - a) * (x + a) | 0 | 0 * 2^3 * 3
+numbers of AA, QQbar and SR beside a field without an embedding and a quotient ring
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | 4.236067977499789? | b + 2 | w + 1/2 | True | False
+TypeError | ValueError | TypeError | TypeError | ValueError | 2 | 1/2 | TypeError | a

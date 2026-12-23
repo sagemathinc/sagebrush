@@ -640,9 +640,11 @@ class Polynomial_nf:
                 return None
             return Polynomial_nf(R, b.list())
         # (an element of another number field doesn't coerce, though K(x)
-        # converts a rational one: mixed arithmetic is coercion, as Sage)
+        # converts a rational one: mixed arithmetic is coercion, as Sage;
+        # an element of a cyclotomic field inside R's does)
         import _sage_nf
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base:
+        if (isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base)
+                or _sage_nf._is_quotient_element(b)):
             return None
         try:
             return Polynomial_nf(R, [R._base(b)])
@@ -718,6 +720,10 @@ class Polynomial_nf:
         if mod is not None:
             mod = self._coerce_strict(mod, "pow")
             b = b % mod
+        elif e > 1 and len(self._c) > 1:
+            from _sage_poly import _admit_terms
+            d = (len(self._c) - 1) * e
+            _admit_terms(d + 1, "A power of degree %d of a polynomial" % d)
         while e:
             if e & 1:
                 r = r * b

@@ -1,0 +1,231 @@
+Integer(SR(3/2)) | ERR TypeError
+Integer(pi) | ERR TypeError
+ZZ(sqrt(2)) | ERR TypeError
+Integer(-e) | ERR TypeError
+Integer(SR(7)) | 7
+Integer(SR(2.0)) | 2
+Integer(SR(2.5)) | ERR TypeError
+Integer(log(8)/log(2)) | 3
+Integer, large | (300000000000000000000, 42391158275216203514294433201)
+Integer, larger | True
+Integer, large, not equal | ERR TypeError
+Integer(SR.var('x')) | ERR TypeError
+Integer(oo) | ERR TypeError
+Integer(float('inf')) | ERR OverflowError
+Integer(2.0), ZZ(float(3)) | (2, 3)
+Integer(2.5) | ERR TypeError
+ZZ(Decimal('2.5')) | ERR TypeError
+is_power_of Decimal | ERR TypeError
+squarefree | (t - 1)^2
+squarefree 2 | (3*t^2 + 3) * (t - 1)^2
+is_one | (True, False, True)
+is_unit | (True, False)
+inverse series | -t^3 + t^2 - t + 1
+squarefree | (t - 1)^2
+squarefree 2 | (3*t^2 + 3) * (t - 1)^2
+is_one | (True, False, True)
+is_unit | (True, False)
+inverse series | -t^3 + t^2 - t + 1
+F[['t']] | Power Series Ring in t over Algebraic Real Field
+F['t'] | Univariate Polynomial Ring in t over Algebraic Real Field
+1/(1 - t) | 1 + t + t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Algebraic Field
+F['t'] | Univariate Polynomial Ring in t over Algebraic Field
+1/(1 - t) | 1 + t + t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Real Field with 53 bits of precision
+F['t'] | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+1/(1 - t) | 1.00000000000000 + 1.00000000000000*t + 1.00000000000000*t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Complex Field with 53 bits of precision
+F['t'] | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1/(1 - t) | 1.00000000000000 + 1.00000000000000*t + 1.00000000000000*t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Real Double Field
+F['t'] | Univariate Polynomial Ring in t over Real Double Field
+1/(1 - t) | 1.0 + 1.0*t + 1.0*t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Complex Double Field
+F['t'] | Univariate Polynomial Ring in t over Complex Double Field
+1/(1 - t) | 1.0 + 1.0*t + 1.0*t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Real Field with 100 bits of precision
+F['t'] | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+1/(1 - t) | 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t + 1.0000000000000000000000000000*t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Complex Field with 100 bits of precision
+F['t'] | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+1/(1 - t) | 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t + 1.0000000000000000000000000000*t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Rational Field
+F['t'] | Univariate Polynomial Ring in t over Rational Field
+1/(1 - t) | 1 + t + t^2 + O(t^3)
+F[['t']] | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2
+F['t'] | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2
+1/(1 - t) | 1 + t + t^2 + O(t^3)
+gens | (True, True, False)
+constants | (True, True, True, True, True)
+unequal | (False, False, False, True, False)
+thirds | False
+pow(0, -1, m) | ERR ZeroDivisionError
+pow(0, -1) | ERR ZeroDivisionError
+pow(t, 5, m) | t
+pow(0, -1, m) | ERR ZeroDivisionError
+pow(0, -1) | ERR ZeroDivisionError
+pow(t, 5, m) | t
+PQ
+{A}_{0} - {A}_{1}
+{A}_{0}^{2} {A}_{1} + \sin\left({A}_{1}\right)
+\frac{1}{{A}_{0}}
+\sqrt{{A}_{0}}
+x^{{A}_{1}}
+\frac{{A}_{0}}{{A}_{1}}
+{B}_{1} + \frac{1}{{B}_{0}}
+\sqrt{{B}_{2}}
+x^{{B}_{0}}
+golden_ratio | ((), 3.23606797749979)
+log2 | ((), 0.693147180559945, True)
+golden_ratio identity | True
+golden_ratio digits | 1.6180339887498948482045868344
+declared | (catalan,)
+quotient hash | (True, True, True, 2)
+is_zero, is_one | (True, False, True, False)
+Q(K.gen()) | (u, u + 1/2, True)
+K(Q.gen()) | (u, 1/2*u + 2, True)
+K(L.gen()^2) | (3, True)
+K(L.gen()) | ERR ValueError
+relative is_zero | (True, True, False)
+relative field to its base | (2, True)
+K(L(a)) | ERR ValueError
+another variable | (False, False, True, v, True)
+K(v) | ERR TypeError
+w == a | (True, True, True, False, True, True, False, False)
+ideal | (False, False, True)
+ideal in Q | False
+order | (False, False, True)
+order in Q | False
+class group | (False, False, True)
+class group in Q | False
+unit group | (False, False, True)
+unit group in Q | False
+prime | (False, False, True)
+prime in Q | False
+list | (False, False, True)
+list in Q | False
+non-monic | (h, d, 3/2, h, e, True, True)
+other modulus | (w, False)
+K(other modulus) | ERR TypeError
+over ZZ | (w, a)
+over ZZ, 1/3 | ERR TypeError
+fields in two variables | (Number Field in a with defining polynomial Y^2 - 2, False, True)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (False, False, False, False)
+constants | [(False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True)]
+elements | [(False, False, False, False), (False, False, False, False), (False, False, False, False)]
+linear | (False, False, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (False, False, False, False)
+constants | [(False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True)]
+elements | [(False, False, False, False), (False, False, False, False), (False, False, False, False)]
+linear | (False, False, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (False, False, False, False)
+constants | [(False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True)]
+elements | [(False, False, False, False), (False, False, False, False), (False, False, False, False)]
+linear | (False, False, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (False, False, False, False)
+constants | [(False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True)]
+elements | [(False, False, False, False), (False, False, False, False), (False, False, False, False)]
+linear | (False, False, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (False, False, False, False)
+constants | [(False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True)]
+elements | [(False, False, False, False), (False, False, False, False), (False, False, False, False)]
+linear | (False, False, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (True, True, False, False)
+constants | [(True, True, True, True, False), (True, True, True, True, False), (True, True, True, True, False), (False, False, False, False, True)]
+elements | [(True, True, True, True), (True, True, True, True), (False, False, False, False)]
+linear | (True, True, False)
+gen, gen | (False, False, False, False)
+constants | [(False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True), (False, False, False, False, True)]
+elements | [(False, False, False, False), (False, False, False, False), (False, False, False, False)]
+linear | (False, False, False)
+I | (True, True, True, True, True, False)
+sqrt(2) | (False, False)
+I | (True, True, True, True, True, False)
+sqrt(2) | (False, False)
+I | (True, True, True, True, True, False)
+sqrt(2) | (False, False)
+zero base | ERR ZeroDivisionError
+zero base, 2 | ERR ZeroDivisionError
+zero base | ERR ZeroDivisionError
+zero base, 2 | ERR ZeroDivisionError
+Integer I | ERR TypeError
+ZZ I | ERR TypeError
+is_power_of I | ERR TypeError
+Integer SR(I) | ERR TypeError
+ZZ SR(I) | ERR TypeError
+is_power_of SR(I) | ERR TypeError
+Integer CC(2) | ERR TypeError
+ZZ CC(2) | ERR TypeError
+is_power_of CC(2) | ERR TypeError
+Integer CDF(2) | ERR TypeError
+ZZ CDF(2) | ERR TypeError
+is_power_of CDF(2) | ERR TypeError
+Integer C100(2) | ERR TypeError
+ZZ C100(2) | ERR TypeError
+is_power_of C100(2) | ERR TypeError
+Integer 2*I | ERR TypeError
+ZZ 2*I | ERR TypeError
+is_power_of 2*I | ERR TypeError
+I^2 | (-1, 1, -4, -1)
+an Integer: 2.0 | (Integer Ring, Integer Ring, 1/2, True, 2)
+an Integer: RDF(2) | (Integer Ring, Integer Ring, 1/2, True, 2)
+an Integer: log | (Integer Ring, Integer Ring, 1/3, True, 3)
+an Integer: 7 | (Integer Ring, Integer Ring, 1/7, True, 7)
+3^2600 | (True, True)
+10^5000 | True
+10^2000, not equal | ERR TypeError
+Decimal NaN | ERR TypeError
+Decimal Infinity | ERR TypeError
+{m_{0}}_{0} + 1
+{M}_{0} {m_{0}}_{0} + {m_{0}}_{1}^{{M}_{1}}
+{M}_{0} + {m_{0}}_{1}
+{\mathit{qq}} - 2 \, {\mathit{pp}}
+{\mathit{qq}}
+{\mathit{pp}}
+{\theta}^{2} + 1
+{K} + k_{10}

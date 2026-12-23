@@ -81,3 +81,8 @@ O = K.ring_of_integers(); p(lambda: O([1, 2]), lambda: O((1, 2)), lambda: O([1/2
 print("the zero ring and a factorization times 0")
 p(*[lambda n=n: Zmod(1)(0) in Zmod(n) for n in (2, 5, 6)], lambda: Zmod(1)(0) in GF(5), lambda: Zmod(4)(3) in Zmod(1), lambda: Zmod(6)(1) in Zmod(1)['x'], lambda: Zmod(1)(0) in Zmod(6)['x'])
 p(lambda: factor(12)*0, lambda: 0*factor(Q^2 - 1), lambda: factor(g^2 - 1)*0, lambda: factor(X^2 - 5)*0, lambda: (factor(12)*0).value(), lambda: factor(12)*0*2)
+print("numbers of AA, QQbar and SR beside a field without an embedding and a quotient ring")
+X = QQ['x'].gen(); N = NumberField(X^2 - 5, 'b'); b = N.gen(); Y = K['y'].gen(); E = K.extension(Y^2 - 3, 'l'); W = QQ['x'].quotient(X^2 - 5, 'w'); w = W.gen()
+p(lambda: b + AA(2), lambda: N(3) + AA(2), lambda: E.gen() + AA(5).sqrt(), lambda: E(3) + AA(2), lambda: E(3) + QQbar(5).sqrt(), lambda: w + SR(3), lambda: W(3) + SR(1/2),
+  lambda: W(3) == SR(3), lambda: a + AA(2), lambda: b + 2, lambda: w + 1/2, lambda: QQ['x'](3) in E, lambda: QQ['x'].gen() in E)
+p(lambda: N(sqrt(2)), lambda: N(sqrt(5)), lambda: N(pi), lambda: N(AA(2).sqrt()), lambda: N(QQbar(5).sqrt()), lambda: N(AA(2)), lambda: N(SR(1/2)), lambda: K(QQ[['q']](3)), lambda: K(QQbar(5).sqrt()))

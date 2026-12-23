@@ -260,9 +260,10 @@ g.__SAGEBRUSH_PACKAGES__ = { registry: { ...reg, packages: pkgEntries }, files: 
 
 // The pinned zone data (web/tzdata-chunks.mts), for the browser's time
 // (lib/_pytime.py, through _time._pinned): a zone's TZif file, or null where
-// the pinned data has none; the index and the file are fetched the first time
-// they are needed, each checked against its SHA-256 (the index's in the
-// manifest, the file's in the index).
+// the pinned data has none; the index and the pack with the zone's file are
+// fetched the first time they are needed, each checked against its SHA-256 (the
+// index's in the manifest, the pack's in the index). A checked pack is kept, so
+// its other zones fetch nothing; one that failed isn't, so the next use tries again.
 let tzIndex: Record<string, string> | null = null;
 const loadTzIndex = (): Record<string, string> => {
   const ref = M.tzdata;
@@ -280,15 +281,23 @@ const loadTzIndex = (): Record<string, string> => {
 };
 // (the zones' names, for zoneinfo's available_timezones and its tzdata package)
 g.__SAGEBRUSH_TZDATA_ZONES__ = (): string[] => Object.keys(loadTzIndex());
+const tzPacks = new Map<string, { zones: Record<string, [number, number]>; files: Uint8Array }>();
 g.__SAGEBRUSH_TZDATA__ = (zone: string): Uint8Array | null => {
   const tzIndex = loadTzIndex();
   if (!Object.hasOwn(tzIndex, zone)) return null;
   const sha = tzIndex[zone];
-  const url = chunkUrl(`lib/tzdata/${sha}.tzif`);
-  if (url === null) throw new Error("the zone data is not in this file's engine");
-  const bytes = fetchSync(url);
-  if (sha256Hex(bytes) !== sha) throw new Error(`the zone data's ${zone} is not the one this worker was built with`);
-  return bytes;
+  let pack = tzPacks.get(sha);
+  if (pack === undefined) {
+    const url = chunkUrl(`lib/tzdata/${sha}.tzif`);
+    if (url === null) throw new Error("the zone data is not in this file's engine");
+    const bytes = fetchSync(url);
+    if (sha256Hex(bytes) !== sha) throw new Error(`the zone data's ${zone} is not the one this worker was built with`);
+    const end = bytes.indexOf(10) + 1;
+    pack = { zones: JSON.parse(new TextDecoder().decode(bytes.subarray(0, end))).zones, files: bytes.subarray(end) };
+    tzPacks.set(sha, pack);
+  }
+  const [at, length] = pack.zones[zone];
+  return pack.files.slice(at, at + length); // (a copy: the caller's to change)
 };
 
 const MODE_NAMES: Record<string, string> = { sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R" };
