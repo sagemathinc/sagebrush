@@ -78,6 +78,8 @@ const ALIGN = new Map([["left", "left"], ["center", "center"], ["right", "right"
 export type Directive = { raw: string; name: string; arg: string; opts: Map<string, string>; body: string };
 
 const OPEN = /^( {0,3})(`{3,}|~{3,}|:{3,})\{([A-Za-z][\w:.-]*)\}[ \t]*([^\n]*)(?:\n|$)/;
+// (as the published book's parser has it: also blanks before the name)
+const OPEN_SPACED = /^( {0,3})(`{3,}|~{3,}|:{3,})[ \t]*\{([A-Za-z][\w:.-]*)\}[ \t]*([^\n]*)(?:\n|$)/;
 // YAML's double-quoted escapes (the ones a label or a title may hold)
 const ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r", "0": "\0", a: "\x07", b: "\b", e: "\x1b", f: "\f", v: "\v", " ": " ", "/": "/", "\\": "\\", '"': '"', _: "\u00a0", N: "\u0085", L: "\u2028", P: "\u2029" };
 /** An option's value as MyST reads it (YAML): a quoted scalar's text, its escapes decoded, a comment after it
@@ -166,9 +168,9 @@ export function inlineText(s: string, noAlt = false): string {
 export const fold = (lab: string) => lab.toLowerCase().replace(/\s+/g, " ");
 
 /** A directive at the start of `src` (a backtick, tilde or colon fence with a {name}), or null.  Shared by the
- * renderer's tokenizer and the index, so both see the same directives. */
-export function matchDirective(src: string): Directive | null {
-  const m = OPEN.exec(src);
+ * renderer's tokenizer and the index, so both see the same directives (`spaced`: a count of the published book's). */
+export function matchDirective(src: string, spaced = false): Directive | null {
+  const m = (spaced ? OPEN_SPACED : OPEN).exec(src);
   if (!m) return null;
   // (its name in any case, as docutils reads directive names: {Note} is {note})
   const ch = m[2][0], n = m[2].length, name = m[3].toLowerCase(), arg = m[4].trim();
@@ -242,8 +244,9 @@ const NEEDS_ARG = new Set(["tab-item", "topic", "only"]);
 /** A count of what the published book numbers in a chapter, for the chapters after it (web/myst/book.ts): also what
  * the notebook shows as text or doesn't number: labelled $$ math, a footnote's, an {include}'s and any container's
  * directives.  `all`: the book's math_number_all; `dollars`, `amsmath`: whether it reads $$ math, and LaTeX's
- * environments (each unstarred one numbered); `include`: an included file's text, or null (none, or not read yet). */
-export type Full = { all: boolean; dollars: boolean; amsmath: boolean; include(path: string): string | null };
+ * environments (each unstarred one numbered); `colons`: whether ::: fences are; `eqnos`: whether "$$ (label)" labels;
+ * `include`: an included file's text, or null (none, or not read yet). */
+export type Full = { all: boolean; dollars: boolean; eqnos: boolean; amsmath: boolean; colons: boolean; include(path: string): string | null };
 // (nesting past these isn't read; the includes' bounds how many times a chapter is read again with their files)
 const FULL_DEPTH = 64, INCLUDES = 8;
 /** The most text the includes of one chapter may come to, each time one is included, and the most read of their files
@@ -252,12 +255,12 @@ export const INCLUDED = 4 * 1024 * 1024, INCLUDED_READ = 32 * 1024 * 1024;
 // $$ math starting at `pos`, a line's start, as the published book's parser (mdit-py-plugins' dollarmath) reads it: where
 // it ends, whether it is labelled ("$$ (label)"); null: not math; "open": never closed
 const EQNO = /\$\$\s*\([^)$\r\n]+\)\s*$/;
-function dollars(text: string, pos: number): { end: number; labelled: boolean } | "open" | null {
+function dollars(text: string, pos: number, eqnos: boolean): { end: number; labelled: boolean } | "open" | null {
   for (let at = pos, first = true; at < text.length; first = false) {
     const nl = text.indexOf("\n", at), line = text.slice(at, nl < 0 ? text.length : nl).trim(), end = nl < 0 ? text.length : nl + 1;
     if (!first || line.length > 3) {
       if (line.endsWith("$$")) return { end, labelled: false };
-      if (EQNO.test(line)) return { end, labelled: true };
+      if (eqnos && EQNO.test(line)) return { end, labelled: true };
       // (closed inside its first line, text after it: a paragraph)
       if (first && line.includes("$$", 2)) return null;
     }
@@ -278,33 +281,36 @@ function endOfEnv(text: string, pos: number, name: string): number {
 // What a block of reStructuredText ({eval-rst}) numbers, in order: its labelled (or named) math and its boxes, also in
 // other directives; not in a comment, a literal block, code, or a directive that isn't known
 const RST_CODE = new Set(["math", "tableofcontents"]);
-function rstNumbered(text: string, all: boolean): string[] {
+function rstNumbered(text: string, all: boolean, include: (arg: string, opts: Map<string, string>, read: (text: string) => void) => void): string[] {
   const out: string[] = [], lines = text.split("\n");
   // (past here, a block that isn't read: every line blank or indented more than this)
   let skip = -1;
   for (let i = 0; i < lines.length; i++) {
     // (a list item's marker, a table's cell: what follows it is as far in as it stands)
-    const l = lines[i].replace(/^\s*(?:[-*+][ \t]+)+(?=\.\.\s)/, (m) => " ".repeat(m.length)), at = indent(l, Infinity);
+    const l = lines[i].replace(/^\s*(?:(?:[-*+]|\(?(?:\d+|#|[ivxlcdm]+|[IVXLCDM]+|[abe-hjkn-uwyz]|[ABE-HJKN-UWYZ])[.)])[ \t]+)+(?=\.\.\s)/, (m) => " ".repeat(m.length)), at = indent(l, Infinity);
     if (!l.trim() || (skip >= 0 && at > skip)) continue;
     skip = -1;
     const d = /^\s*\.\.[ \t]+([\w:.+-]*\w)::(?:\s|$)/.exec(l), name = d?.[1].toLowerCase() ?? "";
     if (!d) { if (/^\s*\.\.(?:\s|$)/.test(l) || /::\s*$/.test(l)) skip = at; continue; }
-    const opts = new Set<string>();
+    const opts = new Map<string, string>();
     for (let k = i + 1; k < lines.length && indent(lines[k], Infinity) > at; k++) {
-      const o = /^\s*:([\w-]+):(?:\s|$)/.exec(lines[k]);
+      const o = /^\s*:([\w-]+):(?:\s+(.*))?$/.exec(lines[k]);
       if (!o) break;
-      opts.add(o[1].toLowerCase());
+      opts.set(o[1].toLowerCase(), (o[2] ?? "").trim());
     }
     if (name === "math" ? all || opts.has("label") || opts.has("name") : has(PRF, name) && !opts.has("nonumber")) out.push(name);
+    if (name === "include") include(l.slice(d[0].length).trim(), opts, (t) => { for (const kind of rstNumbered(t, all, include)) out.push(kind); });
     if (RST_CODE.has(name) || !(KNOWN(name) || HOLDS.has(name) || name === "list-table")) skip = at;
   }
   return out;
 }
 // a {list-table}'s body: a bullet list whose items are each a bullet list, all as long
 function listOfRows(body: string): boolean {
-  const first = /^\s*?( {0,3})([-*+]) +([-*+]) /.exec(body);
+  // (a row's first cell on the line after its marker, indented past it: else the marker is an empty cell's)
+  body = body.replace(/^( {0,3}[-*+])[ \t]*\n( +)(?=[-*+] )/gm, (all, row: string, sp: string) => (sp.length > row.length ? row + " ".repeat(sp.length - row.length) : all));
+  const first = /^\s*?( {0,3})([-*+]) +([-*+])(?=[ \n]|$)/.exec(body);
   if (!first) return false;
-  const row = new RegExp(`^ {${first[1].length}}\\${first[2]} `), cell = new RegExp(`^ {${first[0].length - 2 - first[0].lastIndexOf("\n") - 1}}\\${first[3]} `);
+  const row = new RegExp(`^ {${first[1].length}}\\${first[2]} `), cell = new RegExp(`^ {${first[0].length - 1 - first[0].lastIndexOf("\n") - 1}}\\${first[3]}(?: |$)`);
   const cols: number[] = [];
   for (const l of body.split("\n")) {
     if (row.test(l)) cols.push(1);
@@ -336,6 +342,33 @@ function included(text: string, opts: Map<string, string>): string | null {
 const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))/m;
 // (only at the file's start: a later "---" is a rule or a directive's options, never front matter)
 export const plainBody = (t: string) => { const m = PLAIN_FM.exec(t); return t.slice(m?.index === 0 ? m[0].length : 0).replace(/^\uFEFF/, ""); };
+/** A MyST notebook's text without the Markdown cells its metadata removes from the published book ("+++" with the tag
+ * remove-cell): each to the next cell's start. */
+export function publishedCells(text: string): string {
+  const out: string[] = [];
+  // (the fence it is in: its character, how many, and the column its lines start at, past 0 for one opened on a list
+  // item's own line, which ends with the item)
+  let removed = false, fence: [string, number, number] | null = null;
+  for (const line of text.split("\n")) {
+    if (fence && line.trim() && indent(line, fence[2]) < fence[2]) fence = null;
+    const f = /^( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) {1,4})*)(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line);
+      if (end && end[1][0] === fence[0] && end[1].length >= fence[1] && indent(line, fence[2] + 4) < fence[2] + 4) fence = null;
+    } else if (f) {
+      fence = [f[2][0], f[2].length, f[1].trim() ? f[1].length : 0];
+      if (!f[1].trim() && /^\{(?:code|raw)-cell\}/.test(f[3])) removed = false;
+    } else if (/^\+{3}/.test(line)) {
+      let tags: unknown = null;
+      try { tags = JSON.parse(line.replace(/^\++/, "") || "{}")?.tags; } catch {}
+      removed = Array.isArray(tags) && (tags.includes("remove-cell") || tags.includes("remove_cell"));
+      out.push("+++");
+      continue;
+    }
+    if (!removed) out.push(line);
+  }
+  return out.join("\n");
+}
 // {numref}'s words for a table's and a figure's number (Sphinx's numfig_format)
 const NUMREF: Record<string, string> = { table: "Table %s", figure: "Fig. %s" };
 // a math directive's TeX, as Sphinx makes it: its argument (the opening line's equation), a blank line, its body; each
@@ -432,6 +465,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
   let pending: { lab: string; o: Occurrence }[] = [], carry = false, following = "";
   // (a full count's footnotes: the labels the text refers to, null in a footnote's own; each label's first
   // definition; the files being included, and how much text they came to)
+  // (`aimed`: a (label)= comes just before, past blank lines and cell breaks: math right after it is numbered)
+  let aimed = false;
   let refs: Set<string> | null = null, notes = new Map<string, string>();
   const files: string[] = [];
   let came = 0, seen = 0;
@@ -466,13 +501,26 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
     while (drawn.length) {
       const now = drawn.sort((a, b) => a.depth - b.depth);
       drawn = [];
-      for (const { label, body, depth } of now) if (!done.has(label)) { done.add(label); scan(body, cell, depth); }
+      for (const { label, body, depth } of now) if (!done.has(label)) { done.add(label); aimed = false; scan(body, cell, depth); }
     }
+  };
+  // (an {include}'s text, read as `read` does; shown as code, nothing in it counts, so it isn't asked for.  One inside
+  // itself is left out, unless it is another part of the file)
+  const include = (arg: string, opts: Map<string, string>, read: (text: string) => void) => {
+    const key = JSON.stringify([arg, ...["start-line", "end-line", "start-after", "end-before"].map((k) => opts.get(k) ?? null)]);
+    if (!full || !arg || files.length >= INCLUDES || files.includes(key) || opts.has("literal") || opts.has("code")) return;
+    const got = full.include(arg), part = got === null || (seen += got.length) > INCLUDED_READ ? null : included(got, opts);
+    if (part === null || (came += part.length) > INCLUDED) return;
+    files.push(key);
+    read(part);
+    files.pop();
   };
   // (says whether it ends in an open paragraph)
   const scan = (text: string, cell: string, depth: number, quote = 0): boolean => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
     let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true, para = false;
+    // (a full count: the paragraph being read, for its references to footnotes; whether a list item comes just before)
+    let words = "", item = false;
     // (the run of targets being read: where what follows it starts, what that is, and whether it is the next cell's)
     let run: { at: number; title: string | null; obj: Directive | null; atEnd: boolean } = { at: -1, title: null, obj: null, atEnd: false };
     // (a full count: no $$ closes past here, nor these environments)
@@ -484,8 +532,9 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
       const next = nl < 0 ? text.length : nl + 1;
       // (whether the line before was a paragraph's, which only some blocks may interrupt)
-      const afterPara = para;
-      para = false;
+      const afterPara = para, afterItem = item, aim = aimed;
+      para = item = false;
+      if (line.trim() && !/^ {0,3}\+{3}/.test(line)) aimed = false;
       if (fence) {
         if (new RegExp(`^ {0,3}\\${fence[0]}{${fence[1]},}[ \\t]*$`).test(line)) fence = null;
         pos = next;
@@ -518,21 +567,18 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         continue;
       }
       blank = !line.trim();
-      const d = matchDirective(text.slice(pos));
+      const d = full && !full.colons && /^ {0,3}:{3}/.test(line) ? null : matchDirective(text.slice(pos), !!full);
       if (d) {
+        // (and its lines with the fence's own indent off)
+        const lead = full ? indent(line, 3) : 0;
+        if (lead) d.body = d.body.replace(new RegExp(`^ {1,${lead}}`, "gm"), "");
         refer(d.arg);
         const body = full && d.arg && NO_ARG(d.name) ? d.arg + "\n" + d.body : d.body;
         if (full && !KNOWN(d.name)) {
-          if (d.name === "include") {
-            // (shown as code: nothing in it counts, so it isn't asked for)
-            const got = files.length < INCLUDES && d.arg && !files.includes(d.arg) && !d.opts.has("literal") && !d.opts.has("code") ? full.include(d.arg) : null;
-            const part = got === null || (seen += got.length) > INCLUDED_READ ? null : included(got, d.opts);
-            if (part !== null && (came += part.length) <= INCLUDED) {
-              files.push(d.arg);
-              whole(plainBody(part), cell, depth + 1);
-              files.pop();
-            }
-          } else if (d.name === "eval-rst") for (const kind of rstNumbered(d.arg + "\n" + d.body, full.all)) bump(kind);
+          if (d.name === "include") include(d.arg, d.opts, (part) => whole(plainBody(part), cell, depth + 1));
+          else if (d.name === "eval-rst") for (const kind of rstNumbered(d.arg + "\n" + d.body, full.all, include)) bump(kind);
+          // (its definitions: the lines indented under its terms, by as much as an entry's first)
+          else if (d.name === "glossary") for (const m of depth < FULL_DEPTH ? d.body.matchAll(/^([ \t]+)\S.*(?:\n(?:[ \t].*|(?=\n|$)))*/gm) : []) whole(m[0].replace(new RegExp(`^[ \\t]{1,${m[1].length}}`, "gm"), ""), cell, depth + 1);
           // (its cells: a list of lists, else it is an error)
           else if (d.name === "list-table") { if (depth < FULL_DEPTH && listOfRows(d.body)) whole(d.body, cell, depth + 1); }
           else if (depth < FULL_DEPTH && HOLDS.has(d.name) && (d.arg || !NEEDS_ARG.has(d.name)) && (d.name !== "tab-set" || /^\s*(?:`{3,}|~{3,}|:{3,})\{tab-item\}/i.test(d.body))) {
@@ -556,7 +602,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
             label(lab, d.name, o.number ? `${PRF[d.name]} ${o.number}` : PRF[d.name], cell, o);
           } else if (d.name === "math") {
             // (:nonumber: isn't one of Sphinx's options for math: the book numbers a labelled one all the same)
-            if (full ? lab || full.all : lab && !nonumber) o.number = bump("math");
+            if (full ? lab || full.all || aim || d.opts.has("label") : lab && !nonumber) o.number = bump("math");
             label(lab, "math", o.number ? `(${o.number})` : lab ?? "", cell, o);
           } else if (d.name === "table" || d.name === "figure") {
             // (numbered as Sphinx's numfig numbers them: a table with its title, a figure with its caption, its first
@@ -571,7 +617,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
             for (const b of before) if (b.o.dup && own.has(b.o.dup)) { idx.labels.delete(b.o.dup); idx.ambiguous.add(b.o.dup); }
           } else if (has(ADMON, d.name)) label(lab, "admonition", d.name === "admonition" ? d.arg || "Note" : ADMON[d.name][1], cell, o);
           // (a table directive holds a table only, a figure's body starts with its caption, else it is an error there)
-          if (d.name !== "math" && !(full && (d.name === "table" || (d.name === "figure" && /^\s*(?:`{3}|~{3}|:{3}|\$\$)/.test(d.body))))) (full ? whole : scan)(body, cell, depth + 1);
+          if (d.name !== "math" && !(full && ((d.name === "table" && !/^\s*(?:`{3,}|~{3,}|:{3,})[ \t]*\{list-table\}/i.test(d.body)) || (d.name === "figure" && /^\s*(?:`{3}|~{3}|:{3}|\$\$)/.test(d.body))))) (full ? whole : scan)(body, cell, depth + 1);
         }
         pos += d.raw.length || next - pos;
         continue;
@@ -583,16 +629,16 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         const end = endOfEnv(text, pos, env[1]);
         if (end < 0) open.add(env[1]);
         else {
-          if (!env[2]) bump("math");
+          if (!env[2] || aim) bump("math");
           pos = end;
           continue;
         }
       }
       if (full?.dollars && !afterPara && !unclosed && /^ {0,3}\$\$/.test(line)) {
-        const m = dollars(text, pos);
+        const m = dollars(text, pos, full.eqnos);
         if (m === "open") unclosed = true;
         else if (m) {
-          if (m.labelled) bump("math");
+          if (m.labelled || aim) bump("math");
           pos = m.end;
           continue;
         }
@@ -644,7 +690,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
       // MAX_QUOTES levels of lists and quotes read as lines)
       let li = pos <= last && quote < MAX_QUOTES && /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(line) && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line) ? /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/.exec(tabs(line)) : null;
       // (after a paragraph, only a non-empty bullet or "1." starts a list (CommonMark): "2. x" there is its text)
-      if (li && afterPara && (!/^(?:[-*+]|1[.)])$/.test(li[2]) || !tabs(line).slice(li[0].length).trim())) li = null;
+      if (li && afterPara && !afterItem && (!/^(?:[-*+]|1[.)])$/.test(li[2]) || !tabs(line).slice(li[0].length).trim())) li = null;
       if (li) {
         const xl = tabs(line), gap = li[3].length;
         // (its content's column: after the marker and its spaces, or one past the marker when they are 5 or more, an
@@ -681,10 +727,17 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         }
         pos = end;
         blank = prevBlank;
+        item = !!full;
         continue;
       }
-      refer(line);
+      // (not an indented code block's lines)
+      if (full && (afterPara || indent(line, 4) < 4)) {
+        if (!afterPara) { refer(words); words = ""; }
+        words += line + "\n";
+      }
       const t = /^ {0,3}\(([^()\s]+)\)=[ \t]*$/.exec(line);
+      // (the published book's may have spaces in it)
+      if (t || (full && /^ {0,3}\([^\n]+\)=[ \t]*$/.test(line))) aimed = true;
       if (t) {
         const o: Occurrence = { name: "target" };
         ts.push(o);
@@ -711,9 +764,10 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
       }
       // (a paragraph's line: not a target, a heading or a setext underline)
       // (nor a thematic break, nor an indented code block's line, which only continues a paragraph already open)
-      para = !!line.trim() && !t && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$|(?:[-*_][ \t]*){3,}$)/.test(line) && (afterPara || indent(line, 4) < 4);
+      para = !!line.trim() && !t && !aimed && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$|(?:[-*_][ \t]*){3,}$)/.test(line) && (afterPara || indent(line, 4) < 4);
       pos = next;
     }
+    refer(words);
     return para;
   };
   // (past each cell's end: the next Markdown cell's first text past what docutils passes over, through cells that hold

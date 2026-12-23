@@ -467,6 +467,50 @@ const COUNTED: [string, number, number, Record<string, string>?][] = [
   ["```{eval-rst}\nterm\n   .. math:: x\n      :label: q\n```", 2, 1], ["[a]: http://x.y\ntext\n$$x$$ (a)", 1, 1],
   ["\\begin{align}\nx\n\\end{align} t\n\\end{align}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
   ["\\begin{align}\n\\begin{split}\nx\n\\end{split}\n\\end{align}\n\\begin{equation}\nx\n\\end{equation}", 3, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["```{list-table}\n* - a\n  - \n  - b\n* - $$x$$ (q)\n  - c\n  - d\n```", 2, 1], ["```{list-table}\n* - a\n  -\n  - b\n* - $$x$$ (q)\n  - c\n  - d\n```", 2, 1],
+  // (a later item, a reference in code, no labels, no ::: fences, a target before math, a file's parts, a fence's blanks
+  // and indent, tables, lists and includes in {eval-rst}, a glossary)
+  ["1. first\n2. ```{prf:lemma} \n   :label: l1\n   t\n   ```", 1, 2], ["1. first\n2. $$x$$ (q)", 2, 1], ["1. first\n   text\n2) $$x$$ (q)", 2, 1],
+  ["- a\n5. $$x$$ (q)", 2, 1], ["1. first\nlazy\n5. $$x$$ (q)", 2, 1], ["    code[^n]\n\n[^n]: note\n\n    ```{prf:lemma} \n    :label: l1\n    t\n    ```", 1, 1],
+  ["a `x\n[^n] y` b\n\n[^n]: note\n\n    ```{prf:lemma} \n    :label: l1\n    t\n    ```", 1, 1],
+  ["a `x\n\n[^n] y` b\n\n[^n]: note\n\n    ```{prf:lemma} \n    :label: l1\n    t\n    ```", 1, 2],
+  ["$$x$$ (q)", 1, 1, {"_config.yml": "sphinx:\n  config:\n    myst_dmath_allow_labels: false\n"}],
+  ["$$x$$ (q)\n\n```{math}\n:label: m\nx\n```\n\n$$\n\n```{math}\n:label: m2\nx\n```", 3, 1, {"_config.yml": "sphinx:\n  config:\n    myst_dmath_allow_labels: false\n"}],
+  [":::{dropdown} T\n$$x$$ (q)\n:::", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath, amsmath]\n"}],
+  [":::{prf:lemma}\nx\n:::", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath, amsmath]\n"}],
+  [":::{dropdown} T\n\n$$x$$ (q)\n:::", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath, amsmath]\n"}], ["(my-eq)=\n$$x$$", 2, 1],
+  ["(my-eq)=\n\n$$x$$", 2, 1], ["(a)=\n(b)=\n$$x$$", 2, 1], ["(a)=\n$$x$$ (q)", 2, 1], ["(a)=\n```{math}\nx\n```", 2, 1], ["(a)=\n```{math}\n:label: m\nx\n```", 2, 1],
+  ["(a)=\n\\begin{align*}x\\end{align*}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath, amsmath, colon_fence]\n"}],
+  ["(a)=\n\\begin{align}x\\end{align}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath, amsmath, colon_fence]\n"}], ["(a)=\ntext\n\n$$x$$", 1, 1],
+  ["(a)=\n% c\n$$x$$", 1, 1], ["(a)=\n````{note}\n$$x$$\n````", 1, 1], ["````{note}\n(a)=\n$$x$$\n````", 2, 1], ["````{note}\nx\n\n(a)=\n````\n\n$$x$$", 2, 1],
+  ["```{math}\n:label:\nx\n```", 2, 1], ["(a)=\n$$x$$\n\n(a)=\n$$y$$", 3, 1], ["(a)=\n```{math}\n:nonumber:\nx\n```", 2, 1], ["- (a)=\n  $$x$$", 2, 1],
+  ["(a)=\n- $$x$$", 1, 1], ["(a)=\n> $$x$$", 1, 1], ["(a)=\ntext $$x$$ b", 1, 1], ["(a)=\n```{list-table}\n* - $$x$$\n```", 1, 1], ["```{math}\n:name: z\nx\n```", 2, 1],
+  ["(A b)=\n$$x$$", 2, 1], ["\\begin{align}x\\end{align}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [\n    amsmath,\n    dollarmath,\n  ]\n"}],
+  ["```{include} s.txt\n:start-after: MARK\n```", 2, 1, {"s.txt": "$$x$$ (q)\n\nMARK\n\n```{include} s.txt\n:end-before: MARK\n```\n"}],
+  ["``` {math}\nx\n```", 2, 1, {"_config.yml": "sphinx:\n  config:\n    math_number_all: true\n"}], ["```` {dropdown} T\n$$x$$ (q)\n````", 2, 1],
+  ["```\t{prf:lemma}\nx\n```", 1, 2], ["::: {dropdown} T\n$$x$$ (q)\n:::", 2, 1], ["``` {prf:lemma} T\nx\n```", 1, 2],
+  ["  ````{dropdown} T\n    ```{math}\n    :label: q\n    x\n    ```\n  ````", 2, 1],
+  ["  ````{dropdown} T\n     ```{math}\n     :label: q\n     x\n     ```\n  ````", 2, 1],
+  ["  ````{note}\n      ```{math}\n      :label: q\n      x\n      ```\n  ````", 1, 1], ["  :::{dropdown} T\n    $$x$$ (q)\n    $$y$$ (r)\n  :::", 3, 1],
+  ["```{list-table}\n*\n  - $$x$$ (q)\n```", 2, 1], ["````{table} T\n```{list-table}\n* - $$x$$ (q)\n```\n````", 2, 1], ["```{list-table}\n*\n\n  - $$x$$ (q)\n```", 1, 1],
+  ["```{list-table}\n* -\n    $$x$$ (q)\n  - b\n```", 2, 1], ["```{eval-rst}\n1. .. math:: x\n      :label: q\n```", 2, 1],
+  ["```{eval-rst}\n(a) .. math:: x\n       :label: q\n```", 2, 1], ["```{eval-rst}\n#. .. math:: x\n      :label: q\n```", 2, 1],
+  ["```{eval-rst}\niv. .. math:: x\n       :label: q\n```", 2, 1], ["```{eval-rst}\n.. include:: extra.txt\n```", 2, 1, {"extra.txt": ".. math:: x\n   :label: q\n"}],
+  ["```{eval-rst}\n.. note::\n\n   .. include:: extra.txt\n```", 2, 1, {"extra.txt": ".. math:: x\n   :label: q\n"}],
+  ["```{eval-rst}\n.. include:: extra.txt\n   :literal:\n```", 1, 1, {"extra.txt": ".. math:: x\n   :label: q\n"}],
+  ["```{eval-rst}\n.. include:: extra.txt\n   :start-after: M\n```", 2, 1, {"extra.txt": ".. math:: x\n   :label: q\n\nM\n\n.. math:: y\n   :label: q2\n"}],
+  ["````{glossary}\nword\n:   definition\n\n    ```{prf:lemma} \n    :label: l1\n    t\n    ```\n````", 1, 2],
+  ["````{glossary}\nword\n  definition\n\n  ```{prf:lemma} \n  :label: l1\n  t\n  ```\n````", 1, 2], ["````{glossary}\nword\n  $$x$$ (q)\n\nb\n  $$x$$ (r)\n````", 3, 1],
+  ["````{glossary}\nword\n: $$x$$ (q)\n````", 1, 1], ["````{glossary}\nword\n\n  $$x$$ (q)\n````", 2, 1], ["````{glossary}\n```{math}\n:label: m\nx\n```\n````", 1, 1],
+];
+// (a MyST notebook's cells: those its metadata removes)
+const CELLS: [string, number, number][] = [
+  // (a fence opened on a list item's line, in the cell removed and before it)
+  ['+++ {"tags": ["remove-cell"]}\n\nNotes:\n\n1. ```{note}\n   x\n   ```\n\n+++\n\n$$x$$ (q)', 2, 1], ['- ~~~\n  x\n\n+++ {"tags": ["remove-cell"]}\n\n$$x$$ (q)', 1, 1],
+  ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\n$$x$$ (q)\n\n+++\n\n$$y$$ (r)", 2, 1],
+  ["+++ {\"tags\": [\"remove_cell\"]}\n\n$$x$$ (q)", 1, 1], ["+++ {\"tags\": [\"remove-cell\"]}\n\nhi\n\n```{code-cell} ipython3\n1\n```\n\n$$x$$ (q)", 2, 1],
+  ["````\n+++ {\"tags\": [\"remove-cell\"]}\n````\n\n$$x$$ (q)", 2, 1], ["+++ {\"tags\": [\"remove-input\"]}\n\n$$x$$ (q)", 2, 1],
+  ["+++ {\"tags\": [\"hide-cell\"]}\n\n$$x$$ (q)", 2, 1], ["(a)=\n\n+++\n\n$$x$$", 2, 1], ["(a)=\n\n```{code-cell} ipython3\n1\n```\n\n$$x$$", 1, 1],
 ];
 const PLAIN_TOC = "format: jb-book\nroot: root\nchapters:\n- file: a\n- file: b\n";
 const nextOf = (book: Book) => { const m = new Map(book.chapters[2].counts ?? []); return [1 + (m.get("math") ?? 0), 1 + (m.get("prf:lemma") ?? 0)]; };
@@ -482,6 +526,13 @@ test("an unnumbered book's counts go on after all a chapter numbers in the publi
       assert.deepEqual(nextOf(bookOf(await go(cap))), [eq, lem], (head ? "a MyST notebook: " : "") + a + JSON.stringify(more ?? {}));
     }
   }
+  for (const [a, eq, lem] of CELLS) {
+    const files = plainBook("");
+    files.set("a.md", enc(MYST_FM + "# A\n\n" + a + "\n"));
+    assert.deepEqual(nextOf(bookOf(await go(withParts(fakeCap(files, "b.ipynb")).cap))), [eq, lem], a);
+  }
+  // (in a page that isn't a notebook, that's a break like any other)
+  assert.deepEqual(nextOf(bookOf(await go(withParts(fakeCap(plainBook('+++ {"tags": ["remove-cell"]}\n\n$$x$$ (q)'), "b.ipynb")).cap))), [2, 1]);
 });
 
 test("what a chapter includes: read again when it changes, only from the book's folder, within bounds", async () => {
@@ -524,7 +575,7 @@ test("what a chapter includes: read again when it changes, only from the book's 
 });
 
 test("a chapter's count stays linear in its text", () => {
-  const full = { all: false, dollars: true, amsmath: true, include: () => null };
+  const full = { all: false, dollars: true, eqnos: true, amsmath: true, colons: true, include: () => null };
   for (const [name, line] of Object.entries({ open: "$$ a", closed: "$$ a $$ b", note: "[^1]: a", ref: "[^", back: "\\", quote: "> $$x$$ (a)", list: "- $$x$$ (a)", ticks: "`", env: "\\begin{align}", tail: "\\begin{align}\n\\end{align} t", link: "[a]:", card: "````{card} T\n^^^", rst: "```{eval-rst}\n.. math:: x\n   :a:", rows: "* - a" })) {
     for (const text of [(line + "\n").repeat(40000), line.repeat(40000)]) {
       const t0 = Date.now();

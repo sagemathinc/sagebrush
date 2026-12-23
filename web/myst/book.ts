@@ -6,7 +6,7 @@
 // asks, one chapter at a time, and stops when the document it was built for isn't the open one any more.
 import { badChapterName, chapterFile } from "../workspace/book-names";
 import { isMystHead, frontMatter, lf, TEXT } from "../notebook/myst-head.js";
-import { buildIndex, headingText, plainBody } from "./index";
+import { buildIndex, headingText, plainBody, publishedCells } from "./index";
 
 /** The bounds (r3 §8.3): past any, the book isn't linked, and the notebook is drawn on its own. */
 export const BOUNDS = { toc: 64 * 1024, config: 64 * 1024, chapters: 200, parts: 1000, chapter: 2 * 1024 * 1024, total: 32 * 1024 * 1024, labels: 20000, scalar: 255 };
@@ -241,8 +241,8 @@ function flow(text: string): Flow | null {
 const bare = (s: string) => (/^(["'])[^]*\1$/.test(s) && s.length > 1 ? s.slice(1, -1) : s);
 
 /** What a _config.yml says of what the book numbers: Sphinx's math_number_all, and which of the parser's extensions
- * that read math are on (jupyter-book's own: dollarmath, not amsmath). */
-export function bookConfig(text: string): { all: boolean; dollars: boolean; amsmath: boolean } {
+ * that change what counts are on (jupyter-book's own: dollarmath and colon_fence, not amsmath). */
+export function bookConfig(text: string): { all: boolean; dollars: boolean; eqnos: boolean; amsmath: boolean; colons: boolean } {
   const at: { indent: number; key: string }[] = [], lines = lf(text).split("\n");
   const found = new Map<string, string | string[]>();
   const put = (path: string, v: Flow) => {
@@ -266,18 +266,21 @@ export function bookConfig(text: string): { all: boolean; dollars: boolean; amsm
     const key = at.map((x) => x.key).join("\n");
     let v = m[5] ?? "";
     if (/^[[{]/.test(v)) {
-      // (on to the line that ends it: every line after it indented more)
-      while (i + 1 < lines.length && (!lines[i + 1].trim() || /^ */.exec(lines[i + 1])![0].length > m[1].length)) v += "\n" + lines[++i];
+      // (on to the line that ends it: every line after it indented more, or its last bracket)
+      while (i + 1 < lines.length && (!lines[i + 1].trim() || /^ */.exec(lines[i + 1])![0].length > m[1].length || /^ *[\]}][\]}\s]*(?:#.*)?$/.test(lines[i + 1]))) v += "\n" + lines[++i];
       const got = flow(v);
       if (got !== null) put(key, got);
     } else found.set(key, plain(v));
   }
   const all = found.get("sphinx\nconfig\nmath_number_all") ?? "";
   const list = (k: string) => { const v = found.get(k); return Array.isArray(v) && v.length ? v : null; };
-  const exts = list("parse\nmyst_enable_extensions") ?? list("sphinx\nconfig\nmyst_enable_extensions") ?? ["dollarmath"];
+  const exts = list("parse\nmyst_enable_extensions") ?? list("sphinx\nconfig\nmyst_enable_extensions") ?? ["colon_fence", "dollarmath"];
+  // (as Python has it: any value but false, nothing, zero or empty text)
+  const truthy = (v: string | string[]) => (Array.isArray(v) ? v.length > 0 : !(YAML_BOOL.get(v) === false || /^(?:|~|null|Null|NULL|[-+]?0+(?:\.0*)?|""|'')$/.test(v)));
   return {
-    // (as Python has it: any value but false, nothing, zero or empty text)
-    all: Array.isArray(all) ? all.length > 0 : !(YAML_BOOL.get(all) === false || /^(?:|~|null|Null|NULL|[-+]?0+(?:\.0*)?|""|'')$/.test(all)),
+    all: truthy(all),
+    eqnos: truthy(found.get("sphinx\nconfig\nmyst_dmath_allow_labels") ?? "true"),
+    colons: exts.includes("colon_fence"),
     dollars: exts.includes("dollarmath"),
     amsmath: exts.includes("amsmath"),
   };
@@ -390,7 +393,7 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
         // (what it numbers in the published book, for the chapters after it, MyST notebook or not, as jupyter-book reads
         // both through myst-parser: also what the notebook itself shows as text.  The files it includes are found by
         // reading it: read again with them until it names no other)
-        const body = plainBody(lf(text)), used = new Set<string>();
+        const body = (isMystHead(text) ? publishedCells : String)(plainBody(lf(text))), used = new Set<string>();
         for (let more = true; more;) {
           const want = new Set<string>();
           got.counts = [...buildIndex([{ id: "b", text: body }], 0, flat, { ...config, include: (arg) => {
