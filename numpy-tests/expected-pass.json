@@ -31,6 +31,7 @@
   "test_creation_arguments.py",
   "test_creation_audit3.py",
   "test_creation_kinds.py",
+  "test_creation_order.py",
   "test_creation_spaced.py",
   "test_cross_axes.py",
   "test_datetime_audit2.py",
