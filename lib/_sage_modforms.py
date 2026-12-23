@@ -323,7 +323,7 @@ def _form_indices(X, *, newform=False):
         # (ZZ(None) is 0 and ZZ('2') is 2. Sage takes '2' for a newform only)
         if n is None or (not newform and isinstance(n, str)):
             raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
-        n = int(ZZ(n))
+        n = int(n) if newform else int(ZZ(n))
         if newform and n <= 0:
             raise IndexError("n must be a positive integer")
         indices.append(n)
