@@ -1378,6 +1378,21 @@ function assigned(stmts: Stmt[], out = new Set<string>()): Set<string> {
   return out;
 }
 
+/** whether a syntax tree is nested more than `most` levels deep: what walks it by recursion, JSON.stringify and the
+ * compiler (src/jit), would run out of stack */
+function nestedDeeper(tree: unknown, most: number): boolean {
+  let level: object[] = [tree as object];
+  for (let k = 0; k <= most; k++) {
+    const next: object[] = [];
+    for (const x of level) for (const [name, v] of Object.entries(x)) if (v && typeof v === "object" && !AST_NOTES.has(name)) next.push(v);
+    if (!next.length) return false;
+    level = next;
+  }
+  return true;
+}
+/** the translator's own notes in the tree, which the compiler does not get (a frame may lead back into it) */
+const AST_NOTES = new Set(["frame", "outer", "token", "col"]);
+
 /** every name a statement list reads or assigns (not its nested functions') */
 function usedNames(stmts: Stmt[], out = new Set<string>()): Set<string> {
   assigned(stmts, out);
@@ -1678,8 +1693,9 @@ class Emitter {
   /** A function marked %#jit: its syntax tree, for the compiler (src/jit/matlab-dispatch.ts), or why it has none;
    * the file's functions' Python names; and what a name it uses is, found as its own code finds it. */
   private jitMark(f: FuncDef, py: string, why: string | null) {
+    if (nestedDeeper(f, 400)) why ??= "an expression or statement nested too deeply";
     const tree = why ? { why } : { name: f.name, params: f.params, outs: f.outs, args: f.args, outArgs: f.outArgs, body: f.body };
-    const json = JSON.stringify(tree, (k, v) => (k === "frame" || k === "outer" || k === "token" || k === "col" ? undefined : v));
+    const json = JSON.stringify(tree, (k, v) => (AST_NOTES.has(k) ? undefined : v));
     const names = JSON.stringify(Object.fromEntries([...this.fnNames].map((n) => [n, pyName(n)])));
     this.emit(`_m.jit(${py}, ${JSON.stringify(json)}, ${JSON.stringify(names)}, lambda _n: _m.${this.fileFns ? "fnf" : "fn"}(_n${this.pvArg()}))`);
   }

@@ -28,7 +28,8 @@ export const matlabHost: { admit: ((bytes: number) => unknown) | null } = { admi
 export interface MatlabSpec {
   types: Ty[];
   nargout: number;
-  guards: Guard[];
+  /** What the code relies on, once each: a callee's are its callers' too. */
+  guards: Map<string, Guard>;
   code?: Compiled;
   reason?: string;
   jit: number;
@@ -52,4 +53,6 @@ export interface MatlabDispatcher {
   python: number;
   deopts: number;
   why: Map<string, number>;
+  /** Arguments compiled code does not take, and how many calls had one. */
+  refused: Map<string, number>;
 }

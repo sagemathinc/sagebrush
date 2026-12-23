@@ -188,6 +188,87 @@ ${show}`);
   assert.match(r.report, /^f: 1 compiled calls, 0 interpreted calls, 0 given up$/m);
 });
 
+test("names of its own and the count of arguments, and assignments in code that never runs", async () => {
+  // (nargin alone is the count, though a function has the name; a loop makes every name its body assigns a variable)
+  const bodies: [name: string, body: string, want: string][] = [
+    ["b1", "r = nargin;", "double [1 1]: 1"], ["b2", "r = nargout;", "double [1 1]: 1"], ["b3", "x + 1; r = ans;", "double [1 1]: 5"], ["b4", "r = nargin();", "double [1 1]: 7"],
+    ["b5", "for k = 1:x, r = pi; break; pi(2) = 3; end", "Unrecognized function or variable 'pi'."],
+    ["b6", "if x < 0, return; try, pi(2) = 3; catch q, end, end, r = pi;", "Unrecognized function or variable 'pi'."],
+    ["b7", "if x < 0, return; switch x, case 1, pi = 3; end, end, r = pi;", "Unrecognized function or variable 'pi'."],
+    ["b8", "if x < 0, return; try, x = 1; catch pi, end, end, r = pi;", "Unrecognized function or variable 'pi'."],
+    ["b9", "if x < 0, return; global pi, end, r = pi;", "double [0 0]: "],
+  ];
+  const r = await both(bodies.map(([n]) => `try, sh(${n}(4)); catch e, disp(e.message); end`).join("\n") + "\n" +
+    bodies.map(([n, b]) => `function r = ${n}(x) %#jit\n${b}\nend\n`).join("") + ["nargin", "nargout", "ans"].map((f, k) => `function r = ${f}() %#jit\nr = ${k + 7};\nend\n`).join("") + show);
+  assert.deepEqual(lines(r), bodies.map(([, , w]) => w));
+  assert.match(r.report, /^b1: 1 compiled calls/m);
+});
+
+test("empty arrays of any width take no time", async () => {
+  const r = await both("sh(e1(1e15)); sh(e2(1e15)); sh(e3(1e15));\nfunction r = e1(n) %#jit\nA = zeros(0,n); r = size(A',1);\nend\nfunction r = e2(n) %#jit\nA = zeros(0,n); r = size(A+zeros(0,1),2);\nend\nfunction r = e3(n) %#jit\nA = zeros(0,n); B = A; B = -B; r = size(B,2) + numel(B);\nend\n" + show);
+  assert.deepEqual(lines(r), Array(3).fill("double [1 1]: 1000000000000000"));
+  for (const n of ["e1", "e2", "e3"]) assert.match(r.report, new RegExp(`^${n}: 1 compiled calls, 0 interpreted calls, 0 given up$`, "m"));
+});
+
+test("many outputs, and outputs of two classes", async () => {
+  const outs = (n: number) => Array.from({ length: n }, (_, k) => `x${k}`), many = (n: number) => `function [${outs(n).join(",")}] = m${n}(x) %#jit\n${outs(n).map((o, k) => `${o} = x + ${k};`).join(" ")}\nend\n`;
+  const r = await both([16, 17].map((n) => `[${outs(n).join(",")}] = m${n}(2); sh(x${n - 1});`).join("\n") + `
+for k = [1 3], [a, b] = two(k); sh(a); sh(b); [a, b] = early(k); sh(a); sh(b); sh(either(k)); end
+function [a, b] = two(x) %#jit
+if x > 2, a = true; else, a = 2.5; end, b = x;
+end
+function [a, b] = early(x) %#jit
+a = x; b = 1; if x > 2, b = true; a = 1; return; end
+end
+function a = either(x) %#jit
+if x > 2, a = true; else, a = 2.5; end
+end
+` + many(16) + many(17) + show);
+  assert.deepEqual(lines(r), ["17", "18", "2.5", "1", "1", "1", "2.5"].map((x) => `double [1 1]: ${x}`).concat("logical [1 1]: 1", "double [1 1]: 3", "double [1 1]: 1", "logical [1 1]: 1", "logical [1 1]: 1"));
+  assert.match(r.report, /^m16: 1 compiled/m);
+  assert.match(r.report, /^either: 2 compiled/m);
+  assert.match(r.report, /^m17: 0 compiled.*\n.*not compiled: more than 16 outputs/m);
+});
+
+test("long expressions, and calls through many functions", async () => {
+  const plus = "+1".repeat(3000), chain = (k: number, n: number) => `function r = c${n}_${k}(x) %#jit\nr = ${k === n ? "abs(x)" : `c${n}_${k + 1}(x) + 1`};\nend\n`;
+  const r = await both(`sh(long(1)); sh(some(1)); for k = 1:3, sh(c30_0(-1)); end, sh(c70_0(-1));
+function r = long(x) %#jit
+r = (x${plus})${plus};
+end
+function r = some(x) %#jit
+r = x${"+1".repeat(200)};
+end
+` + [30, 70].map((n) => Array.from({ length: n + 1 }, (_, k) => chain(k, n)).join("")).join("") + show);
+  assert.deepEqual(lines(r), [6001, 201, 31, 31, 31, 71].map((x) => `double [1 1]: ${x}`));
+  assert.match(r.report, /^long: 0 compiled.*\n.*not compiled: an expression or statement nested too deeply/m);
+  assert.match(r.report, /^some: 1 compiled/m);
+  assert.match(r.report, /^c30_0: 3 compiled calls, 0 interpreted/m);
+  assert.match(r.report, /^c70_0: 0 compiled.*\n.*calls nested too deeply/m);
+});
+
+test("a function's relied-on names are checked once each, however many calls lead to them", async () => {
+  const time = async (n: number) => {
+    const src = `f0(1); t = tic; for k = 1:300, f0(1); end, fprintf(2, 'time %g\\n', toc(t));\n` + Array.from({ length: n + 1 }, (_, k) => `function r = f${k}(x) %#jit\nr = ${k === n ? "abs(x)" : `f${k + 1}(x) + 1`};\nend\n`).join("");
+    return Number(/time (\S+)/.exec((await both(src)).report)![1]);
+  };
+  // (300 calls: each checked 98,302 names when a callee's were added at every use)
+  assert.ok((await time(15)) < 2);
+});
+
+test("arguments it does not take are named in the report", async () => {
+  const args: [string, string][] = [["single(3)", "class single"], ["int64(3)", "class int64"], ["2+1i", "a complex number"], ["'ab'", "text"], ["ones(2,2,2)", "3 dimensions"], ["{1}", "a cell array"]];
+  const r = await both(args.map(([a], k) => `y = g${k}(${a}); disp(class(y));`).join("\n") + "\n" + args.map((_, k) => `function r = g${k}(x) %#jit\nr = x;\nend\n`).join(""));
+  args.forEach(([, what], k) => assert.match(r.report, new RegExp(`^g${k}: 0 compiled calls, 1 interpreted calls, 0 given up\\n  not compiled x1: .*(${what})`, "m")));
+});
+
+test("a signalling NaN is made quiet where the interpreter does", async () => {
+  const fns = ["r = [v(1) v(2)];", "r = zeros(1,2); r(1) = v(2);", "r = v(2);", "r = v; r(1) = v(2);", "r = v';", "r = -v;", "r = v + 1;", "y = v(2); r = [y; y];", "r = zeros(1,2); for k = 1:3000, r(1+mod(k,2)) = v(2); end"];
+  const r = await both(`x = typecast(uint32([13 2146959360 42 2146435072]), 'double');\n` + fns.map((_, k) => `fprintf(' %d', mod(double(typecast(n${k}(x), 'uint32')), 2^31)); disp(' ');`).join("\n") + "\n" + fns.map((b, k) => `function r = n${k}(v) %#jit\n${b}\nend\n`).join(""));
+  assert.match(r.out, /^ 13 2146959360 42 2146959360/);
+  fns.forEach((_, k) => assert.match(r.report, new RegExp(`^n${k}: 1 compiled`, "m")));
+});
+
 test("random programs: compiled and interpreted agree", async () => {
   let compiled = 0;
   await Promise.all([1, 2, 3, 4].map(async (seed) => {

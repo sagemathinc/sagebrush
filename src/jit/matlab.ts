@@ -30,7 +30,8 @@ export interface Scope {
 const ARITH: Record<string, [Op, boolean]> = { "+": ["add", false], "-": ["sub", false], ".*": ["mul", false], "*": ["mul", true], "./": ["div", false], "/": ["div", true] };
 const RELATION: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "~=": "ne", "!=": "ne" };
 
-/** Every name an expression mentions, or a statement list assigns; and those assigned through an index. */
+/** The names a statement list assigns, those assigned through an index apart: every statement's, also of those the
+ * lowering refuses, as in code that never runs they still make their names variables. */
 interface Uses { set: Set<string>; indexed: Set<string> }
 function assignments(body: Stmt[], out: Uses = { set: new Set(), indexed: new Set() }): Uses {
   for (const s of body) {
@@ -38,6 +39,9 @@ function assignments(body: Stmt[], out: Uses = { set: new Set(), indexed: new Se
     if (s.k === "for") out.set.add(s.v);
     if (s.k === "for" || s.k === "while") assignments(s.body, out);
     if (s.k === "if") { for (const [, b] of s.clauses) assignments(b, out); if (s.els) assignments(s.els, out); }
+    if (s.k === "switch") { for (const [, b] of s.cases) assignments(b, out); if (s.otherwise) assignments(s.otherwise, out); }
+    if (s.k === "try") { if (s.id) out.set.add(s.id); assignments(s.body, out); assignments(s.handler, out); }
+    if (s.k === "global" || s.k === "persistent") for (const n of s.names) out.set.add(n);
   }
   return out;
 }
@@ -127,7 +131,8 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
     if (c !== undefined) return number(c);
     switch (e.k) {
       case "num": return refuse(`the number ${e.v}`);
-      case "id": return isVar(e) ? read(e.name) : apply(e.name, [], 1);
+      // (nargin alone is the count, whatever function has the name; nargin(...) is that function)
+      case "id": return isVar(e) ? read(e.name) : e.name === "nargin" ? number(types.length) : apply(e.name, [], 1);
       case "end": {
         const x = indexed[indexed.length - 1] ?? refuse("end outside an index");
         return emit("len", [x.a, number(x.k)], {}, { imm: x.n });
@@ -211,6 +216,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
 
   /** A call of a function: one of the file's own marked ones, or a built-in it knows. */
   function apply(f: string, args: Expr[], outs: number): Value {
+    if (f === "nargin" || f === "nargout" || f === "ans") return refuse(f);
     if (scope.local(f)) {
       // (in the translated function its name is that variable everywhere, unset here)
       if (own_.includes(f)) return refuse(`${f}, a function of the file and a variable here`);
@@ -218,7 +224,6 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
       return emit("call", xs, { rule: (ts) => { const s = scope.callee(f, outs, ts); return { ty: s.ty, imm: s.run as any }; } });
     }
     if (outs !== 1 && f !== "size") return refuse(`${outs} outputs of ${f}`);
-    if (f === "nargin" || f === "nargout") return args.length ? refuse(f) : number(f === "nargin" ? types.length : refuse("nargout"));
     if (!args.length && CONSTANTS[f]) {
       scope.builtin(f);
       return b.const(CONSTANTS[f][1], CONSTANTS[f][0]);
@@ -269,7 +274,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
 
   let loop: { next(): void; stop(): void } | undefined;
   function repeat(s: Extract<Stmt, { k: "for" | "while" }>) {
-    const outer = loop, sets = assignments(s.body).set;
+    const outer = loop, { set: sets, indexed: parts } = assignments(s.body);
     // what the loop counts: the value of the loop variable, or the number of the element of a range or a row
     let from: Value | undefined, to: Value, step: Value, down = false, item: (k: Value) => Value = (k) => k;
     if (s.k === "for") {
@@ -305,7 +310,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
       }
       sets.add(s.v);
     }
-    for (const n of sets) vars.add(n);
+    for (const n of [...sets, ...parts]) vars.add(n);
     // (a loop that never runs leaves its variable empty: without a value here, so a read of it deopts)
     if (s.k === "for") { env = new Map(env); env.delete(s.v); }
     const names = [...sets].filter((n) => env.has(n) || tracked.has(n)), flags = names.filter((n) => tracked.has(n) || env.get(n)?.set);
@@ -379,6 +384,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
         // (an error: the interpreter raises it, from the call's start)
         if (f === "error" && !vars.has(f) && !scope.local(f)) { scope.builtin(f); return b.deopt("error()"); }
         if (s.print) refuse("a statement that prints (it has no semicolon)");
+        if (e.k === "id" && e.name === "nargin" && !vars.has(e.name)) refuse("a call of nargin");
         // (its value would be ans, which this function does not have: refused above)
         expr(e);
         return;
@@ -460,5 +466,8 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
   for (const bl of b.fn.blocks) for (const i of bl.insts) {
     if (i.ty?.k === "none" && i.op !== "const" && i.op !== "store") refuse("a variable that never has a value");
   }
+  // (returns that give different classes, or a text)
+  const unknown = (t: Ty | null): boolean => t?.k === "opaque" || (t?.k === "tuple" && t.els.some(unknown));
+  if (unknown(b.fn.ret)) refuse("outputs of more than one class, or text");
   return b.fn;
 }

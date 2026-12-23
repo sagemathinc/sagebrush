@@ -80,6 +80,8 @@ function elementwise(op: string, x: any, y: any, c: Ctx, compare: boolean): NDAr
   if (!X) { xd = new Float64Array(1); xd[0] = Number(x); }
   if (!Y) { yd = new Float64Array(1); yd[0] = Number(y); }
   const xo = X?.offset ?? 0, yo = Y?.offset ?? 0;
+  // (no element, however many columns)
+  if (m === 0) return out;
   const whole = (r: number, k: number) => (r === m && k === n) || (r === 1 && k === 1);
   if (whole(xr, xc) && whole(yr, yc)) {
     const xs = xr === m && xc === n ? 1 : 0, ys = yr === m && yc === n ? 1 : 0;
@@ -115,7 +117,7 @@ function all(_: Ctx, x: NDArray): boolean {
 
 function transpose(c: Ctx, x: NDArray): NDArray {
   const m = rowsOf(x), n = colsOf(x), out = make(n, m, x.dt === D.bool), z = out.data, d = x.data, o = x.offset;
-  for (let j = 0; j < n; j++) {
+  for (let j = 0; m > 0 && j < n; j++) {
     if ((j & 255) === 0) poll(c);
     for (let i = 0; i < m; i++) z[i * n + j] = d[o + j * m + i];
   }
@@ -294,6 +296,13 @@ function filled(f: string, ts: Ty[], ty: Ty, value: number): Resolution {
   } };
 }
 
+/** A signalling NaN made quiet, as the interpreter's brackets make it (typecast can give one). */
+function quiet(d: any): void {
+  if (!(d instanceof Float64Array)) return;
+  let bits: Uint32Array | undefined;
+  for (let k = 0; k < d.length; k++) if (d[k] !== d[k]) (bits ??= new Uint32Array(d.buffer, d.byteOffset, 2 * d.length))[2 * k + 1] |= 0x80000;
+}
+
 /** [a b; c d] of numbers: rows of equal length. */
 export function matrix(rows: number, cols: number, ts: Ty[]): Resolution {
   for (const t of ts) if (tyKey(t) !== tyKey(NUM)) return refuse(`[...] with a ${name(t)} in it`);
@@ -301,6 +310,7 @@ export function matrix(rows: number, cols: number, ts: Ty[]): Resolution {
   return { ty: NUMS, imm: (_: Ctx, ...xs: number[]) => {
     const a = make(rows, cols);
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) a.data[j * rows + i] = xs[i * cols + j];
+    quiet(a.data);
     return a;
   } };
 }
@@ -369,7 +379,12 @@ export function resolve(i: MInst, ts: Ty[]): Resolution {
       return { ty: NONE };
     }
     case "copy": return { ty: known(ts[0]) };
-    case "tuple": return { ty: tuple(ts) };
+    case "tuple": {
+      // (inference holds no wider tuple, and an output among several has no place for its class)
+      if (ts.length > 16) return refuse("more than 16 outputs");
+      const u = ts.find((t) => t.k === "union");
+      return u ? refuse(`an output that is a ${name(u)}`) : { ty: tuple(ts) };
+    }
     default: return refuse(`${i.op} in the MATLAB contract`);
   }
 }

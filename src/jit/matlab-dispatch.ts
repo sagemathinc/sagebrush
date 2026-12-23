@@ -22,7 +22,7 @@ newBuiltinModule("_mjit", (m) => {
       id: ++count, name, tree, names: JSON.parse(names), globals: py.$globals,
       builtin: (n) => { try { return Obj.callObj(builtin, [n]); } catch { return false; } },
       marked: (f) => (f !== null && typeof f === "object" ? byFunction.get(f) : undefined),
-      specs: new Map(), jit: 0, python: 0, deopts: 0, why: new Map(),
+      specs: new Map(), jit: 0, python: 0, deopts: 0, why: new Map(), refused: new Map(),
     };
     byFunction.set(fn, d);
     const ref = new WeakRef(d);
@@ -54,6 +54,7 @@ function report(): string {
     lines.push(`${d.name}: ${d.jit} compiled calls, ${d.python} interpreted calls, ${d.deopts} given up`);
     for (const [types, outs, ok, what] of theCompiler()?.matlabSignatures(d) ?? [])
       lines.push(ok ? `  (${types}), ${outs} output${outs === 1 ? "" : "s"}: compiled, giving ${what}` : `  (${types}): not compiled: ${what}`);
+    for (const [what, n] of d.refused) lines.push(`  not compiled x${n}: ${what} as an argument`);
     for (const [why, n] of d.why) lines.push(`  given up x${n}: ${why}`);
   }
   return lines.join("\n");

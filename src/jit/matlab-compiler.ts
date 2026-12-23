@@ -26,6 +26,16 @@ function typeOf(x: any): Ty | null {
   }
   return null;
 }
+/** What an argument typeOf refuses is, for the report. */
+function argument(x: any): string {
+  if (x instanceof Obj.FloatBox) return "a NaN with a payload";
+  if (!(x instanceof NDArray)) {
+    const type = Obj.typeName(x);
+    return ({ complex: "a complex number", Char: "text", Str: "a string", Cell: "a cell array", Struct: "a structure" } as Record<string, string>)[type] ?? `a value of the interpreter's type ${type}`;
+  }
+  const cls = ({ float32: "single", float64: "double", complex64: "complex single", complex128: "complex double", bool: "logical" } as Record<string, string>)[x.dt.name] ?? x.dt.name;
+  return x.shape.length > 2 ? `an array of ${x.shape.length} dimensions (${cls})` : `a value of class ${cls}`;
+}
 const unbox = (x: any) => (x instanceof Obj.FloatBox ? x.v : x);
 function box(t: Ty, x: any, tag: string): any {
   if (t.k === "union") return tag === tyKey(LOGICAL) ? x : mkfloat(x);
@@ -36,17 +46,25 @@ function box(t: Ty, x: any, tag: string): any {
   return a.dt === D.bool ? a.data[a.offset] !== 0 : mkfloat(a.data[a.offset]);
 }
 
+// (the functions being compiled, each called by the one before: past this many, the last is not)
+const MOST_CALLS = 50;
 const active = new Set<string>();
+function holds(guards: MatlabSpec["guards"]): boolean {
+  for (const check of guards.values()) if (!check()) return false;
+  return true;
+}
 function specialize(d: MatlabDispatcher, nargout: number, types: Ty[]): MatlabSpec {
   const key = `${nargout}:${types.map(tyKey).join(",")}`;
   const old = d.specs.get(key);
-  if (old && old.guards.every((g) => g())) return old;
-  const spec: MatlabSpec = { types, nargout, guards: [], jit: 0, deopts: 0 };
+  if (old && holds(old.guards)) return old;
+  const spec: MatlabSpec = { types, nargout, guards: new Map(), jit: 0, deopts: 0 };
   const mine = `${d.id}/${key}`;
-  const recursive = active.has(mine);
+  // (not kept: from its own call it may well compile)
+  const recursive = active.has(mine), deep = active.size >= MOST_CALLS, skip = recursive || deep;
   const builtins = new Set<string>();
   try {
     if (recursive) return refuse("recursion");
+    if (deep) return refuse("calls nested too deeply");
     active.add(mine);
     const def: Def & { why?: string } = (d.def ??= JSON.parse(d.tree));
     if (def.why) return refuse(def.why);
@@ -56,15 +74,15 @@ function specialize(d: MatlabDispatcher, nargout: number, types: Ty[]): MatlabSp
         if (builtins.has(n)) return;
         builtins.add(n);
         const check = () => d.builtin(n) === true;
-        spec.guards.push(check);
+        spec.guards.set(`${d.id} ${n}`, check);
         if (!check()) refuse(`${n} is not the built-in function here`);
       },
       callee(n, outs, ts) {
         const g = d.globals, k = d.names[n], f = g[k], target = d.marked(f);
-        spec.guards.push(() => g[k] === f);
+        spec.guards.set(`${d.id} ${n}()`, () => g[k] === f);
         if (!target) return refuse(`a call of ${n}, which is not marked %#jit`);
         const s = specialize(target, outs, ts);
-        spec.guards.push(...s.guards);
+        for (const [at, check] of s.guards) spec.guards.set(at, check);
         if (!s.code) return refuse(`a call of ${n}: ${s.reason}`);
         return { ty: s.code.fn.ret!, run: s.code.run };
       },
@@ -75,9 +93,9 @@ function specialize(d: MatlabDispatcher, nargout: number, types: Ty[]): MatlabSp
     if (Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
     spec.reason = e instanceof Refusal ? e.message : "compiler: " + (e as Error).message;
   } finally {
-    if (!recursive) active.delete(mine);
+    if (!skip) active.delete(mine);
   }
-  if (!recursive) d.specs.set(key, spec);
+  if (!skip) d.specs.set(key, spec);
   return spec;
 }
 
@@ -86,7 +104,11 @@ export function tryMatlab(d: MatlabDispatcher, nargout: number, args: any[]): { 
   const types: Ty[] = [];
   for (const x of args) {
     const t = typeOf(x);
-    if (t === null) return undefined;
+    if (t === null) {
+      const what = argument(x);
+      d.refused.set(what, 1 + (d.refused.get(what) ?? 0));
+      return undefined;
+    }
     types.push(t);
   }
   const s = specialize(d, Math.max(1, nargout), types);
