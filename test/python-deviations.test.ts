@@ -167,15 +167,17 @@ const PANDAS = `import sys\nsys.path.insert(0, ${JSON.stringify(__dirname + "/..
 test("NumPy and pandas: more values nearer to the exact one", () => {
   const out = run(PANDAS + [
     "z, w = np.complex64(3+4j)**1.5, np.complex64(1j)**100",
-    "print(float(z.real)); print(float(z.imag)); print(float(w.imag))",
+    "print(float(z.real)); print(float(z.imag)); print(float(w.imag)); print(float(w.real))",
     "print(float(np.prod(np.array([[1.2+1.5j, 1+0.8j], [1, 1]], np.complex64).T).real))",
     "d = pd.DataFrame(np.array([[.25, 1.3, .1], [.4, .5, .6], [.7, .8, 1.1]]).T, dtype='float32')",
     "print(float(d.sum(axis=None))); print(float(d.mean(axis=None)))",
     "r = [1e16, 1., 1e16, 0., 1., 1., -1., -1e16, -1e16]",
+    "print(pd.DataFrame([r, r]).sum(axis=1).tolist()[0])",
     "print(pd.DataFrame([r, r]).sum(axis=1).tolist()[1])",
     "print(pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))['a'].tolist()[0])",
   ].join("\n")).split("\n").map(Number);
   // [Sagebrush, NumPy 2.5.1 or pandas 3.1.0, the exact value: rational arithmetic on the float entries]
+  assert.equal(out.splice(3, 1)[0], 1); // (the real part of the power, 1 in both)
   const near: [number, number, number][] = [
     [2, 2.000000476837158, 2],
     [11, 11.00000095367431640625, 11],
@@ -183,6 +185,7 @@ test("NumPy and pandas: more values nearer to the exact one", () => {
     [2.9802322387695312e-8, 0, 2.9802322387695312e-8],
     [5.75, 5.749999523162842, 5.750000007450581],
     [0.6388888955116272, 0.6388888359069824, 0.6388888897167312],
+    [2, 0, 2],
     [2, 0, 2],
     [0.08163265138864517, 0.08163265883922577, 4 / 49],
   ];

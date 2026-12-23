@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { preparse } from "../src/sagepre";
 
 // The documented deviations from Sage (design/sage-deviations.md), pinned with both texts: a change to any of these
@@ -61,6 +64,7 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
     "show(p.solve)",
     "show(lambda: Permutations(3, 4).unrank(0))",
     "show(lambda: SR('log(x)').subs(x=RDF(0)))",
+    "show(lambda: SR('log(x)').subs(x=RR(0)))",
     "show(lambda: SR('log(conjugate(x))').subs(x=RR(0)))",
     "G = EllipticCurve(GF(2), [0,0,1,1,1]).abelian_group(); y = list(G)[0]",
     "show(lambda: G(y.element()) == y)",
@@ -86,17 +90,26 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
     "show(lambda: z.is_real())",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[0, 0, 0, 0]", "TypeError", "NotImplementedError", "0", "0.000000000000000", "NaN + NaN*I", "NaN", "[-u, 0, 0, u]", "134217728/18014398509481985", "OverflowError", "0", "e^2 + 1", "OverflowError", "OverflowError", "TypeError", "False"]; // Sage 10.10's lines
-  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "True", "3.1415926535897933", "[O(t^2), 0, 0, O(t^2)]", "0", "2", "2*x^2", "3.14159265358979e-40", "55.9551894124170", "-2.00000000000000e24", "[u, 0, 0, -u]", "1/134217728", "x^4294967296", "2", "1", "x", "0", "a + 1", "True"];
+  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[0, 0, 0, 0]", "TypeError", "NotImplementedError", "0", "0.000000000000000", "NaN + NaN*I", "NaN", "[-u, 0, 0, u]", "134217728/18014398509481985", "OverflowError", "0", "e^2 + 1", "OverflowError", "OverflowError", "TypeError", "False"]; // Sage 10.10's lines
+  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "-infinity", "True", "3.1415926535897933", "[O(t^2), 0, 0, O(t^2)]", "0", "2", "2*x^2", "3.14159265358979e-40", "55.9551894124170", "-2.00000000000000e24", "[u, 0, 0, -u]", "1/134217728", "x^4294967296", "2", "1", "x", "0", "a + 1", "True"];
   assert.deepEqual(out.trim().split("\n"), sagebrush);
   // (every line differs from Sage's but the cardinality, which shows that the set is empty in both)
   assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
 });
 
 test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and exits with 1)", () => {
-  for (const [src, status] of [["import sys\nsys.exit(3)", 3], ["raise SystemExit(99)", 99], ["import sys\nsys.exit(int(3))", 3]] as const) {
-    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-    assert.deepEqual([r.status, r.stdout, r.stderr], [status, "", ""]);
+  const dir = mkdtempSync(join(tmpdir(), "sage-exit-"));
+  try {
+    const file = join(dir, "exit.sage");
+    for (const [src, status] of [["import sys; sys.exit(3)", 3], ["raise SystemExit(99)", 99], ["import sys; sys.exit(int(3))", 3]] as const) {
+      writeFileSync(file, src + "\n");
+      for (const args of [[file], ["--sage", "-c", src]]) {
+        const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+        assert.deepEqual([r.status, r.stdout, r.stderr], [status, "", ""]);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true });
   }
 });
 
