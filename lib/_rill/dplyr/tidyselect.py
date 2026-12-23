@@ -291,8 +291,11 @@ def _one(sess, e, names):
 
 def _unique_names(chosen):
     names = [k for k, _ in chosen]
+    seen = set()
     for i, k in enumerate(names):
-        if k in names[:i]:
+        if k not in seen:
+            seen.add(k)
+        else:
             if names.count(k) > 2 or len({m for m in names if names.count(m) > 1}) > 1:
                 raise NotSupported("select() giving several duplicated names")
             raise SelectError("Names must be unique.\n\u2716 These names are duplicated:\n  * \"%s\" at locations %d "
@@ -325,9 +328,11 @@ def _selected(sess, args, names):
         sel = positions(sess, e, names)
         if argname is not None and len(sel) != 1:
             raise NotSupported("renaming several columns at once in select()")
+        have = {c[1] for c in chosen}
         for i in sel:
             if argname is None:
-                if not any(c[1] == i for c in chosen):
+                if i not in have:
+                    have.add(i)
                     chosen.append([names[i] if i < len(names) else None, i, False])
                 continue
             if any(c[1] == i and c[0] == argname for c in chosen):

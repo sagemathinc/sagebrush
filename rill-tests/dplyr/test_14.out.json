@@ -89,6 +89,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "  x y.x y.y\n1 1 2.5 2.5\n2 2 3.5 3.5\n3 3 4.5 4.5\n"
+  },
+  {
+   "id": "a-function-assigns-a-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"an error\"\n"
+  },
+  {
+   "id": "a-function-assigns-a-new-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y z\n1 1 1 1\n2 2 1 2\n"
+  },
+  {
+   "id": "a-selection-of-many-ranges",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3000\nCan't select columns past the end.\nℹ Locations 3, 4, 5, …, 9998, and 9999 don't exist.\nℹ There are only 2 columns. \nNULL\n"
   }
  ],
  "file": "rill-tests/dplyr/test_14.R",

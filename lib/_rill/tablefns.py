@@ -352,6 +352,9 @@ def flat_call(sess, f, e, args):
     if known & {"print", "invisible", "class", "inherits", "dim", "nrow", "ncol", "length", "typeof", "identity", "list",
                 "attributes", "attr"}:
         return f, args
+    if known & {"["} and (len(args) == 1 or len(args) == 2 and args[1][1] is MISSING):
+        # (f[] keeps the tables' names in R 4.5.3, "row.vars" and "col.vars", without the class)
+        raise NotSupported("`[` of a flat table without a subscript")
     if known & {"sum", "max", "min", "["} and "row.vars" in (args[0][1].attrs or {}):
         return f, [(name, RVector(v.type, v.data, {"dim": v.attrs["dim"]} if known & {"["} else None)
                     if isinstance(v, RVector) and v.attrs and "row.vars" in v.attrs else v) for name, v in args]

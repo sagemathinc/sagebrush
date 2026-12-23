@@ -660,6 +660,7 @@ _INNER = {"if_else": "vec_if_else", "coalesce": "list2", "lead": "obj_check_vect
 class Columns(dict):
     """A verb's columns as with() keeps its data's (Session.scopes)."""
     __slots__ = ()
+    of_a_verb = True
 
     @staticmethod
     def named(stacks):

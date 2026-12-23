@@ -82,3 +82,16 @@ bind_rows(d, d)
 library(dplyr, warn.conflicts = FALSE)
 d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
 left_join(d, d, by = "x")
+#-- a-function-assigns-a-column-refused
+library(dplyr, warn.conflicts = FALSE)
+g <- function(...) { assign("x", 5, envir = parent.env(parent.frame())); 1 }
+print(tryCatch(mutate(data.frame(x = 1:2), y = g(), z = x), error = function(e) "an error"))
+#-- a-function-assigns-a-new-name
+library(dplyr, warn.conflicts = FALSE)
+h <- function(...) { assign("nw", 5, envir = parent.frame()); 1 }
+print(mutate(data.frame(x = 1:2), y = h(), z = x))
+#-- a-selection-of-many-ranges
+library(dplyr, warn.conflicts = FALSE)
+x <- as.data.frame(matrix(0, 1, 3000))
+print(ncol(select(x, c(1:3000, 3000:1, 1:3000, 3000:1, 1:3000, 3000:1, 1:3000, 3000:1, 1:3000, 3000:1))))
+print(tryCatch(select(data.frame(a = 1, b = 2), c(1:9999, 9999:1, 1:9999)), error = function(e) cat(conditionMessage(e), "\n")))

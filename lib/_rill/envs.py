@@ -786,6 +786,11 @@ def bind(sess, frame, name, value, call):
     if frame is None:
         sess.globals[name] = value
     else:
+        if name in frame.bindings:
+            # (a verb's columns, reached as parent.env(parent.frame()): dplyr 1.2.1 has an error there)
+            mask = getattr(frame, "mask", None)
+            if getattr(frame.bindings, "of_a_verb", False) or mask is not None and any(f is frame for f in mask.frames):
+                raise NotSupported("assigning to a column inside a dplyr verb")
         frame.bindings[name] = value
         frame.missing.discard(name)
 
