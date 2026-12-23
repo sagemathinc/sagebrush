@@ -77,10 +77,11 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map();
-  let exceptions = [];
+  let exceptions = [], held = 0;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Fetch.requestPaused") held++;
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
@@ -230,13 +231,18 @@ try {
   ok("OM-switch-name", l3.length === l1.length + 1 && /^Switched to medium · [^(]*, which was given/.test(l3.at(-1)), "a model of another name: its name alone", l3);
 
   // ---- Stop while the open models' code is still being fetched (it never comes): the turn ends at once
+  // (from the server each time: the browser's own copy, which it takes for fresh the longer the older the build is, would
+  //  come without a request to hold)
+  await send("Network.enable");
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*open-models.js*" }] });
   await open("&ui=next", null);
   await say("before the code");
   const waited = await ev(`!document.querySelector('#stop').hidden`);
   await ev(`(document.querySelector('#stop').click(), true)`);
-  ok("OM-stop-loading", waited && await until(`document.querySelector('#stop').hidden && /Interrupted/.test(document.getElementById('log').innerText)`, 2000).catch(() => false), "Stop before the open models' code has come: the turn ends at once", (await logText()).slice(-300));
+  ok("OM-stop-loading", held > 0 && waited && await until(`document.querySelector('#stop').hidden && /Interrupted/.test(document.getElementById('log').innerText)`, 2000).catch(() => false), "Stop before the open models' code has come: the turn ends at once", [held, waited, (await logText()).slice(-300)]);
   await send("Fetch.disable");
+  await send("Network.setCacheDisabled", { cacheDisabled: false });
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
   const before3 = seen.length;
