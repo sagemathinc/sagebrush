@@ -24,7 +24,7 @@ f = (1 + a*R.gen())(z + z^2); print(f, '|', f.parent())
 test("values under an embedding that Sagebrush does not have are refused, not converted", () => {
   assert.deepEqual(sage(`
 K = QuadraticField(2, 's')
-for A, B in ((K, RR), (K, CC), (K, AA), (QQ['a'].fraction_field(), RR)):
+for A, B in ((K, RR), (K, CC), (QQ['a'].fraction_field(), RR)):
     x = PowerSeriesRing(A, 'x').gen(); y = PowerSeriesRing(B, 'x').gen()
     for f in (lambda: A.gen()*x + y, lambda: y + A.gen()*x, lambda: A.gen()*x*y, lambda: K.gen()*PowerSeriesRing(K, 'x').gen() == B(sqrt(2))*y):
         try: print(f())
@@ -35,6 +35,13 @@ for f in (lambda: x*QQ['x,y'].gen(1), lambda: x + QQ['x,y'].gen(0)):
     except NotImplementedError: pass
 print("done")
 `), ["done"]);
+});
+
+test("a number field meets AA through its embedding, as in Sage 10.10", () => {
+  assert.deepEqual(sage(`
+K = QuadraticField(2, 's'); x = PowerSeriesRing(K, 'x').gen(); y = PowerSeriesRing(AA, 'x').gen(); s = K.gen()
+print(s*x + y, '|', y + s*x, '|', s*x*y, '|', s*x == AA(sqrt(2))*y, '|', (s*x + y).parent())
+`), ["2.414213562373095?*x | 2.414213562373095?*x | 1.414213562373095?*x^2 | True | Power Series Ring in x over Algebraic Real Field"]);
 });
 
 test("a constant with a precision composes into the argument's ring", () => {
