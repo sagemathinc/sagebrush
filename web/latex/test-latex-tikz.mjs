@@ -108,6 +108,25 @@ const TEX = [
   ["doubled-legacy-default-start", "\\draw[>=stealth,<<-] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
   ["doubled-legacy-default-arrows", "\\draw[>=stealth,arrows={->>}] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
   ["doubled-meta-default", "\\draw[>=Stealth,->>] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  // (shapes.geometric's regular polygon: sides, text and minimum sizes, rotation, an edge cut at its border, its compass
+  //  and angle anchors, a style as a document writes it, not drawn; pdflatex 3.1.11a with shapes.geometric loaded)
+  ["poly-triangle-text", "\\node[regular polygon, regular polygon sides=3, draw, inner sep=1pt] {x};", [-9.11346, -5.34618, 9.11346, 10.49236]],
+  ["poly-triangle-min-width", "\\node[regular polygon, regular polygon sides=3, draw, minimum width=0.9cm, inner sep=1pt] {};", [-11.2883, -6.60182, 11.2883, 13.00365]],
+  ["poly-square-wide-text", "\\node[regular polygon, regular polygon sides=4, draw] {WWW};", [-26.71753, -26.71753, 26.71753, 26.71753]],
+  ["poly-pentagon-default", "\\node[regular polygon, draw] {x};", [-10.12825, -8.64545, 10.12825, 10.6391]],
+  ["poly-hexagon-text", "\\node[regular polygon, regular polygon sides=6, draw, inner sep=1pt] {x};", [-6.14194, -5.34587, 6.14194, 5.34587]],
+  ["poly-octagon-min-height", "\\node[regular polygon, regular polygon sides=8, draw, minimum height=1cm] {};", [-13.34293, -13.34293, 13.34293, 13.34293]],
+  ["poly-rotate", "\\node[regular polygon, regular polygon sides=5, regular polygon rotate=20, draw, minimum width=1cm, inner sep=1pt] {};", [-14.41766, -13.8752, 11.99422, 13.56847]],
+  ["poly-shape-key", "\\node[shape=regular polygon, regular polygon sides=6, draw, thick, minimum size=1cm] {};", [-14.62636, -12.72041, 14.62636, 12.72041]],
+  ["poly-edge-cut", "\\node[regular polygon, regular polygon sides=3, draw, minimum width=0.9cm] (a) at (0,0) {}; \\coordinate (t) at (0,2); \\draw (a) -- (2,0) (a) -- (t) (a) -- (-1.5,-1);", [-42.8791, -28.65274, 57.10548, 57.10548]],
+  ["poly-anchors", "\\node[regular polygon, regular polygon sides=6, minimum width=1cm] (a) {}; \\fill (a.north east) circle (1pt) (a.200) circle (1pt) (a.west) circle (1pt);", [-15.45772, -12.32042, 14.22636, 12.32042]],
+  ["poly-style", "\\tikzset{dagobs/.style={regular polygon, regular polygon sides=3, draw=black, thick, minimum width=0.9cm, inner sep=1pt}} \\node[dagobs] (u) at (0,0) {$U$}; \\node[dagobs] (v) at (2,0) {$V$}; \\draw[->] (u) -- (v);", [-12.54707, -7.51033, 69.62097, 14.62067]],
+  ["poly-not-drawn", "\\node[regular polygon, regular polygon sides=6, minimum width=1cm] {}; \\draw (0,0) -- (0.1,0);", [-14.22636, -12.32042, 14.22636, 12.32042]],
+  ["poly-rounded", "\\node[draw, regular polygon, regular polygon sides=3, rounded corners=4pt, minimum size=40pt] {};", [-17.52055, -10.2, 17.52055, 20.2]],
+  // (every shape's minimum width and height are 1pt unless set: an empty node with no inner sep is no smaller)
+  ["poly-empty-min-size", "\\node[draw, regular polygon, inner sep=0pt] {};", [-0.67552, -0.6045, 0.67552, 0.7]],
+  ["node-empty-min-size", "\\node[draw, inner sep=0pt] {}; \\node[draw, circle, inner sep=0pt] {};", [-0.7, -0.7, 0.7, 0.7]],
+  ["poly-min-size-zero", "\\node[draw, regular polygon, inner sep=0pt, minimum size=0pt] {};", [-0.2, -0.2, 0.2, 0.2]],
   // (Dec 18 2026: \useasboundingbox, and the option use as bounding box: its path, not drawn unless asked, joins the box
   //  as it stands and then fixes it: later paths, nodes and bounding boxes don't change it, until the end of the scope it
   //  was in (75 pictures of the scoreboard's TikZ cluster stopped on it))
@@ -220,7 +239,7 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 107, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 123, bad);
   // (#18035: a \par inside an operation, after -- before its point, is TeX's error ("Cannot parse this coordinate"):
   //  named, not drawn)
   // (Codex on #18562: an UNBRACED \foreach body is \pgffor@next's argument, which can't hold a paragraph: TeX stops,
@@ -444,6 +463,38 @@ section("nodes", () => {
   check("every-node-style", near(box(draw("[every node/.style={draw}] \\node at (0,0) {A};"))[2], 7.28297, 0.02) && named("\\node {$\\notacommand x$};") === "a node's text KaTeX can't typeset: $\\notacommand x$", named("\\node {$\\notacommand x$};"));
 });
 
+// ---- regular polygons beyond the box (Dec 18 2026, pgf 3.1.11a's own paths, read from its PDF, bp taken to pt): where the path starts
+// (corner 1, so a dash pattern starts where TikZ's does), every corner rounded, edges cut at the border, compass and angle
+// anchors; a fractional count of sides named; a border lookup costs the same for any count of sides
+section("polygons", () => {
+  const start = (src) => points(draw(src))[0];
+  const s3 = start("\\node[draw, regular polygon, regular polygon sides=3, minimum size=42pt] {};"), s4 = start("\\node[draw, regular polygon, regular polygon sides=4, minimum size=42pt] {};");
+  const s6 = start("\\node[draw, dashed, regular polygon, regular polygon sides=6, minimum size=42pt] {};");
+  check("poly-starts-at-corner-1", near(s3[0], 0) && near(s3[1], 21) && near(s4[0], 14.84944) && near(s4[1], 14.84944) && near(s6[0], 10.5) && near(s6[1], 18.18653), [s3, s4, s6]);
+  const rd = draw("\\node[draw, regular polygon, regular polygon sides=3, rounded corners=4pt, minimum size=40pt] {};");
+  check("poly-rounded-every-corner", (/d="([^"]+)"/.exec(rd)[1].match(/C/g) || []).length === 3, rd);
+  // (Codex on #18857: each cutback measured from the polygon's own corners, so all six are equal (4pt, a straight 2pt left
+  //  of each 10pt side), and the path starts just after corner 1, as pgf's does: its on-curve points, M, L and each
+  //  curve's end, in order)
+  const onCurve = (h) => { const [x0, , , y1] = box(h); return [.../d="([^"]+)"/.exec(h)[1].matchAll(/([MLC])([^MLCZ]+)/g)].map((m) => m[2].trim().split(" ").pop().split(",").map(Number)).map((q) => [q[0] + x0, y1 - q[1]]); };
+  const h6 = onCurve(draw("\\node[draw, regular polygon, regular polygon sides=6, rounded corners, minimum size=20pt] {};"));
+  const w6 = [[1, 8.6604], [-1, 8.6604], [-7, 5.1963], [-8, 3.4641], [-8, -3.4641], [-7, -5.1963], [-1, -8.6604], [1, -8.6604], [7, -5.1963], [8, -3.4641], [8, 3.4641], [7, 5.1963], [1, 8.6604]];
+  check("poly-rounded-equal-cutbacks", h6.length === w6.length && h6.every((q, k) => near(q[0], w6[k][0], 0.03) && near(q[1], w6[k][1], 0.03)), h6);
+  const d6 = start("\\node[draw, dashed, regular polygon, regular polygon sides=6, rounded corners=2pt, minimum size=42pt] {};");
+  check("poly-rounded-dash-start", near(d6[0], 8.5) && near(d6[1], 18.1868), d6);
+  const h = draw("\\node[regular polygon, regular polygon sides=3, draw, minimum width=0.9cm] (a) at (0,0) {}; \\coordinate (t) at (0,2); \\draw (a) -- (2,0) (a) -- (t) (a) -- (-1.5,-1);"), [x0, , , y1] = box(h);
+  const ms = [...[...h.matchAll(/ d="([^"]+)"/g)].pop()[1].matchAll(/M(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1] + x0, y1 - +m[2]]);
+  const want = [[7.62374, 0], [0, 13.20442], [-9.90349, -6.60237]];
+  check("poly-edge-cut-starts", ms.length === 3 && ms.every((q, k) => near(q[0], want[k][0], 0.05) && near(q[1], want[k][1], 0.05)), ms);
+  const hp = draw("\\node[regular polygon, regular polygon sides=7, minimum width=2cm] (a) at (0,0) {}; \\draw (a.east) -- (a.north) (a.200) -- (a.south west);"), [hx, , , hy] = box(hp);
+  const hq = [...hp.matchAll(/ d="([^"]+)"/g)].pop()[1].match(/-?[\d.]+,-?[\d.]+/g).map((t) => t.split(",").map(Number)).map((q) => [q[0] + hx, hy - q[1]]);
+  const hw = [[26.49938, 0], [0, 28.67633], [-25.61114, -9.32171], [-18.38526, -18.38526]];
+  check("poly-heptagon-anchors", hq.length === 4 && hq.every((q, k) => near(q[0], hw[k][0], 0.05) && near(q[1], hw[k][1], 0.05)), hq);
+  const frac = named("\\node[draw, regular polygon, minimum size=40pt, regular polygon sides=3.5] {};");
+  check("poly-fractional-sides-named", typeof frac === "string" && /regular polygon's sides/.test(frac), frac);
+  const t0 = performance.now(), big = named("\\node[regular polygon, regular polygon sides=20000] (p) {}; \\foreach \\i in {1,...,10000} \\draw (p.east) -- (1,0);"), ms2 = performance.now() - t0;
+  check("poly-border-lookup-constant", ms2 < 1500 && (big === null || !/NOT NAMED/.test(big)), [ms2, big]);
+});
 // ---- the baseline option (Dec 19 2026): the picture's y that sits on the text's baseline, so its bottom is that far
 // below it (TeX's box: depth max(0, b - y0), height max(0, y1 - b)). TeX's numbers from pdflatex (pgf 3.1.11a): each
 // picture's \\dp, or b - y0 when it is above or below the picture. A bare number is pt; plain baseline is 0pt. Read when
