@@ -50,7 +50,7 @@ for d in [b"", b"abc", bytes(range(200))]:
 print(sorted(base64.__all__))
 
 print("== global flags")
-P = [" (?i)a", "\n\t(?i) a", "# c\n(?i)a", "(?#c)(?i)a", "(?i)(?#c)(?s)a", "(?x) (?i)a", "(?x) # c\n (?i) a # d", "(?x)(?#c) (?i)a", " (?x) a", "a(?i)b", "(?:)(?i)a", "((?i)a)", "a|(?i)b", "(?i)|(?s)a", " (?i)|b", "(?#c", "(?#c)(?", "(?#a\\)b)(?i)a", " (?L)a", "(?#c)(?au)a", " (?z)a", " (?i", " (?i-s)a", " (?i:a)b", "(?#x)(?i:a)b", "# c (?i)a", "\xa0(?i)a", "\x0b\x0c(?i)a", "\x1c(?i)a", " (?i)*", "(?i) *", " (?i) ", "\\ (?i)a", "(?#c)", "[ ](?i)a", " \U0001f600(?i)a", "(?#\U0001f600)(?z)a"]
+P = ["# c\\\n(?i)a", "(?x)# c\\\n(?i)a", "# \\\n(?i)*", "# \\", "# \\\\\n(?i)a", " (?i)a", "\n\t(?i) a", "# c\n(?i)a", "(?#c)(?i)a", "(?i)(?#c)(?s)a", "(?x) (?i)a", "(?x) # c\n (?i) a # d", "(?x)(?#c) (?i)a", " (?x) a", "a(?i)b", "(?:)(?i)a", "((?i)a)", "a|(?i)b", "(?i)|(?s)a", " (?i)|b", "(?#c", "(?#c)(?", "(?#a\\)b)(?i)a", " (?L)a", "(?#c)(?au)a", " (?z)a", " (?i", " (?i-s)a", " (?i:a)b", "(?#x)(?i:a)b", "# c (?i)a", "\xa0(?i)a", "\x0b\x0c(?i)a", "\x1c(?i)a", " (?i)*", "(?i) *", " (?i) ", "\\ (?i)a", "(?#c)", "[ ](?i)a", " \U0001f600(?i)a", "(?#\U0001f600)(?z)a"]
 for p in P:
     for f in 0, re.X, re.X | re.A:
         for q in (p, p.encode("utf-8")):
@@ -80,6 +80,38 @@ class S(str): pass
 
 for l, x in [("two", io.StringIO("ab\ncd\n")), ("no end", io.StringIO("ab")), ("empty", io.StringIO("")), ("blank", io.StringIO("\n")), ("crlf", io.StringIO("a\r\n")), ("bytes", io.BytesIO(b"a\n")), ("none", None), ("int", R(3)), ("bytes2", R(b"q\n")), ("no readline", NR()), ("raises", R(ValueError("v"))), ("eof", R(EOFError())), ("sub", R(S("ab\n"))), ("textio", io.TextIOWrapper(io.BytesIO(b"x y\nz"))), ("empty bytes", R(b""))]:
     print(l, ascii(w(x)), ascii(w(x, "p? ")) if l not in ("raises",) else "")
+
+class Log:
+    def __init__(self, name, error=None):
+        self.name, self.error = name, error
+
+    def write(self, s):
+        LOG.append((self.name, "write", s))
+
+    def flush(self):
+        LOG.append((self.name, "flush"))
+        if self.error:
+            raise self.error
+
+
+class Prompt:
+    def __str__(self):
+        LOG.append("str")
+        return "p"
+
+
+LOG = []
+for o, e in [(Log("o"), Log("e")), (Log("o", SystemExit(3)), Log("e", KeyboardInterrupt())), (Log("o", ValueError("v")), Log("e")), (NR(), Log("e"))]:
+    k = sys.stdin, sys.stdout, sys.stderr
+    sys.stdin, sys.stdout, sys.stderr = io.StringIO("l\n"), o, e
+    LOG.clear()
+    try:
+        r = input(Prompt())
+    except BaseException as x:
+        r = type(x).__name__ + " " + str(x)
+    finally:
+        sys.stdin, sys.stdout, sys.stderr = k
+    print(ascii(r), LOG)
 s = io.StringIO("1\n2\n3\n"); print(w(s, 5), w(s), repr(s.read()), w(s))
 def deleted():
     k = sys.stdin; del sys.stdin

@@ -1160,20 +1160,24 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
   const ask = R.host != null && Object.hasOwn(R.host, "input") ? R.host.input : null;
   if (typeof ask !== "function") {
     const sys = B.sysRef.m;
-    const [fin, fout] = sys === null ? [B.stdin, B.stdout] : ["stdin", "stdout", "stderr"].map((k) => sys[k] ?? raise(T.RuntimeError, `lost sys.${k}`));
+    const [fin, fout, ferr] = sys === null ? [B.stdin, B.stdout, B.stderr] : ["stdin", "stdout", "stderr"].map((k) => sys[k] ?? raise(T.RuntimeError, `lost sys.${k}`));
+    // (whatever a flush raises is dropped, as CPython's PyErr_Clear does)
+    const flush = (f: any) => {
+      try {
+        Obj.callObj(Obj.getattr(f, "flush"), []);
+      } catch (e) {
+        if (!Obj.isinstance(e, T.BaseException)) throw e;
+      }
+    };
+    if (ferr !== B.stderr) flush(ferr);
     if (args.length) {
+      const write = fout === B.stdout ? (s: any) => B.stdout.write(String(s)) : Obj.getattr(fout, "write");
       const text = F.str(args[0]);
-      if (fout === B.stdout) B.stdout.write(String(text));
-      else Obj.callObj(Obj.getattr(fout, "write"), [text]);
+      if (fout === B.stdout) write(text);
+      else Obj.callObj(write, [text]);
     }
     if (fout === B.stdout) B.stdout.flush();
-    else {
-      try {
-        Obj.callObj(Obj.getattr(fout, "flush"), []);
-      } catch (e) {
-        if (!Obj.isinstance(e, T.Exception)) throw e;
-      }
-    }
+    else flush(fout);
     const line = fin === B.stdin ? (R.stdinInput === true ? B.stdinReadline() : "") : Obj.callObj(Obj.getattr(fin, "readline"), []);
     const isBytes = line instanceof Obj.PyBytes && !(line instanceof Obj.PyByteArray);
     const text = isBytes ? line : Obj.unbox(line);

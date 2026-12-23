@@ -1,5 +1,6 @@
 # np.loadtxt and np.genfromtxt of a list of lines, or of anything that gives them one by one, and np.dtype of a type
 # code with its size written as C reads a number: recorded from NumPy 2.5.1 (#22455)
+import itertools
 import warnings
 import numpy as np
 
@@ -12,7 +13,7 @@ def show(label, f):
             r = "%s %s %s" % (a.shape, a.dtype, a.tolist()) if isinstance(a, np.ndarray) else repr(a)
         except Exception as e:
             r = "%s: %s" % (type(e).__name__, e)
-    print(ascii(label), "->", ascii(r), *[x.category.__name__ for x in w])
+    print(ascii(label), "->", ascii(r), *[x.category.__name__ + (" " + ascii(str(x.message)) if "<" not in str(x.message) else "") for x in w])
 
 
 class Lines:
@@ -43,6 +44,14 @@ for name in "loadtxt", "genfromtxt":
     show(name + " unpack", lambda: f(["1 2", "3 4"], unpack=True)[0])
     show(name + " ndmin", lambda: f(["1 2"], ndmin=2))
     show(name + " complex", lambda: f(["1+2j 3"], dtype=complex))
+for x, k in [([None, "1 2"], {"skip_header": 1}), ([1, "1 2"], {"skip_header": 1}), (["1 2", None], {"max_rows": 1}), (["1 2", "3 4", 5], {"max_rows": 2}),
+             (["1", None], {"skip_footer": 1}), ([1, 2], {"comments": None}), ((), {}), (["# x"], {}), (["", "\n"], {}), (["1 2 3", "4 5 6"], {"delimiter": (1, 2)}), (["12\n", "3\n"], {"delimiter": 1}),
+             (["1", "", "# c", "2", "3"], {"max_rows": 2}), (["1 2", "3"], {"max_rows": 1})]:
+    show("genfromtxt %r %r" % (x, k), lambda: np.genfromtxt(x, **k))
+show("genfromtxt endless", lambda: np.genfromtxt(itertools.repeat("1 2"), max_rows=2))
+rest = iter(["1", "2", "3", "4"])
+show("genfromtxt reads no further", lambda: np.genfromtxt(rest, skip_header=1, max_rows=1))
+print(list(rest))
 show("genfromtxt footer", lambda: np.genfromtxt(iter(["1", "2", "3"]), skip_footer=1))
 show("genfromtxt max_rows", lambda: np.genfromtxt(iter(["1", "2", "3"]), max_rows=2))
 for d in ["U 4", "U\t4", "U04", "U +4", "U 0", "U4 ", "U4 4", "i 4", "i  8", "i\n4", "i04", "i +4", "i -4", "i 5", " i4", "i4 ", "i4 4", "i 4\0",

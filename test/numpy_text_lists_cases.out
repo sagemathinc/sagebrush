@@ -6,10 +6,10 @@
 "loadtxt int ('1 2', '3 4')" -> '(2, 2) int64 [[1, 2], [3, 4]]'
 "loadtxt [b'1 2', b'3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
 "loadtxt int [b'1 2', b'3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
-'loadtxt []' -> '(0,) float64 []' UserWarning
-'loadtxt int []' -> '(0,) int64 []' UserWarning
-"loadtxt ['']" -> '(0,) float64 []' UserWarning
-"loadtxt int ['']" -> '(0,) int64 []' UserWarning
+'loadtxt []' -> '(0,) float64 []' UserWarning 'loadtxt: input contained no data: "[]"'
+'loadtxt int []' -> '(0,) int64 []' UserWarning 'loadtxt: input contained no data: "[]"'
+"loadtxt ['']" -> '(0,) float64 []' UserWarning 'loadtxt: input contained no data: "[\'\']"'
+"loadtxt int ['']" -> '(0,) int64 []' UserWarning 'loadtxt: input contained no data: "[\'\']"'
 "loadtxt ['', '1 2', '', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
 "loadtxt int ['', '1 2', '', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
 "loadtxt ['1 2 # c', '# d', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
@@ -75,10 +75,10 @@
 "genfromtxt int ('1 2', '3 4')" -> '(2, 2) int64 [[1, 2], [3, 4]]'
 "genfromtxt [b'1 2', b'3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
 "genfromtxt int [b'1 2', b'3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
-'genfromtxt []' -> '(0,) float64 []' UserWarning
-'genfromtxt int []' -> '(0,) int64 []' UserWarning
-"genfromtxt ['']" -> '(0,) float64 []' UserWarning
-"genfromtxt int ['']" -> '(0,) int64 []' UserWarning
+'genfromtxt []' -> '(0,) float64 []' UserWarning 'genfromtxt: Empty input file: "[]"'
+'genfromtxt int []' -> '(0,) int64 []' UserWarning 'genfromtxt: Empty input file: "[]"'
+"genfromtxt ['']" -> '(0,) float64 []' UserWarning 'genfromtxt: Empty input file: "[\'\']"'
+"genfromtxt int ['']" -> '(0,) int64 []' UserWarning 'genfromtxt: Empty input file: "[\'\']"'
 "genfromtxt ['', '1 2', '', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
 "genfromtxt int ['', '1 2', '', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
 "genfromtxt ['1 2 # c', '# d', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
@@ -136,6 +136,22 @@
 'genfromtxt unpack' -> '(2,) float64 [1.0, 3.0]'
 'genfromtxt ndmin' -> '(1, 2) float64 [[1.0, 2.0]]'
 'genfromtxt complex' -> '(2,) complex128 [(1+2j), (3+0j)]'
+"genfromtxt [None, '1 2'] {'skip_header': 1}" -> '(2,) float64 [1.0, 2.0]'
+"genfromtxt [1, '1 2'] {'skip_header': 1}" -> '(2,) float64 [1.0, 2.0]'
+"genfromtxt ['1 2', None] {'max_rows': 1}" -> '(2,) float64 [1.0, 2.0]'
+"genfromtxt ['1 2', '3 4', 5] {'max_rows': 2}" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt ['1', None] {'skip_footer': 1}" -> "AttributeError: 'NoneType' object has no attribute 'split'"
+"genfromtxt [1, 2] {'comments': None}" -> "AttributeError: 'int' object has no attribute 'strip'"
+'genfromtxt () {}' -> '(0,) float64 []' UserWarning 'genfromtxt: Empty input file: "()"'
+"genfromtxt ['# x'] {}" -> '(0,) float64 []' UserWarning 'genfromtxt: Empty input file: "[\'# x\']"'
+"genfromtxt ['', '\\n'] {}" -> '(0,) float64 []' UserWarning 'genfromtxt: Empty input file: "[\'\', \'\\n\']"'
+"genfromtxt ['1 2 3', '4 5 6'] {'delimiter': (1, 2)}" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]'
+"genfromtxt ['12\\n', '3\\n'] {'delimiter': 1}" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
+"genfromtxt ['1', '', '# c', '2', '3'] {'max_rows': 2}" -> '(2,) float64 [1.0, 2.0]'
+"genfromtxt ['1 2', '3'] {'max_rows': 1}" -> '(2,) float64 [1.0, 2.0]'
+'genfromtxt endless' -> '(2, 2) float64 [[1.0, 2.0], [1.0, 2.0]]'
+'genfromtxt reads no further' -> '() float64 2.0'
+['3', '4']
 'genfromtxt footer' -> '(2,) float64 [1.0, 2.0]'
 'genfromtxt max_rows' -> '(2,) float64 [1.0, 2.0]'
 "dtype 'U 4'" -> "dtype('<U4')"

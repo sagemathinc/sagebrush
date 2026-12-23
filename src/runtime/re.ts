@@ -55,7 +55,7 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
   let m: RegExpExecArray | null;
   for (;;) {
     const skip = /^(?:\(\?#(?:[^\\)]|\\[^])*\))*/;
-    const skipX = /^(?:\(\?#(?:[^\\)]|\\[^])*\)|[ \t\n\r\v\f]|#[^\n]*(?:\n|$))*/;
+    const skipX = /^(?:\(\?#(?:[^\\)]|\\[^])*\)|[ \t\n\r\v\f]|#(?:[^\\\n]|\\[^])*(?:\n|$))*/;
     const before = (flags & X ? skipX : skip).exec(p)![0].length;
     if ((m = /^\(\?([aiLmsux]+)\)/.exec(p.slice(before))) === null) break;
     p = p.slice(before);

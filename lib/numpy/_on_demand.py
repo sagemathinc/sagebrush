@@ -589,11 +589,6 @@ def _read_whole(f, encoding):
     return None
 
 
-def _line(l):
-    """a line of genfromtxt's list: a str, or else the error of splitting it as one, as NumPy does"""
-    return l if isinstance(l, str) else l.split("#") and str(l)
-
-
 def _read_text(fname, encoding=None):
     if str(fname).endswith(".gz"):
         # every member of the file, as gzip.open reads it (zlib.decompress
@@ -800,15 +795,13 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     listed = not hasattr(fname, "read") and not isinstance(fname, (str, os.PathLike))
     if listed:
         try:
-            fname = iter(fname)
+            lines = iter(fname)
         except TypeError:
             raise TypeError("fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got %s instead." % type(fname)) from None
-    # the lines, and whether each ended with a newline (\n only, as a file's lines; a list's items are lines as they are)
     if encoding == "bytes":
         encoding = None
-    lines = [l.decode(encoding or "latin1") if isinstance(l, bytes) else _line(l) for l in fname] if listed else _read_lines(fname, encoding)
-    nl = [l.endswith("\n") for l in lines]
-    lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
+    if not listed:
+        lines = _read_lines(fname, encoding)
     if isinstance(dtype, (list, tuple, dict)):
         raise NotImplementedError("genfromtxt with a structured dtype: structured arrays are not supported by sagebrush's numpy yet")
     if dtype is not None:
@@ -831,12 +824,21 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         for w in delimiter:
             slices.append((at, at + w))
             at += w
-    # the data rows: (line number, fields), after the header, comments and blank lines
+    # the data rows: (line number, fields), after the header, comments and blank lines; no line is read past the last
+    # row asked for, and none skipped is looked at
     rows = []
-    for k in range(skip_header, len(lines)):
-        if max_rows is not None and len(rows) >= max_rows:
-            break
-        line = lines[k]
+    for k, line in enumerate(lines):
+        if k < skip_header:
+            continue
+        if isinstance(line, bytes):
+            line = line.decode(encoding or "latin1")
+        elif not isinstance(line, str):
+            # (the error of splitting it as a str, as NumPy does)
+            line.split(comments) if comments else line.strip
+            line = str(line)
+        nl = line[-1:] == "\n"
+        if nl:
+            line = line[:-1]
         cut = False
         if comments:
             parts = line.split(comments, 1)
@@ -853,7 +855,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         else:
             # (the line keeps its newline, as NumPy's, so a field that reaches it has it, which a converter sees, and
             # a blank line is a row of missing fields: only a comment's or a bare one is nothing)
-            if nl[k] and not cut:
+            if nl and not cut:
                 line += "\n"
             if not line:
                 continue
@@ -861,6 +863,8 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if not fields:
             continue
         rows.append((k + 1, [f.strip() for f in fields] if autostrip else fields))
+        if max_rows is not None and len(rows) >= max_rows:
+            break
     found = np._builtins.bool(rows)
     if skip_footer > 0:
         rows = rows[:-skip_footer] if skip_footer < len(rows) else []
