@@ -35,13 +35,21 @@ def _norm(c):
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
 
 
+def _sr_inexact(x):
+    """x in SR when it is an inexact number (0.3, RDF(0.3), a Python float), which stays a decimal there; else x."""
+    P = None if type(x) is int else _inexact_parent(x)
+    # (a Python float by way of RDF, as Sage prints it)
+    return x if P is None else _sa().SR(P(x) if type(x) in (float, complex) else x)
+
+
 def _exact_entry(base, x):
     """x as an entry of a matrix or vector over base (ZZ or QQ), for the
     entries a constructor converts itself: a string as QQ(s) or ZZ(s) read
     it (their TypeError if not), None as 0, anything else as it is."""
     if x is None:
         return 0
-    if isinstance(x, str):
+    if isinstance(x, str) or _is_sr_scalar(x):
+        # (a symbolic entry by its value too: an irrational one was kept, matrix(QQ, [[pi]]))
         return base(x)
     return x
 
@@ -254,7 +262,7 @@ class Vector(list):
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
         if self._ring is not None and self._ring is _sa().SR:
-            other = _ffmat()._sr_entry(other)
+            other = _sr_inexact(_ffmat()._sr_entry(other))
         L = self._inexact_lift(other)
         if L is not None:
             return L * other
@@ -287,7 +295,7 @@ class Vector(list):
 
     def __rmul__(self, other):
         if self._ring is not None and self._ring is _sa().SR:
-            other = _ffmat()._sr_entry(other)
+            other = _sr_inexact(_ffmat()._sr_entry(other))
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
@@ -311,7 +319,7 @@ class Vector(list):
         if L is not None:
             return L * ~other
         if self._ring is not None and self._ring is _sa().SR:
-            other = _ffmat()._sr_entry(other)
+            other = _sr_inexact(_ffmat()._sr_entry(other))
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:
@@ -321,12 +329,13 @@ class Vector(list):
         if w is not None:
             # (a quotient of rationals is a vector over QQ, integral entries
             # too: vector([2, 4]) / 2 is (1, 2) over QQ, the correctness review's CORR-DE2-2)
-            w._ring = _sa().QQ
+            # (over SR when self is)
+            w._ring = _sa().SR if _sr_operand(self) else _sa().QQ
             return w
         else:
             if _is_symbolic_function(other):
                 return NotImplemented
-            return Vector(_norm(a / other) for a in self)
+            return _over_qq(Vector(_norm(a / other) for a in self), self)
 
     def __rtruediv__(self, other):
         if type(other) is int and other == 0:
@@ -462,6 +471,16 @@ class Vector(list):
         if not (len(a) == len(b) and len(a) in (3, 7)):
             raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (len(a), len(b)))
         return _over_qq(Vector(_norm(x) for x in _ffmat()._cross(a, b)), self, other)
+
+    def change_ring(self, R):
+        """The vector with its entries converted to the ring R.
+
+        EXAMPLES::
+
+            sage: vector([1, 2]).change_ring(RDF), vector(QQ, [1/2, 3]).change_ring(GF(7)), vector(SR, [0.5, 2]).change_ring(QQ)
+            ((1.0, 2.0), (4, 3), (1/2, 2))
+        """
+        return vector(R, list(self))
 
     def base_ring(self):
         """ZZ, QQ or QQbar, from the entries.
@@ -1259,6 +1278,8 @@ class Matrix:
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
             rows = [[_exact_entry(base, x) for x in r] for r in rows]
+        elif base is _sa().SR:
+            rows = [[_sr_inexact(x) for x in r] for r in rows]
         self._rows = [[_norm(x) for x in r] for r in rows]
         if base is _sa().QQ or base is _sa().ZZ:
             # (entries in QQ: SR(2) is 2 there, as Sage converts it; kept
@@ -1899,9 +1920,9 @@ class Matrix:
         return self.change_ring(F)
 
     def _sr_number(self, other):
-        """other, a Python float or complex made symbolic when self is over SR
-        (as Sage keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2)."""
-        return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
+        """other, an inexact number made symbolic when self is over SR
+        (as Sage keeps it in SR: 1.5*M is 1.5*x, not the exact 3/2)."""
+        return _sr_inexact(other) if self._base is _sa().SR else other
 
     def __truediv__(self, other):
         """Each entry over a number: an integer or a rational over QQ, a symbolic
@@ -1927,9 +1948,11 @@ class Matrix:
             return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
         if isinstance(other, bool):
             return NotImplemented
-        if (type(other) is float or type(other) is complex):
+        if self._base is _sa().SR and _inexact_parent(other) is not None:
             # (over SR: the symbolic entries times its inverse)
-            return self * _sa().SR(1 / other) if self._base is _sa().SR else NotImplemented
+            return self * _sr_inexact(1 / other)
+        if type(other) is float or type(other) is complex:
+            return NotImplemented
         QQ = _sa().QQ
         if isinstance(other, (int, _F)):
             if other == 0:
@@ -4155,8 +4178,47 @@ def _matrix_data(entries, m, n, admit):
 
 
 
+def _vector_by_degree(ring, *rest):
+    """vector's arguments (ring, entries) from Sage's other forms: (ring, degree), (ring, degree, entries), and
+    entries as a dictionary {position: value}, alone or in either.  The degree is checked before a list is made."""
+    if isinstance(ring, (int, _F)):
+        # (vector(2, QQ) went through the elements of QQ)
+        raise TypeError("'%s' object is not iterable" % type(ring).__name__)
+    alone = type(ring) is dict and not rest
+    if alone:
+        rest = (ring,)
+    n = None
+    if type(rest[0]) is int:
+        n, rest = rest[0], rest[1:]
+        if n < 0:
+            raise ValueError("rank (=%d) must be nonnegative" % n)
+        _shape(1, n)
+    if len(rest) > 1:
+        raise TypeError("vector() takes a ring, a degree and the entries")
+    e = rest[0] if rest else None
+    if n is not None and e is None:
+        e = [0] * n
+    elif type(e) is dict:
+        ks = [int(k) for k in e]
+        m = max(ks, default=-1) + 1
+        if min(ks, default=0) < 0 or n is not None and m > n:
+            raise ValueError("incompatible degrees in vector constructor")
+        n = m if n is None else n
+        _shape(1, n)
+        d, e = e, [0] * n
+        for k, x in d.items():
+            e[int(k)] = x
+    elif n is not None:
+        if isinstance(e, int):
+            raise TypeError("the entries of a vector are a list")
+        e = _bounded_list(e)
+        if len(e) != n:
+            raise ValueError("incompatible degrees in vector constructor")
+    return (e,) if alone else (ring, e)
+
+
 def vector(*args):
-    """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
+    """vector([1, 2, 3]), vector(QQ, [1/2, 1]), vector(QQ, 3) (zeros) or vector(QQ, 2, [1/2, 1]).
 
     EXAMPLES::
 
@@ -4164,6 +4226,8 @@ def vector(*args):
         ((1, 2/3), (1, 2), (1/2, 3))
         sage: vector(QQ, [1, None]), vector(ZZ, [None, 2])
         ((1, 0), (0, 2))
+        sage: vector(QQ, 2), vector(ZZ, 2, [3, 4]), vector(SR, [0.5, 1])
+        ((0, 0), (3, 4), (0.500000000000000, 1))
         sage: vector(QQ, [1, "a"])
         Traceback (most recent call last):
         ...
@@ -4174,6 +4238,10 @@ def vector(*args):
         TypeError: unable to find a common ring for all elements
     """
     import _sage_ffmat
+    if len(args) == 2 and isinstance(args[0], (list, tuple)) and not isinstance(args[1], (list, tuple)):
+        args = args[1], args[0]  # (vector([1, 2], QQ), as Sage)
+    if len(args) > 1 or type(args[0]) is dict:
+        args = _vector_by_degree(*args)
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.vector(args[0], args[1])
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
@@ -4196,19 +4264,19 @@ def vector(*args):
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic
         return SeriesVector(ring, entries)
-    if any(isinstance(x, str) or x is None for x in entries):
+    if any(isinstance(x, str) or x is None or _is_sr_scalar(x) for x in entries):
         if ring is sa.QQ or ring is sa.ZZ:
             # (converted as QQ(s) and ZZ(s) do, None as 0, else Sage's
             # TypeError; a string or None was kept as an entry)
             conv = []
             for x in entries:
                 try:
-                    conv.append(_exact_entry(ring, x) if isinstance(x, str) or x is None else x)
+                    conv.append(_exact_entry(ring, x))
                 except TypeError:
                     raise TypeError("unable to convert %s to an element of %r"
                                     % (_sa()._str_preview(x, quote=False) if isinstance(x, str) else x, ring))
             entries = conv
-        elif ring is None:
+        elif ring is None and any(isinstance(x, str) or x is None for x in entries):
             raise TypeError("unable to find a common ring for all elements")
     if ring is None:
         ring = _inferred_field([entries])
@@ -4224,7 +4292,7 @@ def vector(*args):
             return v
     if ring is sa.SR or ring is None and any(_is_sr_scalar(x) for x in entries):
         # (an element of a number field beside symbolic entries: in SR, by the field's embedding)
-        entries = [_sage_ffmat._sr_entry(x) for x in entries]
+        entries = [_sr_inexact(_sage_ffmat._sr_entry(x)) for x in entries]
     v = Vector(_norm(x) for x in entries)
     sa = _sa()
     if ring is None and v.base_ring() is sa.QQ:
