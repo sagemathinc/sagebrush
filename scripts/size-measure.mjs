@@ -502,12 +502,17 @@ function readRecord(dir, name) {
   return strictParse(readFileSync(file, "utf8"));
 }
 
+// (a record made by this run, in this attempt or an earlier one: "re-run failed jobs" runs the gate again and keeps the
+// jobs that passed, whose records name the attempt they ran in.  Such a record is of the same commit and tree, by the
+// same job and recipe, all checked, so only a later attempt's, or one that isn't a plain number, is refused)
+const ATTEMPT = /^[1-9][0-9]{0,8}$/;
+const attemptOk = (got, now) => ATTEMPT.test(String(got)) && ATTEMPT.test(String(now)) && Number(got) <= Number(now);
 export function producerProblems(rec, commit, tree, job, env = process.env) {
   const p = recordProblems(rec, commit);
   if (rec?.tree !== tree) p.push("record tree does not match " + commit);
   if (env.GITHUB_RUN_ID && (String(rec?.run?.id) !== env.GITHUB_RUN_ID ||
-      String(rec?.run?.attempt) !== env.GITHUB_RUN_ATTEMPT || rec?.run?.job !== job))
-    p.push("record producer does not match this run, attempt and " + job + " job");
+      !attemptOk(rec?.run?.attempt, env.GITHUB_RUN_ATTEMPT) || rec?.run?.job !== job))
+    p.push("record producer does not match this run, this or an earlier attempt, and " + job + " job");
   if (env.GITHUB_EVENT_NAME && rec?.event !== env.GITHUB_EVENT_NAME) p.push("record event does not match this run");
   return p;
 }

@@ -290,7 +290,12 @@ assert.deepEqual(producerProblems(record({ x: 1 }), "merge", "tree", "size-total
 assert(producerProblems(record({ x: 1 }), "wrong", "tree", "size-totals", env).length);
 assert(producerProblems(record({ x: 1 }), "merge", "wrong", "size-totals", env).length);
 assert(producerProblems(record({ x: 1 }), "merge", "tree", "size-base", env).length);
-assert(producerProblems(record({ x: 1 }), "merge", "tree", "size-totals", { ...env, GITHUB_RUN_ATTEMPT: "3" }).length);
+assert(producerProblems(record({ x: 1 }), "merge", "tree", "size-totals", { ...env, GITHUB_RUN_ID: "8" }).length, "another run's record is refused");
+// (the record is attempt 2's: "re-run failed jobs" keeps it for attempts 3 and 10; an earlier attempt can't have it)
+const attempt = (got, now) => { const r = record({ x: 1 }); r.run = { ...r.run, attempt: got }; return producerProblems(r, "merge", "tree", "size-totals", { ...env, GITHUB_RUN_ATTEMPT: now }).length; };
+for (const [got, now] of [["2", "2"], ["2", "3"], ["2", "10"], ["1", "2"]]) assert.equal(attempt(got, now), 0, `attempt ${got}'s record in attempt ${now}`);
+for (const [got, now] of [["2", "1"], ["10", "9"], ["10", "2"], ["0", "2"], ["-1", "2"], ["1.5", "2"], ["1e0", "2"], [" 1", "2"], ["", "2"], [null, "2"], [undefined, "2"], [["1", "2"], "2"], ["x", "2"], ["1", undefined], ["1", ""], ["1", "x"]])
+  assert.equal(attempt(got, now), 1, `attempt ${JSON.stringify(got)}'s record in attempt ${JSON.stringify(now)}: refused`);
 assert.throws(() => strictParse('{"a":1,"a":2}'), /duplicate/);
 assert.throws(() => strictParse('{"a":1e3}'), /integer/);
 assert.throws(() => strictParse("[".repeat(MAX_DEPTH + 1) + "0" + "]".repeat(MAX_DEPTH + 1)), /nesting/);
@@ -453,7 +458,16 @@ try {
   });
   put(1_050_000);
   assert.equal(run().status, 0);
-  assert.equal(run([], { GITHUB_RUN_ATTEMPT: "2" }).status, 1, "another attempt's record is rejected");
+  assert.equal(run([], { GITHUB_RUN_ATTEMPT: "2" }).status, 0, "the gate re-run alone takes the earlier attempt's records");
+  assert.equal(run([], { GITHUB_RUN_ID: "124", GITHUB_RUN_ATTEMPT: "2" }).status, 1, "another run's records are refused");
+  const later = make({ x: 1_050_000 }, merge, "size-totals"); later.run.attempt = "2";
+  writeFileSync(join(dir, "merge-record.json"), JSON.stringify(later));
+  assert.equal(run().status, 1, "a later attempt's record is refused");
+  assert.equal(run([], { GITHUB_RUN_ATTEMPT: "3" }).status, 0, "records of two earlier attempts, the base's of the first");
+  put(1_050_001);
+  assert.equal(run([], { GITHUB_RUN_ATTEMPT: "2" }).status, 1, "and growth over the limit still fails in a re-run");
+  put(1_050_000);
+  assert.equal(run().status, 0);
   assert.match(readFileSync(summary, "utf8"), /\| x \| 1000000 \| 1050000 \| \+50000 \| 50000 \|/);
   put(1_050_001);
   assert.equal(run().status, 1);
@@ -496,7 +510,7 @@ try {
     writeFileSync(join(dir, "side-record.json"), JSON.stringify(make({ x: 1_190_000 }, tip, "size-totals")));
     const wrongJob = trackRun();
     assert.equal(wrongJob.status, 1, "a side record from another job is refused");
-    assert.match(wrongJob.stdout, /record producer does not match this run, attempt and size-base job/);
+    assert.match(wrongJob.stdout, /record producer does not match this run, this or an earlier attempt, and size-base job/);
     rmSync(join(dir, "side-record.json"));
     writeFileSync(join(dir, "base-record.json"), JSON.stringify(make({ x: 1_000_000 }, base, "size-base")));
     git("checkout", "-q", "integration");
