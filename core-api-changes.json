@@ -364,7 +364,7 @@
    "old": "(class)",
    "new": "(function)",
    "reason": "CPython 3.14.10's NamedTemporaryFile is a function that returns a _TemporaryFileWrapper; tempfile is now CPython's own module. The same calls work, with the same parameters; the class was Sagebrush's stand-in, and isinstance(f, tempfile.NamedTemporaryFile) is a TypeError in CPython.",
-   "pr": 9699
+   "pr": 23240
   },
   {
    "name": "tempfile.NamedTemporaryFile.close",
@@ -372,7 +372,7 @@
    "new": "(absent)",
    "upstream": "CPython 3.14.10",
    "reason": "Never there upstream: NamedTemporaryFile is a function in CPython. The object it returns has close(), as before.",
-   "pr": 9699
+   "pr": 23240
   },
   {
    "name": "scipy.integrate.OdeSolver.fun",
