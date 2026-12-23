@@ -88,6 +88,15 @@ function heading(rest) {
 }
 
 /** A document from a file's name and text; `mode` for files that do not say (.py). */
+/** Whether a text is a notebook file's, for a file whose name doesn't say: as fromFile reads one (NaN in it, and
+ *  nbformat 1, which names no version, too). */
+export function isNotebookText(text) {
+  if (!/^\s*\{/.test(text)) return false;
+  try {
+    const j = parseNotebook(text);
+    return (Array.isArray(j.cells) || Array.isArray(j.worksheets)) && typeof versionOf(j) === "number";
+  } catch { return false; }
+}
 export function fromFile(name, text, mode = "python") {
   const base = name.replace(/\.[^.]*$/, "");
   if (/\.ipynb$/i.test(name)) {
