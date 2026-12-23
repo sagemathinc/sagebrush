@@ -40,7 +40,7 @@ import math
 from . import mem
 from .eval import PLAIN, NotSupported, RError, method_call, plain_error
 from .summary import _ld_mean
-from .values import MISSING, NULL, Lang, RList, RVector, has_class, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
 
 EPS = 2.220446049250313e-16
 FUZZ = 4 * EPS
@@ -807,16 +807,55 @@ def _plainly(read, v):
         raise plain_error(err.message)
 
 
+def next_arguments(sess, name, plan, order, done):
+    """order, cor's, cov's, var's or sd's (eval.SPREAD_ORDER), once the arguments in done are evaluated: cut short where
+    R 4.5.3 raises its error before it evaluates the others, which the function then does (stats/test_23.R)."""
+    formal, v = plan[order[len(done) - 1]], done[-1][1]
+    try:
+        if formal == "na.rm":
+            _na_rm([("na.rm", v)])
+        elif formal == "use":
+            _use(v, PLAIN)
+        elif formal == "method":
+            _cor_method(v)
+        elif formal == "x" and name == "var" and not _is_frame(v):
+            _need_atomic(v, "x", PLAIN)
+    except (RError, NotSupported):
+        return order[:len(done)]
+    return order
+
+
+def _need_x(sess, call, args, fn):
+    """R's error for a missing x, which comes after the other arguments were read."""
+    if _arg(args, "x") is MISSING:
+        from .args import missing_formals
+        missing_formals(call, sess.formals[fn], [n for n, _ in args])
+
+
 def _use(v, call):
-    """The value of use =, which may be abbreviated.  A list, factor or symbol: refused."""
+    """The value of use =, which may be abbreviated: a string, or a factor, a symbol or a list of one string or symbol
+    that says it (stats/test_23.R, use-other-kinds)."""
     if v is MISSING:
         return USES[0]
     if v is NULL or isinstance(v, (RVector, RList)) and len(v.data) == 0:
         raise plain_error("argument is of length zero")
-    if isinstance(v, (RVector, RList)) and len(v.data) > 1:
+    if isinstance(v, (RVector, RList)) and len(v.data) > 1 or isinstance(v, Lang) and v.args:
         raise plain_error("the condition has length > 1")
-    if not isinstance(v, RVector) or _is_factor(v):
-        raise NotSupported("use = other than one string")
+    if type(v) is RList and not (v.attrs and "class" in v.attrs):
+        v = v.data[0]
+        if _is_factor(v) or isinstance(v, RVector) and len(v.data) != 1 or isinstance(v, RList) or v is NULL:
+            raise RError("invalid 'use' argument", call)
+    elif _is_factor(v):
+        from .factors import levels_of
+        code = v.data[0]
+        v = RVector("character", [None if code is None else levels_of(v)[code - 1]])
+    if isinstance(v, Lang):
+        # (a call without arguments, quote(f()))
+        raise RError("invalid 'use' argument", call)
+    if isinstance(v, Sym):
+        v = RVector("character", [v.name])
+    if not isinstance(v, RVector):
+        raise NotSupported("use = of this kind")
     s = v.data[0]
     if v.type == "character" and s:
         for name in USES:
@@ -1000,6 +1039,7 @@ def var(sess, call, args):
         use = "na.or.complete" if _na_rm(args) else "everything"
     else:
         use = _use(use, call)
+    _need_x(sess, call, args, "var")
     x, y = _arg(args, "x"), _arg(args, "y", NULL)
     for v, name in ((x, "x"), (y, "y")):
         if not _is_frame(v):
@@ -1040,8 +1080,8 @@ def _ranks(vals):
 
 
 def _two(sess, call, x, y, use, method, cor):
-    """cov(x, y) or cor(x, y) of two vectors, or of x alone (y NULL) when x is no matrix.  A data frame, or a matrix
-    beside another value: R's errors, else refused (a data frame alone: dfops.py then gives its matrix)."""
+    """cov(x, y) or cor(x, y) of two vectors, or of a data frame x alone (y NULL), which is its matrix's.  A matrix or
+    data frame beside another value: R's errors, else refused."""
     if y is NULL and not _is_frame(x):
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
     _need_numeric(x, "x", cor, call)
@@ -1051,7 +1091,11 @@ def _two(sess, call, x, y, use, method, cor):
     alone = y is NULL
     missing, _, gone = _checked(sess, call, x, None if alone else y, use, method, cor)
     if alone:
-        raise NotSupported("cor() and cov() of a data frame")
+        # (the matrix of the result must fit before x is copied)
+        with mem.reserve(len(x.data) ** 2, "double"):
+            pass
+        from .dfops import as_matrix
+        return _matrix(sess, call, as_matrix(sess, x), use, method, cor)
     for v in (x, y):
         if _is_frame(v) or _is_matrix(v):
             raise NotSupported("cor() and cov() of a %s and another value" % ("data frame" if _is_frame(v) else "matrix"))
@@ -1076,6 +1120,7 @@ def _cor_cov(cor):
     def f(sess, call, args):
         use = _use(_arg(args, "use"), call)
         method = _cor_method(_arg(args, "method"))
+        _need_x(sess, call, args, "cor" if cor else "cov")
         x, y = _arg(args, "x"), _arg(args, "y", NULL)
         return _matrix(sess, call, x, use, method, cor) if y is NULL and _is_matrix(x) else \
             _two(sess, call, x, y, use, method, cor)
@@ -1133,6 +1178,7 @@ cov = _cor_cov(False)
 
 def sd(sess, call, args):
     na_rm = _na_rm(args)
+    _need_x(sess, call, args, "sd")
     x = _arg(args, "x")
     if x is NULL:
         x = RVector("double", [])

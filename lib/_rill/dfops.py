@@ -981,7 +981,7 @@ def _head(sess, name, f, e, args):
         return _pick(df, index[0], index[1], False, e)
 
 
-_HANDLERS = {"t": _on_matrix, "cor": _on_matrix, "cov": _on_matrix, "is.na": _is_na, "duplicated": _duplicated,
+_HANDLERS = {"t": _on_matrix, "is.na": _is_na, "duplicated": _duplicated,
              "unique": _unique, "[": _index, "mean": _mean, "sd": _sd,
              "median": _need_numbers("need numeric data"), "as.list": _on_list, "unlist": _on_list, "!": _not, "head": _head, "tail": _head,
              "droplevels": _droplevels}

@@ -144,6 +144,13 @@ TEXT_FORMAL = {"grepl": "x", "grep": "x", "sub": "x", "gsub": "x", "regexpr": "t
 def check_required(call, sig, plan):
     """R's error for a formal with no default that no argument matched, before any argument is evaluated
     (astra's and daybreak3's #999 MISSING-2 / FORMALS-1; rill-tests/access/#is-vector-missing-x-first)."""
+    from .eval import SPREAD_ORDER
+    if plan and getattr(call.fn, "name", None) in SPREAD_ORDER:
+        return  # (R evaluates and checks others first; stats.py calls missing_formals then)
+    missing_formals(call, sig, plan)
+
+
+def missing_formals(call, sig, plan):
     for formal in getattr(sig, "required", ()):
         if formal not in plan:
             if getattr(call.fn, "name", None) in TEXT_FORMAL and formal != sig.required[0]:

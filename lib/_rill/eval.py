@@ -78,6 +78,10 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  "pretty", ".pretty",
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
+# (cor, cov, var and sd: each value is checked before the next argument is evaluated, and var reads na.rm only without
+# use; R 4.5.3, rill-tests/stats/test_23.R; stats.next_arguments)
+SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
+                "sd": ("na.rm", "x")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
              "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
@@ -810,6 +814,8 @@ class Session:
                         if type(order) is _FileOrder:
                             if e.fn.name in ("regmatches", "regmatches<-"):
                                 from .textfns import next_arguments
+                            elif e.fn.name in SPREAD_ORDER:
+                                from .stats import next_arguments
                             else:
                                 from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
@@ -2306,6 +2312,12 @@ def _argument_order(name, sig, plan, count):
                 if "n" in plan:
                     fs = ("na.strings", "n", "what") + tuple(f for f in fs[2:] if f != "what")
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs)))
+        if name in SPREAD_ORDER:
+            fs = SPREAD_ORDER[name]
+            order = [j for j in order if not (plan[j] == "na.rm" and "use" in plan) and not (
+                # (y isn't read when x, which var reads first, is missing)
+                name == "var" and "x" not in plan and plan[j] == "y")]
+            order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j])))
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:
