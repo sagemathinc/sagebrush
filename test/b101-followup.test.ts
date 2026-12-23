@@ -134,6 +134,32 @@ except MemoryError as e:
 p, m = Zmod(3), Zmod(-3)
 print(p is m, (p(1)+m(2)).parent() is p, (m(2)+p(1)).parent() is m)
 `, "False True True"],
+  // (written before values of quadratic characters had their own field)
+  ["an older pickle of characters and groups", `
+import base64, pickle
+o = pickle.loads(base64.b64decode("gAWVOgQAAAAAAABdlCiMDV9zYWdlX21vZHVsYXKUjA5EaXJpY2hsZXRHcm91cJSTlCmBlH2UKIwCX06USweMBV9nZW5zlF2USwNLBoaUYYwLX2dlbl9wcmltZXOUXZRLB0sBhpRhjARfbGFtlEsGdWJoAYwSRGlyaWNobGV0Q2hhcmFjdGVylJOUKYGUfZQojAJfR5RoBIwCX2WUSwGFlHViaA8pgZR9lChoEmgDKYGUfZQoaAZLA2gHXZRLAksChpRhaApdlEsDSwGGlGFoDUsCdWJoE0sBhZR1YmgBjARfQ3ljlJOUKYGUfZQojAFtlEsGjAFjlF2UKEsASwFldWJK/////2gPKYGUfZQoaBJoBGgTSwKFlHViaA8pgZR9lChoEmgDKYGUfZQoaAZLAWgHXZRoCl2UaA1LAXViaBMpdWJoDymBlH2UKGgSaAMpgZR9lChoBksIaAddlChLB0sChpRLBUsChpRlaApdlChLAksDhpRoNmVoDUsCdWJoE0sBSwCGlHViaA8pgZR9lChoEmgwaBNLAEsBhpR1YoaUfZQoaBBLAYwBdpRdlChLAGgfKYGUfZQoaCJLBmgjXZQoSwFLAGV1YmgfKYGUfZQoaCJLBmgjXZQoSv////9LAWV1YmgfKYGUfZQoaCJLBmgjXZQoSwBLAWV1YmgfKYGUfZQoaCJLBmgjXZQoSwBK/////2V1YmgfKYGUfZQoaCJLBmgjXZQoSwFK/////2V1YmgfKYGUfZQoaCJLBmgjXZQoSv////9LAGV1YmV1SwCMCF9zYWdlX25mlIwSTnVtYmVyRmllbGRFbGVtZW50lJOUKYGUTn2UKIwCX0uUaFGMFE51bWJlckZpZWxkX2Fic29sdXRllJOUKYGUfZQojARfdmFylIwBeJSMA191ZpQojAlmcmFjdGlvbnOUjAhGcmFjdGlvbpSTlEsBSwGGlFKUaGBLAUsBhpRSlGhgSwFLAYaUUpRoYEsBSwGGlFKUaGBLAUsBhpRSlHSUjAJfZpRdlChLAUsBSwFLAUsBZYwCX2SUSwGMBV9uYW1llIwFemV0YTWUjAJfbpRLBIwEX2VtYpROjAVfZGF0YZROjARfYm5mlE6MEF9ibmZfdW5jZXJ0aWZpZWSUTowRX2N5Y2xvdG9taWNfb3JkZXKUSwV1YowCX2OUXZQoaGBLAEsBhpRSlGhgSwFLAYaUUpRoYEsASwGGlFKUaGBLAEsBhpRSlGV1hpRiaFloUymBlE59lChoVmhYKYGUfZQoaFtoXGhdaGBK/v///0sBhpRSlGhgSwBLAYaUUpRoYEsBSwGGlFKUh5RobF2UKEr+////SwBLAWVobksBaG+MAWGUaHFLAmhyjBIxLjQxNDIxMzU2MjM3MzA5NT+UaHNOaHROaHVOdWJod12UKGhgSwBLAYaUUpRoYEsBSwGGlFKUZXWGlGJlLg=="))
+G, chi = o[0], o[1]; N = DirichletGroup(7).gen()
+print(G == DirichletGroup(7), chi == N, hash(chi) == hash(N), chi(3) == N(3), o[3] == N(3), chi*N == N^2)
+print(chi.gauss_sum() == N.gauss_sum(), chi.parent() is G, o[2] == kronecker_character(-3), o[8][N], o[8]['v'] == N.values())
+print(len(G.list()), pickle.loads(pickle.dumps(chi)) == chi, o[10] == CyclotomicField(5).gen())
+`, "True True True True True True\nTrue True True 1 True\n6 True True"],
+  ["values of quadratic characters", `
+import time, numpy
+chi = DirichletGroup(3).gen()
+print(chi(2).parent(), numpy.array(chi.values()), numpy.array(chi.values()).sum(), numpy.dot(chi.values(), [1, 2, 3]))
+t = time.time()
+print(kronecker_character(10^20 + 39)(5), DirichletGroup(100003).gen()^50001 == kronecker_character(-100003), time.time() - t < 60)
+print(vector([chi(2), 1]).norm(1), vector(chi.values()).norm(), 3^chi(2), sorted([3, chi(2)]), hash(DirichletGroup(5).gen()) == hash(DirichletGroup(5, CyclotomicField(8)).gen()))
+print(type(DirichletGroup).__name__ != '', 'Fraction' in globals())
+`, "Cyclotomic Field of order 2 and degree 1 [ 0  1 -1] 0 -1\n1 True True\n2 sqrt(2) 1/3 [-1, 3] True\nTrue False"],
+  ["a real quadratic field is ordered by its embedding", `
+a = QuadraticField(2).gen()
+print(a < 2, a > 3/2, sorted([a, 1, 2, -a]), floor(a*10^30), sign(a - 2))
+try:
+    vector([NumberField(polygen(QQ)^3 - 2, 'b').gen(), 1]).norm()
+except (NotImplementedError, TypeError):
+    print("refused")
+`, "True False [-a, 1, a, 2] 1414213562373095048801688724209 -1\nrefused"],
 ];
 for (const [name, input, output] of rows)
   test(`B101 ${name}`, () => assert.equal(cli("--sage", "-c", input).trim(), output));

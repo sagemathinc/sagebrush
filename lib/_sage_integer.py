@@ -477,6 +477,14 @@ def powermod(n, k, m):
     return pow(n, k, m)
 
 
+def _operand(m):
+    # (a number field element that is a number as that number, as Sage converts it)
+    if getattr(m, "_is_nf_element", False):
+        from sage_all import _nf_rational
+        return _nf_rational(m)
+    return m
+
+
 def mod(n, m):
     """n modulo m, in 0, ..., m - 1 for m > 0.
 
@@ -485,7 +493,7 @@ def mod(n, m):
         sage: ZZ(17).mod(5), ZZ(-17).mod(5)
         (2, 3)
     """
-    return n % m
+    return n % _operand(m)
 
 
 def quo_rem(n, m):
@@ -496,6 +504,7 @@ def quo_rem(n, m):
         sage: ZZ(17).quo_rem(5), ZZ(-17).quo_rem(5)
         ((3, 2), (-4, 3))
     """
+    m = _operand(m)
     return (n // m, n % m)
 
 

@@ -4554,6 +4554,19 @@ def _is_parent(R):
 def _int_dims(args):
     """args with each integral Rational among the first three (a ring and
     two dimensions) as an int; a scalar entry there keeps its value."""
+    # (a number field element here is a scalar entry: matrix(2, chi(1)) is over its field)
+    if any(getattr(a, "_is_nf_element", False) for a in args[1:4]) and not hasattr(args[0], "__len__"):
+        k = next(k for k, a in enumerate(args) if getattr(a, "_is_nf_element", False))
+        if k == len(args) - 1:
+            v = args[k]
+            ring = [] if isinstance(args[0], int) or isinstance(args[0], _F) else [args[0]]
+            dims = [int(a) for a in args[len(ring):k]]
+            if len(dims) in (1, 2) and v and dims[0] != dims[-1]:
+                raise TypeError("nonzero scalar matrix must be square")
+            if len(dims) in (1, 2):
+                r, c = _shape(dims[0], dims[-1])
+                R = ring[0] if ring else v.parent()
+                return (R, r, c, [v if i == j else 0 for i in range(r) for j in range(c)])
     return tuple(int(a) if k < 3 and type(a).__name__ == "Rational" and a.denominator == 1 else a for k, a in enumerate(args))
 
 
@@ -5426,7 +5439,7 @@ def zero_matrix(base, nrows=None, ncols=None):
         return _sage_padic.padic_matrix(base, nrows, nrows if ncols is None else ncols, 0)
     if base not in (sa.ZZ, sa.QQ):
         # zero_matrix(n) or zero_matrix(m, n)
-        base, nrows, ncols = sa.ZZ, base, nrows
+        base, nrows, ncols = sa.ZZ, base, sa._nf_rational(nrows)
     nrows, ncols = _shape(nrows, nrows if ncols is None else ncols)
     return Matrix(base, [[0] * ncols for _ in range(nrows)], ncols)
 

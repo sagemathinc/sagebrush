@@ -493,6 +493,8 @@ def lucas_number2(n, P, Q):
     return _lucas(n, P, Q, True)
 
 def _step_factorial(x, a, step):
+    from sage_all import _nf_rational
+    a = _nf_rational(a)
     if isinstance(a, int) and a >= 0:
         if a == 0:
             return x**0

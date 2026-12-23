@@ -97,29 +97,9 @@ def _check_list(n, count, what):
 
 def _cyclotomic(m):
     """The coefficients of the m-th cyclotomic polynomial (constant first)."""
-    def mul(a, b):
-        r = [0] * (len(a) + len(b) - 1)
-        for i, x in enumerate(a):
-            if x:
-                for j, y in enumerate(b):
-                    r[i + j] += x * y
-        return r
-
-    def div(a, b):  # exact division by a monic b
-        a = list(a)
-        q = [0] * (len(a) - len(b) + 1)
-        for i in range(len(q) - 1, -1, -1):
-            q[i] = a[i + len(b) - 1]
-            for j, y in enumerate(b):
-                a[i + j] -= q[i] * y
-        return q
-
     _check_list(m, m + 1, "The coefficients of a cyclotomic polynomial")
-    f = [-1] + [0] * (m - 1) + [1]
-    for d in range(1, m):
-        if m % d == 0:
-            f = div(f, _cyclotomic(d))
-    return f
+    from _sage_nf_more import _cyc_poly
+    return _cyc_poly(m)
 
 
 def _qfrac(t):
@@ -175,13 +155,17 @@ class _Cyc:
             return _Cyc(m, [(-1) ** (j % m) if m == 2 else 1])
         f = _cyclotomic(m)
         d = len(f) - 1
-        c = [0] * max(d, (j % m) + 1)
-        c[j % m] = 1
+        j %= m
+        # (zeta^(m/2) = -1: at most half the powers to reduce)
+        j, t = (j - m // 2, -1) if m % 2 == 0 and j >= m // 2 else (j, 1)
+        c = [0] * max(d, j + 1)
+        c[j] = t
+        terms = [(k, u) for k, u in enumerate(f) if u] if j >= d else ()
         for i in range(len(c) - 1, d - 1, -1):
             t = c[i]
             if t:
-                for k in range(d + 1):
-                    c[i - d + k] -= t * f[k]
+                for k, u in terms:
+                    c[i - d + k] -= t * u
         return _Cyc(m, c[:d])
 
     def to_field(self, n):
@@ -217,7 +201,8 @@ class _Cyc:
             if hasattr(NumberFieldElement, name):
                 return getattr(self._element(), name)
             # (an integer's or a rational's: chi(2).gcd(6), chi(2).factor())
-            if self.c and not any(self.c[1:]):
+            # (Sage has no numerator, real or imag there)
+            if self.c and not any(self.c[1:]) and name not in ("numerator", "real", "imag"):
                 q = _qfrac(self.c[0])
                 q = int(q) if q.denominator == 1 else self._rational_()
                 if hasattr(q, name):
@@ -330,6 +315,8 @@ class _Cyc:
     def __add__(self, other):
         if not isinstance(other, _CYC_SCALARS):
             return self._foreign(other, _operator.add)
+        if len(self.c) == 1 and (isinstance(other, int) or isinstance(other, _Cyc) and other.m == self.m and len(other.c) == 1):
+            return _Cyc(self.m, [self.c[0] + (other.c[0] if isinstance(other, _Cyc) else other)])
         a, b = self._common(other)
         n = max(len(a.c), len(b.c))
         return _Cyc(a.m, [(a.c[i] if i < len(a.c) else 0) + (b.c[i] if i < len(b.c) else 0) for i in range(n)])
@@ -355,7 +342,7 @@ class _Cyc:
         if not isinstance(other, _CYC_SCALARS):
             return self._foreign(other, _operator.mul)
         if not isinstance(other, _Cyc):
-            return _Cyc(self.m, [x * other for x in self.c])
+            return _Cyc(self.m, [self.c[0] * other] if len(self.c) == 1 else [x * other for x in self.c])
         if self.m <= 2 and other.m <= 2 and self.c and other.c:
             return _Cyc(self.m if self.m >= other.m else other.m, [self.c[0] * other.c[0]])
         a, b = self._common(other)
@@ -379,7 +366,8 @@ class _Cyc:
     def __rtruediv__(self, other):
         return other * ~self if isinstance(other, _CYC_SCALARS) else other / self._element()
 
-    def __pow__(self, n):
+    def __pow__(self, n, m=None):
+        # (a modulus says nothing in a field, as in Sage)
         if not isinstance(n, int):
             return self._element() ** n
         if n < 0:
@@ -430,7 +418,7 @@ def _by_element(name):
     return f
 
 
-for _name in ("abs", "floor", "ceil", "round", "complex", "floordiv", "rfloordiv", "rpow", "rlshift", "rrshift", "lt", "le", "gt", "ge"):
+for _name in ("abs", "floor", "ceil", "round", "complex", "floordiv", "rfloordiv", "rpow", "rlshift", "rrshift", "divmod", "rdivmod", "mod", "rmod", "lt", "le", "gt", "ge"):
     setattr(_Cyc, "__%s__" % _name, _by_element("__%s__" % _name))
 
 

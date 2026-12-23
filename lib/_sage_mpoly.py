@@ -5525,6 +5525,8 @@ def ideal(*gens):
         if isinstance(g, MPolynomial):
             return g._ring.ideal(gens)
         if hasattr(g, "parent") and hasattr(g.parent(), "ideal"):
+            # (with a number field element among them, over the field)
+            g = next((h for h in gens if getattr(h, "_is_nf_element", False)), g)
             return g.parent().ideal(*gens)
     raise TypeError("cannot make an ideal of %r" % (gens,))
 

@@ -6,7 +6,7 @@ time one is needed.
 from fractions import Fraction as _F
 import functools as _ft
 import math as _math
-from _sage_nf import (CyclotomicField, NumberFieldElement, _cyc_data, _cyc_order, _cyclotomic,
+from _sage_nf import (CyclotomicField, NumberFieldElement, _cyc_data, _cyc_order, _cyclotomic, _is_poly,
                       _exact_int, _inexact_number, _q, _reduce, _sa)
 
 
@@ -153,6 +153,24 @@ def _quadratic(K):
     return (-1 if str(emb).lstrip().startswith("-") else 1, -K._f[0]) if emb and K._n == 2 and not K._f[1] else None
 
 
+def _euclid(a, b, part=None):
+    """a // b, a % b or divmod(a, b) where one operand is in a number field: division with remainder
+    of polynomials when the other is one, else exact, as Sage; no % of field elements, as Sage's."""
+    if _is_poly(a) or _is_poly(b):
+        S = (a * 0 + b * 0).parent()
+        r = S(a).quo_rem(S(b))
+    elif part and isinstance(a, _F) and not isinstance(a, int):
+        # (a rational modulo an integral value)
+        return a % _sa()._nf_rational(b)
+    elif part:
+        return NotImplemented
+    elif "Adic" in type(a).__name__:
+        return a // _sa()._nf_rational(b)
+    else:
+        r = (a / b, _sa().Integer(0) if isinstance(a, int) else (a / b) * 0)
+    return r if part is None else r[part]
+
+
 def _floor(self, what="floor"):
     e = _quadratic(self._K)
     if not any(self._c[1:]) or not e or e[1] < 0:
@@ -167,6 +185,12 @@ def _round(self):
     if not any(self._c[1:]):
         return _sa().Integer(round(_F(self._c[0])))
     return _floor(self + _F(1, 2), "round" if _quadratic(self._K) else "floor")
+
+
+def _is_real(x):
+    """Whether x is rational or in an embedded real quadratic field."""
+    e = _quadratic(x.parent())
+    return bool(e and e[1] > 0) or not any(getattr(x, "_element", lambda: x)()._c[1:])
 
 
 def _sign(self):

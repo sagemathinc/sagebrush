@@ -4476,7 +4476,13 @@ def binomial(n, k):
             # (in the field, as Sage; an element that is not embedded too)
             from _sage_nf_more import _binomial
             return _binomial(getattr(n, "_element", lambda: n)(), int(k))
+        if n == k0:
+            return Integer(1)
         n = _nf_value(n)
+    if k is not k0 and isinstance(n, (int, _Fraction)) and not isinstance(k, (int, _Fraction)):
+        r = _nf_rational(k0**2)
+        if isinstance(r, (int, _Fraction)) and r < 0 and _q(-r).is_square():
+            raise TypeError("either m or x-m must be an integer")  # (k = b*i, Sage's error)
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if _symbolic(n) or _symbolic(k) or k is not k0 and not isinstance(k, (int, _Fraction)):
@@ -5336,6 +5342,7 @@ def _cf_admit(n, what):
 def _cf_int(n, what="an integer"):
     """n as an int, refusing a non-integer instead of truncating it
     (astra's CORR-1D1-1: a quotient 3/2 or an index 2.9 was truncated)."""
+    n = _nf_rational(n)
     if isinstance(n, bool):
         raise TypeError("unable to convert %r to %s" % (n, what))
     if isinstance(n, int):

@@ -442,5 +442,10 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: Vector._abs_norm :: raise NotImplementedError(\"the %s-norm of a vector over %r is not available in sagebrush yet\" % (p, self.base_ring())) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A norm of number field elements without an embedding into the real or complex numbers is not implemented."
  }
 }

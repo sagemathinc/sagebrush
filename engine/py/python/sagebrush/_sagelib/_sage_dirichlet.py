@@ -34,6 +34,13 @@ class DirichletCharacter:
     def __init__(self, group, exps):
         self._G = group
         self._e = tuple(int(x) % group._lam for x in exps)
+        self._known = {}  # values computed before
+
+    def __getstate__(self):
+        return {"_G": self._G, "_e": self._e}
+
+    def __setstate__(self, state):
+        self.__dict__.update(state, _known={})
 
     def parent(self):
         """The Dirichlet group of the character.
@@ -147,9 +154,13 @@ class DirichletCharacter:
             sage: [chi(a) for a in range(5)]
             [0, 1, zeta4, -zeta4, -1]
         """
+        n = self._G._N
+        if isinstance(a, int):
+            v = self._known.get(a % n)
+            if v is not None:
+                return v
         from fractions import Fraction
         from operator import index
-        n = self.modulus()
         ff = _sys.modules.get("_sage_ff")
         if ff is not None and isinstance(a, ff.IntegerMod):
             a = a._reduce_modulo(n)
@@ -158,8 +169,13 @@ class DirichletCharacter:
             a = int(Zmod(n)(a))
         else:
             a = index(a % n)
-        exponent = self._value_exponent(a)
-        return self._G._zero() if exponent is None else self._G._value(exponent)
+        v = self._known.get(a)
+        if v is None:
+            exponent = self._value_exponent(a)
+            v = self._G._zero() if exponent is None else self._G._value(exponent)
+            if len(self._known) < 4096:
+                self._known[a] = v
+        return v
 
     def _value_exponent(self, a):
         """k with self(a) = zeta^k, zeta the group's root of unity; None if a is not a unit. In each

@@ -18,5 +18,10 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Complex conjugation is implemented in cyclotomic and embedded quadratic fields."
+ },
+ "lib/_sage_nf_more.py :: _part :: raise NotImplementedError(\"the %s part of an element of %r is not available in sagebrush\" % (\"real\" if name == \"real\" else \"imaginary\", K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Real and imaginary parts are implemented in cyclotomic and embedded quadratic fields."
  }
 }

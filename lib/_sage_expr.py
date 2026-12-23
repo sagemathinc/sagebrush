@@ -6113,7 +6113,25 @@ polylog = _register_special(["polylog"], (2,))
 lambert_w = _register_special(["lambert_w"], (1, 2))
 elliptic_kc = _register_special(["elliptic_kc"])
 elliptic_ec = _register_special(["elliptic_ec"])
-sgn = sign = _register(["sgn", "sign"], _sgn)
+_sgn_sym = _register(["sgn", "sign"], _sgn)
+
+
+def sgn(*args, **kwds):
+    """The sign: 1, 0 or -1 for a number, else the symbolic sgn(x).
+
+    EXAMPLES::
+
+        sage: sgn(-3/2), sgn(QuadraticField(2).gen() - 2), sgn(x)
+        (-1, -1, sgn(x))
+    """
+    if len(args) == 1 and not kwds and getattr(args[0], "_is_nf_element", False):
+        from _sage_nf_more import _is_real
+        if _is_real(args[0]):
+            return args[0].sign()
+    return _sgn_sym(*args, **kwds)
+
+
+sign = sgn
 heaviside = _register(["heaviside"], lambda t: 1.0 if t > 0 else 0.0)
 
 

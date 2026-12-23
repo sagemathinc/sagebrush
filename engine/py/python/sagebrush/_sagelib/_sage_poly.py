@@ -2230,7 +2230,7 @@ class Polynomial:
         import operator
         try:
             # (an integer only, as Sage's: shift(3/2), shift(2.0) and shift('2') are refused)
-            n = operator.index(n)
+            n = operator.index(n._integer_() if getattr(n, "_is_nf_element", False) else n)
         except TypeError:
             raise TypeError("the shift must be an integer, not %r" % (n,)) from None
         if n >= 0:

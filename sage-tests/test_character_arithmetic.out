@@ -1,0 +1,305 @@
+c2 => -1
+c1 => 1
+c2+1 => 0
+c2*c2 => 1
+c2/2 => -1/2
+QQ(c2) => -1
+c2==y => -1 == y
+c2!=y => -1 != y
+c2<y => -1 < y
+c2>y => -1 > y
+c2<=y => -1 <= y
+y==c2 => y == -1
+y<c2 => y < -1
+p2==y => I == y
+p2!=y => I != y
+p2<y => I < y
+y<p2 => y < I
+a==y => sqrt(2) == y
+a!=y => sqrt(2) != y
+a<y => sqrt(2) < y
+a>y => sqrt(2) > y
+y>a => y > sqrt(2)
+y!=a => y != sqrt(2)
+K3==y => 3 == y
+K3<y => 3 < y
+k==y => I == y
+k<y => I < y
+c2==I => False
+p2==I => True
+I==p2 => True
+I==K3 => False
+infinity==K3 => False
+K3==oo => False
+c2==sqrt(2) => -1 == sqrt(2)
+a==sqrt(2) => sqrt(2) == sqrt(2)
+sqrt(2)==a => sqrt(2) == sqrt(2)
+bool(a==sqrt(2)) => True
+kronecker_character(-3)==DirichletGroup(3).gen() => True
+DirichletGroup(3,QQ).gen()==DirichletGroup(3).gen() => True
+DirichletGroup(3,ZZ).gen()==DirichletGroup(3).gen() => True
+DirichletGroup(3,ZZ).gen()==DirichletGroup(3,QQ).gen() => True
+DirichletGroup(3,GF(7)).gen()==DirichletGroup(3).gen() => False
+DirichletGroup(3,GF(7)).gen()==DirichletGroup(3,ZZ).gen() => True
+DirichletGroup(3,GF(7)).gen()==DirichletGroup(3,GF(5)).gen() => False
+psi==DirichletGroup(5,CyclotomicField(8)).gen() => True
+psi==DirichletGroup(5,CyclotomicField(12)).gen() => True
+DirichletGroup(5,CyclotomicField(12)).gen()==DirichletGroup(5,CyclotomicField(8)).gen() => False
+DirichletGroup(5,QQ).gen()==psi^2 => True
+DirichletGroup(5,QQ).gen()==DirichletGroup(5,CyclotomicField(8)).gen()^2 => True
+DirichletGroup(5)==DirichletGroup(5,CyclotomicField(8)) => False
+DirichletGroup(5,CyclotomicField(4),-k).gen()==psi^3 => True
+DirichletGroup(5,CyclotomicField(4),-k).gen()==psi => False
+DirichletGroup(5,CyclotomicField(4),-1).gen()==psi^2 => True
+DirichletGroup(3)[0]==DirichletGroup(5)[0] => False
+DirichletGroup(3)[0]==1 => False
+len({chi,kronecker_character(-3)}) => 1
+hash(chi)==hash(kronecker_character(-3)) => True
+hash(psi^2)==hash(DirichletGroup(5,QQ).gen()) => True
+hash(DirichletGroup(5,CyclotomicField(4),-k).gen())==hash(psi^3) => True
+{chi:1}.get(kronecker_character(-3)) => 1
+[c for c in DirichletGroup(5) if c==kronecker_character(5)] => [Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1]
+kronecker_character(-3) in DirichletGroup(3) => True
+chi in DirichletGroup(3,QQ) => True
+psi in DirichletGroup(5,QQ) => False
+psi^2 in DirichletGroup(5,QQ) => True
+DirichletGroup(15).gen(0) in DirichletGroup(3) => False
+1 in DirichletGroup(3) => False
+DirichletGroup(3)==DirichletGroup(3,QQ) => False
+vector([i4,1]).norm() => sqrt(2)
+vector(psi.values()).norm() => 2
+vector([z5,1]).norm() => 1.41421356237309
+vector([a,1]).norm() => sqrt(3)
+vector([k,1]).norm() => sqrt(2)
+vector([k,1]).norm(1) => 2
+vector([k,1]).norm(oo) => 1
+vector([i4,1]).norm(1) => 2
+vector([i4,2]).norm(oo) => 2
+vector([i4,1]).norm(3) => 2^(1/3)
+vector([z5,1]).norm(1) => 2.00000000000000
+vector([z5,1]).norm(3) => 1.25992104989487
+vector([a,-1]).norm(1) => a + 1
+vector([a,-1]).norm(oo) => a
+vector([a,-1]).norm(3) => (2*sqrt(2) + 1)^(1/3)
+vector([K3,4]).norm() => 5
+vector([z5,1/2]).norm() => 1.11803398874989
+vector([1+k,1]).norm() => sqrt(3)
+abs(k) => 1
+abs(1+k) => sqrt(2)
+abs(z5) => 1.00000000000000
+abs(i4) => 1
+abs(a) => a
+abs(-a) => a
+q+p2*q^2 => q + zeta4*q^2
+sum(psi(n)*q^n for n in range(1,8)) => q + zeta4*q^2 - zeta4*q^3 - q^4 + q^6 + zeta4*q^7
+sum(chi(n)*q^n for n in range(1,8)) => q - q^2 + q^4 - q^5 + q^7
+q+c2*q^2 => q - q^2
+q+a*q^2 => q + a*q^2
+p2*q^2+q => q + zeta4*q^2
+q-p2*q^2 => q - zeta4*q^2
+q*(p2*q) => zeta4*q^2
+q/(p2*q+1) => q - zeta4*q^2 - q^3 + zeta4*q^4 + q^5 - zeta4*q^6 - q^7 + zeta4*q^8 + q^9 - zeta4*q^10 - q^11 + zeta4*q^12 + q^13 - zeta4*q^14 - q^15 + zeta4*q^16 + q^17 - zeta4*q^18 - q^19 + zeta4*q^20 + O(q^21)
+(q+p2*q^2+O(q^4))*(1+q) => q + (zeta4 + 1)*q^2 + zeta4*q^3 + O(q^4)
+T+p2*T^2 => T + zeta4*T^2
+T+a*T^2 => T + a*T^2
+T-c2*T => 2*T
+u+p2*u^2 => zeta4*u^2 + u
+u+a*u^2 => a*u^2 + u
+u*(a*u) => a*u^2
+u+c2*u => 0
+a*u+u => (a + 1)*u
+u+p2 => u + zeta4
+u/(a*u+1) => u/(a*u + 1)
+binomial(a,2) => -1/2*a + 1
+binomial(z5,2) => 1/2*zeta5^2 - 1/2*zeta5
+binomial(K3,2) => 3
+binomial(c2,2) => 1
+binomial(p2,2) => -1/2*zeta4 - 1/2
+binomial(p2,3) => 1/6*zeta4 + 1/2
+binomial(a,0) => 1
+binomial(a,-1) => 0
+binomial(a,1) => a
+binomial(5,K3) => 10
+binomial(5,c1) => 5
+binomial(5,a) => binomial(5, sqrt(2))
+binomial(c2,c1) => -1
+binomial(K5(7),3) => 35
+binomial(a,y) => binomial(sqrt(2), y)
+real(c2) => -1
+imag(c2) => 0
+real(p2) => 0
+imag(p2) => 1
+real(a) => a
+imag(a) => 0
+real(z5) => 1/4*sqrt(5) - 1/4
+imag(z5) => 1/4*sqrt(2*sqrt(5) + 10)
+real(K3) => 3
+real(i4) => 0
+imag(i4) => 1
+real_part(c2) => -1
+c2.sqrt() => I
+c1.sqrt() => 1
+sqrt(c2) => I
+c1.nth_root(2) => 1
+c2.factor() => -1
+factor(c2) => -1
+c2.is_prime() => False
+is_prime(c2) => False
+c2.radical() => 1
+c2.gcd(2) => 1
+gcd(c2,2) => 1
+c2.lcm(2) => 2
+c2.xgcd(2) => (1, -1, 0)
+xgcd(c2,2) => (1, -1, 0)
+c2.mod(2) => 1
+c2.inverse_mod(2) => 1
+inverse_mod(c2,5) => 4
+inverse_mod(c1,5) => 1
+pow(3,c1,5) => 3
+power_mod(3,c1,5) => 3
+mm^c1 => [1 2]
+[3 4]
+mm^c2 => [  -2    1]
+[ 3/2 -1/2]
+mm^K3 => [ 37  54]
+[ 81 118]
+c2/mm => [   2   -1]
+[-3/2  1/2]
+p2/mm => [  -2*zeta4      zeta4]
+[ 3/2*zeta4 -1/2*zeta4]
+c2*mm => [-1 -2]
+[-3 -4]
+mm/c2 => [-1 -2]
+[-3 -4]
+1<<c1 => 2
+3>>c1 => 1
+numpy.array(chi.values()).sum() => NameError
+numpy.dot(numpy.array(chi.values()),[1,2,3]) => NameError
+numpy.array(chi.values(),dtype=complex) => NameError
+numpy.array(chi.values())+1 => NameError
+5//c2 => -5
+c2//2 => -1/2
+kronecker_character(2) => Dirichlet character modulo 8 of conductor 8 mapping 7 |--> 1, 5 |--> -1
+kronecker_character(-2) => Dirichlet character modulo 8 of conductor 8 mapping 7 |--> -1, 5 |--> -1
+kronecker_character(8)==kronecker_character(2) => True
+round(K5(1/2)) => 0
+round(K5(5/2)) => 2
+K5(1/2).round() => 0
+K5(5/2).round() => 2
+K5(-5/2).round() => -2
+QuadraticField(2)(5/2).round() => 2
+round(QuadraticField(2)(5/2)) => 2
+round(QuadraticField(2)(-1/2)) => 0
+round(1/2) => 0
+round(5/2) => 2
+denominator(K3) => 1
+denominator(K5(3/2)) => 2
+denominator(a/2) => 2
+polygen(ZZ)*c2 => -x
+floor(a) => 1
+round(a) => 1
+abs(a-2) => -a + 2
+max(c2,0) => 0
+DirichletGroup(5,CyclotomicField(4),-k).gen().gauss_sum() => -zeta20^7 + zeta20^6 + zeta20^4 + zeta20^3
+DirichletGroup(5,CyclotomicField(4),-k).gen() => Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta4
+Integer(c2) => -1
+c2.denominator() => 1
+c2.is_square() => False
+c2.is_unit() => True
+c2.is_integral() => True
+c2.is_one() => False
+c2.sign() => -1
+c2.n() => -1.00000000000000
+c2.abs() => 1.00000000000000
+kronecker_character(-3) in [chi] => True
+[psi,psi^2].index(kronecker_character(5)) => 1
+[kronecker_character(d).modulus() for d in (2,-2,3,-3,5,-7,8,12,-20,-1)] => [8, 8, 12, 3, 5, 7, 8, 12, 20, 4]
+[kronecker_character(d)(3) for d in (2,-2,5,-7,8,-20,-1)] => [-1, 1, -1, -1, -1, 1, -1]
+[DirichletGroup(5,CyclotomicField(4),z).gen().gauss_sum() for z in (k,-k,-1)] => [zeta20^7 + zeta20^6 + zeta20^4 - zeta20^3, -zeta20^7 + zeta20^6 + zeta20^4 + zeta20^3, -2*zeta10^3 + 2*zeta10^2 + 1]
+[DirichletGroup(n).gen()(2) for n in (5,7,9,11,13,25,27)] => [zeta4, zeta6 - 1, zeta6, zeta10, zeta12, zeta20, zeta18]
+[[c(a) for a in range(16)] for c in DirichletGroup(16)] => [[0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], [0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1], [0, 1, 0, -zeta4, 0, zeta4, 0, -1, 0, -1, 0, zeta4, 0, -zeta4, 0, 1], [0, 1, 0, zeta4, 0, zeta4, 0, 1, 0, -1, 0, -zeta4, 0, -zeta4, 0, -1], [0, 1, 0, -1, 0, -1, 0, 1, 0, 1, 0, -1, 0, -1, 0, 1], [0, 1, 0, 1, 0, -1, 0, -1, 0, 1, 0, 1, 0, -1, 0, -1], [0, 1, 0, zeta4, 0, -zeta4, 0, -1, 0, -1, 0, -zeta4, 0, zeta4, 0, 1], [0, 1, 0, -zeta4, 0, -zeta4, 0, 1, 0, -1, 0, zeta4, 0, zeta4, 0, -1]]
+[[c.conductor(),c.order()] for c in DirichletGroup(48)] => [[1, 1], [4, 2], [16, 4], [16, 4], [8, 2], [8, 2], [16, 4], [16, 4], [3, 2], [12, 2], [48, 4], [48, 4], [24, 2], [24, 2], [48, 4], [48, 4]]
+[[c(a) for a in (2,5,7)] for c in DirichletGroup(27)] => [[1, 1, 1], [zeta18, zeta18^5, -zeta18^4 + zeta18], [zeta18^2, -zeta18, -zeta18^5], [zeta18^3, -zeta18^3 + 1, -zeta18^3], [zeta18^4, zeta18^2, -zeta18], [zeta18^5, zeta18^4 - zeta18, zeta18^5 - zeta18^2], [zeta18^3 - 1, -zeta18^3, zeta18^3 - 1], [zeta18^4 - zeta18, -zeta18^5 + zeta18^2, zeta18^4], [zeta18^5 - zeta18^2, zeta18^4, zeta18^2], [-1, -1, 1], [-zeta18, -zeta18^5, -zeta18^4 + zeta18], [-zeta18^2, zeta18, -zeta18^5], [-zeta18^3, zeta18^3 - 1, -zeta18^3], [-zeta18^4, -zeta18^2, -zeta18], [-zeta18^5, -zeta18^4 + zeta18, zeta18^5 - zeta18^2], [-zeta18^3 + 1, zeta18^3, zeta18^3 - 1], [-zeta18^4 + zeta18, zeta18^5 - zeta18^2, zeta18^4], [-zeta18^5 + zeta18^2, -zeta18^4, zeta18^2]]
+[c2==1,c2==-1,c1==1,c2!=-1,c2==1/2,c2=="a",c2==None,c2==k,c2==K5(-1),K5(-1)==c2,-1==c2] => [False, True, True, False, False, False, False, False, True, True, True]
+c2 in [1,-1] => True
+{-1:5}[c2] => 5
+[floor(a+b) for b in (-3,-1/2,0,7/3)] => [-2, 0, 1, 3]
+[ceil(a+b) for b in (-3,-1/2,0,7/3)] => [-1, 1, 2, 4]
+[floor(-3*a/7),ceil(-3*a/7),round(-3*a/7)] => [-1, 0, -1]
+[a<2,a>1,a<=1,a>=3/2,1<a,2<a,a<a+1,-a<a,max(a,1),min(a,2)] => [True, True, False, False, True, False, True, True, a, a]
+[sgn for sgn in (sign(a),sign(-a),sign(a-3/2))] => [1, -1, -1]
+sorted([a,1,2,-a,0]) => [-a, 0, 1, a, 2]
+q^2*c2+q^3 => -q^2 + q^3
+sum(kronecker_character(5)(n)*q^n for n in range(6)) => q - q^2 - q^3 + q^4
+T^-1+p2*T => T^-1 + zeta4*T
+(u+p2)^2 => u^2 + (2*zeta4)*u - 1
+(T+p2*T^2)*(T-p2*T^2) => T^2 + T^4
+real(1+2*k) => 1
+imag(1/2-3*k) => -3
+real(CyclotomicField(3).gen()) => -1/2
+real(1+2*i4) => 1
+imag(1+2*i4) => 2
+1<<K3 => 8
+40>>K3 => 5
+pow(2,K3,5) => 3
+binomial(k,4) => -5/12
+binomial(z5,0) => 1
+matrix(2,c1) => [1 0]
+[0 1]
+matrix(2,2,c2) => [-1  0]
+[ 0 -1]
+matrix(QQ,2,2,c2) => [-1  0]
+[ 0 -1]
+matrix(2,3,c1) => TypeError
+matrix(2,3,c1-c1) => [0 0 0]
+[0 0 0]
+matrix(2,a) => [a 0]
+[0 a]
+column_matrix(2,c1) => [1 0]
+[0 1]
+zero_matrix(2,c1) => [0]
+[0]
+zero_matrix(3,c1,5) => [0]
+[0]
+[0]
+ideal(c2,2) => Fractional ideal (1)
+ideal([c1,1]) => Fractional ideal (1)
+ideal(2,c1) => Fractional ideal (1)
+continued_fraction([c2,1]) => [0]
+(6).mod(c2) => 0
+(6).quo_rem(c2) => (-6, 0)
+1/2 % c2 => 0
+6 % c2 => TypeError
+c2 % 3 => TypeError
+c2 % t => -1
+t % c2 => 0
+t << c2 => 1
+t << c1 => t^2
+divmod(c2,2) => (-1/2, 0)
+divmod(7,c2) => (-7, 0)
+divmod(c1,c2) => (-1, 0)
+divmod(a,3) => (1/3*a, 0)
+divmod(7,a) => (7/2*a, 0)
+pow(c2,3,5) => -1
+pow(c2,-3) => -1
+c2//t => 0
+t//c2 => -t
+a//t => 0
+divmod(t,c2) => (-t, 0)
+a % t => a
+t % a => 0
+a % a => TypeError
+a//a => 1
+Qp(5)(2)//c1 => 2 + O(5^20)
+falling_factorial(2,c2) => 1/3
+falling_factorial(2,c1) => 2
+rising_factorial(2,c2) => 1
+rising_factorial(c2,3) => 0
+falling_factorial(a,2) => -a + 2
+sgn(a-2) => -1
+sgn(p2) => sgn(I)
+sgn(y) => sgn(y)
+sgn(a-a) => 0
+c2//2 => -1/2
+7//c2 => -7
+1/2//c2 => -1/2
