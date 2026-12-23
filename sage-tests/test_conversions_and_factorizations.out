@@ -1,0 +1,54 @@
+factorizations
+True False False True False
+False True False False True
+True False False True False
+False True True True False
+False True False False True
+False True False True
+False False 2 -1 1
+True False
+True False
+True False
+2^2 * 3 [(2, 2), (3, 1)] 1 12 2^{2} \cdot 3
+-1 * 2^2 * 3 [(2, 2), (3, 1)] -1 -12 -1 \cdot 2^{2} \cdot 3
+2^3 * 3^2 * 5 [(2, 3), (3, 2), (5, 1)] 1 360 2^{3} \cdot 3^{2} \cdot 5
+1 [] 1 1 1
+-1 [] -1 -1 -1
+15/2 12 (x + 1)*(x - 1)
+a symbolic expression into a polynomial ring
+t | t^2 + 1 | TypeError | t^3 + 3*t^2 + 3*t + 1 | 5 | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+t | t^2 + 1 | 1/2*t + 3 | t^3 + 3*t^2 + 3*t + 1 | 5 | 1/2 | TypeError | TypeError | TypeError | TypeError | TypeError
+t | t^2 + 1 | 4*t + 3 | t^3 + 3*t^2 + 3*t + 1 | 5 | 4 | TypeError | TypeError | TypeError | TypeError | TypeError
+t | t^2 + 1 | 3*t + 3 | t^3 + 3*t^2 + 3*t + 1 | 0 | 3 | TypeError | TypeError | TypeError | TypeError | TypeError
+t | t^2 + 1 | ZeroDivisionError | t^3 + 3*t^2 + 3*t + 1 | 5 | ZeroDivisionError | TypeError | TypeError | TypeError | TypeError | TypeError
+t | t^2 + 1 | 1/2*t + 3 | t^3 + 3*t^2 + 3*t + 1 | 5 | 1/2
+Univariate Polynomial Ring in t over Rational Field
+dictionaries over inexact fields
+3.00000000000000 1.00000000000000 3.00000000000000 7.00000000000000
+3.00000000000000 1.00000000000000 3.00000000000000 7.00000000000000
+3.0000 1.0000 3.0000 7.0000
+TypeError | x + 2*y
+exact values of real numbers
+Rational Field | -3 | Rational Field | 1/2 | ValueError | ValueError
+Rational Field | -3 | Rational Field | 1/2 | ValueError | ValueError
+Rational Field | -3 | Rational Field | 1/2 | ValueError | ValueError
+RNDU (1, 512, -4)
+RNDN (1, 0, 0)
+RNDD (1, 0, 0)
+RNDZ (1, 0, 0)
+discrete logarithms of and to units
+ValueError
+0
+ValueError
+1
+ValueError
+ValueError
+ValueError
+ValueError
+1
+2
+ValueError | 0
+a number field element beside a constant polynomial
+True True False False False True True
+True True False True True
+True True True False False False False False False True
