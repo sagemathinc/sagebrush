@@ -85,16 +85,22 @@ def _near_rational(v):
     Sage's eigenvalues have for a decimal over SR (0.3 is 3/10, 1.23456789 is 12210011/9890109)."""
     if isinstance(v, (int, _F)):
         return v
-    t = y = float(v)
-    if not abs(t) < float("inf") or t != 0 and not 1e-300 < abs(t) < 1e300:
+    t = float(v)
+    if t < 0:
+        # (of -v: the steps below are rounded, and from a negative number they can miss the bound for ever)
+        return -_near_rational(-v)
+    if t != 0 and not 1e-300 < t < 1e300:
         return _binary_value(v)
+    y = t
     h, k, p, q = 0, 1, 1, 0
-    while True:
+    for _ in range(100):
+        # (at most 27 steps in 400,000 random numbers)
         a = _math.floor(y)
         h, k, p, q = p, q, a * p + h, a * q + k
-        if y == a or abs(t - p / q) <= 2e-15 * abs(t):
+        if y == a or abs(t - p / q) <= 2e-15 * t:
             return _norm(_F(p, q))
         y = 1 / (y - a)
+    return _binary_value(v)
 
 
 def _exact_value(x, value=None):
