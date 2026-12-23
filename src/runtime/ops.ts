@@ -1222,7 +1222,7 @@ export function iadd(a: any, b: any): any {
   // (a bytearray has no number slots: the right operand's __radd__ first, then its own in-place concat, which is a
   // subclass's nb_inplace_add, so asked first there)
   if (a instanceof PyByteArray && nativeSeqMethod(a, "__iadd__")) {
-    const f = b instanceof PyBytes || typeOf(a) !== T.bytearray ? undefined : special(b, "__radd__");
+    const tb = typeOf(b), f = tb === T.bytes || tb === T.bytearray || typeOf(a) !== T.bytearray ? undefined : special(b, "__radd__");
     if (f !== undefined) {
       const r = f(b, a);
       if (r !== NotImplemented) return r;
@@ -1573,14 +1573,34 @@ export function arrContains(c: any[], x: any): boolean {
   for (let i = 0; i < c.length; i++) if (c[i] === x || eqBool(c[i], x)) return true;
   return false;
 }
-// (an int, or an object with __index__, is one byte; anything else a buffer)
+// (types.ts's: a PyObject_GetBuffer of any exporter, as [its bytes, its release], undefined for what is none; apart: one
+// whose bytes are not together is copied, not refused)
+export const bytesHooks: { take: (x: any, apart?: boolean) => [Uint8Array, () => void] | undefined; cleared: (e: any) => boolean } = { take: () => undefined, cleared: () => false };
+const holds = (c: PyBytes, b: Uint8Array): boolean => Buffer.from(c.a.buffer, c.a.byteOffset, c.n).includes(Buffer.from(b.buffer, b.byteOffset, b.length));
+// (CPython's _Py_bytes_contains: an int, or an object whose __index__ gives one, is a byte; anything else, one whose
+// __index__ raises too, a buffer)
 export function bytesContains(c: PyBytes, x: any): boolean {
-  const xb = isPyInt(x) || typeof x === "string" ? undefined : bufferOf(x);
-  if (xb === undefined) {
-    if (!isPyInt(x) && special(x, "__index__") === undefined) raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
-    return c.a.subarray(0, c.n).includes(byteValue(x));
+  if (isPyInt(x)) return c.a.subarray(0, c.n).includes(byteValue(x));
+  const t = typeOf(x);
+  if (t === T.bytes || t === T.bytearray) return holds(c, x.a.subarray(0, x.n));
+  if (special(x, "__index__") !== undefined) {
+    let v: any = null;
+    try {
+      v = index(x);
+    } catch (e: any) {
+      if (!bytesHooks.cleared(e)) throw e;
+    }
+    if (v !== null) return c.a.subarray(0, c.n).includes(byteValue(v));
   }
-  return Buffer.from(c.a.buffer, c.a.byteOffset, c.n).includes(Buffer.from(xb.buffer, xb.byteOffset, xb.length));
+  const raw = ndarrayBytes.of?.(x, true);
+  if (raw) return holds(c, raw);
+  if (raw === null && ndarrayBytes.of?.(x, false)) raise(T.ValueError, "ndarray is not C-contiguous");
+  const b = bytesHooks.take(x) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
+  try {
+    return holds(c, b[0]);
+  } finally {
+    b[1]();
+  }
 }
 export function contains(c: any, x: any): boolean {
   if (Array.isArray(c) && ((c as any).$cls === undefined || layoutPlain((c as any).$cls))) return arrContains(c, x);
@@ -2330,7 +2350,10 @@ export class BytesIter {
   i = 0;
   constructor(public b: PyBytes) {}
   $next(): any {
-    return this.i < this.b.n ? this.b.a[this.i++] : DONE;
+    if (this.i < this.b.n) return this.b.a[this.i++];
+    // (at its end for good, whatever a bytearray gets later)
+    this.i = Infinity;
+    return DONE;
   }
 }
 export class GenIter {
@@ -3176,7 +3199,13 @@ export function seqIndexRaw(i: any, what: string): number {
     const r = intResult("__index__", f(i));
     j = typeof r === "bigint" ? (r < 0n ? -Infinity : Infinity) : r;
   }
+  // (past Py_ssize_t's 2**63 - 1, or this side of it where no sequence reaches)
+  if ((j === Infinity || j === -Infinity) && pastSsize(i)) raise(T.IndexError, `cannot fit '${typeName(i)}' into an index-sized integer`);
   return j;
+}
+function pastSsize(i: any): boolean {
+  const v = BigInt(index(i));
+  return v > 9223372036854775807n || v < -9223372036854775808n;
 }
 
 function strGetitemPairs(o: string, p: SP.Pos, k: any): string {
@@ -3336,12 +3365,21 @@ export function byteValue(v: any): number {
 function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
   // (otherwise bytearray(v), as CPython's: each item converted as the iteration yields it, so a bad item raises
   // before the iterator's later error)
-  let src: Uint8Array | undefined = bufferOf(v)?.slice();
-  if (src === undefined) {
-    if (isPyInt(v) || typeof v === "string" || v instanceof StrLayout) raise(T.TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)");
-    if (iterOrNull(v) === null) raise(T.TypeError, `cannot convert '${typeName(v)}' object to bytearray`);
+  // (the slice itself first)
+  if (!(v instanceof PyByteArray)) sliceIndices(k, o.n);
+  const refuse = () => raise(T.TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)");
+  if (ndarrayBytes.of?.(v, true) !== undefined) refuse(); // (NumPy's arrays are numbers here, and refused)
+  if (typeof v === "string" || v instanceof StrLayout) refuse();
+  let src: Uint8Array;
+  const b = bytesHooks.take(v, true);
+  if (b !== undefined) {
+    src = b[0].slice();
+    b[1]();
+  } else {
+    if (["__index__", "__int__", "__float__"].some((n) => special(v, n) !== undefined) || (v !== null && typeOf(v) === T.complex)) refuse();
+    const it = iterOrNull(v) ?? raise(T.TypeError, `cannot convert '${typeName(v)}' object to bytearray`);
     const out: number[] = [];
-    forEach(v, (x) => void out.push(byteValue(x)));
+    for (let x = it.$next(); x !== DONE; x = it.$next()) out.push(byteValue(x));
     src = Uint8Array.from(out);
   }
   const [start, step, n] = sliceIndices(k, o.n);

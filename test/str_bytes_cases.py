@@ -224,3 +224,72 @@ for c in (bytearray, S2, A2, N2):
 import sys
 b = bytearray(b"abc"); b.resize(1); b.resize(3); print(b); b.clear(); b.append(1); b.insert(-5, 2); b.insert(99, 3); print(b)
 print(bytearray(b"x").__iadd__.__name__, bytearray.insert.__name__, bytearray.replace.__qualname__)
+
+# ---- a subclass's own methods, iterators taken once, conversions in CPython's order, and argument errors
+import operator
+class RB(bytes): __radd__ = lambda s, o: 42
+class RA(bytearray): __radd__ = lambda s, o: 43
+class RN(bytes): __radd__ = lambda s, o: NotImplemented
+for r in (RB(b"y"), RA(b"y"), RN(b"y"), bytes(b"y"), bytearray(b"y"), memoryview(b"y")):
+    a = b = bytearray(b"x"); a += r; print(type(r).__name__, a, b)
+class BA(bytearray): pass
+for r in (RB(b"y"), RN(b"y")):
+    a = b = BA(b"x"); a += r; print(type(r).__name__, a, b)
+def once(*groups):
+    v = iter(groups)
+    class I: __iter__ = lambda s: iter(next(v))
+    return I()
+a = bytearray(); a[:] = once([65], [66]); print(a); a = bytearray(b"abcd"); a[::2] = once([65, 66], [67, 68]); print(a); a = bytearray(b"z"); a.extend(once([65], [66])); print(a)
+print(b"".join(once([b"a", b"b"], [b"c"])), "".join(once(["a", "b"], ["c"])))
+class L(list): __iter__ = lambda s: iter([b"new"])
+class TT(tuple): __iter__ = lambda s: iter([b"new"])
+class LS(list): __iter__ = lambda s: iter(["new"])
+class LP(list): pass
+print(b"".join(L([b"old"])), bytearray(b"-").join(TT([b"old", b"x"])), "".join(LS(["old"])), b"-".join(LP([b"p", b"q"])), "-".join(LP(["p", "q"])), b"-".join((b"p", b"q")))
+def e(f):
+    try: return f()
+    except BaseException as x: return "%s: %s" % (type(x).__name__, x)
+class Bad: __index__ = lambda s: 1 // 0
+class C(bytes): __index__ = lambda s: 97
+class X:
+    def __init__(s, v): s.v = v
+    __buffer__ = lambda s, f: memoryview(s.v)
+class XR: __buffer__ = lambda s, f: 1 // 0
+class XB: __buffer__ = lambda s, f: memoryview(b"abc")[::2]
+class IX(X): __index__ = lambda s: 98
+class Big: __index__ = lambda s: 2**70
+for t in (b"ab", bytearray(b"ab")):
+    for x in (Bad(), C(b"z"), RB(b"b"), X(b"b"), X(b"zz"), XR(), XB(), IX(b"zz"), Big(), 97, 98, 99, True, 256, -1, 2**70, "a", None, 1.5, memoryview(b"b"), memoryview(b"axb")[::2], b"", b"ab", bytearray(b"b"), [97]):
+        print(type(x).__name__, e(lambda: x in t), "|", e(lambda: t.__contains__(x)), "|", e(lambda: x not in t))
+for grow in ("a += b'B'", "a.append(66)", "a.extend(b'BC')", "a[:] = b'WXYZ'", "a.insert(0, 1)"):
+    a = bytearray(b"A"); it = iter(a); list(it); exec(grow); print(grow, next(it, None), operator.length_hint(it))
+a = bytearray(b"A"); it = iter(a); print(next(it)); a += b"B"; print(next(it, None), next(it, None)); a += b"C"; print(next(it, None))
+for v in (256, 1, "x"):
+    for k in (2**63, -2**63 - 1, 2**70, 5, -5, Big(), "k", None, 1.0): print(repr(v), type(k).__name__, e(lambda: bytearray(b"ab").__setitem__(k, v)), "|", e(lambda: bytearray(b"ab").__delitem__(k)))
+for s in ("ab", b"ab", bytearray(b"ab"), [1, 2], (1, 2)): print(type(s).__name__, e(lambda: s[2**63]), "|", e(lambda: s[-2**64]), "|", e(lambda: s[Big()]), "|", e(lambda: s[7]))
+print(e(lambda: [1].__setitem__(2**63, 1)), "|", e(lambda: [1].__delitem__(2**63)), "|", e(lambda: operator.setitem([1], 2**63, 1)))
+s = "aa"
+for f in (lambda: s.replace("a", count=1), lambda: s.replace(count=1), lambda: s.replace(), lambda: s.replace("a", "x", 1, count=1), lambda: s.replace("a", "x", cnt=1), lambda: s.replace("a", "x", count=1), lambda: s.replace("a", "x", count=-1),
+          lambda: s.replace("a", new="x"), lambda: s.replace(old="a", new="x"), lambda: s.replace("a", "x", 1, 2), lambda: s.replace("a", "x", count="k"), lambda: str.replace(), lambda: str.replace(count=1), lambda: str.replace(1, "a", "x", count=1), lambda: s.replace("a", "x", 1, 2, count=3), lambda: s.replace("a", "x", count=1, more=2)): print(e(f))
+for t in (b"abcd", bytearray(b"abcd"), memoryview(b"abcd")):
+    T = type(t)
+    for f in (lambda: T.hex(self=t, sep=":"), lambda: T.hex(sep=":"), lambda: T.hex(), lambda: t.hex(":", sep=":"), lambda: t.hex(":", 2, bytes_per_sep=2), lambda: t.hex(sep=":"), lambda: t.hex(sep=":", bytes_per_sep=-3), lambda: t.hex(":", bytes_per_sep=2), lambda: t.hex(bytes_per_sep=2),
+              lambda: t.hex(":", 1, 2), lambda: t.hex(x=1), lambda: t.hex(":", x=1), lambda: t.hex(":", bytes_per_sep="k"), lambda: t.hex(":", 1, sep=":", x=2)): print(T.__name__, e(f))
+print(e(lambda: "{0!\x00:04d}".format(42)), e(lambda: "{0!\x00}".format(42)), e(lambda: "{0!\x01}".format(42)))
+for n in (-9007199254740993, -1, -2**63, 2**63, -2**64): print(e(lambda: bytearray().resize(n)))
+class Cx(complex): pass
+class Fl(float): pass
+class In(int): pass
+for v in (Cx(1j), Fl(1.5), In(3)):
+    for spec in ("0s", "s", "q", "05", "=5", "\x01"): print(type(v).__name__, repr(spec), e(lambda: format(v, spec)))
+class S(str): __iter__ = lambda s: iter([97])
+class Se(str): __iter__ = lambda s: 1 // 0
+class N: __index__ = lambda s: 2; __iter__ = lambda s: iter([65])
+for x in ("", "a", S("a"), S(""), Se(""), memoryview(b"abc")[::2], X(b"xy"), XR(), 5, 1.5, None, N(), [1, "a"], ["a"], [256], (x for x in [1, 2])):
+    a = bytearray(b"-"); r = e(lambda: a.extend(x)); print(type(x).__name__, r, a)
+for x in ("", "a", S("a"), memoryview(b"abc")[::2], X(b"xy"), XR(), 5, 1.5, 1j, None, N(), [1, "a"], [256], {5: 6}):
+    for k in (slice(None), slice(0, 1), slice(None, None, 0), slice("a", None)):
+        a = bytearray(b"-"); r = e(lambda: a.__setitem__(k, x)); print(type(x).__name__, k, r, a)
+print(e(lambda: b",".join([X(b"q"), b"r"])), e(lambda: bytearray(b",").join([X(b"q"), X(b"r")])), e(lambda: b",".join([b"a", 5])), e(lambda: b",".join([b"a", "s"])), e(lambda: b",".join([memoryview(b"abc")[::2], b"x"])))
+a = bytearray(b"abc"); a.reverse(); print(a, a.copy(), a.copy() is a, a.isascii(), bytearray(b"\x80").isascii(), bytearray(b"Ab Cd").istitle(), b"AB".istitle(), b"".istitle(), b"".isascii())
+a = bytearray(b"ab"); a.resize(4); print(a); a.resize(1); print(a)

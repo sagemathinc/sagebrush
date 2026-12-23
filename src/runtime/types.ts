@@ -2596,6 +2596,8 @@ function rsplitWhitespace(s: string, maxsplit: number): string[] {
   return out.reverse();
 }
 // (PySequence_Fast's: what is not iterable is "can only join an iterable"; an iterator's own errors are kept)
+// (a subclass of list or tuple is iterated, its own __iter__ with it)
+const plainList = (x: any): boolean => Array.isArray(x) && (x as any).$cls === undefined;
 function joinItems(items: any): any[] {
   let it: any;
   try {
@@ -2621,7 +2623,7 @@ function clampRange(s: string, start: any, end: any): [number, number] {
   return [a > n ? s.length + 1 : SP.unitOf(p, a), SP.unitOf(p, Math.max(b, 0))];
 }
 method(S, "join", (sep: string, items: any) => {
-  const parts = Array.isArray(items) ? items : joinItems(items);
+  const parts = plainList(items) ? items : joinItems(items);
   let out = parts;
   for (let i = 0; i < parts.length; i++) {
     if (typeof parts[i] === "string") continue;
@@ -2668,9 +2670,37 @@ method(S, "splitlines", (s: string, keepends: any = false) => {
 method(S, "strip", (s: string, chars: any = null) => stripChars(s, chars, true, true));
 method(S, "lstrip", (s: string, chars: any = null) => stripChars(s, chars, true, false));
 method(S, "rstrip", (s: string, chars: any = null) => stripChars(s, chars, false, true));
+// A method whose arguments CPython's _PyArg_UnpackKeywords reads: the first `need` by position only and required, the
+// others also by name; its messages
+export function clinicMethod(cls: PyType, name: string, params: string[], need: number, f: any): void {
+  const n = params.length;
+  const call = (self: any, pos: any[], names: string[], values: any[]): any => {
+    const given = pos.length + names.length;
+    if (given > n) raise(T.TypeError, `${name}() takes at most ${n} argument${n === 1 ? "" : "s"} (${given} given)`);
+    if (pos.length < need) raise(T.TypeError, `${name}() takes at least ${need} positional argument${need === 1 ? "" : "s"} (${pos.length} given)`);
+    if (names.length === 0) return f(self, ...pos);
+    const a = pos.slice();
+    for (let i = 0; i < names.length; i++) {
+      const j = params.indexOf(names[i]);
+      if (j < need) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+      if (j < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${names[i]}') and position (${j + 1})`);
+      a[j] = values[i];
+    }
+    for (let i = 0; i < a.length; i++) if (!(i in a)) a[i] = undefined;
+    return f(self, ...a);
+  };
+  const m = method(cls, name, (self: any, ...pos: any[]) => call(self, pos, [], []), sig(["self", ...params], { posonly: need + 1 }), [1, Infinity]);
+  m.$argRange = [1 + need, 1 + n];
+  const plain = m.$kw;
+  m.$kw = (pos: any[], names: string[], values: any[]): any => {
+    if (pos.length === 0) raise(T.TypeError, `unbound method ${cls.$name}.${name}() needs an argument`);
+    // (a receiver of another type is refused as by any method)
+    if (!isinstance(pos[0], cls)) return plain !== undefined ? plain(pos.slice(0, 1), [], []) : m(pos[0]);
+    return call(pos[0], pos.slice(1), names, values);
+  };
+}
 // (count by keyword too, as Python 3.13's)
-const replaceSig = sig(["self", "old", "new", "count"], { posonly: 3 });
-method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
+clinicMethod(S, "replace", ["old", "new", "count"], 2, (s: string, a: string, b: string, count: any = -1) => {
   a = needStr(a, "replace() argument 1 must be str");
   b = needStr(b, "replace() argument 2 must be str");
   let c = Number(AC.ssizeArg(count));
@@ -2696,7 +2726,7 @@ method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
   }
   out.push(s.slice(i));
   return SP.joinChecked(out, "");
-}, replaceSig);
+});
 // (sub a str, "find() argument 1 must be str, not int", as CPython's clinic)
 function findImpl(s: string, sub: any, start: any, end: any, rev: boolean, name: string): number {
   sub = AC.strArg(name, "argument 1", sub);
@@ -3147,6 +3177,7 @@ export function strFormat(s: string, args: any[], kw: any, mapping = false): str
           spec = t.slice(from, j - 1);
         }
         const looked = lookup(name);
+        if (conv === "\0") conv = null; // (CPython's own mark of none)
         if (conv !== null && conv !== "r" && conv !== "s" && conv !== "a") {
           const c = conv.codePointAt(0)!;
           raise(T.ValueError, `Unknown conversion specifier ${c > 32 && c < 127 ? conv : `\\x${c.toString(16)}`}`);
@@ -4329,7 +4360,7 @@ bindClass(PyByteArray, bytearray);
 method(bytesType, "__bytes__", (b: PyBytes) => (typeOf(b) === bytesType ? b : new PyBytes(b.a.slice(0, b.n))));
 for (const bt of [bytesType, bytearray]) {
   method(bt, "decode", (b: PyBytes, encoding: any = "utf-8", errors: any = "strict") => decode(b, encoding, errors), sig(["self", "encoding", "errors"]));
-  method(bt, "hex", (b: PyBytes, sep: any = undefined, bps: any = undefined) => bytesHex(b.a.subarray(0, b.n), sep, bps), sig(["self", "sep", "bytes_per_sep"]));
+  clinicMethod(bt, "hex", ["sep", "bytes_per_sep"], 0, (b: PyBytes, sep: any = undefined, bps: any = undefined) => bytesHex(b.a.subarray(0, b.n), sep, bps));
   method(bt, "__contains__", (b: PyBytes, x: any) => O.bytesContains(b, x));
   // translate(table, /, delete=b'') as CPython's: table a 256-byte buffer or
   // None, delete a buffer, each C-contiguous (a strided memoryview is
@@ -4420,6 +4451,9 @@ const NO_RELEASE = () => {};
 // KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
 const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
 function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
+  // (an ndarray's raw bytes, when it is C-contiguous)
+  const raw = O.ndarrayBytes.of?.(s, true);
+  if (raw !== undefined) return raw === null ? undefined : [raw, NO_RELEASE];
   if (!pyExporter(s)) {
     // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
     if (s instanceof PyByteArray) {
@@ -4453,6 +4487,29 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
 }
 // (PyObject_CheckBuffer: an exporter at all, one whose export would be refused, a strided or released memoryview,
 // included)
+// (an array whose bytes are apart, NumPy's, copied; a memoryview or a Python exporter of such has none)
+const plainBuffer = (s: any): [Uint8Array, () => void] | undefined => {
+  if (typeOf(s) === T.memoryview || pyExporter(s)) return undefined;
+  const b = O.bufferOf(s);
+  return b === undefined ? undefined : [b, NO_RELEASE];
+};
+O.bytesHooks.cleared = (e) => keptThroughRelease(e);
+O.bytesHooks.take = (x, apart = false) => {
+  const t = typeOf(x);
+  if (t === bytesType || t === bytearray) return [x.a.subarray(0, x.n), NO_RELEASE];
+  if (!isBuffer(x)) return undefined;
+  const refuse = () => raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+  const copied = (v: any): [Uint8Array, () => void] => [O.bufferOf(v)!.slice(), NO_RELEASE];
+  if (!pyExporter(x)) return simpleBuffer(x) ?? plainBuffer(x) ?? (apart ? copied(x) : refuse());
+  // (through a memoryview: a Python __buffer__'s own errors, and its release)
+  const m = callObj(T.memoryview, [x]), release = () => void callObj(getattr(m, "release"), []);
+  const b = O.bufferViewOf(m);
+  if (b !== undefined) return [b, release];
+  const c = apart ? copied(m) : undefined;
+  release();
+  if (c !== undefined) return c;
+  return refuse();
+};
 const isBuffer = (s: any): boolean =>
   s instanceof PyBytes || isinstance(s, T.memoryview) || lookupType(typeOf(s), "__buffer__") !== undefined || O.bufferOf(s) !== undefined;
 
@@ -4543,8 +4600,8 @@ method(bytearray, "clear", (b: PyByteArray) => {
 method(bytearray, "copy", (b: PyByteArray) => new PyByteArray(b.a.slice(0, b.n)));
 // (Python 3.14's: the bytes added are zeros)
 method(bytearray, "resize", (b: PyByteArray, size: any) => {
-  const n = Number(AC.ssizeArg(size));
-  if (n < 0) raise(T.ValueError, `Can only resize to positive sizes, got ${n}`);
+  const given = AC.ssizeArg(size), n = Number(given);
+  if (n < 0) raise(T.ValueError, `Can only resize to positive sizes, got ${given}`);
   if (n === b.n) return null;
   checkResizable(b);
   if (n > b.n) {
@@ -4558,7 +4615,8 @@ method(bytearray, "resize", (b: PyByteArray, size: any) => {
 // b += x in place, so that every name of b sees it, as CPython's bytearray_iconcat: x a C-contiguous buffer, any
 // failure to have one a TypeError; b itself is a buffer exported while b is re-sized
 method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
-  const buf = isBuffer(x) ? simpleBuffer(x) : undefined;
+  // (never an ndarray's: NumPy adds the items there)
+  const buf = isBuffer(x) && O.ndarrayBytes.of?.(x, true) === undefined ? simpleBuffer(x) : undefined;
   if (buf === undefined) return raise(T.TypeError, `can't concat ${typeName(x)} to ${typeName(b)}`);
   try {
     const n = buf[0].length;
@@ -4573,7 +4631,19 @@ method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
   }
 });
 method(bytearray, "extend", (b: PyByteArray, x: any) => {
-  if (typeof x === "string" || x instanceof StrLayout) raise(T.TypeError, `expected iterable of integers; got: '${typeName(x)}'`);
+  if (typeof x === "string" || x instanceof StrLayout) {
+    // (its items as any iterable's; a str's own, of which none is an integer)
+    const out: number[] = [], it = O.iter(x);
+    for (let v = it.$next(); v !== DONE; v = it.$next()) {
+      if (typeof v === "string") raise(T.TypeError, `expected iterable of integers; got: '${typeName(x)}'`);
+      out.push(O.byteValue(v));
+    }
+    x = new PyBytes(Uint8Array.from(out));
+  } else if (!(x instanceof PyBytes) && isBuffer(x)) {
+    const b = simpleBuffer(x) ?? plainBuffer(x) ?? raise(T.TypeError, `can't set bytearray slice from ${typeName(x)}`);
+    x = new PyBytes(b[0].slice());
+    b[1]();
+  }
   // an iterable of bytes, never a count (extend(5) added five zero bytes)
   if (O.isPyInt(x) || (typeof x === "object" && x !== null && O.bufferOf(x) === undefined
       && lookupDunder(x, "__iter__") === undefined && lookupDunder(x, "__getitem__") === undefined)) {
@@ -5196,10 +5266,14 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       };
       const m = function (self: PyBytes, ...args: any[]) {
         // (each item bytes-like: a memoryview too)
-        if (name === "join") return back(f(latin(self), (Array.isArray(args[0]) ? args[0] : joinItems(args[0])).map((v, i) => {
-          const b = typeof v === "string" ? undefined : O.bufferOf(v);
+        if (name === "join") return back(f(latin(self), (plainList(args[0]) ? args[0] : joinItems(args[0])).map((v: any, i: number) => {
+          const t = typeOf(v);
+          if (t === bytesType || t === bytearray) return latin(v);
+          const b = typeof v === "string" ? undefined : isBuffer(v) ? simpleBuffer(v) ?? plainBuffer(v) : undefined;
           if (b === undefined) raise(T.TypeError, `sequence item ${i}: expected a bytes-like object, ${typeName(v)} found`);
-          return latinOf(b);
+          const s = latinOf(b[0]);
+          b[1]();
+          return s;
         })), Cls);
         // (bytes' startswith and endswith: a bytes-like object or a tuple of
         // them, each checked only when reached, with CPython's messages)

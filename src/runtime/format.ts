@@ -797,9 +797,9 @@ function formatFloat(x: number, s: Spec): string {
 // imaginary one always signed, but alone), then the width, fill and
 // alignment (right by default) applied to the whole; an omitted type
 // as str(), in parentheses unless the real part is +0.0 and omitted
-export function formatComplex(re: number, im: number, spec: string): string {
-  const s = parseSpec(spec, "complex");
-  if (!"eEfFgGn".includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type 'complex'`);
+export function formatComplex(re: number, im: number, spec: string, name = "complex"): string {
+  const s = parseSpec(spec, "complex", name);
+  if (!"eEfFgGn".includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${name}'`);
   if (s.fill === "0") raise(T.ValueError, "Zero padding is not allowed in complex format specifier");
   if (s.align === "=") raise(T.ValueError, "'=' alignment flag is not allowed in complex format specifier");
   const skipRe = s.type === "" && re === 0 && !Object.is(re, -0);

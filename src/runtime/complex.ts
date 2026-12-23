@@ -412,7 +412,7 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"], true);
     const spec = formatSpecText(specArg, "__format__");
     const c = new PyComplex(...toC(a)!);
     if (spec === "") return complexRepr(c);
-    return formatComplex(c.re, c.im, spec);
+    return formatComplex(c.re, c.im, spec, typeName(a));
   });
   M("conjugate", (a: any) => new PyComplex(toC(a)![0], -toC(a)![1]));
   M("__complex__", (a: any) => new PyComplex(...toC(a)!));
