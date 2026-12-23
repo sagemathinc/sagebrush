@@ -1,8 +1,8 @@
 {
- "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"module\" | \"budget\" | \"manual\" | \"ancestor\" | \"raised\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\"; note?: string } #0": {
+ "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"module\" | \"budget\" | \"manual\" | \"ancestor\" | \"raised\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\" | \"changed\"; note?: string } #0": {
   "class": "none",
   "owner": "remote compute",
-  "reason": "The existing automatic-run budget is one reason for staleness. The added reasons record a module change and an ancestor that raised; they set no limit."
+  "reason": "The stale states the scheduler reports, \"budget\" among them (its automatic-run time budget); \"raised\" added, a Run all stopped below a failed R cell; \"changed\", a manual cell whose code was replaced and not run since; \"module\", an imported module that changed. It refuses nothing."
  },
  "src/notebook-reactive.ts :: families :: private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> { #0": {
   "class": "none",

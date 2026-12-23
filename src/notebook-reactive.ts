@@ -68,7 +68,7 @@ export type CellState =
   | { state: "queued" }
   | { state: "running" }
   | { state: "done"; ok: boolean; ms: number }
-  | { state: "stale"; why: "module" | "budget" | "manual" | "ancestor" | "raised" | "loaded" | "restart" | "interrupted" | "approval"; note?: string }
+  | { state: "stale"; why: "module" | "budget" | "manual" | "ancestor" | "raised" | "loaded" | "restart" | "interrupted" | "approval" | "changed"; note?: string }
   | { state: "cancelled"; by: string; why: "exception" | "error" | "interrupted" }
   // (submitted: the cell was just run, so a syntax error can be shown by running it)
   | { state: "error"; errors: CellError[]; submitted?: boolean };
@@ -266,6 +266,8 @@ export class Reactive {
   private errorMap = new Map<string, CellError[]>();
   private errorsView = new MapView<string, CellError[]>([], this.errorMap);
   stale = new Set<string>();
+  /** the cells last seen manual, until submitted unmarked: code registered for one was only to be run by hand (byHand) */
+  wasManual = new Set<string>();
   /** each cell's last run time (ms), for the budget's prediction */
   times = new Map<string, number>();
   /** Outcomes belong to this session only. Restart clears them and late results cannot repopulate them. */
@@ -429,6 +431,7 @@ export class Reactive {
   private async loadNow(opts: { stale?: boolean; fresh?: Set<string> }): Promise<RunReport> {
     {
       const cells = this.host.cells();
+      this.wasManual = new Set(cells.filter((c) => c.manual).map((c) => c.id));
       await this.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells, undefined, new Map(cells.map((c) => [c.id, c.version])));
       this.setErrors(new Map(this.graph.errors));
       for (const [id, errors] of this.errors) this.host.status(id, { state: "error", errors });
@@ -999,11 +1002,12 @@ export class Reactive {
   // Page-order scoping: the code each cell runs.  A name defined by several
   // cells (not all the same import) and read by one is renamed in the later
   // definitions and the cells reading them; names that cannot be renamed
-  // keep their multiple-definition error.
-  private async effectiveCodes(sources: Map<string, string>): Promise<Map<string, string>> {
+  // keep their multiple-definition error.  (`use` false: only asked, the
+  // names of the code that runs stay as they are.)
+  private async effectiveCodes(sources: Map<string, string>, use = true): Promise<Map<string, string>> {
     const eff = new Map(sources);
     if (!this.host.rename || sources.size < 2) {
-      this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, new Map()) : new Map();
+      if (use) this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, new Map()) : new Map();
       return eff;
     }
     const an = new Map<string, CellAnalysis>();
@@ -1046,7 +1050,7 @@ export class Reactive {
         taken.add(name + SCOPE_SEP + k);
       }
     }
-    this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, scoped) : scoped;
+    if (use) this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, scoped) : scoped;
     return eff;
   }
 
@@ -1063,6 +1067,44 @@ export class Reactive {
     return { ran, stale, failed, cancelled, errors: Object.fromEntries(this.errors) };
   }
 
+  // The cells no automatic run may include: the manual ones, and ("changed") each whose manual mark went while the code
+  // registered for it isn't the page's any more (an agent's write replaced it): that code waits for ever, the new for a run.
+  private byHand(cells = this.host.cells()): Map<string, "manual" | "changed"> {
+    const out = new Map<string, "manual" | "changed">();
+    for (const c of cells) {
+      if (c.manual) { this.wasManual.add(c.id); out.set(c.id, "manual"); }
+      else if (!this.wasManual.has(c.id)) continue;
+      else if (this.registered.get(c.id)?.source === c.code) this.wasManual.delete(c.id);
+      else out.set(c.id, "changed");
+    }
+    return out;
+  }
+
+  // The graph as it would be with these cells' code as now in the editor (the other cells' as registered); nothing changes.
+  private async graphNow(edited: string[], cells: CellInfo[]): Promise<NotebookGraph> {
+    const sources = new Map<string, string>();
+    for (const c of cells) {
+      const source = edited.includes(c.id) ? c.code : this.registered.get(c.id)?.source;
+      if (source !== undefined) sources.set(c.id, source);
+    }
+    const list: GraphCell[] = [];
+    for (const [id, code] of await this.effectiveCodes(sources, false)) {
+      const a = await this.host.analyze(code);
+      list.push("error" in a ? { id, code, error: a.error } : { id, code, analysis: a });
+    }
+    const graph = new NotebookGraph(list);
+    graph.setFiles(this.files);
+    graph.setShown(this.shown);
+    return graph;
+  }
+  // (graphNow for the action in progress, when it runs cells while others wait "changed"; else null)
+  private asNow: NotebookGraph | null = null;
+  // Whether a cell asked for runs without `p`, a "changed" one above it: only where that one's new code gives it nothing
+  // and its old code never ran here, so left nothing; else it waits, stale.
+  private runsWithout(p: string, id: string): boolean {
+    return !!this.asNow && !this.asNow.parents(id).has(p) && !this.outcome.has(p);
+  }
+
   // (refresh: Run stale's action, the person's "run everything stale")
   private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], refresh = false): Promise<RunReport> {
     if (this.actionSession !== this.session) return this.report([], [], [], []);
@@ -1072,7 +1114,15 @@ export class Reactive {
     const cells = this.host.cells();
     const present = new Set(cells.map((c) => c.id));
     ids = ids.filter((id) => present.has(id));
-    // (never-run cells the cells run need, by their text now: submitted with them, so that they run first)
+    // (never-run cells the cells run need, by their text now: submitted with them, so that they run first; so is a
+    // "changed" one, whatever way they need it: a name it defines or changes in place, a file, an output)
+    const waiting = [...this.byHand(cells)].filter(([, why]) => why === "changed").map(([id]) => id);
+    pending = [...pending, ...waiting];
+    this.asNow = waiting.length && ids.length ? await this.graphNow([...ids, ...pending], cells) : null;
+    if (this.asNow) {
+      const above = this.asNow.closure(ids, { children: false, inclusive: false });
+      ids = [...ids, ...waiting.filter((id) => !ids.includes(id) && above.has(id))];
+    }
     if (pending.length && ids.length) ids = [...ids, ...(await this.upstream(ids, pending, cells)).pending];
     const before = new Set(this.graph.ids);
     const errorsBefore = new Set(this.errors.keys());
@@ -1099,6 +1149,7 @@ export class Reactive {
       if (ids.includes(c.id)) {
         sources.set(c.id, c.code);
         versions.set(c.id, c.version);
+        if (!c.manual) this.wasManual.delete(c.id);
       } else if (this.registered.has(c.id)) sources.set(c.id, this.registered.get(c.id)!.source);
     }
     const eff = await this.effectiveCodes(sources);
@@ -1124,6 +1175,7 @@ export class Reactive {
       for (const n of [...(this.registered.get(id)!.analysis?.mutations ?? []), ...(this.registered.get(id)!.analysis?.deleted ?? []), ...(this.registered.get(id)!.analysis?.unbinds ?? [])]) oldMutations.add(n);
       if (!this.errors.has(id)) for (const n of this.defsOf(id)) { forgetNow.add(n); forgetCells.add(id); }
       this.registered.delete(id);
+      this.wasManual.delete(id);
       this.stale.delete(id);
       this.times.delete(id);
       this.outcome.delete(id);
@@ -1225,11 +1277,12 @@ export class Reactive {
     // others stay stale, saying why. execute holds the final set to the plan, whatever adds to it.
     this.planned = new Map();
     if (refresh) {
-      const manualCells = new Set(cells.filter((c) => c.manual).map((c) => c.id)), want = new Set<string>();
+      const byHand = this.byHand(cells), want = new Set<string>();
       for (const id of required) {
-        if (!manualCells.has(id) && this.stale.has(id)) want.add(id);
-        // (a manual one stays stale, said again: the page shows it queued until a cell's state comes back)
-        else if (manualCells.has(id) && this.stale.has(id)) this.markStale(id, "manual");
+        if (!byHand.has(id) && this.stale.has(id)) want.add(id);
+        // (a manual one, or one whose new code nobody has run (byHand), stays stale, said again: the page shows it queued
+        // until a cell's state comes back)
+        else if (this.stale.has(id)) this.markStale(id, byHand.get(id)!);
       }
       const plan = this.refreshPlan(want, cells);
       for (const [id, w] of plan.why) this.markStale(id, "module", w);
@@ -1297,10 +1350,13 @@ export class Reactive {
         for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) { this.markStale(id, "ancestor"); dropped.push(id); }
       }
     }
-    const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
-    // optional cells not run: manual ones, and everything downstream of them
+    const byHand = this.byHand();
+    // optional cells not run: manual ones, and everything downstream of them (a "changed" one not even where a cell
+    // asked for reads it: runsWithout)
     const held = new Set<string>();
-    for (const id of optional) if ((manual.has(id) || this.moduleStale.has(id)) && !all) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
+    const off = optional.filter((id) => (byHand.has(id) || this.moduleStale.has(id)) && (!all || byHand.get(id) === "changed"));
+    for (const [id, why] of byHand) if (why === "changed" && required.delete(id)) off.push(id);
+    for (const id of off) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
     // and those downstream of a stale cell not run now (a manual one left stale before, one over the budget): run, they
     // would use its old values, and look current
     const running = new Set([...required, ...optional.filter((id) => !held.has(id))]);
@@ -1313,11 +1369,11 @@ export class Reactive {
     const stale = new Set<string>(dropped);
     for (const id of left) {
       stale.add(id);
-      if (!this.stale.has(id)) this.markStale(id, manual.has(id) ? "manual" : "ancestor");
+      if (!this.stale.has(id)) this.markStale(id, byHand.get(id) ?? "ancestor");
     }
     for (const id of held) {
       stale.add(id);
-      this.markStale(id, this.moduleStale.has(id) ? "module" : manual.has(id) ? "manual" : "ancestor");
+      this.markStale(id, byHand.get(id) === "changed" ? "changed" : this.moduleStale.has(id) ? "module" : byHand.get(id) ?? "ancestor");
     }
     for (const id of order) this.host.status(id, { state: "queued" });
     // remote approval: the action's plan, before anything runs (the precount; the person's consent)
@@ -1408,7 +1464,7 @@ export class Reactive {
           else if (!order.includes(p) && this.outcome.get(p) === "stopped") block = { by: p, why: "interrupted" };
           // (a parent that did not run because of another: that one)
           else if (!order.includes(p) && this.outcome.get(p) === "cancelled" && this.cancelledBy.has(p)) block = this.cancelledBy.get(p);
-          else if (stale.has(p)) {
+          else if (stale.has(p) && !(own.has(id) && byHand.get(p) === "changed" && this.runsWithout(p, id))) {
             stale.add(id);
             this.markStale(id, "ancestor");
             block = undefined;
