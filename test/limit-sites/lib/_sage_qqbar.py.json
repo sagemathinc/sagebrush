@@ -38,5 +38,10 @@
   "class": "3",
   "owner": "algebraic numbers",
   "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: _from_nf_element :: raise NotImplementedError(\"%r of %r as an algebraic number is not available in sagebrush yet\" % (x, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "a field of degree 3 or more whose root is not stored; none is constructed today"
  }
 }

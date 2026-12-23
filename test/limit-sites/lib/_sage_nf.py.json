@@ -1,4 +1,9 @@
 {
+ "lib/_sage_nf.py ::  :: _FIELD_OPTIONS = (\"embedding\", \"check\", \"latex_name\", \"latex_names\", \"assume_disc_small\", \"maximize_at_primes\", \"structure\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "the names of Sage's options of NumberField and QuadraticField, not a cap: nothing is refused"
+ },
  "lib/_sage_nf.py ::  :: _QUADRATIC_FORMS_CHECK_LIMIT = 10**5 #0": {
   "class": "3",
   "owner": "number fields",

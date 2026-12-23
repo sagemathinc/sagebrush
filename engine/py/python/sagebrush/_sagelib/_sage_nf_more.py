@@ -591,7 +591,7 @@ class RationalValueMethods:
             (a - 1, 3)
         """
         K = self.parent()
-        if isinstance(self, NumberFieldElement) and K._n > 2 and _nf_embedded(K) and not _nf_real(K):
+        if isinstance(self, NumberFieldElement) and K._n > 2 and not self._is_rational() and _nf_embedded(K) and not _nf_real(K):
             return self.abs()
         if isinstance(self, NumberFieldElement) and K._n == 2 and not self._is_rational() and _nf_embedded(K) and not _nf_real(K):
             # (the square root of the norm: a rational number, or in SR)

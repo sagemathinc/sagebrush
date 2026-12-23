@@ -2392,7 +2392,7 @@ class UnitGroup:
         return self._K
 
 
-def NumberField(polynomial, name=None, names=None, check=True, embedding=None, **kwds):
+def NumberField(polynomial, name=None, names=None, **kwds):
     """K.<a> = NumberField(x^3 - 2): the number field defined by an
     irreducible polynomial over Q, a its root (class groups and units by
     Buchmann's algorithm, proven by default, see lib/_erh.py). A non-monic or
@@ -2440,17 +2440,21 @@ def NumberField(polynomial, name=None, names=None, check=True, embedding=None, *
     mpoly = _sys.modules.get("_sage_mpoly")
     if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
-    _known_options("NumberField", kwds)
+    embedding = _embedding_option("NumberField", kwds, None)
     if embedding is None or embedding is False:
         return _unique(NumberField_absolute(polynomial, str(name)))
     return _more()._embedded_field(NumberField_absolute(polynomial, str(name)), embedding)
 
 
-def _known_options(name, kwds):
-    # (an option that changes the field was dropped without a word: embedding=)
+_FIELD_OPTIONS = ("embedding", "check", "latex_name", "latex_names", "assume_disc_small", "maximize_at_primes", "structure")
+
+
+def _embedding_option(name, kwds, default):
+    """The option embedding= of a field's constructor.  (Options were all dropped without a word, this one too.)"""
     for k in kwds:
-        if k not in ("latex_name", "latex_names", "assume_disc_small", "maximize_at_primes", "structure"):
+        if k not in _FIELD_OPTIONS:
             raise TypeError("%s() got an unexpected keyword argument %r" % (name, k))
+    return kwds.get("embedding", default)
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls
@@ -2468,7 +2472,7 @@ def _unique(K):
     return K
 
 
-def QuadraticField(D, name="a", check=True, embedding=True, latex_name="sqrt", names=None, **kwds):
+def QuadraticField(D, name="a", names=None, **kwds):
     """K.<a> = QuadraticField(D): Q(sqrt(D)), printed with Sage's embedding: a is the positive square root, or
     the positive one of -D times I; with embedding=z the root nearest to the number z; with embedding=None a
     has no value.
@@ -2498,7 +2502,7 @@ def QuadraticField(D, name="a", check=True, embedding=True, latex_name="sqrt", n
     D = int(D)
     if D == 1 or _sa().is_square(D):
         raise ValueError("D must not be a square")
-    _known_options("QuadraticField", kwds)
+    embedding = _embedding_option("QuadraticField", kwds, True)
     if embedding is None or embedding is False:
         return _unique(NumberField_absolute([-D, 0, 1], str(name)))
     if embedding is not True:
