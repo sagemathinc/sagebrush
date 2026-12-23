@@ -40,9 +40,11 @@ __all__ = [
     "ModularForms",
     "CuspForms",
     "Gamma0",
+    "Gamma1",
     "Cusp",
     "DirichletGroup",
     "EllipticCurve",
+    "EllipticCurve_from_j",
     "Newforms",
     "newform_orbits",
     # Hilbert modular forms over Q(sqrt(5)) (engine/hmf; PSAGE's names)

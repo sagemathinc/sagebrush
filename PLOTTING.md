@@ -68,6 +68,8 @@ g.show(gridlines=True, figsize=(7, 3)); g.save('cubic.svg')
   at any `dpi`. Use SVG for embedded images or characters outside the PDF
   writer's Latin-1, Greek and common math symbols.
 - `.eps`, `.pgf`, `.ps` and `.sobj` raise `NotImplementedError`.
+  So does a name without an extension (`g.save('report')`), which Sage
+  writes to `report.sobj`: a file named `report` is left as it is.
   Unknown extensions raise Sage's `ValueError`.
 - Expressions come from Sagebrush's own symbolic engine (Rust,
   `engine/sym`): `var('y z')`, `x`, `pi`, `e`, `sin`, `exp`, `sqrt` and the
