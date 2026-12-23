@@ -472,6 +472,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.
 
+`expm` in `lib/scipy/linalg.py` chooses its degree and scaling as SciPy 1.18.1's
+`scipy/linalg/src/_matfuncs_expm.c` does (Al-Mohy and Higham's algorithm of
+2009), and takes a triangular matrix's first two diagonals from the
+exponentials themselves, as it does.
+
 `lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
 validation, pairwise kernels, k-d tree construction and queries, Procrustes
 analysis and spherical interpolation (scipy/spatial/distance.py, src/,
@@ -525,6 +530,42 @@ polynomial evaluators, Gauss quadrature conventions and spherical Bessel
 reflection follow SciPy 1.18.1's orthogonal_eval, _orthogonal and
 _spherical_bessel modules. Additional scalar kernels are ported from
 xsf, SciPy's special-function library (below).
+
+The `gaussian_kde` class in `lib/scipy/stats.py` adapts SciPy 1.18.1's
+`scipy/stats/_kde.py` (Copyright 2004-2005 by Enthought, Inc.) and
+`_stats.pyx`. The integration routines in `lib/scipy/_kde_box.py` adapt
+`scipy/stats/_qmvnt.py`, `_qmvnt_cy.pyx` and the bivariate normal integral
+from `xsf/stats.h` (xsf license below). The multivariate normal integration
+code carries the following notice.
+
+```
+Copyright (C) 2013, Alan Genz,  All rights reserved.
+Python implementation is copyright (C) 2022, Robert Kern,  All rights
+reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided the following conditions are met:
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the
+     distribution.
+  3. The contributor name(s) may not be used to endorse or promote
+     products derived from this software without specific prior
+     written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 `lib/_scipy_stats_py.py` follows SciPy 1.18's `scipy/stats`: the formulas
 and argument handling of its statistics functions (`_stats_py.py` and
@@ -595,7 +636,14 @@ docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
 `CubicHermiteSpline`, `PchipInterpolator`, `pchip_interpolate` and
 `CubicSpline` (`_cubic.py`), with `PPoly`'s evaluation, `fix_continuity`
 and `integrate` (`_ppoly.pyx`) as numpy loops, so that results are SciPy's.
-Its tridiagonal solve translates LAPACK's dgtsv (3.12), under LAPACK's
+The Bernstein polynomials, real roots and Akima interpolators also follow
+SciPy 1.18.1's `_interpolate.py`, `_ppoly.pyx` and `_cubic.py`.
+`lib/scipy/_bsplines.py` and `lib/scipy/_fitpack.py` port the B-spline
+algorithms and procedural interface from `_bsplines.py`, `_fitpack_py.py`,
+`_fitpack_impl.py` and `src/__fitpack.cc`, including Paul Dierckx's FITPACK
+(Netlib) as translated to C in SciPy 1.18.1's `src/dfitpack.c`.
+The tridiagonal solve, band elimination and QR rotations follow LAPACK's
+dgtsv, gbsv and dlartg, under LAPACK's
 license:
 
 ```
