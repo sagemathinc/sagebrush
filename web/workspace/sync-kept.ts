@@ -8,9 +8,10 @@
 //   run, a read that fails) and it is the person's: adopted as every other entry is.
 // - The list of them is `meta`'s KEPT; the capture leaves them out, the view places one beside a confirmed entry of its
 //   name as if its create were waiting (sync-view.ts), and DocSync neither pulls nor sends their contents (doc-sync.ts).
-// - The first change ends it: a save (any tab's: watchKept looks at the stored content again after each, and at every
-//   connection, which covers those made while no client ran), or any op of this browser's on it (Workspace.log).  Both
-//   take it off the list and log its `create`, in one transaction, so it goes up from there as a new notebook does.
+// - The first change ends it: a save (any tab's: every tab's owner watches, watchKept, and looks at the stored content
+//   after each and when it starts, which covers those made while none ran), or any op of this browser's on it
+//   (Workspace.log).  Both take it off the list and log its `create`, in one transaction, so it goes up from there as a
+//   new notebook does, whichever tab holds the connection.
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
@@ -79,79 +80,113 @@ async function asMade(w: Workspace, e: Entry | undefined, first = false): Promis
   } finally { hdb.close(); }
 }
 
-const entryNow = (w: Workspace, ref: string) => inTx(w.ws, "entries", "readonly", async (tx) => (await entriesOf(tx)).byIdent(ref));
-
-/** What a namespace's first sync may keep back: those kept until now, and those `found` to be as a first visit made
- * them, with the latest op looked at.  None found once another namespace of this browser's has synced: it may be there. */
-type Picked = { known: string[]; found: string[]; upTo: number };
-export async function pickKept(w: Workspace): Promise<Picked> {
-  const { list, before } = await inTx(w.ws, "meta", "readonly", async (tx) => {
-    const meta = tx.objectStore("meta");
-    const keys = (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync;", false, true)))) as string[];
-    return { list: await keptIn(meta), before: keys.some((k) => k.endsWith(":scanned")) };
-  });
-  // (one kept until now and changed since: its create logged first, for every namespace of this browser's)
-  const known: string[] = [];
-  for (const ref of list) {
-    if (await asMade(w, await entryNow(w, ref))) known.push(ref);
-    else await w.releaseKept(ref);
-  }
+/** Lets a kept notebook sync unless it is still as it was made: a read that fails lets it too. */
+async function recheck(w: Workspace, ref: string): Promise<void> {
   try {
+    if (await asMade(w, await inTx(w.ws, "entries", "readonly", async (tx) => (await entriesOf(tx)).byIdent(ref)))) return;
+  } catch (e) {
+    console.warn("sync: the first visit's notebook not read, so it syncs as any other:", e);
+  }
+  await w.releaseKept(ref);
+}
+
+/** What a namespace's first sync may keep back beside those kept until now: those `found` to be as a first visit made
+ * them, with the latest op looked at.  None once another namespace of this browser's has synced: it may be there.
+ * Those kept until now and changed since are let go first, their create logged for every namespace of this browser's
+ * (one that couldn't be stays listed, for watchKept to try again). */
+type Picked = { found: string[]; upTo: number };
+export async function pickKept(w: Workspace): Promise<Picked> {
+  try {
+    const { list, before } = await inTx(w.ws, "meta", "readonly", async (tx) => {
+      const meta = tx.objectStore("meta");
+      const keys = (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync;", false, true)))) as string[];
+      return { list: await keptIn(meta), before: keys.some((k) => k.endsWith(":scanned")) };
+    });
+    for (const ref of list) await recheck(w, ref);
     let upTo = 0;
     const found: string[] = [];
     for (const name of before ? [] : Object.keys(MADE)) {
       const e = await w.stat(`/${name}.ipynb`);
-      if (e?.ref && !known.includes(e.ref) && (await asMade(w, e, true))) found.push(e.ref);
+      if (e?.ref && !list.includes(e.ref) && (await asMade(w, e, true))) found.push(e.ref);
     }
     // (moved, put in Trash and back, …: any op of this browser's on it but the one that made it)
     const made = new Map<string, number>();
     for (let page: Op[]; found.length && (page = await w.opsPage(upTo, 500)).length; upTo = page[page.length - 1].seq!)
       for (const o of page) if (o.ref && found.includes(o.ref) && o.origin !== "server") made.set(o.ref, (made.get(o.ref) ?? 0) + (o.op === "adopt" ? 1 : 2));
-    return { known, found: found.filter((r) => made.get(r) === 1), upTo };
+    return { found: found.filter((r) => made.get(r) === 1), upTo };
   } catch (e) {
     console.warn("sync: the first visit's notebook not read, so it syncs as any other:", e);
-    return { known, found: [], upTo: 0 };
+    return { found: [], upTo: 0 };
   }
 }
-/** The list `p` makes, in capture's `start` transaction (with meta and ops): less those an op of this browser's was made
+/** `p` added to the list, in capture's `start` transaction (with meta and ops): less those an op of this browser's was made
  * on since they were looked at. */
 export async function keepPicked(tx: IDBTransaction, p: Picked): Promise<void> {
   const meta = tx.objectStore("meta"), still = await keptIn(meta);
   const since = p.found.length ? ((await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(p.upTo, true)))) as Op[]) : [];
-  putKept(meta, [...p.known.filter((r) => still.includes(r)), ...p.found.filter((r) => !since.some((o) => o.ref === r && o.origin !== "server"))]);
+  putKept(meta, [...still, ...p.found.filter((r) => !since.some((o) => o.ref === r && o.origin !== "server"))]);
 }
 
-/** How long a look that failed (the workspace busy) waits to be made again. */
+const channelOf = (w: Workspace) => new BroadcastChannel("sagebrush-first-visit:" + w.ws.name);
+/** Every tab's watch told to look at the list, and each one on it, again (by the connection's holder, once its capture
+ * has ended). */
+export function tellKept(w: Workspace) {
+  const ch = channelOf(w);
+  ch.postMessage(1);
+  ch.close();
+}
+
+/** How long a release that failed (the workspace busy) waits to be tried again. */
 const AGAIN_MS = 5000;
-/** Looks at each kept notebook now and after every save of it, in any tab, and lets it sync once it isn't as it was made
- * (`released`: told then, and when an op of this browser's did).  Subscribed before the first look, so a save made
- * meanwhile is seen by one or the other.  Resolves how to stop. */
-export async function watchKept(w: Workspace, released: (ref: string) => void): Promise<() => void> {
-  const subs = new Map<string, () => void>();
+/** Looks at each kept notebook now and after every save of it, in any tab, and lets it sync once it isn't as it was made,
+ * or can't be read.  Every tab watches, whichever holds sync's connection: that may be an older build's, which knows
+ * nothing of the list and only sends the `create` logged (once: releaseKept takes it off the list with it).
+ * `released`: told when one no longer is on the list, whoever took it off; `waiting`: how many should sync and couldn't
+ * be let yet.  Returns how to stop. */
+export function watchKept(w: Workspace, released: (ref: string) => void, waiting: (n: number) => void): () => void {
+  const subs = new Map<string, () => void>(), failed = new Map<string, ReturnType<typeof setTimeout>>();
   let over = false;
-  const done = (ref: string) => {
-    subs.get(ref)?.();
-    if (subs.delete(ref)) released(ref);
-  };
-  const look = async (ref: string): Promise<void> => {
-    if (over || w.closed || !subs.has(ref)) return;
-    try {
-      if (await asMade(w, await entryNow(w, ref))) return;
-      await w.releaseKept(ref);
-      done(ref);
-    } catch (e) {
-      console.warn("sync: the first visit's notebook, looked at again shortly:", e);
-      setTimeout(() => void look(ref), AGAIN_MS);
+  // (`f` for `what`, tried again until it works; subscribed before the first look, so a save made meanwhile is seen by
+  // one or the other)
+  const attempt = async (what: string, f: () => Promise<void>): Promise<void> => {
+    if (over || w.closed) return;
+    clearTimeout(failed.get(what));
+    let again = false;
+    try { await f(); } catch (e) {
+      console.warn("sync: the first visit's notebook, tried again shortly:", e);
+      again = true;
     }
+    if (over) return;
+    clearTimeout(failed.get(what));
+    if (again) failed.set(what, setTimeout(() => void attempt(what, f), AGAIN_MS));
+    else failed.delete(what);
+    waiting(failed.size);
   };
-  const refs = await keptNow(w);
-  if (!refs.length) return () => {};
-  const unwatch = w.watch((c) => { for (const o of c.ops) if (o.ref && o.origin !== "server") done(o.ref); });
-  for (const ref of refs) subs.set(ref, new IdbStore(w.main!, ref).subscribe(() => void look(ref)));
-  await Promise.all(refs.map(look));
+  const look = (ref: string) => attempt(ref, async () => {
+    if (subs.has(ref)) await recheck(w, ref);
+  });
+  const list = (again = false) => attempt("", async () => {
+    const refs = await keptNow(w);
+    if (over) return;
+    for (const [ref, off] of [...subs]) if (!refs.includes(ref)) {
+      off();
+      subs.delete(ref);
+      released(ref);
+    }
+    for (const ref of refs) {
+      const had = subs.has(ref);
+      if (!had) subs.set(ref, new IdbStore(w.main!, ref).subscribe(() => void look(ref)));
+      if (!had || again) void look(ref);
+    }
+  });
+  const unwatch = w.watch(() => void list()), ch = channelOf(w);
+  ch.onmessage = () => void list(true);
+  void list();
   return () => {
     over = true;
     unwatch();
+    ch.close();
+    for (const t of failed.values()) clearTimeout(t);
     for (const off of subs.values()) off();
   };
 }

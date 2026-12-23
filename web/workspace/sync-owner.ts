@@ -30,7 +30,7 @@ import type { Workspace } from "./api";
 import { req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
-import { keptNow } from "./sync-kept";
+import { keptNow, watchKept } from "./sync-kept";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
@@ -107,6 +107,9 @@ export class SyncOwner {
   private unsent = 0;
   private unsentMore = false;
   private unwatch: (() => void) | null = null;
+  // (a first visit's notebooks kept off sync, watched in every tab; how many should sync and couldn't be let yet)
+  private unkept: (() => void) | null = null;
+  private stuck = 0;
   private counting: Promise<void> | null = null;
   private countAgain = false;
   // (the next read, scheduled after one that stopped at UNSENT.visit)
@@ -149,7 +152,8 @@ export class SyncOwner {
     const h = this.holder;
     const v: { from: "holder" | "own"; s: Snapshot } = this.life && h?.snapshot && this.lockHeld && !this.isHolder() ? { from: "holder", s: h.snapshot } : { from: "own", s: this.own };
     // (this browser's changes not sent, whoever's snapshot is shown: the database is the same)
-    if (this.unsent > 0 || this.unsentMore) v.s = { ...v.s, unsent: this.unsent, ...(this.unsentMore ? { unsentMore: true } : {}) };
+    const unsent = this.unsent + (this.leaseNs ? this.stuck : 0);
+    if (unsent > 0 || this.unsentMore) v.s = { ...v.s, unsent, ...(this.unsentMore ? { unsentMore: true } : {}) };
     return v;
   }
   /** Counts this browser's changes not sent (the outbox's records and the ops past the scan watermark), and says so
@@ -218,6 +222,7 @@ export class SyncOwner {
   start(): this {
     this.suspended = false;
     this.openLife();
+    this.watchFirst();
     if (!this.unwatch) this.unwatch = this.w.watch(() => void this.recount());
     if (!this.unhook && typeof addEventListener === "function") {
       const hide = () => this.suspend();
@@ -250,6 +255,8 @@ export class SyncOwner {
     if (this.countOn) clearTimeout(this.countOn);
     this.countOn = null;
     void this.stopClient();
+    this.unkept?.();
+    this.unkept = null;
     this.closeStatus();
     try { this.lifeCh?.close(); } catch {}
     this.lifeCh = null;
@@ -258,6 +265,7 @@ export class SyncOwner {
   resume() {
     this.suspended = false;
     this.openLife();
+    this.watchFirst();
     void this.reconcile();
   }
   /** Ends it (tests, the page closing the workspace): suspended and unhooked. */
@@ -314,6 +322,14 @@ export class SyncOwner {
     });
   }
 
+  /** (sync-kept.ts) Watches the notebooks kept off sync; one let go has its contents sent, if this tab connects. */
+  private watchFirst() {
+    this.unkept ??= watchKept(this.w, (ref) => this.opts.docs?.kick(ref), (n) => {
+      if (n === this.stuck) return;
+      this.stuck = n;
+      this.changed();
+    });
+  }
   private openLife() {
     if (this.lifeCh || typeof BroadcastChannel !== "function") return;
     this.lifeCh = new BroadcastChannel("sagebrush-sync-life:" + this.w.ws.name);
