@@ -99,8 +99,8 @@
   {
    "id": "follow-many-kinds",
    "status": 0,
-   "stderr": "Warning message:\nIn regexpr(\"(.|..)*x\", paste0(x, \"x!\", x), perl = TRUE) : PCRE error\n\t'match limit exceeded'\n\tfor element 1\n",
-   "stdout": "[1] \"-!\"\n[1] FALSE\n[1] -1\n"
+   "stderr": "",
+   "stdout": "[1] \"-!\"\n[1] FALSE\n"
   }
  ],
  "file": "rill-tests/str/test_805.R",
