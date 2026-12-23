@@ -20,7 +20,8 @@ interface Exports {
   dgeqr(c: number, m: number, n: number, v: number, beta: number, q: number, qc: number): void;
   dqtb(v: number, beta: number, m: number, k: number, b: number, nb: number): void;
   dsyev(w: number, n: number, d: number, e: number): number;
-  dgeev(h: number, n: number, w: number, d: number, e: number, ort: number, tmp: number): number;
+  dgeev(h: number, n: number, lo: number, hi: number, z: number, vectors: number, d: number, e: number, work: number): number;
+  dgeev_work(n: number): number;
   dgesvd(a: number, m: number, n: number, u: number, v: number, s: number, e: number, work: number): number;
   vexp(x: number, y: number, n: number, tab: number): void;
   vlog(x: number, y: number, n: number, tab: number): void;
@@ -206,14 +207,14 @@ export function wasmSymEig(A: Float64Array, n: number): { d: Float64Array; W: Fl
   return { d: view(d, n).slice(), W: W.slice() };
 }
 
-// General eigenproblem: eigenvalues d + i e and V^T (Schur vectors turned
-// eigenvectors, before normalization); "noconv" if QR did not converge.
-export function wasmGenEig(A: Float64Array, n: number): { d: Float64Array; e: Float64Array; W: Float64Array } | "noconv" | null {
+// General eigenproblem, as geev() in geev.ts (h: the balanced matrix by columns); "noconv" if QR did not converge.
+export function wasmGenEig(h: Float64Array, n: number, lo: number, hi: number, vectors: boolean):
+  { d: Float64Array; e: Float64Array; z: Float64Array | null } | "noconv" | null {
   if (n < EIG_MIN || !kernels()) return null;
-  const [h, w, d, e, ort, tmp] = layout(n * n, n * n, n, n, n, n);
-  view(h, n * n).set(A);
-  if (K!.dgeev(h, n, w, d, e, ort, tmp)) return "noconv";
-  return { d: view(d, n).slice(), e: view(e, n).slice(), W: view(w, n * n).slice() };
+  const [a, z, d, e, w] = layout(n * n, vectors ? n * n : 0, n, n, K!.dgeev_work(n));
+  view(a, n * n).set(h);
+  if (K!.dgeev(a, n, lo, hi, z, vectors ? 1 : 0, d, e, w)) return "noconv";
+  return { d: view(d, n).slice(), e: view(e, n).slice(), z: vectors ? view(z, n * n).slice() : null };
 }
 
 // SVD of the m x n (m >= n) matrix A: U's n columns, S (n), V's n columns,

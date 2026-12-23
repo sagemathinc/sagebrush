@@ -335,7 +335,11 @@ def _eig(a, balance=True):
 
 
 def _eigvals(a, balance=True):
-    return _eig(a, balance)[0]
+    """_eig's eigenvalues, the same bits, without the eigenvectors' work"""
+    a = _float(a)
+    _square(a)
+    nobalance = not balance
+    return _stacked(lambda m: _L.eigvals(m, nobalance), a, empty=lambda m, n, dt: ((n,), dt))
 
 
 def eig(a):
@@ -358,7 +362,9 @@ def eigvals(a):
         # (complex matrices' own module, loaded on the first complex call)
         from numpy._linalg_complex import ceigvals
         return ceigvals(a)
-    return eig(a)[0]
+    # (complex64 for float32, as NumPy's)
+    t = _np.complex64 if a.dtype == _np.float32 else _np.complex128
+    return _np.asarray(_eigvals(a)).astype(t)
 
 
 def eigh(a, UPLO="L"):

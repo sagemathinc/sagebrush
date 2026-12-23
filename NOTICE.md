@@ -1614,11 +1614,17 @@ Sagebrush and licensed under MIT OR Apache-2.0:
 its first version, so it is not covered: it is not ported unless she also
 gives permission. Nothing else in PSAGE is covered.
 
-### LAPACK 3.12.0 (modified BSD)
+### LAPACK 3.12 (modified BSD)
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
-LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python. Its license:
+LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
+
+`kernels/src/geev.rs`, `src/runtime/geev.ts` and the balancing and normalization in
+`src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
+DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
+DLAPY2, DLARTG, IPARMQ) from the reference LAPACK 3.12.1 Fortran sources (tag v3.12.1) to Rust and TypeScript, for
+the eigenvalues of a general real matrix in the order NumPy gives them. Its license:
 
     Copyright (c) 1992-2023 The University of Tennessee and The University
                             of Tennessee Research Foundation.  All rights

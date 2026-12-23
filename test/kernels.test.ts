@@ -58,6 +58,14 @@ for shape in [(40, 9), (9, 40), (300, 8), (17, 12)]:
     rec(*np.linalg.qr(a, mode="complete"))
     rec(*_qtb(a, np.sin(np.arange(shape[0] * 2.0)).reshape(-1, 2), True))
     rec(np.linalg.pinv(a), np.linalg.lstsq(a, np.arange(shape[0] * 1.0), rcond=None)[0])
+# (eig past 75 rows: the multishift QR algorithm, and past 150 its blocked updates; eigvals gives eig's bits)
+rs = np.random.RandomState(3)
+for n in [2, 5, 30, 76, 90, 160]:
+    for a in [rs.standard_normal((n, n)), np.diag(np.ones(n - 1), -1) + np.outer(np.eye(n)[0], rs.standard_normal(n))]:
+        w, v = np.linalg.eig(a)
+        rec(w.real, w.imag, v.real, v.imag)
+        assert w.tobytes() == np.linalg.eigvals(a).tobytes()
+        assert np.abs(a @ v - v * w).max() < 1e-12
 x = np.linspace(0, 1, 1000)
 rec(np.polyfit(x, np.sin(x), 9), np.roots(np.arange(1.0, 15.0)))
 for n in [64, 96, 250, 343, 1331, 2310, 4096, 1009]:

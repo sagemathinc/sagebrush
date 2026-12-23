@@ -1,5 +1,6 @@
 //! WebAssembly SIMD kernels for sagebrush's numpy (src/runtime/numpy*.ts):
-//! matmul and LU here, QR, eigenproblems and the SVD in eigen.rs, the FFT
+//! matmul and LU here, QR, the symmetric eigenproblem and the SVD in
+//! eigen.rs, the general eigenproblem (LAPACK's dgeev) in geev.rs, the FFT
 //! (NumPy's pocketfft) in the crate kernels/pocketfft, glibc's exp and log
 //! over arrays in libm.rs, correctly rounded sin and cos in crsin.rs, radix
 //! sorts in sort.rs, numpy.random's generators in random.rs.
@@ -16,6 +17,7 @@ use core::arch::wasm32::*;
 
 mod crsin;
 mod eigen;
+mod geev;
 mod libm;
 mod random;
 mod sort;
