@@ -104,6 +104,11 @@
   "owner": "univariate polynomials (engine)",
   "reason": "Test code: the xgcd reservation measured against a counting allocator; refuses nothing itself."
  },
+ "engine/web/tests/bin_alloc.rs :: poly_xgcd_allocates_only_within_its_reservations :: let bits = zpoly::max_bits(&a) + zpoly::max_bits(&b); #1": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Test code: the xgcd reservation measured against a counting allocator; refuses nothing itself."
+ },
  "engine/web/tests/bin_alloc.rs :: powmod_and_irreducibility_allocate_only_within_their_reservations :: (101, 10, vec![u64::MAX; POWMOD_MAX_EXP], 9), #0": {
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",

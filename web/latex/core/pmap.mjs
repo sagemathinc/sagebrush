@@ -21,6 +21,8 @@ function mix(a, b) {                     // 32-bit mix of two 32-bit ints
 export function valueHash(v) {
   if (typeof v === "number") return mix(v | 0, (v / 4294967296) | 0);
   if (v === undefined || v === null) return 0;
+  // (a string's own hash: state such as the class's name or a format's text, told apart by value)
+  if (typeof v === "string") return strHash("s:" + v) >>> 0;
   return v.vh >>> 0;
 }
 function entryHashes(kh, v) {

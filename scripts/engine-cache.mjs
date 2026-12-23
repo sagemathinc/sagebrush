@@ -104,7 +104,7 @@ const gitIn = (root) => (args, opts = {}) =>
 export function sourceKey(root = ROOT, env = process.env) {
   const git = gitIn(root);
   const h = createHash("sha256");
-  h.update("engine-source v2\n");
+  h.update("engine-source v3\n");
   h.update(`RUSTFLAGS ${env.RUSTFLAGS ?? ""}\n`); // (the builds pass it to rustc)
   sourceIds(root, "HEAD").forEach((id, i) => h.update(`${SOURCE_PATHS[i]} ${id}\n`));
   const specs = sourcePathspecs(root);

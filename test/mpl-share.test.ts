@@ -27,8 +27,8 @@ def counts(fig):
     out = []
     for ax in fig.axes:
         s = _graphics.render_svg([(ax._panel(), (0, 0, 1, 1))], 400, 300)
-        x = len(re.findall(r'<text x="[^"]*" y="[^"]*" text-anchor="middle"( dominant-baseline="central" transform="[^"]*")?>', s))
-        y = len(re.findall(r'<text x="[^"]*" y="[^"]*" text-anchor="end" dominant-baseline="middle">', s))
+        x = len(re.findall(r'<text x="[^"]*" y="[^"]*" text-anchor="middle"( dy="0.346em" transform="[^"]*")?>', s))
+        y = len(re.findall(r'<text x="[^"]*" y="[^"]*" text-anchor="end" dy="0.26em">', s))
         ticks = len(re.findall(r'v4', s))
         out.append((x > 0, y > 0, ticks))
     return out

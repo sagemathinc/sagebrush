@@ -76,7 +76,7 @@ def operand(v, d, T, checked=True):
 
 
 def _torch_dt(v, T):
-    return v.dtype if isinstance(v, T.Tensor) else None
+    return v.dtype if isinstance(v, T.Tensor) else T.bool if isinstance(v, T._torch_bool) else None
 
 
 _torch_BOOL_REFUSED = {"floordiv": '"div_floor_cpu"', "mod": '"remainder_cpu"', "pow": '"pow"'}
@@ -87,21 +87,37 @@ _torch_MASK = ("Subtraction, the `-` operator, with a bool tensor is not support
 def binary(op, x, y, T, alpha=NO_ALPHA):
     """x op y (x + alpha * y for add and sub) for a tensor and a tensor or Python number (either side): the numpy
     array of the result and its dtype."""
+    x, y = T._torch_number(x), T._torch_number(y)
+    if alpha is not NO_ALPHA:
+        if isinstance(alpha, T.Tensor) and not alpha.dim():
+            alpha = alpha.item()
+        alpha = T._torch_real64(alpha)
+        if T._torch_scalar_dtype(alpha) is None:
+            raise TypeError("%s(): argument 'alpha' must be Number, not %s" % (op, type(alpha).__name__))
     d = result_type((x, y), T)
-    broadcast_check([np.shape(x._torch_a if isinstance(x, T.Tensor) else x),
-                     np.shape(y._torch_a if isinstance(y, T.Tensor) else y)])
     if op == "sub" and (d is T.bool or T.bool in (_torch_dt(x, T), _torch_dt(y, T))):
         if _torch_dt(x, T) is T.bool and _torch_dt(y, T) is T.bool:
             raise NotImplementedError("Subtraction, the `-` operator, with two bool tensors is not supported. Use "
                                       "the `^` or `logical_xor()` operator instead.")
         raise NotImplementedError(_torch_MASK)
+    broadcast_check([x._torch_a.shape if isinstance(x, T.Tensor) else (),
+                     y._torch_a.shape if isinstance(y, T.Tensor) else ()])
     if d is T.bool and op in _torch_BOOL_REFUSED:
         raise NotImplementedError("%s not implemented for 'Bool'" % _torch_BOOL_REFUSED[op])
     if alpha is not NO_ALPHA:
-        if d._torch_kind in "biu" and isinstance(alpha, T._torch_float):
+        if d._torch_kind in "biu" and isinstance(alpha, (T._torch_float, complex)):
             raise RuntimeError("For integral input tensors, argument alpha must not be a floating point number.")
         if type(alpha) is T._torch_bool and d is not T.bool:
             raise RuntimeError("Boolean alpha only supported for Boolean results.")
+        if isinstance(alpha, complex) and not d.is_complex:
+            raise RuntimeError("For non-complex input tensors, argument alpha must not be a complex number.")
+        if op == "sub":
+            # (subtraction adds -alpha, which is what must fit; -2^63 has no negative in int64, where it is its own
+            # modulo 2^64; PyTorch keeps it for a float result too, with the wrong sign)
+            alpha = -alpha if d is not T.int64 or alpha != -9223372036854775808 else alpha
+            op = "add"
+        if not T._torch_fits(d, alpha):
+            T._torch_overflow(d)
     if op == "truediv" and d._torch_kind in "biu":
         d = T.get_default_dtype()
     if op in ("and", "or", "xor") and d._torch_kind in "fc":
@@ -117,23 +133,24 @@ def binary(op, x, y, T, alpha=NO_ALPHA):
     e = result_type((x, y), T) if cmp or op == "truediv" else d
     if op == "truediv":
         e = d
-    xa, ya = operand(x, e, T, op == "pow"), operand(y, e, T, op == "pow")
+    # (pow's exponent is checked for an integer dtype only, and its base never)
+    with np.errstate(all="ignore"):
+        xa, ya = operand(x, e, T, False), operand(y, e, T, op == "pow" and e._torch_kind in "biu")
     if op in ("floordiv", "mod") and e._torch_kind in "iu" and np.asarray(xa).size and np.any(ya == 0):
         raise RuntimeError("ZeroDivisionError")
     with np.errstate(all="ignore"):
-        if alpha is not NO_ALPHA and op in ("add", "sub"):
-            sign = 1 if op == "add" else -1
+        if alpha is not NO_ALPHA:
             if e._torch_kind == "f":
                 # (alpha cast to the dtype first, then a + alpha * b one fused multiply-add in the dtype, as
                 # PyTorch's kernel: float16/bfloat16 computed in float32)
                 w = np.float64 if e._torch_np == np.float64 else np.float32
-                al = float(np.asarray(sign * alpha).astype(e._torch_np if w == np.float64 else np.float32))
+                al = float(np.asarray(alpha).astype(e._torch_np if w == np.float64 else np.float32))
                 r = _torch_fma_add(xa, al, ya, w)
             elif e._torch_kind == "c":
                 w = np.dtype(e._torch_np)
-                r = xa.astype(w) + (np.asarray(sign * alpha).astype(w) * ya.astype(w))
+                r = xa.astype(w) + (np.asarray(alpha).astype(w) * ya.astype(w))
             else:
-                r = xa + sign * (np.asarray(alpha).astype(np.int64) * ya.astype(np.int64)).astype(e._torch_np)
+                r = np.add(xa, (np.asarray(alpha).astype(np.int64) * ya.astype(np.int64)).astype(e._torch_np))
         elif op == "pow" and e._torch_kind in "iu" and np.any(ya < 0):
             # (an integer to a negative integer power: 1 for 1, +-1 for -1, else 0, as PyTorch's integral pow)
             neg = ya < 0
@@ -307,17 +324,25 @@ def linspace(start, end, steps, dtype, T):
             else T.get_default_dtype()
     if dtype is T.bool:
         raise NotImplementedError('"linspace_cpu" not implemented for \'Bool\'')
+    if not dtype.is_complex and (isinstance(start, complex) or isinstance(end, complex)):
+        raise RuntimeError("torch.linspace(): inferred dtype %s can't be safely cast to passed dtype %s"
+                           % (T.get_default_dtype().to_complex()._torch_c, T._torch_TYPENAME[dtype.name]))
     if steps < 0:
         raise RuntimeError("number of steps must be non-negative")
     if dtype._torch_kind in "iu":
         # (the bounds cast to the dtype first, checked as c10's cast, then the double kernel, truncated)
-        for v in (start, end):
+        for v in (start, end)[:steps]:
             if not T._torch_fits(dtype, v):
                 T._torch_overflow(dtype)
         # (each bound to the dtype as c10's cast does: truncated, then wrapped into it, so -3 in uint8 is 253)
-        start, end = (int(np.array(math.trunc(v), dtype=np.int64).astype(dtype._torch_np)) for v in (start, end))
+        start, end = [int(np.array(math.trunc(v), dtype=np.int64).astype(dtype._torch_np))
+                      for v in (start, end)[:steps]] + [0] * (2 - min(steps, 2))
         work = np.dtype(np.float64)
     else:
+        for v in (start, end)[:steps]:
+            if not T._torch_fits(dtype, v):
+                T._torch_overflow(dtype)
+        start, end = [T._torch_cast(v, dtype).item() for v in (start, end)[:steps]] + [0.0] * (2 - min(steps, 2))
         work = dtype._torch_np
     out = [0.0] * steps
     if steps == 1:

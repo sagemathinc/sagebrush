@@ -180,7 +180,12 @@
   "owner": "univariate polynomials (engine)",
   "reason": "The row norm exponent for the Hadamard bound."
  },
- "engine/web/src/lib.rs :: poly_xgcd :: held = Some(op_reserve(op, xgcd_reservation(size, token).ok_or(\"poly_xgcd: a memory bound too large\")?)?); #0": {
+ "engine/web/src/lib.rs :: poly_xgcd :: .map(|(p, more)| zpoly::max_bits(p) + more); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "part of the bound that the reservation is made from; refuses nothing itself"
+ },
+ "engine/web/src/lib.rs :: poly_xgcd :: held = Some(op_reserve(op, bytes.ok_or(\"poly_xgcd: a memory bound too large\")?)?); #0": {
   "class": "2",
   "disposition": {
    "2": {

@@ -51,7 +51,7 @@ try {
     server = spawn("node", [join(ROOT, "test/store-miniflare-run.mjs"), MF, join(T, "worker.js"), port, crt, key, join(T, "r2")], { stdio: ["ignore", "pipe", "pipe"] });
   } else {
     server = spawn("bun", [join(ROOT, "serve.ts"), "--port", "0", "--data", join(T, "data"), "--key-file", join(T, "keys/store.key"), "--open-create", "--tls-cert", crt, "--tls-key", key],
-      { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SB_STORE_RATE_RPS: "2000", SB_STORE_RATE_BURST: "4000" } });
+      { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SB_STORE_RATE_RPS: "2000", SB_STORE_RATE_BURST: "4000", SB_STORE_PRUNE_GRACE_HOURS: "0" } });
   }
   let serverLog = "";
   server.stderr.on("data", (d) => (serverLog += d));
@@ -184,6 +184,14 @@ try {
     r = sb(rwA, "host-a", ["forget", vol.volume, "--keep-last", "1", "--apply", "--immediate", "--no-push-in-flight", "--json"]);
     ok(r.code !== 0 && r.json?.applied !== true, "sb-cloud forget with an rw token: refused (the prune lease)", r.err || r.json);
     const snapsBefore = (await keys("repo/snapshots/")).length;
+    if (MF) {
+      // (the Worker's prune keeps every repository object younger than 48 h: this run's are all minutes old)
+      r = sb(pr, "hub", ["forget", vol.volume, "--keep-last", "1", "--apply", "--immediate", "--no-push-in-flight", "--json"]);
+      ok((await keys("repo/snapshots/")).length === snapsBefore, "on the Worker, forget with a prune token deletes no snapshot file younger than 48 h", r.err || r.json);
+      const R2w = join(T, "restored-w");
+      r = sb(ro, "restore", ["pull", "--to", R2w, "--json"]);
+      ok(r.code === 0 && same(A, R2w), "…and the volume still pulls", r.err);
+    } else {
     r = sb(pr, "hub", ["forget", vol.volume, "--keep-last", "1", "--apply", "--immediate", "--no-push-in-flight", "--json"]);
     ok(r.code === 0 && r.json?.applied === true && r.json?.counts?.forget >= 1, "sb-cloud forget --apply with a prune token: snapshots forgotten", r.err || r.json);
     const snapsAfter = (await keys("repo/snapshots/")).length;
@@ -198,6 +206,7 @@ try {
     const R2 = join(T, "restored-2");
     r = sb(ro, "restore", ["pull", "--to", R2, "--json"]);
     ok(r.code === 0 && same(A, R2), "after forget and prune: a pull still gives the latest version", r.err);
+    }
   } else {
     console.log("(this sb-cloud has no forget/prune: those rows skipped)");
   }

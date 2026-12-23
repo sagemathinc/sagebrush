@@ -360,6 +360,39 @@ fn poly_xgcd_allocates_only_within_its_reservations() {
             assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
         }
     }
+    // over Q with a common factor, up to a whole argument: the monic gcd is
+    // the result's largest part, and the stages for coprime polynomials
+    // reserve nothing for it
+    for (la, lb, lh, words) in [(1, 1, 2, 0), (1, 1, 300, 40), (1, 3, 200, 20), (3, 2, 200, 20), (2, 9, 1000, 2)] {
+        let h = int_poly(lh, words, &mut s);
+        let (a, b) = (zpoly::mul(&int_poly(la, 1, &mut s), &h), zpoly::mul(&int_poly(lb, 1, &mut s), &h));
+        let mut size = XgcdSize { count: 0, bits: 0 };
+        let x = zpoly::xgcd_monic(&a, &b, &mut |z| { size = z; Ok(()) }).unwrap();
+        let bits = zpoly::max_bits(&a) + zpoly::max_bits(&b);
+        let token = 2 * (size.bits + bits + d.bits()) + 64;
+        let text = 4096 + 8 * (x.h.len() + x.s.len() + x.t.len()) as u64 * (token.div_ceil(8) + 4);
+        let req = format!("{{\"fn\":\"poly_xgcd\",\"a\":\"{}\",\"b\":\"{}\",\"da\":\"{2:}\",\"db\":\"{2:}\"}}", hex(&a), hex(&b), d.to_str_radix(16));
+        let stage = if size.count > 0 { xgcd_reservation(size, token).unwrap() } else { 0 };
+        let bound = 2 * req.len() as u64 + 4096 + 64 * (hex(&a).len() + hex(&b).len()) as u64 + stage.max(text);
+        let base = live();
+        set_peak(base);
+        let out = call(&req);
+        let growth = (peak() - base) as u64;
+        assert!(out.starts_with("{\"ok\":["), "{}", &out[..out.len().min(200)]);
+        eprintln!("poly_xgcd common {la}/{lb} * {lh} words={words}: growth {growth} <= {bound}, reply {}", out.len());
+        assert!(growth <= bound);
+        assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
+    }
+    // (and the result is reserved: with a total that holds the input's
+    // reservation but not the result's, the call is refused, not computed)
+    let h = int_poly(2000, 1, &mut s);
+    let one = format!("{{\"fn\":\"poly_xgcd\",\"a\":\"{0:}\",\"b\":\"{0:}\",\"da\":\"1\",\"db\":\"1\"}}", hex(&h));
+    let input = 4096 + 128 * hex(&h).len() as u64;
+    // (the ledger allows a quarter of the total)
+    sagebrush_web::sb_set_memory_total((4 * (input + 65536)) as f64, 0, 0);
+    let out = call(&one);
+    assert!(!out.starts_with("{\"ok\"") && out.contains("memory"), "{}", &out[..out.len().min(300)]);
+    assert_eq!(sagebrush_web::sb_outstanding_bytes(), held);
     // too large for the total: refused with the typed reply, not computed
     sagebrush_web::sb_set_memory_total((8u64 << 20) as f64, 0, 0);
     let (a, b) = (int_poly(200, 4, &mut s), int_poly(200, 4, &mut s));

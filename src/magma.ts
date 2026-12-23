@@ -277,6 +277,8 @@ export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coeffi
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
+  "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin " +
+  "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent " +
   "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField" +
   " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split(" "));
 /** The Magma name of a Python name made by pyName. */
@@ -2708,7 +2710,7 @@ class Parser {
   /**
    * name< ... >: a constructor (Magma has no `<` operator, so an identifier
    * followed by `<` always starts one).  Records are implemented; the
-   * others (sub, quo, ext, ideal, map, hom, Group, ...) are parsed and
+   * others (quo, Group, ...) are parsed and
    * raise a runtime error until Sagebrush has them.
    */
   ctorExpr(): string {
@@ -2751,8 +2753,8 @@ class Parser {
       const m = this.mapCtor(t.v, `(${lt.line}, ${lt.col})`);
       if (m !== null) return m;
     }
-    if (t.v === "ext") {
-      // ext< F | k, ... >: lib/_magma.py _ext checks the right-hand side
+    if (t.v === "ext" || t.v === "ideal") {
+      // ext< F | k, ... > or ideal< P | f, ... >: the runtime checks the right-hand side
       // (Magma points at the '<')
       const start = this.i, startW = this.witnessDepths.length;
       const base = this.expr();
@@ -2766,7 +2768,7 @@ class Parser {
         }
         const params = this.ctorParams();
         this.expect(">");
-        return this.firstValue(`_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
+        return this.firstValue(`_m._${t.v}(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
       }
       this.i = start; this.witnessDepths.length = startW;
     }
@@ -3140,7 +3142,8 @@ class Parser {
     this.expect(close);
     if (universe !== "None")
       return this.inUniverse(ctor, universe, `[${elems.map((e, k) => `_m._in_ctx(${e}, ${k + 1})`).join(", ")}]`, `[${elems.join(", ")}]`, open, ot, w0, depth, false);
-    return `${ctor}([${elems.join(", ")}], universe=${universe})`;
+    const pos = elems.length > 1 ? `, pos=(${ot.line}, ${ot.col})` : "";
+    return `${ctor}([${elems.join(", ")}], universe=${universe}${pos})`;
   }
 
 }
