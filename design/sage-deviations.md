@@ -132,6 +132,27 @@ original double evaluation. The same rule applies to zeta, Ei, Lambert W,
 complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
 exercise the original symbolic calls.
 
+## `solver='GLPK'` never overspends a budget
+
+GLPK accepts an integer variable that is within `10^-5` of an integer in its relaxation, and doesn't check the
+constraints again after rounding.  So its answer can break a constraint, and which one it breaks depends on the path
+of its simplex method.  Sagebrush accepts a rounded solution only if every constraint holds up to the roundoff of
+floats, and otherwise searches on, so the value is the true optimum.
+
+| Input (binary `x`, `y`; maximize `3*x + y`) | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `20.0001*x + 15*y <= 35` | `4.0`, spending 35.0001 | `3.0`, spending 20.0001 |
+| `1000.005*x + 500*y <= 1000` | `3.0`, spending 1000.005 | `1.0`, spending 500 |
+| `0.01000009*x + 0.005*y <= 0.01` | `3.0`, spending 0.01000009 | `1.0`, spending 0.005 |
+| `1000.01*x + 750*y <= 1000`, with `p.set_max(y, 0)` | `3.0`, spending 1000.01 | `0.0`, spending 0 |
+| `x + z <= 1 - 1/10^5` with a real `z >= 0`; maximize `x` | `1.0` | `0.0` |
+
+The first row's budget has four possible selections, which cost 0, 15, 20.0001 and 35.0001, so 3 is the best within 35.
+The other rows are checked in the same way.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/sage-deviations.test.ts`.
+
 ## Symbolic equalities of logarithms
 
 Sagebrush proves zero for constant linear forms in principal logarithms
@@ -383,6 +404,10 @@ Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
 | `g.subs(GF(7)(0))`, `g = u^2 + 3*u + 5` in `ZZ[u]` | `u^2 + 3*u + 5` | `5` in `GF(7)` |
 | `(u^2 + 3*v + 1)^3` in `(Z/6)[u,v]` | `u^6 + 3*u^4*v + 3*u^4 + 3*u^2*v^20*u^2*v + ...` | the same without the terms `0*...` |
 | `a*x < (a + 1)*x`, `(a + 1)*x < a*x` in `GF(9)[x,y]` or `QQ(sqrt(2))[x,y]` | `True`, `True` | `True`, `False` |
+| `5*W + 3*w`, `W` in `ZZ[x]/(x^3 + 2)`, `w` in `GF(7)[x]/(x^3 + 2)` | `8*w` over `ZZ` (and `3*w + 5*W` is `w` over `GF(7)`) | `w` over `GF(7)`, in both orders |
+| `5*W + 2*w - 7*w`, the same rings | `7*w` | `0` |
+| `w + c*v`, `v` in `GF(49)[x]/(x^3 + 2)`, `c` the generator of `GF(49)` | `ValueError: c is not in the image of ...` | `(c + 1)*w` over `GF(49)` |
+| `(x + 3)/Zmod(6)(5)`, `x` in `ZZ[x,y]` | `TypeError: self must be an integral domain` | `5*x + 3` over `Z/6` |
 
 Proofs:
 - **Division.**  Over a field the quotient `q` and remainder `r` of `f` by `g` are the unique polynomials with
@@ -398,6 +423,13 @@ Proofs:
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
 - **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
+- **Quotients of `ZZ[x]` and `GF(7)[x]`.**  Reduction modulo 7 is a ring map from `ZZ[x]/(x^3 + 2)` to
+  `GF(7)[x]/(x^3 + 2)`.  There is none the other way: 7 is zero in the second ring and not in the first.  So a sum lies
+  in the second, where `5 + 3 = 1` and `5 + 2 - 7 = 0`.  Sage gives that ring for the sum in the other order.
+- **Quotients over `GF(7)` and `GF(49)`.**  `GF(7)` is contained in `GF(49)` and the modulus is the same, so `w` maps
+  to `v`, and `v + c*v = (c + 1)*v`.
+- **Division by a unit.**  `5*5 = 25 = 1` modulo 6, so `1/5 = 5` and `5*(x + 3) = 5*x + 15 = 5*x + 3`.  Sage's
+  `(x + 3)*(1/Zmod(6)(5))` gives the same.
 
 Basis: the project's rule to keep an answer that is proved right where Sage's is wrong.  Pinned by
 `test/sage-polynomial-deviations.test.ts`.
@@ -436,8 +468,15 @@ Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's nume
 | `(s^-1)(7 + r)` | `ValueError: constant term 7 is not a unit` | `t^-1` |
 | `(1 + s + O(s^3))(7*r + r^2)` | `1 + t^2 + O(t^3)` | `1 + t^2 + O(t^6)` |
 | `(1 + 7*r + r^2 + O(r^3))(s)` | `1 + t^2 + O(t^4)` | `1 + t^2 + O(t^3)` |
+| `(1 + s + O(s^3))(7*r)` | `1 + O(t^3)` | `1` |
+| `(1 + s^-1)(3)` | `TypeError` | `6` |
+| `(1 + s^-1 + O(s^3))(y)`, `y` the generator of `ZZ['t']` | `TypeError` | `t^-1 + 1 + O(t^3)` |
+| `(1 + s^-1)(7*r)`, `(1 + s^-1)(7)` | `TypeError` | `ZeroDivisionError` |
+| `(v^-1/2)(7*r)`, `v` the generator of `LaurentSeriesRing(QQ, 't')` | `TypeError` | `1/14*t^-1` |
 
 The proof: reduction is a continuous ring map $\varphi:\mathbb{Z}[[t]]\to\mathbb{F}_7[[t]]$, and an operation between the two rings takes place in $\mathbb{F}_7[[t]]$ (in Sage as well: `(1 + s)(7 + r)` is `1 + t` there). So $f(x)=f(\varphi(x))$, with $\varphi(7+t)=t$ and $\varphi(7t+t^2)=t^2$, and $f=1+s+O(s^3)$ at $t^2$ is $1+t^2+O(t^6)$. In the last row Sage's answer is wrong: $1+7r+r^2+r^3$ is one of the series that $1+7r+r^2+O(r^3)$ stands for, and its value is $1+t^2+t^3$, which `1 + t^2 + O(t^4)` excludes.
+
+The new rows are the same rule: $\varphi(7t)=0$ and $\varphi(7)=0$, where a series without negative powers has its constant term as its value and one with a pole has none; $3$ is a unit of $\mathbb{F}_7$ with inverse $5$; and $7t$ has the inverse $\tfrac17t^{-1}$ in $\mathbb{Q}((t))$, the ring where the two meet.
 
 Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`).
 
@@ -460,3 +499,31 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `ZZ['x']([1, 2])/Mod(5, 6)` | `TypeError` | `4*x + 5` over Z/6Z | `5*5 = 1` in Z/6Z, and Sage's `ZZ['x']([1, 2])*Mod(5, 6)^-1` is `4*x + 5`. |
 
 Pinned by `test/sage-exponents-entries.test.ts`.
+
+## Square roots modulo n
+
+When `Mod(a, n)` has several square roots, `sqrt()` returns one of them, and Sage's choice is not documented.
+Sagebrush follows it where Sage's outputs determine it:
+
+- for $n < 12167$, the least root;
+- for $n = p^e$ with $p$ odd, write $a = p^{2k} u$ with $u$ a unit. Take $y$, the root of $u$ modulo $p^{e-k}$ lifted
+  from the least root modulo $p$, and $x = p^k y$. The answer is the lesser of $x$ and $p^e - x$.
+
+This rule agrees with Sage 10.10 on all 4,543 odd-prime-power rows compared (random rows and every non-unit
+square modulo several small prime powers). Modulo a power of 2 or a composite $n \ge 12167$, no rule fitting
+Sage's outputs was found. There Sagebrush returns the least root and Sage often another one. When a composite $n$
+gives more than $2^{12}$ combinations of roots modulo its prime powers, Sagebrush doesn't search them for the least:
+it combines the least root modulo each prime power and returns the lesser of that and its negative.
+
+For a nonsquare, `sqrt(all=True)` raises Sage's `NotImplementedError` (roots in extensions) modulo $p^e \ge 10^4$ with
+$e > 1$, as Sage does. Modulo a prime or a composite Sage raises for some moduli and returns `[]` for others;
+Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ roots. `is_square()` agrees with Sage.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Mod(3295473920, 2^32).sqrt()` | `1826622064` | `52426128` |
+| `Mod(63, 2*3^9).sqrt()` | `13647` | `525` |
+| `Mod(18, 7^4*9).sqrt()` | `6498` | `705` |
+
+The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
+its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.

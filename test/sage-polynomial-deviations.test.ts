@@ -19,6 +19,11 @@ S.<u,v> = Zmod(6)[]
 print((u^2 + 3*v + 1)^3)
 T.<x,y> = GF(9, "a")[]; a = T.base_ring().gen()
 print(a*x < (a + 1)*x, (a + 1)*x < a*x)
+def quo(B): return B['x'].quotient(B['x'].gen()^3 + 2, 'w').gen()
+W, w, v = quo(ZZ), quo(GF(7)), quo(GF(49, 'c'))
+for e in (5*W + 3*w, 3*w + 5*W, 5*W + 2*w - 7*w): print(e, e.parent() is w.parent())
+e = w + GF(49, 'c').gen()*v; print(e, e.parent() is v.parent())
+x = ZZ['x,y'].gen(); e = (x + 3)/Zmod(6)(5); print(e, e.base_ring(), 5*e == x + 3)
 `], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(output.trim().split("\n"), [
     "1/3*s -1/3*s + 1 True",
@@ -28,5 +33,10 @@ print(a*x < (a + 1)*x, (a + 1)*x < a*x)
     "5 True",
     "u^6 + 3*u^4*v + 3*u^4 + 3*u^2*v^2 + 3*v^3 + 3*u^2 + 3*v^2 + 3*v + 1",
     "True False",
+    "w True",
+    "w True",
+    "0 True",
+    "(c + 1)*w True",
+    "5*x + 3 Ring of integers modulo 6 True",
   ]);
 });

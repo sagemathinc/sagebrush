@@ -14,6 +14,16 @@
   "owner": "coercion between rings",
   "reason": "Sage's own TypeError where two parents have no common one, or for an exponent None; refuses nothing for size"
  },
+ "lib/_sage_frac.py :: QuotientRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "fraction fields and quotients",
+  "reason": "membership: what doesn't convert is not an element; refuses nothing"
+ },
+ "lib/_sage_frac.py :: _FractionField.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "fraction fields and quotients",
+  "reason": "membership: what doesn't convert is not an element; refuses nothing"
+ },
  "lib/_sage_frac.py :: _divisible_mod :: S.charge(budget, w * (len(a) + len(b)) * (n.bit_length() + 2 * len(a) + 3), refuse) #0": {
   "class": "3",
   "disposition": {

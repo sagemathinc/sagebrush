@@ -1,0 +1,2155 @@
+ZZ: 8 + t + O(t^3) at ZZ 0 | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at ZZ poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at ZZ other poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at ZZ series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at ZZ other series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at ZZ Laurent | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at ZZ x, y | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at QQ 0 | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at QQ poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at QQ other poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at QQ series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at QQ other series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at QQ Laurent | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at QQ x, y | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF7 0 | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF7 poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF7 other poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF7 series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF7 other series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF7 Laurent | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF7 x, y | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF5 0 | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF5 poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF5 other poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF5 series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF5 other series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF5 Laurent | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF5 x, y | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF49 0 | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF49 poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF49 other poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF49 series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF49 other series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF49 Laurent | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF49 x, y | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF16 0 | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF16 poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF16 other poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF16 series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF16 other series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF16 Laurent | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at GF16 x, y | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at Z6 0 | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at Z6 poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at Z6 other poly | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at Z6 series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at Z6 other series | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at Z6 Laurent | 8 | Integer Ring
+ZZ: 8 + t + O(t^3) at Z6 x, y | 8 | Integer Ring
+ZZ: 300 + O(t) at ZZ 0 | 300 | Integer Ring
+ZZ: 300 + O(t) at ZZ poly | 300 | Integer Ring
+ZZ: 300 + O(t) at ZZ other poly | 300 | Integer Ring
+ZZ: 300 + O(t) at ZZ series | 300 | Integer Ring
+ZZ: 300 + O(t) at ZZ other series | 300 | Integer Ring
+ZZ: 300 + O(t) at ZZ Laurent | 300 | Integer Ring
+ZZ: 300 + O(t) at ZZ x, y | 300 | Integer Ring
+ZZ: 300 + O(t) at QQ 0 | 300 | Integer Ring
+ZZ: 300 + O(t) at QQ poly | 300 | Integer Ring
+ZZ: 300 + O(t) at QQ other poly | 300 | Integer Ring
+ZZ: 300 + O(t) at QQ series | 300 | Integer Ring
+ZZ: 300 + O(t) at QQ other series | 300 | Integer Ring
+ZZ: 300 + O(t) at QQ Laurent | 300 | Integer Ring
+ZZ: 300 + O(t) at QQ x, y | 300 | Integer Ring
+ZZ: 300 + O(t) at GF7 0 | 300 | Integer Ring
+ZZ: 300 + O(t) at GF7 poly | 300 | Integer Ring
+ZZ: 300 + O(t) at GF7 other poly | 300 | Integer Ring
+ZZ: 300 + O(t) at GF7 series | 300 | Integer Ring
+ZZ: 300 + O(t) at GF7 other series | 300 | Integer Ring
+ZZ: 300 + O(t) at GF7 Laurent | 300 | Integer Ring
+ZZ: 300 + O(t) at GF7 x, y | 300 | Integer Ring
+ZZ: 300 + O(t) at GF5 0 | 300 | Integer Ring
+ZZ: 300 + O(t) at GF5 poly | 300 | Integer Ring
+ZZ: 300 + O(t) at GF5 other poly | 300 | Integer Ring
+ZZ: 300 + O(t) at GF5 series | 300 | Integer Ring
+ZZ: 300 + O(t) at GF5 other series | 300 | Integer Ring
+ZZ: 300 + O(t) at GF5 Laurent | 300 | Integer Ring
+ZZ: 300 + O(t) at GF5 x, y | 300 | Integer Ring
+ZZ: 300 + O(t) at GF49 0 | 300 | Integer Ring
+ZZ: 300 + O(t) at GF49 poly | 300 | Integer Ring
+ZZ: 300 + O(t) at GF49 other poly | 300 | Integer Ring
+ZZ: 300 + O(t) at GF49 series | 300 | Integer Ring
+ZZ: 300 + O(t) at GF49 other series | 300 | Integer Ring
+ZZ: 300 + O(t) at GF49 Laurent | 300 | Integer Ring
+ZZ: 300 + O(t) at GF49 x, y | 300 | Integer Ring
+ZZ: 300 + O(t) at GF16 0 | 300 | Integer Ring
+ZZ: 300 + O(t) at GF16 poly | 300 | Integer Ring
+ZZ: 300 + O(t) at GF16 other poly | 300 | Integer Ring
+ZZ: 300 + O(t) at GF16 series | 300 | Integer Ring
+ZZ: 300 + O(t) at GF16 other series | 300 | Integer Ring
+ZZ: 300 + O(t) at GF16 Laurent | 300 | Integer Ring
+ZZ: 300 + O(t) at GF16 x, y | 300 | Integer Ring
+ZZ: 300 + O(t) at Z6 0 | 300 | Integer Ring
+ZZ: 300 + O(t) at Z6 poly | 300 | Integer Ring
+ZZ: 300 + O(t) at Z6 other poly | 300 | Integer Ring
+ZZ: 300 + O(t) at Z6 series | 300 | Integer Ring
+ZZ: 300 + O(t) at Z6 other series | 300 | Integer Ring
+ZZ: 300 + O(t) at Z6 Laurent | 300 | Integer Ring
+ZZ: 300 + O(t) at Z6 x, y | 300 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at ZZ 0 | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at ZZ poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at ZZ other poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at ZZ series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at ZZ other series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at ZZ Laurent | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at ZZ x, y | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at QQ 0 | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at QQ poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at QQ other poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at QQ series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at QQ other series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at QQ Laurent | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at QQ x, y | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF7 0 | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF7 poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF7 other poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF7 series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF7 other series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF7 Laurent | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF7 x, y | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF5 0 | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF5 poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF5 other poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF5 series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF5 other series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF5 Laurent | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF5 x, y | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF49 0 | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF49 poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF49 other poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF49 series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF49 other series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF49 Laurent | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF49 x, y | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF16 0 | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF16 poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF16 other poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF16 series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF16 other series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF16 Laurent | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at GF16 x, y | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at Z6 0 | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at Z6 poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at Z6 other poly | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at Z6 series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at Z6 other series | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at Z6 Laurent | -20 | Integer Ring
+ZZ: -20 + t^2 + O(t^3) at Z6 x, y | -20 | Integer Ring
+ZZ: t + O(t^3) at ZZ 0 | 0 | Integer Ring
+ZZ: t + O(t^3) at ZZ poly | 0 | Integer Ring
+ZZ: t + O(t^3) at ZZ other poly | 0 | Integer Ring
+ZZ: t + O(t^3) at ZZ series | 0 | Integer Ring
+ZZ: t + O(t^3) at ZZ other series | 0 | Integer Ring
+ZZ: t + O(t^3) at ZZ Laurent | 0 | Integer Ring
+ZZ: t + O(t^3) at ZZ x, y | 0 | Integer Ring
+ZZ: t + O(t^3) at QQ 0 | 0 | Integer Ring
+ZZ: t + O(t^3) at QQ poly | 0 | Integer Ring
+ZZ: t + O(t^3) at QQ other poly | 0 | Integer Ring
+ZZ: t + O(t^3) at QQ series | 0 | Integer Ring
+ZZ: t + O(t^3) at QQ other series | 0 | Integer Ring
+ZZ: t + O(t^3) at QQ Laurent | 0 | Integer Ring
+ZZ: t + O(t^3) at QQ x, y | 0 | Integer Ring
+ZZ: t + O(t^3) at GF7 0 | 0 | Integer Ring
+ZZ: t + O(t^3) at GF7 poly | 0 | Integer Ring
+ZZ: t + O(t^3) at GF7 other poly | 0 | Integer Ring
+ZZ: t + O(t^3) at GF7 series | 0 | Integer Ring
+ZZ: t + O(t^3) at GF7 other series | 0 | Integer Ring
+ZZ: t + O(t^3) at GF7 Laurent | 0 | Integer Ring
+ZZ: t + O(t^3) at GF7 x, y | 0 | Integer Ring
+ZZ: t + O(t^3) at GF5 0 | 0 | Integer Ring
+ZZ: t + O(t^3) at GF5 poly | 0 | Integer Ring
+ZZ: t + O(t^3) at GF5 other poly | 0 | Integer Ring
+ZZ: t + O(t^3) at GF5 series | 0 | Integer Ring
+ZZ: t + O(t^3) at GF5 other series | 0 | Integer Ring
+ZZ: t + O(t^3) at GF5 Laurent | 0 | Integer Ring
+ZZ: t + O(t^3) at GF5 x, y | 0 | Integer Ring
+ZZ: t + O(t^3) at GF49 0 | 0 | Integer Ring
+ZZ: t + O(t^3) at GF49 poly | 0 | Integer Ring
+ZZ: t + O(t^3) at GF49 other poly | 0 | Integer Ring
+ZZ: t + O(t^3) at GF49 series | 0 | Integer Ring
+ZZ: t + O(t^3) at GF49 other series | 0 | Integer Ring
+ZZ: t + O(t^3) at GF49 Laurent | 0 | Integer Ring
+ZZ: t + O(t^3) at GF49 x, y | 0 | Integer Ring
+ZZ: t + O(t^3) at GF16 0 | 0 | Integer Ring
+ZZ: t + O(t^3) at GF16 poly | 0 | Integer Ring
+ZZ: t + O(t^3) at GF16 other poly | 0 | Integer Ring
+ZZ: t + O(t^3) at GF16 series | 0 | Integer Ring
+ZZ: t + O(t^3) at GF16 other series | 0 | Integer Ring
+ZZ: t + O(t^3) at GF16 Laurent | 0 | Integer Ring
+ZZ: t + O(t^3) at GF16 x, y | 0 | Integer Ring
+ZZ: t + O(t^3) at Z6 0 | 0 | Integer Ring
+ZZ: t + O(t^3) at Z6 poly | 0 | Integer Ring
+ZZ: t + O(t^3) at Z6 other poly | 0 | Integer Ring
+ZZ: t + O(t^3) at Z6 series | 0 | Integer Ring
+ZZ: t + O(t^3) at Z6 other series | 0 | Integer Ring
+ZZ: t + O(t^3) at Z6 Laurent | 0 | Integer Ring
+ZZ: t + O(t^3) at Z6 x, y | 0 | Integer Ring
+ZZ: O(t^2) at ZZ 0 | 0 | Integer Ring
+ZZ: O(t^2) at ZZ poly | 0 | Integer Ring
+ZZ: O(t^2) at ZZ other poly | 0 | Integer Ring
+ZZ: O(t^2) at ZZ series | 0 | Integer Ring
+ZZ: O(t^2) at ZZ other series | 0 | Integer Ring
+ZZ: O(t^2) at ZZ Laurent | 0 | Integer Ring
+ZZ: O(t^2) at ZZ x, y | 0 | Integer Ring
+ZZ: O(t^2) at QQ 0 | 0 | Integer Ring
+ZZ: O(t^2) at QQ poly | 0 | Integer Ring
+ZZ: O(t^2) at QQ other poly | 0 | Integer Ring
+ZZ: O(t^2) at QQ series | 0 | Integer Ring
+ZZ: O(t^2) at QQ other series | 0 | Integer Ring
+ZZ: O(t^2) at QQ Laurent | 0 | Integer Ring
+ZZ: O(t^2) at QQ x, y | 0 | Integer Ring
+ZZ: O(t^2) at GF7 0 | 0 | Integer Ring
+ZZ: O(t^2) at GF7 poly | 0 | Integer Ring
+ZZ: O(t^2) at GF7 other poly | 0 | Integer Ring
+ZZ: O(t^2) at GF7 series | 0 | Integer Ring
+ZZ: O(t^2) at GF7 other series | 0 | Integer Ring
+ZZ: O(t^2) at GF7 Laurent | 0 | Integer Ring
+ZZ: O(t^2) at GF7 x, y | 0 | Integer Ring
+ZZ: O(t^2) at GF5 0 | 0 | Integer Ring
+ZZ: O(t^2) at GF5 poly | 0 | Integer Ring
+ZZ: O(t^2) at GF5 other poly | 0 | Integer Ring
+ZZ: O(t^2) at GF5 series | 0 | Integer Ring
+ZZ: O(t^2) at GF5 other series | 0 | Integer Ring
+ZZ: O(t^2) at GF5 Laurent | 0 | Integer Ring
+ZZ: O(t^2) at GF5 x, y | 0 | Integer Ring
+ZZ: O(t^2) at GF49 0 | 0 | Integer Ring
+ZZ: O(t^2) at GF49 poly | 0 | Integer Ring
+ZZ: O(t^2) at GF49 other poly | 0 | Integer Ring
+ZZ: O(t^2) at GF49 series | 0 | Integer Ring
+ZZ: O(t^2) at GF49 other series | 0 | Integer Ring
+ZZ: O(t^2) at GF49 Laurent | 0 | Integer Ring
+ZZ: O(t^2) at GF49 x, y | 0 | Integer Ring
+ZZ: O(t^2) at GF16 0 | 0 | Integer Ring
+ZZ: O(t^2) at GF16 poly | 0 | Integer Ring
+ZZ: O(t^2) at GF16 other poly | 0 | Integer Ring
+ZZ: O(t^2) at GF16 series | 0 | Integer Ring
+ZZ: O(t^2) at GF16 other series | 0 | Integer Ring
+ZZ: O(t^2) at GF16 Laurent | 0 | Integer Ring
+ZZ: O(t^2) at GF16 x, y | 0 | Integer Ring
+ZZ: O(t^2) at Z6 0 | 0 | Integer Ring
+ZZ: O(t^2) at Z6 poly | 0 | Integer Ring
+ZZ: O(t^2) at Z6 other poly | 0 | Integer Ring
+ZZ: O(t^2) at Z6 series | 0 | Integer Ring
+ZZ: O(t^2) at Z6 other series | 0 | Integer Ring
+ZZ: O(t^2) at Z6 Laurent | 0 | Integer Ring
+ZZ: O(t^2) at Z6 x, y | 0 | Integer Ring
+ZZ: O(t^0) at ZZ 0 | IndexError
+ZZ: O(t^0) at ZZ poly | IndexError
+ZZ: O(t^0) at ZZ other poly | IndexError
+ZZ: O(t^0) at ZZ series | IndexError
+ZZ: O(t^0) at ZZ other series | IndexError
+ZZ: O(t^0) at ZZ Laurent | IndexError
+ZZ: O(t^0) at ZZ x, y | IndexError
+ZZ: O(t^0) at QQ 0 | IndexError
+ZZ: O(t^0) at QQ poly | IndexError
+ZZ: O(t^0) at QQ other poly | IndexError
+ZZ: O(t^0) at QQ series | IndexError
+ZZ: O(t^0) at QQ other series | IndexError
+ZZ: O(t^0) at QQ Laurent | IndexError
+ZZ: O(t^0) at QQ x, y | IndexError
+ZZ: O(t^0) at GF7 0 | IndexError
+ZZ: O(t^0) at GF7 poly | IndexError
+ZZ: O(t^0) at GF7 other poly | IndexError
+ZZ: O(t^0) at GF7 series | IndexError
+ZZ: O(t^0) at GF7 other series | IndexError
+ZZ: O(t^0) at GF7 Laurent | IndexError
+ZZ: O(t^0) at GF7 x, y | IndexError
+ZZ: O(t^0) at GF5 0 | IndexError
+ZZ: O(t^0) at GF5 poly | IndexError
+ZZ: O(t^0) at GF5 other poly | IndexError
+ZZ: O(t^0) at GF5 series | IndexError
+ZZ: O(t^0) at GF5 other series | IndexError
+ZZ: O(t^0) at GF5 Laurent | IndexError
+ZZ: O(t^0) at GF5 x, y | IndexError
+ZZ: O(t^0) at GF49 0 | IndexError
+ZZ: O(t^0) at GF49 poly | IndexError
+ZZ: O(t^0) at GF49 other poly | IndexError
+ZZ: O(t^0) at GF49 series | IndexError
+ZZ: O(t^0) at GF49 other series | IndexError
+ZZ: O(t^0) at GF49 Laurent | IndexError
+ZZ: O(t^0) at GF49 x, y | IndexError
+ZZ: O(t^0) at GF16 0 | IndexError
+ZZ: O(t^0) at GF16 poly | IndexError
+ZZ: O(t^0) at GF16 other poly | IndexError
+ZZ: O(t^0) at GF16 series | IndexError
+ZZ: O(t^0) at GF16 other series | IndexError
+ZZ: O(t^0) at GF16 Laurent | IndexError
+ZZ: O(t^0) at GF16 x, y | IndexError
+ZZ: O(t^0) at Z6 0 | IndexError
+ZZ: O(t^0) at Z6 poly | IndexError
+ZZ: O(t^0) at Z6 other poly | IndexError
+ZZ: O(t^0) at Z6 series | IndexError
+ZZ: O(t^0) at Z6 other series | IndexError
+ZZ: O(t^0) at Z6 Laurent | IndexError
+ZZ: O(t^0) at Z6 x, y | IndexError
+QQ: 8 + t + O(t^3) at ZZ 0 | 8 | Rational Field
+QQ: 8 + t + O(t^3) at ZZ poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at ZZ other poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at ZZ series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at ZZ other series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at ZZ Laurent | 8 | Rational Field
+QQ: 8 + t + O(t^3) at ZZ x, y | 8 | Rational Field
+QQ: 8 + t + O(t^3) at QQ 0 | 8 | Rational Field
+QQ: 8 + t + O(t^3) at QQ poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at QQ other poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at QQ series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at QQ other series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at QQ Laurent | 8 | Rational Field
+QQ: 8 + t + O(t^3) at QQ x, y | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF7 0 | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF7 poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF7 other poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF7 series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF7 other series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF7 Laurent | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF7 x, y | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF5 0 | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF5 poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF5 other poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF5 series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF5 other series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF5 Laurent | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF5 x, y | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF49 0 | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF49 poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF49 other poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF49 series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF49 other series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF49 Laurent | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF49 x, y | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF16 0 | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF16 poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF16 other poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF16 series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF16 other series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF16 Laurent | 8 | Rational Field
+QQ: 8 + t + O(t^3) at GF16 x, y | 8 | Rational Field
+QQ: 8 + t + O(t^3) at Z6 0 | 8 | Rational Field
+QQ: 8 + t + O(t^3) at Z6 poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at Z6 other poly | 8 | Rational Field
+QQ: 8 + t + O(t^3) at Z6 series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at Z6 other series | 8 | Rational Field
+QQ: 8 + t + O(t^3) at Z6 Laurent | 8 | Rational Field
+QQ: 8 + t + O(t^3) at Z6 x, y | 8 | Rational Field
+QQ: 300 + O(t) at ZZ 0 | 300 | Rational Field
+QQ: 300 + O(t) at ZZ poly | 300 | Rational Field
+QQ: 300 + O(t) at ZZ other poly | 300 | Rational Field
+QQ: 300 + O(t) at ZZ series | 300 | Rational Field
+QQ: 300 + O(t) at ZZ other series | 300 | Rational Field
+QQ: 300 + O(t) at ZZ Laurent | 300 | Rational Field
+QQ: 300 + O(t) at ZZ x, y | 300 | Rational Field
+QQ: 300 + O(t) at QQ 0 | 300 | Rational Field
+QQ: 300 + O(t) at QQ poly | 300 | Rational Field
+QQ: 300 + O(t) at QQ other poly | 300 | Rational Field
+QQ: 300 + O(t) at QQ series | 300 | Rational Field
+QQ: 300 + O(t) at QQ other series | 300 | Rational Field
+QQ: 300 + O(t) at QQ Laurent | 300 | Rational Field
+QQ: 300 + O(t) at QQ x, y | 300 | Rational Field
+QQ: 300 + O(t) at GF7 0 | 300 | Rational Field
+QQ: 300 + O(t) at GF7 poly | 300 | Rational Field
+QQ: 300 + O(t) at GF7 other poly | 300 | Rational Field
+QQ: 300 + O(t) at GF7 series | 300 | Rational Field
+QQ: 300 + O(t) at GF7 other series | 300 | Rational Field
+QQ: 300 + O(t) at GF7 Laurent | 300 | Rational Field
+QQ: 300 + O(t) at GF7 x, y | 300 | Rational Field
+QQ: 300 + O(t) at GF5 0 | 300 | Rational Field
+QQ: 300 + O(t) at GF5 poly | 300 | Rational Field
+QQ: 300 + O(t) at GF5 other poly | 300 | Rational Field
+QQ: 300 + O(t) at GF5 series | 300 | Rational Field
+QQ: 300 + O(t) at GF5 other series | 300 | Rational Field
+QQ: 300 + O(t) at GF5 Laurent | 300 | Rational Field
+QQ: 300 + O(t) at GF5 x, y | 300 | Rational Field
+QQ: 300 + O(t) at GF49 0 | 300 | Rational Field
+QQ: 300 + O(t) at GF49 poly | 300 | Rational Field
+QQ: 300 + O(t) at GF49 other poly | 300 | Rational Field
+QQ: 300 + O(t) at GF49 series | 300 | Rational Field
+QQ: 300 + O(t) at GF49 other series | 300 | Rational Field
+QQ: 300 + O(t) at GF49 Laurent | 300 | Rational Field
+QQ: 300 + O(t) at GF49 x, y | 300 | Rational Field
+QQ: 300 + O(t) at GF16 0 | 300 | Rational Field
+QQ: 300 + O(t) at GF16 poly | 300 | Rational Field
+QQ: 300 + O(t) at GF16 other poly | 300 | Rational Field
+QQ: 300 + O(t) at GF16 series | 300 | Rational Field
+QQ: 300 + O(t) at GF16 other series | 300 | Rational Field
+QQ: 300 + O(t) at GF16 Laurent | 300 | Rational Field
+QQ: 300 + O(t) at GF16 x, y | 300 | Rational Field
+QQ: 300 + O(t) at Z6 0 | 300 | Rational Field
+QQ: 300 + O(t) at Z6 poly | 300 | Rational Field
+QQ: 300 + O(t) at Z6 other poly | 300 | Rational Field
+QQ: 300 + O(t) at Z6 series | 300 | Rational Field
+QQ: 300 + O(t) at Z6 other series | 300 | Rational Field
+QQ: 300 + O(t) at Z6 Laurent | 300 | Rational Field
+QQ: 300 + O(t) at Z6 x, y | 300 | Rational Field
+QQ: -20 + t^2 + O(t^3) at ZZ 0 | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at ZZ poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at ZZ other poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at ZZ series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at ZZ other series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at ZZ Laurent | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at ZZ x, y | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at QQ 0 | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at QQ poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at QQ other poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at QQ series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at QQ other series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at QQ Laurent | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at QQ x, y | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF7 0 | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF7 poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF7 other poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF7 series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF7 other series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF7 Laurent | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF7 x, y | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF5 0 | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF5 poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF5 other poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF5 series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF5 other series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF5 Laurent | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF5 x, y | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF49 0 | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF49 poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF49 other poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF49 series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF49 other series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF49 Laurent | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF49 x, y | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF16 0 | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF16 poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF16 other poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF16 series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF16 other series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF16 Laurent | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at GF16 x, y | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at Z6 0 | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at Z6 poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at Z6 other poly | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at Z6 series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at Z6 other series | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at Z6 Laurent | -20 | Rational Field
+QQ: -20 + t^2 + O(t^3) at Z6 x, y | -20 | Rational Field
+QQ: t + O(t^3) at ZZ 0 | 0 | Rational Field
+QQ: t + O(t^3) at ZZ poly | 0 | Rational Field
+QQ: t + O(t^3) at ZZ other poly | 0 | Rational Field
+QQ: t + O(t^3) at ZZ series | 0 | Rational Field
+QQ: t + O(t^3) at ZZ other series | 0 | Rational Field
+QQ: t + O(t^3) at ZZ Laurent | 0 | Rational Field
+QQ: t + O(t^3) at ZZ x, y | 0 | Rational Field
+QQ: t + O(t^3) at QQ 0 | 0 | Rational Field
+QQ: t + O(t^3) at QQ poly | 0 | Rational Field
+QQ: t + O(t^3) at QQ other poly | 0 | Rational Field
+QQ: t + O(t^3) at QQ series | 0 | Rational Field
+QQ: t + O(t^3) at QQ other series | 0 | Rational Field
+QQ: t + O(t^3) at QQ Laurent | 0 | Rational Field
+QQ: t + O(t^3) at QQ x, y | 0 | Rational Field
+QQ: t + O(t^3) at GF7 0 | 0 | Rational Field
+QQ: t + O(t^3) at GF7 poly | 0 | Rational Field
+QQ: t + O(t^3) at GF7 other poly | 0 | Rational Field
+QQ: t + O(t^3) at GF7 series | 0 | Rational Field
+QQ: t + O(t^3) at GF7 other series | 0 | Rational Field
+QQ: t + O(t^3) at GF7 Laurent | 0 | Rational Field
+QQ: t + O(t^3) at GF7 x, y | 0 | Rational Field
+QQ: t + O(t^3) at GF5 0 | 0 | Rational Field
+QQ: t + O(t^3) at GF5 poly | 0 | Rational Field
+QQ: t + O(t^3) at GF5 other poly | 0 | Rational Field
+QQ: t + O(t^3) at GF5 series | 0 | Rational Field
+QQ: t + O(t^3) at GF5 other series | 0 | Rational Field
+QQ: t + O(t^3) at GF5 Laurent | 0 | Rational Field
+QQ: t + O(t^3) at GF5 x, y | 0 | Rational Field
+QQ: t + O(t^3) at GF49 0 | 0 | Rational Field
+QQ: t + O(t^3) at GF49 poly | 0 | Rational Field
+QQ: t + O(t^3) at GF49 other poly | 0 | Rational Field
+QQ: t + O(t^3) at GF49 series | 0 | Rational Field
+QQ: t + O(t^3) at GF49 other series | 0 | Rational Field
+QQ: t + O(t^3) at GF49 Laurent | 0 | Rational Field
+QQ: t + O(t^3) at GF49 x, y | 0 | Rational Field
+QQ: t + O(t^3) at GF16 0 | 0 | Rational Field
+QQ: t + O(t^3) at GF16 poly | 0 | Rational Field
+QQ: t + O(t^3) at GF16 other poly | 0 | Rational Field
+QQ: t + O(t^3) at GF16 series | 0 | Rational Field
+QQ: t + O(t^3) at GF16 other series | 0 | Rational Field
+QQ: t + O(t^3) at GF16 Laurent | 0 | Rational Field
+QQ: t + O(t^3) at GF16 x, y | 0 | Rational Field
+QQ: t + O(t^3) at Z6 0 | 0 | Rational Field
+QQ: t + O(t^3) at Z6 poly | 0 | Rational Field
+QQ: t + O(t^3) at Z6 other poly | 0 | Rational Field
+QQ: t + O(t^3) at Z6 series | 0 | Rational Field
+QQ: t + O(t^3) at Z6 other series | 0 | Rational Field
+QQ: t + O(t^3) at Z6 Laurent | 0 | Rational Field
+QQ: t + O(t^3) at Z6 x, y | 0 | Rational Field
+QQ: O(t^2) at ZZ 0 | 0 | Rational Field
+QQ: O(t^2) at ZZ poly | 0 | Rational Field
+QQ: O(t^2) at ZZ other poly | 0 | Rational Field
+QQ: O(t^2) at ZZ series | 0 | Rational Field
+QQ: O(t^2) at ZZ other series | 0 | Rational Field
+QQ: O(t^2) at ZZ Laurent | 0 | Rational Field
+QQ: O(t^2) at ZZ x, y | 0 | Rational Field
+QQ: O(t^2) at QQ 0 | 0 | Rational Field
+QQ: O(t^2) at QQ poly | 0 | Rational Field
+QQ: O(t^2) at QQ other poly | 0 | Rational Field
+QQ: O(t^2) at QQ series | 0 | Rational Field
+QQ: O(t^2) at QQ other series | 0 | Rational Field
+QQ: O(t^2) at QQ Laurent | 0 | Rational Field
+QQ: O(t^2) at QQ x, y | 0 | Rational Field
+QQ: O(t^2) at GF7 0 | 0 | Rational Field
+QQ: O(t^2) at GF7 poly | 0 | Rational Field
+QQ: O(t^2) at GF7 other poly | 0 | Rational Field
+QQ: O(t^2) at GF7 series | 0 | Rational Field
+QQ: O(t^2) at GF7 other series | 0 | Rational Field
+QQ: O(t^2) at GF7 Laurent | 0 | Rational Field
+QQ: O(t^2) at GF7 x, y | 0 | Rational Field
+QQ: O(t^2) at GF5 0 | 0 | Rational Field
+QQ: O(t^2) at GF5 poly | 0 | Rational Field
+QQ: O(t^2) at GF5 other poly | 0 | Rational Field
+QQ: O(t^2) at GF5 series | 0 | Rational Field
+QQ: O(t^2) at GF5 other series | 0 | Rational Field
+QQ: O(t^2) at GF5 Laurent | 0 | Rational Field
+QQ: O(t^2) at GF5 x, y | 0 | Rational Field
+QQ: O(t^2) at GF49 0 | 0 | Rational Field
+QQ: O(t^2) at GF49 poly | 0 | Rational Field
+QQ: O(t^2) at GF49 other poly | 0 | Rational Field
+QQ: O(t^2) at GF49 series | 0 | Rational Field
+QQ: O(t^2) at GF49 other series | 0 | Rational Field
+QQ: O(t^2) at GF49 Laurent | 0 | Rational Field
+QQ: O(t^2) at GF49 x, y | 0 | Rational Field
+QQ: O(t^2) at GF16 0 | 0 | Rational Field
+QQ: O(t^2) at GF16 poly | 0 | Rational Field
+QQ: O(t^2) at GF16 other poly | 0 | Rational Field
+QQ: O(t^2) at GF16 series | 0 | Rational Field
+QQ: O(t^2) at GF16 other series | 0 | Rational Field
+QQ: O(t^2) at GF16 Laurent | 0 | Rational Field
+QQ: O(t^2) at GF16 x, y | 0 | Rational Field
+QQ: O(t^2) at Z6 0 | 0 | Rational Field
+QQ: O(t^2) at Z6 poly | 0 | Rational Field
+QQ: O(t^2) at Z6 other poly | 0 | Rational Field
+QQ: O(t^2) at Z6 series | 0 | Rational Field
+QQ: O(t^2) at Z6 other series | 0 | Rational Field
+QQ: O(t^2) at Z6 Laurent | 0 | Rational Field
+QQ: O(t^2) at Z6 x, y | 0 | Rational Field
+QQ: O(t^0) at ZZ 0 | IndexError
+QQ: O(t^0) at ZZ poly | IndexError
+QQ: O(t^0) at ZZ other poly | IndexError
+QQ: O(t^0) at ZZ series | IndexError
+QQ: O(t^0) at ZZ other series | IndexError
+QQ: O(t^0) at ZZ Laurent | IndexError
+QQ: O(t^0) at ZZ x, y | IndexError
+QQ: O(t^0) at QQ 0 | IndexError
+QQ: O(t^0) at QQ poly | IndexError
+QQ: O(t^0) at QQ other poly | IndexError
+QQ: O(t^0) at QQ series | IndexError
+QQ: O(t^0) at QQ other series | IndexError
+QQ: O(t^0) at QQ Laurent | IndexError
+QQ: O(t^0) at QQ x, y | IndexError
+QQ: O(t^0) at GF7 0 | IndexError
+QQ: O(t^0) at GF7 poly | IndexError
+QQ: O(t^0) at GF7 other poly | IndexError
+QQ: O(t^0) at GF7 series | IndexError
+QQ: O(t^0) at GF7 other series | IndexError
+QQ: O(t^0) at GF7 Laurent | IndexError
+QQ: O(t^0) at GF7 x, y | IndexError
+QQ: O(t^0) at GF5 0 | IndexError
+QQ: O(t^0) at GF5 poly | IndexError
+QQ: O(t^0) at GF5 other poly | IndexError
+QQ: O(t^0) at GF5 series | IndexError
+QQ: O(t^0) at GF5 other series | IndexError
+QQ: O(t^0) at GF5 Laurent | IndexError
+QQ: O(t^0) at GF5 x, y | IndexError
+QQ: O(t^0) at GF49 0 | IndexError
+QQ: O(t^0) at GF49 poly | IndexError
+QQ: O(t^0) at GF49 other poly | IndexError
+QQ: O(t^0) at GF49 series | IndexError
+QQ: O(t^0) at GF49 other series | IndexError
+QQ: O(t^0) at GF49 Laurent | IndexError
+QQ: O(t^0) at GF49 x, y | IndexError
+QQ: O(t^0) at GF16 0 | IndexError
+QQ: O(t^0) at GF16 poly | IndexError
+QQ: O(t^0) at GF16 other poly | IndexError
+QQ: O(t^0) at GF16 series | IndexError
+QQ: O(t^0) at GF16 other series | IndexError
+QQ: O(t^0) at GF16 Laurent | IndexError
+QQ: O(t^0) at GF16 x, y | IndexError
+QQ: O(t^0) at Z6 0 | IndexError
+QQ: O(t^0) at Z6 poly | IndexError
+QQ: O(t^0) at Z6 other poly | IndexError
+QQ: O(t^0) at Z6 series | IndexError
+QQ: O(t^0) at Z6 other series | IndexError
+QQ: O(t^0) at Z6 Laurent | IndexError
+QQ: O(t^0) at Z6 x, y | IndexError
+GF7: 8 + t + O(t^3) at ZZ 0 | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at ZZ poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at ZZ other poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at ZZ series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at ZZ other series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at ZZ Laurent | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at ZZ x, y | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at QQ 0 | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at QQ poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at QQ other poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at QQ series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at QQ other series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at QQ Laurent | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at QQ x, y | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF7 0 | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF7 poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF7 other poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF7 series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF7 other series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF7 Laurent | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF7 x, y | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF5 0 | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF5 poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF5 other poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF5 series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF5 other series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF5 Laurent | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF5 x, y | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF49 0 | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF49 poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF49 other poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF49 series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF49 other series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF49 Laurent | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF49 x, y | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF16 0 | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF16 poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF16 other poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF16 series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF16 other series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF16 Laurent | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at GF16 x, y | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at Z6 0 | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at Z6 poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at Z6 other poly | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at Z6 series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at Z6 other series | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at Z6 Laurent | 1 | Finite Field of size 7
+GF7: 8 + t + O(t^3) at Z6 x, y | 1 | Finite Field of size 7
+GF7: 300 + O(t) at ZZ 0 | 6 | Finite Field of size 7
+GF7: 300 + O(t) at ZZ poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at ZZ other poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at ZZ series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at ZZ other series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at ZZ Laurent | 6 | Finite Field of size 7
+GF7: 300 + O(t) at ZZ x, y | 6 | Finite Field of size 7
+GF7: 300 + O(t) at QQ 0 | 6 | Finite Field of size 7
+GF7: 300 + O(t) at QQ poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at QQ other poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at QQ series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at QQ other series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at QQ Laurent | 6 | Finite Field of size 7
+GF7: 300 + O(t) at QQ x, y | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF7 0 | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF7 poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF7 other poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF7 series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF7 other series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF7 Laurent | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF7 x, y | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF5 0 | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF5 poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF5 other poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF5 series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF5 other series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF5 Laurent | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF5 x, y | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF49 0 | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF49 poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF49 other poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF49 series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF49 other series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF49 Laurent | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF49 x, y | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF16 0 | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF16 poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF16 other poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF16 series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF16 other series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF16 Laurent | 6 | Finite Field of size 7
+GF7: 300 + O(t) at GF16 x, y | 6 | Finite Field of size 7
+GF7: 300 + O(t) at Z6 0 | 6 | Finite Field of size 7
+GF7: 300 + O(t) at Z6 poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at Z6 other poly | 6 | Finite Field of size 7
+GF7: 300 + O(t) at Z6 series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at Z6 other series | 6 | Finite Field of size 7
+GF7: 300 + O(t) at Z6 Laurent | 6 | Finite Field of size 7
+GF7: 300 + O(t) at Z6 x, y | 6 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at ZZ 0 | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at ZZ poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at ZZ other poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at ZZ series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at ZZ other series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at ZZ Laurent | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at ZZ x, y | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at QQ 0 | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at QQ poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at QQ other poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at QQ series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at QQ other series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at QQ Laurent | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at QQ x, y | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF7 0 | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF7 poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF7 other poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF7 series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF7 other series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF7 Laurent | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF7 x, y | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF5 0 | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF5 poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF5 other poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF5 series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF5 other series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF5 Laurent | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF5 x, y | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF49 0 | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF49 poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF49 other poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF49 series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF49 other series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF49 Laurent | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF49 x, y | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF16 0 | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF16 poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF16 other poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF16 series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF16 other series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF16 Laurent | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at GF16 x, y | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at Z6 0 | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at Z6 poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at Z6 other poly | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at Z6 series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at Z6 other series | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at Z6 Laurent | 1 | Finite Field of size 7
+GF7: -20 + t^2 + O(t^3) at Z6 x, y | 1 | Finite Field of size 7
+GF7: t + O(t^3) at ZZ 0 | 0 | Finite Field of size 7
+GF7: t + O(t^3) at ZZ poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at ZZ other poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at ZZ series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at ZZ other series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at ZZ Laurent | 0 | Finite Field of size 7
+GF7: t + O(t^3) at ZZ x, y | 0 | Finite Field of size 7
+GF7: t + O(t^3) at QQ 0 | 0 | Finite Field of size 7
+GF7: t + O(t^3) at QQ poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at QQ other poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at QQ series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at QQ other series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at QQ Laurent | 0 | Finite Field of size 7
+GF7: t + O(t^3) at QQ x, y | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF7 0 | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF7 poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF7 other poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF7 series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF7 other series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF7 Laurent | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF7 x, y | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF5 0 | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF5 poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF5 other poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF5 series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF5 other series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF5 Laurent | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF5 x, y | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF49 0 | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF49 poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF49 other poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF49 series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF49 other series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF49 Laurent | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF49 x, y | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF16 0 | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF16 poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF16 other poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF16 series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF16 other series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF16 Laurent | 0 | Finite Field of size 7
+GF7: t + O(t^3) at GF16 x, y | 0 | Finite Field of size 7
+GF7: t + O(t^3) at Z6 0 | 0 | Finite Field of size 7
+GF7: t + O(t^3) at Z6 poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at Z6 other poly | 0 | Finite Field of size 7
+GF7: t + O(t^3) at Z6 series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at Z6 other series | 0 | Finite Field of size 7
+GF7: t + O(t^3) at Z6 Laurent | 0 | Finite Field of size 7
+GF7: t + O(t^3) at Z6 x, y | 0 | Finite Field of size 7
+GF7: O(t^2) at ZZ 0 | 0 | Finite Field of size 7
+GF7: O(t^2) at ZZ poly | 0 | Finite Field of size 7
+GF7: O(t^2) at ZZ other poly | 0 | Finite Field of size 7
+GF7: O(t^2) at ZZ series | 0 | Finite Field of size 7
+GF7: O(t^2) at ZZ other series | 0 | Finite Field of size 7
+GF7: O(t^2) at ZZ Laurent | 0 | Finite Field of size 7
+GF7: O(t^2) at ZZ x, y | 0 | Finite Field of size 7
+GF7: O(t^2) at QQ 0 | 0 | Finite Field of size 7
+GF7: O(t^2) at QQ poly | 0 | Finite Field of size 7
+GF7: O(t^2) at QQ other poly | 0 | Finite Field of size 7
+GF7: O(t^2) at QQ series | 0 | Finite Field of size 7
+GF7: O(t^2) at QQ other series | 0 | Finite Field of size 7
+GF7: O(t^2) at QQ Laurent | 0 | Finite Field of size 7
+GF7: O(t^2) at QQ x, y | 0 | Finite Field of size 7
+GF7: O(t^2) at GF7 0 | 0 | Finite Field of size 7
+GF7: O(t^2) at GF7 poly | 0 | Finite Field of size 7
+GF7: O(t^2) at GF7 other poly | 0 | Finite Field of size 7
+GF7: O(t^2) at GF7 series | 0 | Finite Field of size 7
+GF7: O(t^2) at GF7 other series | 0 | Finite Field of size 7
+GF7: O(t^2) at GF7 Laurent | 0 | Finite Field of size 7
+GF7: O(t^2) at GF7 x, y | 0 | Finite Field of size 7
+GF7: O(t^2) at GF5 0 | 0 | Finite Field of size 7
+GF7: O(t^2) at GF5 poly | 0 | Finite Field of size 7
+GF7: O(t^2) at GF5 other poly | 0 | Finite Field of size 7
+GF7: O(t^2) at GF5 series | 0 | Finite Field of size 7
+GF7: O(t^2) at GF5 other series | 0 | Finite Field of size 7
+GF7: O(t^2) at GF5 Laurent | 0 | Finite Field of size 7
+GF7: O(t^2) at GF5 x, y | 0 | Finite Field of size 7
+GF7: O(t^2) at GF49 0 | 0 | Finite Field of size 7
+GF7: O(t^2) at GF49 poly | 0 | Finite Field of size 7
+GF7: O(t^2) at GF49 other poly | 0 | Finite Field of size 7
+GF7: O(t^2) at GF49 series | 0 | Finite Field of size 7
+GF7: O(t^2) at GF49 other series | 0 | Finite Field of size 7
+GF7: O(t^2) at GF49 Laurent | 0 | Finite Field of size 7
+GF7: O(t^2) at GF49 x, y | 0 | Finite Field of size 7
+GF7: O(t^2) at GF16 0 | 0 | Finite Field of size 7
+GF7: O(t^2) at GF16 poly | 0 | Finite Field of size 7
+GF7: O(t^2) at GF16 other poly | 0 | Finite Field of size 7
+GF7: O(t^2) at GF16 series | 0 | Finite Field of size 7
+GF7: O(t^2) at GF16 other series | 0 | Finite Field of size 7
+GF7: O(t^2) at GF16 Laurent | 0 | Finite Field of size 7
+GF7: O(t^2) at GF16 x, y | 0 | Finite Field of size 7
+GF7: O(t^2) at Z6 0 | 0 | Finite Field of size 7
+GF7: O(t^2) at Z6 poly | 0 | Finite Field of size 7
+GF7: O(t^2) at Z6 other poly | 0 | Finite Field of size 7
+GF7: O(t^2) at Z6 series | 0 | Finite Field of size 7
+GF7: O(t^2) at Z6 other series | 0 | Finite Field of size 7
+GF7: O(t^2) at Z6 Laurent | 0 | Finite Field of size 7
+GF7: O(t^2) at Z6 x, y | 0 | Finite Field of size 7
+GF7: O(t^0) at ZZ 0 | IndexError
+GF7: O(t^0) at ZZ poly | IndexError
+GF7: O(t^0) at ZZ other poly | IndexError
+GF7: O(t^0) at ZZ series | IndexError
+GF7: O(t^0) at ZZ other series | IndexError
+GF7: O(t^0) at ZZ Laurent | IndexError
+GF7: O(t^0) at ZZ x, y | IndexError
+GF7: O(t^0) at QQ 0 | IndexError
+GF7: O(t^0) at QQ poly | IndexError
+GF7: O(t^0) at QQ other poly | IndexError
+GF7: O(t^0) at QQ series | IndexError
+GF7: O(t^0) at QQ other series | IndexError
+GF7: O(t^0) at QQ Laurent | IndexError
+GF7: O(t^0) at QQ x, y | IndexError
+GF7: O(t^0) at GF7 0 | IndexError
+GF7: O(t^0) at GF7 poly | IndexError
+GF7: O(t^0) at GF7 other poly | IndexError
+GF7: O(t^0) at GF7 series | IndexError
+GF7: O(t^0) at GF7 other series | IndexError
+GF7: O(t^0) at GF7 Laurent | IndexError
+GF7: O(t^0) at GF7 x, y | IndexError
+GF7: O(t^0) at GF5 0 | IndexError
+GF7: O(t^0) at GF5 poly | IndexError
+GF7: O(t^0) at GF5 other poly | IndexError
+GF7: O(t^0) at GF5 series | IndexError
+GF7: O(t^0) at GF5 other series | IndexError
+GF7: O(t^0) at GF5 Laurent | IndexError
+GF7: O(t^0) at GF5 x, y | IndexError
+GF7: O(t^0) at GF49 0 | IndexError
+GF7: O(t^0) at GF49 poly | IndexError
+GF7: O(t^0) at GF49 other poly | IndexError
+GF7: O(t^0) at GF49 series | IndexError
+GF7: O(t^0) at GF49 other series | IndexError
+GF7: O(t^0) at GF49 Laurent | IndexError
+GF7: O(t^0) at GF49 x, y | IndexError
+GF7: O(t^0) at GF16 0 | IndexError
+GF7: O(t^0) at GF16 poly | IndexError
+GF7: O(t^0) at GF16 other poly | IndexError
+GF7: O(t^0) at GF16 series | IndexError
+GF7: O(t^0) at GF16 other series | IndexError
+GF7: O(t^0) at GF16 Laurent | IndexError
+GF7: O(t^0) at GF16 x, y | IndexError
+GF7: O(t^0) at Z6 0 | IndexError
+GF7: O(t^0) at Z6 poly | IndexError
+GF7: O(t^0) at Z6 other poly | IndexError
+GF7: O(t^0) at Z6 series | IndexError
+GF7: O(t^0) at Z6 other series | IndexError
+GF7: O(t^0) at Z6 Laurent | IndexError
+GF7: O(t^0) at Z6 x, y | IndexError
+GF5: 8 + t + O(t^3) at ZZ 0 | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at ZZ poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at ZZ other poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at ZZ series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at ZZ other series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at ZZ Laurent | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at ZZ x, y | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at QQ 0 | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at QQ poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at QQ other poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at QQ series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at QQ other series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at QQ Laurent | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at QQ x, y | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF7 0 | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF7 poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF7 other poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF7 series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF7 other series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF7 Laurent | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF7 x, y | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF5 0 | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF5 poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF5 other poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF5 series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF5 other series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF5 Laurent | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF5 x, y | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF49 0 | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF49 poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF49 other poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF49 series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF49 other series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF49 Laurent | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF49 x, y | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF16 0 | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF16 poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF16 other poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF16 series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF16 other series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF16 Laurent | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at GF16 x, y | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at Z6 0 | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at Z6 poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at Z6 other poly | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at Z6 series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at Z6 other series | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at Z6 Laurent | 3 | Finite Field of size 5
+GF5: 8 + t + O(t^3) at Z6 x, y | 3 | Finite Field of size 5
+GF5: 300 + O(t) at ZZ 0 | 0 | Finite Field of size 5
+GF5: 300 + O(t) at ZZ poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at ZZ other poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at ZZ series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at ZZ other series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at ZZ Laurent | 0 | Finite Field of size 5
+GF5: 300 + O(t) at ZZ x, y | 0 | Finite Field of size 5
+GF5: 300 + O(t) at QQ 0 | 0 | Finite Field of size 5
+GF5: 300 + O(t) at QQ poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at QQ other poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at QQ series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at QQ other series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at QQ Laurent | 0 | Finite Field of size 5
+GF5: 300 + O(t) at QQ x, y | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF7 0 | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF7 poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF7 other poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF7 series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF7 other series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF7 Laurent | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF7 x, y | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF5 0 | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF5 poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF5 other poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF5 series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF5 other series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF5 Laurent | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF5 x, y | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF49 0 | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF49 poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF49 other poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF49 series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF49 other series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF49 Laurent | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF49 x, y | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF16 0 | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF16 poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF16 other poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF16 series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF16 other series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF16 Laurent | 0 | Finite Field of size 5
+GF5: 300 + O(t) at GF16 x, y | 0 | Finite Field of size 5
+GF5: 300 + O(t) at Z6 0 | 0 | Finite Field of size 5
+GF5: 300 + O(t) at Z6 poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at Z6 other poly | 0 | Finite Field of size 5
+GF5: 300 + O(t) at Z6 series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at Z6 other series | 0 | Finite Field of size 5
+GF5: 300 + O(t) at Z6 Laurent | 0 | Finite Field of size 5
+GF5: 300 + O(t) at Z6 x, y | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at ZZ 0 | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at ZZ poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at ZZ other poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at ZZ series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at ZZ other series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at ZZ Laurent | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at ZZ x, y | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at QQ 0 | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at QQ poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at QQ other poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at QQ series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at QQ other series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at QQ Laurent | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at QQ x, y | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF7 0 | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF7 poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF7 other poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF7 series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF7 other series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF7 Laurent | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF7 x, y | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF5 0 | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF5 poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF5 other poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF5 series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF5 other series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF5 Laurent | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF5 x, y | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF49 0 | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF49 poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF49 other poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF49 series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF49 other series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF49 Laurent | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF49 x, y | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF16 0 | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF16 poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF16 other poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF16 series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF16 other series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF16 Laurent | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at GF16 x, y | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at Z6 0 | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at Z6 poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at Z6 other poly | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at Z6 series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at Z6 other series | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at Z6 Laurent | 0 | Finite Field of size 5
+GF5: -20 + t^2 + O(t^3) at Z6 x, y | 0 | Finite Field of size 5
+GF5: t + O(t^3) at ZZ 0 | 0 | Finite Field of size 5
+GF5: t + O(t^3) at ZZ poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at ZZ other poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at ZZ series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at ZZ other series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at ZZ Laurent | 0 | Finite Field of size 5
+GF5: t + O(t^3) at ZZ x, y | 0 | Finite Field of size 5
+GF5: t + O(t^3) at QQ 0 | 0 | Finite Field of size 5
+GF5: t + O(t^3) at QQ poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at QQ other poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at QQ series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at QQ other series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at QQ Laurent | 0 | Finite Field of size 5
+GF5: t + O(t^3) at QQ x, y | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF7 0 | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF7 poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF7 other poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF7 series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF7 other series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF7 Laurent | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF7 x, y | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF5 0 | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF5 poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF5 other poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF5 series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF5 other series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF5 Laurent | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF5 x, y | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF49 0 | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF49 poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF49 other poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF49 series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF49 other series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF49 Laurent | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF49 x, y | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF16 0 | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF16 poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF16 other poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF16 series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF16 other series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF16 Laurent | 0 | Finite Field of size 5
+GF5: t + O(t^3) at GF16 x, y | 0 | Finite Field of size 5
+GF5: t + O(t^3) at Z6 0 | 0 | Finite Field of size 5
+GF5: t + O(t^3) at Z6 poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at Z6 other poly | 0 | Finite Field of size 5
+GF5: t + O(t^3) at Z6 series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at Z6 other series | 0 | Finite Field of size 5
+GF5: t + O(t^3) at Z6 Laurent | 0 | Finite Field of size 5
+GF5: t + O(t^3) at Z6 x, y | 0 | Finite Field of size 5
+GF5: O(t^2) at ZZ 0 | 0 | Finite Field of size 5
+GF5: O(t^2) at ZZ poly | 0 | Finite Field of size 5
+GF5: O(t^2) at ZZ other poly | 0 | Finite Field of size 5
+GF5: O(t^2) at ZZ series | 0 | Finite Field of size 5
+GF5: O(t^2) at ZZ other series | 0 | Finite Field of size 5
+GF5: O(t^2) at ZZ Laurent | 0 | Finite Field of size 5
+GF5: O(t^2) at ZZ x, y | 0 | Finite Field of size 5
+GF5: O(t^2) at QQ 0 | 0 | Finite Field of size 5
+GF5: O(t^2) at QQ poly | 0 | Finite Field of size 5
+GF5: O(t^2) at QQ other poly | 0 | Finite Field of size 5
+GF5: O(t^2) at QQ series | 0 | Finite Field of size 5
+GF5: O(t^2) at QQ other series | 0 | Finite Field of size 5
+GF5: O(t^2) at QQ Laurent | 0 | Finite Field of size 5
+GF5: O(t^2) at QQ x, y | 0 | Finite Field of size 5
+GF5: O(t^2) at GF7 0 | 0 | Finite Field of size 5
+GF5: O(t^2) at GF7 poly | 0 | Finite Field of size 5
+GF5: O(t^2) at GF7 other poly | 0 | Finite Field of size 5
+GF5: O(t^2) at GF7 series | 0 | Finite Field of size 5
+GF5: O(t^2) at GF7 other series | 0 | Finite Field of size 5
+GF5: O(t^2) at GF7 Laurent | 0 | Finite Field of size 5
+GF5: O(t^2) at GF7 x, y | 0 | Finite Field of size 5
+GF5: O(t^2) at GF5 0 | 0 | Finite Field of size 5
+GF5: O(t^2) at GF5 poly | 0 | Finite Field of size 5
+GF5: O(t^2) at GF5 other poly | 0 | Finite Field of size 5
+GF5: O(t^2) at GF5 series | 0 | Finite Field of size 5
+GF5: O(t^2) at GF5 other series | 0 | Finite Field of size 5
+GF5: O(t^2) at GF5 Laurent | 0 | Finite Field of size 5
+GF5: O(t^2) at GF5 x, y | 0 | Finite Field of size 5
+GF5: O(t^2) at GF49 0 | 0 | Finite Field of size 5
+GF5: O(t^2) at GF49 poly | 0 | Finite Field of size 5
+GF5: O(t^2) at GF49 other poly | 0 | Finite Field of size 5
+GF5: O(t^2) at GF49 series | 0 | Finite Field of size 5
+GF5: O(t^2) at GF49 other series | 0 | Finite Field of size 5
+GF5: O(t^2) at GF49 Laurent | 0 | Finite Field of size 5
+GF5: O(t^2) at GF49 x, y | 0 | Finite Field of size 5
+GF5: O(t^2) at GF16 0 | 0 | Finite Field of size 5
+GF5: O(t^2) at GF16 poly | 0 | Finite Field of size 5
+GF5: O(t^2) at GF16 other poly | 0 | Finite Field of size 5
+GF5: O(t^2) at GF16 series | 0 | Finite Field of size 5
+GF5: O(t^2) at GF16 other series | 0 | Finite Field of size 5
+GF5: O(t^2) at GF16 Laurent | 0 | Finite Field of size 5
+GF5: O(t^2) at GF16 x, y | 0 | Finite Field of size 5
+GF5: O(t^2) at Z6 0 | 0 | Finite Field of size 5
+GF5: O(t^2) at Z6 poly | 0 | Finite Field of size 5
+GF5: O(t^2) at Z6 other poly | 0 | Finite Field of size 5
+GF5: O(t^2) at Z6 series | 0 | Finite Field of size 5
+GF5: O(t^2) at Z6 other series | 0 | Finite Field of size 5
+GF5: O(t^2) at Z6 Laurent | 0 | Finite Field of size 5
+GF5: O(t^2) at Z6 x, y | 0 | Finite Field of size 5
+GF5: O(t^0) at ZZ 0 | IndexError
+GF5: O(t^0) at ZZ poly | IndexError
+GF5: O(t^0) at ZZ other poly | IndexError
+GF5: O(t^0) at ZZ series | IndexError
+GF5: O(t^0) at ZZ other series | IndexError
+GF5: O(t^0) at ZZ Laurent | IndexError
+GF5: O(t^0) at ZZ x, y | IndexError
+GF5: O(t^0) at QQ 0 | IndexError
+GF5: O(t^0) at QQ poly | IndexError
+GF5: O(t^0) at QQ other poly | IndexError
+GF5: O(t^0) at QQ series | IndexError
+GF5: O(t^0) at QQ other series | IndexError
+GF5: O(t^0) at QQ Laurent | IndexError
+GF5: O(t^0) at QQ x, y | IndexError
+GF5: O(t^0) at GF7 0 | IndexError
+GF5: O(t^0) at GF7 poly | IndexError
+GF5: O(t^0) at GF7 other poly | IndexError
+GF5: O(t^0) at GF7 series | IndexError
+GF5: O(t^0) at GF7 other series | IndexError
+GF5: O(t^0) at GF7 Laurent | IndexError
+GF5: O(t^0) at GF7 x, y | IndexError
+GF5: O(t^0) at GF5 0 | IndexError
+GF5: O(t^0) at GF5 poly | IndexError
+GF5: O(t^0) at GF5 other poly | IndexError
+GF5: O(t^0) at GF5 series | IndexError
+GF5: O(t^0) at GF5 other series | IndexError
+GF5: O(t^0) at GF5 Laurent | IndexError
+GF5: O(t^0) at GF5 x, y | IndexError
+GF5: O(t^0) at GF49 0 | IndexError
+GF5: O(t^0) at GF49 poly | IndexError
+GF5: O(t^0) at GF49 other poly | IndexError
+GF5: O(t^0) at GF49 series | IndexError
+GF5: O(t^0) at GF49 other series | IndexError
+GF5: O(t^0) at GF49 Laurent | IndexError
+GF5: O(t^0) at GF49 x, y | IndexError
+GF5: O(t^0) at GF16 0 | IndexError
+GF5: O(t^0) at GF16 poly | IndexError
+GF5: O(t^0) at GF16 other poly | IndexError
+GF5: O(t^0) at GF16 series | IndexError
+GF5: O(t^0) at GF16 other series | IndexError
+GF5: O(t^0) at GF16 Laurent | IndexError
+GF5: O(t^0) at GF16 x, y | IndexError
+GF5: O(t^0) at Z6 0 | IndexError
+GF5: O(t^0) at Z6 poly | IndexError
+GF5: O(t^0) at Z6 other poly | IndexError
+GF5: O(t^0) at Z6 series | IndexError
+GF5: O(t^0) at Z6 other series | IndexError
+GF5: O(t^0) at Z6 Laurent | IndexError
+GF5: O(t^0) at Z6 x, y | IndexError
+GF49: 8 + t + O(t^3) at ZZ 0 | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at ZZ poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at ZZ other poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at ZZ series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at ZZ other series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at ZZ Laurent | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at ZZ x, y | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at QQ 0 | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at QQ poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at QQ other poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at QQ series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at QQ other series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at QQ Laurent | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at QQ x, y | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF7 0 | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF7 poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF7 other poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF7 series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF7 other series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF7 Laurent | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF7 x, y | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF5 0 | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF5 poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF5 other poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF5 series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF5 other series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF5 Laurent | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF5 x, y | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF49 0 | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF49 poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF49 other poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF49 series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF49 other series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF49 Laurent | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF49 x, y | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF16 0 | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF16 poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF16 other poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF16 series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF16 other series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF16 Laurent | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at GF16 x, y | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at Z6 0 | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at Z6 poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at Z6 other poly | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at Z6 series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at Z6 other series | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at Z6 Laurent | 1 | Finite Field in a of size 7^2
+GF49: 8 + t + O(t^3) at Z6 x, y | 1 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at ZZ 0 | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at ZZ poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at ZZ other poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at ZZ series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at ZZ other series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at ZZ Laurent | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at ZZ x, y | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at QQ 0 | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at QQ poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at QQ other poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at QQ series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at QQ other series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at QQ Laurent | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at QQ x, y | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF7 0 | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF7 poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF7 other poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF7 series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF7 other series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF7 Laurent | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF7 x, y | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF5 0 | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF5 poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF5 other poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF5 series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF5 other series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF5 Laurent | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF5 x, y | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF49 0 | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF49 poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF49 other poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF49 series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF49 other series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF49 Laurent | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF49 x, y | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF16 0 | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF16 poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF16 other poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF16 series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF16 other series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF16 Laurent | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at GF16 x, y | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at Z6 0 | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at Z6 poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at Z6 other poly | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at Z6 series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at Z6 other series | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at Z6 Laurent | 6 | Finite Field in a of size 7^2
+GF49: 300 + O(t) at Z6 x, y | 6 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at ZZ 0 | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at ZZ poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at ZZ other poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at ZZ series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at ZZ other series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at ZZ Laurent | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at ZZ x, y | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at QQ 0 | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at QQ poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at QQ other poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at QQ series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at QQ other series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at QQ Laurent | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at QQ x, y | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF7 0 | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF7 poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF7 other poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF7 series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF7 other series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF7 Laurent | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF7 x, y | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF5 0 | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF5 poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF5 other poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF5 series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF5 other series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF5 Laurent | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF5 x, y | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF49 0 | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF49 poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF49 other poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF49 series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF49 other series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF49 Laurent | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF49 x, y | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF16 0 | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF16 poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF16 other poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF16 series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF16 other series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF16 Laurent | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at GF16 x, y | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at Z6 0 | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at Z6 poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at Z6 other poly | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at Z6 series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at Z6 other series | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at Z6 Laurent | 1 | Finite Field in a of size 7^2
+GF49: -20 + t^2 + O(t^3) at Z6 x, y | 1 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at ZZ 0 | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at ZZ poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at ZZ other poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at ZZ series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at ZZ other series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at ZZ Laurent | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at ZZ x, y | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at QQ 0 | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at QQ poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at QQ other poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at QQ series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at QQ other series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at QQ Laurent | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at QQ x, y | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF7 0 | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF7 poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF7 other poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF7 series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF7 other series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF7 Laurent | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF7 x, y | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF5 0 | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF5 poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF5 other poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF5 series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF5 other series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF5 Laurent | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF5 x, y | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF49 0 | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF49 poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF49 other poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF49 series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF49 other series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF49 Laurent | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF49 x, y | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF16 0 | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF16 poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF16 other poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF16 series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF16 other series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF16 Laurent | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at GF16 x, y | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at Z6 0 | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at Z6 poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at Z6 other poly | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at Z6 series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at Z6 other series | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at Z6 Laurent | 0 | Finite Field in a of size 7^2
+GF49: t + O(t^3) at Z6 x, y | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at ZZ 0 | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at ZZ poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at ZZ other poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at ZZ series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at ZZ other series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at ZZ Laurent | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at ZZ x, y | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at QQ 0 | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at QQ poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at QQ other poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at QQ series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at QQ other series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at QQ Laurent | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at QQ x, y | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF7 0 | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF7 poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF7 other poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF7 series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF7 other series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF7 Laurent | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF7 x, y | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF5 0 | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF5 poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF5 other poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF5 series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF5 other series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF5 Laurent | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF5 x, y | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF49 0 | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF49 poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF49 other poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF49 series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF49 other series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF49 Laurent | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF49 x, y | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF16 0 | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF16 poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF16 other poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF16 series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF16 other series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF16 Laurent | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at GF16 x, y | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at Z6 0 | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at Z6 poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at Z6 other poly | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at Z6 series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at Z6 other series | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at Z6 Laurent | 0 | Finite Field in a of size 7^2
+GF49: O(t^2) at Z6 x, y | 0 | Finite Field in a of size 7^2
+GF49: O(t^0) at ZZ 0 | IndexError
+GF49: O(t^0) at ZZ poly | IndexError
+GF49: O(t^0) at ZZ other poly | IndexError
+GF49: O(t^0) at ZZ series | IndexError
+GF49: O(t^0) at ZZ other series | IndexError
+GF49: O(t^0) at ZZ Laurent | IndexError
+GF49: O(t^0) at ZZ x, y | IndexError
+GF49: O(t^0) at QQ 0 | IndexError
+GF49: O(t^0) at QQ poly | IndexError
+GF49: O(t^0) at QQ other poly | IndexError
+GF49: O(t^0) at QQ series | IndexError
+GF49: O(t^0) at QQ other series | IndexError
+GF49: O(t^0) at QQ Laurent | IndexError
+GF49: O(t^0) at QQ x, y | IndexError
+GF49: O(t^0) at GF7 0 | IndexError
+GF49: O(t^0) at GF7 poly | IndexError
+GF49: O(t^0) at GF7 other poly | IndexError
+GF49: O(t^0) at GF7 series | IndexError
+GF49: O(t^0) at GF7 other series | IndexError
+GF49: O(t^0) at GF7 Laurent | IndexError
+GF49: O(t^0) at GF7 x, y | IndexError
+GF49: O(t^0) at GF5 0 | IndexError
+GF49: O(t^0) at GF5 poly | IndexError
+GF49: O(t^0) at GF5 other poly | IndexError
+GF49: O(t^0) at GF5 series | IndexError
+GF49: O(t^0) at GF5 other series | IndexError
+GF49: O(t^0) at GF5 Laurent | IndexError
+GF49: O(t^0) at GF5 x, y | IndexError
+GF49: O(t^0) at GF49 0 | IndexError
+GF49: O(t^0) at GF49 poly | IndexError
+GF49: O(t^0) at GF49 other poly | IndexError
+GF49: O(t^0) at GF49 series | IndexError
+GF49: O(t^0) at GF49 other series | IndexError
+GF49: O(t^0) at GF49 Laurent | IndexError
+GF49: O(t^0) at GF49 x, y | IndexError
+GF49: O(t^0) at GF16 0 | IndexError
+GF49: O(t^0) at GF16 poly | IndexError
+GF49: O(t^0) at GF16 other poly | IndexError
+GF49: O(t^0) at GF16 series | IndexError
+GF49: O(t^0) at GF16 other series | IndexError
+GF49: O(t^0) at GF16 Laurent | IndexError
+GF49: O(t^0) at GF16 x, y | IndexError
+GF49: O(t^0) at Z6 0 | IndexError
+GF49: O(t^0) at Z6 poly | IndexError
+GF49: O(t^0) at Z6 other poly | IndexError
+GF49: O(t^0) at Z6 series | IndexError
+GF49: O(t^0) at Z6 other series | IndexError
+GF49: O(t^0) at Z6 Laurent | IndexError
+GF49: O(t^0) at Z6 x, y | IndexError
+GF16: 8 + t + O(t^3) at ZZ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at ZZ poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at ZZ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at ZZ series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at ZZ other series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at ZZ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at ZZ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at QQ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at QQ poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at QQ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at QQ series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at QQ other series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at QQ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at QQ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF7 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF7 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF7 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF7 series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF7 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF7 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF7 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF5 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF5 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF5 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF5 series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF5 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF5 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF5 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF49 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF49 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF49 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF49 series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF49 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF49 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF49 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF16 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF16 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF16 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF16 series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF16 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF16 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at GF16 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at Z6 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at Z6 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at Z6 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at Z6 series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at Z6 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at Z6 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 8 + t + O(t^3) at Z6 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at ZZ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at ZZ poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at ZZ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at ZZ series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at ZZ other series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at ZZ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at ZZ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at QQ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at QQ poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at QQ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at QQ series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at QQ other series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at QQ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at QQ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF7 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF7 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF7 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF7 series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF7 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF7 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF7 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF5 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF5 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF5 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF5 series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF5 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF5 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF5 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF49 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF49 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF49 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF49 series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF49 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF49 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF49 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF16 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF16 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF16 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF16 series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF16 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF16 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at GF16 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at Z6 0 | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at Z6 poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at Z6 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at Z6 series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at Z6 other series | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at Z6 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: 300 + O(t) at Z6 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at ZZ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at ZZ poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at ZZ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at ZZ series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at ZZ other series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at ZZ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at ZZ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at QQ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at QQ poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at QQ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at QQ series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at QQ other series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at QQ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at QQ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF7 0 | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF7 poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF7 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF7 series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF7 other series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF7 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF7 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF5 0 | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF5 poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF5 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF5 series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF5 other series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF5 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF5 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF49 0 | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF49 poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF49 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF49 series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF49 other series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF49 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF49 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF16 0 | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF16 poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF16 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF16 series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF16 other series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF16 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at GF16 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at Z6 0 | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at Z6 poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at Z6 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at Z6 series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at Z6 other series | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at Z6 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: -20 + t^2 + O(t^3) at Z6 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at ZZ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at ZZ poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at ZZ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at ZZ series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at ZZ other series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at ZZ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at ZZ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at QQ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at QQ poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at QQ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at QQ series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at QQ other series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at QQ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at QQ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF7 0 | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF7 poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF7 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF7 series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF7 other series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF7 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF7 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF5 0 | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF5 poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF5 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF5 series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF5 other series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF5 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF5 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF49 0 | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF49 poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF49 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF49 series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF49 other series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF49 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF49 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF16 0 | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF16 poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF16 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF16 series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF16 other series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF16 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at GF16 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at Z6 0 | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at Z6 poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at Z6 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at Z6 series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at Z6 other series | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at Z6 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: t + O(t^3) at Z6 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at ZZ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at ZZ poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at ZZ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at ZZ series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at ZZ other series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at ZZ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at ZZ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at QQ 0 | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at QQ poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at QQ other poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at QQ series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at QQ other series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at QQ Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at QQ x, y | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF7 0 | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF7 poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF7 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF7 series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF7 other series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF7 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF7 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF5 0 | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF5 poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF5 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF5 series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF5 other series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF5 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF5 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF49 0 | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF49 poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF49 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF49 series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF49 other series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF49 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF49 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF16 0 | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF16 poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF16 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF16 series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF16 other series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF16 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at GF16 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at Z6 0 | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at Z6 poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at Z6 other poly | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at Z6 series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at Z6 other series | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at Z6 Laurent | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^2) at Z6 x, y | 0 | Finite Field in z4 of size 2^4
+GF16: O(t^0) at ZZ 0 | IndexError
+GF16: O(t^0) at ZZ poly | IndexError
+GF16: O(t^0) at ZZ other poly | IndexError
+GF16: O(t^0) at ZZ series | IndexError
+GF16: O(t^0) at ZZ other series | IndexError
+GF16: O(t^0) at ZZ Laurent | IndexError
+GF16: O(t^0) at ZZ x, y | IndexError
+GF16: O(t^0) at QQ 0 | IndexError
+GF16: O(t^0) at QQ poly | IndexError
+GF16: O(t^0) at QQ other poly | IndexError
+GF16: O(t^0) at QQ series | IndexError
+GF16: O(t^0) at QQ other series | IndexError
+GF16: O(t^0) at QQ Laurent | IndexError
+GF16: O(t^0) at QQ x, y | IndexError
+GF16: O(t^0) at GF7 0 | IndexError
+GF16: O(t^0) at GF7 poly | IndexError
+GF16: O(t^0) at GF7 other poly | IndexError
+GF16: O(t^0) at GF7 series | IndexError
+GF16: O(t^0) at GF7 other series | IndexError
+GF16: O(t^0) at GF7 Laurent | IndexError
+GF16: O(t^0) at GF7 x, y | IndexError
+GF16: O(t^0) at GF5 0 | IndexError
+GF16: O(t^0) at GF5 poly | IndexError
+GF16: O(t^0) at GF5 other poly | IndexError
+GF16: O(t^0) at GF5 series | IndexError
+GF16: O(t^0) at GF5 other series | IndexError
+GF16: O(t^0) at GF5 Laurent | IndexError
+GF16: O(t^0) at GF5 x, y | IndexError
+GF16: O(t^0) at GF49 0 | IndexError
+GF16: O(t^0) at GF49 poly | IndexError
+GF16: O(t^0) at GF49 other poly | IndexError
+GF16: O(t^0) at GF49 series | IndexError
+GF16: O(t^0) at GF49 other series | IndexError
+GF16: O(t^0) at GF49 Laurent | IndexError
+GF16: O(t^0) at GF49 x, y | IndexError
+GF16: O(t^0) at GF16 0 | IndexError
+GF16: O(t^0) at GF16 poly | IndexError
+GF16: O(t^0) at GF16 other poly | IndexError
+GF16: O(t^0) at GF16 series | IndexError
+GF16: O(t^0) at GF16 other series | IndexError
+GF16: O(t^0) at GF16 Laurent | IndexError
+GF16: O(t^0) at GF16 x, y | IndexError
+GF16: O(t^0) at Z6 0 | IndexError
+GF16: O(t^0) at Z6 poly | IndexError
+GF16: O(t^0) at Z6 other poly | IndexError
+GF16: O(t^0) at Z6 series | IndexError
+GF16: O(t^0) at Z6 other series | IndexError
+GF16: O(t^0) at Z6 Laurent | IndexError
+GF16: O(t^0) at Z6 x, y | IndexError
+Z6: 8 + t + O(t^3) at ZZ 0 | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at ZZ poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at ZZ other poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at ZZ series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at ZZ other series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at ZZ Laurent | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at ZZ x, y | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at QQ 0 | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at QQ poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at QQ other poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at QQ series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at QQ other series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at QQ Laurent | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at QQ x, y | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF7 0 | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF7 poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF7 other poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF7 series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF7 other series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF7 Laurent | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF7 x, y | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF5 0 | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF5 poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF5 other poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF5 series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF5 other series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF5 Laurent | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF5 x, y | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF49 0 | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF49 poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF49 other poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF49 series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF49 other series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF49 Laurent | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF49 x, y | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF16 0 | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF16 poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF16 other poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF16 series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF16 other series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF16 Laurent | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at GF16 x, y | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at Z6 0 | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at Z6 poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at Z6 other poly | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at Z6 series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at Z6 other series | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at Z6 Laurent | 2 | Ring of integers modulo 6
+Z6: 8 + t + O(t^3) at Z6 x, y | 2 | Ring of integers modulo 6
+Z6: 300 + O(t) at ZZ 0 | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at ZZ poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at ZZ other poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at ZZ series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at ZZ other series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at ZZ Laurent | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at ZZ x, y | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at QQ 0 | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at QQ poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at QQ other poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at QQ series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at QQ other series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at QQ Laurent | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at QQ x, y | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF7 0 | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF7 poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF7 other poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF7 series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF7 other series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF7 Laurent | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF7 x, y | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF5 0 | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF5 poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF5 other poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF5 series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF5 other series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF5 Laurent | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF5 x, y | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF49 0 | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF49 poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF49 other poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF49 series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF49 other series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF49 Laurent | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF49 x, y | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF16 0 | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF16 poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF16 other poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF16 series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF16 other series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF16 Laurent | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at GF16 x, y | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at Z6 0 | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at Z6 poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at Z6 other poly | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at Z6 series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at Z6 other series | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at Z6 Laurent | 0 | Ring of integers modulo 6
+Z6: 300 + O(t) at Z6 x, y | 0 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at ZZ 0 | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at ZZ poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at ZZ other poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at ZZ series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at ZZ other series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at ZZ Laurent | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at ZZ x, y | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at QQ 0 | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at QQ poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at QQ other poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at QQ series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at QQ other series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at QQ Laurent | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at QQ x, y | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF7 0 | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF7 poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF7 other poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF7 series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF7 other series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF7 Laurent | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF7 x, y | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF5 0 | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF5 poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF5 other poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF5 series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF5 other series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF5 Laurent | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF5 x, y | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF49 0 | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF49 poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF49 other poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF49 series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF49 other series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF49 Laurent | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF49 x, y | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF16 0 | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF16 poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF16 other poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF16 series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF16 other series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF16 Laurent | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at GF16 x, y | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at Z6 0 | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at Z6 poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at Z6 other poly | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at Z6 series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at Z6 other series | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at Z6 Laurent | 4 | Ring of integers modulo 6
+Z6: -20 + t^2 + O(t^3) at Z6 x, y | 4 | Ring of integers modulo 6
+Z6: t + O(t^3) at ZZ 0 | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at ZZ poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at ZZ other poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at ZZ series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at ZZ other series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at ZZ Laurent | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at ZZ x, y | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at QQ 0 | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at QQ poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at QQ other poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at QQ series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at QQ other series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at QQ Laurent | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at QQ x, y | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF7 0 | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF7 poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF7 other poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF7 series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF7 other series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF7 Laurent | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF7 x, y | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF5 0 | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF5 poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF5 other poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF5 series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF5 other series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF5 Laurent | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF5 x, y | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF49 0 | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF49 poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF49 other poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF49 series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF49 other series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF49 Laurent | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF49 x, y | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF16 0 | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF16 poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF16 other poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF16 series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF16 other series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF16 Laurent | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at GF16 x, y | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at Z6 0 | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at Z6 poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at Z6 other poly | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at Z6 series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at Z6 other series | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at Z6 Laurent | 0 | Ring of integers modulo 6
+Z6: t + O(t^3) at Z6 x, y | 0 | Ring of integers modulo 6
+Z6: O(t^2) at ZZ 0 | 0 | Ring of integers modulo 6
+Z6: O(t^2) at ZZ poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at ZZ other poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at ZZ series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at ZZ other series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at ZZ Laurent | 0 | Ring of integers modulo 6
+Z6: O(t^2) at ZZ x, y | 0 | Ring of integers modulo 6
+Z6: O(t^2) at QQ 0 | 0 | Ring of integers modulo 6
+Z6: O(t^2) at QQ poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at QQ other poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at QQ series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at QQ other series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at QQ Laurent | 0 | Ring of integers modulo 6
+Z6: O(t^2) at QQ x, y | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF7 0 | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF7 poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF7 other poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF7 series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF7 other series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF7 Laurent | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF7 x, y | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF5 0 | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF5 poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF5 other poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF5 series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF5 other series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF5 Laurent | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF5 x, y | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF49 0 | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF49 poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF49 other poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF49 series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF49 other series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF49 Laurent | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF49 x, y | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF16 0 | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF16 poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF16 other poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF16 series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF16 other series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF16 Laurent | 0 | Ring of integers modulo 6
+Z6: O(t^2) at GF16 x, y | 0 | Ring of integers modulo 6
+Z6: O(t^2) at Z6 0 | 0 | Ring of integers modulo 6
+Z6: O(t^2) at Z6 poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at Z6 other poly | 0 | Ring of integers modulo 6
+Z6: O(t^2) at Z6 series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at Z6 other series | 0 | Ring of integers modulo 6
+Z6: O(t^2) at Z6 Laurent | 0 | Ring of integers modulo 6
+Z6: O(t^2) at Z6 x, y | 0 | Ring of integers modulo 6
+Z6: O(t^0) at ZZ 0 | IndexError
+Z6: O(t^0) at ZZ poly | IndexError
+Z6: O(t^0) at ZZ other poly | IndexError
+Z6: O(t^0) at ZZ series | IndexError
+Z6: O(t^0) at ZZ other series | IndexError
+Z6: O(t^0) at ZZ Laurent | IndexError
+Z6: O(t^0) at ZZ x, y | IndexError
+Z6: O(t^0) at QQ 0 | IndexError
+Z6: O(t^0) at QQ poly | IndexError
+Z6: O(t^0) at QQ other poly | IndexError
+Z6: O(t^0) at QQ series | IndexError
+Z6: O(t^0) at QQ other series | IndexError
+Z6: O(t^0) at QQ Laurent | IndexError
+Z6: O(t^0) at QQ x, y | IndexError
+Z6: O(t^0) at GF7 0 | IndexError
+Z6: O(t^0) at GF7 poly | IndexError
+Z6: O(t^0) at GF7 other poly | IndexError
+Z6: O(t^0) at GF7 series | IndexError
+Z6: O(t^0) at GF7 other series | IndexError
+Z6: O(t^0) at GF7 Laurent | IndexError
+Z6: O(t^0) at GF7 x, y | IndexError
+Z6: O(t^0) at GF5 0 | IndexError
+Z6: O(t^0) at GF5 poly | IndexError
+Z6: O(t^0) at GF5 other poly | IndexError
+Z6: O(t^0) at GF5 series | IndexError
+Z6: O(t^0) at GF5 other series | IndexError
+Z6: O(t^0) at GF5 Laurent | IndexError
+Z6: O(t^0) at GF5 x, y | IndexError
+Z6: O(t^0) at GF49 0 | IndexError
+Z6: O(t^0) at GF49 poly | IndexError
+Z6: O(t^0) at GF49 other poly | IndexError
+Z6: O(t^0) at GF49 series | IndexError
+Z6: O(t^0) at GF49 other series | IndexError
+Z6: O(t^0) at GF49 Laurent | IndexError
+Z6: O(t^0) at GF49 x, y | IndexError
+Z6: O(t^0) at GF16 0 | IndexError
+Z6: O(t^0) at GF16 poly | IndexError
+Z6: O(t^0) at GF16 other poly | IndexError
+Z6: O(t^0) at GF16 series | IndexError
+Z6: O(t^0) at GF16 other series | IndexError
+Z6: O(t^0) at GF16 Laurent | IndexError
+Z6: O(t^0) at GF16 x, y | IndexError
+Z6: O(t^0) at Z6 0 | IndexError
+Z6: O(t^0) at Z6 poly | IndexError
+Z6: O(t^0) at Z6 other poly | IndexError
+Z6: O(t^0) at Z6 series | IndexError
+Z6: O(t^0) at Z6 other series | IndexError
+Z6: O(t^0) at Z6 Laurent | IndexError
+Z6: O(t^0) at Z6 x, y | IndexError
+ZZ: Laurent 8 + t + O(t^3) at GF7 0 | 1 | Finite Field of size 7
+ZZ: t^-1 + 8 + O(t^3) at GF7 0 | ZeroDivisionError
+ZZ: Laurent 8 + t + O(t^3) at Z6 0 | 2 | Ring of integers modulo 6
+ZZ: t^-1 + 8 + O(t^3) at Z6 0 | ZeroDivisionError
+GF7: Laurent 8 + t + O(t^3) at ZZ 0 | 1 | Finite Field of size 7
+GF7: t^-1 + 8 + O(t^3) at ZZ 0 | ZeroDivisionError
+QQ: Laurent 8 + t + O(t^3) at QQ 0 | 8 | Rational Field
+QQ: t^-1 + 8 + O(t^3) at QQ 0 | ZeroDivisionError
+GF5: Laurent 8 + t + O(t^3) at GF5 0 | 3 | Finite Field of size 5
+GF5: t^-1 + 8 + O(t^3) at GF5 0 | ZeroDivisionError
+ZZ: Laurent 8 + t + O(t^3) at GF16 0 | 0 | Finite Field in z4 of size 2^4
+ZZ: t^-1 + 8 + O(t^3) at GF16 0 | ZeroDivisionError
+ZZ: 1 + t at 1/t over GF7 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+ZZ: 1 + t at t/(t + 1) over GF7 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+ZZ: 1 + t + O(t^3) at 1/t over GF7 | ValueError
+ZZ: 1 + t at 1/t over GF5 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+ZZ: 1 + t at t/(t + 1) over GF5 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+ZZ: 1 + t + O(t^3) at 1/t over GF5 | ValueError
+ZZ: 1 + t at 1/t over GF49 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+ZZ: 1 + t at t/(t + 1) over GF49 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+ZZ: 1 + t + O(t^3) at 1/t over GF49 | ValueError
+ZZ: 1 + t at 1/t over QQ | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ: 1 + t at t/(t + 1) over QQ | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+ZZ: 1 + t + O(t^3) at 1/t over QQ | ValueError
+QQ: 1 + t at 1/t over GF7 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+QQ: 1 + t at t/(t + 1) over GF7 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+QQ: 1 + t + O(t^3) at 1/t over GF7 | ValueError
+QQ: 1 + t at 1/t over GF5 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+QQ: 1 + t at t/(t + 1) over GF5 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+QQ: 1 + t + O(t^3) at 1/t over GF5 | ValueError
+QQ: 1 + t at t/(t + 1) over GF49 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+QQ: 1 + t + O(t^3) at 1/t over GF49 | ValueError
+QQ: 1 + t at 1/t over QQ | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ: 1 + t at t/(t + 1) over QQ | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ: 1 + t + O(t^3) at 1/t over QQ | ValueError
+GF7: 1 + t at 1/t over GF7 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+GF7: 1 + t at t/(t + 1) over GF7 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+GF7: 1 + t + O(t^3) at 1/t over GF7 | ValueError
+GF7: 1 + t at 1/t over GF5 | TypeError
+GF7: 1 + t at t/(t + 1) over GF5 | TypeError
+GF7: 1 + t + O(t^3) at 1/t over GF5 | ValueError
+GF7: 1 + t at 1/t over GF49 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+GF7: 1 + t at t/(t + 1) over GF49 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+GF7: 1 + t + O(t^3) at 1/t over GF49 | ValueError
+GF7: 1 + t at 1/t over QQ | TypeError
+GF7: 1 + t at t/(t + 1) over QQ | TypeError
+GF7: 1 + t + O(t^3) at 1/t over QQ | ValueError
+GF5: 1 + t at 1/t over GF7 | TypeError
+GF5: 1 + t at t/(t + 1) over GF7 | TypeError
+GF5: 1 + t + O(t^3) at 1/t over GF7 | ValueError
+GF5: 1 + t at 1/t over GF5 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF5: 1 + t at t/(t + 1) over GF5 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF5: 1 + t + O(t^3) at 1/t over GF5 | ValueError
+GF5: 1 + t at 1/t over GF49 | TypeError
+GF5: 1 + t at t/(t + 1) over GF49 | TypeError
+GF5: 1 + t + O(t^3) at 1/t over GF49 | ValueError
+GF5: 1 + t at 1/t over QQ | TypeError
+GF5: 1 + t at t/(t + 1) over QQ | TypeError
+GF5: 1 + t + O(t^3) at 1/t over QQ | ValueError
+GF49: 1 + t at 1/t over GF7 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+GF49: 1 + t at t/(t + 1) over GF7 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+GF49: 1 + t + O(t^3) at 1/t over GF7 | ValueError
+GF49: 1 + t at 1/t over GF5 | TypeError
+GF49: 1 + t at t/(t + 1) over GF5 | TypeError
+GF49: 1 + t + O(t^3) at 1/t over GF5 | ValueError
+GF49: 1 + t at 1/t over GF49 | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+GF49: 1 + t at t/(t + 1) over GF49 | (2*t + 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+GF49: 1 + t + O(t^3) at 1/t over GF49 | ValueError
+GF49: 1 + t at 1/t over QQ | TypeError
+GF49: 1 + t at t/(t + 1) over QQ | TypeError
+GF49: 1 + t + O(t^3) at 1/t over QQ | ValueError
+GF16: 1 + t at 1/t over GF7 | TypeError
+GF16: 1 + t at t/(t + 1) over GF7 | TypeError
+GF16: 1 + t + O(t^3) at 1/t over GF7 | ValueError
+GF16: 1 + t at 1/t over GF5 | TypeError
+GF16: 1 + t at t/(t + 1) over GF5 | TypeError
+GF16: 1 + t + O(t^3) at 1/t over GF5 | ValueError
+GF16: 1 + t at 1/t over GF49 | TypeError
+GF16: 1 + t at t/(t + 1) over GF49 | TypeError
+GF16: 1 + t + O(t^3) at 1/t over GF49 | ValueError
+GF16: 1 + t at 1/t over QQ | TypeError
+GF16: 1 + t at t/(t + 1) over QQ | TypeError
+GF16: 1 + t + O(t^3) at 1/t over QQ | ValueError
+Z6: 1 + t at 1/t over GF7 | TypeError
+Z6: 1 + t at t/(t + 1) over GF7 | TypeError
+Z6: 1 + t + O(t^3) at 1/t over GF7 | ValueError
+Z6: 1 + t at 1/t over GF5 | TypeError
+Z6: 1 + t at t/(t + 1) over GF5 | TypeError
+Z6: 1 + t + O(t^3) at 1/t over GF5 | ValueError
+Z6: 1 + t at 1/t over GF49 | TypeError
+Z6: 1 + t at t/(t + 1) over GF49 | TypeError
+Z6: 1 + t + O(t^3) at 1/t over GF49 | ValueError
+Z6: 1 + t at 1/t over QQ | TypeError
+Z6: 1 + t at t/(t + 1) over QQ | TypeError
+Z6: 1 + t + O(t^3) at 1/t over QQ | ValueError
+a + t at 1/t over GF7 | (a*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+a + t at t/(t + 1) over ZZ | ((a + 1)*t + a)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
