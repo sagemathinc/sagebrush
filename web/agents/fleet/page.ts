@@ -13,7 +13,7 @@
 //   Terminal (#terminal/<id>, #8130) when its verified grant turns notebooks and terminals on and is in force.
 import { ENTRY_SKEW_MS, bindingFor, NotSubmittable, PinMoved, StorageFailed, checkEntry, fleetFingerprintShown, hostFingerprintShown, readChainPage, readLine, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert, type Submittable } from "../../workspace/fleet-verify";
 import { deviceKey, resetDevice } from "../../workspace/fleet-device";
-import { BIND_CHANNEL, requestBind, siteKey } from "../../workspace/fleet-site-key";
+import { BIND_CHANNEL, requestBind, siteKey, type BindAnswer } from "../../workspace/fleet-site-key";
 import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Session, type Source } from "./client";
 import * as V from "./view";
 
@@ -120,6 +120,10 @@ const T = {
   allowing: "Waiting for your keys page…",
   allowed: (at: string) => `This browser can open your machines until ${at}.`,
   allowRefused: (why: string) => why === "closed" ? "The Keys window closed before you allowed it. Click Allow this browser… again." : `Not allowed (${why}). Nothing changed.`,
+  allowChecking: "Not confirmed. Checking your fleet's device list…",
+  allowUnconfirmed: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list doesn't show this browser so far. If you clicked Allow there, reload this page in a moment to check.",
+  allowUnread: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list couldn't be read. Reload this page in a moment to check.",
+  allowedAnyway: "Your keys page didn't confirm it, but your fleet's device list shows that this browser was allowed. If you didn't mean to allow it, undo it by signing out of Sagebrush in this browser: that deletes its key.",
   allowNotSeen: "Your keys page said yes, but your fleet's device list doesn't show it yet. Try again in a moment.",
   openNotebook: "Open notebook",
   terminal: "Terminal",
@@ -500,31 +504,49 @@ function grantLine(h: HostView): string {
 }
 
 /** This browser's binding for the fleet, from the page's own verified chain (never from the keys page's message). */
-async function bindingNow(l: Extract<Loaded, { kind: "ok" }>): Promise<{ not_after_ms: number } | null> {
+async function bindingNow(l: Extract<Loaded, { kind: "ok" }>): Promise<{ not_after_ms: number; request?: string } | null> {
   // (a loopback test page's fixtures may state a binding; the service source has none to state)
   if (src.kind === "fixtures") { const f = await src.fixtureBinding?.().catch(() => null); if (f) return f; }
   try { return bindingFor(l.chain, await siteKey(l.ctx.fleet), Date.now()); } catch { return null; }
 }
+/** The keys page's refusals that come before anything is signed there: nothing changed. */
+const NOT_SIGNED = new Set(["declined", "bad_key"]);
+/** How long after an unconfirmed Allow the chain is read a second time: its write may still have been on the way. */
+const RECHECK_MS = 3000;
+/** The request of an Allow that wasn't confirmed but that the chain then showed: its card says so (#7870). */
+let allowedAnyway: string | null = null;
 /** The "Allow this browser" card: the binding's end when there is one, else the button (the keys page's #bind). */
 async function allowCard(l: Extract<Loaded, { kind: "ok" }>) {
   const b = await bindingNow(l);
-  if (b) return el("div", { className: "card", id: "allow" }, note(T.allowed(new Date(b.not_after_ms).toLocaleString())));
+  if (b) return el("div", { className: "card", id: "allow" }, note(T.allowed(new Date(b.not_after_ms).toLocaleString())),
+    b.request !== undefined && b.request === allowedAnyway ? note(T.allowedAnyway, "warn") : null);
   const btn = el("button", { type: "button", id: "allow-btn", textContent: T.allow });
   const msg = el("p", { className: "msg", role: "status", id: "allow-msg" });
   btn.onclick = async () => {
     btn.disabled = true; msg.textContent = T.allowing;
-    const a = await requestBind(l.ctx.fleet).catch(() => ({ refused: "error" }) as const);
-    if ("refused" in a) { msg.textContent = T.allowRefused(a.refused); btn.disabled = false; return; }
+    const a = await requestBind(l.ctx.fleet).catch((): BindAnswer => ({ refused: "error" }));
+    const refused = "refused" in a ? a.refused : null;
+    if (a.request === undefined || (refused !== null && NOT_SIGNED.has(refused))) { msg.textContent = T.allowRefused(refused ?? "error"); btn.disabled = false; return; }
+    // (a window closed, a lost answer or a timeout proves nothing either: the write may have been kept (#7870))
+    if (refused !== null) msg.textContent = T.allowChecking;
     // ('done' proves nothing: the chain is read again, and only a binding it holds for this key and request counts)
+    const seen = async (l: Loaded) => l.kind === "ok" && bindingFor(l.chain, await siteKey(l.ctx.fleet), Date.now(), a.request) !== null;
     loaded = null;
-    const again = await load();
+    let again = await load();
+    if (refused !== null && !(await seen(again))) {
+      await new Promise((r) => setTimeout(r, RECHECK_MS));
+      again = await load();
+    }
     loaded = Promise.resolve(again);
-    if (again.kind === "ok" && bindingFor(again.chain, await siteKey(again.ctx.fleet), Date.now(), a.request)) {
+    if (again.kind === "ok" && (await seen(again))) {
+      if (refused !== null) allowedAnyway = a.request;
       // (a notebook waiting on this browser's Allow hears it, and checks the chain itself: the message is only a nudge)
       try { const bc = new BroadcastChannel(BIND_CHANNEL); bc.postMessage({ fleet: again.ctx.fleet }); bc.close(); } catch { /* (none) */ }
-      return void route();
+      // (the person may have gone to another view meanwhile, a terminal say: only a view that offers Allow is drawn anew)
+      if (document.querySelector("#allow-btn")) void route();
+      return;
     }
-    msg.textContent = T.allowNotSeen; btn.disabled = false;
+    msg.textContent = refused === null ? T.allowNotSeen : again.kind === "ok" ? T.allowUnconfirmed : T.allowUnread; btn.disabled = false;
   };
   return el("div", { className: "card", id: "allow" }, el("h2", { textContent: T.allowTitle }), note(T.allowLine), btn, msg);
 }

@@ -102,7 +102,9 @@ export async function forgetSiteKeys(): Promise<void> {
 /** The signer origin for this site (the keys Worker's /fleet/ page), by exact site origin; null elsewhere. */
 export const SIGNER_ORIGIN: Readonly<Record<string, string>> = Object.freeze({ "https://sagebrush.space": "https://keys.sagebrush.space", "https://dev.sagebrush.space": "https://keys-dev.sagebrush.space" });
 
-export type BindAnswer = { done: { binding: string; notAfterMs: number }; request: string } | { refused: string };
+/** `request`: this attempt's own. On a refusal it is there only once the request was sent: from then on the keys page may
+ *  have signed the binding and posted it, whatever ended the attempt here, so only the chain says whether it holds. */
+export type BindAnswer = { done: { binding: string; notAfterMs: number }; request: string } | { refused: string; request?: string };
 const BIND_MS = 10 * 60_000;
 
 /**
@@ -136,6 +138,7 @@ export function requestBind(fleet: string, opts: { win?: Window; timeoutMs?: num
       pop.postMessage({ type: "sagebrush.bind.request", fleet, key: mine.key, request: mine.request }, signer);
     };
     // (once it has answered, the keys page's window is closed from here: it holds nothing more for this attempt)
+    const refuse = (refused: string) => finish(sent && mine ? { refused, request: mine.request } : { refused });
     const finish = (a: BindAnswer) => { if (done) return; done = true; w.removeEventListener("message", on); clearInterval(poll); clearTimeout(timer); try { pop.close(); } catch { /* (gone) */ } resolve(a); };
     const on = (ev: MessageEvent) => {
       if (ev.origin !== signer || ev.source !== pop) return;
@@ -147,12 +150,12 @@ export function requestBind(fleet: string, opts: { win?: Window; timeoutMs?: num
         if (d.fleet !== fleet || typeof d.binding !== "string" || !Number.isSafeInteger(d.not_after_ms)) return;
         finish({ done: { binding: d.binding, notAfterMs: d.not_after_ms as number }, request: mine.request });
       } else if (d.type === "sagebrush.bind.refused" && keys === "reason,type" && sent) {
-        finish({ refused: typeof d.reason === "string" && /^[a-z_]{1,40}$/.test(d.reason) ? d.reason : "refused" });
+        refuse(typeof d.reason === "string" && /^[a-z_]{1,40}$/.test(d.reason) ? d.reason : "refused");
       }
     };
     w.addEventListener("message", on);
-    const poll = setInterval(() => { if (pop.closed) finish({ refused: "closed" }); }, 500);
-    const timer = setTimeout(() => { try { pop.close(); } catch { /* (gone) */ } finish({ refused: "timeout" }); }, opts.timeoutMs ?? BIND_MS);
+    const poll = setInterval(() => { if (pop.closed) refuse("closed"); }, 500);
+    const timer = setTimeout(() => { try { pop.close(); } catch { /* (gone) */ } refuse("timeout"); }, opts.timeoutMs ?? BIND_MS);
     (async () => ({ key: b64u(await siteKey(fleet)), request: await newRequest(fleet) }))()
       .then((m) => { mine = m; send(); }, () => { try { pop.close(); } catch { /* (gone) */ } finish({ refused: "storage" }); });
   });

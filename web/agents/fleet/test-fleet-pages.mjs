@@ -56,7 +56,7 @@ const ackAhead = F.objects.grant_acks.find((c) => c.name === "an ack of the curr
 const report = (over = {}, agent = {}) => ({ host: { reported_at_ms: NOW - 1500, last_seen_ms: NOW - 1000, health: "ok", health_reasons: [], ...over }, agents: { [AGENT]: { run: "running", fences: [], lease: "live", lease_expires_at_ms: NOW + 600_000, restore: null, ...agent } } });
 const hostRow = (over = {}) => ({ host: HOST, cert: F.objects.host_cert, revocation: null, grant_gen: 1, ack: ackAhead, ...over });
 const base = () => ({ fleet: F.ids.fleet, aud: F.aud, now_ms: NOW, chain: F.objects.chain, hosts: [hostRow()], grants: { [HOST]: [grant] }, state: { [HOST]: report() }, ops: {} });
-let fixtures = base();
+let fixtures = base(), jsNow = js;
 // (the service's routes, when a case turns them on: the person's reads, with the chain paged 2 entries at a time)
 let service = null;
 const served = [];
@@ -73,8 +73,8 @@ function api(u) {
   if (svc.status) return jsonRes({ error: svc.error }, svc.status);
   if (p === "/api/fleet/v1/fleet") return jsonRes(svc.fleetBody ?? { fleet: F.ids.fleet, aud: F.aud });
   if (p === "/api/fleet/v1/chain") {
-    const after = u.searchParams.has("after") ? Number(u.searchParams.get("after")) : -1, head = F.objects.chain.length - 1;
-    const entries = F.objects.chain.slice(after + 1, after + 3);
+    const after = u.searchParams.has("after") ? Number(u.searchParams.get("after")) : -1, all = svc.chain ?? F.objects.chain, head = all.length - 1;
+    const entries = all.slice(after + 1, after + 3);
     return jsonRes(svc.chainPage ? svc.chainPage(entries, head) : JSON.stringify({ entries, head }));
   }
   if (p === "/api/fleet/v1/hosts") return jsonRes(svc.hostsBody ?? { hosts: [hostRow({ ack: null })] });
@@ -85,7 +85,7 @@ function api(u) {
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
   const u = new URL(r.url), p = u.pathname;
   if (p.startsWith("/api/")) return api(u);
-  if (p === "/agents/fleet/fleet.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
+  if (p === "/agents/fleet/fleet.js") return new Response(jsNow, { headers: { "content-type": "text/javascript" } });
   if (p === "/agents/fleet/fixtures.json") return new Response(JSON.stringify(fixtures), { headers: { "content-type": "application/json" } });
   if (p === "/agents/fleet/") return new Response(html, { headers: { "content-type": "text/html" } });
   return new Response("not found", { status: 404 });
@@ -664,6 +664,75 @@ try {
     await P.until(`!!document.querySelector("#session")`, 10000);
     c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, reauth: !!document.querySelector("#reauth") })`);
     ok(c.line === null && c.reauth, "U-21: a session answer held 3 s with 2 s left when asked: shown as stale at once (Confirm it's you), no login line", c);
+  }
+  {
+    // ---- "Allow this browser…" when the keys page's answer can't be trusted to mean "nothing changed" (#7870): the write
+    //  may have reached the service although its window closed, or lost the answer. A stand-in keys page on another origin
+    //  (this page's one address for it replaced, nothing else) and a real chain, bound by the service when a case says so
+    const core = fleetCore(), D = await core.keyFromSeed(new Uint8Array(32).fill(21)), R = await core.keyFromSeed(new Uint8Array(32).fill(22));
+    const dec = (b) => new TextDecoder().decode(b);
+    let how = null, commit = null;
+    const start = async () => {
+      const fleet = core.newId(), dev = core.newId(), at = Date.now() - 60_000, signer = { kind: "device", id: dev, alg: "ed25519", key: D.key };
+      const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud: F.aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: at, device: { id: dev, alg: "ed25519", key: core.b64(D.raw), name: "laptop", tier: "browser" }, recovery_key: { alg: "ed25519", key: core.b64(R.raw) } }, D);
+      const st = (await core.applyChainEntry(null, g, { aud: F.aud, fleet })).state;
+      service = { fleetBody: { fleet, aud: F.aud }, chain: [dec(g)], hostsBody: { hosts: [] } };
+      commit = async ({ key, request }) => {
+        const t = Date.now() - 1000;
+        service.chain.push(dec(await core.seal("sb.device-chain.v1", signer, { fleet, aud: F.aud, seq: 1, prev: st.head, op: "bind", at_ms: t, auth_time_ms: t, binding: core.newId(), device: dev, bound: [{ purpose: "channel-sign", alg: "ed25519", key }], not_after_ms: t + 7 * 86_400_000, request }, D)));
+      };
+    };
+    // (a fleet of its own per case, so a key of its own. bind: ms until the service commits the write, null for never; then: the keys page's answer, "close" for none)
+    const keysPage = `<!doctype html><script>
+      addEventListener("message", async (ev) => {
+        if (ev.source !== opener || ev.data?.type !== "sagebrush.bind.request") return;
+        const then = await (await fetch("/asked", { method: "POST", body: JSON.stringify(ev.data) })).text();
+        if (then === "close") close(); else opener.postMessage({ type: "sagebrush.bind.refused", reason: then }, ev.origin);
+      });
+      fetch("/how").then((r) => r.text()).then((h) => { if (h === "shut") close(); else opener.postMessage({ type: "sagebrush.bind.ready" }, "*"); });
+    </script>`;
+    const keys = Bun.serve({ port: 0, hostname: "localhost", fetch: async (r) => {
+      const p = new URL(r.url).pathname;
+      if (p === "/how") return new Response(how.then);
+      if (p !== "/asked") return new Response(keysPage, { headers: { "content-type": "text/html" } });
+      const asked = await r.json();
+      if (how.down) service = { status: 503, error: "unavailable" };
+      if (how.bind === 0) await commit(asked); else if (how.bind) setTimeout(() => void commit(asked), how.bind);
+      return new Response(how.then);
+    } });
+    const real = '"https://dev.sagebrush.space": "https://keys-dev.sagebrush.space"';
+    ok(js.split(real).length === 2, "A-0: the page has one address for the DEV keys page (replaced below by the stand-in's)");
+    jsNow = js.replace(real, `${JSON.stringify(new URL(site).origin)}: "http://localhost:${keys.port}"`);
+    const allow = async (h) => {
+      how = h;
+      await start();
+      const P = await fresh();
+      await open(P, site + "#hosts", `!!document.querySelector("#allow-btn")`);
+      await P.ev(`(window.__heard = [], new BroadcastChannel("sagebrush-site-bind").onmessage = (e) => __heard.push(e.data), window.__said = [], new MutationObserver(() => __said.push(document.querySelector("#allow")?.innerText ?? "")).observe(document.querySelector("#fleet"), { childList: true, subtree: true, characterData: true }), document.querySelector("#allow-btn").click(), true)`, { userGesture: true });
+      await P.until(`(() => { const b = document.querySelector("#allow-btn"); return !document.querySelector("#allow") ? false : !b || (!b.disabled && !!document.querySelector("#allow-msg").textContent); })()`, 20000);
+      return P.ev(`({ t: document.querySelector("#allow").innerText, btn: !!document.querySelector("#allow-btn"), heard: __heard.length, said: __said })`);
+    };
+    const never = (r) => ![r.t, ...r.said].some((t) => /Nothing changed/.test(t));
+    for (const [what, h] of [["the window closed during the write, which the service kept", { bind: 0, then: "close" }], ["the keys page lost the answer to a write the service kept", { bind: 0, then: "failed" }], ["a write the service keeps a second after the window closed", { bind: 1000, then: "close" }]]) {
+      const r = await allow(h);
+      ok(!r.btn && /can open your machines until/.test(r.t) && /didn't mean to/.test(r.t) && /signing out of Sagebrush in this browser/.test(r.t) && never(r) && r.heard === 1, `A-1: ${what}: the page finds it allowed, says how to take it back, and never that nothing changed`, r);
+    }
+    for (const [what, then] of [["closed", "close"], ["failed", "failed"]]) {
+      const r = await allow({ bind: null, then });
+      ok(r.btn && /^Not confirmed/m.test(r.t) && /doesn't show this browser/.test(r.t) && never(r) && r.heard === 0, `A-2: ${what} after the request went out, and no write seen: "Not confirmed", never that nothing changed`, r);
+    }
+    {
+      const r = await allow({ bind: null, then: "failed", down: true });
+      ok(r.btn && /^Not confirmed/m.test(r.t) && /couldn't be read/.test(r.t) && never(r), "A-3: the device list can't be read again: \"Not confirmed\", and that it couldn't be checked", r);
+    }
+    {
+      const r = await allow({ bind: null, then: "declined" });
+      ok(r.btn && /Not allowed \(declined\)\. Nothing changed\./.test(r.t), "A-4: Don't allow: certain, so \"Nothing changed\"", r);
+      const c = await allow({ bind: null, then: "shut" });
+      ok(c.btn && /closed before you allowed it/.test(c.t) && !/Not confirmed/.test(c.t), "A-5: the window closed before the request was sent: nothing could have been signed, said as before", c);
+    }
+    keys.stop(true);
+    jsNow = js; service = null;
   }
   {
     // (a fork: this device pinned another hash at the head's seq; the page offers only Reset, which clears the pin)

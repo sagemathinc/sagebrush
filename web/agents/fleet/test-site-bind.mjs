@@ -27,18 +27,21 @@ const site = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
 const siteOrigin = `http://127.0.0.1:${site.port}`;
 // (the stand-in signer: answers its opener at exactly the site origin, as the keys page's bind mode does, and checks
 //  the request's shape; it says 'done' only for a well-formed request)
-const signerPage = `<!doctype html><script>
+let mode = "done";
+const signerPage = () => `<!doctype html><script>
   const site = ${JSON.stringify(siteOrigin)};
   addEventListener("message", (ev) => {
     if (ev.origin !== site || ev.source !== opener) return;
     const d = ev.data, keys = Object.keys(d || {}).sort().join();
     const b64 = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{43}$/.test(s);
     const good = keys === "fleet,key,request,type" && d.type === "sagebrush.bind.request" && d.fleet === ${JSON.stringify(FLEET)} && b64(d.key) && b64(d.request);
+    if (${JSON.stringify(mode)} === "close") return void close();
+    if (${JSON.stringify(mode)} === "failed") return void opener.postMessage({ type: "sagebrush.bind.refused", reason: "failed" }, site);
     opener.postMessage(good ? { type: "sagebrush.bind.done", fleet: d.fleet, binding: "b".repeat(26), not_after_ms: Date.now() + 604800000 } : { type: "sagebrush.bind.refused", reason: "bad_shape" }, site);
   });
   opener && opener.postMessage({ type: "sagebrush.bind.ready" }, site);
 </script>`;
-const signer = Bun.serve({ port: 0, hostname: "localhost", fetch: () => new Response(signerPage, { headers: { "content-type": "text/html", "cross-origin-opener-policy": "unsafe-none" } }) });
+const signer = Bun.serve({ port: 0, hostname: "localhost", fetch: () => new Response(signerPage(), { headers: { "content-type": "text/html", "cross-origin-opener-policy": "unsafe-none" } }) });
 const signerOrigin = `http://localhost:${signer.port}`;
 
 const B = await browser();
@@ -57,7 +60,13 @@ try {
   ok(names.length === 2 && names[0] !== names[1] && names.every((n) => n.startsWith("sagebrush-bind-")), "SB-2: each attempt opens a window of its own name (a reused one would only change a hash, and say nothing)", names);
   const Q = await open("/iso");
   const c = await bind(Q);
-  ok(c && c.refused === "closed", "SB-3: from a cross-origin isolated page (the notebook page's COOP same-origin) the popup is severed: closed, nothing bound", c);
+  ok(c && c.refused === "closed" && !("request" in c), "SB-3: from a cross-origin isolated page (the notebook page's COOP same-origin) the popup is severed: closed, nothing bound, and no request in the answer (none was sent)", c);
+  mode = "failed";
+  const d = await bind(P);
+  ok(d && d.refused === "failed" && d.request === (await P.ev(`sk.lastRequest(${JSON.stringify(FLEET)})`)), "SB-4: refused after the request was sent: the answer names the request, for the caller to look for in the chain (#7870)", d);
+  mode = "close";
+  const e = await bind(P);
+  ok(e && e.refused === "closed" && e.request === (await P.ev(`sk.lastRequest(${JSON.stringify(FLEET)})`)), "SB-4: the window closed after the request was sent: likewise", e);
 } finally { B.close?.(); site.stop(true); signer.stop(true); }
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
