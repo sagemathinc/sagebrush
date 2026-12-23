@@ -2166,6 +2166,10 @@
    "decision": "refused",
    "why": "R looks ahead after a carriage return, and at the file's end then reads nothing once"
   },
+  "gate:part of a character left by a failed scan": {
+   "decision": "refused",
+   "why": "R has read the first byte of the next field, which is then not a whole character"
+  },
   "gate:a long file changed while it is partly read": {
    "decision": "refused",
    "why": "where the change shows depends on how R buffered the file (conns.BUFFER)"
