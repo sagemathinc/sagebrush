@@ -78,10 +78,17 @@ def _ms_of(Y, M, D, H=0.0, MI=0.0, S=0.0, MS=0.0):
     return out
 
 
+def _day_of(ms):
+    """the whole days before finite milliseconds: a time just before midnight stays in its day, though its quotient by a
+    day may round up"""
+    d = np.floor(ms / _MS_DAY)
+    return d - (ms - d * _MS_DAY < 0)
+
+
 def _fields(ms):
     """(year, month, day, hour, minute, seconds with fraction, day of week 1-7 Sunday first, day of year) of finite
     milliseconds (arrays)"""
-    days = np.floor(ms / _MS_DAY)
+    days = _day_of(ms)
     rem = ms - days * _MS_DAY
     y, mo, d = _civil_from_days(days.astype(np.int64))
     h = np.floor(rem / 3600000.0)
@@ -342,7 +349,8 @@ def _input_pattern(fmt, fraction):
             pat.append("".join("\\s+" if x.isspace() else _re.escape(x) for x in n))
             continue
         if c in "yu":
-            f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else ("y", "-?\\d+" if end and c == "u" else "\\d+" if end else "\\d{%d}" % n)
+            f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else \
+                ("y1" if c == "y" and n == 1 else "y", ("-?" if end and c == "u" else "") + ("\\d{%d,}" if end else "\\d{%d}") % n)
         elif c in "MdHhms" and n <= 2:
             # (one digit is enough where something else than a field follows)
             f, r = c, "\\d{1,2}" if end else "\\d{2}"
@@ -350,6 +358,8 @@ def _input_pattern(fmt, fraction):
             f, r = "Mname", "|".join(x if n == 4 else x[:3] for x in _MONTHS)
         elif c in "eE" and n in (3, 4):
             f, r = "", "|".join(x if n == 4 else x[:3] for x in _DAYS)
+        elif c == "D" and n <= 3:
+            f, r = "D", "\\d{1,3}" if end else "\\d{%d}" % n
         elif c == "S":
             f, r = "S", "\\d{%d}" % n
         elif c == "a":
@@ -365,6 +375,8 @@ def _input_pattern(fmt, fraction):
         if fraction and c == "s":
             groups.append("S")
             pat.append("(?:\\.(\\d{1,9}))?")
+    if "D" in groups and {"M", "Mname", "d"} & set(groups):
+        raise _err("The input format '%s' has a day of the year (D) with a month or a day." % fmt)
     if "h" in groups and "a" not in groups and "H" not in groups:
         # (hh without AM or PM: MATLAB reads it as an hour before noon, and its page does not say so)
         raise _err("The input format '%s' has 12-hour hours without AM or PM (a); use HH for 24-hour ones." % fmt)
@@ -378,7 +390,10 @@ def _read_input(pattern, groups, text, pivot, today):
     if m is None:
         return None
     got = {f: g for f, g in zip(groups, m.groups()) if f and g is not None}
-    if not {"y", "yy", "M", "Mname", "d"} & set(got):
+    if "y1" in got:
+        # (y alone: two digits are a year in the hundred years from the pivot, as with yy)
+        got["yy" if len(got["y1"]) == 2 else "y"] = got["y1"]
+    if not {"y", "yy", "M", "Mname", "d", "D"} & set(got):
         y, mo, d = today
     else:
         y = int(got["y"]) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
@@ -386,6 +401,13 @@ def _read_input(pattern, groups, text, pivot, today):
         if "Mname" in got:
             mo = [x[:3].lower() for x in _MONTHS].index(got["Mname"][:3].lower()) + 1
         d = int(got.get("d", 1))
+        if "D" in got:
+            if abs(y) > 10 ** 9:
+                return None
+            first = int(_days_from_civil(np.array([y]), np.array([1]), np.array([1]))[0])
+            y2, mo, d = (int(x[0]) for x in _civil_from_days(np.array([first + int(got["D"]) - 1])))
+            if y2 != y:
+                return None
     h, mi, sec = int(got.get("H", 0)), int(got.get("m", 0)), int(got.get("s", 0))
     if "h" in got:
         h = int(got["h"])
@@ -446,12 +468,16 @@ def _datetime_text(v, infmt, opts, fmt, keep):
         if infmt is None and None in got:
             import re as _re
             bad = texts[known[got.index(None)]]
-            if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/\d{4}.*", texts[known[0]]):
+            if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/(\d{2}|\d{4})(\D.*)?", texts[known[0]]):
                 raise _err("Could not tell the month from the day in '%s': give the format, as in 'InputFormat','MM/dd/uuuu'."
                            % texts[known[0]], "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
             raise _err("Could not recognize the date/time format of '%s': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'." % bad,
                        "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
         out[known] = [np.nan if x is None else x for x in got]
+        if infmt is None and f != fmt and f.endswith("ss"):
+            # (the format read has as many digits of a second as the text with the most)
+            most = max(len(t.strip().partition(".")[2]) for t in (texts[k] for k in known))
+            used = f + "." * (most > 0) + "S" * most
     timed = any(c is not None and c in "HhmsS" for c, _ in _tokens(used))
     return Datetime(out, shape, used if keep and known else fmt, not timed)
 
@@ -1014,7 +1040,7 @@ def datetime_(nargout, *args):
             return _now(0.0, fmt, False)
         if word in ("today", "tomorrow", "yesterday"):
             t = _now(0.0, fmt, True)
-            day = np.floor(t.a / _MS_DAY) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
+            day = _day_of(t.a) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
             return Datetime(day * _MS_DAY, (1, 1), fmt, True)
     if len(pos) == 1 and type(pos[0]) is Datetime:
         t = pos[0]
@@ -1354,7 +1380,7 @@ def _add_cal(ms, cal, sign=1.0):
         return out
     m = ms[ok]
     c = cal[ok] * sign
-    days = np.floor(m / _MS_DAY)
+    days = _day_of(m)
     tod = m - days * _MS_DAY
     y, mo, d = _civil_from_days(days.astype(np.int64))
     tot = y * 12 + (mo - 1) + c[:, 0].astype(np.int64)
@@ -1592,7 +1618,7 @@ def _colon(start, step, stop):
         st = float(_vals(step)[0][0]) if kt in "dn" else None
         if st is None:
             raise _bad("colon", start, step)
-        v = _range(a, st, b)
+        v = _range(a, st, b, True)
         return Datetime(v, (1, len(v)), start.fmt, start.dateonly)
     if ks in "dn" and ke in "dn" and kt in "dn" and "d" in (ks, ke, kt):
         d = next(x for x in (start, step, stop) if _kind(x) == "d")
@@ -1605,25 +1631,24 @@ def _colon(start, step, stop):
         _m.class_(start), _m.class_(step), _m.class_(stop)))
 
 
-def _range(a, st, b):
+def _range(a, st, b, exact=False):
     if not (np.isfinite(a) and np.isfinite(b) and np.isfinite(st)) or st == 0 or (b - a) / st < 0:
         return np.zeros(0)
     q = (b - a) / st
     if not np.isfinite(q):
         raise _err("Maximum variable size allowed on the device is exceeded.", "MATLAB:pmaxsize")
-    # (m = fix((k-j)/i), as the colon page gives, with a slack of the endpoints' own rounding only (one unit in the
-    # last place of the milliseconds, in steps): enough that t:d:t+2*d keeps its end, and less than a microsecond,
-    # which is two units from 2039 on)
-    ulp = np.spacing(max(abs(a), abs(b), 1.0))
-    n = int(_math.floor(q + ulp / abs(st))) + 1
-    # (never a point past the end: one beyond it by more than the endpoints' own rounding is dropped, so
-    # t:hours(1):z with z a microsecond before midnight ends at 23:00)
-    if n > 1 and (a + st * (n - 1) - b) * (1 if st > 0 else -1) > ulp:
-        n -= 1
+    # (m = fix((k-j)/i), as the colon page gives, exactly, with a slack of the rounding in the values only. A step's
+    # counts once for each step taken, and a datetime's end that is a sum was rounded once, by half a unit in its last
+    # place: t:d:t+2*d keeps its end, and t:hours(1):z with z a microsecond before midnight stops at 23:00. Durations
+    # are hours or days times their length in milliseconds, both ends rounded, twice)
+    from fractions import Fraction
+    slack = Fraction(np.spacing(abs(b)).item()) / 2 if exact else 2 * Fraction(np.spacing(max(abs(a), abs(b))).item())
+    slack += Fraction(np.spacing(abs(st)).item()) * (int(q) + 1) / 2
+    n = int(((Fraction(b) - Fraction(a)) / Fraction(st) + slack / abs(Fraction(st))) // 1) + 1
     with _m._made((1, n), 8):
         out = a + st * np.arange(n)
     # (the last element is the end point itself when the range reaches it within that rounding)
-    if n > 1 and abs(out[-1] - b) <= ulp:
+    if n > 1 and abs(Fraction(a) + Fraction(st) * (n - 1) - Fraction(b)) <= slack:
         out[-1] = b
     return out
 
@@ -1742,7 +1767,7 @@ def week_(nargout, t, *kind):
         out = np.full(len(t.a), np.nan)
         ok = np.isfinite(t.a)
         if ok.any():
-            days = np.floor(t.a[ok] / _MS_DAY)
+            days = _day_of(t.a[ok])
             iso_dow = np.mod(days + 3, 7) + 1
             thursday = days - iso_dow + 4
             _, _, td = _civil_from_days(thursday.astype(np.int64))
@@ -1772,7 +1797,7 @@ def second_(nargout, t, *kind):
     _need(t, Datetime, "second")
     k = _m._text(kind[0]).lower() if kind else "secondofminute"
     if k == "secondofday":
-        tod = t.a - np.floor(t.a / _MS_DAY) * _MS_DAY
+        tod = t.a - _day_of(t.a) * _MS_DAY
         return _num_out(t, tod / 1000.0)
     if k != "secondofminute":
         raise _err("second: the kind must be 'secondofminute' or 'secondofday'.")
@@ -1804,7 +1829,7 @@ def hms_(nargout, t):
 @_bi("timeofday")
 def timeofday_(nargout, t):
     _need(t, Datetime, "timeofday")
-    tod = t.a - np.floor(t.a / _MS_DAY) * _MS_DAY
+    tod = t.a - _day_of(t.a) * _MS_DAY
     return Duration(tod, t.shape)
 
 
@@ -2178,6 +2203,8 @@ def _dn_read(fmt, text, pivot, given):
             pat.append("(%s)" % "|".join(x if key == "dddd" else x[:3] for x in _DAYS))
         elif key in ("AM", "PM"):
             pat.append("([AaPp][Mm])")
+        elif key == "QQ":
+            pat.append("Q([1-4])")
         else:
             raise _err("Text cannot be read with '%s' in the date format." % key)
     m = _re.fullmatch("".join(pat), text.strip(), _re.IGNORECASE)
@@ -2186,6 +2213,10 @@ def _dn_read(fmt, text, pivot, given):
     got = dict(zip([_DN_FIELD[k] for k, _ in toks if k is not None], zip([k for k, _ in toks if k is not None], m.groups())))
     out = []
     for f in ("year", "month", "day", "hour", "minute", "second"):
+        if f == "month" and "quarter" in got:
+            # (a quarter is its first day, Sagebrush's own choice: datenum's page does not say)
+            out.append(3.0 * int(got["quarter"][1]) - 2)
+            continue
         if f not in got:
             out.append(None)
             continue
@@ -2233,13 +2264,12 @@ def _dn_vectors(v, name, rest=()):
     for f in (fmt,) if fmt is not None else _DN_READ:
         got = [_dn_read(f, t, pivot, given) for t in texts]
         if fmt is None:
+            if f == "mm/dd/yy" and any(r is not None and r[1] > 12 and r[2] <= 12 for r in got):
+                # (yy/mm/dd, as datenum's page says, and all of them, as they must have the same format)
+                got = [_dn_read("yy/mm/dd", t, pivot, given) for t in texts]
             for r in got:
                 if r is None:
                     continue
-                if f == "mm/dd/yy" and r[1] > 12 and r[2] <= 12:
-                    # (read as yy/mm/dd, as datenum's page says)
-                    a = _dn_read("yy/mm/dd", texts[got.index(r)], pivot, given)
-                    r[:] = a
                 if r[1] is not None and not 1 <= r[1] <= 12 or r[2] is not None and r[2] > 31 or r[3] is not None and r[3] > 24 \
                         or (r[4] or 0) > 59 or (r[5] or 0) >= 60:
                     got = [None]
@@ -2282,11 +2312,9 @@ def _dn_of(cols):
 
 def _dn_fields(n):
     """(year, month, day, hour, minute, second) of finite date numbers, the second to the nearest millisecond (a date
-    number holds about a hundredth of one)"""
+    number holds about a hundredth of one), but never to the next day"""
     day = np.floor(n)
-    ms = np.round((n - day) * _MS_DAY)
-    day = day + (ms >= _MS_DAY)
-    ms = np.where(ms >= _MS_DAY, 0.0, ms)
+    ms = np.minimum(np.round((n - day) * _MS_DAY), _MS_DAY - 1)
     if np.any(np.abs(day) > 1e12):
         raise _err("A date number must be between -1e12 and 1e12 in Sagebrush.")
     y, mo, d = _civil_from_days((day - _EPOCH_DATENUM).astype(np.int64))
@@ -2372,7 +2400,7 @@ def _vectors_of(v, name, rest=()):
         a, sign = np.abs(v.a), np.sign(v.a)
         y = np.floor(a / (365.2425 * _MS_DAY))
         a = a - y * 365.2425 * _MS_DAY
-        d = np.floor(a / _MS_DAY)
+        d = _day_of(a)
         a = a - d * _MS_DAY
         h = np.floor(a / 3600000.0)
         a = a - h * 3600000.0
@@ -2398,6 +2426,9 @@ def datevec_(nargout, *args):
     F = _vectors_of(args[0], "datevec", args[1:])
     if nargout <= 1:
         return _m._box(np.array(F, dtype=np.float64).reshape((6, -1)))
+    if isinstance(args[0], _m.ValueObj):
+        # (in the shape of t, as t.Year and the others are)
+        return [_num_out(args[0], f) for f in F[:nargout]]
     return [_column(f) for f in F[:nargout]]
 
 
@@ -2429,10 +2460,12 @@ def _dn_render(toks, f, half):
 
 
 def _looks_like_vectors(X):
-    """whether a numeric matrix with six columns holds date vectors, not date numbers: whole years to minutes, and no month,
-    day or time near a date number's size"""
-    return X.ndim == 2 and X.shape[1] == 6 and X.shape[0] > 0 and bool(np.all(X[:, :5] == np.floor(X[:, :5]))
-                                                                       and np.all(np.abs(X[:, 1:]) < 1000))
+    """whether a numeric matrix with six columns holds date vectors, not date numbers: MathWorks' rule (Converting Date
+    Vector Returns Unexpected Output) is five columns of integers, and each row's sum from 1500 to 2500 in magnitude"""
+    if X.ndim != 2 or X.shape[1] != 6 or X.shape[0] == 0:
+        return False
+    total = np.abs(np.sum(X, axis=1))
+    return bool(np.all(X[:, :5] == np.floor(X[:, :5])) and np.all((total >= 1500) & (total <= 2500)))
 
 
 @_bi("datestr")
@@ -2480,7 +2513,7 @@ def datestr_(nargout, *args):
     Y, MO, D, H, MI = [f.astype(np.int64).tolist() for f in F[:5]]
     S = F[5].tolist()
     # (day 0 shows as 00-Jan-0000)
-    dow = np.mod(np.floor(n) - 2, 7).astype(np.int64).tolist()
+    dow = np.mod((_day_of(v.a) + _EPOCH_DATENUM if type(v) is Datetime else np.floor(n)) - 2, 7).astype(np.int64).tolist()
     return _m._pad_rows([_dn_render(toks, (y, max(mo, 1), d, h, mi, s, w), half)
                          for y, mo, d, h, mi, s, w in zip(Y, MO, D, H, MI, S, dow)])
 
@@ -2502,7 +2535,10 @@ def weekday_(nargout, *args):
         n = _dn_of(list(_dn_vectors(D, "weekday").T))
         shape = (n.size, 1)
     elif type(D) is Datetime:
-        n, shape = _dn_datetime(D), D.shape
+        # (its own day: the date number of a time just before midnight may round up to the next)
+        if not np.all(np.isfinite(D.a)):
+            raise _err("weekday: every date must be finite.")
+        n, shape = _day_of(D.a) + _EPOCH_DATENUM, D.shape
     else:
         n, shape = _numeric(D, "The input to weekday").reshape(-1), _m._dims(D)
     if not np.all(np.isfinite(n)):

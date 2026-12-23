@@ -538,6 +538,13 @@ def compose_(fmt, *arrays):
     order), once per output column: a row with more values than conversions adds output columns, and conversions
     left without a value stay as written; compose(txt) translates the escapes. A string array for a string
     formatSpec, a cell array of character vectors otherwise (MATLAB's compose page)"""
+    if not arrays and type(fmt) in (_m.StrArr, _m.Cell):
+        # (text of any size: each element's escapes)
+        if type(fmt) is _m.StrArr:
+            return _m._strarr([None if t is None else compose_(_m.Str(t)).s for t in fmt.a], fmt.shape)
+        if not all(type(e) is _m.Char for e in fmt.a):
+            raise _err("compose: a cell array must hold character vectors.")
+        return _m.Cell([compose_(e).a[0] for e in fmt.a], fmt.shape)
     if not _istext(fmt):
         raise _err("compose: the format must be text.")
     as_string = type(fmt) in (_m.Str, _m.StrArr)

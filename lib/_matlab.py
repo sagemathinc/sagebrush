@@ -10641,15 +10641,12 @@ def strcat_(*args):
             return _strarr(out, shape)
         return Cell([Char(t) for t in out], shape)
     if any(type(a) is Char and _dims(a)[0] > 1 for a in args):
-        # (character matrices: each row concatenated with the others' same row; MATLAB
-        # strips trailing whitespace, which would leave rows of different lengths, so a
-        # row ending in whitespace, or a different row count, is refused)
+        # (character matrices: each row concatenated with the others' same row, without the row's own trailing
+        # whitespace; the results are padded to one length)
         rows = [a.rows() if type(a) is Char else None for a in args]
         if any(r is None for r in rows) or len({len(r) for r in rows}) != 1:
             raise _err("strcat: character arrays must have the same number of rows.")
-        if any(r and r[-1] in _STRCAT_WS for rs in rows for r in rs):
-            raise _err("strcat: rows of a character array that end in whitespace are not supported.")
-        return _pad_rows(["".join(rs[i] for rs in rows) for i in range(len(rows[0]))])
+        return _pad_rows(["".join(rs[i].rstrip(_STRCAT_WS) for rs in rows) for i in range(len(rows[0]))])
     s = ""
     for a in args:
         if type(a) is Char:
@@ -11052,6 +11049,49 @@ def _regex_escape(p, i, cls):
     return p[i:i + 2], i + 2
 
 
+def _outer_tokens(p, freespacing=False):
+    """a MATLAB pattern with every unnamed group inside a capturing one made (?:...): tokens are the outermost groups', as
+    MathWorks' Tokens in Regular Expressions says ('(and(y|rew))' has one)"""
+    if p.count("(") < 2:
+        return p
+    out, i, n, open_ = [], 0, len(p), []
+    while i < n:
+        c, j = p[i], i + 1
+        if c == "\\":
+            j = i + 2
+        elif p.startswith("(?#", i):
+            e = p.find(")", i)
+            j = n if e < 0 else e + 1
+        elif freespacing and c == "#":
+            e = p.find("\n", i)
+            j = n if e < 0 else e + 1
+        elif c == "[":
+            if j < n and p[j] == "^":
+                j += 1
+            if j < n and p[j] == "]":
+                j += 1
+            while j < n and p[j] != "]":
+                j += 2 if p[j] == "\\" else 1
+            j += 1
+        elif c == "(":
+            named = p.startswith(("(?<", "(?P<"), i) and p[i + 3:i + 4] not in ("=", "!")
+            flag = _re.match(r"\(\?([a-zA-Z]*)(?:-[a-zA-Z]*)?[):]", p[i:])
+            if flag and "x" in flag.group(1):
+                freespacing = True
+            plain = p[i + 1:i + 2] != "?"
+            if plain and any(open_):
+                out.append("(?:")
+                open_.append(False)
+                i = j
+                continue
+            open_.append(plain or named)
+        elif c == ")" and open_:
+            open_.pop()
+        out.append(p[i:j])
+        i = j
+    return "".join(out)
+
+
 def _regex(p, freespacing=False):
     """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
     character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
@@ -11167,6 +11207,19 @@ _RX_FLAGS = {"ignorecase": (_re.IGNORECASE, True), "matchcase": (_re.IGNORECASE,
 
 @_bs("regexprep")
 def regexprep_(s, pat, rep, *opts):
+    if type(pat) in (Cell, StrArr) or type(rep) in (Cell, StrArr):
+        # (several expressions, each applied to the last one's result, with its own replacement or the only one)
+        pats, reps = [list(v.a) if type(v) in (Cell, StrArr) else [v] for v in (pat, rep)]
+        if len(reps) == 1:
+            reps = reps * len(pats)
+        if len(reps) != len(pats):
+            raise _err("regexprep: several replacements need as many expressions; several for one expression are not "
+                       "supported in Sagebrush.")
+        if None in pats or None in reps:
+            raise _err("regexprep: an expression or a replacement is a missing string.")
+        for p, r in zip(pats, reps):
+            s = regexprep_(s, *[Char(e) if type(e) is str else e for e in (p, r)], *opts)
+        return s
     # (the defaults, as regexp's: '.' matches newlines, zero-length matches are left alone)
     flags = _re.DOTALL
     nth = 0
@@ -11190,7 +11243,7 @@ def regexprep_(s, pat, rep, *opts):
         elif t not in ("warnings", "nowarnings"):
             # ('preservecase' changes the result: refused rather than ignored)
             raise _err("regexprep: the option '%s' is not supported in Sagebrush." % _text(o))
-    p, r = _text(pat), _text(rep)
+    p, r = _outer_tokens(_text(pat), bool(flags & _re.VERBOSE)), _text(rep)
     if _re.search(r"(?<!\\)(?:\\\\)*\$\{", r) or "(??@" in p or "(?@" in p:
         # (dynamic expressions run MATLAB code on each match: not supported, and not left as text)
         raise _err("regexprep: dynamic expressions ($" + "{...}, (??@...), (?@...)) are not supported in Sagebrush.")
@@ -11330,7 +11383,8 @@ def _regexp(nargout, s, pat, opts, flags):
             raise _err("regexp: the option '%s' is not supported in Sagebrush." % _text(o))
     if not wanted:
         wanted = ["start", "end", "tokenextents", "match", "tokens", "names", "split"]
-    rx = _re.compile(_regex(_text(pat), bool(flags & _re.VERBOSE)), flags)
+    p = _outer_tokens(_text(pat), bool(flags & _re.VERBOSE))
+    rx = _re.compile(_regex(p, bool(flags & _re.VERBOSE)), flags)
     # (the matches kept, and per match the outputs asked for, admitted as they are found:
     # each match holds its groups, start and end a number each, match and split a char
     # array, tokens, tokenExtents and names one entry per group; past _MATCH_SLOTS the call
@@ -11400,7 +11454,7 @@ def _regexp(nargout, s, pat, opts, flags):
                 # (a 1-by-n structure array, one element per match, as regexp's page says; 'once' one.
                 # The fields in the order the names first appear; a name used in several
                 # alternatives takes the group that took part in the match)
-                groups = _group_names(_text(pat), bool(rx.flags & _re.VERBOSE))
+                groups = _group_names(p, bool(rx.flags & _re.VERBOSE))
                 # (each name's groups found once, so a match costs O(groups); the fields built,
                 # matches times names, admitted first)
                 cands = {}
@@ -12004,9 +12058,11 @@ def isprop_b(x, name):
 def isequal_(a, b, *more):
     if more:
         # (a datetime or duration among several inputs reads the others' text, whatever the order)
-        for v in (a, b) + more:
+        every = (a, b) + more
+        for i, v in enumerate(every):
             if isinstance(v, ValueObj):
-                return all(_isequal2(v, x, False) for x in (a, b) + more if x is not v)
+                # (by position: a value given twice is compared with itself, and NaT is not equal to NaT)
+                return all(_isequal2(v, x, False) for k, x in enumerate(every) if k != i)
     return all(_isequal2(a, x, False) for x in (b,) + more)
 
 
