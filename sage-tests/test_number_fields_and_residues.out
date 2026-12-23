@@ -1,0 +1,195 @@
+Z3 Q2 | TypeError
+x+1 Q2 | TypeError
+K[y](0) Q2 | TypeError
+y Q2 | TypeError
+K Q2 | 2*j + 1 | Number Field in j with defining polynomial x^2 + 1
+in K Q2 | False | -
+in Ky Q2 | False | -
+j* Q2 | (j, 2*j) | Vector space of dimension 2 over Number Field in j with defining polynomial x^2 + 1
+*j Q2 | (j, 2*j) | Vector space of dimension 2 over Number Field in j with defining polynomial x^2 + 1
+j+ Q2 | TypeError
+== Q2 | False | -
+j/ Q2 | TypeError
+Ky() Q2 | 2*j + 1 | Univariate Polynomial Ring in y over Number Field in j with defining polynomial x^2 + 1
+y* Q2 | [y, 2*y] | -
+y+ Q2 | TypeError
+Z3 Z2 | TypeError
+x+1 Z2 | TypeError
+K[y](0) Z2 | TypeError
+y Z2 | TypeError
+K Z2 | 4*j + 3 | Number Field in j with defining polynomial x^2 + 1
+in K Z2 | False | -
+in Ky Z2 | False | -
+j* Z2 | (3*j, 4*j) | Vector space of dimension 2 over Number Field in j with defining polynomial x^2 + 1
+*j Z2 | (3*j, 4*j) | Vector space of dimension 2 over Number Field in j with defining polynomial x^2 + 1
+j+ Z2 | TypeError
+== Z2 | False | -
+j/ Z2 | TypeError
+Ky() Z2 | 4*j + 3 | Univariate Polynomial Ring in y over Number Field in j with defining polynomial x^2 + 1
+y* Z2 | [3*y, 4*y] | -
+y+ Z2 | TypeError
+Z3 F2 | TypeError
+x+1 F2 | TypeError
+K[y](0) F2 | TypeError
+y F2 | TypeError
+K F2 | 2*j + 1 | Number Field in j with defining polynomial x^2 + 1
+in K F2 | False | -
+in Ky F2 | False | -
+j* F2 | TypeError
+*j F2 | TypeError
+j+ F2 | TypeError
+== F2 | False | -
+j/ F2 | TypeError
+Ky() F2 | 2*j + 1 | Univariate Polynomial Ring in y over Number Field in j with defining polynomial x^2 + 1
+y* F2 | TypeError
+y+ F2 | TypeError
+Z3 Q3 | TypeError
+x+1 Q3 | TypeError
+K[y](0) Q3 | TypeError
+y Q3 | TypeError
+K Q3 | ValueError
+in K Q3 | False | -
+in Ky Q3 | False | -
+j* Q3 | (j, 2*j, 3*j) | Vector space of dimension 3 over Number Field in j with defining polynomial x^2 + 1
+*j Q3 | (j, 2*j, 3*j) | Vector space of dimension 3 over Number Field in j with defining polynomial x^2 + 1
+j+ Q3 | TypeError
+== Q3 | False | -
+j/ Q3 | TypeError
+Ky() Q3 | ValueError
+y* Q3 | [y, 2*y, 3*y] | -
+y+ Q3 | TypeError
+j*t | TypeError
+t*j | TypeError
+j+t | TypeError
+j==t | False | -
+K(1)==t | False | -
+in t | False | -
+j/t | TypeError
+y(t | TypeError
+y*t | TypeError
+y+t | TypeError
+j*RR1 | TypeError
+RR1*j | TypeError
+j+RR1 | TypeError
+j==RR1 | False | -
+K(1)==RR1 | False | -
+in RR1 | False | -
+j/RR1 | TypeError
+y(RR1 | TypeError
+y*RR1 | TypeError
+y+RR1 | TypeError
+j*q | TypeError
+q*j | TypeError
+j+q | TypeError
+j==q | False | -
+K(1)==q | False | -
+in q | False | -
+j/q | TypeError
+y(q | TypeError
+y*q | TypeError
+y+q | TypeError
+j*F1 | TypeError
+F1*j | TypeError
+j+F1 | TypeError
+j==F1 | False | -
+K(1)==F1 | False | -
+in F1 | False | -
+j/F1 | TypeError
+y(F1 | TypeError
+y*F1 | TypeError
+y+F1 | TypeError
+---
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+---
+q K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+q K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+q j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+q y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+q Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+q Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+q Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+a K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+a K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+a j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+a y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+a Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+a Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+a Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+t K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+t K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+t j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+t y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+t Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+t Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+t Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+1/q K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+1/q K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+1/q j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+1/q y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+1/q Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+1/q Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+1/q Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+c K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+c K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+c j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+c y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+c Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+c Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+c Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+g K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+g K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+g j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+g y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+g Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+g Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+g Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+x6 K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+x6 K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+x6 j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+x6 y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+x6 Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+x6 Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+x6 Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+Lt K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+Lt K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+Lt j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+Lt y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+Lt Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+Lt Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+Lt Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+E.x K1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+E.x K0 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+E.x j [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+E.x y [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+E.x Ky1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+E.x Kz1 [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]
+E.x Kq [Type] [Type] [Type] [Type] [Type] [Type] [Type] [Type] [False] [False]

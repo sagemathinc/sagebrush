@@ -65,7 +65,7 @@ def _ipow(x, n):
 
 # ------------------------------------------------------------------ RDF
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
 class RealDoubleField_(_ParentMethods):
     """RDF: real numbers as machine doubles.
 
@@ -74,6 +74,7 @@ class RealDoubleField_(_ParentMethods):
         sage: RDF, RDF(1/3), RDF(2).sqrt()
         (Real Double Field, 0.3333333333333333, 1.4142135623730951)
     """
+    _machine_double = True
 
     _is_generic_field = True
     _numeric = True
@@ -88,6 +89,10 @@ class RealDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Real Double Field
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
@@ -216,11 +221,7 @@ class RealDoubleField_(_ParentMethods):
         return RealDoubleElement(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _member(self, x)
 
 
 class RealDoubleElement(float):
@@ -754,6 +755,7 @@ class ComplexDoubleField_(_ParentMethods):
         sage: CDF, CDF(1, 2), CDF.0
         (Complex Double Field, 1.0 + 2.0*I, 1.0*I)
     """
+    _machine_double = _complex_member = True
 
     _is_generic_field = True
     _numeric = True
@@ -768,6 +770,10 @@ class ComplexDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Double Field
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
@@ -777,6 +783,9 @@ class ComplexDoubleField_(_ParentMethods):
 
     def __repr__(self):
         return "Complex Double Field"
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def _latex_(self):
         return "\\Bold{C}"
@@ -1091,6 +1100,12 @@ class ComplexDoubleElement:
             return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
+        m = _sys.modules.get("_sage_ff")
+        if m is not None and m.is_generic_polynomial(o):
+            return NotImplemented  # (a polynomial over AA or QQbar compares its constant)
+        m = _sys.modules.get("_sage_qqbar")
+        if m is not None and isinstance(o, m.AlgebraicNumber):
+            return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
         v = self._c(o)
         return v is not None and v == self._z
 
