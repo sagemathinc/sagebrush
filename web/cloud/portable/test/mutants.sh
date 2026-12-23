@@ -36,7 +36,7 @@ open(p, "w").write(s.replace(a, b, 1))
 EOF
   rm -rf "$run/$name"
   local test=durability.ts
-  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; leavers) test=leavers.ts; scenarios= ;; daily) test=daily.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
+  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; leavers) test=leavers.ts; scenarios= ;; files-limits) test=files-limits.ts; scenarios= ;; daily) test=daily.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
   if (cd "$here" && bun web/cloud/portable/test/$test "$run/$name" "$scenarios" >"$run/$name.log" 2>&1); then
     echo "MUTANT $name: SURVIVED ($scenarios passed)"; failures=$((failures+1))
   else
@@ -186,5 +186,17 @@ src=$here/web/cloud/portable/r2-disk.ts
 cp "$src" "$orig"
 mutant reader-that-left-is-the-disk-s leavers '        x = await r.read();' '        x = await r.read(); if (x.done) c.close(); else c.enqueue(x.value);'
 mutant read-error-passed-over leavers 'e instanceof DiskPoisoned ? e : g.poison(' 'e instanceof DiskPoisoned ? e : new DiskPoisoned('
+restore
+src=$here/web/cloud/portable/files-listener.ts
+cp "$src" "$orig"
+mutant stopped-reader-held files-limits 'else if (now - u.since >= stallMs) u.s.destroy();' ''
+mutant slow-reader-cut-off files-limits ' ${kernel.get(u.conn)}`' '`'
+mutant ports-only files-limits 'if (x) m.set(x[1], x[2]);' 'if (x) for (const k of [x[1], x[1].replace(/(\w+):(\w+)$/, "0200007F:$2")]) m.set(k, (m.get(k) ?? "") + x[2]);'
+mutant slow-source-cut-off files-limits 'if (u.s.writableLength > 0) waiting' 'if (true) waiting'
+mutant one-address-takes-all files-limits '(by.get(who)?.length ?? 0) >= perAddress' 'false'
+mutant no-limit-in-all files-limits 'under.size >= inAll' 'false'
+mutant another-address-loses files-limits 'b.length > a.length ? b : a' 'b'
+mutant ipv6-each-its-own files-limits 'network(who(req, peer))' 'who(req, peer)'
+mutant place-never-given-back files-limits '    leave();' ''
 echo "mutants surviving: $failures"
 exit $failures

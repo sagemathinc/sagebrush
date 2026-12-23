@@ -69,6 +69,8 @@ export interface SiteConfig {
    */
   files_url?: string;
   listen_files?: string;
+  /** how many files one address may be sent at once (files-listener.ts: 100 unless set here) */
+  downloads_per_address?: number;
   /** the UTC hour the daily jobs run at or after (default 9) */
   daily_hour_utc?: number;
   /** the backup key's public half (age1…: backups are encrypted to it) and its MAC key (base64url, 32 bytes: a
@@ -367,6 +369,8 @@ async function serve(argv: string[]) {
   const bad = originProblems(c);
   const relayBad = relayProblem(c.relay);
   if (relayBad) bad.push(relayBad);
+  const downloadsBad = downloadsProblem(c.downloads_per_address);
+  if (downloadsBad) bad.push(downloadsBad);
   if (bad.length) die(bad.join("; "));
   const share = shareDir(argv);
   const lockDb = takeLock(p.serverLock);
@@ -439,7 +443,7 @@ async function serve(argv: string[]) {
     const s = await startSyncServer({
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
       auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
-      site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), dailyHourUtc: c.daily_hour_utc ?? 9 },
+      site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), downloadsPerAddress: c.downloads_per_address, dailyHourUtc: c.daily_hour_utc ?? 9 },
       vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_ADMIT: "all", SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
       relay: c.relay,
@@ -669,6 +673,8 @@ async function check(argv: string[]) {
   }
   say(c.trusted_proxy == null || isIP(c.trusted_proxy) !== 0, `the trusted proxy: ${c.trusted_proxy ?? "none (the socket's peer)"}`);
   const relayBad = relayProblem(c.relay);
+  const downloadsBad = downloadsProblem(c.downloads_per_address);
+  if (downloadsBad) say(false, downloadsBad);
   if (relayBad) say(false, relayBad);
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
@@ -745,6 +751,10 @@ export function relayProblem(r: unknown): string | null {
   if (!Array.isArray(a) || !a.length) return `config.json: relay.accounts is "*" or a list of emails: ${fix}`;
   const no = a.find((e) => typeof e !== "string" || canonEmail(e) !== e);
   return no === undefined ? null : `config.json: relay.accounts: ${JSON.stringify(no)} isn't an email address as this site writes it (lower case): ${fix}`;
+}
+/** What's wrong with the config's downloads_per_address, or null */
+export function downloadsProblem(n: unknown): string | null {
+  return n === undefined || (Number.isSafeInteger(n) && (n as number) > 0) ? null : "config.json: downloads_per_address is a whole number from 1 up (or leave it out: 100)";
 }
 /** init's lock, for a command that reads the config, changes it and writes it back: taken before the read, so two of them
  * never undo each other.  (The server may be running.) */
