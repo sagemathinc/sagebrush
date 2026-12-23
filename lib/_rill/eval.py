@@ -1308,7 +1308,10 @@ class Session:
                 return not frame.dots
             index = _dot_index(name)
             if index is not None:
-                if frame.dots is None or index > len(frame.dots):
+                if frame.dots is None:
+                    # (R 4.5.3: ..1 in a function without ... is an error when it is read, no missing argument)
+                    return False
+                if index > len(frame.dots):
                     return True
                 value = frame.dots[index - 1][1]
             else:
