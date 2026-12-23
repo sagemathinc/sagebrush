@@ -1,8 +1,8 @@
-// Readers who leave, or stop reading, while a file is sent to them: never the disk's fault, so the site goes on; and
-// their connections are let go.  A real read error still stops it (disk-gate.ts).
+// Readers who leave while a file is sent to them: never the disk's fault, so the site goes on.  A real read error still
+// stops it (disk-gate.ts).
 //
 //   bun web/cloud/portable/test/leavers.ts <run-dir>
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { connect as tcp, type Socket } from "node:net";
 import { join } from "node:path";
 import { DiskGate, freshSite, readRecord, setGate } from "../disk-gate";
@@ -16,10 +16,6 @@ const ok = (c: unknown, what: string) => {
   console.log(`${c ? "ok  " : "FAIL"} ${what}`);
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const until = async (f: () => boolean, ms = 5000) => {
-  for (const end = Date.now() + ms; !f() && Date.now() < end; ) await sleep(10);
-  return f();
-};
 const root = process.argv[2] ?? "/tmp/sagebrush-portable-leavers";
 rmSync(root, { recursive: true, force: true });
 /** A new site's gate, the one in force until the next */
@@ -72,7 +68,6 @@ const big = new Uint8Array(20_000_000).fill(7);
 }
 
 // ---- over both listeners: connections closed after 0 to 150 ms
-const files = (pid = process.pid) => readdirSync(`/proc/${pid}/fd`).length;
 const ask = (port: number, method = "GET") => new Promise<Socket>((done) => {
   const s = tcp(port, "127.0.0.1", () => {
     s.write(`${method} /k HTTP/1.1\r\nhost: x\r\n\r\n`);
@@ -84,7 +79,7 @@ const ask = (port: number, method = "GET") => new Promise<Socket>((done) => {
   const g = site("http"), b = new PortableDiskBucket(join(root, "http", "b"));
   await b.put("k", big);
   const answer = async () => new Response(((await b.get("k")) as unknown as { body: ReadableStream<Uint8Array> }).body, { headers: { "content-length": String(big.byteLength) } });
-  const main = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: answer }), other = await listenFiles("127.0.0.1", 0, answer, 700);
+  const main = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: answer }), other = await listenFiles("127.0.0.1", 0, answer);
   for (const [name, port] of [["the site's listener", main.port!], ["the files listener", other.port]] as const) {
     await Promise.all(Array.from({ length: 8 }, async (_, k) => {
       for (let i = 0; i < 25 && !g.poisoned; i++) {
@@ -98,32 +93,6 @@ const ask = (port: number, method = "GET") => new Promise<Socket>((done) => {
     const got = await fetch(`http://127.0.0.1:${port}/k`).then((r) => r.arrayBuffer(), () => null);
     ok(got?.byteLength === big.byteLength, `…and a whole download after them (${got?.byteLength})`);
   }
-
-  // ---- the files listener (its limit 700 ms here): readers that stop reading are let go; a slow one that goes on isn't
-  await sleep(300);
-  const before = files();
-  const held = await Promise.all(Array.from({ length: 20 }, () => ask(other.port)));
-  let closed = 0;
-  for (const s of held) { s.pause(); s.on("close", () => closed++); }
-  await until(() => files() > before + 20, 2000);
-  const during = files();
-  // (this process holds both ends: the readers' own 20 stay open until they are closed here)
-  const freed = await until(() => files() <= before + 22);
-  ok(during > before + 40 && freed && !g.poisoned, `20 readers that stop reading: their files and connections are let go (${before} open, ${during} during, ${files()} after; ${say(g)})`);
-  for (const s of held) s.destroy();
-  const slow = await ask(other.port);
-  let n = 0, parts = 0, over = false;
-  slow.on("close", () => (over = true));
-  slow.on("data", (d) => {
-    n += d.byteLength;
-    parts++;
-    slow.pause();
-    setTimeout(() => slow.resume(), 40 * (d.byteLength / 262_144)); // (6.5 MB/s: about 3 s)
-  });
-  const t = Date.now();
-  await until(() => over || n > big.byteLength, 20_000);
-  ok(n > big.byteLength && Date.now() - t > 1400, `a slow reader, over more than twice the limit, gets it all (${n} bytes in ${Date.now() - t} ms, in ${parts} parts)`);
-  slow.destroy();
   main.stop(true);
   other.stop(true);
 }

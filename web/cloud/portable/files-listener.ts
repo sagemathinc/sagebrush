@@ -9,16 +9,11 @@ import { pipeline } from "node:stream/promises";
 /** Longer than a proxy keeps an idle connection (Caddy: 2 minutes), so it never sends a request into one just closed */
 const KEEP_ALIVE_MS = 150_000;
 
-/** How long a reader may take nothing of an answer before it's cut off: one that stopped reading would hold its file and
- * some memory for good.  A piece is at most 512 KiB, so a slow download that moves at all (5 KB/s) isn't */
-const STALL_MS = 120_000;
-
 export interface FilesListener { hostname: string; port: number; stop(force?: boolean): void }
 
-/** `handle` gets each request without a body (the files origin takes none) and its peer's address; `stallMs`: STALL_MS but
- * in tests */
-export async function listenFiles(hostname: string, port: number, handle: (req: Request, peer: string) => Promise<Response>, stallMs = STALL_MS): Promise<FilesListener> {
-  const server = createServer({ keepAliveTimeout: KEEP_ALIVE_MS }, (q, s) => void answer(q, s, handle, stallMs));
+/** `handle` gets each request without a body (the files origin takes none) and its peer's address */
+export async function listenFiles(hostname: string, port: number, handle: (req: Request, peer: string) => Promise<Response>): Promise<FilesListener> {
+  const server = createServer({ keepAliveTimeout: KEEP_ALIVE_MS }, (q, s) => void answer(q, s, handle));
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     server.listen(port, hostname, () => {
@@ -36,12 +31,11 @@ export async function listenFiles(hostname: string, port: number, handle: (req: 
   };
 }
 
-/** Passes a body on, and fails it when its bytes turn out more or fewer than the length stated; `moved`: at each piece */
-function exactly(stated: string | null, moved: () => void): (body: AsyncIterable<Uint8Array>) => AsyncIterable<Uint8Array> {
+/** Passes a body on, and fails it when its bytes turn out more or fewer than the length stated */
+function exactly(stated: string | null): (body: AsyncIterable<Uint8Array>) => AsyncIterable<Uint8Array> {
   return async function* (body) {
     let left = stated === null ? null : Number(stated);
     for await (const b of body) {
-      moved();
       if (left !== null && (left -= b.byteLength) < 0) throw new Error("more bytes than the length stated");
       yield b;
     }
@@ -49,7 +43,7 @@ function exactly(stated: string | null, moved: () => void): (body: AsyncIterable
   };
 }
 
-async function answer(q: IncomingMessage, s: ServerResponse, handle: (req: Request, peer: string) => Promise<Response>, stallMs: number): Promise<void> {
+async function answer(q: IncomingMessage, s: ServerResponse, handle: (req: Request, peer: string) => Promise<Response>): Promise<void> {
   let r: Response;
   try {
     const headers = new Headers();
@@ -69,26 +63,15 @@ async function answer(q: IncomingMessage, s: ServerResponse, handle: (req: Reque
     s.end();
     return;
   }
-  // (a piece is asked for once the reader has taken what came before it)
-  let stall: ReturnType<typeof setTimeout> | undefined;
-  const moved = () => {
-    clearTimeout(stall);
-    stall = setTimeout(() => s.destroy(), stallMs);
-  };
   try {
     s.writeHead(r.status, Object.fromEntries(r.headers));
     if (!r.body || q.method === "HEAD") {
       await r.body?.cancel();
       s.end();
-    } else {
-      moved();
-      await pipeline(Readable.fromWeb(r.body as never), exactly(r.headers.get("content-length"), moved), s);
-    }
+    } else await pipeline(Readable.fromWeb(r.body as never), exactly(r.headers.get("content-length")), s);
   } catch {
     // (a read that failed, bytes that aren't the length stated, or a reader that left: the connection is cut off, so
     // what was sent never looks whole)
     s.destroy();
-  } finally {
-    clearTimeout(stall);
   }
 }

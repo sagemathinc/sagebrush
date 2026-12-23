@@ -186,11 +186,5 @@ src=$here/web/cloud/portable/r2-disk.ts
 cp "$src" "$orig"
 mutant reader-that-left-is-the-disk-s leavers '        x = await r.read();' '        x = await r.read(); if (x.done) c.close(); else c.enqueue(x.value);'
 mutant read-error-passed-over leavers 'e instanceof DiskPoisoned ? e : g.poison(' 'e instanceof DiskPoisoned ? e : new DiskPoisoned('
-restore
-src=$here/web/cloud/portable/files-listener.ts
-cp "$src" "$orig"
-mutant stopped-reader-held leavers 'stall = setTimeout(() => s.destroy(), stallMs);' ''
-mutant slow-reader-cut-off leavers '      moved();
-      if (left' '      if (left'
 echo "mutants surviving: $failures"
 exit $failures
