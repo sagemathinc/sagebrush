@@ -3879,7 +3879,7 @@ class MMap:
             return self._image(x)
         except MagmaError as e:
             if self.graph is not None and str(e).startswith("Application of map failed"):
-                raise MagmaError("Element is not in the domain of the map", "map application")
+                raise MagmaError("Element is not in the domain of the map", "map application", True, e.pos)
             raise
 
     def _image(self, x, structure=False):
@@ -3897,11 +3897,11 @@ class MMap:
                         raise
                     x = _NOCOERCE
                 if x is _NOCOERCE:
-                    raise MagmaError("Application of map failed", "map application")
+                    raise MagmaError("Application of map failed", "map application", True, _CALLPOS[-1][0] if _CALLPOS else None)
             for source, target in self.graph:
                 if equal(source, x):
                     return target
-            at = _CALLPOS[-1][0] if structure and _CALLPOS else None
+            at = _CALLPOS[-1][0] if _CALLPOS else None
             raise MagmaError("Application of map failed", "map application", True, at)
         if structure:
             # Only sets and explicit sequences can contain a structure.
@@ -4048,7 +4048,13 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
             raise MagmaError(bad_pair, where)
         graph[index] = (source, target)
     if coerced:
-        distinct()  # (1 and 6 are different integers, and one element of GF(5))
+        # (1 and 6 are different integers, and one element of GF(5))
+        try:
+            again = len({_key(source) for source, _ in graph}) < len(graph)
+        except (MagmaError, TypeError):
+            again = True  # (an element with no key: compared pair by pair)
+        if again:
+            distinct()
     if kind != "pmap":
         if domain is _ZZ or domain is _QQ:
             raise MagmaError("Domain of map has no cardinality algorithm", where)
@@ -5805,7 +5811,7 @@ def _in(x, s, pos=None, op="in"):
         return any(_cmpeq(x, y) for y in s)
     if isinstance(s, _MPolyRingZQ):
         if isinstance(x, _MFunRatElt) and not x.F._char:
-            return _more().is_polynomial(x, s)
+            return _more().is_polynomial(x, s, op, pos)
         # (Magma's: a polynomial of the other ring of the two is not
         # compatible, a rational not an integer is not one of Z[x]'s)
         if isinstance(x, _sp.Polynomial) and isinstance(x.parent(), _MPolyRingZQ) and x.parent()._base is not s._base:

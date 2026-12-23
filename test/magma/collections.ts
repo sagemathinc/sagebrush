@@ -81,6 +81,11 @@ test("membership, coercion, map application and incomplete sequences: Magma's er
     ["Integers(4)!(Integers(6)!2);", "Runtime error in '!': Illegal coercion LHS: RngIntRes RHS: RngIntResElt"],
     ["Integers(6)!(GF(3)!2);", "Runtime error in '!': Illegal coercion LHS: RngIntRes RHS: FldFinElt"],
     ["Integers(3)!(GF(5)!4);", "Runtime error in '!': Illegal coercion LHS: RngIntRes RHS: FldFinElt"],
+    // (a range of more than a machine word's elements: refused for its size, never walked)
+    ["f([1..2^63]);", "a collection of more than 1000000 elements is not supported yet"],
+    ["Rationals()![1..2^63];", "Runtime error in '!': Sequence must have length 2 to lift into this field LHS: FldRat RHS: [RngIntElt]"],
+    ["Integers()![1..2^63];", "Runtime error in '!': Illegal coercion LHS: RngInt RHS: [RngIntElt]"],
+    ["{FunctionField(Integers()) | 1} join {FunctionField(GF(5)) | 1};", "elements of function fields over the integers and over a finite field in one collection are not supported yet"],
   ]);
 });
 
@@ -91,6 +96,9 @@ test("elements that meet in the common universe: where Magma 2.18-5 miscounts, t
     // (1, 4 and 5 are 1, 1 and 2 in GF(3); Magma 2.18-5 says false, having compared the numbers of elements)
     ["{1, 4, 5} subset {GF(3)!2, 1};", "true"],
     ["{1, 4, 5} subset {GF(3)!1, 0};", "false"],
+    // (1 and 6 are both 1 in GF(5); Magma 2.18-5 says true)
+    ["{1, 6} eq {GF(5)!1, GF(5)!2};", "false"],
+    ["[1..2^63] eq [1..2^63], [1..2^63] eq [1..2^64];", "true false"],
     ["{* 1, 6 *} join {* GF(5)!1 *};", "Runtime error in 'join': a multiset operation where different elements coincide in the universe is not supported yet"],
     // (a range's two elements; Magma 2.18-5 reads something else and says 148)
     ["Rationals()![1..4 by 3], Rationals()![3..3];", "1/4 3"],

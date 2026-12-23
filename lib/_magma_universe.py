@@ -28,8 +28,15 @@ _ALONE = ("Str", "Bool", "Cat", "tup", "seq", "set", "struct")
 _REAL_POLY = {("R", "ZX"), ("R", "QX"), ("ZX", "R"), ("QX", "R")}
 
 
+_Z, _Q = ("Z",), ("Q",)
+
+
 def token(x):
     """What x's parent is, or None for one not modelled here (then its collection is left as it was)."""
+    if type(x) is int:
+        return _Z
+    if isinstance(x, _Fraction):
+        return _Q
     if isinstance(x, (MSeq, MRange)):
         return ("seq",)
     if isinstance(x, MTuple):
@@ -109,11 +116,13 @@ def _into(x, w, t):
 def _scalars(items, toks):
     k0 = next(i for i, t in enumerate(toks) if t is not False)
     w, t = items[k0], toks[k0]
-    if all(u is False or u == t for u in toks):
+    if all(u is False or u is t or u == t for u in toks):
         return items
+    last = t  # (runs of one parent are compared once)
     for k, u in enumerate(toks):
-        if u is False:
+        if u is False or u is last:
             continue
+        last = u
         r = _wider(t, u)
         if r is None:
             return items
@@ -121,9 +130,11 @@ def _scalars(items, toks):
             raise NoUniverse(k)
         if r < 0:
             w, t = items[k], u
+    if t is _Q and all(u is _Z or u is _Q or u is False for u in toks):
+        return [_qelt(x) if u is _Z else x for x, u in zip(items, toks)]
     out = []
     for k, x in enumerate(items):
-        if toks[k] is not False and toks[k] != t:
+        if toks[k] is not False and toks[k] is not t and toks[k] != t:
             x = _into(x, w, t)
             if x is None or x is _NOCOERCE:
                 raise NoUniverse(k)
@@ -707,11 +718,11 @@ def in_functions(x, F):
     raise MagmaError("Bad argument types", "'in'", True)
 
 
-def is_polynomial(x, P):
+def is_polynomial(x, P, op, pos):
     """Whether the rational function x is a polynomial of P, F!1 or t; Magma's error for a field over another ring than
     P's (t in PolynomialRing(Integers()) for t over the rationals, or the other way round)."""
     if (x.F._ground is _QQ) != (P._base is _sp.QQ):
-        raise MagmaError("Bad argument types", "'in'", True)
+        raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
     d = x.F._parts(x.v)[1]
     return d == 1 or P._base is _sp.QQ and d.degree() == 0
 

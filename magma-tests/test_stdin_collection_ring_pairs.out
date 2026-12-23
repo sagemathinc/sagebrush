@@ -1,0 +1,3479 @@
+Z Q
+FldRatElt
+FldRatElt
+FldRat
+FldRat
+Z R
+FldReElt
+FldReElt
+FldRe
+FldRe
+Z ZX
+RngUPolElt
+RngUPolElt
+RngUPol
+RngUPol
+Z QX
+RngUPolElt
+RngUPolElt
+RngUPol
+RngUPol
+Z NF
+FldQuadElt
+FldQuadElt
+FldQuad
+FldQuad
+Z FF
+FldFinElt
+FldFinElt
+FldFin
+FldFin
+Z Res
+RngIntResElt
+RngIntResElt
+RngIntRes
+RngIntRes
+Z Fun
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Z FunZ
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Z Fun5
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Z FP
+Z Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+Z Res5
+RngIntResElt
+RngIntResElt
+RngIntRes
+RngIntRes
+Z Res3
+RngIntResElt
+RngIntResElt
+RngIntRes
+RngIntRes
+Z FF3
+FldFinElt
+FldFinElt
+FldFin
+FldFin
+Q Z
+FldRatElt
+FldRatElt
+FldRat
+FldRat
+Q R
+FldReElt
+FldReElt
+FldRe
+FldRe
+Q ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Q QX
+RngUPolElt
+RngUPolElt
+RngUPol
+RngUPol
+Q NF
+FldQuadElt
+FldQuadElt
+FldQuad
+FldQuad
+Q FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Q Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Q Fun
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Q FunZ
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Q Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Q FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+Q Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+Q Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Q Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Q FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R Z
+FldReElt
+FldReElt
+FldRe
+FldRe
+R Q
+FldReElt
+FldReElt
+FldRe
+FldRe
+R ZX
+R QX
+R NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R FunZ
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+R Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+R Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+R FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX Z
+RngUPolElt
+RngUPolElt
+RngUPol
+RngUPol
+ZX Q
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX R
+RngUPolElt
+ZX QX
+RngUPolElt
+RngUPolElt
+RngUPol
+RngUPol
+ZX NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX FunZ
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+ZX Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX FP
+ZX Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+ZX Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+ZX FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX Z
+RngUPolElt
+RngUPolElt
+RngUPol
+RngUPol
+QX Q
+RngUPolElt
+RngUPolElt
+RngUPol
+RngUPol
+QX R
+RngUPolElt
+QX ZX
+RngUPolElt
+RngUPolElt
+RngUPol
+RngUPol
+QX NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX Fun
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+QX FunZ
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+QX Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+QX FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF Z
+FldQuadElt
+FldQuadElt
+FldQuad
+FldQuad
+NF Q
+FldQuadElt
+FldQuadElt
+FldQuad
+FldQuad
+NF R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF QX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF FunZ
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+NF Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+NF Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+NF FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF Z
+FldFinElt
+FldFinElt
+FldFin
+FldFin
+FF Q
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF QX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF FunZ
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF Fun5
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+FF FP
+FF Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+FF Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res Z
+RngIntResElt
+RngIntResElt
+RngIntRes
+RngIntRes
+Res Q
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res QX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res FunZ
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+Res Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+Res Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun Z
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Fun Q
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Fun R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun QX
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Fun NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun FunZ
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Fun Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+Fun Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ Z
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+FunZ Q
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+FunZ R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ ZX
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+FunZ QX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ Fun
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+FunZ Fun5
+FunZ FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+FunZ Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FunZ FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 Z
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Fun5 Q
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 QX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 FF
+FldFunRatUElt
+FldFunRatUElt
+FldFunRat
+FldFunRat
+Fun5 Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 FunZ
+Fun5 FP
+FldFunRat
+Fun5 Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+Fun5 Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Fun5 FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FP Z
+RngUPol
+FP Q
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FP R
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FP ZX
+FP QX
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FP NF
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FP FF
+RngUPol
+FP Res
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FP Fun
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FP FunZ
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FP Fun5
+FP Str
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+FP Res5
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FP Res3
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FP FF3
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 Z
+RngIntResElt
+RngIntResElt
+RngIntRes
+RngIntRes
+Res5 Q
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 QX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 FunZ
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+Res5 Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res5 FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 Z
+RngIntResElt
+RngIntResElt
+RngIntRes
+RngIntRes
+Res3 Q
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 QX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 FunZ
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+Res3 Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+Res3 FF3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 Z
+FldFinElt
+FldFinElt
+FldFin
+FldFin
+FF3 Q
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 R
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 ZX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 QX
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 NF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 FF
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 Res
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 Fun
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 FunZ
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 Fun5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 FP
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 Str
+
+>> {A|1} join {"a"};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|1] cat ["a"];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {A|} join {"a"};
+        ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [A|] cat ["a"];
+        ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {"a"} meet {A|};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+FF3 Res5
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
+FF3 Res3
+
+>> Type(Setseq({A|1} join {B|1})[1]);
+                     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(([A|1] cat [B|1])[1]);
+               ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> Type(Universe({A|} join {B|}));
+                      ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> Type(Universe([A|] cat [B|]));
+                      ^
+Runtime error in 'cat': Incompatible sequences
+
