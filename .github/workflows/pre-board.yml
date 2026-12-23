@@ -335,6 +335,13 @@ jobs:
         with:
           python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      # (a second build, the test build, in its own folder: the workspace's test seams in (web/build.ts
+      # SAGEBRUSH_TEST_HOOKS), for the notebook journal write test (W13b-c), whose header serves web/dist-hooks
+      # (SB_TEST_SITE); web/dist above stays the build that ships, and every other suite uses it)
+      - run: bun web/build.ts
+        env:
+          SAGEBRUSH_TEST_HOOKS: "1"
+          SAGEBRUSH_OUT_DIR: web/dist-hooks
       - name: runner, workspace and board frame
         run: |
           python3 web/serve.py 8765 &
