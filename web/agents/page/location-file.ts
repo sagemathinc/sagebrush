@@ -143,7 +143,8 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     // (leaving the chat isn't closing the tab: it's there when the chat is shown again, its text kept in this browser tab
     //  till then; the chat is never held up for a place that may be away for days)
     const waits = () => {
-      if (leavingThread !== threadId) return false;
+      // (by its key: a tab may have been moved to Home, pane.ts moveHost)
+      if (leavingThread === null || !h.key.startsWith(`${leavingThread}\u0000`)) return false;
       writeKept(key, before);
       if (readKept(key)?.text !== before!.text) return false; // (sessionStorage is full: it isn't let go)
       const f = () => readKept(key) !== null;

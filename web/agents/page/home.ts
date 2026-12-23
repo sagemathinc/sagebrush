@@ -11,7 +11,7 @@ import { freePath } from "../../workspace/paths";
 import { spaceOffered } from "../../workspace/space-gate";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { artifactBrowser, hostKey, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
+import { artifactBrowser, hostKey, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, save, session, state } from "./session";
 import { openFromSide, refreshSideFiles } from "./side";
@@ -75,31 +75,54 @@ export async function leaveFiles(): Promise<boolean> {
 export function dropTabsOf(of: (place: string) => boolean, all: boolean) {
   const gone = FILES.artifacts.filter((a) => a.location && of(a.location) && (all || !hasUnsaved(a.location, a.path ?? "")));
   if (!gone.length) return;
-  for (const a of gone) { const k = hostKey(FILES.id, a.id), h = hosts.get(k); if (!h) continue; void h.dispose?.(); hosts.delete(k); h.el.remove(); }
+  for (const a of gone) dropHost(hostKey(FILES.id, a.id));
   FILES.artifacts = FILES.artifacts.filter((a) => !gone.includes(a));
   if (gone.some((a) => a.id === homeOpen)) homeOpen = null;
   if (fileMode && gone.some((a) => a.id === openArtifact)) setOpenArtifact(FILES.artifacts.at(-1)?.id ?? null);
   saveHome();
   if (fileMode) renderAll();
 }
-/** A chat is gone (its host forgotten): the files of other places open beside it with text typed and not saved become tabs
- *  of Home, where that text is still theirs to copy or save; its other files are let go. `shown`: the one that was shown
- *  there, opened in Home. */
-export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?: string) {
-  await leaveHosts(threadId);
-  const left = files.filter((a) => a.location && a.path && hasUnsaved(a.location, a.path));
-  if (!left.length) return;
-  const idOf = (a: Artifact) => locationArtifactId(a.location!, a.path!);
-  for (const a of left) if (!FILES.artifacts.some((x) => x.id === idOf(a))) FILES.artifacts.push({ id: idOf(a), kind: a.kind, title: a.title, path: a.path, location: a.location, body: "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}) });
-  const open = left.find((a) => a.id === shown);
-  if (!fileMode) homeOpen = idOf(open ?? left[0]);
-  saveHome();
-  toast(`${left.map((a) => a.title).join(", ")}: your last changes aren't saved. ${left.length > 1 ? "They're" : "It's"} open in Home.`, 8000);
-  if (open || fileMode) await goHome(true, fileMode ? undefined : idOf(open!));
+/** The same for the files open beside this browser's own chats, at a sign-out: their tabs, and the text in them. */
+export function dropFilesBeside(of: (place: string) => boolean) {
+  let any = false;
+  for (const t of state.threads) {
+    const gone = t.artifacts.filter((a) => a.location && of(a.location));
+    if (!gone.length) continue;
+    any = true;
+    for (const a of gone) dropHost(hostKey(t.id, a.id));
+    t.artifacts = t.artifacts.filter((a) => !gone.includes(a));
+    if (!fileMode && t === current() && gone.some((a) => a.id === openArtifact)) setOpenArtifact(lastOpen(t));
+  }
+  if (!any) return;
+  save();
+  if (!fileMode) renderAll();
 }
-/** A chat is gone at a sign-out: nothing of its files stays. */
-export function dropHostsOf(threadId: string) {
-  for (const [k, h] of [...hosts]) if (k.startsWith(`${threadId}\u0000`)) { void h.dispose?.(); hosts.delete(k); h.el.remove(); }
+function dropHost(k: string) { const h = hosts.get(k); if (!h) return; void h.dispose?.(); hosts.delete(k); h.el.remove(); }
+/** A chat is gone (its host forgotten): what was typed and not saved in the files open beside it becomes tabs of Home,
+ *  where it is still theirs to copy or save; its other files are let go. `shown`: the one that was shown there, opened in
+ *  Home. `out`: a sign-out: nothing of the hosts' files stays, this browser's own do. */
+export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?: string, out = false) {
+  const keyOf = (a: Artifact) => hostKey(threadId, a.id), left: { a: Artifact; id: string }[] = [];
+  if (out) { for (const a of files) if (a.location?.startsWith("machine:")) dropHost(keyOf(a)); files = files.filter((a) => !a.location?.startsWith("machine:")); }
+  await leaveHosts(threadId);
+  for (const a of files) {
+    if (!a.path) continue;
+    // (still here: it could neither save nor be kept, so its tab goes to Home as it is; one of another place may have
+    //  gone, its text kept for the place's return)
+    const h = hosts.get(keyOf(a)), own = a.location ? locationArtifactId(a.location, a.path) : a.path;
+    if (!h && !(a.location && hasUnsaved(a.location, a.path))) continue;
+    let id = own;
+    for (let n = 2; h && hosts.has(hostKey(FILES.id, id)); n++) id = `${own} (${n})`;
+    if (h) moveHost(h, FILES.id, id);
+    if (!FILES.artifacts.some((x) => x.id === id)) FILES.artifacts.push({ id, kind: a.kind, title: a.title, path: a.path, ...(a.location ? { location: a.location } : {}), body: a.location ? "" : a.kind === "notebook" ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}) });
+    left.push({ a, id });
+  }
+  if (!left.length) return;
+  const open = left.find((x) => x.a.id === shown);
+  if (!fileMode) homeOpen = (open ?? left[0]).id;
+  saveHome();
+  toast(`${left.map((x) => x.a.title).join(", ")}: your last changes aren't saved. ${left.length > 1 ? "They're" : "It's"} open in Home.`, 8000);
+  if (open || fileMode) await goHome(true, fileMode ? undefined : open!.id);
 }
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);

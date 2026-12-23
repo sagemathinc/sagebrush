@@ -51,6 +51,34 @@ export function paneShell(pane: HTMLElement) {
   return { head: $(".pane-head", pane), body: $(".pane-body", pane), bar: $(".pane-bar", pane) };
 }
 
+/** The bar of a host that could neither save nor keep a copy as its thread (or Home) was closed. */
+const notClosed = (threadId: string, h: Host, why: string): Bar => ({
+  kind: "refused",
+  text: why,
+  actions: [
+    { label: "Try again", run: () => void closePaneOf(threadId) },
+    // (the one rescue that needs no storage: the frozen content, downloaded)
+    ...(h.download?.() ? [{ label: "Download a copy", run: () => saveDownload(h.download!()) }] : []),
+    {
+      label: "Close without keeping",
+      run: () =>
+        void (async () => {
+          await h.dispose?.();
+          if (hosts.get(h.key) === h) hosts.delete(h.key);
+          h.el.remove();
+          await closePaneOf(threadId);
+        })(),
+    },
+  ],
+});
+/** A host that wouldn't go with its thread, as it is, to tab `id` of another (Home): its text stays the person's. */
+export function moveHost(h: Host, to: string, id: string) {
+  hosts.delete(h.key);
+  h.key = hostKey(to, id);
+  hosts.set(h.key, h);
+  if (h.bar?.kind === "refused") h.bar = notClosed(to, h, h.bar.text);
+}
+
 /** Close every host of a thread: each saves, or keeps what it couldn't save as a copy, then goes (notebooks stopped,
  * editors destroyed). One that could do neither stays, shown, with its own bar: Try again, or Close without keeping.
  * True when all have gone. */
@@ -67,25 +95,7 @@ export async function releaseHosts(threadId: string | null): Promise<boolean> {
         return;
       }
       kept = [k, h];
-      h.bar = {
-        kind: "refused",
-        text: r.why,
-        actions: [
-          { label: "Try again", run: () => void closePaneOf(threadId) },
-          // (the one rescue that needs no storage: the frozen content, downloaded)
-          ...(h.download?.() ? [{ label: "Download a copy", run: () => saveDownload(h.download!()) }] : []),
-          {
-            label: "Close without keeping",
-            run: () =>
-              void (async () => {
-                await h.dispose?.();
-                if (hosts.get(k) === h) hosts.delete(k);
-                h.el.remove();
-                await closePaneOf(threadId);
-              })(),
-          },
-        ],
-      };
+      h.bar = notClosed(threadId, h, r.why);
     }),
   );
   if (!kept) return true;
