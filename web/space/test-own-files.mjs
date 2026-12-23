@@ -414,43 +414,92 @@ await closePair();
 
 // ---- the folder's refresh arriving just after Back: the camera still gets to the view of everything
 await openPair();
-ok(await until(inPair, 5000), "the notebook opened again");
-await sleep(1200);
+ok(await until(inPair), "the notebook opened again");
 const seen = `(() => { const c = ${F}.space3d.camera.position; return [c.x, c.y, c.z]; })()`;
+// (the camera's flight, 0.9 s, is over once it stands still from frame to frame: on a slow machine a frame can take
+//  longer than any wait set beforehand)
+const landed = () => ev(`new Promise((r) => {
+  const f = ${F}, t = f.performance.now();
+  let last = "", still = 0;
+  const step = () => {
+    const at = f.space3d.camera.position.toArray().join();
+    // (from 1.2 s on: a blink's first half stands still as well)
+    still = at === last && f.performance.now() - t > 1200 ? still + 1 : 0;
+    last = at;
+    if (still >= 5) r(true); else f.requestAnimationFrame(step);
+  };
+  step();
+})`, 60000);
+await landed();
 const inside = await ev(seen);
 await ev(`(${F}.document.querySelector('[data-c="back"]').click(), new Promise((r) => setTimeout(() => { ${F}.postMessage(window.__refresh, location.origin); r(1); }, 60)))`);
-await sleep(1600);
+await landed();
 const arrived = await ev(seen);
 await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
-await sleep(1200);
+await landed();
 const all = await ev(seen);
 ok(await ev(`${F}.space3d.room === null`) && arrived.every((x, k) => Math.abs(x - all[k]) < 0.01) && all.some((x, k) => Math.abs(x - inside[k]) > 0.5),
   "Back, then the folder written again on the way: it ends at the view of everything", { inside, arrived, all });
 await closePair();
-// (walking, Back is a blink that is there from its middle on: a refresh after that, with more in the folder)
+// (walking, Back is a blink that is there from its middle on: a refresh with 40 more in the folder, in the blink's
+//  second half and once it is over. The frames go by a clock of the test's own, 50 ms each, and stand still until the
+//  refresh is there: a slow machine can take longer than the blink. And the page's own refresh of the folder, which
+//  comes once its 101 small files are read and would take the 40 away again, is kept out)
 await ev(`localStorage.setItem("space3d:move", "walk")`);
-await openPair();
-ok(await until(inPair, 5000), "the notebook opened once more");
-await sleep(1200);
-// (from its middle on: once the camera is out of the room)
-await ev(`(${F}.document.querySelector('[data-c="back"]').click(), new Promise((r) => {
-  const c = ${F}.space3d.camera.position, from = c.x;
-  const wait = () => {
-    if (Math.abs(c.x - from) < 0.5) return ${F}.requestAnimationFrame(wait);
+const backAndMore = async (over) => {
+  await openPair();
+  ok(await until(inPair), "the notebook opened once more");
+  await landed();
+  const sent = await ev(`new Promise((r) => {
+    const f = ${F}, raf = f.requestAnimationFrame, held = [];
     const m = structuredClone(window.__refresh), one = m.space.nodes[0];
     m.space.nodes.push(...Array.from({ length: 40 }, (_, k) => ({ ...one, id: "more" + k, title: "more" + k })));
-    ${F}.postMessage(m, location.origin); r(1);
-  };
-  setTimeout(() => r(0), 5000);
-  wait();
-}))`);
-await sleep(1600);
-const late = await ev(seen);
-await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
-await sleep(1200);
-const more = await ev(seen);
-ok(late.every((x, k) => Math.abs(x - more[k]) < 0.01) && more.some((x, k) => Math.abs(x - all[k]) > 0.5), "...also when it comes in the second half of the way", { late, more, all });
-await closePair();
+    f.addEventListener("message", (e) => {
+      if (e.data?.sagebrush === "space-load" && !e.data.space.nodes.some((n) => n.id === "more0")) e.stopImmediatePropagation();
+    }, true);
+    const fade = f.document.querySelector('[data-c="fade"]');
+    let clock = f.performance.now(), hold = false, dark = 0, last = 0;
+    f.performance.now = () => clock;
+    const applied = () => {
+      if (!f.space3d.space.nodes.some((n) => n.id === "more0")) return setTimeout(applied, 20);
+      hold = false;
+      f.requestAnimationFrame = raf;
+      delete f.performance.now;
+      for (const g of held) f.requestAnimationFrame(g);
+      r(true);
+    };
+    f.requestAnimationFrame = (g) => raf.call(f, () => {
+      if (hold) return void held.push(g);
+      g(clock += 50);
+      if (hold) return;
+      // (the fade tells how far the blink is: darkest at its middle, gone at its end)
+      const now = +fade.style.opacity;
+      dark = Math.max(dark, now);
+      const there = dark > 0.85 && (${over} ? now === 0 : now < last);
+      last = now;
+      if (!there) return;
+      hold = true;
+      f.postMessage(m, location.origin);
+      applied();
+    });
+    // (two frames on: one asked for before still goes by the page's clock, and could be past the whole blink)
+    raf.call(f, () => raf.call(f, () => f.document.querySelector('[data-c="back"]').click()));
+    setTimeout(() => r(false), 50000);
+  })`, 60000);
+  await landed();
+  const late = await ev(seen);
+  await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
+  await landed();
+  const more = await ev(seen), nodes = await ev(`${F}.space3d.space.nodes.length`);
+  await closePair();
+  return { sent, late, more, all, nodes };
+};
+const same = (a, b) => a.every((x, k) => Math.abs(x - b[k]) < 0.01);
+const during = await backAndMore(false);
+ok(during.sent && same(during.late, during.more) && !same(during.more, all), "...also when it comes in the second half of the way", during);
+// (someone who has arrived is standing there: the folder written again leaves them where they are, and Home goes to all)
+const after = await backAndMore(true);
+ok(after.sent && same(after.late, all) && same(after.more, during.more), "...and once arrived, a refresh leaves you where you stand", after);
 
 // ---- a notebook with more output than a text of a space may have: Back leads out all the same; one too long to enter
 //      says so, also when the folder's refresh comes while it is read
