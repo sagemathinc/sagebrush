@@ -165,6 +165,29 @@ _PROPS = frozenset("""agg_filter animated antialiased clip_box clip_on clip_path
     text transform transform_rotates_text url usetex variant weight wrap zorder""".split())
 
 
+# (the values of those that change the picture with which it is as drawn here, None beside them; for the others, their
+# caller reads them or nothing is drawn differently)
+_SANS = ("sans-serif", "sans serif", "sans", "DejaVu Sans")
+_USUAL = {"agg_filter": (), "antialiased": (True,), "clip_box": (), "clip_on": (False,), "clip_path": (), "family": _SANS,
+          "fontfamily": _SANS, "fontname": _SANS, "name": _SANS, "fontfeatures": (), "fontstretch": ("normal", 500),
+          "stretch": ("normal", 500), "fontvariant": ("normal",), "variant": ("normal",), "in_layout": (True,), "language": (),
+          "linespacing": (1.2, "normal"), "ma": ("left",), "multialignment": ("left",), "math_fontfamily": ("dejavusans",),
+          "parse_math": (True,), "path_effects": (), "sketch_params": (), "snap": (), "transform": (),
+          "transform_rotates_text": (False,), "usetex": (False,), "wrap": (False,)}
+
+
+def _undrawn(t, k, v, title):
+    """a warning for a property that would change the picture and isn't drawn here (nothing for one line's linespacing or
+    alignment of lines, nor for what ax.text reads itself)"""
+    if v is None or not title and k in ("clip_on", "in_layout", "ma", "multialignment", "transform") \
+            or k in ("linespacing", "ma", "multialignment") and "\n" not in t.get_text():
+        return
+    v = v[0] if isinstance(v, (list, tuple)) and v and k in ("family", "fontfamily", "fontname", "name") else v
+    if not any(v is u or type(v) in (str, bool, int, float) and v == u for u in _USUAL[k]) and not (k == "path_effects" and not v):
+        import warnings
+        warnings.warn("Text: %s is not drawn by Sagebrush's matplotlib yet" % k, UserWarning, stacklevel=4)
+
+
 _NAMES = {"ha": "horizontalalignment", "va": "verticalalignment", "c": "color", "fontstyle": "style"}
 
 
@@ -208,6 +231,10 @@ def _set_props(t, kw, error, title=False, new=False):
             _Boxed.set_bbox(t, v)
         elif k == "backgroundcolor":
             _Boxed.set_backgroundcolor(t, v)
+        elif k == "text" and not new:
+            t.set_text(v)
+        elif k in _USUAL:
+            _undrawn(t, k, v, title or not hasattr(t, "_prim"))
         elif k not in _PROPS:
             raise AttributeError(error % (k,))
 

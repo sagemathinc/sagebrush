@@ -1013,6 +1013,8 @@ class Line2D:
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
             p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in _flat(p._xgiven)],
                                                        [_step_vertex(v) for v in _flat(p._ygiven)])
+        elif where is None and getattr(p, "_markevery", None) is not None:
+            p.marker_xs, p.marker_ys = _markevery_pick(p, p.xs, p.ys)
 
     def get_visible(self):
         return not self._prim.options.get("hidden", False)
@@ -4452,13 +4454,13 @@ class Axes:
         for k in ("linestyle", "ls"):
             if groups and isinstance(kw.get(k), str) and kw[k] not in _LS_NAMES:
                 raise ValueError("%r is not a valid value for ls." % kw[k])
-        if style is not None:
-            from matplotlib._steps import plot
-            return plot(self, groups, style, kw)
         if any(isinstance(v, bytes) for x, y, _ in groups for v in (x, y)):
             # (one category to matplotlib, b"34" itself; refused, never read as its byte values)
             raise NotImplementedError("plot: bytes as x or y (matplotlib's categories) is not supported by Sagebrush's "
                                       "matplotlib")
+        if style is not None:
+            from matplotlib._steps import plot
+            return plot(self, groups, style, kw)
         # (scalex/scaley False: that axis not autoscaled for these lines, a view held kept, as matplotlib's; one
         # with data already autoscales with these too, as matplotlib's pending autoscaling does, done lazily)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
@@ -7275,22 +7277,24 @@ class Axes:
         corner_mask = kw.pop("corner_mask", None)
         if corner_mask is None:
             corner_mask = rcParams.get("contour.corner_mask", True)
-        Zs = _fine(Z, X, Y, x0, x1, y0, y1, corner_mask=bool(corner_mask))
-        if Zs is None:
-            # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
-            sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
-            Zs = Z[::sy, ::sx]
-        # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level, in
-        # the first band)
-        idx = np.digitize(Zs, np.array(L), right=True)
         valid_z = Z[~np.isnan(Z)]  # (the data left after masking: its minimum at the first level is in the first band)
-        if valid_z.size and float(valid_z.min()) == L[0]:
-            idx[Zs == L[0]] = 1
-        # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
-        idx[np.isnan(Zs)] = len(cs._lut)
-        if logscale:
-            idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
-        idx = (idx.astype(np.uint8) if len(cs._lut) < 256 else idx)[::-1]
+
+        def bands(x0, y0, xlog, ylog):
+            Zs = _fine(Z, X, Y, x0, x1, y0, y1, corner_mask=bool(corner_mask), xlog=xlog, ylog=ylog)
+            if Zs is None:
+                # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
+                sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
+                Zs = Z[::sy, ::sx]
+            # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level,
+            # in the first band)
+            idx = np.digitize(Zs, np.array(L), right=True)
+            if valid_z.size and float(valid_z.min()) == L[0]:
+                idx[Zs == L[0]] = 1
+            # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
+            idx[np.isnan(Zs)] = len(cs._lut)
+            if logscale:
+                idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
+            return (idx.astype(np.uint8) if len(cs._lut) < 256 else idx)[::-1]
 
         def url():
             palette = cs._lut + [(0, 0, 0, 0)]
@@ -7300,12 +7304,33 @@ class Axes:
             # (more colors than a palette holds: each sample's color)
             return _png_url(np.array(palette, dtype=np.uint8)[idx])
 
+        place = (x0, y0, False, False)
+        idx = bands(*place)
         prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))))
 
+        def lower(a, lo, hi):
+            # (where the picture starts on an axis, and whether it is a log one: from the view's start if not positive)
+            if self._opts.get(a + "scale") != "log" or hi <= 0:
+                return lo, False
+            if lo <= 0:
+                lo = min(self._xlim() if a == "x" else self._ylim())
+            return lo, 0 < lo < hi
+
         def recolored():
+            nonlocal place, idx
+            (xs, xlog), (ys, ylog) = lower("x", x0, x1), lower("y", y0, y1)
+            now = (xs, ys, xlog, ylog)
+            if now != place:
+                # (a log axis: the bands found where its pixels are, as matplotlib's outlines go through its scale)
+                if not (xlog and ylog):
+                    now = (xs if xlog else x0, ys if ylog else y0, xlog, ylog)
+                place, idx = now, bands(*now)
+                prim.x0, prim.y0 = now[:2]
+                cs._stale = True
             if cs._stale:
                 prim.href, cs._stale = url(), False
+        prim.bbox = lambda box=prim.bbox(): box
         prim._refresh = prim._on_draw = recolored
         # (the grid's edges sticky, the limits those of all the data, as matplotlib's)
         self._opts.setdefault("_xsticky", []).extend((x0, x1))
@@ -7493,7 +7518,7 @@ class Axes:
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
         p = self._panel()
-        r = p.ranges(500, 400)
+        r = self._seen = p.ranges(500, 400)  # (the views as last read, both axes')
         return (r[0], r[1])
 
     def _ylim(self):
@@ -7506,7 +7531,7 @@ class Axes:
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
         p = self._panel()
-        r = p.ranges(500, 400)
+        r = self._seen = p.ranges(500, 400)
         return (r[2], r[3])
 
     def set_xscale(self, s, **kw):
@@ -7535,6 +7560,8 @@ class Axes:
             # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
             # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
             self._mark_read()
+            if not self._has_data("x"):
+                self._seen = self._panel().ranges(500, 400)  # (the view its new scale gives it)
         self._sync("x")
 
     def set_yscale(self, s, **kw):
@@ -7563,6 +7590,8 @@ class Axes:
             # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
             # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
             self._mark_read()
+            if not self._has_data("y"):
+                self._seen = self._panel().ranges(500, 400)  # (the view its new scale gives it)
         self._sync("y")
 
     def get_xscale(self):
@@ -8414,6 +8443,22 @@ class Axes:
         return Panel(prims, **o)
 
 
+def _kept_only(name, default):
+    """Axes' get_ and set_ of a property that changes nothing drawn here"""
+    def get(self):
+        return self.__dict__.get("_kept", {}).get(name, default)
+
+    def set_(self, value):
+        self.__dict__.setdefault("_kept", {})[name] = str(value) if name == "label" and value is not None else value
+    for f, what in ((get, "get_"), (set_, "set_")):
+        f.__name__ = what + name
+        f.__qualname__ = "Artist." + f.__name__
+        setattr(Axes, f.__name__, f)
+
+
+for _name, _value in (("gid", None), ("label", ""), ("url", None)):
+    _kept_only(_name, _value)
+
 # (the name Axes.axis's __qualname__ gives, so pickle finds the unbound method by it, as matplotlib's)
 _AxesBase = Axes
 
@@ -8884,6 +8929,7 @@ class Figure:
         if kw:
             from matplotlib._axes_props import make
             make(ax, kw)
+        ax._made_with = kw
         self.axes.append(ax)
         return ax
 
@@ -8911,17 +8957,14 @@ class Figure:
         rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
         for a in self.axes:
             # (with properties: a new Axes over the one there, as matplotlib's; plt.subplot's own when it was made
-            # with the same)
-            if a._rect == rect and (not kw or reuse and a.__dict__.get("_made_with") == kw) \
-                    and (not given or (type(a) is cls and (cls is Axes or reuse))):
+            # with the same, by plt.subplot or add_subplot, not by subplots, which gives them more)
+            if a._rect == rect and ((not kw and not given) or (type(a) is cls and (
+                    a.__dict__.get("_made_with") == kw if reuse else not kw and cls is Axes))):
                 return a
         # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
         ax = cls(self, _Cell(rect))
         ax._grid = (nrows, ncols)
-        self._made(ax, kw)
-        if kw:
-            ax._made_with = kw
-        return ax
+        return self._made(ax, kw)
 
     def gca(self):
         # (the Axes plt.axes(ax) selected stays current until another is
@@ -10156,18 +10199,20 @@ def _activate(f, num=None):
 def figure(num=None, figsize=None, dpi=None, facecolor=None, **kw):
     """A new figure, or with num= the one of that number or label, made current (as matplotlib's); clear=True empties
     it."""
-    clear, label = kw.pop("clear", False), ""
+    clear, label, given_num = kw.pop("clear", False), "", num
     if num is not None:
         from matplotlib._figures import find
         num, label, f = find(num, any(v is not None for v in (figsize, dpi, facecolor, kw.get("edgecolor")))
                              or not kw.get("frameon", True) or bool({*kw} - {"edgecolor", "frameon", "FigureClass"}))
         if f is not None:
             _activate(f)
-            if clear:
+            if clear and f is not given_num:  # (a Figure given is not cleared, as matplotlib's)
                 f.clear()
             return f
     f = Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
-    f._label = label
+    f._label = kw.get("label", "")
+    if label:
+        f._label = label
     _activate(f, num)
     return f
 
@@ -10184,7 +10229,7 @@ def get_figlabels():
 
 def fignum_exists(num):
     """Whether pyplot has a figure of that number, or label."""
-    return num in (get_fignums() if isinstance(num, int) else get_figlabels())
+    return num in (get_fignums() if isinstance(num, int) and type(num).__module__ != "numpy" else get_figlabels())
 
 
 def gcf():
@@ -10211,11 +10256,13 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
         from matplotlib._figures import refuse_existing
         refuse_existing(num, "subplots")
     sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
-    fig = figure(num, figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "clear") if kw.get(k) is not None})
+    fig = figure(num, figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "clear", "label") if kw.get(k) is not None})
     # (subplot_kw: the properties each Axes is made with, projection='3d' for a 3-D one; its sharex and sharey are
     # subplots' own)
     proj = {k: v for k, v in (kw.get("subplot_kw") or {}).items() if k not in ("sharex", "sharey")}
     rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
+    for ax in [a for row in rows for a in row]:
+        ax._made_with = None  # (with sharex= and sharey= too, in matplotlib: plt.subplot finds it only when given nothing)
     # (shared as matplotlib's: each Axes joins the first of its row, column
     # or grid; and the tick labels a shared axis repeats are left to the
     # bottom row and the first column, its label_outer)
@@ -10571,10 +10618,11 @@ def _short(v):
     return ("%.4g" % v).replace("-", "\u2212")
 
 
-def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True):
+def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True, xlog=False, ylog=False):
     """Z on a fine W x H raster of [x0, x1] x [y0, y1] (rows from y0 up), interpolated
     bilinearly within the grid's cells, as matplotlib's filled contours follow the
-    levels' linear crossings; None when the grid is not rectangular"""
+    levels' linear crossings (xlog, ylog: a raster even in the logarithm of x or y); None when the grid is not
+    rectangular"""
     import numpy as np
     ny, nx = Z.shape
     if ny < 2 or nx < 2:
@@ -10602,8 +10650,10 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True):
     if not (bool(np.all(np.diff(xs) > 0)) and bool(np.all(np.diff(ys) > 0))):
         return None
     W, H = max(W, nx), max(H, ny)
-    fx = np.interp(np.linspace(x0, x1, W), xs, np.arange(float(nx)))
-    fy = np.interp(np.linspace(y0, y1, H), ys, np.arange(float(ny)))
+    def even(lo, hi, n, log):
+        return np.exp(np.linspace(math.log(lo), math.log(hi), n)) if log else np.linspace(lo, hi, n)
+    fx = np.interp(even(x0, x1, W, xlog), xs, np.arange(float(nx)))
+    fy = np.interp(even(y0, y1, H, ylog), ys, np.arange(float(ny)))
     j0 = np.clip(np.floor(fx), 0, nx - 2).astype(int)
     i0 = np.clip(np.floor(fy), 0, ny - 2).astype(int)
     tx = (fx - j0).reshape((1, W))

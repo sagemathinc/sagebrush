@@ -10,3 +10,21 @@ test("bar(log=), an Axes' properties where it is made, figure(num=), plot(drawst
   const got = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), join(TEST, "mpl_wrong_5_cases.py")], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   assert.deepEqual(got.trimEnd().split("\n"), readFileSync(join(TEST, "mpl_wrong_5_cases.out"), "utf8").trimEnd().split("\n"));
 });
+
+test("what is not supported among them is refused by name, never drawn as something else", () => {
+  const got = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", `
+import matplotlib.pyplot as plt
+def refused(f):
+    try: f()
+    except NotImplementedError as e: print("refused", e)
+for style in ("default", "steps", "steps-post"):
+    refused(lambda: plt.plot(b"12", [3], ds=style))
+    refused(lambda: plt.plot([3], b"12", ds=style))
+for name, value in (("zmargin", .2), ("zinverted", True), ("zbound", (2, 3)), ("computed_zorder", False), ("autoscalez_on", False), ("focal_length", 2)):
+    refused(lambda: plt.figure().add_subplot(projection="3d", **{name: value}))
+print("done")
+`], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, 13);
+  got.slice(0, 6).forEach((line) => assert.match(line, /^refused plot: bytes as x or y/));
+  got.slice(6, 12).forEach((line, i) => assert.ok(line.startsWith("refused the Axes property " + ["zmargin", "zinverted", "zbound", "computed_zorder", "autoscalez_on", "focal_length"][i]), line));
+});

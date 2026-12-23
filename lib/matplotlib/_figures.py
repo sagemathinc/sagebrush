@@ -42,13 +42,14 @@ def close(fig):
     if isinstance(fig, str):
         labels = plt.get_figlabels()
         num = plt.get_fignums()[labels.index(fig)] if fig in labels else None
-    elif isinstance(fig, int):
+    elif isinstance(fig, int) and type(fig).__module__ != "numpy":  # (NumPy's integers are no int)
         num = fig
     elif hasattr(fig, "int"):
         num = fig.int  # (a UUID, which figure() converts too)
     else:
         raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s"
-                        % type(fig).__name__)
+                        % (type(fig).__name__ if type(fig).__module__ == "builtins" else
+                           "%s.%s" % (type(fig).__module__, type(fig).__qualname__)))
     plt._figs[:] = [f for f in plt._figs if f._number != num]
 
 

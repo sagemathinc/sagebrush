@@ -70,7 +70,8 @@ EXEMPT = {
     "NoNorm.inverse": "clip",                    # it maps every value to itself, as matplotlib's
     "AxLine2D.get_xdata": "orig",                # its coordinates are kept as given
     "AxLine2D.get_ydata": "orig",
-    "Figure": _AXES_LABEL, "pyplot.figure": _AXES_LABEL, "pyplot.subplots": _AXES_LABEL,
+    "Figure": _AXES_LABEL,
+    "Axes.set_title": "zorder",                  # nothing else is drawn where a title is
     "seaborn.load_dataset": "data_home",         # nothing is kept on disk (its docstring says so)
     # (one variable, one color: hue=, y= of the densities, and lineplot's repeated x are refused with a message, and
     # these only say how those would be drawn; c, align, width and label are Python's "got multiple values" error)

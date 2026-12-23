@@ -293,3 +293,87 @@ def f():
 
 
 t("shared", f)
+
+# ---------------------------------------------------------------- what the review found
+def png(f):
+    b = io.BytesIO(); f.savefig(b, format="png"); b.seek(0); return np.asarray(plt.imread(b))[:, :, :3]
+def r(v):
+    if isinstance(v, (tuple, list)): return type(v)(r(x) for x in v)
+    return round(float(v), 4) if isinstance(v, (float, np.floating)) else v
+val = lambda name, fn: t(name, lambda: r(fn()))
+P = plt
+def f2(**k): f, a = P.subplots(); return len(P.figure(f, **k).axes)
+val("2 clear", lambda: f2(clear=True)); val("2 plain", lambda: f2()); val("2 num", lambda: (lambda f: len(P.figure(f.number, clear=True).axes))(P.subplots()[0])); val("2 subplots", lambda: (lambda f: len(P.subplots(num=f.number, clear=True)[0].axes))(P.subplots()[0]))
+val("2 size", lambda: (lambda f: P.figure(f, figsize=(2, 2)).get_size_inches())(P.subplots()[0]))
+for ds in ("steps", "steps-mid", None): val("3 %s" % ds, lambda: (P.plot(ds=ds), P.xlim(), P.ylim())[1:]); val("3e %s" % ds, lambda: (P.plot([], [], ds=ds), P.xlim(), P.ylim())[1:]); val("3n %s" % ds, lambda: len(P.plot(ds=ds)))
+def red(f):
+    a = png(f); m = (a[:, :, 0] > .9) & (a[:, :, 1] < .3); ys, xs = np.nonzero(m.any(axis=1))[0], np.nonzero(m.any(axis=0))[0]; return [int(v) // 12 for v in (xs[0], ys[0], xs[-1], ys[-1])] if m.any() else None
+def f5(ds0, ds1, fmt="ro"):
+    f = P.figure(figsize=(4, 4), dpi=100); a = f.add_axes([0, 0, 1, 1]); l, = a.plot([1, 2, 3], [1, 1, 1], fmt, ds=ds0); l.set_drawstyle(ds1); l.set_ydata([3, 3, 3]); a.axis([0, 4, 0, 4]); return red(f)
+for d0 in ("steps", "steps-mid", "default"):
+    for d1 in ("default", "steps-post"):
+        for fmt in ("ro", "r-", "ro-"): val("5 %s %s %s" % (d0, d1, fmt), lambda: f5(d0, d1, fmt))
+val("6 a", lambda: (lambda f: (P.get_figlabels(), P.figure('A') is f, f.get_label()))(P.figure(4, label='A'))); val("6 b", lambda: (P.subplots(num=8, label='A'), P.get_figlabels())[1]); val("6 c", lambda: (P.figure("B", label="A"), P.get_figlabels(), P.get_fignums())[1:]); val("6 d", lambda: (lambda f: (f.set_label("Z"), P.get_figlabels(), P.figure("Z") is f))(P.figure())[1:]); val("6 e", lambda: P.figure(label=3).get_label()); val("6 f", lambda: P.figure("q").get_label()); val("6 g", lambda: P.figure().get_label())
+for v in (np.int64(1), 1, 1.0, np.float64(1), True, "1", None): val("7 exists %r" % type(v).__name__, lambda: (P.figure(1), P.fignum_exists(v))[1]); val("7 close %r" % type(v).__name__, lambda: (P.figure(1), P.close(v), P.get_fignums())[1:])
+def close_kept():
+    P.figure(1)
+    try: P.close(np.int64(1))
+    except TypeError: pass
+    return P.get_fignums()
+val("7 kept", close_kept); val("7 fig np", lambda: (P.figure(np.int64(3)), P.get_fignums())[1])
+val("8 a", lambda: (lambda a: (a.plot([1, 2], [1, 3]), a.set_xlim(20, 30), a.set(autoscalex_on=True), a.get_xlim(), a.get_autoscalex_on()))(P.gca())[3:]); val("8 b", lambda: (lambda a: (a.plot([1, 2]), a.set(autoscalex_on=False), a.get_xlim(), a.get_ylim()))(P.gca())[2:])
+val("8 c", lambda: (lambda a: (a.plot([1, 2], [1, 3]), a.set_xlim(20, 30), a.set(autoscalex_on=True), a.plot([5], [6]), a.get_xlim()))(P.gca())[-1]); val("8 d", lambda: (lambda a: (a.plot([1, 2]), a.get_xlim(), a.set(autoscalex_on=False), a.plot([9, 10]), a.get_xlim(), a.get_ylim()))(P.gca())[-2:]); val("8 e", lambda: (lambda a: (a.plot([1, 2]), a.set(autoscale_on=False), a.get_xlim(), a.get_ylim()))(P.gca())[-2:])
+for sc, m, lim in (("log", .3, (None, 100)), ("log", .3, (1, None)), ("log", None, (None, 100)), ("linear", .3, (None, 100)), ("log", .3, None)):
+    k = {"xscale": sc}
+    if m is not None: k["xmargin"] = m
+    if lim is not None: k["xlim"] = lim
+    val("9 %s %s %s" % (sc, m, lim), lambda: P.subplot(111, **k).get_xlim())
+val("9 order", lambda: P.subplot(111, xlim=(None, 100), xscale="log").get_xlim()); val("9 y", lambda: P.subplot(111, yscale='log', ymargin=.3, ylim=(None, 100)).get_ylim())
+def f10a(): f, a = P.subplots(subplot_kw={'title': 'A'}); a.set_title('edited'); b = P.subplot(111, title='A'); return b is a, len(f.axes), b.get_title()
+val("10 a", f10a); val("10 b", lambda: (P.subplot(111, title='A'), P.subplot(111, projection='rectilinear').get_title())[1]); val("10 c", lambda: (lambda a: (P.subplot(111, title='A') is a, P.subplot(111) is a, P.subplot(111, title="B") is a, len(P.gcf().axes)))(P.subplot(111, title='A'))); val("10 d", lambda: (lambda a: (P.subplot(111) is a, P.subplot(111, title="A") is a, len(P.gcf().axes)))(P.gcf().add_subplot(111))); val("10 e", lambda: (lambda a: (P.subplot(111, projection="rectilinear") is a, P.subplot(111, polar=False) is a, len(P.gcf().axes)))(P.subplot(111)))
+val("10 f", lambda: (lambda a: (P.subplot(111, projection="3d") is a, len(P.gcf().axes)))(P.subplot(111, projection="3d")))
+for v in (None, False, True):
+    val("4 x %r" % (v,), lambda: (lambda a: (a.plot([3, 8], [2, 7]), a.get_xlim(), a.get_ylim(), a.get_autoscalex_on()))(P.subplot(111, autoscalex_on=v))[1:]); val("4 on %r" % (v,), lambda: (lambda a: (a.plot([3, 8], [2, 7]), a.get_xlim(), a.get_ylim()))(P.subplot(111, autoscale_on=v))[1:])
+for k, v in (("label", "one"), ("gid", "one"), ("url", "one")):
+    val("11 " + k, lambda: getattr(P.subplot(111, **{k: v}), "get_" + k)()); val("11 set " + k, lambda: (lambda a: (a.set(**{k: v}), getattr(a, "get_" + k)())[1])(P.gca()))
+def col(kind, setup, ext=None, ys=(200,), xs=(5, 40, 100, 160, 200, 250, 300, 320, 350, 395), z=[[0, 2], [0, 2]], xy=None, before=False, save=False):
+    f = P.figure(figsize=(4, 4), dpi=100); a = f.add_axes([0, 0, 1, 1])
+    if before: setup(a)
+    k = {} if ext is None else {"extent": ext}
+    a.contourf(*([] if xy is None else xy), z, levels=[0, .5, 1, 1.5, 2], colors=['red', 'blue', 'lime', 'yellow'], **k)
+    if save: png(f)
+    if not before: setup(a)
+    p = png(f); return " ".join("%02x%02x%02x" % tuple(int(round(float(c) * 255)) for c in p[y, x]) for y in ys for x in xs), r(a.get_xlim()), r(a.get_ylim())
+lx, ly = (lambda a: a.set_xscale("log")), (lambda a: a.set_yscale("log")); lb = lambda a: (lx(a), ly(a)); grid = np.add.outer(np.linspace(0, 1, 5), np.linspace(0, 1, 6)); rows = (5, 60, 150, 200, 260, 390)
+for b in (False, True):
+    val("c x %s" % b, lambda: col("x", lx, (1, 100, 0, 2), before=b)); val("c y %s" % b, lambda: col("y", ly, (0, 2, 1, 1000), rows, z=[[0, 0], [2, 2]], before=b))
+    val("c zero %s" % b, lambda: col("0", lx, (0, 100, 0, 2), before=b)); val("c index %s" % b, lambda: col("i", lx, None, z=grid, before=b)); val("c neg %s" % b, lambda: col("n", lx, (-5, 100, 0, 2), before=b))
+val("c saved", lambda: col("x", lx, (1, 100, 0, 2), save=True)); val("c lim", lambda: col("x", lambda a: (lx(a), a.set_xlim(10, 50)), (1, 100, 0, 2))); val("c zero lim", lambda: col("x", lambda a: (lx(a), a.set_xlim(.01, 50)), (0, 100, 0, 2)))
+val("c inv", lambda: col("x", lambda a: (lx(a), a.invert_xaxis()), (1, 100, 0, 2))); val("c back", lambda: col("x", lambda a: (lx(a), a.set_xscale("linear")), (1, 100, 0, 2), save=True)); val("c XY", lambda: col("x", lx, None, z=grid, xy=([1, 2, 5, 9, 30, 100], [0, 1, 2, 3, 4])))
+def au(*steps):
+    def go():
+        a = P.gca(); out = []
+        for s in steps:
+            v = s(a)
+            if isinstance(v, tuple) and len(v) == 2 and isinstance(v[0], float): out.append(v)
+        return out + [a.get_xlim(), a.get_ylim(), a.get_autoscalex_on()]
+    return go
+pl = lambda *v: (lambda a: a.plot(*v)); gx = lambda a: a.get_xlim(); on, off = (lambda a: a.set(autoscalex_on=True)), (lambda a: a.set(autoscalex_on=False)); lim = lambda a: a.set_xlim(20, 30); lg = lambda a: a.set_xscale("log")
+for n, st in enumerate(((pl([1, 2]), gx, pl([9, 10, 11]), off), (pl([1, 2]), off, gx, on), (pl([1, 2]), off, on), (lim, pl([5, 6], [1, 2]), on), (lim, pl([5, 6], [1, 2]), gx, on), (lim, pl([5, 6], [1, 2]), gx, on, pl([7, 8], [1, 2])),
+        (off, pl([1, 2, 3]), gx, on), (off, pl([1, 2, 3]), on), (off, on, pl([1, 2, 3])), (lg, off, pl([1, 2, 3])), (lg, pl([1, 20], [1, 2]), off), (lg, pl([1, 20], [1, 2]), gx, off, pl([100, 200], [1, 2])),
+        (pl([1, 2]), lambda a: a.invert_xaxis(), off), (pl([1, 2]), lambda a: a.invert_xaxis(), off, on, pl([5, 6, 7])), (lim, on, lg), (pl([1, 2, 3]), gx, off, lg), (pl([1, 2, 3]), gx, off, on, lg), (off, lambda a: a.bar([1, 2], [3, 4]), on, gx), (pl([1, 2, 3]), lambda a: a.figure.savefig(io.BytesIO())))):
+    val("a %d" % n, au(*st))
+def share(k):
+    f, (a, b) = P.subplots(1, 2, sharex=True); a.plot([1, 2]); b.plot([5, 6, 7, 8]); k(a, b); return a.get_xlim(), b.get_xlim(), a.get_autoscalex_on(), b.get_autoscalex_on()
+val("s 0", lambda: share(lambda a, b: a.set(autoscalex_on=False))); val("s 1", lambda: share(lambda a, b: (a.get_xlim(), a.set(autoscalex_on=False), b.plot(range(20))))); val("s 2", lambda: share(lambda a, b: (a.set_xlim(2, 3), a.set(autoscalex_on=True)))); val("s 3", lambda: share(lambda a, b: (a.set_xlim(2, 3), a.set(autoscalex_on=True), a.plot(range(9)))))
+for m in (.3, 0, -.2):
+    val("m %s" % m, lambda: (lambda a: (a.set(xmargin=m), a.get_xlim(), a.set(xmargin=.1), a.get_xlim(), a.plot([1, 2]), a.get_xlim()))(P.gca())[1::2]); val("m log %s" % m, lambda: (lambda a: (a.set(xscale="log", xmargin=m, ymargin=m), a.get_xlim(), a.get_ylim()))(P.gca())[1:])
+def mk(d1, me=None, d0="steps"):
+    f = P.figure(figsize=(4, 4), dpi=100); a = f.add_axes([0, 0, 1, 1]); l, = a.step([1, 2, 3], [1, 1, 1], "ro", markevery=me, linewidth=0); l.set_drawstyle(d1); png(f); l.set_ydata([3, 2, 1]); l.set_xdata([1, 2, 3.5]); a.axis([0, 4, 0, 4])
+    p = png(f); return [bool(p[400 - int(100 * y), int(100 * x), 1] < .5) for x, y in ((1, 3), (2, 2), (3.5, 1), (1, 1), (2, 1), (3, 1))]
+for d in ("default", "steps-mid"): val("d %s" % d, lambda: mk(d)); val("d every %s" % d, lambda: mk(d, 2))
+val("l", lambda: (P.figure(1, label="A"), P.figure(1, label="B").get_label(), P.get_figlabels())[1:]); val("l none", lambda: P.figure(label=None).get_label()); val("l sub", lambda: (P.subplots(label="Q"), P.get_figlabels())[1])
+val("k", lambda: (lambda a: (a.set_label(3), a.get_label(), a.set_label(None), a.get_label(), a.set_gid(4), a.get_gid(), a.cla(), a.get_gid()))(P.gca())[1::2]); val("k 3d", lambda: P.figure().add_subplot(projection="3d", label="z", gid="q").get_label())
+def f10(mk0, **k): a = mk0(); b = P.subplot(111, **k); return b is a, len(P.gcf().axes)
+for n, m0 in (("subplots", lambda: P.subplots()[1]), ("subplot", lambda: P.subplot(111)), ("gca", lambda: P.gca()), ("add", lambda: P.figure().add_subplot(111)), ("axes", lambda: P.axes()), ("title", lambda: P.axes(title="A")), ("3d", lambda: P.subplot(111, projection="3d")), ("3d el", lambda: P.subplot(111, projection="3d", elev=3)), ("kw", lambda: P.subplots(subplot_kw={"projection": "3d"})[1])):
+    for k in ({}, {"projection": "rectilinear"}, {"title": "A"}, {"projection": "3d"}, {"projection": "3d", "elev": 3}): val("r %s %s" % (n, k), lambda: f10(m0, **k))

@@ -324,3 +324,187 @@ over an image | [-0.5, 5.5, 4.5, -0.5]
 under an image | [-0.5, 5.5, 4.5, -0.5]
 then limits | [1.0, 2.0, 0.5, 4.5]
 shared | ([0.0, 9.45, 0.0, 2.1], [0.0, 9.45, 0.0, 2.1])
+2 clear | 1
+2 plain | 1
+2 num | 0
+2 subplots | 1
+2 size | [6.4 4.8]
+3 steps | ((-0.055, 0.055), (-0.055, 0.055))
+3e steps | ((-0.055, 0.055), (-0.055, 0.055))
+3n steps | 0
+3 steps-mid | ((-0.055, 0.055), (-0.055, 0.055))
+3e steps-mid | ((-0.055, 0.055), (-0.055, 0.055))
+3n steps-mid | 0
+3 None | ((-0.055, 0.055), (-0.055, 0.055))
+3e None | ((-0.055, 0.055), (-0.055, 0.055))
+3n None | 0
+5 steps default ro | [8, 8, 25, 8]
+5 steps default r- | [8, 8, 25, 8]
+5 steps default ro- | [8, 8, 25, 8]
+5 steps steps-post ro | [8, 8, 25, 8]
+5 steps steps-post r- | [8, 8, 25, 8]
+5 steps steps-post ro- | [8, 8, 25, 8]
+5 steps-mid default ro | [8, 8, 25, 8]
+5 steps-mid default r- | [8, 8, 25, 8]
+5 steps-mid default ro- | [8, 8, 25, 8]
+5 steps-mid steps-post ro | [8, 8, 25, 8]
+5 steps-mid steps-post r- | [8, 8, 25, 8]
+5 steps-mid steps-post ro- | [8, 8, 25, 8]
+5 default default ro | [8, 8, 25, 8]
+5 default default r- | [8, 8, 25, 8]
+5 default default ro- | [8, 8, 25, 8]
+5 default steps-post ro | [8, 8, 25, 8]
+5 default steps-post r- | [8, 8, 25, 8]
+5 default steps-post ro- | [8, 8, 25, 8]
+6 a | (['A'], True, 'A')
+6 b | ['A']
+6 c | (['B'], [1])
+6 d | (['Z'], True)
+6 e | 3
+6 f | q
+6 g | 
+7 exists 'int64' | False
+7 close 'int64' | TypeError: 'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a numpy.int64
+7 exists 'int' | True
+7 close 'int' | (None, [])
+7 exists 'float' | False
+7 close 'float' | TypeError: 'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a float
+7 exists 'float64' | False
+7 close 'float64' | TypeError: 'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a numpy.float64
+7 exists 'bool' | True
+7 close 'bool' | (None, [])
+7 exists 'str' | False
+7 close 'str' | (None, [1])
+7 exists 'NoneType' | False
+7 close 'NoneType' | (None, [])
+7 kept | [1]
+7 fig np | [3]
+8 a | ((20.0, 30.0), True)
+8 b | ((0.0, 1.0), (0.95, 2.05))
+8 c | (0.8, 5.2)
+8 d | ((-0.05, 1.05), (0.55, 10.45))
+8 e | ((0.0, 1.0), (0.0, 1.0))
+9 log 0.3 (None, 100) | (0.8913, 100.0)
+9 log 0.3 (1, None) | (1.0, 11.2202)
+9 log None (None, 100) | (0.8913, 100.0)
+9 linear 0.3 (None, 100) | (-0.08, 100.0)
+9 log 0.3 None | (0.8913, 11.2202)
+9 order | (0.8913, 100.0)
+9 y | (0.8913, 100.0)
+10 a | (False, 2, 'A')
+10 b | 
+10 c | (True, True, False, 2)
+10 d | (True, False, 2)
+10 e | (True, True, 1)
+10 f | (True, 1)
+4 x None | ((2.75, 8.25), (1.75, 7.25), True)
+4 on None | ((2.75, 8.25), (1.75, 7.25))
+4 x False | ((0.0, 1.0), (1.75, 7.25), False)
+4 on False | ((0.0, 1.0), (0.0, 1.0))
+4 x True | ((2.75, 8.25), (1.75, 7.25), True)
+4 on True | ((2.75, 8.25), (1.75, 7.25))
+11 label | one
+11 set label | one
+11 gid | one
+11 set gid | one
+11 url | one
+11 set url | one
+c x False | ('ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 0000ff 0000ff 00ff00 ffff00', (1.0, 100.0), (0.0, 2.0))
+c y False | ('ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000', (0.0, 2.0), (1.0, 1000.0))
+c zero False | ('ff0000 ff0000 0000ff 00ff00 ffffff ffffff ffffff ffffff ffffff ffffff', (7.9433, 1258.9254), (0.0, 2.0))
+c index False | ('0000ff 0000ff 0000ff 0000ff 00ff00 00ff00 ffffff ffffff ffffff ffffff', (0.8913, 11.2202), (0.0, 4.0))
+c neg False | ('ff0000 ff0000 0000ff 00ff00 ffffff ffffff ffffff ffffff ffffff ffffff', (7.9433, 1258.9254), (0.0, 2.0))
+c x True | ('ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 0000ff 0000ff 00ff00 ffff00', (1.0, 100.0), (0.0, 2.0))
+c y True | ('ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 ffff00 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff 0000ff ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000', (0.0, 2.0), (1.0, 1000.0))
+c zero True | ('ff0000 ff0000 0000ff 00ff00 ffffff ffffff ffffff ffffff ffffff ffffff', (7.9433, 1258.9254), (0.0, 2.0))
+c index True | ('0000ff 0000ff 0000ff 0000ff 00ff00 00ff00 ffffff ffffff ffffff ffffff', (0.8913, 11.2202), (0.0, 4.0))
+c neg True | ('ff0000 ff0000 0000ff 00ff00 ffffff ffffff ffffff ffffff ffffff ffffff', (7.9433, 1258.9254), (0.0, 2.0))
+c saved | ('ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 0000ff 0000ff 00ff00 ffff00', (1.0, 100.0), (0.0, 2.0))
+c lim | ('ff0000 ff0000 ff0000 ff0000 ff0000 0000ff 0000ff 0000ff 0000ff 0000ff', (10.0, 50.0), (0.0, 2.0))
+c zero lim | ('ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 0000ff', (0.01, 50.0), (0.0, 2.0))
+c inv | ('ffff00 00ff00 0000ff ff0000 ff0000 ff0000 ff0000 ff0000 ff0000 ff0000', (100.0, 1.0), (0.0, 2.0))
+c back | ('ff0000 ff0000 0000ff 0000ff 00ff00 00ff00 ffff00 ffff00 ffff00 ffff00', (1.0, 100.0), (0.0, 2.0))
+c XY | ('0000ff 0000ff 0000ff 0000ff 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00', (1.0, 100.0), (0.0, 4.0))
+a 0 | [(-0.05, 1.05), (-0.05, 1.05), (0.5, 11.5), False]
+a 1 | [(0.0, 1.0), (0.0, 1.0), (0.95, 2.05), True]
+a 2 | [(-0.05, 1.05), (0.95, 2.05), True]
+a 3 | [(20.0, 30.0), (4.95, 6.05), (0.95, 2.05), True]
+a 4 | [(20.0, 30.0), (20.0, 30.0), (20.0, 30.0), (0.95, 2.05), True]
+a 5 | [(20.0, 30.0), (20.0, 30.0), (4.85, 8.15), (0.95, 2.05), True]
+a 6 | [(0.0, 1.0), (0.0, 1.0), (0.9, 3.1), True]
+a 7 | [(-0.1, 2.1), (0.9, 3.1), True]
+a 8 | [(-0.1, 2.1), (0.9, 3.1), True]
+a 9 | [(0.8913, 11.2202), (0.9, 3.1), False]
+a 10 | [(0.8913, 11.2202), (0.95, 2.05), False]
+a 11 | [(0.8609, 23.2317), (0.8609, 23.2317), (0.95, 2.05), False]
+a 12 | [(1.05, -0.05), (0.95, 2.05), False]
+a 13 | [(2.1, -0.1), (0.7, 7.3), True]
+a 14 | [(20.0, 30.0), (20.0, 30.0), (0.0, 1.0), True]
+a 15 | [(-0.1, 2.1), (-0.1, 2.1), (0.9, 3.1), False]
+a 16 | [(-0.1, 2.1), (0.9659, 2.0705), (0.9, 3.1), True]
+a 17 | [(0.51, 2.49), (0.51, 2.49), (0.0, 4.2), True]
+a 18 | [(-0.1, 2.1), (0.9, 3.1), True]
+s 0 | ((0.0, 1.0), (0.0, 1.0), False, True)
+s 1 | ((-0.15, 3.15), (-0.15, 3.15), False, True)
+s 2 | ((2.0, 3.0), (2.0, 3.0), True, False)
+s 3 | ((-0.4, 8.4), (-0.4, 8.4), True, False)
+m 0.3 | ((-0.08, 0.08), (-0.08, 0.08), (-0.1, 1.1))
+m log 0.3 | ((0.8913, 11.2202), (-0.08, 0.08))
+m 0 | ((-0.05, 0.05), (-0.05, 0.05), (-0.1, 1.1))
+m log 0 | ((0.8913, 11.2202), (-0.05, 0.05))
+m -0.2 | ((-0.03, 0.03), (-0.03, 0.03), (-0.1, 1.1))
+m log -0.2 | ((0.8913, 11.2202), (-0.03, 0.03))
+d default | [True, True, True, False, False, False]
+d every default | [True, False, True, False, False, False]
+d steps-mid | [True, True, True, False, False, False]
+d every steps-mid | [True, False, True, False, False, False]
+l | ('A', ['A'])
+l none | None
+l sub | ['Q']
+k | ('3', None, 4, 4)
+k 3d | z
+r subplots {} | (True, 1)
+r subplots {'projection': 'rectilinear'} | (False, 2)
+r subplots {'title': 'A'} | (False, 2)
+r subplots {'projection': '3d'} | (False, 2)
+r subplots {'projection': '3d', 'elev': 3} | (False, 2)
+r subplot {} | (True, 1)
+r subplot {'projection': 'rectilinear'} | (True, 1)
+r subplot {'title': 'A'} | (False, 2)
+r subplot {'projection': '3d'} | (False, 2)
+r subplot {'projection': '3d', 'elev': 3} | (False, 2)
+r gca {} | (True, 1)
+r gca {'projection': 'rectilinear'} | (True, 1)
+r gca {'title': 'A'} | (False, 2)
+r gca {'projection': '3d'} | (False, 2)
+r gca {'projection': '3d', 'elev': 3} | (False, 2)
+r add {} | (True, 1)
+r add {'projection': 'rectilinear'} | (True, 1)
+r add {'title': 'A'} | (False, 2)
+r add {'projection': '3d'} | (False, 2)
+r add {'projection': '3d', 'elev': 3} | (False, 2)
+r axes {} | (True, 1)
+r axes {'projection': 'rectilinear'} | (True, 1)
+r axes {'title': 'A'} | (False, 2)
+r axes {'projection': '3d'} | (False, 2)
+r axes {'projection': '3d', 'elev': 3} | (False, 2)
+r title {} | (True, 1)
+r title {'projection': 'rectilinear'} | (False, 2)
+r title {'title': 'A'} | (True, 1)
+r title {'projection': '3d'} | (False, 2)
+r title {'projection': '3d', 'elev': 3} | (False, 2)
+r 3d {} | (True, 1)
+r 3d {'projection': 'rectilinear'} | (False, 2)
+r 3d {'title': 'A'} | (False, 2)
+r 3d {'projection': '3d'} | (True, 1)
+r 3d {'projection': '3d', 'elev': 3} | (False, 2)
+r 3d el {} | (True, 1)
+r 3d el {'projection': 'rectilinear'} | (False, 2)
+r 3d el {'title': 'A'} | (False, 2)
+r 3d el {'projection': '3d'} | (False, 2)
+r 3d el {'projection': '3d', 'elev': 3} | (True, 1)
+r kw {} | (True, 1)
+r kw {'projection': 'rectilinear'} | (False, 2)
+r kw {'title': 'A'} | (False, 2)
+r kw {'projection': '3d'} | (False, 2)
+r kw {'projection': '3d', 'elev': 3} | (False, 2)

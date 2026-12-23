@@ -34,7 +34,8 @@ def plot(ax, groups, style, kw):
         out += ax.step(x, y, *([] if fmt is None else [fmt]), where=_where(style), **kw)
     for line in out:
         line._spec()["drawstyle"] = style
-    return out
+    # (no line made: the axes autoscale from nothing, as plot's)
+    return out or ax.plot(scalex=kw.get("scalex", True), scaley=kw.get("scaley", True))
 
 
 def set_drawstyle(line, style):
@@ -50,4 +51,7 @@ def set_drawstyle(line, style):
         line._restep()
         return
     p.xs, p.ys = ([_step_vertex(v) for v in _flat(d)] for d in (x, y))
-    p.marker_xs, p.marker_ys = _markevery_pick(p, p.xs, p.ys)
+    # (its markers at its points again; those a markevery keeps, picked)
+    p.marker_xs = p.marker_ys = None
+    if getattr(p, "_markevery", None) is not None:
+        p.marker_xs, p.marker_ys = _markevery_pick(p, p.xs, p.ys)

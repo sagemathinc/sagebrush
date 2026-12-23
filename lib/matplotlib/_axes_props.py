@@ -5,7 +5,10 @@ Artist._update_props (matplotlib License; NOTICE.md)."""
 from matplotlib import _names
 
 # (what changes nothing drawn here)
-_INERT = frozenset("forward_navigation_events gid label mouseover navigate picker rasterized url".split())
+_INERT = frozenset("forward_navigation_events mouseover navigate picker rasterized".split())
+# (Axes3D's own properties, beside those of _names.AXES)
+_AXES3D = frozenset("autoscalez_on axes_class box_aspect computed_zorder focal_length proj_type shareview top_view xlim3d "
+                    "ylim3d zbound zinverted zlim3d zmargin zscale zticklabels".split())
 # (the properties without a setter here that are what they are given as: nothing to do)
 _DEFAULT = {"agg_filter": (None,), "alpha": (None,), "anchor": ("C",), "animated": (False,), "axes_locator": (None,),
             "box_aspect": (None,), "clip_box": (None,), "clip_on": (True,), "clip_path": (None,), "frame_on": (True,),
@@ -16,6 +19,10 @@ _DEFAULT = {"agg_filter": (None,), "alpha": (None,), "anchor": ("C",), "animated
 def _margin(ax, a, m):
     if m <= -0.5:
         raise ValueError("margin must be greater than -0.5")
+    if not ax._has_data(a) and ax._opts.get("_" + a + "view") is None and not ax._pending(a) \
+            and (ax._opts.get(a + "scale") == "log" or ax._opts.get(a + "autoscale_empty")):
+        # (a view autoscaled from no data stays as it is, as matplotlib's: a log axis's is made when its scale is set)
+        ax._opts["_" + a + "view"] = tuple(sorted(ax._xlim() if a == "x" else ax._ylim()))
     ax._opts[a + "margin"] = float(m)
     ax._request(a)
     ax._opts[a + "autoscale_empty"] = True  # (autoscaled without data too, as matplotlib's)
@@ -35,9 +42,26 @@ def _inverted(ax, a, v):
 
 
 def _autoscale(ax, a, v):
+    # (the flag alone, as matplotlib's set_autoscalex_on: the view stays until something asks for autoscaling; None
+    # changes nothing)
     for b in a:
-        if bool(v) != ax._autoscale_on(b):
-            ax.autoscale(bool(v), b)
+        if v is None or bool(v) == ax._autoscale_on(b):
+            continue
+        o, i, pending = ax._opts, 0 if b == "x" else 2, ax._pending(b)
+        if not v:
+            # (data not looked at since the view was last read: that view kept, 0 to 1 if none was)
+            lim = ax.__dict__.get("_seen", None if o.get(b + "scale") == "log" else (0.0, 1.0) * 2) if pending else None
+            lim = lim[i:i + 2] if lim else ax._xlim() if b == "x" else ax._ylim()
+            o[b + "min"], o[b + "max"] = lim
+            o["_" + b + "fixed"] = o["_" + b + "off"] = True
+            for k in (b + "invert", "_" + b + "auto_kept", "_" + b + "view", "_" + b + "view_auto"):
+                o.pop(k, None)
+        elif pending:
+            for k in (b + "min", b + "max", "_" + b + "fixed", "_" + b + "off", "_" + b + "auto_kept"):
+                o.pop(k, None)
+        else:
+            ax._set_lim(b, None, None, auto=True, emit=False)
+            o.pop("_" + b + "off", None)
 
 
 def _prop_cycle(ax, cyc):
@@ -76,7 +100,7 @@ def update(ax, props):
             _prop_cycle(ax, v)
         elif k in _INERT or k in _DEFAULT and any(v is d or type(v) is type(d) and v == d for d in _DEFAULT[k]):
             pass
-        elif "set_" + k in _names.AXES:
+        elif "set_" + k in _names.AXES or not flat and k in _AXES3D:
             raise NotImplementedError("the Axes property %s=%r is not supported by sagebrush's matplotlib" % (k, v))
         else:
             raise AttributeError("%s.set() got an unexpected keyword argument %r" % (type(ax).__name__, k))

@@ -1354,5 +1354,192 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.get_fignums",
+    "kind": "function",
+    "signature": "()",
+    "summary": "The numbers of pyplot's figures, sorted.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.close('all')\nf, g = plt.figure(3), plt.figure(1)\nprint(plt.get_fignums())\nplt.close('all')",
+        "expected": "[1, 3]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.get_figlabels",
+    "kind": "function",
+    "signature": "()",
+    "summary": "The labels of pyplot's figures, in the order of their numbers.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.close('all')\nf, g = plt.figure('a'), plt.figure('b')\nprint(plt.get_figlabels())\nplt.close('all')",
+        "expected": "['a', 'b']\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.fignum_exists",
+    "kind": "function",
+    "signature": "(num)",
+    "summary": "Whether pyplot has a figure of that number, or that label.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.close('all')\nf = plt.figure('a')\nprint(plt.fignum_exists(1), plt.fignum_exists('a'), plt.fignum_exists(2))\nplt.close('all')",
+        "expected": "True True False\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.get_label",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The figure's label, by which plt.figure and plt.close find it.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nf = plt.figure('a')\nprint(f.get_label())\nplt.close('all')",
+        "expected": "a\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.set_label",
+    "kind": "method",
+    "signature": "(self, s)",
+    "summary": "Set the figure's label.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nf = plt.figure()\nf.set_label('a')\nprint(plt.figure('a') is f)\nplt.close('all')",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_label",
+    "kind": "method",
+    "signature": "(self, value)",
+    "summary": "Set the Axes' label, a name for the program.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_label('left')\nprint(ax.get_label())\nplt.close('all')",
+        "expected": "left\n"
+      }
+    ],
+    "differs": [
+      "Kept for the program; nothing drawn depends on it."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_label",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' label, a name for the program, as set.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(repr(ax.get_label()))\nplt.close('all')",
+        "expected": "''\n"
+      }
+    ],
+    "differs": [
+      "Kept for the program; nothing drawn depends on it."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_gid",
+    "kind": "method",
+    "signature": "(self, value)",
+    "summary": "Set the Axes' group id.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_gid('a1')\nprint(ax.get_gid())\nplt.close('all')",
+        "expected": "a1\n"
+      }
+    ],
+    "differs": [
+      "Kept for the program; nothing drawn depends on it."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_gid",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' group id, as set.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(repr(ax.get_gid()))\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Kept for the program; nothing drawn depends on it."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.set_url",
+    "kind": "method",
+    "signature": "(self, value)",
+    "summary": "Set the Axes' link.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.set_url('https://example.org')\nprint(ax.get_url())\nplt.close('all')",
+        "expected": "https://example.org\n"
+      }
+    ],
+    "differs": [
+      "Kept for the program; nothing drawn depends on it."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_url",
+    "kind": "method",
+    "signature": "(self)",
+    "summary": "The Axes' link, as set.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nprint(repr(ax.get_url()))\nplt.close('all')",
+        "expected": "None\n"
+      }
+    ],
+    "differs": [
+      "Kept for the program; nothing drawn depends on it."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]
