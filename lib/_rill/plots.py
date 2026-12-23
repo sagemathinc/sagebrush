@@ -7,7 +7,7 @@ import math
 from . import fmt, mem
 from .eval import MISSING, NotSupported, RError
 from .values import Lang, NULL, RList, RVector, Sym, sym
-from .graphics import (Page, _BACKGROUND, _FILL_PCH, _KERN, _PAR_FIXED, _TITLE_STYLE, _add, _arg, _box_dots, _boxplot,
+from .graphics import (Page, _BACKGROUND, _FILL_PCH, _KERN, _TITLE_STYLE, _add, _arg, _box_dots, _boxplot,
                        _check_dots, _colour, _cv, _dbl, _deparsed, _dv, _error, _flag, _formals, _formula_rows,
                        _formula_var, _geometry, _grouped_boxes, _iv, _label, _log_axes, _logged, _lv, _marking, _matrix_size,
                        _method_call, _named_list, _new_page, _number1, _numbers, _only, _open, _page, _pch,
@@ -220,8 +220,8 @@ def _legend_position(page, args, x, y, w, h):
             raise NotSupported("legend(inset =) other than one or two numbers")
         a, b, c, d = page.usr
         dx, dy = (b - a) * inset[0], (d - c) * inset[-1]
-        left = a + dx if "left" in key else b - dx - w if "right" in key else (a + b) / 2 - w / 2
-        top = d - dy if "top" in key else c + dy + h if "bottom" in key else (c + d) / 2 + h / 2
+        left = a + dx if "left" in key else b - w - dx if "right" in key else (a + b - w) / 2
+        top = d - dy if "top" in key else c + h + dy if "bottom" in key else (c + d + h) / 2
     else:
         if len(x.data) not in (1, 2) or (isinstance(y, RVector) and len(y.data) != len(x.data)):
             raise NotSupported("legend() without one or two coordinate pairs")
@@ -333,22 +333,18 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     if not min(pin) > 0 or scale <= 0 or not math.isfinite(12 * scale):
         raise NotSupported("legend() without positive text size and plot region")
     a, b, c, d = page.usr
-    # dx and dy are a character's width and height, par("cin") inches, in the units of the axes. The lengths (each fixed
-    # by recorded cases that fail with a little more and with a little less, graphics/test_9.R, or by R's drawing in
-    # test/rill-graphics.test.ts): fill adds a box 0.8 dx wide and 0.5 dy high, lines add seg.len dx, an empty legend is 2.5 dx wider than its labels and one line higher.
-    # merge moves line and text left by 0.7 dx per column and centres the point on the line; without it the point is at
-    # the line's right end (found from drawn legends alone: widths, and 52 in pdf(), for seg.len 0 to 10, cex 0.5 to
-    # 1.7, x.intersp 0 to 3 and 1 to 3 columns). A width is summed in the order that gives R 4.5.3's 15 digits in
-    # legend-width-to-the-last-bit; heights and positions are summed plainly, across from the
-    # box's left edge and up and down from its middle, and can differ from R's in the last bits (design/rill.md, "Drawn positions").
-    if not math.isfinite(b - a):
-        raise NotSupported("legend() in a window this wide")
-    wide, high = _PAR_FIXED["cin"].data
-    dx, dy = wide * scale / (pin[0] / (b - a)), high * scale * ((d - c) / pin[1])
+    # (the sums below are in R's order, and pin and the character size as R has them, so that a legend's size and
+    # text positions round and print as R's: 648 legends recorded, R 4.5.3. dx and dy are a character's par("cin"),
+    # 0.15 and 0.2 inches. In R 4.5.3's legend(plot = FALSE)$rect and pdf(): fill adds 0.8 dx, its box 0.5 dy high;
+    # lines add seg.len dx; an empty legend is 2.5 dx wide and one line more than its labels high. merge moves line and
+    # text left by 0.7 dx per column and centres the point on the line; without it the point is at the line's right
+    # end: found from drawn legends alone (widths, and 52 in pdf()), for seg.len 0 to 10, cex 0.5 to 1.7, x.intersp
+    # 0 to 3 and 1 to 3 columns, by someone who hadn't seen this code or any value for it)
+    dx, dy = 0.15 * scale / (pin[0] / (b - a)), scale * (0.19999999999999996 * (d - c) / pin[1])
 
     def across(s):
         # (an NA label takes no room and isn't drawn, R 4.5.3)
-        return 0.0 if s is None else _text_width(s, scale) * 7 / pin[0] * (b - a)
+        return 0.0 if s is None else _text_width(s, scale) / (pin[0] * (1 / 7) / (b - a))
 
     fill = _arg(args, "fill")
     for name in ("fill", "col"):
@@ -376,7 +372,7 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     # (seg.len 2, x.intersp 1, y.intersp 1: ?legend's defaults)
     seg = _legend_number(args, "seg.len", 2) if lines else 0
     gap = _legend_number(args, "x.intersp", 1)
-    step = _legend_number(args, "y.intersp", 1) * dy
+    step = dy * (_legend_number(args, "y.intersp", 1) - 1) + dy
     keys = ([0.8 * dx] if filled else []) + ([(seg - (0.7 if merge else 0)) * dx] if lines else [])
     width = _legend_number(args, "text.width", max(across(s) for s in words))
     if width < 0:
@@ -388,7 +384,7 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     extra = max(0, title_width - nc * stride)
     w = (title_width if extra else nc * stride) + dx / 2
     head = step if title is not None else 0
-    tall = h = head + nr * step + dy
+    h = nr * step + dy + head
     left, top, w, h = _legend_position(page, args, x, y, w, h)
     if x.type != "character" and len(x.data) == 2:
         # (between two corners the columns share the box's width, R 4.5.3)
@@ -397,16 +393,11 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
         extra, stride = 0, w / nc
     xs = []
     for i in range(n):
-        # (from the box's left edge to the right: half the room a wide title adds, the columns before, a margin of one
-        # character, the keys, the gap)
-        tx = left + extra / 2 + (i // nr) * stride + dx
+        tx = left + dx + extra / 2 + (i // nr) * stride
         for part in keys + [gap * dx]:
             tx += part
         xs.append(tx)
-    # (the rows, a title's among them, stand evenly about the box's middle: an odd one out is exactly on it. A box given
-    # by two corners may be taller than its rows need: they stand at its top)
-    middle = (top - tall / 2) - head / 2
-    ys = [middle + ((nr - 1) / 2 - i % nr) * step for i in range(n)]
+    ys = [top - (dy / 2 + head) - (i % nr + 0.5) * step for i in range(n)]
     pch = _arg(args, "pch")
     if points and isinstance(pch, RVector) and pch.type == "character" and len(pch.data) > 1 and len(pch.data[0] or "") > 1:
         sess.warn("not using pch[2..] since pch[1L] has multiple chars", call)

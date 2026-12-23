@@ -2706,10 +2706,8 @@ def hist(sess, call, args):
     k = len(breaks) - 1
     # (the whole peak reserved first: breaks, counts, density and mids, as pretty() reserves its own)
     with mem.reserve(k + 1, "double", (k, "integer"), (k, "double"), (k, "double")):
-        # (?hist: values at the cells' edges are counted with a tolerance of 1e-7 (fuzz's default) times the median cell
-        # width, for more than four cells. R 4.5.3 for fewer: times the data's range for one or two cells, the
-        # narrowest cell for three or four. Values 0.99e-7 and 1.01e-7 times it past an edge, for 1 to 6 cells:
-        # graphics/test_10 hist-edge-1 .. hist-edge-6, hist-edge-ends. An open end can make the median infinite.)
+        # (R 4.5.3: for one or two cells the fuzz scales with the data range, for three or four with
+        # the smallest cell width, otherwise with the median width. An open end can make the median infinite.)
         diffs = sorted(breaks[i + 1] - breaks[i] for i in range(k))
         med = diffs[k // 2] if k % 2 else (diffs[k // 2 - 1] + diffs[k // 2]) / 2
         scale = diffs[0] if k <= 4 else med
@@ -2738,9 +2736,7 @@ def hist(sess, call, args):
     bn = break_vector.attrs.get("names") if break_vector.attrs else None
     mid_attrs = {"names": RVector("character", list(bn.data[1:]))} if bn is not None else None
     spread = max(widths) - min(widths)
-    # (equal widths up to 1e-7 of them: R 4.5.3 says TRUE for cells of 1 and 1 + 0.999e-7 and FALSE for 1 and
-    # 1 + 1.001e-7, graphics/test_10 hist-equidist; widths that close have one size, so which of them, or their mean,
-    # is multiplied makes no difference. Two open ends: Inf - Inf, so NA, R 4.5.3)
+    # (two open ends: Inf - Inf, so NA, R 4.5.3)
     equidist = None if spread != spread else spread < 1e-7 * (sum(widths) / k)
     result = _named_list([("breaks", break_vector), ("counts", RVector("integer", counts)), ("density", _dbl(density)),
                           ("mids", _dbl(mids, mid_attrs)), ("xname", RVector("character", [xname])),

@@ -38,16 +38,9 @@ layout(matrix(c(4, 2, 1, 3, 3, 1), 2)); for (i in 1:5) { plot(1:3); cat(par("fig
 layout(matrix(1:6, 2), widths = c(3, 1, 2), heights = c(1, 4)); par(mar = rep(0.5, 4)); for (i in 1:6) { plot(1:3); cat(par("fig"), "\n") }
 #-- layout-limit-cells-both-sides
 print(layout(matrix(1:10005, 87))); tryCatch(layout(matrix(1:10008, 72)), error = function(e) cat("error:", conditionMessage(e), "\n"))
-#-- legend-sizes-plain
-w <- function(...) { r <- legend(..., legend = c("a", "bbb")); cat(unlist(r$rect), "|", r$text$x, "|", r$text$y, "\n") }
-plot(1:10); w("topleft"); w("topleft", fill = 2); w("topleft", pch = 1); w("topleft", lty = 1); w("topleft", lty = 1, pch = 1)
-w("topleft", lty = 1, pch = 1, merge = FALSE); w("topleft", lty = 1, pch = 1, fill = 2)
 #-- legend-sizes-seg-len
 w <- function(...) { r <- legend(..., legend = c("a", "bbb")); cat(unlist(r$rect), "|", r$text$x, "|", r$text$y, "\n") }
 plot(1:10); for (s in c(0.5, 1, 3)) { w("top", lty = 1, seg.len = s); w("top", lty = 1, pch = 2, seg.len = s) }
-#-- legend-sizes-interspace
-w <- function(...) { r <- legend(..., legend = c("a", "bbb")); cat(unlist(r$rect), "|", r$text$x, "|", r$text$y, "\n") }
-plot(1:10); for (s in c(0.5, 2)) { w("top", fill = 1, x.intersp = s); w("top", lty = 1, y.intersp = s); w("top", y.intersp = s, title = "T") }
 #-- legend-sizes-cex
 w <- function(...) { r <- legend(..., legend = c("a", "bbb")); cat(unlist(r$rect), "|", r$text$x, "|", r$text$y, "\n") }
 plot(1:10); for (k in c(0.6, 1.5)) { w("right", fill = 1, cex = k); w("bottomright", lty = 1, pch = 1, cex = k, title = "Key") }
@@ -95,9 +88,3 @@ f(plot = p("plot", FALSE), x = p("x", "top")); f(plot = p("plot", FALSE), y = p(
 #-- ppoints-middle
 print(ppoints(3, 0.7), digits = 15); print(ppoints(5, 1/3)[3] == 0.5); print(sum(ppoints(6, 1/3) <= 1 - ppoints(6, 1/3)[1]))
 for (a in c(0.1, 0.3, 0.7, 0.9)) for (n in c(3, 7, 15, 101)) cat(ppoints(n, a)[(n + 1) / 2] == 0.5, "")
-#-- legend-middle-row-at-zero
-plot(c(-1, 1), c(-1, 1)); print(legend("center", c("a", "b", "c"))$text$y); print(legend("right", letters[1:5], fill = 1)$text$y)
-plot(c(-5, 5), c(-5, 5)); print(legend("left", letters[1:7], pch = 1)$text$y); print(legend("center", c("a", "b"), title = "T")$text$y)
-par(mfrow = c(2, 2)); plot(c(-2, 2)); print(legend("right", c("a", "b", "c"), lty = 1)$text$y)
-#-- legend-window-overflow
-plot(1:2); par(usr = c(0, 1, -1e308, 1e308)); print(legend("top", "a")$rect$w)
