@@ -378,7 +378,8 @@ def _colour(v, fn, call_text, frames):
         raise NotSupported("%s(col =) of this colour form" % fn)
     if c[:1] in tuple("0123456789"):
         # (a whole number written as a string is that number's colour: colour-number-string)
-        if not (c.isascii() and c.isdigit()) or int(c) >= 2 ** 31:
+        # (its length first, without leading zeros: int() refuses 4300 digits, and 2 ** 31 has ten)
+        if not (c.isascii() and c.isdigit()) or len(c.lstrip("0")) > 10 or int(c.lstrip("0") or "0") >= 2 ** 31:
             raise NotSupported("%s(col =) of this colour form" % fn)
         return _colour(RVector("double", [float(c)]), fn, call_text, frames)
     hexa = _r_colour(s.lower().replace(" ", ""))

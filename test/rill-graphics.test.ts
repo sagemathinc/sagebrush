@@ -631,11 +631,11 @@ labels = [[p.xlab or "", p.ylab or ""] for p in (page(D + c.replace("'", q)) for
     "boxplot(v ~ g, d, horizontal = TRUE)", 'boxplot(v ~ g, d, horizontal = TRUE, xlab = "XX")', "boxplot(v ~ g, d, horizontal = TRUE, xlab = NULL)",
     "plot(y ~ hp, n)", "plot(y ~ 'a b', n)", "plot(y ~ '2020', n)", "plot(y ~ 'if', n)", "plot(y ~ hp, f)", "plot(y ~ 'a b', f)", "plot(y ~ '2020', f)", "plot(y ~ 'if', f)",
     "plot(y ~ factor(hp), n)", "plot(y ~ factor('a b'), n)", "plot(y ~ factor('2020'), n)", "plot(y ~ factor('if'), n)", "plot(hp ~ 'a b', n)", "plot(mpg ~ hp, mtcars)"))]
-fills = [[i[2] for i in page('boxplot(1:4, col = "%s")' % c).items if i[0] == "rect"] for c in ("0", "1", "2", "8", "9", "10", "02", "16", "1000", "2147483647")]
+fills = [[i[2] for i in page('boxplot(1:4, col = "%s")' % c).items if i[0] == "rect"] for c in ("0", "1", "2", "8", "9", "10", "02", "16", "1000", "2147483647", "0" * 5000 + "2", "0" * 5000)]
 refused = {}
 D2 = 'd <- data.frame(y = c(1, 2, 3, 50), x = 1:4, g = c("a", "b", "a", "b")); fo <- y ~ x; plot(1:3); '
 for src in ('points(y ~ x, d, subset = x > 2)', 'points(fo, d, col = nosuch)', 'points(data = d, y ~ x)', 'points(formula = y ~ x, data = d)', 'lines(y ~ x, d, subset = x > 2)', 'text(y ~ x, d, labels = "a", subset = x > 2)',
-            'boxplot(1:4, col = "2.5")', 'boxplot(1:4, col = "1e1")', 'boxplot(1:4, col = "2147483648")', 'boxplot(1:4, col = "2a")'):
+            'boxplot(1:4, col = "2.5")', 'boxplot(1:4, col = "1e1")', 'boxplot(1:4, col = "2147483648")', 'boxplot(1:4, col = strrep("1", 5000))', 'boxplot(1:4, col = "2a")'):
     refused[src] = _rill.run_cell(D2 + src) != 0 and "t support" in _rill.cell_error()[0]
 print(json.dumps([labels, fills, refused]))
 `);
@@ -646,6 +646,6 @@ print(json.dumps([labels, fills, refused]))
     ["factor(hp)", "y"], ["factor(`a b`)", "y"], ["factor(`2020`)", "y"], ["factor(`if`)", "y"], ["a b", "hp"], ["hp", "mpg"],
   ]);
   const [black, red, grey, yellow] = ["#000000", "#DF536B", "#9E9E9E", "#F5C710"];
-  assert.deepEqual(got[1], [[null], [black], [red], [grey], [black], [red], [red], [grey], [grey], [yellow]]);
+  assert.deepEqual(got[1], [[null], [black], [red], [grey], [black], [red], [red], [grey], [grey], [yellow], [red], [null]]);
   for (const [src, refused] of Object.entries(got[2])) assert.equal(refused, true, src);
 });
