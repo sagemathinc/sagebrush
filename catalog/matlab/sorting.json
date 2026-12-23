@@ -146,5 +146,45 @@
     "tags": [
       "sorting"
     ]
+  },
+  {
+    "name": "setxor",
+    "kind": "function",
+    "signature": "[C, ia, ib] = setxor(A, B, ...)",
+    "summary": "Returns values that belong to exactly one of two sets.",
+    "doc": "The default order is sorted. Use `'stable'` for input order or `'rows'` to compare entire rows. The indices identify the first occurrence in each input.",
+    "examples": [
+      {
+        "code": "disp(setxor([1 2],[2 3]))",
+        "expected": "     1     3\n"
+      }
+    ],
+    "differs": [
+      "Tables, timetables, categorical and datetime arrays and missing strings are unavailable. Row comparisons require real numeric, logical or character matrices."
+    ],
+    "tags": [
+      "sorting"
+    ],
+    "status": "partial"
+  },
+  {
+    "name": "issorted",
+    "kind": "function",
+    "signature": "tf = issorted(A)\ntf = issorted(A, dim, direction)\ntf = issorted(___, Name, Value)\ntf = issorted(A, 'rows')",
+    "summary": "Tests whether an array is sorted along a dimension.",
+    "doc": "Checks all slices along the first nonsingleton dimension by default. Equal adjacent values are allowed, except by `'strictascend'`, `'strictdescend'` and `'strictmonotonic'`, which also refuse missing values. `'monotonic'` accepts either order.",
+    "examples": [
+      {
+        "code": "fprintf('%d %d\\n',issorted([1 2]),issorted([2 1]))",
+        "expected": "1 0\n"
+      }
+    ],
+    "differs": [
+      "'rows' takes real or text matrices in ascending order only. A monotonic test of slices sorted in different directions is refused."
+    ],
+    "tags": [
+      "sorting"
+    ],
+    "status": "partial"
   }
 ]
