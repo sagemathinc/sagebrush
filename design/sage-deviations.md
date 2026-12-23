@@ -352,10 +352,11 @@ unchanged answers without a certificate.
 
 ## Trigonometric identities Sage does not prove
 
-`is_zero()` and `bool(f == g)` are `True` when the difference is proved to be identically zero, and `False` when it
-is not proved, which includes "not known". Sage's `False` in the rows below has the second meaning: the difference is
+`is_zero()` and `bool(f == g)` are `True` when the difference is proved to be identically zero or `simplify_full()`
+gives 0, and `False` otherwise, which includes "not known". Sage's `False` in the rows below has the second meaning: the difference is
 zero, and Sage 10.10 does not find that out. Sagebrush proves it, by an exact normal form (each sine and cosine written
-with exponentials, `engine/sym/src/zero.rs`), never from sampled values (its one use of numbers is certified enclosures of constants, showing that one is not 0 or that a function has a value there), so it answers `True`.
+with exponentials, `engine/sym/src/zero.rs`), never from sampled values, so it answers `True`. Numbers are used only for certified enclosures: that a constant is not
+0, that a function has a value there, or that a denominator is not the zero function, by its value at one point.
 
 | `f` in `f.is_zero()` and `bool(f == 0)` | Sage 10.10 | Sagebrush | where the identity holds | why |
 |---|---|---|---|---|
@@ -370,10 +371,18 @@ with exponentials, `engine/sym/src/zero.rs`), never from sampled values (its one
 | `sin(2) - 2*sin(1)*cos(1)` | `False` | `True` | a constant | double angle of 1 |
 | `cos(4) - 2*cos(2)^2 + 1` | `False` | `True` | a constant | double angle of 2 |
 | `cosh(x) + sinh(x) - exp(x)` | `False` | `True` | all complex x | cosh(x) = (e^x + e^-x)/2 and sinh(x) = (e^x - e^-x)/2 |
+| `cot(x+pi/4) - (cot(x)-1)/(cot(x)+1)` | `False` | `True` | where both sides are finite | cot(u+v) = (cot(u)cot(v) - 1)/(cot(u) + cot(v)) with cot(pi/4) = 1 |
 
 An identity is one of functions, on the common domain of its parts, as for `x/x == 1`. The work of a proof is bounded by
 a count of operations, not by time; past it the answer is `False`, as Sage's. `f._zero_status()` tells the two meanings
 of `False` apart: `False` is proved not identically zero, `None` is not known.
+
+In the other direction, Sage 10.10 answers `True` for these, which are not zero:
+
+| `f` in `f.is_zero()` and `bool(f == 0)` | Sage 10.10 | Sagebrush | why |
+|---|---|---|---|
+| `(sin(2*x) - 2*sin(x)*cos(x))/(sin(x)^2 + cos(x)^2 - 1)` | `True` | `False` | 0/0 for every x: defined nowhere |
+| `1e20*sin(x)^2 + 1e20*cos(x)^2 - 1e20 + tan(x)*cot(x)` | `True` | `False` | it is 1; a rounded sum absorbs the 1, so doubles are replaced by exact numbers first: the decimals they print as, or their binary values |
 
 Ruling: December 22, 2026 (which identities Sage misses is not imitated). Pinned by `test/sage-zero-test.test.ts`.
 

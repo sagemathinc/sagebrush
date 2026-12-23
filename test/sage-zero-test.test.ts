@@ -62,6 +62,18 @@ const ZERO = [
   "(x+1)^8 - expand((x+1)^8)",
   "log(sin(2*x)) - log(2*sin(x)*cos(x))",
   "sqrt(sin(2*x)) - sqrt(2*sin(x)*cos(x))",
+  // a denominator that is proved not to be zero by its value at a point
+  "tan(2*sqrt(x)) - 2*tan(sqrt(x))/(1 - tan(sqrt(x))^2)",
+  "tanh(2*sqrt(x)) - 2*tanh(sqrt(x))/(1 + tanh(sqrt(x))^2)",
+  "tan(2*log(x)) - 2*tan(log(x))/(1 - tan(log(x))^2)",
+  "tan(2*exp(x)) - 2*tan(exp(x))/(1 - tan(exp(x))^2)",
+  "tan(2/x) - 2*tan(1/x)/(1 - tan(1/x)^2)",
+  "sin(2*sqrt(x))/sin(sqrt(x)) - 2*cos(sqrt(x))",
+  "(sin(2*x) - 2*sin(x)*cos(x))/(x + pi)",
+  "(sin(2*x) - 2*sin(x)*cos(x))/sin(1)",
+  "(sin(2*x) - 2*sin(x)*cos(x))/(x + sqrt(2))",
+  "tan(x+pi/4) - (tan(x)+1)/(1 - tan(x))",
+  "tan(x+pi/3) - (tan(x)+sqrt(3))/(1 - sqrt(3)*tan(x))",
 ];
 // zero, where Sage 10.10 answers False: design/sage-deviations.md, "Trigonometric identities Sage does not prove"
 const ZERO_NOT_IN_SAGE = [
@@ -76,6 +88,7 @@ const ZERO_NOT_IN_SAGE = [
   "sin(2) - 2*sin(1)*cos(1)",
   "cos(4) - 2*cos(2)^2 + 1",
   "cosh(x) + sinh(x) - exp(x)",
+  "cot(x+pi/4) - (cot(x)-1)/(cot(x)+1)",
 ];
 // not zero: False in Sage 10.10 too
 const NOT_ZERO = [
@@ -96,6 +109,19 @@ const NOT_ZERO = [
   "cos(10^20*x) - 1",
   "sqrt(1 - cos(x)^2) - sin(x)",
   "sqrt(x^2) - x",
+  "tan(2*sqrt(x)) - 2*tan(sqrt(x))/(1 + tan(sqrt(x))^2)",
+  "tan(x+pi/4) - (tan(x)+1)/(1 + tan(x))",
+  "1 + 1/(x + pi)",
+  // a denominator that is zero only once it is rewritten
+  "1 + 1/(sinh(x)/x + cosh(x)/x - exp(x)/x)",
+  "(sin(x)^2 + cos(x)^2 - 1)/(cos(2*x) - 2*cos(x)^2 + 1)",
+  // the last term is 1, and a rounded sum absorbs it
+  "1e20*sin(2*x)^2 + 1e20*cos(2*x)^2 - 1e20 + 1/(sin(x)^2 + cos(x)^2)",
+];
+// not zero, where Sage 10.10 answers True (design/sage-deviations.md)
+const NOT_ZERO_BUT_IN_SAGE = [
+  "(sin(2*x) - 2*sin(x)*cos(x))/(sin(x)^2 + cos(x)^2 - 1)",
+  "1e20*sin(x)^2 + 1e20*cos(x)^2 - 1e20 + tan(x)*cot(x)",
 ];
 
 test("identities are zero (#22009)", () => {
@@ -105,5 +131,23 @@ test("identities Sage does not prove are zero too (a listed deviation)", () => {
   assert.deepEqual(answers(ZERO_NOT_IN_SAGE).map((a, i) => [ZERO_NOT_IN_SAGE[i], a]), ZERO_NOT_IN_SAGE.map((e) => [e, "True True False True"]));
 });
 test("what isn't zero is never called zero, and never proved zero", () => {
-  answers(NOT_ZERO).forEach((a, i) => assert.match(a, /^False False True (False|None)$/, NOT_ZERO[i]));
+  const rows = [...NOT_ZERO, ...NOT_ZERO_BUT_IN_SAGE];
+  answers(rows).forEach((a, i) => assert.match(a, /^False False True (False|None)$/, rows[i]));
+});
+test("floating-point coefficients: zero, but not proved", () => {
+  const rows = ["0.1*sin(x)^2 + 0.1*cos(x)^2 - 0.1", "0.3*exp(x)*cosh(x) - 0.3*exp(x)*sinh(x) - 0.3", "1.0*sin(x)^2 + cos(x)^2 - 1", "0.1*sin(2*x) - 0.2*sin(x)*cos(x)", "(x^2 - 0.3^2)/(x - 0.3) - x - 0.3"];
+  assert.deepEqual(answers(rows), rows.map(() => "True True False None"));
+});
+// Sage 10.10 raises an error here too
+test("a denominator that expands to zero is a division by zero", () => {
+  for (const more of ["", " + 2/y"]) {
+    const src = `try:\n    print((1/(1/(1+1/x) + 1/(1+x) - 1)${more}).simplify_full())\nexcept ZeroDivisionError as e:\n    print(e)`;
+    assert.deepEqual(sage(src), ["symbolic division by zero"], more);
+  }
+});
+// Sage 10.10: rank 1 and ZeroDivisionError
+test("a matrix with equal rows in disguise is singular", () => {
+  for (const t of ["tan(2*sqrt(x)), 2*tan(sqrt(x))/(1 - tan(sqrt(x))^2)", "tanh(2*sqrt(x)), 2*tanh(sqrt(x))/(1 + tanh(sqrt(x))^2)"]) {
+    assert.deepEqual(sage(`M = matrix(SR, [[${t}], [1, 1]]); print(M.rank())\ntry:\n    print(M.inverse())\nexcept ZeroDivisionError:\n    print("singular")`), ["1", "singular"], t);
+  }
 });

@@ -69,6 +69,21 @@ const IDENTITIES: &[&str] = &[
     "f(f(x))*sin(2*x) - 2*f(f(x))*sin(x)*cos(x)",
     "f(x,y)*sin(2*x) - 2*f(x,y)*sin(x)*cos(x)",
     "gamma(x)*sin(2*x) - 2*gamma(x)*sin(x)*cos(x)",
+    // denominators proved not zero by a value at one point
+    "tan(2*sqrt(x)) - 2*tan(sqrt(x))/(1 - tan(sqrt(x))^2)",
+    "tanh(2*sqrt(x)) - 2*tanh(sqrt(x))/(1 + tanh(sqrt(x))^2)",
+    "tan(2*x^(1/3)*y) - 2*tan(x^(1/3)*y)/(1 - tan(x^(1/3)*y)^2)",
+    "tan(2*log(x)) - 2*tan(log(x))/(1 - tan(log(x))^2)",
+    "tan(2*exp(x)) - 2*tan(exp(x))/(1 - tan(exp(x))^2)",
+    "tan(2/x) - 2*tan(1/x)/(1 - tan(1/x)^2)",
+    "sin(2*sqrt(x))/sin(sqrt(x)) - 2*cos(sqrt(x))",
+    "(sin(2*x) - 2*sin(x)*cos(x))/(x + pi)",
+    "(sin(2*x) - 2*sin(x)*cos(x))/sin(1)",
+    "(sin(2*x) - 2*sin(x)*cos(x))/(x + sqrt(2))",
+    "(sin(2*x) - 2*sin(x)*cos(x))/(sin(x) + x*log(y) - sqrt(z))",
+    "tan(x+pi/4) - (tan(x)+1)/(1 - tan(x))",
+    "tan(x+pi/3) - (tan(x)+sqrt(3))/(1 - sqrt(3)*tan(x))",
+    "cot(x+pi/4) - (cot(x)-1)/(cot(x)+1)",
 ];
 
 const NOT_ZERO: &[&str] = &[
@@ -89,6 +104,10 @@ const NOT_ZERO: &[&str] = &[
     "cos(10^20*x) - 1",
     "sqrt(1 - cos(x)^2) - sin(x)",
     "sqrt(x^2) - x",
+    "tan(2*sqrt(x)) - 2*tan(sqrt(x))/(1 + tan(sqrt(x))^2)",
+    "tan(x+pi/4) - (tan(x)+1)/(1 + tan(x))",
+    "1 + 1/(x + pi)",
+    "(sin(2*x) - 2*sin(x))/(x + sqrt(2))",
 ];
 
 #[test]
@@ -174,6 +193,31 @@ fn definedness_is_proved_not_assumed() {
     }
 }
 
+/// A denominator that is zero only after it is rewritten: no crash, and never zero, whatever stands on it. The first
+/// block's denominators vanish as rational functions of the exponentials, the second's by sin^2 + cos^2 = 1, which
+/// `simplify_full` finds too.
+#[test]
+fn hidden_zero_denominators() {
+    for s in [
+        "1 + 1/(sinh(x)/x + cosh(x)/x - exp(x)/x)",
+        "1/(sinh(x)/x + cosh(x)/x - exp(x)/x)",
+        "sin(1/(sinh(x)/x + cosh(x)/x - exp(x)/x))",
+        "y/(1/(sin(x)/x) - 1/(tan(x)*cos(x)/x))",
+        "1/(1/(1 + 1/x) + 1/(1 + x) - 1 + sinh(x) + cosh(x) - exp(x))",
+        "sin(y)*(sinh(x)/x + cosh(x)/x - exp(x)/x)^(-3)",
+        "(sin(x)^2 + cos(x)^2 - 1)/(cos(2*x) - 2*cos(x)^2 + 1)",
+        "(sin(2*x) - 2*sin(x)*cos(x))/(sin(x)^2 + cos(x)^2 - 1)",
+        "(sin(x)^2 + cos(x)^2 - 1)*log(cos(2*x) - 2*cos(x)^2 + 1)",
+        "(sin(x)^2 + cos(x)^2 - 1)/sqrt(cos(2*x) - 2*cos(x)^2 + 1)",
+        "(sin(x)^2 + cos(x)^2 - 1)/(1 + 1/(cos(2*x) - 2*cos(x)^2 + 1))",
+    ] {
+        assert_eq!(sagebrush_sym::err::catch(|| (is_zero(&parse(s)), zero_test(&parse(s)))), Ok((false, Zero::Unknown)), "{s}");
+    }
+    // zero on a half plane only, undefined on the other: not proved
+    assert_eq!(zero_test(&parse("(sin(2*x) - 2*sin(x)*cos(x))/(sqrt(x^2) - x)")), Zero::Unknown);
+    assert_eq!(zero_test(&parse("(sin(2*x) - 2*sin(x)*cos(x))/(sqrt(-x) - I*sqrt(x))")), Zero::Unknown);
+}
+
 /// Proportional bases under a huge power: c^p is not built.
 #[test]
 fn huge_powers_are_not_built() {
@@ -218,6 +262,18 @@ fn floats_prove_nothing() {
         "log(1.0*sin(2*x)) - log(2*sin(x)*cos(x))",
     ] {
         assert_eq!(zero_test(&parse(s)), Zero::Unknown, "{s}");
+    }
+    // is_zero() decides with exact numbers for the doubles, so no term is absorbed
+    for s in [
+        "1e20*sin(2*x)^2 + 1e20*cos(2*x)^2 - 1e20 + 1/(sin(x)^2 + cos(x)^2)",
+        "1e20*sin(x)^2 + 1e20*cos(x)^2 - 1e20 + tan(x)*cot(x)",
+        "1.0*x*(1e16*sin(x)^2 + 1e16*cos(x)^2 - 1e16 + sin(y)^2 + cos(y)^2)",
+        "(x + 1.5)^(1e9) - y",
+    ] {
+        assert_eq!((is_zero(&parse(s)), zero_test(&parse(s))), (false, Zero::Unknown), "{s}");
+    }
+    for s in ["0.1*sin(x)^2 + 0.1*cos(x)^2 - 0.1", "0.1*sin(2*x) - 0.2*sin(x)*cos(x)", "(x^2 - 0.09)/(x - 0.3) - x - 0.3", "9.313225746154785e-10*sin(x)^2 + cos(x)^2/2^30 - 1/2^30", "0.3*exp(x)*cosh(x) - 0.3*exp(x)*sinh(x) - 0.3", "1.0*sin(x)^2 + cos(x)^2 - 1"] {
+        assert!(is_zero(&parse(s)), "{s}");
     }
 }
 

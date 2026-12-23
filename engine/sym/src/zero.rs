@@ -1,8 +1,9 @@
 //! A three-valued zero test: proved zero, proved not identically zero, or
 //! unknown. Unknown is never reported as zero.
 //!
-//! Zero is proved by exact normal forms only: `simplify_full`, then, for
-//! trigonometric and hyperbolic expressions, an exponential normal form.
+//! Zero is proved by exact normal forms only: an exponential normal form for
+//! trigonometric and hyperbolic expressions, and `simplify_full` where the
+//! expression is proved to be defined.
 //! Every sin, cos, ... of u is written with e^(i*u) (e^u for the hyperbolic
 //! ones and for e^u itself). The terms of all the arguments are rational
 //! multiples of a few atoms t, so each exponential is a product of integer
@@ -13,12 +14,16 @@
 //! Only exact numbers are taken: a rounded coefficient can absorb a term. An
 //! expression that is defined nowhere (0/0 in disguise) is not zero: every
 //! denominator, and every argument of a function that is not entered, must be
-//! proved harmless where it stands.
+//! proved harmless where it stands. A denominator is not the zero function
+//! when its normal form is a nonzero polynomial in independent variables, or
+//! when it is analytic on a connected domain and a certified enclosure of its
+//! value at one point excludes 0.
 //!
 //! Nonzero means not the zero function: the normal form is a nonzero
 //! polynomial in independent variables or, for a constant, a certified
 //! enclosure excludes 0. sin(x) is "nonzero" here.
 
+use crate::definite::q_from_f64;
 use crate::expr::*;
 use crate::num::{Num, Q};
 use num_integer::Integer;
@@ -68,7 +73,7 @@ impl Work {
 const MAX_DEPTH: usize = 12;
 
 pub fn zero_test(e: &Expr) -> Zero {
-    if e.is_zero() || crate::simplify::simplify_full(e).is_zero() {
+    if e.is_zero() {
         return Zero::Proved;
     }
     if !exact(e) {
@@ -77,29 +82,112 @@ pub fn zero_test(e: &Expr) -> Zero {
     if free_symbols(e).is_empty() && nonzero_constant(e) {
         return Zero::Nonzero;
     }
-    by_normal_form(e)
-}
-
-/// Whether e is proved identically zero.
-pub fn is_zero(e: &Expr) -> bool {
-    e.is_zero() || crate::simplify::simplify_full(e).is_zero() || has_kernel(e) && exact(e) && by_normal_form(e) == Zero::Proved
-}
-
-fn by_normal_form(e: &Expr) -> Zero {
     let w = Work::new();
-    let Some((form, n, _)) = normal_form(e, &w) else { return Zero::Unknown };
-    if n.is_zero() {
+    // (simplify_full takes 0/0 in disguise for 0, or raises an error on it: only for what is proved to be defined)
+    let Some(r) = by_normal_form(e, &w) else { return Zero::Unknown };
+    if r == Zero::Unknown && crate::simplify::simplify_full(e).is_zero() {
         return Zero::Proved;
+    }
+    r
+}
+
+/// Whether e is taken for identically zero: proved zero, or made 0 by
+/// `simplify_full` and not proved to be defined nowhere. Doubles are replaced
+/// by exact numbers, so that no term is absorbed: all by the decimals they
+/// print as, for which 0.3^2 is 0.09, or else all by their binary values.
+pub fn is_zero(e: &Expr) -> bool {
+    if e.is_zero() {
+        return true;
+    }
+    match exactly(e, decimal) {
+        Some(d) => is_zero_as_it_is(&d) || exactly(e, |x| Some(q_from_f64(x))).is_some_and(|b| b != d && is_zero_as_it_is(&b)),
+        None => is_zero_as_it_is(e),
+    }
+}
+
+fn is_zero_as_it_is(e: &Expr) -> bool {
+    if e.is_zero() {
+        return true;
+    }
+    let w = Work::new();
+    let kernels = has_kernel(e);
+    let undefined = || exact(e) && divides_by_zero(e, &w);
+    if kernels && undefined() {
+        return false;
+    }
+    if crate::simplify::simplify_full(e).is_zero() {
+        return kernels || !undefined();
+    }
+    kernels && exact(e) && by_normal_form(e, &Work::new()) == Some(Zero::Proved)
+}
+
+/// Whether something inverted in e, or the argument of a logarithm in it, is
+/// proved to be zero: e is defined nowhere.
+fn divides_by_zero(e: &Expr, w: &Work) -> bool {
+    let zero = |b: &Expr| b.is_zero() || !matches!(b.kind, Kind::Num(_) | Kind::Const(_) | Kind::Sym(_)) && by_normal_form(b, w) == Some(Zero::Proved);
+    e.children().iter().any(|c| divides_by_zero(c, w))
+        || match &e.kind {
+            Kind::Pow(b, x) => x.as_rat().is_some_and(|x| x.is_negative()) && zero(b),
+            Kind::Fun(Fun::Log, a) => zero(&a[0]),
+            _ => false,
+        }
+}
+
+/// The shortest decimal that rounds to the double x, the one it prints as.
+fn decimal(x: f64) -> Option<Q> {
+    let s = format!("{x:e}");
+    let (m, e) = s.split_once('e')?;
+    let (whole, part) = m.split_once('.').unwrap_or((m, ""));
+    let digits: i64 = format!("{whole}{part}").parse().ok()?;
+    let e = e.parse::<i64>().ok()? - part.len() as i64;
+    let ten = num_traits::pow(BigInt::from(10), e.unsigned_abs() as usize);
+    Some(if e < 0 { Q::new(digits.into(), ten) } else { Q::from_integer(BigInt::from(digits) * ten) })
+}
+
+/// e with each double replaced by the exact number `read` makes of it, but
+/// for a large exponent, which would be a power to expand; None when e has no
+/// doubles, or a number that is neither one nor exact.
+fn exactly(e: &Expr, read: fn(f64) -> Option<Q>) -> Option<Expr> {
+    fn build(e: &Expr, read: fn(f64) -> Option<Q>, found: &mut bool) -> Option<Expr> {
+        let mut each = |v: &[Expr]| v.iter().map(|t| build(t, read, found)).collect::<Option<Vec<_>>>();
+        Some(match &e.kind {
+            Kind::Num(Num::Exact(..)) => e.clone(),
+            Kind::Num(Num::Float(re, im, _)) if re.is_finite() && im.is_finite() => {
+                *found = true;
+                num(Num::Exact(read(*re)?, read(*im)?))
+            }
+            Kind::Num(_) => return None,
+            Kind::Add(v) => add(each(v)?),
+            Kind::Mul(v) => mul(each(v)?),
+            Kind::Pow(b, x) => {
+                let large = matches!(&x.kind, Kind::Num(Num::Float(re, im, _)) if re.abs().max(im.abs()) > MAX_POWER as f64);
+                pow(&build(b, read, found)?, &if large { x.clone() } else { build(x, read, found)? })
+            }
+            Kind::Fun(f, a) => fun(f.clone(), each(a)?),
+            _ => e.clone(),
+        })
+    }
+    if exact(e) {
+        return None;
+    }
+    let mut found = false;
+    let x = crate::err::soft(|| build(e, read, &mut found))?;
+    found.then_some(x)
+}
+
+/// Whether e is zero, for e proved to be defined; None if that is not proved.
+fn by_normal_form(e: &Expr, w: &Work) -> Option<Zero> {
+    let (form, n, _) = normal_form(e, w)?;
+    if n.is_zero() {
+        return Some(Zero::Proved);
     }
     if form.nonzero(&n) {
-        return Zero::Nonzero;
+        return Some(Zero::Nonzero);
     }
     // (e is defined, and a merged kernel equals the one it replaces)
-    let m = if form.opaque.len() < 2 { return Zero::Unknown } else { merge_kernels(e, &w) };
-    if m != *e && (m.is_zero() || normal_form(&m, &w).is_some_and(|(_, n, _)| n.is_zero())) {
-        return Zero::Proved;
-    }
-    Zero::Unknown
+    let m = if form.opaque.len() < 2 { return Some(Zero::Unknown) } else { merge_kernels(e, w) };
+    let zero = m != *e && (m.is_zero() || normal_form(&m, w).is_some_and(|(_, n, _)| n.is_zero()));
+    Some(if zero { Zero::Proved } else { Zero::Unknown })
 }
 
 /// Finite, with exact numbers only.
@@ -264,8 +352,6 @@ struct Form {
     atoms: Vec<(Expr, BigInt, Expr)>,
     /// the arguments of the kernels entered
     entered: Vec<Expr>,
-    /// what was inverted, in the variables
-    inverted: Vec<Expr>,
     /// the kernels not entered
     opaque: Vec<Expr>,
 }
@@ -328,7 +414,7 @@ impl Form {
     }
 
     /// e in the variables.
-    fn rewrite(&mut self, e: &Expr, w: &Work) -> Option<Expr> {
+    fn rewrite(&self, e: &Expr, w: &Work) -> Option<Expr> {
         if let Some((u, turned)) = kernel(e) {
             let x = exponent(u, turned, w)?;
             let p = self.exponential(&x, false)?;
@@ -340,9 +426,14 @@ impl Form {
                 'c' => div(&add2(&p, &q), &int(2)),
                 _ => one(),
             };
+            let pole = match d {
+                's' => Some(if hyper { Fun::Sinh } else { Fun::Sin }),
+                'c' => Some(if hyper { Fun::Cosh } else { Fun::Cos }),
+                _ => None,
+            };
             let (n, d) = (part(n), part(d));
-            if !d.is_one() {
-                self.inverted.push(d.clone());
+            if let Some(f) = pole {
+                self.invertible(&d, || fun(f, vec![u.clone()]), w)?;
             }
             return Some(div(&n, &d));
         }
@@ -350,29 +441,34 @@ impl Form {
             Kind::Add(v) => add(v.iter().map(|t| self.rewrite(t, w)).collect::<Option<_>>()?),
             Kind::Mul(v) => mul(v.iter().map(|t| self.rewrite(t, w)).collect::<Option<_>>()?),
             Kind::Pow(b, x) if x.as_int().is_some() => {
-                let b = self.rewrite(b, w)?;
+                let r = self.rewrite(b, w)?;
                 if x.as_int()?.is_negative() {
-                    self.inverted.push(b.clone());
+                    self.invertible(&r, || b.clone(), w)?;
                 }
-                pow(&b, x)
+                pow(&r, x)
             }
             _ => e.clone(),
         })
     }
 
-    /// Whether the expression is proved to be defined, but for isolated
-    /// points: the arguments of the kernels entered are defined, what is
-    /// inverted is not the zero function, and the kernels not entered are away
-    /// from their singularities.
+    /// Whether r, in the variables, is proved not to be the zero function;
+    /// `plain` is the same as it was written. Asked before r is inverted, so
+    /// what r itself divides by has been asked already.
+    fn invertible(&self, r: &Expr, plain: impl FnOnce() -> Expr, w: &Work) -> Option<()> {
+        if r.is_zero() || !exact(r) {
+            return None;
+        }
+        let n = w.expand(&crate::simplify::together(r).0)?;
+        (!n.is_zero() && (self.nonzero(&n) || nonzero_at_a_point(&plain(), w))).then_some(())
+    }
+
+    /// Whether the expression, rewritten, is proved to be defined, but for
+    /// isolated points: the arguments of the kernels entered are defined, and
+    /// the kernels not entered are away from their singularities. (What is
+    /// inverted was proved not to be the zero function by `rewrite`.)
     fn defined(&self, w: &Work) -> Option<()> {
         for u in &self.entered {
             normal_form(u, w)?;
-        }
-        for b in &self.inverted {
-            let (n, _) = crate::simplify::together(b);
-            if !self.nonzero(&w.expand(&n)?) {
-                return None;
-            }
         }
         for k in &self.opaque {
             let nonzero = |u: &Expr| if free_symbols(u).is_empty() { nonzero_constant(u) } else { varies(u, w) };
@@ -440,6 +536,45 @@ impl Form {
                 let number = b.is_num() && !b.is_zero() && x.as_rat().is_some();
                 variable_power(f) || root || log || number || free_symbols(f).is_empty() && nonzero_constant(f)
             })
+    }
+}
+
+/// The points tried for a denominator.
+const POINTS: i64 = 3;
+
+/// Whether e is proved not to be the zero function by its value at one point:
+/// e is analytic, but for poles, on a connected domain (`analytic`), where a
+/// function that is zero on any open set is zero everywhere, and a certified
+/// enclosure of its value at a rational point excludes 0.
+fn nonzero_at_a_point(e: &Expr, w: &Work) -> bool {
+    let vars = free_symbols(e);
+    let size = crate::simplify::size(e) as u64;
+    if vars.is_empty() {
+        return w.spend(size).is_some() && nonzero_constant(e);
+    }
+    if !analytic(e) || depth(e) > MAX_DEPTH {
+        return false;
+    }
+    (0..POINTS).any(|k| {
+        let at: Vec<(Expr, Expr)> = vars.iter().zip(0..).map(|(v, j): (_, i64)| (sym(v), rat(3 + 2 * k + 4 * j, 7 + 5 * k + 2 * j))).collect();
+        w.spend(size).is_some() && exact(&crate::err::soft(|| subs(e, &at))) && nonzero_constant(&crate::err::soft(|| subs(e, &at)))
+    })
+}
+
+/// Whether e is analytic, but for poles, where every symbol is off the
+/// negative real axis and 0, a connected domain that holds the positive
+/// numbers. Of the functions with branches only a rational power and the
+/// logarithm of a symbol are taken: sqrt(x^2) - x is 0 on a half plane only.
+fn analytic(e: &Expr) -> bool {
+    match &e.kind {
+        Kind::Num(Num::Exact(..)) | Kind::Const(Const::Pi | Const::E | Const::EulerGamma) | Kind::Sym(_) => true,
+        Kind::Add(v) | Kind::Mul(v) => v.iter().all(analytic),
+        _ if free_symbols(e).is_empty() => finite_constant(e),
+        Kind::Pow(b, x) if b.is_const(Const::E) => analytic(x),
+        Kind::Pow(b, x) => x.as_rat().is_some_and(|x| x.is_integer() || b.as_sym().is_some()) && analytic(b),
+        Kind::Fun(Fun::Log, a) => a[0].as_sym().is_some(),
+        Kind::Fun(f, a) => a.len() == 1 && parts(f).is_some() && analytic(&a[0]),
+        _ => false,
     }
 }
 
@@ -530,7 +665,7 @@ fn first_coefficient(e: &Expr) -> Num {
 /// variables, all proved to be defined and the denominators not to vanish
 /// identically. None if that is not proved, or past the work.
 fn normal_forms(es: &[&Expr], w: &Work) -> Option<(Form, Vec<(Expr, Expr)>)> {
-    let mut form = Form { atoms: vec![], entered: vec![], inverted: vec![], opaque: vec![] };
+    let mut form = Form { atoms: vec![], entered: vec![], opaque: vec![] };
     es.iter().try_for_each(|e| form.collect(e, w))?;
     // (over a common denominator each term may meet each atom)
     let size: u64 = es.iter().map(|e| crate::simplify::size(e) as u64).sum();
@@ -543,14 +678,15 @@ fn normal_forms(es: &[&Expr], w: &Work) -> Option<(Form, Vec<(Expr, Expr)>)> {
     }
     let mut out = vec![];
     for e in es {
-        // (soft: a part that vanishes may stand under a negative power)
         let r = crate::err::soft(|| form.rewrite(e, w))?;
         if !exact(&r) {
             return None;
         }
+        // (the denominator is a product of powers of what was inverted, or of a numerator or a denominator of it, and
+        // of roots `defined` proves not zero: not the zero function)
         let (n, d) = crate::simplify::together(&r);
         let d = w.expand(&d)?;
-        if !form.nonzero(&d) {
+        if d.is_zero() {
             return None;
         }
         out.push((w.expand(&n)?, d));

@@ -1513,7 +1513,8 @@ class Expression:
 
     def _zero_status(self):
         """True when the expression is proved identically zero, False when it is proved not to be (it takes a nonzero
-        value somewhere), None when neither is proved.  is_zero() is True in the first case only.
+        value somewhere), None when neither is proved, or when the expression has floating-point numbers.  is_zero() is
+        True in the first case, and also where simplify_full() gives 0.
 
         EXAMPLES::
 

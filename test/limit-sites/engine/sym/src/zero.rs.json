@@ -9,6 +9,11 @@
   "owner": "symbolic zero test",
   "reason": "The work of one whole test, a count and not a time; past it the zero test answers unknown (is_zero() is False, as Sage's is for what it can't prove), never an error."
  },
+ "engine/sym/src/zero.rs :: build :: let large = matches!(&x.kind, Kind::Num(Num::Float(re, im, _)) if re.abs().max(im.abs()) > MAX_POWER as f64); #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A large rounded exponent stays rounded, so that no huge power is built; the test then answers from simplify_full alone."
+ },
  "engine/sym/src/zero.rs :: collect :: if has_kernel(b) && x.as_int()?.abs() > BigInt::from(MAX_POWER) { #0": {
   "class": "none",
   "owner": "symbolic zero test",
@@ -43,6 +48,11 @@
   "class": "none",
   "owner": "symbolic zero test",
   "reason": "Starts the work count of one test."
+ },
+ "engine/sym/src/zero.rs :: nonzero_at_a_point :: if !analytic(e) || depth(e) > MAX_DEPTH { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A constant or a function nested deeper is not enclosed at a point; the test may answer unknown, never an error."
  },
  "engine/sym/src/zero.rs :: nonzero_constant :: _ => depth(e) <= MAX_DEPTH && crate::domain::certified_nonzero(e), #0": {
   "class": "none",
