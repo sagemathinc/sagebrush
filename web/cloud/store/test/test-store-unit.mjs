@@ -579,6 +579,17 @@ try {
       ok((await checkPlace({ backend }, "sb", "v2", false)) === null, "jurisdictions: a store with no table (the Bun entry) has none");
       const used = { ...at("eu"), strayLedger: async () => ["jurisdiction us, used"] };
       ok((await checkPlace(used, "sb", "v3", true)) !== null && (await checkPlace(used, "sb", "v3", true)) !== null && !(await backend.head("sb", "_sb/places/v3.json")), "jurisdictions: a volume with a used ledger and no record isn't given one");
+      // (the record is written by hand while a first request looks for other ledgers: before the claim, and after it)
+      const told = [];
+      for (const [i, v] of ["v4", "v5"].entries()) {
+        let looks = 0; const said = [], body = new TextEncoder().encode(JSON.stringify({ volume: v, bucket: "sb", jurisdiction: "eu" }));
+        const why = await checkPlace({ ...at("eu"), claimLedger: async (b, w, recorded = false) => { said.push(`${b}/${w}:${recorded}`); }, strayLedger: async () => {
+          if (looks++ < i) return [];
+          await backend.put("sb", `_sb/places/${v}.json`, body, { size: body.length, ifNoneMatch: true }); return ["jurisdiction us, never used"];
+        } }, "sb", v, true);
+        told.push(why, said.join());
+      }
+      ok(told.join() === [null, "sb/v4:true", null, "sb/v5:false,sb/v5:true"].join(), "jurisdictions: a record written by hand during the first request: the ledger is told all the same", told);
     }
 
     // key rotation: tokens and owner keys from the previous key keep working during the window, and stop after it

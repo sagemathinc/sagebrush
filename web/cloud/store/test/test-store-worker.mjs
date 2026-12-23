@@ -337,6 +337,14 @@ export default { fetch(q, e, c) {
       const c14 = await mintIn("home14", "region-a"), w14 = await obj(JSON.parse(c14.text), "PUT", "region-a", "home14", put);
       const left14 = await o14.copyUsage(), s14 = await o14.state();
       ok(wait14 > 0 && c14.status === 200 && w14.status === 200 && left14 === 0 && s14.claimed === "recorded" && !!(await o14.key(p14)), "jurisdictions: a record written by hand for a ledger from before the records: its usage is copied", { wait14, c: c14.status, w: w14.status, left14, s14 });
+      // …and one that knows its bucket only, as before it kept its volume's name, and holds nothing but two open writes: one
+      // was stored, one wasn't (no name can be had from these keys)
+      const o16 = await D("region-a/home16"), R16 = await m2.getR2Bucket("R2_REGION_A", "store"), lim16 = { bytes: 100, objects: 10 };
+      for (const key of ["old16/a", "old16/b"]) await o16.reserve({ bucket: "region-a", key, bytes: 5, epoch: 0, limits: lim16 });
+      await R16.put("old16/a", "12345");
+      await R16.put("_sb/places/home16.json", JSON.stringify({ volume: "home16", bucket: "region-a", jurisdiction: "none" }));
+      const c16 = (await mintIn("home16", "region-a")).status, r16 = await o16.reconcile(0), s16 = await o16.state();
+      ok(c16 === 200 && r16.committed === 1 && r16.released === 1 && r16.remaining === 0 && s16.open === 0 && s16.bytes === 5, "jurisdictions: …and one that held only open writes: they are settled", { c16, r16, s16 });
       // an owner is told no more than that
       await start({ sb: "us", "region-a": "eu" });
       const time = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ volume: v12.volume, mode: "rw" });

@@ -102,9 +102,11 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   /**
    * This object is the volume's ledger, in jurisdiction `j`: said before the volume's place is recorded, and kept. "late"
    * if it had been used by then, as by a version that recorded no places, else "new"; "recorded" once the place is
-   * (which says the jurisdiction too: a record written by hand comes with no claim before it).
+   * (which says the jurisdiction too: a record written by hand comes with no claim before it). It's told both its names as
+   * well: a ledger from before it kept its volume's may hold nothing but open writes, which its alarm couldn't settle.
    */
-  async claim(j: Jurisdiction, recorded = false): Promise<void> {
+  async claim(j: Jurisdiction, recorded = false, bucket?: string, volume?: string): Promise<void> {
+    if (bucket && volume) await this.name(bucket, `vols/${volume}/`);
     const known = (await this.storage.get("jurisdiction")) !== undefined;
     if (recorded ? (await this.storage.get("claimed")) !== "recorded" : !known) await this.storage.put("claimed", recorded ? "recorded" : everUsed(await this.core.state()) ? "late" : "new");
     if (!known) await this.storage.put("jurisdiction", j);
