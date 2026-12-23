@@ -1,6 +1,6 @@
 """MATLAB's polynomials, interpolation and counting functions, for
 lib/_matlab.py: polyfit, polyval, roots, conv, deconv, interp1, trapz,
-xcorr, accumarray, histc, nchoosek, perms, rat, mode, magic and factor.
+accumarray, histc, nchoosek, rat, mode, magic and factor.
 Not imported by MATLAB mode's start: the first call of one of them loads
 this file (in the chunk matlab-numeric, web/lib-chunks.mts).
 """
@@ -109,48 +109,6 @@ def rat_(nargout, x, tol=None):
         N[i], D[i] = n, d
     shape = A.shape
     return [_finish(N.reshape(shape), cls), _finish(D.reshape(shape), cls)] + [_m.NOVAL] * (nargout - 2)
-
-
-# (the most perms makes: bytes of its result, whose indexing and copy take about three
-# times that; n! rows of n, so 8 doubles' or chars' permutations, or 9 of an 8-bit class)
-_PERMS_BYTES_MAX = 8 << 20
-
-
-def _lex_perms(n):
-    """the permutations of 0..n-1 in lexicographic order, rows of an int8 array, built
-    from those of n-1 (each first element, then the others in order) without tuples"""
-    P = np.zeros((1, 0), dtype=np.int8)
-    for k in range(1, n + 1):
-        m = P.shape[0]
-        blocks = []
-        for first in range(k):
-            rest = (P + (P >= first)).astype(np.int8)
-            blocks.append(np.concatenate([np.full((m, 1), first, dtype=np.int8), rest], axis=1))
-        P = np.concatenate(blocks, axis=0)
-    return P
-
-
-@_bs("perms")
-def perms_(v):
-    """perms(v) as its page says: every permutation of the elements of v, one per row, in
-    reverse lexicographic order of their positions (perms(1:3) starts [3 2 1]), in v's class"""
-    t = type(v)
-    if t in (Cell, _m.Struct, StrArr) or _m._iscallable(v):
-        raise _err("perms of a %s is not supported in Sagebrush; use it on an index vector, C(perms(1:numel(C)))." % class_(v))
-    if t is Str:
-        raise _err("perms of a string scalar is not supported in Sagebrush.")
-    n = _numel(v)
-    flat = _m._arr(v).reshape(-1)
-    # (the result's size before any of it is made; past 12 elements, before n! is computed)
-    if n > 12 or _math.factorial(n) * n * flat.dtype.itemsize > _PERMS_BYTES_MAX:
-        raise _err("perms of %d elements is not supported in Sagebrush: its result is limited to %d bytes (8 elements of a double vector); loop over the permutations instead." % (n, _PERMS_BYTES_MAX))
-    if n == 0:
-        return _box(np.zeros((0, 1), dtype=flat.dtype)) if t is not Char else Char(np.zeros((0, 1), dtype=flat.dtype))
-    rows = _lex_perms(n)[::-1]
-    out = _m._canon(_m._contig(flat[rows.astype(np.int64)].T))
-    if t is Char:
-        return Char(out)
-    return _box(out) if out.dtype == np.float64 else out
 
 
 @_bi("mode")
@@ -401,97 +359,6 @@ def conv_(a, b, shape=None):
     da, db = _dims(a), _dims(b)
     col = da[1] == 1 and da[0] > 1 if s != "full" else da[1] == 1 and db[1] == 1 and da[0] + db[0] > 2
     return _finish(_m._contig(r.reshape((1, -1)) if col else r.reshape((-1, 1))), _m._float_class(a, b))
-
-
-# (the most multiply-adds one xcorr may do, lengths times lags, and the most lags)
-_XCORR_WORK = 20_000_000
-
-
-_XCORR_LAGS_MAX = 1_000_000
-
-
-@_bi("xcorr")
-def xcorr_(nargout, x, *args):
-    """xcorr as its page describes for vectors: r(m) = sum over n of x(n+m) conj(y(n)), the
-    shorter vector padded with zeros, at lags -maxlag..maxlag (N - 1 by default, N the
-    longer length), with scaleopt 'none', 'biased' (r/N), 'unbiased' (r/(N - |m|)) or
-    'normalized' (or 'coeff': r over the zero-lag autocorrelations' geometric mean, so an
-    autocorrelation is 1 at lag 0); [r, lags] gives the lags too. r is oriented as x"""
-    args = list(args)
-    scale = "none"
-    if args and _istext(args[-1]):
-        scale = _text(args.pop()).lower()
-        scale = {"coeff": "normalized"}.get(scale, scale)
-        if scale not in ("none", "biased", "unbiased", "normalized"):
-            raise _err("xcorr: scaleopt must be 'none', 'biased', 'unbiased' or 'normalized'.")
-    y = None
-    maxlag = None
-    if args and _numel(args[0]) > 1 or (args and len(args) == 2):
-        y = args.pop(0)
-    if args:
-        maxlag = _m._int_arg(args.pop(0), "maximum lag")
-        if maxlag < 0:
-            raise _err("xcorr: the maximum lag must be a nonnegative integer.")
-    if args:
-        raise _err("xcorr: too many input arguments.")
-    for v in (x, y):
-        if v is None:
-            continue
-        c = class_(v)
-        if c not in ("double", "single", "logical"):
-            raise _err("xcorr of %s input is not supported; it takes double or single vectors." % c)
-        d = _dims(v)
-        if len(d) > 2 or (d[0] > 1 and d[1] > 1):
-            raise _err("xcorr of a matrix (the correlations of all its columns) is not supported in Sagebrush; give it vectors.")
-    X = _farr(x).reshape(-1).astype(np.complex128 if _farr(x).dtype.kind == "c" else np.float64)
-    Y = X if y is None else _farr(y).reshape(-1)
-    if Y.dtype.kind == "c" and X.dtype.kind != "c":
-        X = X.astype(np.complex128)
-    N = max(X.size, Y.size)
-    if scale != "none" and y is not None and X.size != Y.size:
-        raise _err("xcorr: with scaleopt '%s', x and y must have the same length." % scale)
-    if N == 0:
-        raise _err("xcorr of empty vectors is not supported in Sagebrush.")
-    L = N - 1 if maxlag is None else maxlag
-    if 2 * L + 1 > _XCORR_LAGS_MAX:
-        raise _err("xcorr at %d lags is not supported in Sagebrush: at most %d." % (2 * L + 1, _XCORR_LAGS_MAX))
-    if N * (2 * min(L, N) + 1) > _XCORR_WORK:
-        raise _err("xcorr of vectors of %d elements is not supported in Sagebrush: too much work." % N)
-    Xp = np.concatenate([X, np.zeros(N - X.size, dtype=X.dtype)])
-    Yp = np.concatenate([Y, np.zeros(N - Y.size, dtype=Y.dtype)])
-    if scale == "normalized":
-        # (normalized: x and y each scaled by its largest magnitude first, so that the
-        # scale cancels exactly and the energies can't overflow or underflow)
-        sx = float(np.max(np.abs(Xp)))
-        sy = float(np.max(np.abs(Yp)))
-        if sx == 0 or sy == 0 or not (_math.isfinite(sx) and _math.isfinite(sy)):
-            raise _err("xcorr: 'normalized' needs vectors that are finite and not all zero.")
-        Xp = Xp / sx
-        Yp = Yp / sy
-    cplx = Xp.dtype.kind == "c" or Yp.dtype.kind == "c"
-    out = np.zeros(2 * L + 1, dtype=np.complex128 if cplx else np.float64)
-    for j, m in enumerate(range(-L, L + 1)):
-        if abs(m) >= N:
-            continue
-        if m >= 0:
-            s_ = np.sum(Xp[m:] * np.conj(Yp[:N - m]))
-        else:
-            s_ = np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
-        out[j] = s_
-    if scale == "biased":
-        out = out / N
-    elif scale == "unbiased":
-        lags_abs = np.abs(np.arange(-L, L + 1))
-        out = np.where(lags_abs < N, out / np.maximum(N - lags_abs, 1), 0)
-    elif scale == "normalized":
-        out = out / _math.sqrt(float(np.sum(np.abs(Xp) ** 2)) * float(np.sum(np.abs(Yp) ** 2)))
-    if out.dtype.kind == "c" and not np.any(out.imag):
-        out = out.real
-    cls = "single" if "single" in (class_(x), class_(y) if y is not None else "double") else "double"
-    col = _dims(x)[1] == 1 and _dims(x)[0] > 1
-    r = _finish(out.reshape((1, -1)) if col else out.reshape((-1, 1)), cls)
-    lags = _box(np.arange(-L, L + 1, dtype=np.float64).reshape((-1, 1)))
-    return [r, lags] if nargout >= 2 else r
 
 
 @_bi("deconv")
