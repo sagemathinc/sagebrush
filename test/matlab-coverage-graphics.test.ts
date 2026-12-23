@@ -131,3 +131,14 @@ test("a square spy plot's ticks, and ticks set at or below 0 on a log axis: left
   assert.deepEqual(drawn("figure; loglog(1:100, 1:100); set(gca, 'XTick', [0 2 5], 'XTickLabel', {'no','two','five'})",
     [x, ">no</text>", ">two</text>", ">five</text>"]), ["1", "0", "1", "1"]);
 });
+
+test("a log axis whose limits reach 0 is refused, not drawn from a tiny number; with positive limits it is drawn", () => {
+  const code = (plot: string) => `figure; ${plot}; try, saveas(gcf, 'f.svg'); disp('drawn'), catch e, disp(e.message), end, close all`;
+  const logY = "set(gca, 'YScale', 'log')", logX = "set(gca, 'XScale', 'log')";
+  const out = (plot: string) => run(code(plot)).trim();
+  for (const plot of [`bar([3 5 2]); ${logY}`, `plot(1:9); ylim([0 9]); ${logY}`, `errorbar(1:3, 1:3, 1:3); ${logY}`, "semilogy([-1 2 3])"])
+    assert.match(out(plot), /^The y axis is logarithmic, but its range \[.*\] is not all positive\./, plot);
+  assert.match(out(`barh([3 5 2]); ${logX}`), /^The x axis is logarithmic, but its range \[0 5\] is not all positive\./);
+  assert.equal(out(`bar([3 5 2]); ${logY}; ylim([1 10])`), "drawn");
+  assert.equal(out(`stem(1:5); ${logY}`), "drawn");
+});

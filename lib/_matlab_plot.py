@@ -3761,6 +3761,14 @@ def _shown_ticks(ax, k, ticks, labs):
     return ticks, labs
 
 
+def _log_span(ax, k, span):
+    """the axis' (lower, upper) ends to draw; refused on a log axis when they reach 0 or below, which it can't show"""
+    if _m._text(ax.props[k + "Scale"]) == "log" and not span[0] > 0:
+        raise _m._err("The %s axis is logarithmic, but its range [%s %s] is not all positive. Set a positive one, such as %slim([1 10])."
+                      % (k.lower(), _m._text(_m.num2str_(span[0])), _m._text(_m.num2str_(span[1])), k.lower()))
+    return span
+
+
 def _draw_axes(ax, mx, mfig):
     cmap = _MCmap(ax.get_prop("Colormap"))
     clim = _vec(ax.get_prop("CLim"))
@@ -3858,7 +3866,7 @@ def _draw_axes(ax, mx, mfig):
     yl = _vec(ax.get_prop("YLim"))
     # (the axes' own limits, MATLAB's, not the shim's padded ones: whenever there is data to bound)
     if _m._text(ax.props["XLimMode"]) != "auto" or ax.data_range("x") is not None:
-        mx.set_xlim(xl[0], xl[1])
+        mx.set_xlim(*_log_span(ax, "X", xl))
     if _FLIP:
         mx.set_ylim(-yl[1], -yl[0])
         if _m._text(ax.props["YTickMode"]) != "manual":
@@ -3867,7 +3875,7 @@ def _draw_axes(ax, mx, mfig):
             ts = [t for t in ts if yl[0] <= t <= yl[1]]
             mx.set_yticks([-t for t in ts], [_m._text(_m.num2str_(float(t))) for t in ts])
     elif _m._text(ax.props["YLimMode"]) != "auto" or ax.data_range("y") is not None:
-        mx.set_ylim(yl[0], yl[1])
+        mx.set_ylim(*_log_span(ax, "Y", yl))
     # (a bar chart of a few bars: a tick at each bar, as MATLAB's bar sets)
     bars = [c for c in ax.children if type(c) is Bar and c.valid]
     if bars and _m._text(ax.props["XTickMode"]) != "manual" and _m._text(ax.props["YTickMode"]) != "manual":
