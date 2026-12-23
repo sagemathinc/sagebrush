@@ -1,0 +1,120 @@
+# scipy.signal's extension of short signals (upfirdn, resample_poly,
+# savgol_filter) and the axis of each of its functions: out of range,
+# negative, and of the wrong type. Every value (to the last bit: tolist()),
+# dtype, shape, error type and message must be SciPy's.
+#
+# Left out, because SciPy reads outside the signal or divides by 0 there
+# (design/scipy-deviations.md): the modes smooth, reflect and antireflect
+# with one sample, every mode but constant with none, and a bool axis.
+import warnings
+import numpy as np
+import scipy.signal as S
+
+warnings.simplefilter("ignore")
+
+
+def show(name, f, values=True):
+    try:
+        out = f()
+        parts = out if isinstance(out, tuple) else (out,)
+        text = " ".join("%s%s %s" % (a.dtype, a.shape, a.tolist() if values else "") for a in parts)
+    except Exception as e:
+        text = "!! %s: %s" % (type(e).__name__, e)
+    print(name, text)
+
+
+MODES = ["constant", "wrap", "edge", "smooth", "symmetric", "reflect", "antisymmetric", "antireflect", "line"]
+ONE = ["constant", "wrap", "edge", "symmetric", "antisymmetric", "line"]
+
+show("issue", lambda: S.upfirdn([1, 2, 3], [2], mode="antisymmetric"))
+signals = [[2.5], [2.5, -1.0], [0.1, 0.7, -0.4]]
+taps = [0.3, -1.1, 2.0, 0.7, 5.0, -0.9, 1.3, 0.25, -3.0, 0.6, 1.7]
+for x in signals:
+    for mode in ONE if len(x) == 1 else MODES:
+        for nh in (1, 2, 3, 5, 11):
+            show("upfirdn %d %s %d" % (len(x), mode, nh), lambda: S.upfirdn(taps[:nh], x, mode=mode))
+        for up, down in ((2, 1), (1, 2), (3, 2), (2, 5), (7, 3)):
+            show("upfirdn %d %s %d/%d" % (len(x), mode, up, down), lambda: S.upfirdn(taps, x, up, down, mode=mode))
+        for dtype in ("float32", "int64", "uint8", "bool", "complex64", "complex128"):
+            v = np.array(x) * (3 - 2j) if dtype.startswith("complex") else np.abs(x) * 3 if dtype == "uint8" else np.array(x) * 3
+            h = np.array(taps[:7], np.float32 if dtype in ("float32", "complex64") else float)
+            show("upfirdn %d %s %s" % (len(x), mode, dtype), lambda: S.upfirdn(h, v.astype(dtype), 2, 3, mode=mode))
+        both = np.array([x, x[::-1], [3 * v + 1 for v in x]])
+        show("upfirdn %d %s rows" % (len(x), mode), lambda: S.upfirdn(taps[:5], both, 2, axis=1, mode=mode))
+        show("upfirdn %d %s columns" % (len(x), mode), lambda: S.upfirdn(taps[:5], both.T, 2, axis=-2, mode=mode))
+        show("resample_poly %d %s" % (len(x), mode), lambda: S.resample_poly(x, 3, 2, window=[1., 2., 4., 2., 1.], padtype=mode))
+    for mode in ("mirror", "nearest", "constant", "wrap"):
+        show("savgol_filter %d %s" % (len(x), mode), lambda: S.savgol_filter(np.array(x) * 0, 5, 2, mode=mode))
+show("upfirdn cval", lambda: S.upfirdn(taps[:4], [1.5], 2, cval=-2.5))
+show("upfirdn cval None", lambda: S.upfirdn([1, 2], [1.5], cval=None))
+show("upfirdn cval complex", lambda: S.upfirdn([1, 2], [1.5], cval=1j))
+show("upfirdn cval complex signal", lambda: S.upfirdn([1, 2], [1.5j], cval=1j))
+show("upfirdn infinite taps", lambda: S.upfirdn([1, np.inf, 2], [1., 2.]))
+show("upfirdn infinite taps, padded phase", lambda: S.upfirdn([np.inf, 1, 2], [1., 2.], 2))
+show("upfirdn infinite sample", lambda: S.upfirdn([1, 2, 3], [np.inf, 2., 1.], 2, mode="antireflect"))
+show("upfirdn empty", lambda: S.upfirdn([1, 2, 3], []))
+show("upfirdn empty cval", lambda: S.upfirdn([1, 2, 3], [], cval=2))
+show("upfirdn empty up", lambda: S.upfirdn([1, 2, 3], [], 4))
+show("upfirdn empty up 5", lambda: S.upfirdn([1, 2, 3], [], 5))
+show("upfirdn no rows", lambda: S.upfirdn([1, 2, 3], np.zeros((0, 3)), mode="line"))
+show("upfirdn mode", lambda: S.upfirdn([1, 2, 3], [1], mode="Nearest"))
+
+AXES = [2, -3, 5, 1.0, -1.0, 0.5, None, (0,), (0, 1), (), [0], "0", 1j, np.float64(0), np.bool_(True), np.array([0]),
+        np.int64(3), 2**40, -2**40, 2**70, -2**70]
+sos = np.array([[1, 2, 1, 1, -.5, .25], [1, -1, 0, 1, .25, 0]])
+z = (np.arange(16.) + 1j).reshape(4, 4)
+sft = S.ShortTimeFFT(np.ones(4), 2, 1.0)
+CALLS = {
+    "lfilter fir": lambda x, a: S.lfilter([1., 2.], [1.], x, axis=a),
+    "lfilter fir zi": lambda x, a: S.lfilter([1., 2.], [1.], x, axis=a, zi=np.ones([1] * x.ndim)),
+    "lfilter iir": lambda x, a: S.lfilter([1., 2.], [1., .5], x, axis=a),
+    "lfilter iir zi": lambda x, a: S.lfilter([1., 2.], [1., .5], x, axis=a, zi=np.ones([1] * x.ndim)),
+    "sosfilt": lambda x, a: S.sosfilt(sos, x, axis=a),
+    "sosfilt zi": lambda x, a: S.sosfilt(sos, x, axis=a, zi=np.ones([2] * (x.ndim + 1))),
+    "filtfilt": lambda x, a: S.filtfilt([1., 2.], [1., .5], x, axis=a, padlen=2),
+    "sosfiltfilt": lambda x, a: S.sosfiltfilt(sos, x, axis=a, padlen=2),
+    "upfirdn": lambda x, a: S.upfirdn([1., 2., 3.], x, 2, axis=a, mode="wrap"),
+    "resample": lambda x, a: S.resample(x, 5, axis=a),
+    "resample_poly": lambda x, a: S.resample_poly(x, 3, 2, axis=a),
+    "resample_poly mean": lambda x, a: S.resample_poly(x, 3, 2, axis=a, padtype="mean"),
+    "decimate iir": lambda x, a: S.decimate(x, 2, n=2, axis=a, zero_phase=False),
+    "decimate fir": lambda x, a: S.decimate(x, 2, n=2, ftype="fir", axis=a),
+    "decimate fir causal": lambda x, a: S.decimate(x, 2, n=2, ftype="fir", axis=a, zero_phase=False),
+    "savgol_filter": lambda x, a: S.savgol_filter(x, 3, 1, axis=a),
+    "savgol_filter mirror": lambda x, a: S.savgol_filter(x, 3, 1, axis=a, mode="mirror"),
+    "detrend": lambda x, a: S.detrend(x, axis=a),
+    "detrend constant": lambda x, a: S.detrend(x, axis=a, type="constant"),
+    "hilbert": lambda x, a: S.hilbert(x, axis=a),
+    "hilbert N": lambda x, a: S.hilbert(x, 8, axis=a),
+    "periodogram": lambda x, a: S.periodogram(x, axis=a),
+    "welch": lambda x, a: S.welch(x, nperseg=4, axis=a),
+    "csd": lambda x, a: S.csd(x, x + 1, nperseg=4, axis=a),
+    "coherence": lambda x, a: S.coherence(x, x * x, nperseg=4, axis=a),
+    "spectrogram": lambda x, a: S.spectrogram(x, nperseg=4, axis=a),
+    "stft": lambda x, a: S.stft(x, nperseg=4, axis=a),
+    "istft time": lambda x, a: S.istft(z, time_axis=a, freq_axis=0),
+    "istft freq": lambda x, a: S.istft(z, time_axis=0, freq_axis=a),
+    "ShortTimeFFT.stft": lambda x, a: sft.stft(x, axis=a),
+    "ShortTimeFFT.spectrogram": lambda x, a: sft.spectrogram(x, axis=a),
+    "fftconvolve": lambda x, a: S.fftconvolve(x, x, axes=a),
+    "oaconvolve": lambda x, a: S.oaconvolve(x, x[:3], axes=a),
+}
+line = np.arange(12.) ** 2 % 7
+grid = (np.arange(72.) ** 2 % 11).reshape(6, 12)
+for name, f in CALLS.items():
+    for a in AXES:
+        show("%s 1-D axis=%r" % (name, a), lambda: f(line, a), False)
+    for a in [2, -3, 0.0, None, (1,), 2**70]:
+        show("%s 2-D axis=%r" % (name, a), lambda: f(grid, a), False)
+    for a in [0, 1, -1, -2, np.int8(-1), np.array(0)]:
+        show("%s 2-D axis=%r" % (name, a), lambda: f(grid, a), False)
+    show("%s 0-D" % name, lambda: f(np.array(1.5), 0), False)
+
+show("lfilter no samples", lambda: S.lfilter([1., 2.], [1.], np.zeros(0)))
+show("lfilter no rows", lambda: S.lfilter([1., 2.], [1.], np.zeros((0, 3))))
+show("lfilter zi 2-D", lambda: S.lfilter([1.], [1., .5], grid, zi=np.ones((6, 2))))
+show("lfilter zi 1-D", lambda: S.lfilter([1.], [1., .5], line, zi=np.ones(2)))
+show("lfilter zi too deep", lambda: S.lfilter([1.], [1., .5], line, zi=np.ones((1, 1))))
+show("lfilter ints, axis", lambda: S.lfilter([1], [1, 2], [1, 2], axis=3))
+for k in [2, 3.0, (3, 3), (3, 3.0), True, False, (True,), -3, None]:
+    show("medfilt kernel_size=%r" % (k,), lambda: S.medfilt(line, k))

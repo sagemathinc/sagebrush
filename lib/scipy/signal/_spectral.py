@@ -9,12 +9,26 @@ from numpy import fft as sp_fft
 
 from . import _filter as _signaltools
 from ._filter import detrend
-from ._support import _fft, _unwrap
+from ._support import _axis_len, _fft, _unwrap
 from .windows import get_window
 
 PAD_TYPE = ("zeros", "edge", "even", "odd")
 FFT_MODE_TYPE = ("twosided", "centered", "onesided", "onesided2X")
 _NoValue = object()
+
+
+def _reflected(x, j, padding):
+    """Sample j of x reflected at its ends, by a half turn for odd padding."""
+    n = len(x)
+    if 0 <= j < n:
+        return x[j]
+    if n == 1:
+        return x[0]
+    period = 2 * (n - 1)
+    i = j % period
+    if padding == "even":
+        return x[min(i, period - i)]
+    return (x[i] if i < n else 2 * x[-1] - x[period - i]) + 2 * (j // period) * (x[-1] - x[0])
 
 
 def _calc_dual_canonical_window(win, hop):
@@ -274,12 +288,9 @@ class ShortTimeFFT:
         i0, i1 = (max(k0, 0), min(k1, n))
         pad_width = [(0, 0)] * (x.ndim - 1) + [(-min(k0, 0), max(k1 - n, 0))]
         if padding in ("even", "odd"):
-            from ._filter import _sample
-
-            mode = "reflect" if padding == "even" else "antireflect"
             data = np.moveaxis(x[..., i0:i1], -1, 0)
             lo, hi = pad_width[-1]
-            x1 = np.stack([_sample(data, j, mode, 0) for j in range(-lo, len(data) + hi)], axis=-1)
+            x1 = np.stack([_reflected(data, j, padding) for j in range(-lo, len(data) + hi)], axis=-1)
         else:
             x1 = np.pad(x[..., i0:i1], pad_width, **pad_kws[padding])
         for k_ in range(0, n1, self.hop):
@@ -299,7 +310,7 @@ class ShortTimeFFT:
             detr = partial(detrend, type=detr)
         elif not (detr is None or callable(detr)):
             raise ValueError(f"Parameter detr={detr!r} is not a str, function or " + "None!")
-        n = x.shape[axis]
+        n = _axis_len(x, axis)
         if not n >= (m2p := (self.m_num - self.m_num_mid)):
             e_str = f"len(x)={len(x)!r}" if x.ndim == 1 else f"of axis={axis!r} of {x.shape}"
             raise ValueError(f"{e_str} must be >= ceil(m_num/2) = {m2p}!")
@@ -345,13 +356,13 @@ class ShortTimeFFT:
         """Inverse short-time Fourier transform."""
         if f_axis == t_axis:
             raise ValueError(f"f_axis={f_axis!r} may not be equal to t_axis={t_axis!r}!")
-        if S.shape[f_axis] != self.f_pts:
+        if _axis_len(S, f_axis) != self.f_pts:
             raise ValueError(
                 f"S.shape[f_axis]={S.shape[f_axis]!r} must be equal to "
                 + f"self.f_pts={self.f_pts!r} (S.shape={S.shape!r})!"
             )
         n_min = self.m_num - self.m_num_mid
-        if not S.shape[t_axis] >= (q_num := self.p_num(n_min)):
+        if not _axis_len(S, t_axis) >= (q_num := self.p_num(n_min)):
             raise ValueError(
                 f"S.shape[t_axis]={S.shape[t_axis]!r} needs to have at least "
                 + f"{q_num} slices (S.shape={S.shape!r})!"
@@ -730,8 +741,8 @@ def periodogram(
     if window is None:
         window = "boxcar"
     if nfft is None:
-        nperseg = x.shape[axis]
-    elif nfft == x.shape[axis]:
+        nperseg = _axis_len(x, axis)
+    elif nfft == _axis_len(x, axis):
         nperseg = nfft
     elif nfft > x.shape[axis]:
         nperseg = x.shape[axis]
@@ -824,7 +835,7 @@ def csd(
         if x.size == 0:
             return (np.empty(x.shape), np.empty(x.shape))
         out_dtype = np.result_type(x, np.complex64)
-    n = x.shape[axis] if same_data else max(x.shape[axis], y.shape[axis])
+    n = _axis_len(x, axis) if same_data else max(x.shape[axis], y.shape[axis])
     if isinstance(window, str) or isinstance(window, tuple):
         nperseg = int(nperseg) if nperseg is not None else 256
         if nperseg < 1:
@@ -916,7 +927,7 @@ def spectrogram(
     modelist = ["psd", "complex", "magnitude", "angle", "phase"]
     if mode not in modelist:
         raise ValueError(f"unknown value for mode {mode}, must be one of {modelist}")
-    window, nperseg = _triage_segments(window, nperseg, input_length=x.shape[axis])
+    window, nperseg = _triage_segments(window, nperseg, input_length=_axis_len(x, axis))
     if noverlap is None:
         noverlap = nperseg // 8
     if mode == "psd":
@@ -934,6 +945,8 @@ def spectrogram(
             if mode == "phase":
                 if axis < 0:
                     axis -= 1
+                elif isinstance(axis, bool):
+                    raise TypeError("an integer is required for the axis")
                 Sxx = _unwrap(Sxx, axis=axis)
     return (freqs, time, Sxx)
 
@@ -1046,7 +1059,8 @@ def istft(
         raise ValueError("Input stft must be at least 2d!")
     if freq_axis == time_axis:
         raise ValueError("Must specify differing time and frequency axes!")
-    nseg = Zxx.shape[time_axis]
+    nseg = _axis_len(Zxx, time_axis)
+    _axis_len(Zxx, freq_axis)
     if input_onesided:
         n_default = 2 * (Zxx.shape[freq_axis] - 1)
     else:

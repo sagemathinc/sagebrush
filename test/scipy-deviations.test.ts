@@ -1,4 +1,4 @@
-// Where Sagebrush's SciPy differs from SciPy 1.18.1 on purpose (design/python-deviations.md). Each result is checked
+// Where Sagebrush's SciPy differs from SciPy 1.18.1 on purpose (design/python-deviations.md, design/scipy-deviations.md). Each result is checked
 // against something other than SciPy's value: exact integer arithmetic, or the same data by another path.
 import test from "node:test";
 import { execFileSync } from "node:child_process";
@@ -90,5 +90,32 @@ for alternative in ("two-sided", "less", "greater"):
     omitted = stats.spearmanr([1, nan, 3, 4, 6], [2, 5, 2, 2, 2], nan_policy="omit", alternative=alternative)
     dropped = stats.spearmanr([1, 3, 4, 6], [2, 2, 2, 2], alternative=alternative)
     assert np.isnan([omitted.statistic, omitted.pvalue, dropped.statistic, dropped.pvalue]).all()
+`);
+});
+
+test("scipy.signal extends one sample by itself and refuses to extend none", () => {
+  run(`
+import numpy as np
+from scipy import signal as S
+
+h = [1, 2, 3]
+for mode in ("reflect", "antireflect", "smooth"):
+    assert S.upfirdn(h, [2], mode=mode).tolist() == [12, 12, 12], mode
+    assert S.upfirdn(h, [[2], [5]], 2, axis=1, mode=mode).tolist() == S.upfirdn(h, [[2], [5]], 2, axis=1, mode="edge").tolist()
+    assert S.resample_poly([7.], 2, 3, padtype=mode).tolist() == S.resample_poly([7.], 2, 3, padtype="edge").tolist()
+for mode in ("wrap", "edge", "smooth", "symmetric", "reflect", "antisymmetric", "antireflect", "line"):
+    try:
+        S.upfirdn(h, [], mode=mode)
+    except ValueError as e:
+        assert str(e) == "mode %r cannot extend an empty signal" % mode, e
+    else:
+        assert False, mode
+    assert S.resample_poly([], 2, 3, padtype=mode).shape == (0,)
+
+x = np.arange(6.).reshape(2, 3)
+for axis in (False, True):
+    assert S.upfirdn(h, x, 2, axis=axis).tolist() == S.upfirdn(h, x, 2, axis=int(axis)).tolist()
+y, zf = S.lfilter([1., 2.], [1., .5], [], zi=[3.])
+assert y.shape == (0,) and zf.tolist() == [3]
 `);
 });

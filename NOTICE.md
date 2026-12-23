@@ -374,7 +374,10 @@ The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
-kernels are replaced by Python and NumPy implementations.
+kernels are replaced by Python and NumPy implementations. `upfirdn` in
+`_filter.py` follows `scipy/signal/_upfirdn.py` and `_upfirdn_apply.pyx`,
+which SciPy adapted from the "upfirdn" library, Copyright (c) 2009,
+Motorola, Inc, under the same BSD 3-Clause terms.
 
 `lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
 for argument handling, normalization and errors. `test/scipy_fft_examples.py`

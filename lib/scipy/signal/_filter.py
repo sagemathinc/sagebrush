@@ -1,6 +1,7 @@
-"""Adapted from SciPy 1.18.1 signal/_signaltools.py, _savitzky_golay.py (BSD-3-Clause, see NOTICE.md)."""
+"""Adapted from SciPy 1.18.1 signal/_signaltools.py, _savitzky_golay.py, _upfirdn.py, _upfirdn_apply.pyx (BSD-3-Clause, see NOTICE.md)."""
 
 import math
+import numbers
 import operator
 import warnings
 from math import prod as _prod
@@ -12,7 +13,10 @@ from scipy import linalg
 
 from ._arraytools import axis_reverse, axis_slice, const_ext, even_ext, odd_ext
 from ._design import _validate_sos, cheby1, firwin, zpk2sos
-from ._support import _atleast, _check_backend, _fast_len, _fft, _isdtype, _unsupported, xp_promote
+from ._support import (
+    _atleast, _axis_error, _axis_len, _check_backend, _fast_len, _fft, _index_check, _int_axis, _isdtype,
+    _numpy_axis, _unsupported, xp_promote,
+)
 from .windows import get_window
 
 _modedict = {"valid": 0, "same": 1, "full": 2}
@@ -99,7 +103,11 @@ def _init_freq_conv_axes(in1, in2, mode, axes, sorted_axes=False):
     s2 = in2.shape
     noaxes = axes is None
     try:
-        axes = list(range(in1.ndim)) if noaxes else [operator.index(a) for a in np.atleast_1d(axes)]
+        if noaxes:
+            axes = range(in1.ndim)
+        elif isinstance(axes, numbers.Number):
+            axes = (axes,)
+        axes = [int(operator.index(a)) for a in axes]
     except TypeError:
         raise ValueError("axes must be a scalar or iterable of integers") from None
     if any(a >= in1.ndim or a < -in1.ndim for a in axes):
@@ -544,9 +552,12 @@ def medfilt(volume, kernel_size=None):
             raise ValueError("Each element of kernel_size should be odd.")
     if any((k > s for k, s in zip(kernel_size, volume.shape))):
         warnings.warn("kernel_size exceeds volume extent: the volume will be zero-padded.", stacklevel=2)
+    boolean = kernel_size.dtype.kind == "b"
+    sizes = () if boolean else tuple(map(operator.index, kernel_size))
     if len(kernel_size) != volume.ndim:
         raise RuntimeError("sequence argument must have length equal to input rank")
-    sizes = tuple(map(operator.index, kernel_size))
+    if boolean:
+        raise TypeError("an integer is required")
     if any(k < 0 for k in sizes):
         raise ValueError("negative dimensions are not allowed")
     padded = np.pad(volume, [(k // 2, k // 2) for k in sizes])
@@ -623,39 +634,57 @@ def lfilter(b, a, x, axis=-1, zi=None):
         raise ValueError(f"Parameter b is not a non-empty 1d array, since b.shape={b.shape!r}!")
     if not (a.ndim == 1 and np.size(a) > 0):
         raise ValueError(f"Parameter a is not a non-empty 1d array, since a.shape={a.shape!r}!")
-    x = _validate_x(x)
+    fir = len(a) == 1
+    n = max(len(a), len(b)) - 1
+    if fir:
+        x = _validate_x(x)
+        if zi is not None:
+            if zi.ndim != x.ndim:
+                raise ValueError(
+                    f"Dimensions of parameters x and zi must match, but x.ndim={x.ndim}, zi.ndim={zi.ndim}!"
+                )
+            _index_check(axis, "list")
+            list(x.shape)[axis] = n
+    else:
+        axis = _int_axis(axis, "signed integer is greater than maximum", "signed integer is less than minimum")
+        if not -x.ndim <= axis < x.ndim:
+            raise ValueError("selected axis is out of range")
     dtype = np.result_type(b, a, x) if zi is None else np.result_type(b, a, x, zi)
     if dtype.char not in "fdgFDG":
-        if len(a) == 1:
+        if fir:
             raise NotImplementedError(
                 f"Parameter's dtypes produced result type '{dtype}', which is not supported!"
             )
         raise NotImplementedError(f"input type '{dtype}' not supported\n")
-    fir = len(a) == 1
-    if not fir and not -x.ndim <= axis < x.ndim:
-        raise ValueError("selected axis is out of range")
-    if not fir and a[0] == 0:
+    if fir:
+        axis = _numpy_axis(axis, x.ndim)
+    elif a[0] == 0:
         raise ValueError("BUG: filter coefficient a[0] == 0 not supported yet")
-    n = max(len(a), len(b)) - 1
     b = np.pad(b.astype(dtype) / a[0], (0, n + 1 - len(b)))
     a = np.pad(a.astype(dtype) / a[0], (0, n + 1 - len(a)))
     shape = list(x.shape)
     shape[axis] = n
     if zi is not None:
-        if zi.ndim != x.ndim:
-            if fir:
-                raise ValueError(
-                    f"Dimensions of parameters x and zi must match, but x.ndim={x.ndim}, zi.ndim={zi.ndim}!"
-                )
-            depth = "small" if zi.ndim < x.ndim else "large"
-            raise ValueError(f"object of too {depth} depth for desired array")
+        if zi.ndim < x.ndim:
+            raise ValueError("object of too small depth for desired array")
+        if zi.ndim > x.ndim:
+            raise ValueError("object too deep for desired array")
         if zi.shape[axis] != n or any(i != 1 and i != j for i, j in zip(zi.shape, shape)):
-            name = "parameter zi" if fir else "zi"
-            raise ValueError(f"Unexpected shape for {name}: expected {tuple(shape)}, found {zi.shape}.")
+            expected, found = tuple(shape), zi.shape
+            if fir:
+                raise ValueError(f"Unexpected shape for parameter zi: expected {expected}, found {found}.")
+            if x.ndim > 1:
+                expected, found = (",".join(map(str, s)) for s in (expected, found))
+                raise ValueError(f"Unexpected shape for zi:  expected ({expected}), found ({found}).")
+            raise ValueError(f"Unexpected shape for zi: expected {expected}, found {found}.")
         zi = np.broadcast_to(zi, tuple(shape))
     state = np.zeros(shape, dtype) if zi is None else zi.astype(dtype).copy()
     state = np.moveaxis(state, axis, -1)
     x = np.moveaxis(x.astype(dtype), axis, -1)
+    if fir and not x.size:
+        if 0 in x.shape[:-1]:
+            raise ValueError("Cannot apply_along_axis when any iteration dimensions are 0")
+        raise ValueError("v cannot be empty")
     y = np.empty_like(x)
     for index in _indices(x.shape[:-1]):
         z = state[index]
@@ -729,9 +758,11 @@ def hilbert(x, N=None, axis=-1):
     if _isdtype(x.dtype, "complex floating"):
         raise ValueError("x must be real.")
     if N is None:
-        N = x.shape[axis]
+        N = _axis_len(x, axis)
     if N <= 0:
         raise ValueError("N must be positive.")
+    _axis_len(x, axis)
+    axis = int(operator.index(axis))
     Xf = _fft(x, N, axis=axis)
     Xf = np.moveaxis(Xf, axis, -1)
     if N % 2 == 0:
@@ -770,6 +801,8 @@ def resample(x, num, t=None, axis=0, window=None, domain="time"):
     else:
         W = sp_fft.fftshift(get_window(window, n_x))
         W = W.astype(np.float64)
+    if domain == "time" and n_x == 0:
+        raise ValueError("invalid number of data points (0) specified")
     if domain == "time" and (not _isdtype(x.dtype, "complex floating")):
         X = sp_fft.rfft(x)
         if W is not None:
@@ -821,7 +854,9 @@ def resample_poly(x, up, down, axis=0, window=("kaiser", 5.0), padtype="constant
     down //= g_
     if up == down == 1:
         return np.asarray(x, copy=True)
-    n_in = x.shape[axis]
+    n_in = _axis_len(x, axis)
+    if not isinstance(axis, bool):
+        axis = operator.index(axis)
     n_out = n_in * up
     n_out = n_out // down + bool(n_out % down)
     if isinstance(window, list) or isinstance(window, np.ndarray):
@@ -862,6 +897,9 @@ def resample_poly(x, up, down, axis=0, window=("kaiser", 5.0), padtype="constant
             if cval is None:
                 cval = 0
             upfirdn_kwargs["cval"] = cval
+        elif n_in == 0:
+            # No sample to extend, and no output to keep either.
+            upfirdn_kwargs = {"mode": "constant"}
     else:
         raise ValueError("padtype must be one of: maximum, mean, median, minimum, " + ", ".join(_upfirdn_modes))
     if padtype in funcs:
@@ -881,8 +919,12 @@ def detrend(data, axis=-1, type="linear", bp=0, overwrite_data=False):
         raise ValueError("Trend type must be 'linear' or 'constant'.")
     data = np.asarray(data)
     if type in ("constant", "c"):
+        if axis is not None and not isinstance(axis, (bool, tuple)):
+            axis = _numpy_axis(axis, data.ndim)
         return data - np.mean(data, axis=axis, keepdims=True)
     from scipy.linalg import lstsq
+    _axis_len(data, axis)
+    axis = int(operator.index(axis))
     x = np.moveaxis(data, axis, 0)
     shape = x.shape
     breaks = np.unique(np.concatenate((np.atleast_1d(0), np.atleast_1d(bp), np.atleast_1d(len(x)))))
@@ -983,7 +1025,7 @@ def _validate_pad(padtype, padlen, x, axis, ntaps):
         edge = ntaps * 3
     else:
         edge = padlen
-    if x.shape[axis] <= edge:
+    if _axis_len(x, axis) <= edge:
         raise ValueError(f"The length of the input vector x must be greater than padlen, which is {edge}.")
     if padtype is not None and edge > 0:
         if padtype == "even":
@@ -1008,6 +1050,7 @@ def sosfilt(sos, x, axis=-1, zi=None):
     """Filter data along one dimension using cascaded second-order sections."""
     x = _validate_x(x)
     sos, n_sections = _validate_sos(sos)
+    _index_check(axis, "list")
     x_zi_shape = list(x.shape)
     x_zi_shape[axis] = 2
     x_zi_shape = tuple([n_sections] + x_zi_shape)
@@ -1115,7 +1158,7 @@ def decimate(x, q, n=None, ftype="iir", axis=-1, zero_phase=True):
         if zero_phase:
             y = resample_poly(x, 1, q, axis=axis, window=b)
         else:
-            n_out = x.shape[axis] // q + bool(x.shape[axis] % q)
+            n_out = _axis_len(x, axis) // q + bool(x.shape[axis] % q)
             y = upfirdn(b, x, up=1, down=q, axis=axis)
             sl[axis] = slice(None, n_out, None)
     else:
@@ -1239,8 +1282,9 @@ def savgol_filter(x, window_length, polyorder, deriv=0, delta=1.0, axis=-1, mode
         x = x.astype(np.float64)
     coeffs = _savgol_coeffs(window_length, polyorder, deriv, delta, None, "conv")
     if mode == "interp":
-        if window_length > x.shape[axis]:
+        if window_length > _axis_len(x, axis):
             raise ValueError("If mode is 'interp', window_length must be less than or equal to the size of x.")
+        axis = int(operator.index(axis))
         y = convolve1d(x, coeffs, axis=axis, mode="constant")
         if deriv <= polyorder:
             y = _fit_edges_polyfit(x, window_length, polyorder, deriv, delta, axis, y)
@@ -1326,62 +1370,130 @@ def _output_len(nh, nx, up, down):
     return ((nx - 1) * up + nh - 1) // down + 1
 
 
-def _sample(x, j, mode, cval):
-    n = len(x)
-    if 0 <= j < n:
-        return x[j]
+def _product(a, b):
+    # NumPy's vector loop fuses a complex product's multiply and add; SciPy's
+    # compiled one rounds each.
+    if a.dtype.kind != "c":
+        return a * b
+    out = np.empty(np.broadcast_shapes(a.shape, b.shape), dtype=a.dtype)
+    out.real[...] = a.real * b.real - a.imag * b.imag
+    out.imag[...] = a.real * b.imag + a.imag * b.real
+    return out
+
+
+def _extend(x, left, right, mode, cval):
+    """x with left samples before its last axis and right ones after it."""
+    n = x.shape[-1]
+    if not left and not right:
+        return x
+    dtype = x.dtype
+    l, r = np.arange(-left, 0), np.arange(n, n + right)
     if mode == "constant":
-        return cval
-    if mode == "wrap":
-        return x[j % n]
-    if mode == "edge" or n == 1:
-        return x[0 if j < 0 else -1]
-    if mode == "smooth":
-        return x[0] + j * (x[1] - x[0]) if j < 0 else x[-1] + (j - n + 1) * (x[-1] - x[-2])
-    if mode == "line":
-        return x[0] + j * (x[-1] - x[0]) / (n - 1)
-    if mode in ("symmetric", "antisymmetric"):
-        i = j % (2 * n)
-        if i < n:
-            return x[i]
-        return x[2 * n - 1 - i] * (-1 if mode == "antisymmetric" else 1)
-    period = 2 * (n - 1)
-    i = j % period
-    if mode == "reflect":
-        return x[min(i, period - i)]
-    return (x[i] if i < n else 2 * x[-1] - x[period - i]) + 2 * (j // period) * (x[-1] - x[0])
+        lo, hi = (np.full(x.shape[:-1] + (k,), cval, dtype=dtype) for k in (left, right))
+        return np.concatenate((lo, x, hi), axis=-1)
+    if n == 0:
+        raise ValueError(f"mode {mode!r} cannot extend an empty signal")
+    first, last = x[..., :1], x[..., -1:]
+    # One sample has no neighbour to give a slope or to reflect.
+    if mode == "edge" or n == 1 and mode in ("smooth", "reflect", "antireflect"):
+        lo, hi = x[..., 0 * l], x[..., 0 * r + n - 1]
+    elif mode == "wrap":
+        lo, hi = x[..., l % n], x[..., r % n]
+    elif mode in ("symmetric", "antisymmetric"):
+        ends = []
+        for j in (l, r):
+            i = j % (2 * n)
+            end = x[..., np.minimum(i, 2 * n - 1 - i)]
+            ends.append(np.where(i < n, end, -end) if mode == "antisymmetric" else end)
+        lo, hi = ends
+    elif mode == "smooth":
+        lo = first + _product(l.astype(dtype), x[..., 1:2] - first)
+        hi = last + _product((r - n + 1).astype(dtype), last - x[..., -2:-1])
+    elif mode == "line":
+        slope = last - first
+        if dtype.kind == "c":
+            slope.real[...] = slope.real / (n - 1)
+            slope.imag[...] = slope.imag / (n - 1)
+        else:
+            slope = slope / (n - 1)
+        lo = first + _product(l.astype(dtype), slope)
+        hi = last + _product((r - n + 1).astype(dtype), slope)
+    else:
+        m = n - 1
+        i, j = l % (2 * m), r % (2 * m)
+        lo, hi = x[..., np.minimum(i, 2 * m - i)], x[..., np.minimum(j, 2 * m - j)]
+        if mode == "antireflect":
+            # Each reflection adds the signal's whole rise. The nearest one is
+            # taken alone, so that an infinite rise times 0 does not enter.
+            base = first + _product(first - last, ((-l - 1) // m).astype(dtype))
+            lo = np.where(
+                -l < n, first - (lo - first), np.where((-l - 1) % (2 * m) < m, base - (lo - first), base - (last - lo))
+            )
+            base = last + _product(last - first, (r // m - 1).astype(dtype))
+            hi = np.where(r < 2 * n - 1, last - (hi - last), np.where(j < m, base + (hi - first), base + (last - hi)))
+    return np.concatenate((lo, x, hi), axis=-1)
 
 
 def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     """Upsample, apply an FIR filter, and downsample along an axis."""
+    from . import _real
+
     x, h = np.asarray(x), np.asarray(h)
     if h.ndim != 1 or not h.size:
         raise ValueError("h must be 1-D with non-zero length")
+    dtype = np.result_type(h, x, np.float32)
     up, down = int(up), int(down)
     if up < 1 or down < 1:
         raise ValueError("Both up and down must be >= 1")
+    n = _output_len(len(h), _axis_len(x, axis), up, down)
+    axis = int(operator.index(axis))
+    if n < 0:
+        raise ValueError("negative dimensions are not allowed")
     mode = mode.lower()
     if mode not in _upfirdn_modes:
         raise ValueError("Unknown mode: " + mode)
-    dtype = np.result_type(h, x, np.float32)
-    if dtype.kind != "c" and isinstance(cval, complex):
-        raise TypeError("must be real number, not complex")
-    h = h.astype(dtype)
+    if dtype.char not in "fdFD":
+        raise TypeError("No matching signature found")
+    if dtype.kind != "c" or not isinstance(cval, (complex, np.complexfloating)):
+        cval = _real(cval)
     x = np.moveaxis(x.astype(dtype), axis, -1)
-    n = _output_len(len(h), x.shape[-1], up, down)
-    out = np.empty(x.shape[:-1] + (n,), dtype=dtype)
-    for ij in _indices(x.shape[:-1]):
-        row = x[ij]
-        for i in range(n):
-            end = i * down
-            value = 0.0
-            for j in range((end - len(h)) // up + 1, end // up + 1):
-                value += h[end - j * up] * _sample(row, j, mode, cval)
-            out[ij + (i,)] = value
+    out = np.zeros(x.shape[:-1] + (n,), dtype=dtype)
+    if out.size:
+        with np.errstate(all="ignore"):
+            _upfirdn(h.astype(dtype), x, up, down, mode, cval, out)
     return np.moveaxis(out, -1, axis)
 
 
+def _upfirdn(h, x, up, down, mode, cval, out):
+    # Output i sums the taps of one phase of h against as many consecutive
+    # samples, the earliest first; the last taps of a short phase are zeros.
+    taps = -(-len(h) // up)
+    phases = np.zeros(taps * up, dtype=h.dtype)
+    phases[: len(h)] = h
+    phases = phases.reshape(taps, up)[::-1]
+    n, n_x = out.shape[-1], x.shape[-1]
+    position = np.arange(n) * down
+    end, phase = position // up, position % up
+    x = _extend(x, taps - 1, max(int(end[-1]) - n_x + 1, 0), mode, cval)
+    # Zeros before the signal are left out while its samples last: they would
+    # turn an infinite coefficient into a NaN.
+    skip = mode == "constant" and cval == 0 and not np.all(np.isfinite(h))
+    for k in range(taps):
+        if up == 1:
+            term = _product(x[..., k : k + (n - 1) * down + 1 : down], phases[k, :1])
+        else:
+            term = _product(x[..., end + k], phases[k, phase])
+        if skip:
+            term = np.where((end + k < taps - 1) & (end < n_x), 0, term)
+        out += term
+
+
 def convolve1d(x, coeffs, axis, mode, cval=0):
+    if axis < -x.ndim or axis >= x.ndim:
+        raise _axis_error(axis, x.ndim)
+    axis = int(operator.index(axis))
+    if not x.size:
+        return x.copy()
     mode = {"mirror": "reflect", "nearest": "edge"}.get(mode, mode)
     start = len(coeffs) // 2
     y = upfirdn(coeffs, x, axis=axis, mode=mode, cval=cval)
