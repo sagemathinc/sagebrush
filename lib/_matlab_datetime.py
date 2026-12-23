@@ -613,6 +613,9 @@ class Datetime(_m.ValueObj):
     def convert(self, v):
         if type(v) is Datetime:
             return v
+        if type(v) in (Char, Str, StrArr):
+            # (date text among datetimes is read as datetime reads it: horzcat's page)
+            return _datetime_text(v, None, {}, self.fmt, False)
         raise _err("All inputs must be datetimes or date/time character vectors or date/time strings.",
                    "MATLAB:datetime:InvalidComparison")
 

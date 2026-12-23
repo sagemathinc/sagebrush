@@ -11,11 +11,11 @@ import { tmpdir } from "node:os";
 
 const CLI = join(__dirname, "..", "src", "cli.js");
 
-function lines(code: string): string[] {
+function lines(code: string, env: Record<string, string> = {}): string[] {
   const dir = mkdtempSync(join(tmpdir(), "sb-dt3-"));
   try {
     writeFileSync(join(dir, "main.m"), code + "\n");
-    const r = spawnSync(process.execPath, [CLI, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    const r = spawnSync(process.execPath, [CLI, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 120000, env: { ...process.env, ...env } });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.split("\n").map((l) => l.trim()).filter((l) => l !== "");
   } finally {
@@ -146,4 +146,31 @@ test("split of negative and NaN calendar durations", () => {
     "[y,m] = split(calmonths(-14),{'years','months'}); disp([y m]), [w,d] = split(caldays(-17),{'weeks','days'}); disp([w d])",
   ].join("\n"));
   assert.deepEqual(out.map((l) => l.split(/\s+/).map(Number)), [[-14, NaN, 14], [-3, NaN, 3], [0, NaN, -1.5], [-1, -2], [-2, -3]]);
+});
+
+test("date text joined with datetimes, or assigned into them, is read as datetime reads it (horzcat's, vertcat's and cat's pages)", () => {
+  assert.deepEqual(lines([
+    "c = '2016-03-24'; s = \"2016-04-19\"; t = datetime('2016-05-10','InputFormat','yyyy-MM-dd');",
+    "disp([c,s,t]), disp(horzcat(c,s,t)), disp(size(vertcat(c,s,t))), disp(size(cat(3,t,c)))",
+    "disp([t; \"2016-05-11\"; \"NaT\"])",
+    "disp([t, [\"2016-05-11\" \"2016-05-12\"]])",
+    "t.Format = 'dd/MM/yyyy'; disp([t, '11/05/2016'])",
+    "t = datetime(2016,1,1:3); t(2) = '2016-05-10'; t(5) = \"2016-05-11\"; disp(t)",
+    "try, [t, 'no date'], catch e, disp(e.message), end",
+    "try, [t, 5], catch e, disp(e.message), end",
+  ].join("\n")), [
+    "24-Mar-2016   19-Apr-2016   10-May-2016", "24-Mar-2016   19-Apr-2016   10-May-2016", "3     1", "1     1     2",
+    "10-May-2016", "11-May-2016", "NaT",
+    "10-May-2016   11-May-2016   12-May-2016",
+    "10/05/2016   11/05/2016",
+    "01-Jan-2016   10-May-2016   03-Jan-2016   NaT           11-May-2016",
+    "Could not recognize the date/time format of 'no date': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "All inputs must be datetimes or date/time character vectors or date/time strings.",
+  ]);
+});
+
+test("a string array shows a tab as an arrow (compose's page)", () => {
+  const code = "s = compose([\"Name\\tBorn\"; \"Jones\\t2015\"])\nx = \"a\" + char(9) + \"b\"; disp(double(char(x)))";
+  assert.deepEqual(lines(code, { SAGEBRUSH_MATLAB_DISPLAY: "doc" }), ["s = 2×1 string", "\"Name→Born\"", "\"Jones→2015\"", "97     9    98"]);
+  assert.deepEqual(lines(code).slice(0, 3), ["s =", "2×1 string array", "\"Name→Born\""]);
 });

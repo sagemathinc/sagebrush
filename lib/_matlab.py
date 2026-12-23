@@ -4260,6 +4260,9 @@ def _assign_paren(cur, args, v, brace=False):
 
 def _assign_paren_any(cur, args, v, brace=False):
     """cur(args) = v (brace: v is a 1-by-1 Cell holding the value of cur{args} = v)"""
+    if type(v) is Char and v.a.size and getattr(cur, "mclass", None) == "datetime":
+        # (a character vector is one date, not its characters)
+        v = cur.convert(v)
     if isinstance(cur, Undef):
         cur = None
     if type(v) is _NullAssign:
@@ -5470,11 +5473,12 @@ def _blocks(v):
             return [], ["  %s empty string array" % _dimstr(d)], True
         rows = d[0]
         cols = _prod(d[1:])
-        texts = [['"%s"' % _newlines_shown(v.a[j * rows + i]) if v.a[j * rows + i] is not None else "<missing>"
+        # (a tab as an arrow, compose's page)
+        texts = [['"%s"' % _newlines_shown(v.a[j * rows + i]).replace("\t", "\u2192") if v.a[j * rows + i] is not None else "<missing>"
                   for i in range(rows)] for j in range(cols)]
         w = [max(len(t) for t in c) for c in texts]
         lines = ["".join("    " + texts[j][i].ljust(w[j]) for j in range(cols)) for i in range(rows)]
-        return ["  %s string array" % _dimstr(d)], ["\n".join(lines)], True
+        return ["  %s string%s" % (_dimstr(d), "" if _doc_layout() else " array")], ["\n".join(lines)], True
     if t is Cell:
         h, b = _cell_blocks(v)
         return h, b, False
