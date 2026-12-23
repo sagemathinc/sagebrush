@@ -23,6 +23,7 @@ import numpy as np
 
 from ._pd_column import Column
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
+from ._pd_datetime import DT, NAT_INT, NaT, from_us
 
 __all__ = ["check_args", "numpy_keywords", "reduce_column", "moment_column", "truth_column", "compare", "logical",
            "cumulative_column", "arg_column", "round_column"]
@@ -121,6 +122,17 @@ def reduce_column(col, op, skipna):
     from . import _pd_category as CT
     if isinstance(col, CT.CatColumn):
         return CT.reduce(col, op, skipna)
+    if d is DT:
+        # (min and max a Timestamp, NaT for no time or, with skipna=False, any missing one)
+        if op == "sum":
+            raise TypeError("'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'")
+        if op == "mean":
+            raise _unsupported("Series.mean of a datetime64[us] column")
+        v = col._pd_values
+        present = v[v != NAT_INT]
+        if not len(present) or (len(present) < len(v) and not skipna):
+            return NaT
+        return from_us(_scalar(present.min() if op == "min" else present.max()))
     if d in INTS or d == "bool":
         # (a smaller integer, as numpy and pandas 3.1: summed in int64, or uint64 when unsigned, averaged in float64,
         # its min/max a scalar of its own dtype)
@@ -174,6 +186,9 @@ def reduce_column(col, op, skipna):
         return np.float64(float(_scalar(r)))
     # (str and object: Python values)
     vals = col._pd_values
+    if skipna and op == "sum" and d is not STR and vals and any(is_missing(x) for x in vals) and not all(is_missing(x) for x in vals):
+        # (pandas' nansum: an object column's missing values are added as 0, so a str beside one is Python's TypeError)
+        return functools.reduce(operator.add, [0 if is_missing(x) else x for x in vals])
     if d is STR and op == "mean":
         raise TypeError("Cannot perform reduction 'mean' with string dtype")
     if skipna:
@@ -447,9 +462,12 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
             raise TypeError("Invalid comparison between dtype=datetime64[us] and %s" % type(right).__name__)
         if isinstance(right, str):
             try:
-                r = to_us(Timestamp(right))
+                t = Timestamp(right)
             except ValueError:
-                r = None
+                t = None
+            if t is NaT:
+                return Column("bool", np.full(n, op == "ne", dtype=bool))
+            r = None if t is None else as_us(t)
         elif is_time(right) and not (isinstance(right, _datetime.date) and not isinstance(right, _datetime.datetime)):
             r = as_us(right)
         if r is None:
