@@ -133,9 +133,9 @@ async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undef
   const unscanned = p?.latest && (scanned === undefined || p.latest.seq > scanned) ? p.latest : undefined;
   const journal = j && !j.sent ? j : undefined;
   const own = out.length > 0 || !!st?.held || !!st?.successor || !!unscanned, any = own || !!journal;
-  // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836) takes the
-  // confirmed ones)
-  return { out: out.sort((a, b) => a.dseq - b.dseq), journal, unscanned, any, content: own || (!!journal && journal.bases?.length !== 0), unsent: st?.unsent?.sha256 };
+  // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836), or is in
+  // Trash with bytes not known to be an edit (#22868: never sent), takes the confirmed ones)
+  return { out: out.sort((a, b) => a.dseq - b.dseq), journal, unscanned, any, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
 }
 
 export type ViewContext = {
