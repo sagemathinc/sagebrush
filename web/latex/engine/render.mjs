@@ -529,6 +529,8 @@ const htId = (name) => {
 };
 const HT_SPAN = /<span id="h[tl]-[\w-]+"><\/span>/g;
 const noHt = (h) => (h.includes('<span id="h') ? h.replace(HT_SPAN, "") : h);
+// (the first line marker in a node list, depth first: where a group of nodes starts in its file)
+const firstMark = (ns) => { for (const n of ns || []) { if (n.p !== undefined || n.fp !== undefined) return n; const k = firstMark(n.kids); if (k) return k; } return null; };
 const SEC_LEVEL = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
 const NOOP = new Set(["arraybackslash", "sb@zpt", "relax", "protect", "makeatletter", "makeatother", "sloppy", "fussy", "nobreak", "allowbreak", "frenchspacing", "nonfrenchspacing",
   "ignorespaces", "leavevmode", "null", "vfill", "vfil", "nopagebreak", "nolinebreak", "indent",
@@ -758,6 +760,21 @@ class Renderer {
           //  under that name): a mark in the formula's source, so that the formula it is in becomes its placeholder,
           //  math() below, and no other)
           if (!n.user && Object.hasOwn(ENV_PACKAGE, n.env)) { s += "\ue000" + n.env + "\ue001"; break; }
+          // (a TikZ picture inside math, an equation's or a gather*'s: not drawn there yet. A mark in the formula where it
+          //  stands, the rest of the formula drawn, and check's problem at the picture's own line (an \input file's too),
+          //  never its paths as red unknown commands. Its contents are still read for what they do elsewhere, as TeX
+          //  typesets them: a \label, a \cite, a SageTeX item, a picture nested in it (its own mark and problem); only
+          //  their output is left out)
+          if (!n.user && n.env === "tikzpicture") {
+            const c = { ...(this.mCur ?? { at: this.lastPos, file: this.lastFile }) }, m = firstMark(n.kids);
+            if (m?.p !== undefined) c.at = m.p;
+            if (m?.fp !== undefined) c.file = m.fp;
+            this.problem("not-rendered", "tikzpicture inside math", c.file ? { at: c.at, file: c.file.file, fline: c.file.line } : { at: c.at });
+            const cur = this.mCur && { ...this.mCur }, cs = this.mCs && new Map(this.mCs);
+            this.mathStr(n.kids, null);
+            this.mCur = cur; this.mCs = cs;
+            s += "\\text{[tikzpicture]}"; break;
+          }
           let kids = n.kids;
           if (n.env === "minipage") { let j = -1; for (let q = 0; q < 3; q++) [, j] = this.opt(kids, j); [, j] = this.arg(kids, j); kids = kids.slice(j + 1); }
           s += "\\text{" + this.mathStr(kids, row).replace(/\\par\b/g, " ") + "}"; break;
