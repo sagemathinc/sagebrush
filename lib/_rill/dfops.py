@@ -958,15 +958,6 @@ def _mean(sess, name, f, e, args):
     return RVector("double", [None])
 
 
-def _var(sess, name, f, e, args):
-    """var(x) of a data frame of numbers: the covariances of its columns."""
-    df = args[0][1]
-    if any(c.type not in _NUMBERS or is_factor(c) or _is_time_column(c) for c in df.data) or not df.data:
-        raise NotSupported("var() of a data frame with these columns")
-    with _plainly(sess):
-        return f(sess, Lang(sym("var"), [(None, sym("x"))]), [("x", as_matrix(sess, df))] + args[1:])
-
-
 def _sd(sess, name, f, e, args):
     df = args[0][1]
     if nrow_of(df) < 2 or not df.data:
@@ -991,7 +982,7 @@ def _head(sess, name, f, e, args):
 
 
 _HANDLERS = {"t": _on_matrix, "cor": _on_matrix, "cov": _on_matrix, "is.na": _is_na, "duplicated": _duplicated,
-             "unique": _unique, "[": _index, "mean": _mean, "var": _var, "sd": _sd,
+             "unique": _unique, "[": _index, "mean": _mean, "sd": _sd,
              "median": _need_numbers("need numeric data"), "as.list": _on_list, "unlist": _on_list, "!": _not, "head": _head, "tail": _head,
              "droplevels": _droplevels}
 _HANDLERS.update((k, _operator) for k in ARITHMETIC | COMPARISONS)

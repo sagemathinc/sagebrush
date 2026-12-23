@@ -1369,11 +1369,11 @@ print(json.dumps(out))
 // data frames and matrices: refused in words, never another answer than R 4.5.3's
 test("data frames, cor(), cov() and var() refuse what they don't follow R in", () => {
   for (const [src, what] of [
-    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3))", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
+    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3), use = 'na.or.complete')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
     ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
     ["cov(matrix(1:6, 3), use = 'pairwise.complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
     ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
-    ["var(matrix(1:6, 3))", "var\\(\\) of a matrix or a value with attributes \\(A3's matrices\\)"],
+    ["var(matrix(1:6, 3), 1:3)", "var\\(\\) of a matrix and another value"],
     ["expand.grid(x = c(a = 1, b = 2), y = 1:2)", "expand.grid\\(\\) of a vector with element names"],
     ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- matrix(5:6, 2)', "\\[<- of a data frame's column with a matrix"],
     ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- integer()', "\\[<- of a data frame with no values"],

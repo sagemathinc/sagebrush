@@ -15,6 +15,10 @@ What R gives, observed:
   (TRUE for logicals); else the mean of the two middle ones (mean's extended-precision rule).
 - var, cov and cor: the doubles nearest to the exact values, by exact integers (below); sd is var's root.  Strings and
   complex numbers are coerced as as.double coerces them, with R's warnings.
+- var, cor and cov, their arguments (R's help page of cor, rill-tests/stats/test_21.R): use is read first, then method,
+  then x and y: their types, their lengths, empty inputs, missing values.  "everything" gives NA for a missing value,
+  "all.obs" an error, "complete.obs" and "na.or.complete" drop its row (an error and NA with none left), and
+  "pairwise.complete.obs" gives NA with no pair left.  na.rm only chooses var's use when use isn't given.
 - fivenum: Tukey's hinges, 0.5 (x[floor(d)] + x[ceiling(d)]) for d = 1, floor((n + 3) / 2) / 2, (n + 1) / 2 and
   their mirrors, in the sorted x with its names.  IQR: the two quartiles' difference.  mad: the constant times the
   (low, high or usual) median of the absolute deviations from the centre, which defaults to the median of x after
@@ -35,7 +39,7 @@ import operator
 import sys
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError, method_call
+from .eval import PLAIN, NotSupported, RError, method_call, plain_error
 from .summary import _ld_mean
 from .values import MISSING, NULL, Lang, RList, RVector, has_class, sym
 
@@ -680,96 +684,267 @@ def _both_names(x, nc):
     return attrs
 
 
-# ---------------------------------------------------------------- var and sd
+# ---------------------------------------------------------------- var, cor and cov: the arguments
 
-def _var_values(sess, x, call):
-    """var's x as floats, with R's errors and warnings under `call`."""
+USES = ("everything", "all.obs", "complete.obs", "na.or.complete", "pairwise.complete.obs")
+PAIRWISE = USES[4]
+
+
+def _var_values(sess, x, call, name="x"):
+    """var's x (or y) as floats (None for NA), with R's errors and warnings under `call`; other attributes don't count."""
+    _need_atomic(x, name, call)
     if x is NULL:
         raise RError("'x' is NULL", call)
     if _is_factor(x):
         raise RError("Calling var(x) on a factor x is defunct.\n"
                      "  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.", call)
-    if not isinstance(x, RVector):
-        raise NotSupported("var() of this kind of value")
-    if _is_time(x) and has_class(x, "difftime"):
-        from .dates import numbers
-        x = numbers(x)
-    if x.attrs and set(x.attrs) - {"names"}:
-        raise NotSupported("var() of a matrix or a value with attributes (A3's matrices)")
     return _as_double(sess, x, call)
 
 
-def _var_args(args, fn):
+def _need_atomic(x, name, call):
+    if x is not NULL and not isinstance(x, RVector):
+        raise _untrue("is.atomic(%s)" % name, call, "var")
+
+
+def _untrue(claim, call, fn):
+    """R's error for a check that doesn't hold, with its Calls line (rill-tests/list/test_71.R, stats/test_21.R)."""
+    err = RError(claim + " is not TRUE", call)
+    if call is not PLAIN:
+        err.frames = (fn, "stopifnot")
+    return err
+
+
+def _na_rm(args):
+    """The na.rm of var() and sd(), read as `if` reads a condition (rill-tests/stats/test_21.R)."""
+    from .eval import _condition
     na_rm = _arg(args, "na.rm")
-    if isinstance(na_rm, RVector) and len(na_rm.data) == 1 and na_rm.type in ("logical", "integer", "double") \
-            and _missing(na_rm.data[0]):
-        err = RError("missing value where TRUE/FALSE needed", PLAIN)
-        err.frames = ("sd", "var") if fn == "sd" else ("var",)
-        raise err
-    return False if na_rm is MISSING else _flag(na_rm, "%s(na.rm =)" % fn)
+    return False if na_rm is MISSING else _plainly(_condition, na_rm)
 
 
-def var(sess, call, args):
-    na_rm = _var_args(args, "var")
-    y, use = _arg(args, "y", NULL), _arg(args, "use")
-    use = _use(use, call) if use is not MISSING else "na.or.complete" if na_rm else "everything"
-    if y is not NULL:
-        # (var(x, y) is cov(x, y) of x and y as var coerces them)
-        x = _var_values(sess, _arg(args, "x"), call)
-        if _is_factor(y):
-            raise NotSupported("var(y =) of a factor")
-        y = _var_values(sess, y, call)
-        return _two(sess, call, x, y, use, "pearson", False)
-    vals = _var_values(sess, _arg(args, "x"), call)
-    if use != ("na.or.complete" if na_rm else "everything"):
-        # (one vector with use =: its missing values as cov's use treats them)
-        if not vals and use in ("all.obs", "pairwise.complete.obs"):
-            raise RError("'x' is empty", call)
-        missing = any(_missing(v) for v in vals)
-        if missing and use == "all.obs":
-            raise RError("missing observations in cov/cor", call)
-        if use in ("complete.obs", "pairwise.complete.obs", "na.or.complete"):
-            vals = [v for v in vals if not _missing(v)]
-            if not vals and use == "complete.obs":
-                raise RError("no complete element pairs", call)
-        na_rm = False
-    with mem.reserve(1, "double", (len(vals), "double"), extra_bytes=len(vals) * INTEGER_BYTES):
-        return RVector("double", [_var(vals, na_rm)])
-
-
-# ---------------------------------------------------------------- cor and cov of two vectors
-
-USES = ("all.obs", "complete.obs", "pairwise.complete.obs", "everything", "na.or.complete")
-COR_METHODS = ("pearson", "kendall", "spearman")
+def _plainly(read, v):
+    """read(v, call), its error without the call R shows from inside its own function."""
+    try:
+        return read(v, PLAIN)
+    except RError as err:
+        raise plain_error(err.message)
 
 
 def _use(v, call):
-    """cor's use, partially matched; anything else is R's error."""
-    if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
+    """The value of use =, which may be abbreviated.  A list, factor or symbol: refused."""
+    if v is MISSING:
+        return USES[0]
+    if v is NULL or isinstance(v, (RVector, RList)) and len(v.data) == 0:
+        raise plain_error("argument is of length zero")
+    if isinstance(v, (RVector, RList)) and len(v.data) > 1:
+        raise plain_error("the condition has length > 1")
+    if not isinstance(v, RVector) or _is_factor(v):
         raise NotSupported("use = other than one string")
-    u = v.data[0]
-    if u in USES:
-        return u
-    hits = [w for w in USES if u and w.startswith(u)]
-    if len(hits) == 1:
-        return hits[0]
+    s = v.data[0]
+    if v.type == "character" and s:
+        for name in USES:
+            if name.startswith(s):
+                return name
     raise RError("invalid 'use' argument", call)
 
 
-def _cor_method(v, fn):
-    if v is MISSING:
+COR_METHODS = ("pearson", "kendall", "spearman")
+
+
+def _cor_method(v):
+    if v is MISSING or v is NULL:
         return "pearson"
-    if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
-        raise NotSupported("%s(method =) other than one string" % fn)
+    if not isinstance(v, RVector) or v.type != "character" or _is_factor(v):
+        raise plain_error("'arg' must be NULL or a character vector")
+    if tuple(v.data) == COR_METHODS:
+        return "pearson"
+    if len(v.data) != 1:
+        raise plain_error("'arg' must be of length 1")
     m = v.data[0]
     hits = [w for w in COR_METHODS if m and w.startswith(m)]
-    if m in COR_METHODS or len(hits) == 1:
-        return m if m in COR_METHODS else hits[0]
-    err = RError("'arg' should be one of \u201cpearson\u201d, \u201ckendall\u201d, \u201cspearman\u201d",
-                 PLAIN)
-    err.frames = (fn, "match.arg")
-    raise err
+    if hits:
+        return hits[0]
+    raise plain_error("'arg' should be one of \u201cpearson\u201d, \u201ckendall\u201d, \u201cspearman\u201d")
 
+
+# ---------------------------------------------------------------- their observations
+
+def _is_frame(v):
+    if not isinstance(v, RList):
+        return False
+    from .frames import is_df
+    return is_df(v)
+
+
+def _is_matrix(v):
+    return isinstance(v, RVector) and bool(v.attrs) and "dim" in v.attrs and len(v.attrs["dim"].data) == 2
+
+
+def _shape(v):
+    """(rows, columns) of a vector (one column), matrix or data frame."""
+    if _is_frame(v):
+        from .frames import nrow_of
+        return nrow_of(v), len(v.data)
+    return tuple(v.attrs["dim"].data) if _is_matrix(v) else (len(v.data), 1)
+
+
+def _any_missing(v):
+    if _is_frame(v):
+        return any(e is None or e != e for c in v.data for e in c.data)
+    return any(e is None or e != e for e in v.data)
+
+
+def _row_missing(v, i):
+    """Whether row i of a vector, matrix or data frame has a missing value (read in place, no list made)."""
+    if _is_frame(v):
+        return any(_missing(c.data[i]) for c in v.data)
+    if not _is_matrix(v):
+        return _missing(v.data[i])
+    nr, nc = v.attrs["dim"].data
+    return any(_missing(v.data[k]) for k in range(i, nr * nc, nr))
+
+
+def _need_numeric(v, name, cor, call):
+    """R's error for an x or y that isn't logical, integer or double; the columns of a data frame without rows may be
+    of any type."""
+    if _is_frame(v):
+        if not _shape(v)[0]:
+            return
+        if any(isinstance(c, RList) and _is_frame(c) or isinstance(c, RVector) and c.attrs and "dim" in c.attrs
+               for c in v.data):
+            raise NotSupported("cor() and cov() of a data frame with a column of columns")
+        good = all(_is_numeric(c) for c in v.data)
+    else:
+        good = _is_numeric(v)
+    if not good:
+        raise RError("'%s' must be numeric" % name, call) if cor else \
+            _untrue("is.numeric({0}) || is.logical({0})".format(name), call, "cov")
+
+
+def _is_numeric(v):
+    return isinstance(v, RVector) and v.type in ("logical", "integer", "double") and \
+        not (v.attrs and "class" in v.attrs and
+             {"factor", "Date", "difftime", "POSIXct"} & set(v.attrs["class"].data))
+
+
+def _fit(sess, x, y):
+    """Kendall's and Spearman's with use = "complete.obs" or "na.or.complete" and x and y of unequal length: R recycles
+    a vector to the other's rows, warning when it doesn't fit, and takes the rows with a missing value out of each as
+    it is.  The numbers of rows left in x and in y, and which rows go."""
+    nx, ny = _shape(x)[0], _shape(y)[0]
+    wide = [_is_matrix(v) or _is_frame(v) for v in (x, y)]
+    if all(wide):
+        raise plain_error("number of rows of matrices must match (see arg 2)")
+    n = nx if wide[0] else ny if wide[1] else max(nx, ny)
+    for k, (m, w) in enumerate(zip((nx, ny), wide)):
+        if not w and m and (m > n or n % m):
+            sess.warn("number of rows of result is not a multiple of vector length (arg %d)" % (k + 1), PLAIN)
+    gone = {i for i in range(n) if nx and _row_missing(x, i % nx) or ny and _row_missing(y, i % ny)}
+    return nx - sum(i < nx for i in gone), ny - sum(i < ny for i in gone), gone
+
+
+def _checked(sess, call, x, y, use, method, cor):
+    """R's errors for the observations of x (and of y unless it is None), in R's order, for x and y of numbers.  Gives
+    (whether a value is missing, whether a complete row is there, the rows _fit() takes out or None)."""
+    nx, cx = _shape(x)
+    ny, cy = (nx, 1) if y is None else _shape(y)
+    ranks = method != "pearson"
+    casewise = use in ("complete.obs", "na.or.complete")
+    if ranks and use == PAIRWISE and y is not None:
+        if not nx * cx or not ny * cy:
+            raise RError("both 'x' and 'y' must be non-empty", call)
+        if nx != ny:
+            raise plain_error("not all arguments have the same length")
+    if nx != ny:
+        if ranks and casewise:
+            # (a set of row numbers: up to twice a double's bytes each)
+            with mem.reserve(1, "double", (2 * max(nx, ny), "double")):
+                left_x, left_y, gone = _fit(sess, x, y)
+            if left_x == left_y:
+                if not left_x and use == "complete.obs":
+                    raise RError("no complete element pairs", call)
+                return True, bool(left_x), gone
+        raise RError("incompatible dimensions", call)
+    if not nx * cx:
+        if use == "complete.obs":
+            raise RError("no complete element pairs", call)
+        # (with ranks a matrix without rows, but with columns, is no error)
+        if use == "all.obs" or use == PAIRWISE and not (ranks and cx):
+            raise RError("'x' is empty", call)
+        return False, False, None
+    values = [v for v in (x, y) if v is not None]
+    missing = [v for v in values if _any_missing(v)]
+    if use == "all.obs" and missing:
+        # (one row of a matrix: R gives NAs for the ranks, no error)
+        if not (ranks and nx == 1 and all(_is_matrix(v) or _is_frame(v) for v in missing)):
+            raise RError("missing observations in cov/cor", call)
+    complete = not missing or any(not any(_row_missing(v, i) for v in values) for i in range(nx))
+    if use == "complete.obs" and not complete:
+        raise RError("no complete element pairs", call)
+    return bool(missing), complete, None
+
+
+def _pair(sess, call, xs, ys, missing, use, method, cor):
+    """The variance of xs (ys None), or the covariance or correlation of xs and ys: lists of floats of one length, None
+    for NA, which are the caller's own and change."""
+    if missing:
+        if use == "everything":
+            return RVector("double", [None])
+        n = 0
+        for i, a in enumerate(xs):
+            if not _missing(a) and (ys is None or not _missing(ys[i])):
+                xs[n] = a
+                if ys is not None:
+                    ys[n] = ys[i]
+                n += 1
+        del xs[n:]
+        if ys is not None:
+            del ys[n:]
+    if len(xs) < 2:
+        return RVector("double", [None])
+    if ys is None:
+        return RVector("double", [column_variance(xs)])
+    if method == "kendall":
+        v = (kendall_correlation if cor else kendall_covariance)(xs, ys)
+    else:
+        if method == "spearman":
+            xs, ys = _ranks(xs), _ranks(ys)
+        v = (column_correlation if cor else column_covariance)(xs, ys)
+    if v is None:
+        sess.warn("the standard deviation is zero", call)
+    return RVector("double", [v])
+
+
+# ---------------------------------------------------------------- var
+
+def var(sess, call, args):
+    use = _arg(args, "use")
+    if use is MISSING:
+        use = "na.or.complete" if _na_rm(args) else "everything"
+    else:
+        use = _use(use, call)
+    x, y = _arg(args, "x"), _arg(args, "y", NULL)
+    for v, name in ((x, "x"), (y, "y")):
+        if not _is_frame(v):
+            _need_atomic(v, name, call)
+    if _is_frame(x) or _is_frame(y):
+        from .dfops import as_matrix
+        x, y = (as_matrix(sess, v) if _is_frame(v) else v for v in (x, y))
+    n = sum(len(v.data) for v in (x, y) if v is not NULL)
+    with mem.reserve(1, "double", (n, "double"), extra_bytes=n * INTEGER_BYTES):
+        # (the arguments as numbers, each with its warning, before their lengths are compared)
+        x, y = (None if v is NULL and name == "y" else
+                RVector("double", _var_values(sess, v, call, name),
+                        {k: v.attrs[k] for k in ("dim", "dimnames") if k in v.attrs} if _is_matrix(v) else None)
+                for v, name in ((x, "x"), (y, "y")))
+        if _is_matrix(x) and y is None:
+            return _matrix(sess, call, x, use, "pearson", False)
+        missing = _checked(sess, call, x, y, use, "pearson", False)[0]
+        if _is_matrix(x) or _is_matrix(y):
+            raise NotSupported("var() of a matrix and another value")
+        return _pair(sess, call, x.data, None if y is None else y.data, missing, use, "pearson", False)
+
+
+# ---------------------------------------------------------------- cor and cov
 
 def _ranks(vals):
     """Average ranks (ties share the mean of their places), as floats."""
@@ -786,154 +961,86 @@ def _ranks(vals):
     return out
 
 
-def _pair_values(v, which, call):
-    if isinstance(v, list):
-        return v
-    if isinstance(v, RList) and v.attrs and "row.names" in v.attrs:
-        # (R makes a matrix of it: cor(d, y) is each column's correlation with y)
-        raise NotSupported("cor() and cov() of a data frame and another value")
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
-        raise RError("'%s' must be numeric" % which, call)
-    if v.attrs and set(v.attrs) - {"names"}:
-        raise NotSupported("cor() and cov() of a matrix (A3's matrices)")
-    return _numeric_elements(v)
-
-
-def _missing_observations(x, frame, cols, empty_frame, use, call):
-    """R's errors for missing observations in cor(x) or cov(x) of a matrix or data frame, which come before any result
-    and so stay catchable (R 4.5.3): use = "all.obs" with no elements is "'x' is empty" and with an NA or NaN is
-    "missing observations in cov/cor"; use = "complete.obs" with no complete row is "no complete element pairs".
-    Read in place: no container per row or per column (a frame's columns are its own list, a matrix's elements are
-    indexed in its column-major storage)."""
-    dim = x.attrs.get("dim")
-    if use not in ("all.obs", "complete.obs") or not (frame or len(dim.data) == 2):
-        return
-    if frame:
-        nc = len(cols)
-        nr = 0 if empty_frame or not nc else len(cols[0].data)
-
-        def at(i, j):
-            return cols[j].data[i]
-        elements = (e for c in cols for e in c.data)
-    else:
-        nr, nc = dim.data
-        data = x.data
-
-        def at(i, j):
-            return data[i + j * nr]
-        elements = iter(data)
-
-    def missing(e):
-        return e is None or isinstance(e, float) and e != e
-    if use == "all.obs":
-        if not nr or not nc:
-            raise RError("'x' is empty", call)
-        if any(missing(e) for e in elements):
-            raise RError("missing observations in cov/cor", call)
-    elif not nc or not any(all(not missing(at(i, j)) for j in range(nc)) for i in range(nr)):
-        raise RError("no complete element pairs", call)
-
-
 def _two(sess, call, x, y, use, method, cor):
-    """cov(x, y) or cor(x, y) of two vectors (None for NA)."""
-    if y is NULL:
-        # (a data frame alone is R's correlation matrix of its columns, which Rill doesn't compute yet (a numeric
-        # matrix is _matrix's); only a vector alone is R's error)
-        if (isinstance(x, (RVector, RList)) and x.attrs and ("dim" in x.attrs or "class" in x.attrs
-                                                             and "data.frame" in x.attrs["class"].data)):
-            # (a matrix or data frame that isn't all numbers or logicals is R's own error, caught as any is; a
-            # data frame with no rows is R's matrix of NAs, whatever its columns' types, so it is refused too)
-            frame = isinstance(x, RList) and "dim" not in x.attrs
-            cols = x.data if frame else [x]
-            empty_frame = frame and all(isinstance(c, (RVector, RList)) and len(c.data) == 0 for c in cols)
-            if not empty_frame and not all(isinstance(c, RVector) and c.type in ("logical", "integer", "double") and not _is_factor(c)
-                       for c in cols):
-                raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
-            _missing_observations(x, frame, cols, empty_frame, use, call)
-            raise NotSupported("cor() and cov() of a matrix or data frame")
+    """cov(x, y) or cor(x, y) of two vectors, or of x alone (y NULL) when x is no matrix.  A data frame, or a matrix
+    beside another value: R's errors, else refused (a data frame alone: dfops.py then gives its matrix)."""
+    if y is NULL and not _is_frame(x):
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
-    xs, ys = _pair_values(x, "x", call), _pair_values(y, "y", call)
-    if method != "pearson" and use not in ("everything", "all.obs"):
-        # (the rank methods drop incomplete pairs first, by R's own cbind and complete.cases)
-        if len(xs) != len(ys):
-            raise NotSupported("cor(method = \"%s\") of vectors of different lengths with use = \"%s\"" % (method, use))
-        if not xs and use == "pairwise.complete.obs":
-            raise RError("both 'x' and 'y' must be non-empty", call)
-    if len(xs) != len(ys):
-        raise RError("incompatible dimensions", call)
-    if not xs and use in ("all.obs", "pairwise.complete.obs"):
-        raise RError("'x' is empty", call)
-    with mem.reserve(1, "double", (2 * len(xs), "double"), extra_bytes=2 * len(xs) * INTEGER_BYTES):
-        pairs = list(zip(xs, ys))
-        incomplete = any(_missing(a) or _missing(b) for a, b in pairs)
-        if incomplete:
-            if use == "all.obs":
-                raise RError("missing observations in cov/cor", call)
-            if use == "everything":
-                return RVector("double", [None])
-            pairs = [(a, b) for a, b in pairs if not (_missing(a) or _missing(b))]
-        if not pairs and use == "complete.obs":
-            raise RError("no complete element pairs", call)
-        n = len(pairs)
-        if n < 2:
-            return RVector("double", [None])
-        xs, ys = [a for a, _ in pairs], [b for _, b in pairs]
-        if method == "spearman":
-            xs, ys = _ranks(xs), _ranks(ys)
-        if method == "kendall":
-            v = (kendall_correlation if cor else kendall_covariance)(xs, ys)
-        else:
-            v = (column_correlation if cor else column_covariance)([float(a) for a in xs], [float(b) for b in ys])
-        if v is None:
-            sess.warn("the standard deviation is zero", call)
-        return RVector("double", [v])
+    _need_numeric(x, "x", cor, call)
+    if y is not NULL:
+        _need_numeric(y, "y", cor, call)
+    _need_pearson(use, method, cor, call)
+    alone = y is NULL
+    missing, _, gone = _checked(sess, call, x, None if alone else y, use, method, cor)
+    if alone:
+        raise NotSupported("cor() and cov() of a data frame")
+    for v in (x, y):
+        if _is_frame(v) or _is_matrix(v):
+            raise NotSupported("cor() and cov() of a %s and another value" % ("data frame" if _is_frame(v) else "matrix"))
+    held = [(len(v.data), "double") for v in (x, y)] + ([(2 * len(gone), "double")] if gone else [])
+    if method == "spearman":
+        # (the ranks and the order they are read in)
+        held += held[:2] + [(max(len(x.data), len(y.data)), "integer")]
+    with mem.reserve(1, "double", *held, extra_bytes=(len(x.data) + len(y.data)) * INTEGER_BYTES):
+        xs, ys = _numeric_elements(x), _numeric_elements(y)
+        if gone is not None:
+            xs, ys = ([e for i, e in enumerate(v) if i not in gone] for v in (xs, ys))
+            missing = _any_missing(RVector("double", xs)) or _any_missing(RVector("double", ys))
+        return _pair(sess, call, xs, ys, missing, use, method, cor)
+
+
+def _need_pearson(use, method, cor, call):
+    if use == PAIRWISE and method != "pearson" and not cor:
+        raise RError("cannot handle 'pairwise.complete.obs'", call)
 
 
 def _cor_cov(cor):
-    fn = "cor" if cor else "cov"
-
     def f(sess, call, args):
-        use = _arg(args, "use")
-        use = "everything" if use is MISSING else _use(use, call)
-        method = _cor_method(_arg(args, "method"), fn)
-        if not cor and method != "pearson" and use == "pairwise.complete.obs":
-            raise RError("cannot handle 'pairwise.complete.obs'", call)
+        use = _use(_arg(args, "use"), call)
+        method = _cor_method(_arg(args, "method"))
         x, y = _arg(args, "x"), _arg(args, "y", NULL)
-        if y is NULL and isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
-            return _matrix(sess, call, x, use, method, cor)
-        return _two(sess, call, x, y, use, method, cor)
+        return _matrix(sess, call, x, use, method, cor) if y is NULL and _is_matrix(x) else \
+            _two(sess, call, x, y, use, method, cor)
     return f
 
 
 def _matrix(sess, call, x, use, method, cor):
-    """cor(m) or cov(m) of a numeric matrix, a p x p matrix with the columns' names on both sides; Pearson's, with no NA,
-    only."""
-    from .mat import dims
-    d = dims(x)
-    # (R's own errors come before any refusal, so they stay catchable, R 4.5.3: a character matrix is "'x' must be
-    # numeric" in cor() and cov()'s check "is.numeric(x) || is.logical(x) is not TRUE"; then R's errors for missing
-    # observations, whatever the method: _missing_observations)
-    plain = d is not None and not set(x.attrs) - {"dim", "dimnames"}
-    if plain and x.type == "character":
-        raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
-    if plain and x.type in ("logical", "integer", "double"):
-        # (and R's errors for missing observations: no elements, an NA or NaN with use = "all.obs", no complete row
-        # with use = "complete.obs")
-        _missing_observations(x, False, [x], False, use, call)
-    if d is None or x.type not in ("logical", "integer", "double") or set(x.attrs) - {"dim", "dimnames"}:
-        raise NotSupported("cor() and cov() of this kind of matrix")
+    """cor(x) or cov(x) of a matrix x."""
+    _need_numeric(x, "x", cor, call)
+    _need_pearson(use, method, cor, call)
+    missing, complete, _ = _checked(sess, call, x, None, use, method, cor)
+    nr, nc = _shape(x)
+    if use == PAIRWISE:
+        raise NotSupported('cor() and cov() of a matrix with use = "pairwise.complete.obs"')
+    if not nr * nc or missing and not complete and use == "na.or.complete":
+        with mem.reserve(nc * nc, "double"):
+            return RVector("double", [None] * (nc * nc), _both_names(x, nc))
     if method != "pearson":
-        raise NotSupported("cor() and cov() of a matrix with method = \"%s\"" % method)
-    nr, nc = d
-    if any(e is None or e != e for e in x.data):
+        raise NotSupported('cor() and cov() of a matrix with method = "%s"' % method)
+    if not missing:
+        return column_matrix(sess, call, x, cor)
+    if use != "everything":
         raise NotSupported("cor() and cov() of a matrix with NA or NaN")
-    if use == "pairwise.complete.obs":
-        # (R 4.5.3 gives a constant column's own correlation NA there, not 1: not fitted)
-        raise NotSupported("cor() and cov() of a matrix with use = \"pairwise.complete.obs\"")
-    if nc == 0 or (nr == 0 and use != "everything"):
-        # (no columns is a 0 x 0 matrix, or R's "'x' is empty" with use = "all.obs": not fitted)
-        raise NotSupported("cor() and cov() of a matrix with no rows or no columns")
-    return column_matrix(sess, call, x, cor)
+    # (the columns without a missing value as if they were alone; NA for each pair with another one, but a column's
+    # correlation with itself is 1 when there are two rows)
+    good = [j for j in range(nc) if not any(_missing(x.data[k]) for k in range(j * nr, (j + 1) * nr))]
+    k = len(good)
+    with mem.reserve(nc * nc, "double", (nr * k, x.type), (nc, "integer")):
+        out = [None] * (nc * nc)
+        if cor and nr > 1:
+            out[::nc + 1] = [1.0] * nc
+        if good:
+            part = RVector(x.type, [x.data[i] for j in good for i in range(j * nr, (j + 1) * nr)],
+                           {"dim": RVector("integer", [nr, k])})
+            values = column_matrix(sess, call, part, cor).data
+            # (R 4.5.3 warns for the only column without missing values, a constant one, when it isn't the first:
+            # stats/test_21.R, matrix-constant-alone and matrix-constant-last)
+            if cor and nr > 1 and k == 1 and good[0] and min(part.data) == max(part.data) and not math.isinf(part.data[0]):
+                sess.warn("the standard deviation is zero", call)
+            for a, i in enumerate(good):
+                for b, j in enumerate(good):
+                    out[i + j * nc] = values[a + b * k]
+        return RVector("double", out, _both_names(x, nc))
 
 
 cor = _cor_cov(True)
@@ -941,17 +1048,14 @@ cov = _cor_cov(False)
 
 
 def sd(sess, call, args):
-    na_rm = _var_args(args, "sd")
+    na_rm = _na_rm(args)
     x = _arg(args, "x")
     if x is NULL:
         x = RVector("double", [])
-    try:
-        vals = _var_values(sess, x, PLAIN)
-    except RError as err:
-        err.frames = ("sd", "var")
-        raise
-    with mem.reserve(1, "double", (len(vals), "double"), extra_bytes=len(vals) * INTEGER_BYTES):
-        return RVector("double", [_of_one_vector(vals, na_rm, column_sd)])
+    if not isinstance(x, (RVector, RList)) or isinstance(x, RList) and x.attrs and set(x.attrs) - {"names"}:
+        raise NotSupported("sd() of this kind of value")
+    with mem.reserve(1, "double", (len(x.data), "double"), extra_bytes=len(x.data) * INTEGER_BYTES):
+        return RVector("double", [_of_one_vector(_var_values(sess, x, PLAIN), na_rm, column_sd)])
 
 
 # ---------------------------------------------------------------- fivenum, IQR and mad
