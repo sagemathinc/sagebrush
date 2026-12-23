@@ -8,6 +8,7 @@ from _pyjs_types import stands_for_c as _stands_for_c
 from numpy import _builtins, _np, _operator, asarray, empty, generic, ndarray
 
 _dtype = np.dtype
+_OBJECT = _dtype(object)
 
 
 # ------------------------------------------------------------------ arithmetic of objects
@@ -78,6 +79,19 @@ def _in_doubles(x):
     return -2 ** 63 <= x < 2 ** 63 if isinstance(x, int) else not np._arange_object(x)
 
 
+def _is_number(x):
+    # (a number, an array of numbers among them: no object, text or sequence)
+    if isinstance(x, (int, float)):
+        return True
+    if isinstance(x, (ndarray, generic)):
+        return x.dtype.kind not in "OUS"
+    return not (x is None or isinstance(x, (str, bytes, list, tuple)) or np._arange_object(x))
+
+
+def _has_axes(x):
+    return isinstance(x, ndarray) and x.ndim > 0
+
+
 def _is_complex(x):
     return isinstance(x, complex) or isinstance(x, (generic, ndarray)) and x.dtype.kind == "c"
 
@@ -98,11 +112,11 @@ def _range_type(operands):
     return _dtype(r)
 
 
-def _length(start, stop, step, cplx):
+def _length(start, stop, step, cplx, warned):
     # (NumPy's _calc_length: ceil((stop - start) / step) in the operands' own arithmetic, wrapping in a narrow or
-    # unsigned type, so arange(np.uint8(3), np.uint8(1), -1) is empty; and the second sample, start + step)
+    # unsigned type, so arange(np.uint8(3), np.uint8(1), -1) is empty; and the second sample, start + step; its
+    # warnings are added to warned)
     span = _sub(stop, start)
-    warned = []
     if isinstance(span, np.integer) and span.dtype.itemsize < 8 and int(span) != int(stop) - int(start):
         warned.append(("scalar subtract", {"over": True}))
     nonzero = _builtins.bool(span != 0)
@@ -113,7 +127,7 @@ def _length(start, stop, step, cplx):
     if divides and not isinstance(span, ndarray) and step == 0:
         # (a NumPy zero divides to an infinity, or for no span to nan, with its warning)
         warned.append(("scalar divide", {"divide": nonzero, "invalid": not nonzero}))
-        return None, None, warned, "Maximum allowed size exceeded" if nonzero else "arange: cannot compute length"
+        return None, None, "Maximum allowed size exceeded" if nonzero else "arange: cannot compute length"
     q = _div(span, step)
     if _is_complex(q):
         raise TypeError("must be real number, not complex")
@@ -123,16 +137,27 @@ def _length(start, stop, step, cplx):
         # (a quotient that underflows from a nonzero span: 1 element, or 0 if negative)
         n = 0 if _math.copysign(1.0, v) < 0 else 1
     elif v != v:
-        return None, None, warned, "arange: cannot compute length"
+        return None, None, "arange: cannot compute length"
     else:
         n = _math.ceil(v) if _math.isfinite(v) else v
         if not -2 ** 63 <= n < 2 ** 63:
-            return None, None, warned, "Maximum allowed size exceeded"
-    return (n, _add(start, step), warned, None) if n > 0 else (0, None, warned, None)
+            return None, None, "Maximum allowed size exceeded"
+    if n <= 0:
+        return 0, None, None
+    second = None
+    try:
+        second = _add(start, step)
+    except NotImplementedError:
+        # (a value no array holds here: refused only if it is an element)
+        if n > 1:
+            raise
+    if isinstance(second, np.integer) and int(second) != int(start) + int(step):
+        warned.append(("scalar add", {"over": True}))
+    return n, second, None
 
 
 @_stands_for_c
-def arange(start, stop, step, dtype):
+def arange(start, stop, step, dtype, device=None, like=None):
     """np.arange of operands that are not all plain Python numbers, as NumPy's PyArray_ArangeObj: the length ceil((stop -
     start) / step) in the operands' own arithmetic; of numbers their common type with int64, of objects dtype object,
     unless given; the first two samples start and start + step, set as items; the rest as NumPy's fill: an object
@@ -141,33 +166,40 @@ def arange(start, stop, step, dtype):
         step = 1
     if stop is None:
         stop, start = start, 0
-    dt = None if dtype is None else np._array_dtype(dtype)
+    # (a DType class is object here, as np.dtype reads it)
+    dt = None if dtype is None else dtype if isinstance(dtype, type) else np._array_dtype(dtype)
     if dt is not None:
         dt = _dtype(dt)
+    elif np._arange_object(start):
+        dt = _OBJECT
+    if device is not None or like is not None:
+        np._check_device(device)
+        np._check_like(like)
     # (ints no double holds, into a float dtype: below, their span and second sample exact)
-    wide = dt is not None and dt.kind in "fc" and _builtins.any(isinstance(x, int) and _builtins.abs(x) > 2 ** 52
+    wide = dt is not None and dt.kind in "fc" and _builtins.any(isinstance(x, int) and not -2 ** 52 <= x <= 2 ** 52
                                                                for x in (start, stop, step))
-    v = None if wide else _as_ints(start, stop, step)
+    objects = dt is not None and dt.kind == "O"
+    v = None if wide or objects else _as_ints(start, stop, step)
     if v is not None:
         return _np.arange(v[0], v[1], v[2], dt)
-    if not wide and _in_doubles(start) and _in_doubles(stop) and _in_doubles(step) and step != 0:
+    if not wide and not objects and _in_doubles(start) and _in_doubles(stop) and _in_doubles(step) and step != 0:
         return _np.arange(start, stop, step, dt)
-    numbers = not _builtins.any(np._arange_object(x) or x is None or isinstance(x, (str, bytes, list, tuple))
-                                for x in (start, stop, step))
-    if numbers and (_is_complex(start) or _is_complex(stop) or _is_complex(step)):
+    numbers = _is_number(start) and _is_number(stop) and _is_number(step)
+    if numbers and not objects and (_is_complex(start) or _is_complex(stop) or _is_complex(step)):
         return _np.arange(start, stop, step, dt)
-    if not numbers and _builtins.any(isinstance(x, ndarray) and x.ndim for x in (start, stop, step)):
+    if not numbers and (_has_axes(start) or _has_axes(stop) or _has_axes(step)):
         raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
     if dt is None:
         dt = _range_type((start, stop, step))
     elif dt.kind in "US":
         raise TypeError("arange() not supported for inputs with DType %s." % type(dt))
+    warned = []
     try:
-        n, second, warned, refused = _length(start, stop, step, dt.kind == "c")
+        n, second, refused = _length(start, stop, step, dt.kind == "c", warned)
     except OverflowError:
         # (a quotient past a double's range, as Fraction(10**400), or an operand past another's type, as -1 beside
         # np.uint64(3): NumPy's size error, of either sign)
-        n, second, warned, refused = None, None, (), "Maximum allowed size exceeded"
+        n, second, refused = None, None, "Maximum allowed size exceeded"
     for name, flags in warned:
         np._fp_report(name, **flags)
     if refused is not None:
@@ -177,6 +209,10 @@ def arange(start, stop, step, dtype):
     if dt.kind == "b" and n > 2:
         raise TypeError("arange() is only supported for booleans when the result has at most length 2.")
     out = empty(n, dt)
+    if dt.kind in "iu":
+        # (a NumPy integer set as a Python one, checked)
+        start = int(start) if isinstance(start, np.integer) else start
+        second = int(second) if isinstance(second, np.integer) else second
     # (a float dtype's item read once, by float(), as NumPy's setitem reads it)
     out[0] = float(start) if dt.kind == "f" else start
     if n > 1:
@@ -185,9 +221,14 @@ def arange(start, stop, step, dtype):
         if dt.kind == "O":
             delta = _sub(second, start)
             cur = _add(start, delta)
-            for i in range(2, n):
-                cur = _add(cur, delta)
-                out[i] = cur
+            if isinstance(delta, (generic, ndarray)) or isinstance(cur, (generic, ndarray)):
+                for i in range(2, n):
+                    cur = _add(cur, delta)
+                    out[i] = cur
+            else:
+                for i in range(2, n):
+                    cur = cur + delta
+                    out[i] = cur
         else:
             delta = out[1:2] - out[0:1]
             # (the indices in dt itself when it holds them all exactly, so a narrow output, as uint8, needs no int64
@@ -211,8 +252,11 @@ def _object_array(values, shape):
 def linspace(start, stop, num, endpoint, dtype, axis):
     """np.linspace of endpoints that make an object array, a Fraction or a Decimal: NumPy's linspace step for step
     (numpy/_core/function_base.py, BSD-3-Clause), each sample in the endpoints' own arithmetic: (samples, step)"""
+    if axis is None:
+        np._normalize_axis_tuple(axis, 1, "destination")
     div = num - 1 if endpoint else num
-    ends = [asarray(x).astype(object) for x in (stop, start)]
+    # (an np.int64 as its Python int, which an object array holds at any size)
+    ends = [np.array(int(x), object) if isinstance(x, np.integer) else asarray(x).astype(object) for x in (stop, start)]
     shape = np.broadcast_shapes(*[x.shape for x in ends])
     stop, start = [np.broadcast_to(x, shape).ravel().tolist() for x in ends]
     delta = [b - a for a, b in zip(start, stop)]
@@ -266,34 +310,65 @@ def _c_int(x):
     return x
 
 
-def _is_nested(x):
-    return isinstance(x, (list, tuple, range)) or isinstance(x, ndarray) and x.ndim > 0
+def _items(x):
+    # (the parts of x one dimension down, or None for a value: what np.array takes as a sequence, a buffer's items)
+    if isinstance(x, (list, tuple, range)) and not hasattr(x, "__array__") or isinstance(x, ndarray) and x.ndim > 0:
+        return x
+    t = type(x)
+    if hasattr(t, "__getitem__") and hasattr(t, "__len__") and not isinstance(x, (str, bytes, dict, generic, ndarray)) \
+            or hasattr(x, "__array__"):
+        r = asarray(x)
+        if r.ndim > 0:
+            return r
+    return None
 
 
-def array_ndmax(a, dtype, copy, order, ndmin, ndmax):
-    """np.array with ndmax=, the most dimensions its data's nesting gives: deeper data is refused, or for dtype object
-    kept as its elements"""
+def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
+    """np.array with ndmax=, the most dimensions its data's nesting gives (deeper data is refused, or for dtype object
+    kept as its elements), or like="""
     ndmin, ndmax = _c_int(ndmin), _c_int(ndmax)
+    if isinstance(copy, str) or dtype is not None:
+        # (the arguments refused before the data is read)
+        _np.array((), dtype, copy if isinstance(copy, str) else None, 0, order)
+    np._check_like(like)
     if not 0 <= ndmax <= 64:
         raise ValueError("ndmax must be in the range [0, NPY_MAXDIMS (64)] ")
     if ndmin > ndmax:
         raise ValueError("ndmin must be <= ndmax (%d)" % ndmax)
-    if not isinstance(a, (list, tuple, range)) or hasattr(a, "__array__"):
+    if ndmax == 64 or isinstance(a, (ndarray, generic, str, bytes, int, float, complex)) or hasattr(a, "__array__"):
         return _np.array(a, dtype, copy, ndmin, order)
-    level, shape = [a], ()
+    top = _items(a)
+    if ndmax == 0 and isinstance(a, (bytearray, memoryview)):
+        raise ValueError("object too deep for desired array")
+    if top is None:
+        return _np.array(a, dtype, copy, ndmin, order)
+    level, shape = [a if top is a else top], ()
     objects = dtype is not None and _dtype(dtype).kind == "O"
-    while len(shape) < ndmax and level and _builtins.all(_is_nested(x) for x in level) \
-            and len({len(x) for x in level}) == 1:
-        shape += (len(level[0]),)
-        level = [y for x in level for y in x]
-    if len(shape) == ndmax and _builtins.any(_is_nested(x) for x in level):
+    while len(shape) < ndmax and level:
+        parts = [_items(x) for x in level]
+        if _builtins.any(x is None for x in parts) or len({len(x) for x in parts}) != 1:
+            break
+        shape += (len(parts[0]),)
+        level = [y for x in parts for y in x]
+    if len(shape) == ndmax and _builtins.any(_items(x) is not None for x in level):
         if not objects:
             raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum "
                              "number of dimension of %d." % ndmax)
         if copy is False:
             return _np.array(a, dtype, copy, ndmin, order)
-        a, copy = _object_array(level, shape), None
+        a, copy = _object_array(level if shape else [a], shape), None
     return _np.array(a, dtype, copy, ndmin, order)
+
+
+def check_shape(dims, dtype):
+    """np.empty's refusals of a shape, without the array"""
+    size = dtype.itemsize or 1
+    for n in dims:
+        if n < 0:
+            raise ValueError("negative dimensions are not allowed")
+        size *= n or 1
+    if size >= 2 ** 63:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
 
 
 def eye(N, M, k, dtype, order, device, like):

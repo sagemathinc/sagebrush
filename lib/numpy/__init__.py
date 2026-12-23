@@ -892,7 +892,7 @@ _np.register_scalar("complex64", complex64)
 _QUICK_DTYPES = {}
 for _name in (None, _builtins.float, _builtins.int, _builtins.bool, _builtins.complex, float64, float32, int64, int32, uint8, bool_,
               complex128, "float", "int", "float64", "float32", "int64", "int32", "uint8", "bool", "complex", "complex128", "f8", "f4",
-              "i8", "i4", "u1"):
+              "i8", "i4", "u1", _builtins.object):
     _QUICK_DTYPES[_name] = _dtype_of("float64" if _name is None else _name)
 _np.register_str(str_)
 
@@ -1082,9 +1082,10 @@ def result_type(*arrays_and_dtypes):
 
 
 def promote_types(type1, type2):
+    a, b = dtype(type1), dtype(type2)
     if type1 is None or type2 is None:
         raise TypeError("did not understand one of the types")
-    return _np.result_type(dtype(type1), dtype(type2))
+    return _np.result_type(a, b)
 
 
 _CASTINGS = ("no", "equiv", "safe", "same_kind", "unsafe")
@@ -1183,21 +1184,32 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
     # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
     # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
     # no ndarray subclasses here)
-    if like is not None or ndmax != 64:
-        _check_like(like)
+    if dtype is not None:
+        t = type(dtype)
+        d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
+        dtype = d if d is not None else _array_dtype(dtype)
+    if order is not _ORDER_K and not (type(order) is str and order in _ORDERS):
+        order = _array_order(order)
+    if ndmax != 64 or like is not None:
         from numpy._creation import array_ndmax
-        return array_ndmax(object, _array_dtype(dtype), copy, _array_order(order), ndmin, ndmax)
-    return _np.array(object, None if dtype is None else _array_dtype(dtype), copy, ndmin,
-                     "K" if order is _ORDER_K else _array_order(order))
+        return array_ndmax(object, dtype, copy, order, ndmin, ndmax, like)
+    return _np.array(object, dtype, copy, ndmin, order)
 
 
 def asarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
+    if dtype is not None:
+        t = type(dtype)
+        d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
+        dtype = d if d is not None else _array_dtype(dtype)
     if device is not None or like is not None:
-        _check_like(like)
+        if dtype is not None:
+            _np_dtype(dtype)
+        order = _array_order(order)
         _check_device(device)
-    if dtype is None and order is None:
-        return _np.asarray(a, None, copy)
-    return _np.asarray(a, _array_dtype(dtype), copy, _array_order(order))
+        _check_like(like)
+    if order is None:
+        return _np.asarray(a, dtype, copy)
+    return _np.asarray(a, dtype, copy, _array_order(order))
 
 
 asanyarray = asarray
@@ -1449,6 +1461,9 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
                 fill_value = fill_value.item()
         elif t is not float and fill_value is not None \
                 and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray)):
+            # (NumPy makes the array first)
+            from numpy._creation import check_shape
+            check_shape(dims, dtype)
             if t is not type and not isinstance(fill_value, dict) \
                     and (hasattr(t, "__getitem__") and hasattr(t, "__len__") or hasattr(fill_value, "__array__")):
                 v = asarray(fill_value)
@@ -1479,6 +1494,9 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         # Decimal stays itself, into a string dtype a Fraction is its str.
         # Ragged data is NumPy's inhomogeneous-shape error. A list of plain
         # numbers is read by the runtime once, at no Python cost per item)
+        if _builtins.any([n < 0 or n > 2 ** 24 for n in dims]):
+            from numpy._creation import check_shape
+            check_shape(dims, dtype)
         held = _np.holds_object_item(fill_value)
         fill_value = _np.objects_discovered(fill_value) if held else asarray(fill_value)
     else:
@@ -1601,29 +1619,40 @@ class _NoValueType:
 _NoValue = _NoValueType()
 
 
+_OBJECTS = frozenset([object, "O", "object", _dtype_of(object)])
+
+
 def arange(start=_NoValue, stop=_NoValue, step=None, dtype=None, *, device=None, like=None):
-    # (Python numbers, the usual operands, first: floats, and ints a double holds)
+    # (the usual operands first: floats, and ints a double holds, into a real dtype)
     if device is None and like is None:
-        a = start
+        a, b, c, d = start, stop, step, dtype
         t = type(a)
-        if t is int64 and stop is _NoValue:
+        if t is int64:
             a = _builtins.int(a)
             t = _builtins.int
-        if (t is _builtins.int and -2 ** 52 < a < 2 ** 52 or t is _builtins.float) and (dtype is None or type(dtype) is type or type(dtype) is str):
-            if stop is _NoValue:
-                if step is None:
-                    return _np.arange(a, None, None, dtype)
+        if t is _builtins.int and -2 ** 52 < a < 2 ** 52 or t is _builtins.float or t is float64:
+            if d is not None:
+                t = type(d)
+                if t is type or t is str:
+                    d = _QUICK_DTYPES.get(d) or d
+                elif not isinstance(d, _dtype_of):
+                    d = None
+                if d is None or d in _OBJECTS or type(d) is type and issubclass(d, _dtype_of):
+                    b = None  # (not here)
+            if b is _NoValue:
+                if c is None:
+                    return _np.arange(a, None, None, d)
             else:
-                t = type(stop)
-                if t is _builtins.int and -2 ** 52 < stop < 2 ** 52 or t is _builtins.float:
-                    if step is None:
-                        return _np.arange(a, stop, None, dtype)
-                    t = type(step)
-                    if step and (t is _builtins.float or t is _builtins.int and -2 ** 52 < step < 2 ** 52):
-                        return _np.arange(a, stop, step, dtype)
-    else:
-        _check_like(like)
-        _check_device(device)
+                t = type(b)
+                if t is int64:
+                    b = _builtins.int(b)
+                    t = _builtins.int
+                if t is _builtins.int and -2 ** 52 < b < 2 ** 52 or t is _builtins.float or t is float64:
+                    if c is None:
+                        return _np.arange(a, b, None, d)
+                    t = type(c)
+                    if c and (t is _builtins.float or t is float64 or t is _builtins.int and -2 ** 52 < c < 2 ** 52):
+                        return _np.arange(a, b, c, d)
     if stop is _NoValue:
         if start is _NoValue:
             raise TypeError("arange() requires stop to be specified.")
@@ -1631,7 +1660,7 @@ def arange(start=_NoValue, stop=_NoValue, step=None, dtype=None, *, device=None,
     elif start is _NoValue:
         start, stop = stop, None
     from numpy._creation import arange
-    return arange(start, stop, step, dtype)
+    return arange(start, stop, step, dtype, device, like)
 
 
 def _linspace_wide(start, stop, dt):
@@ -1722,6 +1751,8 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
             unsupported = exc
     if computed.kind == "O" and (start is None or stop is None or _builtins.any(
             isinstance(x, ndarray) and x.dtype.kind == "O" for x in (start, stop))):
+        if unsupported is not None:
+            raise unsupported
         from numpy._creation import linspace
         a, step = linspace(start, stop, n, endpoint, dtype, axis)
         return (a, step) if retstep else a
@@ -1833,7 +1864,8 @@ def geomspace(start, stop, num=50, endpoint=True, dtype=None, axis=0):
     stop = asarray(stop)
     if (start == 0).any() or (stop == 0).any():
         raise ValueError("Geometric sequence cannot include zero")
-    dtype = _array_dtype(dtype)
+    if not isinstance(dtype, type):
+        dtype = _array_dtype(dtype)
     dt = result_type(start, stop, float(num), zeros((), dtype))
     dtype = dt if dtype is None else _dtype_of(dtype)
     # (a complex type for real endpoints of one sign: the samples are real, computed in the real type of the same
@@ -1888,12 +1920,19 @@ def geomspace(start, stop, num=50, endpoint=True, dtype=None, axis=0):
 
 def eye(N, M=None, k=0, dtype=float, order="C", *, device=None, like=None):
     if order == "C" and device is None and like is None:
-        return _np.eye(N, M, k, dtype if dtype is _builtins.float else _array_dtype(dtype))
+        if dtype is float:
+            return _np.eye(N, M, k, dtype)
+        t = type(dtype)
+        d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
+        if d is not None or not isinstance(dtype, (ndarray, bytes, tuple)):
+            return _np.eye(N, M, k, d if d is not None else _array_dtype(dtype))
     from numpy._creation import eye
     return eye(N, M, k, dtype, order, device, like)
 
 
 def identity(n, dtype=None, *, like=None):
+    if like is None and dtype is None:
+        return _np.eye(n, None, 0, _builtins.float)
     return eye(n, dtype=float if dtype is None else dtype, like=like)
 
 
@@ -6951,7 +6990,7 @@ def _shape_text(s):
 
 
 def broadcast_to(array, shape, subok=False):
-    a, target = asarray(array), tuple(shape) if iterable(shape) else (shape,)
+    a, target = asarray(array), (shape,) if isinstance(shape, int) else tuple(shape) if iterable(shape) else (shape,)
     # (NumPy's own refusals, in its order, #1908: its _broadcast_to's, then its iterator's, not the ufuncs')
     if not target and a.shape:
         raise ValueError("cannot broadcast a non-scalar to a scalar array")
@@ -8600,9 +8639,14 @@ def apply_along_axis(func1d, axis, arr, *args, **kwargs):
     return res
 
 
+_vectorize_type = None
+
+
 def vectorize(pyfunc=_NoValue, otypes=None, excluded=None, signature=None, *, doc=None, cache=False):
-    from numpy._vectorize import vectorize
-    return vectorize(pyfunc, otypes, doc, excluded, cache, signature)
+    global _vectorize_type
+    if _vectorize_type is None:
+        from numpy._vectorize import vectorize as _vectorize_type
+    return _vectorize_type(pyfunc, otypes, doc, excluded, cache, signature)
 
 
 def piecewise(x, condlist, funclist, *args, **kw):
@@ -9613,7 +9657,7 @@ def frombuffer(buffer, dtype=float, count=-1, offset=0, *, like=None):
     buffer, its base the bytes or a memoryview of the buffer, as NumPy's."""
     if like is not None:
         _check_like(like)
-    if not isinstance(buffer, (bytes, memoryview)):
+    if type(buffer) is not bytes and not isinstance(buffer, (bytes, memoryview)):
         try:
             buffer = memoryview(buffer)
         except TypeError:
