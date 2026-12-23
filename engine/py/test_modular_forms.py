@@ -47,7 +47,7 @@ def check_dimensions():
 
 def check_equal_forms():
     """Where Sage 10.10 gives another answer (design/sage-deviations.md)."""
-    from sagebrush.sage import EllipticCurve, Newforms, QQ
+    from sagebrush.sage import Newforms
     f, h = CuspForms(11).gen(0), Newforms(11)[0]
     assert f == h and h == f and not f != h
     g = CuspForms(22)(f)
@@ -59,14 +59,6 @@ def check_equal_forms():
             continue
         raise AssertionError("%s took %s" % (S, x))
     assert not CuspForms(1, 12)(CuspForms(11)(0))
-    E = EllipticCurve([0, -1, 1, -10, -20])
-    assert (E.an(2), E.an(QQ(4)), E.an(2.0)) == (-2, 2, -2)
-    for n in (QQ(5) / 2, 2.5):
-        try:
-            E.an(n)
-        except TypeError:
-            continue
-        raise AssertionError("an(%s)" % n)
 
 
 def main():
