@@ -142,6 +142,16 @@ test("nested for loops: 89 levels (87 in a function) are translated and 100 refu
   }
 });
 
+// (Magma's traceback shows the references otherwise)
+test("a witness that finds nothing unassigns every reference to its variable: a read through another is Magma's error", () => {
+  const run = (call: string) => spawnSync(process.execPath, [CLI, "--magma"], { encoding: "utf8", input:
+    `procedure P(~a, ~b)\n  ok := exists(a){t : t in [1] | false};\n  c := b;\n  print "after", c;\nend procedure;\nx := 5; y := 6;\n${call}\n` });
+  const same = run("P(~x, ~x);").stdout;
+  assert.match(same, /Runtime error: Variable 'b' has not been initialized/);
+  assert.doesNotMatch(same, /after/);
+  assert.equal(run("P(~x, ~y);").stdout, "after 6\n");
+});
+
 test("malformed Magma, through the CLI: the lone quote ends in a small heap with Magma's words", () => {
   const dir = mkdtempSync(join(tmpdir(), "magma-malformed-"));
   try {

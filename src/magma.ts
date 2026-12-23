@@ -996,6 +996,7 @@ class Parser {
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
   private witnessDepths: number[] = [];
+  private witnessToks: Tok[][] = []; // and those witnesses, at the same index
   // the function literal an assignment names (its token's index and the variable's Magma name)
   private fnLabel: { i: number; name: string } | null = null;
   // the calls parsed so far (a call's "(", an application's @ or a preimage's @@): Parser.chain
@@ -1018,10 +1019,16 @@ class Parser {
     return `\u0000${kind}${k}\u0000`;
   }
 
-  /** Marks the reads uses[from, to) of the given names as bound. */
-  bindUses(from: number, to: number, names: Iterable<string>) {
+  /** Marks the reads uses[from, to) of the given names as bound; those of a name in `renamed` that nothing inside
+   * has bound read its Python name there. */
+  bindUses(from: number, to: number, names: Iterable<string>, renamed?: Map<string, string>) {
     const set = new Set(names);
-    for (let k = from; k < to; k++) if (set.has(this.uses[k].name)) this.uses[k].bound = true;
+    for (const u of this.uses.slice(from, to)) {
+      if (!set.has(u.name)) continue;
+      const py = u.bound || !["r", "a", "s"].includes(u.kind) ? undefined : renamed?.get(u.name);
+      u.bound = true;
+      if (py) u.name = py;
+    }
   }
 
   /** The free variables (the snapshots to take) of a rule parsed by
@@ -1444,11 +1451,17 @@ class Parser {
     this.block(() => fn.refs.forEach((r, j) => { if (j !== k) this.emit(`if _mal[${j}] == _mal[${k}]: ${r} = ${py}`); }));
   }
 
+  /** The references of the procedure being parsed, when it has two or more and a := here binds in its own scope. */
+  aliasedRefs(): string[] {
+    const fn = this.fns[this.fns.length - 1];
+    return fn?.procedure && fn.depth === this.capturing && fn.refs.length > 1 ? fn.refs : [];
+  }
+
   /** wrote()'s writes for a witness, in the expression that assigns it (after "(py := ...)"): the references the call
    * passed the same variable at take its value. */
   aliases(py: string): string {
-    const fn = this.fns[this.fns.length - 1], k = fn?.procedure && fn.depth === this.capturing ? fn.refs.indexOf(py) : -1;
-    return k < 0 ? "" : fn.refs.map((r, j) => (j === k ? "" : `, _mal is not None and _mal[${j}] == _mal[${k}] and [${r} := ${py}]`)).join("");
+    const refs = this.aliasedRefs(), k = refs.indexOf(py);
+    return k < 0 ? "" : refs.map((r, j) => (j === k ? "" : `, _mal is not None and _mal[${j}] == _mal[${k}] and [${r} := ${py}]`)).join("");
   }
 
   assign(lhs: Target[]) {
@@ -2614,7 +2627,10 @@ class Parser {
       const n = pyName(t.v);
       const r = (this.capturing || this.compRead) ? this.useVar(n, "r", t) : n;
       // (a witness exists(t){ } may have unassigned: Magma's error, not its old value)
-      return this.witnesses.has(t.v) ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
+      // (in a procedure, a reference too that another reference's witness may unassign: aliases)
+      const refs = this.aliasedRefs();
+      const mayLose = this.witnesses.has(t.v) || (refs.includes(n) && refs.some((v) => this.witnesses.has(magmaName(v))));
+      return mayLose ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
     }
     if (this.at("case")) {
       const saved = this.inCase;
@@ -2663,10 +2679,10 @@ class Parser {
     if (this.at("[*")) return this.listLiteral();
     if (this.eat("<")) {
       if (this.eat(">")) return "_m.MTuple([])";
-      const h0 = this.uses.length;
+      const h0 = this.uses.length, hw = this.witnessDepths.length;
       const parts = [this.tupleElem()];
       if (this.eat(":")) {
-        const { loops, cond } = this.comprehension(h0, ">", true);
+        const { loops, cond } = this.comprehension(h0, hw, ">", true);
         return `_m.MTuple(_m._collect((${parts[0]} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
       }
       while (this.eat(",")) parts.push(this.tupleElem());
@@ -2961,16 +2977,17 @@ class Parser {
   /** A comprehension's clauses after its ":" (x in S, y, z in T | cond) up
    * to `close`: its loops as Python's (the last clause the outermost: the
    * first variable varies fastest), and its condition.  h0: where the
-   * head's uses begin (its loop variables are bound there).  collect: it
+   * head's uses begin (its loop variables are bound there), w0 its
+   * witnesses (witnessDepths).  collect: it
    * builds a collection (not a quantifier's test), so that x, y in S
    * without a condition admits #S^2 elements before iterating
    * (HARD-FCC-1). */
-  comprehension(h0: number, close: string, collect = false): { loops: string; cond: string | null } {
-    const h1 = this.uses.length;
+  comprehension(h0: number, w0: number, close: string, collect = false): { loops: string; cond: string | null } {
+    const h1 = this.uses.length, w1 = this.witnessDepths.length;
     const loops: ((cond: boolean) => string)[] = [];
     const bound: string[] = [];
     const sets: { vars: string[]; from: number; to: number }[] = [];
-    const clauses: { vars: string[]; positions: string[]; set: string; from: number; to: number }[] = [];
+    const clauses: { vars: string[]; positions: string[]; set: string; from: number; to: number; w: number }[] = [];
     const r0 = this.uses.length;
     do {
       // An iteration error points at the binder, even when the clauses run in reverse order.
@@ -2982,7 +2999,7 @@ class Parser {
       } while (this.eat(","));
       bound.push(...vars);
       this.expect("in");
-      const from = this.uses.length;
+      const from = this.uses.length, w = this.witnessDepths.length;
       let set: string;
       this.compRead++;
       try {
@@ -2990,7 +3007,7 @@ class Parser {
       } finally {
         this.compRead--;
       }
-      clauses.push({ vars, positions, set, from, to: this.uses.length });
+      clauses.push({ vars, positions, set, from, to: this.uses.length, w });
       sets.push({ vars, from, to: this.uses.length });
     } while (this.eat(","));
     // A set sees the variables of the clauses after it (its outer loops),
@@ -3021,7 +3038,12 @@ class Parser {
         }
       }
     });
-    sets.forEach((st, k) => this.bindUses(st.from, st.to, sets.slice(k + 1).flatMap((t) => t.vars)));
+    // (a variable named as a reference of the procedure this is in gets a Python name of its own: a witness inside
+    // may write that reference, as another the call passed the same variable at (aliases), and Python refuses := to
+    // a comprehension's variable)
+    const refs = this.aliasedRefs();
+    const renamed = new Map([...new Set(bound)].filter((v) => refs.includes(v)).map((v) => [v, this.fresh(`_ml${v}_`)]));
+    sets.forEach((st, k) => this.bindUses(st.from, st.to, sets.slice(k + 1).flatMap((t) => t.vars), renamed));
     if (!this.capturing && !this.compRead) {
       // (a set reading its own variable reads its other names first, in their order, a nested comprehension's
       // reads from outside it too: an undeclared one is Magma's error, said before the statement runs, not the
@@ -3044,7 +3066,8 @@ class Parser {
       for (const c of clauses) c.set = this.resolveUses(c.set, r0, this.uses.length);
       this.uses.length = r0;
     }
-    for (const { vars, positions, set } of clauses) {
+    for (const { vars: names, positions, set } of clauses) {
+      const vars = names.map((v) => renamed.get(v) ?? v);
       // x, y in S: each over S (evaluated once), x the outer loop, as
       // Magma does ([ <a, b> : a, b in [1..2] ] is <1,1>, <1,2>, <2,1>, <2,2>)
       if (vars.length === 1) loops.push(() => `for ${vars[0]} in _m._iter(${set}, ${positions[0]})`);
@@ -3055,13 +3078,22 @@ class Parser {
           ...vars.map((v, i) => `for ${v} in _m._iter(${t}, ${positions[i]})`)].join(" "));
       }
     }
-    const c0 = this.uses.length;
+    const c0 = this.uses.length, wc = this.witnessDepths.length;
     const cond = this.eat("|") ? this.expr() : null;
     // the loop variables are bound in the head and the condition; a set
     // sees the variables of the loops after it (they are the outer
     // loops), not its own or those before it
-    this.bindUses(h0, h1, bound);
-    this.bindUses(c0, this.uses.length, bound);
+    // (a witness in the head or the condition can't be one of the variables, nor in a set its own variable or one of
+    // a clause after it)
+    for (let k = w0; k < this.witnessDepths.length; k++) {
+      if (this.witnessDepths[k] !== this.capturing) continue;
+      const set = k < w1 || k >= wc ? -1 : clauses.filter((c) => c.w <= k).length - 1;
+      const own = set < 0 ? bound : clauses.slice(set).flatMap((c) => c.vars);
+      const bad = this.witnessToks[k].find((w) => own.includes(pyName(w.v)));
+      if (bad) this.reject(bad, `Bad use of identifier '${bad.v}'`);
+    }
+    this.bindUses(h0, h1, bound, renamed);
+    this.bindUses(c0, this.uses.length, bound, renamed);
     this.expect(close);
     return { loops: loops.map((l) => l(cond !== null)).reverse().join(" "), cond };
   }
@@ -3093,14 +3125,15 @@ class Parser {
       this.expect(")");
     }
     this.expect("{");
-    const h0 = this.uses.length;
+    const h0 = this.uses.length, hw = this.witnessDepths.length;
     const head = this.expr();
     this.expect(":");
-    const { loops, cond } = this.comprehension(h0, "}");
+    const { loops, cond } = this.comprehension(h0, hw, "}");
     const test = cond ? `_m._bool(${cond})` : "True";
     if (!wit.length) return `${kw === "exists" ? "any" : "all"}(${test} ${loops})`;
     // the first witness (in a 1-tuple, so that any value is one), assigned
     // with := in the expression, only when there is one
+    this.witnessToks[this.witnessDepths.length] = wit;
     this.witnessDepths.push(this.capturing);
     const t = this.fresh();
     const found = `(${t} := _m._witness(((${head},) ${loops} if ${kw === "exists" ? test : `not ${test}`})))`;
@@ -3135,10 +3168,10 @@ class Parser {
     // (Magma's error points at the word rep)
     const open = this.next();
     this.expect("{");
-    const h0 = this.uses.length;
+    const h0 = this.uses.length, hw = this.witnessDepths.length;
     const head = this.expr();
     this.expect(":");
-    const { loops, cond } = this.comprehension(h0, "}");
+    const { loops, cond } = this.comprehension(h0, hw, "}");
     // (a condition that isn't a boolean is Magma's "Logical expected", at rep)
     const at = `(${open.line}, ${open.col})`;
     return `_m._rep((${head} ${loops}${cond ? ` if _m._rep_test(${cond}, ${at})` : ""}), ${at})`;
@@ -3149,10 +3182,10 @@ class Parser {
   listLiteral(): string {
     this.expect("[*");
     if (this.eat("*]")) return "_m._list([])";
-    const h0 = this.uses.length;
+    const h0 = this.uses.length, hw = this.witnessDepths.length;
     const first = this.expr();
     if (this.eat(":")) {
-      const { loops, cond } = this.comprehension(h0, "*]", true);
+      const { loops, cond } = this.comprehension(h0, hw, "*]", true);
       return `_m._list(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
     }
     const elems = [first];
@@ -3167,7 +3200,7 @@ class Parser {
     this.expect(open);
     if (this.eat(close)) return `${ctor}([])`;
     let universe = "None";
-    let h0 = this.uses.length;
+    let h0 = this.uses.length, hw = this.witnessDepths.length;
     let first = this.expr();
     // [ U | ... ]: a universe
     // (where the elements' witnesses begin: a collection whose elements bind names in this scope is evaluated in
@@ -3179,7 +3212,7 @@ class Parser {
       universe = first;
       if (this.eat(close)) return `${ctor}([], universe=${universe})`;
       h0 = this.uses.length;
-      w0 = this.witnessDepths.length;
+      w0 = hw = this.witnessDepths.length;
       first = this.expr();
     } else if (this.at("|") && this.at(close, 1)) {
       this.next();
@@ -3196,7 +3229,7 @@ class Parser {
     if (this.eat(":")) {
       // [ e : x in S, y in T | cond ]
       // (its elements through one bounded collector (HARD-FCC-1))
-      const { loops, cond } = this.comprehension(h0, close, true);
+      const { loops, cond } = this.comprehension(h0, hw, close, true);
       if (universe !== "None") {
         const tail = `${loops}${cond ? ` if _m._bool(${cond})` : ""}`;
         return this.inUniverse(ctor, universe, `_m._collect((_m._in_ctx(${first}) ${tail}))`, `_m._collect((${first} ${tail}))`, open, ot, w0, depth, true);
