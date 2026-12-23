@@ -26,8 +26,8 @@
 //!   same series (alternating, its terms below 1 in size); for t > 1,
 //!   E1(t) = e^{-t} g(t) where g(t) = e^t E1(t) is the even continued fraction
 //!   g(t) = 1/(t+1- 1^2/(t+3- 2^2/(t+5- ...)))
-//!   (A&S 5.1.22, in the form of Press et al., *Numerical Recipes*, 3rd ed.,
-//!   section 6.3), evaluated by the modified Lentz method; since e^{-t} = x,
+//!   (A&S 5.1.22; the even part of DLMF 6.9.1), evaluated backward from a
+//!   term whose number is known beforehand (PROVENANCE.md); since e^{-t} = x,
 //!   li(x) = -x g(t), which neither overflows nor underflows before x does.
 //!
 //! li(0) = 0, li(1) = -infinity, li(+infinity) = +infinity; li is NaN for
@@ -126,27 +126,37 @@ fn li_asymptotic(x: f64, l: f64) -> f64 {
     x / l * s.value()
 }
 
-/// g(t) = e^t E1(t) for t > 1: the even continued fraction, by Lentz.
+/// e^t E_1(t) for t > 1, by the even part of its continued fraction (A&S 5.1.22, DLMF 6.9.1):
+///     F = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - ...))),   b_n = t + 2n + 1,   c_n = n^2.
 fn e1_scaled(t: f64) -> f64 {
-    const FPMIN: f64 = 1e-300;
-    let mut b = t + 1.0;
-    let mut c = 1.0 / FPMIN;
-    let mut d = 1.0 / b;
-    let mut h = d;
-    let mut i = 1.0;
-    while i < 10_000.0 {
-        let a = -i * i;
-        b += 2.0;
-        d = 1.0 / (a * d + b);
-        c = b + a / c;
-        let del = c * d;
-        h *= del;
-        if (del - 1.0).abs() <= f64::EPSILON / 4.0 {
-            break;
-        }
-        i += 1.0;
+    if t > 1e17 {
+        return 1.0 / t; // F = 1/t - 1/t^2 + ...; the products below could overflow
     }
-    h
+    // The last partial denominator kept is b_N. With L_n the Laguerre polynomials the relative error of that is below
+    // (t + 1)/(t L_(N+1)(-t) sum_(k <= N+1) L_k(-t)), which decreases in t and is <= 2^-57 for this N.
+    let mut n = if t < 75.0 {
+        (114.0 / t + 5.95).floor()
+    } else if t < 305.0 {
+        5.0
+    } else {
+        3.0
+    };
+    // Backward: Q_N = b_N, Q_(N+1) = 1, Q_(n-1) = b_(n-1) Q_n - c_n Q_(n+1), down to Q_1. Then Q_n/Q_(n+1) is the
+    // tail b_n - c_(n+1)/(b_(n+1) - ...). For t >= 1, N <= 119 and the Q_n stay below 1e220.
+    // b_n = t + (2n + 1) is formed anew each time: counting b down would carry the rounding error of b_N into every b_n.
+    let (mut p, mut q) = (1.0, t + (2.0 * n + 1.0));
+    while n > 1.5 {
+        (p, q) = (q, (t + (2.0 * n - 1.0)) * q - n * n * p);
+        n -= 1.0;
+    }
+    // 1/F = b_0 - c_1 Q_2/Q_1 = t + (1 - Q_2/Q_1): only the last sum rounds noticeably.
+    let w = 1.0 - p / q;
+    let s = t + w;
+    let y = 1.0 / s;
+    if t < 3.0 {
+        return y - y * y * (w - (s - t)); // the rounding error of s, exact as 0 < w < 1 < t
+    }
+    y
 }
 
 /// The logarithmic integral li(x) = PV integral from 0 to x of dt / log t.
