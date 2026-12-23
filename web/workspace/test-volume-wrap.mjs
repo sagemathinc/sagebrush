@@ -66,10 +66,15 @@ const signed = async (account, b, over = {}) => verifyStrict(dev.raw, await volu
   for (const [col, over] of Object.entries({ account: { account: "x" }, "chain generation": { chainGeneration: "x" }, volume: { vid: "x" }, key_gen: { keyGen: 2 }, recipient_kind: { recipientKind: "device" }, recipient_id: { recipientId: "1" }, alg: { alg: 2 }, sealed: { sealed: new Uint8Array(93) }, commitment: { commitment: "x" }, signer: { signer: "x" } }))
     ok(!(await signed(c0.account, b, over)), `the signature covers the ${col}`);
   // (a caller that clears its key while the PUT is being made: the row still holds the key it was given, wrap and commitment)
-  const early = un(c0.mk), making = put(k0, early, firstSeen());
-  early.fill(0);
-  const whole = await making;
-  ok(whole.commitment === c0.commitment && hex(await openVolumeKey({ keys: k0, vid, rows: [whole], seen: firstSeen() })) === c0.mk, "the key cleared by its caller while the PUT is made: the row is of the key as it was given");
+  // (a Node Buffer too, whose slice() shares its memory; and one that is part of a larger buffer, the rest left alone)
+  const within = () => { const all = Buffer.alloc(80, 0xee); all.set(un(c0.mk), 8); return all.subarray(8, 72); };
+  for (const [what, make] of [["a Uint8Array", () => un(c0.mk)], ["a Buffer", () => Buffer.from(c0.mk, "hex")], ["part of a larger Buffer", within]]) for (const early of [false, true]) {
+    const mine = make(), making = put(k0, mine, firstSeen());
+    if (early) mine.fill(0);
+    const whole = await making;
+    ok(whole.commitment === c0.commitment && await why(async () => { if (hex(await openVolumeKey({ keys: k0, vid, rows: [whole], seen: firstSeen() })) !== c0.mk) throw new Error("another key"); }) === "opened", `the key given as ${what}${early ? ", cleared by its caller while the PUT is made" : ""}: the row is of that key`);
+    ok(hex(mine) === (early ? "00".repeat(64) : c0.mk) && (what !== "part of a larger Buffer" || Buffer.from(mine.buffer, mine.byteOffset - 8, 80).filter((x) => x === 0xee).length >= 16), `…and the caller's own bytes (${what}${early ? ", cleared" : ""}) are left as they were`);
+  }
   const again = await put(k7, await openVolumeKey({ keys: k0, vid, rows: [b], seen }), seen);
   ok(again.commitment === b.commitment && again.recipient_id === "7", "sealed again for a new epoch: the same commitment, its own row");
   // the old epoch's row survives: a device still on it opens the volume, and so does one on the new

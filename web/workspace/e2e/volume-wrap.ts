@@ -71,8 +71,9 @@ export async function volumeKeyPut(p: {
   const { account, epoch } = place(p.keys, p.vid);
   if (!(p.mk instanceof Uint8Array) || p.mk.length !== VOLUME_KEY) no("bad_input", `a volume key is ${VOLUME_KEY} bytes`);
   // (one copy, taken before anything is awaited, for the commitment and the wrap both: a caller that clears or reuses
-  // its buffer meanwhile would have them made of different keys, and a stored row is never replaced)
-  const mk = p.mk.slice();
+  // its buffer meanwhile would have them made of different keys, and a stored row is never replaced. Not slice(): a Node
+  // Buffer's shares its memory)
+  const mk = new Uint8Array(p.mk);
   let commitment: string, sealed: Uint8Array;
   try {
     commitment = await volumeKeyCommitment(account, p.vid, mk);
