@@ -230,3 +230,16 @@ show('t^2.0', lambda: t^2.0)
 show('t^RR(2)', lambda: t^RR(2))
 show("K(GF(25,'t0',modulus=K.residue_field().modulus()).gen())", lambda: K(GF(25,'t0',modulus=K.residue_field().modulus()).gen()))
 show('K(K.residue_field()(3))==3', lambda: K(K.residue_field()(3))==3)
+# coefficients known to different precisions
+P=Qp(5,4); y=P['y'].gen()
+for c in (-25, 175/3, 25*17, 25*19, 25/7, 125*3/11, 5*24, 625*2, 50/3, 5*312, 25*(5^4-1), 25*313):
+    show('modulus %s'%c, lambda: P.extension(y^2+P(c)*y-2,names='a').modulus(exact=True))
+for c in (P(25,3), P(25,4), P(75,3), P(-25,5), P(0,3), P(50/3,4),P(5,2),P(10,3)):
+    show('inexact %s'%c, lambda: (lambda E: (E.modulus(exact=True), E.precision_cap()))(P.extension(y^2+c*y-2,names='a')))
+show('((3*x-1)*(3*x-28)*(3*x-82)).roots(Qp(3,2))', lambda: ((3*x-1)*(3*x-28)*(3*x-82)).roots(Qp(3,2)))
+show('((3*x-1)*(3*x-28)*(3*x-82)).roots(Qp(3,3))', lambda: ((3*x-1)*(3*x-28)*(3*x-82)).roots(Qp(3,3)))
+show('((25*x-1)*(25*x-626)).roots(Qp(5,3))', lambda: ((25*x-1)*(25*x-626)).roots(Qp(5,3)))
+show('((25*x-1)*(25*x-126)).roots(Qp(5,3))', lambda: ((25*x-1)*(25*x-126)).roots(Qp(5,3)))
+show('((x-5)*(x-130)*(x-630)).roots(Qp(5,3))', lambda: ((x-5)*(x-130)*(x-630)).roots(Qp(5,3)))
+show('((x-25)*(x-150)).roots(Qp(5,1))', lambda: ((x-25)*(x-150)).roots(Qp(5,1)))
+show('((2*x-1)*(2*x-5)*(2*x+3)^2).roots(Qp(2,2))', lambda: ((2*x-1)*(2*x-5)*(2*x+3)^2).roots(Qp(2,2)))
