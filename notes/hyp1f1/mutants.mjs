@@ -1,14 +1,13 @@
 // node notes/hyp1f1/mutants.mjs, after building. Each mutant changes one
-// place in the kernel and runs the committed tests in its own process.
+// place in the kernel, compiles, runs the committed tests and puts the file back.
 // Expected to survive, being below 2e-13 in the value: those marked (=). Their
 // safeguards are not needed for the value or the estimates send it on.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 
 const K = "hyp1f1", B = "hyp1f1-big";
-export const mutants = [
+const mutants = [
   ["series: mass ignored", K, ["return result(s + err, EPS * (2 + 3 * mass / abs(s)), e);", "return result(s + err, s + err ? EPS * (2 + 3 * mass / abs(s)) : Infinity, e);"], ["return result(s + err, EPS * 2, e);", "return result(s + err, EPS * 2, e);"]],
   ["series: tail bound ignores the sign change of b", K, "  if (!(w > 0) || !(size < goal)) return false;", "  if (!(size < goal)) return false;\n  if (!(w > 0)) return n > z;"],
   ["series: tail ratio not bounded", K, "return q <= .5 || (q < .99 && size < .01 * goal);", "return true;"],
@@ -80,29 +79,26 @@ export const mutants = [
   ["big: powers in Stirling's series lose digits", B, "r = mul(r, r2, W);", "r = mul(r, r2, 40);"],
   ["big: work cap removed", B, "export const WORK_MAX = 150000;", "export const WORK_MAX = 1e12;"],
 ];
-if (process.env.CONFLUENT_MUTANT) {
-  const [, file, from, to] = mutants[+process.env.CONFLUENT_MUTANT - 1];
-  const require = createRequire("file://" + process.cwd() + "/package.json"), ts = require("typescript-api");
-  const Module = require("node:module"), target = process.cwd() + "/dist/src/runtime/" + file + ".js";
-  let src = readFileSync("src/runtime/" + file + ".ts", "utf8");
+let survived = 0;
+for (const [name, file, from, to] of mutants) {
+  const path = "src/runtime/" + file + ".ts", source = readFileSync(path, "utf8");
+  let text = source;
   for (const [i, f] of [from].flat().entries()) {
-    assert.equal(src.split(f).length, 2, "not unique: " + f);
-    src = src.replace(f, () => [to].flat()[i]);
+    assert.equal(source.split(f).length, 2, "does not apply once: " + name);
+    text = text.replace(f, () => [to].flat()[i]);
   }
-  const js = ts.transpile(src, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 });
-  const load = Module._extensions[".js"];
-  Module._extensions[".js"] = (m, name) => name === target ? m._compile(js, name) : load(m, name);
-} else if (process.argv[1]?.endsWith("mutants.mjs")) {
-  let survived = 0;
-  for (const [i, [name]] of mutants.entries()) {
-    const r = spawnSync(process.execPath, ["--import", import.meta.url, "dist/test/scipy-hyp1f1.test.js"], {
-      encoding: "utf8", env: { ...process.env, CONFLUENT_MUTANT: String(i + 1) }, timeout: 120000,
-    });
-    const failed = [...new Set(r.stdout.split("\n").filter(l => /^(✖|not ok)/.test(l) && !/failing/.test(l)).map(l => l.slice(0, 70)))];
-    if (/not unique/.test(r.stdout + r.stderr)) failed.push("MUTATION DOES NOT APPLY");
-    if (!/^# tests|^ℹ tests/m.test(r.stdout)) failed.push("NO TESTS RAN");
+  try {
+    writeFileSync(path, text);
+    // (a type error is no fault caught: the file is written all the same)
+    spawnSync("node_modules/.bin/tsc", ["-p", "."], { encoding: "utf8" });
+    const r = spawnSync(process.execPath, ["--test", "dist/test/scipy-hyp1f1.test.js"], { encoding: "utf8", timeout: 120000 });
+    const failed = [...new Set(r.stdout.split("\n").filter(l => /^✖/.test(l) && !/failing/.test(l)).map(l => l.slice(0, 70)))];
+    if (!/^ℹ tests/m.test(r.stdout)) failed.push("NO TESTS RAN");
     if (!r.status) ++survived;
     console.log(r.status ? "caught  " : "SURVIVED", name, "|", failed.slice(0, 2).join(" | "));
+  } finally {
+    writeFileSync(path, source);
   }
-  console.log(mutants.length, "mutants,", survived, "survived");
 }
+spawnSync("node_modules/.bin/tsc", ["-p", "."], { stdio: "inherit" });
+console.log(mutants.length, "mutants,", survived, "survived");
