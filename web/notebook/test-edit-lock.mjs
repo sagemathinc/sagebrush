@@ -107,6 +107,29 @@ window.run3 = async (how) => {
   await sleep(700);
   return { line, dropped, droppedLater, shown, still, deleted, reopened, saved };
 };
+// (locked before the drag's first frame, which dims the cell: it isn't left dimmed)
+window.run4 = async (how) => {
+  const nb = createNotebook(document.body.appendChild(document.createElement("div")), {});
+  await nb.attach({ load: async () => ({ name: "g", mode: "python", cells: [{ id: "a", type: "code", code: "1" }] }), save: async () => "saved" });
+  const frame = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  const el = nb.cells()[0].el, drag = (type) => el.querySelector(".gutter").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
+  drag("dragstart");
+  if (how === "readOnly") nb.setReadOnly(true); else if (how === "runOnly") nb.setRunOnly(true); else if (how === "hold") nb.lockEdits(true);
+  await frame();
+  const during = el.classList.contains("dragging");
+  drag("dragend");
+  if (how === "hold") nb.lockEdits(false); nb.setReadOnly(false); nb.setRunOnly(false);
+  await frame();
+  return { during, after: el.classList.contains("dragging") };
+};
+// (a file whose output's metadata nests thousands deep opens, and is saved as it was)
+window.run5 = async () => {
+  const deep = JSON.parse('{"x":'.repeat(10000) + "1" + "}".repeat(10000));
+  const nb = createNotebook(document.body.appendChild(document.createElement("div")), {});
+  await nb.attach({ load: async () => ({ name: "g", mode: "python", cells: [{ id: "a", type: "code", code: "42", outputs: [{ output_type: "display_data", data: { "text/plain": "42" }, metadata: deep }] }] }), save: async () => "saved" });
+  const c = nb.snapshot().cells[0];
+  return { shown: nb.cells()[0].out.textContent.includes("42"), same: JSON.stringify(c.outputs[0].metadata) === JSON.stringify(deep) };
+};
 window.ready = true;
 `;
 try {
@@ -157,6 +180,12 @@ try {
     check(g?.shown && !g.still && g.deleted === "1,2,3" && !g.reopened, `${how} begun with a cell's menu open: it closes, and its Delete deletes nothing`, g);
     check(g?.saved.every((s) => s === "1,2,3"), `${how}: nothing changed is saved`, g?.saved);
   }
+  for (const how of ["", "readOnly", "runOnly", "hold"]) {
+    const g = await ev(`window.run4(${J(how)})`, 30000);
+    check(g && g.during === !how && !g.after, `${how || "editable"}: a drag ${how ? "locked before its first frame leaves" : "dims its cell, and its end leaves"} no cell dimmed`, g);
+  }
+  const deep = await ev("window.run5()", 30000).catch((e) => String(e).slice(0, 300));
+  check(deep?.shown && deep?.same, "an output whose metadata nests 10,000 deep loads, and is kept as it was", deep);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
