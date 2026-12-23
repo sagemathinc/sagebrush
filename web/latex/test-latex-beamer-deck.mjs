@@ -208,7 +208,8 @@ const html = (r) => r.chunks.join("");
   // (outside a frame there is no slide to be a share of: a share of what the row is in)
   const out = (x, want, what) => check(widths(x + "\\begin{frame}F\\end{frame}") === want, what, [widths(x + "\\begin{frame}F\\end{frame}"), want]);
   out(of5, "35.713% 112.003% 19.999%", "outside a frame: a length a share of the text");
-  out("\\begin{columns}[onlytextwidth]\\column{0pt}" + of5 + "\\end{columns}", "100.000% 0.000% 0.000% 0.000% 19.999%", "outside a frame, in a column of no width");
+  out("\\begin{columns}[onlytextwidth]\\column{0pt}" + of5 + "\\end{columns}", "100.000% 0.251% 14226.000% 0.703% 19.999%", "outside a frame, in a column of no width: 1pt, so that a part of it is one");
+  out("\\begin{columns}[totalwidth=0pt]" + cm(".25\\textwidth", "3cm") + "\\end{columns}", "0.251% 9958.480% 8536.000%", "outside a frame, a row of no width: its columns beside each other");
   const sp = row("[onlytextwidth]", "\\column<only@2>{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta");
   check(/class="bcols spread" style="width:100\.000%"><span style="font-size:0"> <\/span><div class="minipage col-c ov"[^>]*>.*?<\/div><\/div><span style="font-size:0"> <\/span><div class="minipage col-c"/.test(sp), "a space of no width before each column", at(sp));
   const cent = html(deck("", "\\begin{frame}{F}\\centering\\begin{columns}[onlytextwidth]" + two + "\\end{columns}\\end{frame}"));

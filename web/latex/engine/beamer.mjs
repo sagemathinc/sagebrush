@@ -187,14 +187,16 @@ export function install(proto, CMDS, deps) {
       const f = /^\s*(\d*\.?\d*)\s*\\(?:textwidth|linewidth|columnwidth|hsize)/.exec(w ?? ""), row = f ? (f[1] || 1) * 100 : 0, box = ctx.box;
       const pt = (s, of) => { const m = /^([\d.]+)(%|pt|em|ex)$/.exec(colWidth(s)) ?? [0, 100, "%"]; return m[1] * (m[2] === "%" ? around(of) / 100 : { pt: 1, em, ex: em * 0.444 }[m[2]]); };
       const around = (b) => b ? pt(b[0], b[1]) : text;
-      const wide = (x, of) => ctx.slide ? (x / text * (100 - 2.2 * type * 35.28 / paper)).toFixed(3) + "cqw" : (of && x / of * 100).toFixed(3) + "%";
-      const line = around(box), rowPt = row ? row / 100 * line : w && pt(w, box);
+      const wide = (x, of) => ctx.slide ? (x / text * (100 - 2.2 * type * 35.28 / paper)).toFixed(3) + "cqw" : of ? (x / of * 100).toFixed(3) + "%" : x.toFixed(3) + "pt";
+      const line = around(box), least = ctx.slide ? 0 : 1; // (outside a frame, a width a % is of is not 0)
+      const rowPt = Math.max(least, row ? row / 100 * line : w ? pt(w, box) : 0);
       ctx.colCss = (s, c, flow) => {
         const v = colWidth(s);
         c.box = [s, box];
         if (!w) return "width:" + v;
+        const x = Math.max(least, pt(s, box)); c.box = [x.toFixed(3) + "pt"];
         flow.block('<span style="font-size:0"> </span>');
-        return "width:" + (row && v.endsWith("%") ? (parseFloat(v) / row * 100).toFixed(3) + "%" : wide(pt(s, box), rowPt));
+        return "width:" + (row && v.endsWith("%") ? (parseFloat(v) / row * 100).toFixed(3) + "%" : wide(x, rowPt));
       };
       return w && (row ? row.toFixed(3) + "%" : wide(rowPt, line));
     },
