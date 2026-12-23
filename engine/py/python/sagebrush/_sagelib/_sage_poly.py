@@ -2162,8 +2162,17 @@ class Polynomial:
             sage: R.<x> = QQ[]
             sage: (x^2 - 1).lcm(x^2 + 2*x + 1)
             x^3 + x^2 - x - 1
+
+        Over QQ it is monic, as Sage's (#3133)::
+
+            sage: (x^2/2 - 1).lcm(x/3 + 1), (2*x^2 + 4).lcm(3*x - 3)
+            (x^3 + 3*x^2 - 2*x - 6, x^3 - x^2 + 2*x - 2)
         """
-        return (self * other).quo_rem(self.gcd(other))[0]
+        m = (self * other).quo_rem(self.gcd(other))[0]
+        # (over a field Sage's lcm is monic; over ZZ it is left as it was)
+        if m._c and m._ring._base is not ZZ:
+            m = m.monic()
+        return m
 
     def xgcd(self, other):
         """(g, s, t) with g = s*self + t*other: g the monic gcd, and s, t the
