@@ -1099,8 +1099,7 @@ export class Machine extends CoreMachine {
       // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
       //  chapters (amsbook's reset by them, not prefixed), and each counter reset by its parent's step, so \the<counter>
       //  reads as the class prints it; \thepart roman, or arabic, ARABIC_PART)
-      const def = (c, body) => this.defThe(c, body);
-      const book = hasChapters(cls), lv = LEVELS.slice(1);
+      const def = this.defThe.bind(this), book = hasChapters(cls), lv = LEVELS.slice(1);
       if (!ARABIC_PART.test(cls)) def("part", "\\Roman{part}");
       for (let k = depthOf(cls) < 3 ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       // (scrbook's \thesection from the start one that asks the matter, \thesbpre, so a document's own is never written over)
@@ -1599,7 +1598,8 @@ export class Machine extends CoreMachine {
         const r = this.counterReg(name), was = r >= 0 ? this.regGet(r) : 0;
         this.pushArg(name); f.call(this, t);
         // (of a counter the renderer steps where the machine doesn't, a theorem's within the equations or an align's rows: what was added)
-        if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r), ...(nm === "addtocounter" && STEP_FOLLOWED.has(name) ? { inc: this.regGet(r) - was } : {}) });
+        const add = (nm === "addtocounter" && STEP_FOLLOWED.has(name)) || undefined;
+        if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) - (add ? was : 0), add });
       });
     }
     // inline verbatim: the text is kept

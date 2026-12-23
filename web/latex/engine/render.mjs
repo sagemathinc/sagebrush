@@ -207,7 +207,7 @@ export function buildTree(events, items = []) {
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s" && st[i].t !== "nm") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
       case "colcounter": top().counter = true; break;
-      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add, inc: e.inc }); break;
+      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
@@ -853,7 +853,7 @@ class Renderer {
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
         case "C": {
-          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.inc !== undefined ? this.ctr[n.name] + n.inc : (n.add ? this.ctr[n.name] : 0) + n.v;
+          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = (n.add ? this.ctr[n.name] : 0) + n.v;
           // (a pseudocode line's own number: a \label after it has the new one)
           if (this.target.kind === "algline" && /^AL[GC]@line$/.test(n.name)) this.target = { ...this.target, text: String(this.ctr[n.name]) };
           // (the matter switches of the classes that have them: 0 the main matter, 1 the front, 2 the back)
@@ -1035,10 +1035,9 @@ class Renderer {
   //  chapter's, the figures, tables, footnotes and (not amsbook's) equations)
   //  (a part's, only the theorems numbered within it)
   resets(level) {
-    if (level < 0) { for (const [k, th] of Object.entries(this.thms)) if (th.within === "part") this.thmCtr[k] = 0; return; }
-    for (const k of HEADS.slice(level + 1)) this.ctr[k] = 0;
-    for (const c of ["equation", "figure", "table", "footnote"]) { const w = this.win[c]; if (w ? SEC_LEVEL[w] >= level : !level && !(c === "equation" && this.cls === "amsbook")) this.ctr[c] = 0; }
-    for (const [k, th] of Object.entries(this.thms)) if (SEC_LEVEL[th.within] >= level) this.thmCtr[k] = 0;
+    if (level >= 0) for (const k of HEADS.slice(level + 1)) this.ctr[k] = 0;
+    if (level >= 0) for (const c of ["equation", "figure", "table", "footnote"]) { const w = this.win[c]; if (w ? SEC_LEVEL[w] >= level : !level && !(c === "equation" && this.cls === "amsbook")) this.ctr[c] = 0; }
+    for (const [k, th] of Object.entries(this.thms)) if (level < 0 ? th.within === "part" : SEC_LEVEL[th.within] >= level) this.thmCtr[k] = 0;
   }
   // (KOMA's chapterprefix; appendixprefix before \appendix is chapterprefix from there on, after it the same option)
   komaPrefix(o) { for (const [, k, v] of o.matchAll(/(chapter|appendix)prefix\b\s*(?:=[\s{]*(\w+))?/g)) this[k === "chapter" || this.appendix ? "kpre" : "kap"] = !/^(false|no|off)$/.test(v); }
@@ -1128,7 +1127,7 @@ class Renderer {
     //  would read its leading number and set the rest as text, \footnote[2a] as 2 and a stray "a") the counter, and said)
     const opt = n.short ?? "", num = /^\s*[+-]?\d+\s*$/.test(opt);
     if (!num && opt.trim()) this.problem("footnote", "\\footnote[" + opt.trim().slice(0, 40) + "]: not a number; TeX would read its leading digits and set the rest as text");
-    const k = num ? this.numPre("footnote") + Math.max(-2147483647, Math.min(2147483647, +opt)) : this.numPre("footnote") + (this.ctr.footnote = step(this.ctr.footnote)), id = this.nid("fn");
+    const k = this.numPre("footnote") + (num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : (this.ctr.footnote = step(this.ctr.footnote))), id = this.nid("fn");
     const save = this.target;
     this.setTarget(String(k), id, "footnote");
     const f = new Flow(false);
