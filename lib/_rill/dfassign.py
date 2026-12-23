@@ -523,6 +523,8 @@ def within(sess, call, args):
         if not frame:
             return RList(cols, {"names": RVector("character", kept)})
         out = renewed(data, cols, kept, data.attrs["row.names"])
+        # (a new variable set to NULL is none: within(d, z <- NULL) keeps the usual order, R 4.5.3)
+        made = [k for k in made if k in kept]
         if made and any(k not in kept for k in names):
             class_last(out)  # (columns removed after new ones came, R 4.5.3)
         elif made:
