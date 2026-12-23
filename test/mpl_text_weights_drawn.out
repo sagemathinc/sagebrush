@@ -1,0 +1,47 @@
+plain    note:- one:- p:- q:- r:- s:- sup:- title:- two:- xlab:- ylab:-
+bold     note:B one:B p:B q:B r:- s:- sup:B title:B two:B xlab:B ylab:B
+semibold note:B one:B p:B q:B r:- s:- sup:B title:B two:B xlab:B ylab:B
+549, 550 True True
+setters  p:- q:- r:B s:B text:B title:B xlab:B
+legend entries b:B head:- wide entry:B
+legend title b:- head:B wide entry:-
+rc font.weight note:B one:B p:B q:B r:B s:B sup:- title:- two:B xlab:- ylab:-
+rc axes.titleweight note:- one:- p:- q:- r:- s:- sup:- title:B two:- xlab:- ylab:-
+rc axes.labelweight note:- one:- p:- q:- r:- s:- sup:- title:- two:- xlab:B ylab:B
+rc figure.titleweight note:- one:- p:- q:- r:- s:- sup:B title:- two:- xlab:- ylab:-
+a <tspan font-weight="normal"><tspan font-style="italic">x</tspan></tspan> b
+box 113.59 128.31 113.6 128.3
+["Sagebrush's matplotlib has no light font: text of weight 'light' is drawn in the regular weight."]
+3-D      [True, False, True, True]
+colorbar vertical True
+colorbar horizontal True
+heatmap  4
+cleared  False
+png differs True
+minor    Only:B
+minor y  Only:B major:-
+major    Only:- major:B
+fontdict One:B
+math     <tspan font-weight="normal"><tspan font-
+cleared  Reset:-
+colorbar High:B Low:B
+columns  p:B q:-
+columns  p:- q:B
+3-D tick True
+3-D tick True
+pyplot minor x Major:--0 Minor:B45
+pyplot major x Major:-45 Minor:--0
+pyplot minor x Major:--0 Minor:B30
+pyplot major x Major:-30 Minor:--0
+pyplot now   x Major:--0 Minor:B45
+pyplot 3-D   x East:B North:B Up:R
+pyplot minor y Major:--0 Minor:B45
+pyplot major y Major:-45 Minor:--0
+pyplot minor y Major:--0 Minor:B30
+pyplot major y Major:-30 Minor:--0
+pyplot now   y Major:--0 Minor:B45
+pyplot 3-D   y East:B North:B Up:R
+turned   True
+light axes.titleweight True True
+light axes.labelweight True True
+light font.weight True True

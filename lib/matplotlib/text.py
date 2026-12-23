@@ -16,6 +16,74 @@ _HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", 
 _SCALINGS = {"xx-small": 0.579, "x-small": 0.694, "small": 0.833, "medium": 1.0, "large": 1.200, "x-large": 1.440,
              "xx-large": 1.728, "larger": 1.2, "smaller": 0.833, None: 1.0}
 _ALIASES = {"ha": "horizontalalignment", "va": "verticalalignment", "size": "fontsize", "c": "color"}
+# (font_manager's weight_dict)
+_WEIGHTS = {"ultralight": 100, "light": 200, "normal": 400, "regular": 400, "book": 400, "medium": 500, "roman": 500,
+            "semibold": 600, "demibold": 600, "demi": 600, "bold": 700, "heavy": 800, "extra bold": 800, "black": 900}
+
+
+def _font_weight(weight, warn=True):
+    """A font weight as matplotlib's FontProperties.set_weight reads it: a name of _WEIGHTS or a whole number from 0
+    to 1000, None rcParams["font.weight"]. One matplotlib draws in DejaVu Sans ExtraLight (under 300), which
+    Sagebrush doesn't have, warns that it is drawn in the regular weight. Ported from Matplotlib 3.11.1
+    (font_manager.FontProperties.set_weight), Matplotlib License (PSF-based)."""
+    from matplotlib import rcParams
+    if weight is None:
+        weight = rcParams["font.weight"]
+    if weight not in _WEIGHTS:
+        given = weight
+        try:
+            weight = int(weight)
+        except ValueError:
+            weight = -1
+        if not 0 <= weight <= 1000:
+            raise ValueError("weight=%r is invalid" % (given,))
+    if warn and _WEIGHTS.get(weight, weight) < 300:
+        import warnings
+        warnings.warn("Sagebrush's matplotlib has no light font: text of weight %r is drawn in the regular weight."
+                      % (weight,), UserWarning, stacklevel=3)
+    return weight
+
+
+def _is_bold(weight):
+    """Whether matplotlib draws a weight in DejaVu Sans Bold: the nearer of its two weights, 400 and 700 (550 is bold)."""
+    return _WEIGHTS.get(weight, weight) >= 550
+
+
+_FONT_KEYS = ("fontproperties", "font", "font_properties")
+
+
+def _font_props(fp, what):
+    """a font property ("weight", "size") that font= or fontproperties= gives, as matplotlib's FontProperties of it: None,
+    rcParams' default, when it doesn't name one"""
+    if isinstance(fp, dict):
+        return fp.get(what, fp.get("font" + what))
+    get = getattr(fp, "get_" + what, None)
+    return None if get is None else get()
+
+
+def _weight_arg(fontdict, kw, update=True):
+    """(given, weight): the font weight a text's properties give, fontdict's and then the keywords', each checked as
+    matplotlib's Text sets them one after the other: weight= or its alias fontweight= (both a TypeError), over the one of
+    font= or fontproperties=, whose default weight counts too. update=False: the keywords in the order given, as
+    matplotlib's set_title and set_ticklabels take them."""
+    given, weight = False, None
+    for d, sort in ((fontdict, True), (kw, update)):
+        if not isinstance(d, dict):
+            continue
+        if sort:
+            _both_weights(d)
+        for k in sorted(d, key=lambda k: k not in _FONT_KEYS) if sort else d:
+            if k in _FONT_KEYS:
+                given, weight = True, _font_weight(_font_props(d[k], "weight"))
+            elif k in ("weight", "fontweight"):
+                given, weight = True, _font_weight(d[k])
+    return given, weight
+
+
+def _both_weights(kw, names=("weight", "fontweight")):
+    seen = [k for k in kw if k in names]
+    if len(seen) > 1:
+        raise TypeError("Got both %r and %r, which are aliases of one another" % tuple(seen[:2]))
 
 
 def _rotation(r):
@@ -95,6 +163,8 @@ class Text:
         self._get = self._set = None
         self._ha, self._va = _check(horizontalalignment, _HA, "align"), _check(verticalalignment, _VA, "align")
         self._size = _font_size(fontsize)
+        given, weight = _weight_arg(None, kwargs)
+        self._weight = weight if given else _font_weight(None)
         if color is not None:
             _check_color(color)
         self._color = rcParams["text.color"] if color is None else color
@@ -116,6 +186,10 @@ class Text:
         t = cls()
         t._get, t._set, t._owns = get, set_, frozenset(own)
         return t
+
+    def _release(self):
+        # (its owner lets it go (a figure cleared): it keeps its string, and changes nothing there any more)
+        self._text, self._get, self._set = self.get_text(), None, None
 
     def get_text(self):
         """The string."""
@@ -156,6 +230,17 @@ class Text:
     def set_fontsize(self, size):
         self._own("fontsize")
         self._size = _font_size(size)
+
+    def get_fontweight(self):
+        return self._weight
+
+    def set_fontweight(self, weight):
+        self._weight = _font_weight(weight)
+
+    get_weight, set_weight = get_fontweight, set_fontweight
+
+    def _bold(self):
+        return _is_bold(self._weight)
 
     def get_color(self):
         return self._color
@@ -214,6 +299,7 @@ class Text:
             o["alpha"] = None if self._alpha is None else float(self._alpha)
             o["hidden"] = not self._visible
             o["fontsize"] = float(self._size) * _PT
+            o["weight"] = "bold" if self._bold() else None
             o["horizontal_alignment"], o["vertical_alignment"] = self._ha, self._va
 
     def get_alpha(self):

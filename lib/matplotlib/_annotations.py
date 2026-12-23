@@ -356,22 +356,27 @@ def _box_clip(rect, rot, p):
 def line_widths(t):
     """each line's width in pixels, as matplotlib's SVG output measures it (DejaVu Sans's unhinted advances and
     kerning; mathtext as _math_units measures it): where multialignment places each line within the block"""
-    from matplotlib._svg_advances import ADVANCES, UPM
-    from matplotlib._text_metrics import KERN
-
-    def units(line):
-        n = line.count("$") - line.count("\\$")
-        if n > 0 and n % 2 == 0:
-            parts = re.split(r"(?<!\\)\$", line)
-            return sum(_math_units(seg) if i % 2 else _plain_units(seg.replace("\\$", "$")) for i, seg in enumerate(parts))
-        return _plain_units(line.replace("\\$", "$"))
-    return [units(line) * t._px() / UPM for line in t.string.split("\n")]
+    from matplotlib._svg_advances import UPM
+    bold = t.options.get("weight") == "bold"
+    return [_line_units(line, bold) * t._px() / UPM for line in t.string.split("\n")]
 
 
-def _plain_units(s):
-    """a run of plain text's width in font units: its advances and kerning"""
-    from matplotlib._svg_advances import ADVANCES
-    from matplotlib._text_metrics import KERN
+def _line_units(line, bold=False):
+    """a line's width in font units, its $...$ parts as _math_units measures them"""
+    n = line.count("$") - line.count("\\$")
+    if n > 0 and n % 2 == 0:
+        parts = re.split(r"(?<!\\)\$", line)
+        return sum(_math_units(seg) if i % 2 else _plain_units(seg.replace("\\$", "$"), bold) for i, seg in enumerate(parts))
+    return _plain_units(line.replace("\\$", "$"), bold)
+
+
+def _plain_units(s, bold=False):
+    """a run of plain text's width in font units: its advances and kerning, in DejaVu Sans or (bold) DejaVu Sans Bold"""
+    if bold:
+        from matplotlib._text_metrics_bold import ADVANCES, KERN
+    else:
+        from matplotlib._svg_advances import ADVANCES
+        from matplotlib._text_metrics import KERN
     return sum(ADVANCES.get(c, ADVANCES["0"]) for c in s) + sum(KERN.get(a + b, 0) for a, b in zip(s, s[1:]))
 
 

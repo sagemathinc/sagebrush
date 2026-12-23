@@ -2319,9 +2319,9 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
         for x, y, c, i, j in texts:
             val = labels[i, j]
             val = val.item() if hasattr(val, "item") else val
-            col = kws.get("color", ".15" if _luminance(c) > 0.408 else "w")
-            ax.text(x, y, ("{:" + fmt + "}").format(val), color=col, ha="center", va="center",
-                    fontsize=kws.get("fontsize", kws.get("size", 10)))
+            # (annot_kws: the text's properties, over the color and alignment, as seaborn's)
+            ax.text(x, y, ("{:" + fmt + "}").format(val), **{
+                "color": ".15" if _luminance(c) > 0.408 else "w", "ha": "center", "va": "center", **kws})
     # (tick labels: every one, every k-th to fit (auto), none (False), every k-th (an int), or the given list)
     fig = getattr(ax, "figure", None)
     try:

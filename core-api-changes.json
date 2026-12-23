@@ -445,6 +445,34 @@
    "upstream": "SciPy 1.18.1",
    "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y_old in __init__. As a class member it hid the y_old property of a class later in the inheritance order.",
    "pr": 22474
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
   }
  ]
 }

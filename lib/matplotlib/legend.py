@@ -28,10 +28,10 @@ def _title_size(prop, default):
     from matplotlib.text import _font_size
     if not isinstance(prop, dict):
         raise NotImplementedError("a legend title's font properties other than a dict are not in Sagebrush yet")
-    if set(prop) - {"size"}:
-        # (font properties other than the size: refused, rather than drawn without them)
+    if set(prop) - {"size", "weight"}:
+        # (font properties other than the size and the weight: refused, rather than drawn without them)
         raise NotImplementedError("a legend title's font properties %s are not in Sagebrush yet"
-                                  % ", ".join(sorted(map(str, set(prop) - {"size"}))))
+                                  % ", ".join(sorted(map(str, set(prop) - {"size", "weight"}))))
     return _font_size(prop["size"] if "size" in prop else default)
 
 
@@ -125,6 +125,7 @@ class Legend:
         self._title = None if title is None or title == "" else str(title)
         if prop is not None:
             self._title_text._size = _title_size(prop, None)
+            self._title_text.set_fontweight(prop.get("weight"))
 
     @property
     def axes(self):
@@ -189,6 +190,8 @@ class Legend:
         for k, v in (("legend_title", self._title), ("legend_loc", self._loc), ("legend_anchor", self._anchor),
                      ("legend_pad", self._pad), ("legend_fontsize", self._fontsize),
                      ("legend_title_fontsize", self._title_text.get_fontsize()),
+                     ("legend_weights", [t._bold() for t in self._texts] if any(t._bold() for t in self._texts) else None),
+                     ("legend_title_weight", "bold" if self._title_text._bold() else None),
                      ("legend_ncols", int(getattr(self, "_ncols", 1)) if getattr(self, "_ncols", 1) != 1 else None)):
             if v is not None:
                 o[k] = v
