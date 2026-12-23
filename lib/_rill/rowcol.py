@@ -404,7 +404,7 @@ def row_names_assign(sess, call, args):
 def dimnames_assign(sess, call, args):
     """`dimnames<-`(x, value) of a matrix, an array or a table (R 4.5.3, rill-tests/table/): value is NULL, or a list
     of at most one entry per extent, each NULL or as many names as the extent, as strings; an empty entry is NULL.
-    A data frame's are its row and column names. Refused: entries with attributes, and leaving a table's extent without names."""
+    A data frame's are its row and column names. Refused: entries with attributes."""
     if len(args) != 2:
         raise NotSupported("dimnames<- with arguments other than x and value")
     # (by position, whatever their names, R 4.5.3: `dimnames<-`(value = list("a", "b"), x = m) sets the list's)
@@ -443,7 +443,7 @@ def _set_dimnames(sess, call, x, value):
         refuse_own_method(sess, "dimnames<-", attrs["class"].data)
     if not isinstance(x, RVector) or "class" in attrs and "table" not in attrs["class"].data or set(attrs) - {"dim", "dimnames", "class"}:
         raise NotSupported("dimnames<- of an array with other attributes")
-    extents, table = attrs["dim"].data, "class" in attrs
+    extents = attrs["dim"].data
     given = [] if value is NULL else value.data
     if len(given) > len(extents):
         raise RError("length of 'dimnames' [%d] must match that of 'dims' [%d]" % (len(given), len(extents)), call)
@@ -470,8 +470,6 @@ def _set_dimnames(sess, call, x, value):
                     raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
                 e = RVector("character", list(labels_of(e)) if factor else coerce(e, "character")) \
                     if e.data else NULL
-            if e is NULL and table and d:
-                raise NotSupported("leaving a table's extent without names")
             parts.append(e)
         out["dimnames"] = RList(parts, {"names": RVector("character", list(names.data)
                                                          + [""] * (len(extents) - len(given)))} if names is not None else None)

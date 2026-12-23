@@ -521,18 +521,21 @@ def is_table(v):
 
 def _parts(v):
     """A table's (extents, the levels of each factor, the factors' names or None)."""
-    if not {"dim", "dimnames", "class"} <= set(v.attrs) <= {"dim", "dimnames", "class", "call"} or \
+    if not {"dim", "class"} <= set(v.attrs) <= {"dim", "dimnames", "class", "call"} or \
             "table" not in v.attrs["class"].data:
         raise NotSupported("printing a table with attributes other than dim and dimnames")
-    d, dn = v.attrs["dim"], v.attrs["dimnames"]
+    d = v.attrs["dim"]
+    dn = v.attrs.get("dimnames") or RList([NULL] * len(d.data))
     if not isinstance(dn, RList) or len(dn.data) != len(d.data) or (dn.attrs and set(dn.attrs) != {"names"}):
         raise NotSupported("printing a table whose dimnames aren't a list of the levels")
     levels = []
     for e, x in zip(dn.data, d.data):
         if e is NULL and x == 0:
             e = RVector("character", [])
-        if e is NULL and len(d.data) == 2:
-            e = RVector("character", ["[%d,]" % (k + 1) if not levels else "[,%d]" % (k + 1) for k in range(x)])
+        if e is NULL and len(d.data) > 1:
+            form = ("[%d,]", "[,%d]", "%d")[min(len(levels), 2)]
+            width = len(form % x) if not levels else 0
+            e = RVector("character", [(form % (k + 1)).rjust(width) for k in range(x)])
         if not (isinstance(e, RVector) and e.type == "character" and len(e.data) == x and not e.attrs):
             raise NotSupported("printing a table whose dimnames aren't a list of the levels")
         levels.append(e.data)
@@ -627,10 +630,10 @@ def print_table(sess, v, opts, max_print=None, gap=1, right=None, na=None, cells
             raise NotSupported("printing this kind of table with these arguments")
         _print_named(sess, v, opts, gap)
         return
-    if v.attrs.keys() == {"dim", "class"} and len(v.attrs["dim"].data) <= 2:
+    if v.attrs.keys() == {"dim", "class"} and len(v.attrs["dim"].data) == 1:
         from .base import print_value
         if v.type == "character" or any(e is None or e != e for e in v.data) or not v.data or gap != 1 or \
-                right is not None or na is not None:
+                right is not None or na is not None or cells is not None:
             raise NotSupported("printing this kind of table")
         print_value(sess, RVector(v.type, v.data, {"dim": v.attrs["dim"]}), opts.digits)
         return
@@ -649,7 +652,10 @@ def print_table(sess, v, opts, max_print=None, gap=1, right=None, na=None, cells
         # (R writes a heading's line breaks and tabs as they are)
         raise NotSupported("printing a table whose headings have control characters")
     from .base import _print_need
-    view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) > 1
+    # (a head such as [,1], of a column with no name, is justified left whatever the counts are)
+    given = v.attrs.get("dimnames")
+    unnamed = len(extents) > 1 and (given is None or given.data[1] is NULL)
+    view = RVector(v.type, v.data, {k: v.attrs[k] for k in ("dim", "dimnames") if k in v.attrs} if len(extents) > 1
                    else {"names": RVector("character", levels[0])})
     slices = 1
     na = _na_text(v, na)
@@ -740,7 +746,7 @@ def print_table(sess, v, opts, max_print=None, gap=1, right=None, na=None, cells
                     if names is not None:
                         write(" " * rw + names[1] + "\n")
                     write((" " * rw if names is None else rows_name)
-                          + "".join(" " * gap + fmt._pad(heads[j], w[j], left) for j in range(start, end)) + "\n")
+                          + "".join(" " * gap + fmt._pad(heads[j], w[j], left or unnamed) for j in range(start, end)) + "\n")
                     for i in range(rows):
                         write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
                               + "".join(" " * gap + fmt._pad(cells[k * size + j * nr + i], w[j], left)

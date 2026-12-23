@@ -822,23 +822,18 @@
   },
   "rill-tests/table/test_12.R#empty-rep-length-refused": {
    "class": "not-implemented",
-   "reason": "rep(length.out =) and rep(each =) of an empty table: refused (R 4.5.3 gives NAs)",
+   "reason": "rep(length.out =) and rep(each =) of an empty table: refused (R 4.5.3 gives NAs) (A3: table methods)",
    "sha256": "6755491ae98428d82c21a09e0751fc928703670aac84a203ce8b808969e774f9"
   },
   "rill-tests/table/test_12.R#no-dimnames-refused": {
    "class": "not-implemented",
-   "reason": "`[` of a table whose dimnames were removed: refused",
+   "reason": "`[` of a table whose dimnames were removed: refused (A3: table methods)",
    "sha256": "85da20a33ea635fe08038ee0a18a9418af51ec870114a23fa47e143f375df97c"
   },
   "rill-tests/table/test_12.R#lost-dim-tail-refused": {
    "class": "not-implemented",
-   "reason": "tail() of a table that lost its dim (R 4.5.3 prints all of it for n = 1): refused",
+   "reason": "tail() of a table that lost its dim (R 4.5.3 prints all of it for n = 1): refused (A3: table methods)",
    "sha256": "9e1d244829d00567901e13c550d3e7a5dde84716a5173fba1a3fed55fd983730"
-  },
-  "rill-tests/table/test_12.R#summary-unname-refused": {
-   "class": "not-implemented",
-   "reason": "unname() of summary()'s value: refused",
-   "sha256": "700d0fceea97d36420bed3ec0ac4bdf9e2842dd16385c94b166c4bfdbd5b6cb2"
   },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",

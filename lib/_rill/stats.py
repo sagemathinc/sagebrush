@@ -1304,6 +1304,12 @@ def print_summary_default(sess, v, digits=None, limit=None):
         else:
             raise NotSupported("printing this summary")
         n = len(strs)
+        if "names" not in v.attrs:
+            # (names(x) <- NULL, unname(x): the strings alone, R 4.5.3: rill-tests/table/test_12.R)
+            if limit is not None and n > limit or len(set(map(len, strs))) > 1:
+                raise NotSupported("printing this summary without its names")
+            fmt.print_value(RVector("character", strs), sess.write_out, opts, quote=False)
+            return
         if limit is None or n <= limit + 1:
             fmt._print_named(strs, names, sess.write_out, opts)
             return

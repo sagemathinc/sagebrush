@@ -160,8 +160,8 @@ def _plain(sess, f, call, args, known=frozenset()):
         if known & _ELEMENTWISE:
             return _elementwise(sess, f, call, args)
         from .base import ARRAY_BUILTINS
-        if not known & ARRAY_BUILTINS:
-            raise NotSupported("%s() of an array" % sorted(known)[0])
+        if not any(sess.builtins.get(name) is f for name in ARRAY_BUILTINS):
+            raise NotSupported("%s of an array" % ("%s()" % call.fn.name if isinstance(call.fn, Sym) else "this call"))
     return _on(sess, f, call, args)
 
 
@@ -199,7 +199,7 @@ def _elementwise(sess, f, call, args):
 # (what works on a table's class, or on it as it is)
 _AS_IT_IS = frozenset(("print", "invisible", "class", "inherits", "identity", "list", "length", "typeof", "is.numeric",
                        "is.integer", "is.double", "is.character", "is.factor", "is.null", "is.list", "is.logical",
-                       "is.complex", "is.ordered", "is.vector", "is.array", "dim", "nrow", "ncol", "names", "dimnames", "is.matrix"))
+                       "is.complex", "is.ordered", "is.vector", "as.table", "is.array", "dim", "nrow", "ncol", "names", "dimnames", "is.matrix"))
 _ARITHMETIC = frozenset(("+", "-", "*", "/", "^", "%%", "%/%"))
 _MATH = frozenset(("sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round",
                    "signif", "abs", "sign"))
@@ -531,7 +531,7 @@ def _assign(sess, f, call, args, known=()):
     if "[[<-" in known and len(args) > 3:
         if not isinstance(value, RVector) or len(value.data) != 1:
             raise NotSupported("[[<- of an array with this value")
-        if len(args) - 2 != len(dim_of(x)):
+        if len(args) - 2 != len(dim_of(x) or ()):
             raise RError("[[ ]] improper number of subscripts", call)
         one_cell(bare(x), [bare(v) for _, v in args[1:-1]], call)
         f = sess.builtins["[<-"]
@@ -545,6 +545,13 @@ def _assign(sess, f, call, args, known=()):
         out = _on(sess, f, call, [(None, RVector(b.type, b.data)), (None, i), ("value", value)])
         if not isinstance(out, RVector) or len(out.data) != len(b.data) or out.attrs:
             raise NotSupported("a replacement that lengthens an array")
+        out = RVector(out.type, out.data, b.attrs)
+    elif is_array(b) and len(dim_of(b)) > 2:
+        # (x[] <- value: every element's)
+        if len(subs) > 1 or "[<-" not in known or value is NULL or not isinstance(value, RVector) or \
+                value.attrs and "class" in value.attrs:
+            raise NotSupported("replacing all of an array")
+        out = _on(sess, f, call, [(None, RVector(b.type, b.data))] + subs + [("value", value)])
         out = RVector(out.type, out.data, b.attrs)
     else:
         out = _on(sess, f, call, [(args[0][0], b)] + subs + [(args[-1][0], value)])
@@ -632,10 +639,10 @@ def _renamed(sess, f, call, args, known=()):
 def _unname(sess, f, call, args, known=()):
     x = args[0][1]
     b = bare(x)
-    out = RVector(b.type, b.data, {"dim": b.attrs["dim"]} if is_array(b) else None)
     if is_table(x) and not is_array(b):
         raise NotSupported("unname() of a table without its dim")
-    return marked(out, x.attrs) if is_table(x) else out
+    # (its other attributes in the order they were, R 4.5.3: rill-tests/table/test_12.R)
+    return RVector(b.type, b.data, {k: a for k, a in x.attrs.items() if k != "dimnames"})
 
 
 # ---------------------------------------------------------------- order
@@ -643,8 +650,9 @@ def _unname(sess, f, call, args, known=()):
 def _negated(sess, f, call, args, known=()):
     """!x: a table of logicals stays one (R 4.5.3: rill-tests/table/test_12.R)."""
     x = args[0][1]
-    if not is_table(x) or x.type != "logical":
-        return _plain(sess, f, call, args, known) if odd(x) else f(sess, call, args)
+    if len(args) != 1 or not is_table(x) or x.type != "logical":
+        # (& and | are the same builtin)
+        return _plain(sess, f, call, args, known)
     out = f(sess, call, [(args[0][0], RVector(x.type, x.data))])
     return RVector(out.type, out.data, dict(x.attrs))
 
@@ -835,8 +843,6 @@ def _unnamed(sess, call, args):
         raise NotSupported("unname() of this kind of value")
     if x is NULL or not x.attrs or not {"names", "dimnames"} & x.attrs.keys():
         return x
-    if "class" in x.attrs and "summaryDefault" in x.attrs["class"].data:
-        raise NotSupported("unname() of summary()'s value")
     attrs = {k: a for k, a in x.attrs.items() if k not in ("names", "dimnames")} or None
     return RList(x.data, attrs) if isinstance(x, RList) else RVector(x.type, x.data, attrs)
 

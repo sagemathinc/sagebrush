@@ -60,6 +60,62 @@ dimnames(u) <- NULL
 dimnames(u) <- list(c("x", "y"))
 u
 u["x"]
+#-- no-dimnames-print
+u <- unname(table(c("a", "b", "a"), c("x", "y", "y")))
+u / 3
+u * 100000L
+print(u, zero.print = ".")
+print(u / 3, right = TRUE)
+as.table(u)
+unname(as.table(matrix(1:22, 11)))
+unname(as.table(matrix(c(1.5, NA, 22, NaN), 2)))
+#-- no-dimnames-three
+u <- unname(table(c("a", "b", "a"), c("x", "y", "y"), c("u", "u", "v")))
+u
+u / 3
+sum(u)
+rev(u)
+u * 2L
+as.table(u)
+u[] <- 1:2
+u
+#-- one-dimnames
+x <- table(A = c("a", "b", "a"), B = c("x", "y", "y"))
+dimnames(x) <- list(NULL, c("p", "q"))
+x
+x / 3
+dimnames(x) <- list(c("p", "q"), NULL)
+x / 3
+dimnames(x) <- list(A = NULL, B = NULL)
+x / 3
+attributes(x)
+#-- xtabs-three
+x <- xtabs(~ a + b + c, data.frame(a = c("p", "q", "p"), b = c("u", "v", "v"), c = c("x", "x", "y")))
+sum(x)
+max(x)
+mean(x)
+order(x)
+which.max(x)
+range(x)
+x * 2
+prop.table(x, 3)
+apply(x, 3, sum)
+#-- replace-all
+x <- table(A = c("a", "b", "a"), B = c("x", "y", "y"), C = c("u", "u", "v"))
+x[] <- 0
+x
+x[] <- 1:8 / 2
+x
+a <- array(1:8, c(2, 2, 2))
+a[] <- "a"
+a
+tryCatch(a[] <- character(0), error = function(e) conditionMessage(e))
+#-- unname-order
+attributes(unname(prop.table(table(c("a", "b", "a")))))
+#-- lost-dim-subscripts
+x <- table(c("a", "b", "a"))
+x["q"] <- 5L
+tryCatch(x[[1, 1]] <- 1L, error = function(e) conditionMessage(e))
 #-- no-dimnames-refused
 u <- table(c("a", "b", "a"))
 dimnames(u) <- NULL
@@ -91,8 +147,11 @@ s <- summary(c(1, 2, 4))
 outer(s, 1:2)
 1:2 %o% s
 s %o% s
-#-- summary-unname-refused
-unname(summary(c(1, 2, 4)))
+#-- summary-unname
+s <- summary(c(1, 2, 4))
+unname(s)
+names(s) <- NULL
+s
 #-- outer-titles
 x <- matrix(1:4, 2, dimnames = list(a = NULL, b = NULL))
 attributes(outer(x, 1:2))
