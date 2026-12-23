@@ -1383,7 +1383,7 @@ class EllipticCurve_finite_field:
             raise ArithmeticError("%s defines a singular curve" % self._equation())
 
     def _equation(self):
-        from _sage_modular import _poly_repr
+        from _sage_poly import _poly_repr
         a1, a2, a3, a4, a6 = self._C.a
 
         def term(c, mono):
