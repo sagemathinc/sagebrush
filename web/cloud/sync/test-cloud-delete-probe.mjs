@@ -76,7 +76,7 @@ async function s3(req) {
     if (mode === "last-does-nothing" && seen.filter((s) => s.vid === vid && s.method === "POST").length === 5) return new Response("<DeleteResult/>");
     // (expired after the refusals: the last delete, or the purge, finds it out)
     if (mode === "expires" && seen.filter((s) => s.vid === vid && s.method === "POST").length > 4) return no("ExpiredToken");
-    if (modes.get(vid)?.down?.()) return no("ServiceUnavailable", 503);
+    if (await modes.get(vid)?.down?.()) return no("ServiceUnavailable", 503);
     if (names.some((n) => n.endsWith("/config")) && other) {
       const k = `v/${other}/config`;
       if (mode === "purge-touches-b") await bucket.put(k, await (await bucket.get(k)).arrayBuffer());
@@ -207,7 +207,7 @@ try {
     ["purge-adds-to-b", "B is as it was: every key, byte, etag and upload time"],
   ];
   // ---- check: a volume changed after the run in any way, or A's purge never begun.  It then empties B all the same
-  const WHOLE = "B is as the run left it: every key, byte, etag and upload time", PASSED = "the run passed, by its own note, and no check of it has failed";
+  const WHOLE = "B is as the run left it: every key, byte, etag and upload time", PASSED = "the run passed, by its own note, and no check or cleanup has ended it";
   const EMPTIED = "B is emptied, its check done";
   const changed = async ([name, change, want, left, early, leftB = 0]) => {
     const run = start("request"), A = vidOf(run, "A"), B = vidOf(run, "B");
@@ -255,22 +255,28 @@ try {
     ["a stranger's object in A", ({ A }) => bucket.put(`v/${A}/data/late`, "x"), "nothing of A has come back; A's purge says deleted; nothing of A is listed", 1],
   ];
   const [one] = await Promise.all([sound("request"), sound("keys"), ...WRONG.map(wrong), ...CHANGED.map(changed)]);
-  // ---- a check that saw a failure while storage was failing: once storage is back, no check of that run passes
-  // (B's purge gets 503s, so B is still whole for the second check; or, in the second case, a cleanup came between)
+  // ---- a check that failed while storage was failing: once storage is back, no check of that run passes
+  // (B's purge gets 503s, so B is still whole for the second check.  What the first had seen: an object of A's come back;
+  // the same, by a cleanup; nothing at all but those 503s)
   const outage = async (between) => {
     const run = start("request"), A = vidOf(run, "A"), B = vidOf(run, "B");
     let down = true;
-    modes.set(B, { mode: "request", down: () => down });
+    // (what the note says as each delete arrives: a check cut off right after one leaves it so)
+    const said = { A: [], B: [] }, note = async (w) => said[w].push((await (await bucket.get(`up/${B}/passed`))?.text())?.split("\n")[3]);
+    modes.set(B, { mode: "request", down: async () => (await note("B"), down) });
     ok((await probe("run", run)).pass, "outage: (control) the run passes");
+    modes.set(A, { mode: "request", other: B, down: async () => (await note("A"), false) });
     await at(A).testAhead({ ms: 71 * 60_000 });
-    await bucket.put(`v/${A}/config`, text(run, "A", "config"));
+    if (between !== "only the outage") await bucket.put(`v/${A}/config`, text(run, "A", "config"));
     const first = between === "cleanup" ? await probe("cleanup", run) : await probe("check", run);
     ok(!first.pass && (await under(A)).length === 0 && (await under(B)).length === 14, `outage, ${between}: A's returned object is deleted, B isn't: ${failed(first)}`);
+    if (between === "only the outage") ok(failed(first) === EMPTIED && first.ran === "v-1", `outage, ${between}: emptying B is all that failed: ${failed(first)}`);
+    ok(said.A.length === (between === "only the outage" ? 0 : 1) && said.B.length > 0 && [...said.A, ...said.B].every((x) => x === "ended"), `outage, ${between}: the note said "ended" before each delete: ${JSON.stringify(said)}`);
     down = false;
     const second = await probe("check", run);
     ok(!second.pass && second.ran === null && failed(second) === PASSED, `outage, ${between}: the next check doesn't pass: ${failed(second) || "passed"}`);
   };
-  await Promise.all(["check", "cleanup"].map(outage));
+  await Promise.all(["check", "cleanup", "only the outage"].map(outage));
   {
     const run = "00000000000000aa", never = await probe("check", run);
     ok(failed(never) === "A's purge had begun" && !never.pass, "a run that never was: check fails");

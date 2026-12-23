@@ -20,8 +20,9 @@
 //            deployment it was on, and digests of B's inventory and of its HEAD (bytes, etag, upload time).
 //   check    70 minutes to 40 hours later: the run passed (its note), nothing of A came back, B is still what the note
 //            says, and A's purge says "deleted"; then it empties B.  (Too early, it leaves B for the next check.  Not
-//            later: the bucket expires staging, B's too, at 2 days.)  One that finds anything else wrong marks the note
-//            "ended" before it deletes anything, so no later check of that run can pass.
+//            later: the bucket expires staging, B's too, at 2 days.)  Any other check, passed or not, is the run's last:
+//            it marks the note "ended" before it empties B, and one that finds something wrong before it deletes anything.
+//            (One whose answer is lost can't be repeated either: that takes a new run.)
 //   cleanup  marks the note "ended", then empties both, whatever state a run left them in; to be repeated until it answers
 //            ok (again 70 minutes).
 //
@@ -117,7 +118,7 @@ const refused = (a: Awaited<ReturnType<typeof answer>>, key: string) => (a.statu
 class Stop extends Error {}
 
 /** The note a run leaves in B's staging when it passed: the deployment it was on, and the digests of B's inventory and of
- *  its HEAD's entry there.  "ended" once a check has failed or a cleanup begun: the digests stay, the pass doesn't. */
+ *  its HEAD's entry there.  "ended" once a check has had its last word or a cleanup begun: the digests stay, the pass doesn't. */
 type Note = { state: "passed" | "ended"; version: string; inventory: string; head: string };
 const noteKey = (vid: string) => `up/${vid}/passed`;
 const digest = async (x: unknown) => hex(await sha(JSON.stringify(x)));
@@ -302,7 +303,7 @@ async function probeCheck(env: DeleteProbeEnv, run: string, steps: Step[], out: 
   // ---- everything that is there to see, before anything is deleted
   const note = await readNote(b, run), good = () => steps.every((s) => s.ok);
   out.ran = note?.state === "passed" ? note.version : null;
-  steps.push({ what: "the run passed, by its own note, and no check of it has failed", ok: out.ran !== null });
+  steps.push({ what: "the run passed, by its own note, and no check or cleanup has ended it", ok: out.ran !== null });
   const back = (await inventory(b, A)).length;
   steps.push({ what: "nothing of A has come back", ok: back === 0, count: back });
   const inv = await inventory(b, B);
@@ -313,10 +314,11 @@ async function probeCheck(env: DeleteProbeEnv, run: string, steps: Step[], out: 
   const p = await purgeOurs(env, run, "A");
   // (only too early: B stays for the next check.  Otherwise this check was the last word, passed or not)
   const early = good() && p.state === "deleting" && p.left === 0;
-  if (!early && !(p.state === "deleted" && p.left === 0)) await endRun(b, run);
   steps.push({ what: "A's purge says deleted", ok: p.state === "deleted", status: p.status });
   steps.push({ what: "nothing of A is listed", ok: p.left === 0, count: p.left });
   if (early) return void (out.again = true);
+  // (passed or not, and before B goes: if emptying B fails, this check has failed, and a repeat must not pass)
+  await endRun(b, run);
   await empty(env, run, "B", "B is emptied, its check done", steps);
 }
 
