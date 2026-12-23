@@ -472,6 +472,8 @@ class Vector(list):
             # (Sage reduces a vector over QQ times a polynomial over GF(p),
             # and only that: 1/2 times one is a TypeError)
             return Vector(map(other._ring, list.__iter__(self)))
+        if F is None and type(other).__name__ == "QuotientElement" and self.base_ring() is _sa().QQ and _sa().is_prime(other.parent().characteristic()):
+            return Vector(map(other.parent(), list.__iter__(self)))
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
         return _sa().vector(F, self)

@@ -238,6 +238,8 @@ def _pair(a, b, op, reverse=False):
     if isinstance(a, FractionFieldElement) and type(b).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
         R = a._num.parent()
         K, k = b.parent(), R.base_ring()
+        if k is K:
+            return a, FractionFieldElement(R([b]), R(1), False)
         if (k is _sa().QQ or k is _sa().ZZ) and type(b).__name__ != "_TowerElement" and b._is_rational():
             return _meet_fraction(a, b._rational_())  # (over QQ, as Sage: K(2)/X is 2/X)
         if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ in ("_RelativeElement", "_TowerElement") and k is K.base_field():
