@@ -3136,7 +3136,7 @@ def _like(c, val, refuse, depth=2):
                 out.append(x)  # (c empty, with no universe: anything goes in)
         if isinstance(c, MSeq):
             # (an empty val beside [GF(5)!2]: a row over GF(5), c's first element stands for it)
-            t = MSeq(out, c.universe, getattr(c, "sample", None) if out or c.sample is not None else inner)
+            t = MSeq(out, c.universe, getattr(c, "sample", None) if out or inner is None else inner)
         else:
             # (of val's own class when c is of it: an orbit put in a sequence of orbits stays a GSet, in one of
             # indexed sets it is an indexed set, as Magma's)

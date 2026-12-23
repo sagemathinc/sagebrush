@@ -137,6 +137,7 @@ test("an empty row that has a universe gives it to the others when it is written
     ["S := [[],[]]; Append(~S,A); S[1][1] := 2; Type(S[1][1]);", "FldRatElt"],
     ["S := [[],[]]; Insert(~S,1,[Rationals()|]); S[3][1] := 2; Type(S[3][1]);", "FldRatElt"],
     ["A := [GF(5)!1]; Remove(~A,1); S := [[],[]]; S[2] := A; S[1][1] := 7; S;", "[ [ 2 ], [] ]"],
+    ["S := [[[]]]; S := S[[Integers()|]]; Include(~S,[[],[GF(25)!1]]); Insert(~S,1,[]); S[1][1] := [7]; Type(S[1][1][1]);", "FldFinElt"],
     ["S := [[],[]]; S[1][1] := GF(5)!2; A := [1]; Remove(~A,1); S[2] := A; S[2][1] := 7; S;", "[ [ 2 ], [ 2 ] ]"],
     ["S := [[[]]]; A := [[1/2]]; Remove(~A,1); S[1] := A; S; S[1][1] := [1]; Type(S[1][1][1]);", "[ [] ] FldRatElt"],
     ["S := [[RealField(10)|],[1]]; Universe(S[1]); Universe(S[2]);", "Real field of precision 10 Real field of precision 10"],
