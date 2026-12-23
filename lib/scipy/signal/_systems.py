@@ -116,6 +116,19 @@ def ss2zpk(A, B, C, D, input=0):
     return tf2zpk(*ss2tf(A, B, C, D, input=input))
 
 
+def _input_scale(a, b):
+    """A power of two that brings the input gains down to the size of the state matrix.
+
+    The states' response is linear in the gains: scaling them keeps a large
+    gain from hiding the state matrix in the exponential."""
+    if not (a.size and b.size):
+        return 1.0
+    gain, state = float(np.max(abs(b))), float(np.max(abs(a)))
+    if not (math.isfinite(gain) and gain > 1024 * max(state, 1.0)):
+        return 1.0
+    return 2.0 ** min(math.frexp(gain)[1] - math.frexp(max(state, 1.0))[1], 1000)
+
+
 def cont2discrete(system, dt, method="zoh", alpha=None):
     """Transform a continuous to a discrete state-space system."""
     if hasattr(system, "to_discrete") and callable(system.to_discrete):
@@ -151,25 +164,27 @@ def cont2discrete(system, dt, method="zoh", alpha=None):
     elif method == "backward_diff":
         return cont2discrete(system, dt, method="gbt", alpha=1.0)
     elif method == "zoh":
-        em_upper = np.hstack((a, b))
+        scale = _input_scale(a, b)
+        em_upper = np.hstack((a, b / scale))
         em_lower = np.hstack((np.zeros((b.shape[1], a.shape[0])), np.zeros((b.shape[1], b.shape[1]))))
         em = np.vstack((em_upper, em_lower))
         ms = linalg.expm(dt * em)
         ms = ms[: a.shape[0], :]
         ad = ms[:, 0 : a.shape[1]]
-        bd = ms[:, a.shape[1] :]
+        bd = ms[:, a.shape[1] :] * scale
         cd = c
         dd = d
     elif method == "foh":
         n = a.shape[0]
         m = b.shape[1]
-        em_upper = _block_diag(np.hstack((a, b)) * dt, np.eye(m))
+        scale = _input_scale(a, b)
+        em_upper = _block_diag(np.hstack((a, b / scale)) * dt, np.eye(m))
         em_lower = zeros((m, n + 2 * m))
         em = np.vstack((em_upper, em_lower))
         ms = linalg.expm(em)
         ms11 = ms[:n, 0:n]
-        ms12 = ms[:n, n : n + m]
-        ms13 = ms[:n, n + m :]
+        ms12 = ms[:n, n : n + m] * scale
+        ms13 = ms[:n, n + m :] * scale
         ad = ms11
         bd = ms12 - ms13 + ms11 @ ms13
         cd = c

@@ -24,6 +24,7 @@ is negative (_element_key).
 from fractions import Fraction as _F
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
+from _parents import FactorizationOrder as _FactorizationOrder
 
 
 def _inexact_polynomial(x):
@@ -642,6 +643,9 @@ class Polynomial_nf:
 
     def _coerce(self, b):
         R = self._ring
+        import _sage_nf
+        if _sage_nf._is_container(b):
+            return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
@@ -660,7 +664,6 @@ class Polynomial_nf:
         # (an element of another number field coerces by the embeddings or by an
         # inclusion of cyclotomic fields only, though K(x) converts a rational
         # one: mixed arithmetic is coercion, as Sage)
-        import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
             b = self._embedded_scalar(b)
             if b is None:
@@ -832,6 +835,8 @@ class Polynomial_nf:
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
+        if _sage_nf._is_container(b):
+            return NotImplemented
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             b = self._embedded_scalar(b)
             if b is None:
@@ -1285,6 +1290,10 @@ def _element_key(K):
     # coefficients h_i (-1)^(n - i).)
     s = -1 if K._uf[-1] < 0 else 1
     n = len(K._f) - 1
+    if n == 2 and K._embedding_key is not None:
+        # The chosen image supersedes the default root. The algebraic
+        # roots are ordered by real part, then by imaginary part.
+        s = 1 if K._embedding_key[1] else -1
     f = [_F(t) * s ** (n - i) for i, t in enumerate(K._f)]
 
     def co(x):
@@ -1339,7 +1348,7 @@ def _cmp_factor(s, t, cmp):
     return 0
 
 
-class NFFactorization(list):
+class NFFactorization(_FactorizationOrder, list):
     """A factorization of a polynomial over a number field: (factor,
     exponent) pairs and a unit, printed as Sage prints it.
 

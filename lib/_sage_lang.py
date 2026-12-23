@@ -707,6 +707,18 @@ class RealNumber(float):
         """
         return _RealField()
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: RR(12).factor(), list(RR(12).factor()), RR(-6).factor().unit()
+            (12.0000000000000, [], -6.00000000000000)
+        """
+        import sage_all
+        return sage_all._unit_factorization(self)
+
     def is_integer(self):
         """Whether the number is an integer.
 
@@ -883,7 +895,9 @@ class RealNumber(float):
             return RealNumber(_m.inf)
         if _m.isnan(x):
             return RealNumber(_m.nan)
-        return _rr_fn(self, _m.lgamma, "log_gamma")
+        # (rounded once from the MP value: the C library's loses every digit
+        # next to the zeros 1 and 2)
+        return _rr_from_mp(_rr_mp()(x).log_gamma())
 
     def nth_root(self, n):
         """The real n-th root.
@@ -2375,7 +2389,7 @@ def _integer_class(sa, methods):
     import operator
     for name in ("__lt__", "__le__", "__gt__", "__ge__"):
         def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
-            v = sa._padic_left(a, b)
+            v = sa._scalar_cmp_left(a, b)
             if v is not None:
                 return _op(v, 0)
             r = _g(a, b)

@@ -379,6 +379,7 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
+from _parents import FactorizationOrder as _FactorizationOrder
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
@@ -973,9 +974,8 @@ def _coerces_into(S, R):
         return False
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
-    # GF(9, 'a'), QuadraticField(2, 'a'))
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
+    # Coefficient fields (including QQ) can also have a name and a generator.
+    elif _ring_kind(S) is None and hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
@@ -2072,16 +2072,16 @@ class MPolynomial:
         return 0
 
     def __lt__(self, o):
-        return self._cmp(o) < 0
+        return NotImplemented if hasattr(o, "_up") else self._cmp(o) < 0
 
     def __le__(self, o):
-        return self._cmp(o) <= 0
+        return NotImplemented if hasattr(o, "_up") else self._cmp(o) <= 0
 
     def __gt__(self, o):
-        return self._cmp(o) > 0
+        return NotImplemented if hasattr(o, "_up") else self._cmp(o) > 0
 
     def __ge__(self, o):
-        return self._cmp(o) >= 0
+        return NotImplemented if hasattr(o, "_up") else self._cmp(o) >= 0
 
     # ---- evaluation
     def __call__(self, *args, **kwds):
@@ -2816,7 +2816,7 @@ def _join(B, A, scalar=False):
     if a in inexact or b in inexact:
         from _sage_rpoly import _field, _info
         F, E = (A, B) if a in inexact else (B, A)
-        if _kind(E) == "nf" and _nf_root(E) is None:
+        if _kind(E) == "nf" and not _has_place(E):
             return None
         double, cplx, prec = _info(F)
         if cplx or _kind(E) == "AA" or _kind(E) == "nf" and _sa().AA.has_coerce_map_from(E):
@@ -2826,7 +2826,7 @@ def _join(B, A, scalar=False):
         return B if _nf_image(A, B) is not None else A if _nf_image(B, A) is not None else None
     if a == "nf" or b == "nf":
         X, K = (A, B) if b == "nf" else (B, A)
-        return X if _nf_root(K) is not None and X.has_coerce_map_from(K) else None
+        return X if _has_place(K) and X.has_coerce_map_from(K) else None
     return A if a == "QQbar" else B
 
 
@@ -2864,54 +2864,53 @@ def _is_algebraic(B):
     return _kind(B) in ("AA", "QQbar")
 
 
-def _nf_root(K):
-    """The generator of the number field K as an algebraic number, by its
-    embedding (quadratic fields and cyclotomic fields have one), or None."""
-    sa = _sa()
-    n, emb = getattr(K, "_cyclotomic_order", None), getattr(K, "_emb", None)
-    if n is not None:
-        return sa.QQbar.zeta(int(n))
-    if emb is None or K.degree() != 2:
-        return None
-    c, b, _ = K.polynomial().list()
-    if b:
-        return None
-    r = sa.QQbar(-c).sqrt()
-    return -r if str(emb).startswith("-") else r
+def _has_place(K):
+    """Whether the number field K has an embedding in the complex numbers
+    (quadratic and cyclotomic fields, and those made with embedding=)."""
+    from _sage_nf import _nf_embedded
+    return getattr(K, "_cyclotomic_order", None) is not None or _nf_embedded(K)
+
+
+def _quadratic(K):
+    """(a, b, D, s) for the quadratic field K of a*x^2 + b*x + c with an
+    embedding: its generator is (-b + s*sqrt(D))/(2*a) there, for the
+    square root of D that is positive or a positive multiple of I."""
+    c, b, a = K.polynomial().list()
+    D = b * b - 4 * a * c
+    r = 2 * a * K._chosen_root() + b
+    return a, b, D, 1 if (r if D > 0 else r.imag()) > 0 else -1
 
 
 def _sqrt_in(d, L):
-    """The square root of the integer d (positive, or a positive multiple of
-    I) in L, a quadratic or a cyclotomic field with its embedding, or None."""
+    """The square root of the rational number d (positive, or a positive
+    multiple of I) in L, a quadratic or a cyclotomic field with its
+    embedding, or None."""
     sa = _sa()
-    n = getattr(L, "_cyclotomic_order", None)
+    d, n = sa.QQ(d), getattr(L, "_cyclotomic_order", None)
     if n is None:
-        # d = r^2 e for L = QQ(sqrt(e))
-        r = sa.QQ(d) / -sa.ZZ(L.polynomial()[0])
-        if r < 0 or not r.is_square():
-            return None
-        r = L(r.sqrt()) * L.gen()
-        return -r if str(L._emb).startswith("-") else r
-    D = int(sa.ZZ(d).squarefree_part())
+        a, b, D, s = _quadratic(L)
+        r = d / D
+        return s * r.sqrt() * (2 * a * L.gen() + b) if r > 0 and r.is_square() else None
+    D = int(sa.ZZ(d.numerator() * d.denominator()).squarefree_part())
     D = D if D % 4 == 1 else 4 * D
     if n % abs(D):
         return None
     # the quadratic Gauss sum: the square root of the discriminant D
     w = L.gen() ** (int(n) // abs(D))
     g = sum((int(sa.kronecker(D, a)) * w ** a for a in range(1, abs(D))), L(0))
-    return g * (sa.QQ(d) / D).sqrt()
+    return g * (d / D).sqrt()
 
 
 def _nf_image(K, L):
     """The image of the generator of K in L, for quadratic and cyclotomic
     fields with their embeddings; None if K is not in L or not of these."""
-    if _nf_root(K) is None or _nf_root(L) is None:
-        return None
-    sa = _sa()
     m, n = getattr(K, "_cyclotomic_order", None), getattr(L, "_cyclotomic_order", None)
+    if any(o is None and not (F.degree() == 2 and _has_place(F)) for F, o in ((K, m), (L, n))):
+        return None
     if m is None:
-        r = _sqrt_in(-sa.ZZ(K.polynomial()[0]), L)
-        return -r if r is not None and str(K._emb).startswith("-") else r
+        a, b, D, s = _quadratic(K)
+        r = _sqrt_in(D, L)
+        return None if r is None else (s * r - b) / (2 * a)
     m = int(m)
     if n is None:
         if m == 4:
@@ -2940,10 +2939,9 @@ def _into_base(B, c):
         if _is_number_field(B):
             r = _nf_image(P, B)
         else:
-            from _sage_qqbar import _embed_nf
-            r = _nf_root(P)
-            if r is not None:
-                r = _embed_nf([_F(x) for x in v], r)
+            r = None
+            if _has_place(P):
+                r = _sa().QQbar(c)
                 return r if _kind(B) == "QQbar" else B(r)
         if r is None:
             raise TypeError("no canonical coercion from %s to %s" % (P, B))
@@ -4101,7 +4099,7 @@ def _squarefree_decomposition(f):
     return MPolyFactorization(items, R(unit), R)
 
 
-class MPolyFactorization(list):
+class MPolyFactorization(_FactorizationOrder, list):
     """[(factor, exponent)] with a unit, printed as Sage prints the
     factorization of a multivariate polynomial.
 
@@ -4232,12 +4230,13 @@ def _factor(f):
         return _factor_nf(f)
     if dom.p is not None or dom.generic:
         return _factor_ff(f)
+    if f.is_constant():
+        # (a number's factorization, as Sage: 2^2 * 3, whose unit is 1 or -1)
+        from _sage_poly import PolyFactorization
+        c = dom._out(next(iter(f._d.values())))
+        F = sa.factor(abs(c))
+        return PolyFactorization(F, -1 if c < 0 else 1, constant=F, constant_value=1)
     S = R if R._base is sa.QQ else R.change_ring(sa.QQ)
-    if S is R and f.is_constant():
-        # (a rational constant factors in QQ, as Sage's)
-        F = f._scalar(f._leading()[1]).factor()
-        # (a sign: F.unit is an int here; the primes are integers)
-        return MPolyFactorization([(sa.Integer(int(q)), int(k)) for q, k in F], sa.Integer(int(F.unit)), R)
     g = MPolynomial(S, f._d)
     # integral primitive part
     den = 1
@@ -5035,8 +5034,8 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
-        if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ in ("Polynomial", "_TowerPolynomial"):
-            return o == self
+        if type(o).__name__ == "FractionFieldElement":
+            return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
         self, o = self._meet(o)
@@ -5273,6 +5272,13 @@ def groebner_basis(F, R):
     F = [f for f in F if f._d]
     if not F:
         return []
+    if len(F) > 1 and R._order.is_global():
+        # (pairwise coprime leading monomials: a Groebner basis already, by
+        # Buchberger's product criterion; only its tails are to be reduced)
+        lms = [f._leading()[0] for f in F]
+        used = [i for e in lms for i, k in enumerate(e) if k]
+        if all(map(any, lms)) and len(used) == len(set(used)):
+            return _reduce_basis(F, R)
     # over QQ the engine checks its basis exactly unless proof.polynomial()
     # is off (Sage's proof flags)
     from _sage_lang import proof
@@ -5370,6 +5376,39 @@ def _reduce_basis(G, R):
     # Sage lists the basis by decreasing leading monomial
     out.sort(key=lambda g: key(g._leading()[0]), reverse=True)
     return out
+
+
+def _least_cover(sets):
+    """The size of a smallest set that meets every one of the sets: branch
+    on the elements of a smallest set not yet met, keeping the best size."""
+    best = [len(frozenset().union(*sets))]
+
+    def go(sets, size):
+        sets = sorted(set(sets), key=len)
+        least, free, met = [], 0, frozenset()
+        for t in sets:
+            # (a set that contains another is met with it)
+            if not any(u <= t for u in least):
+                least.append(t)
+                if not t & met:
+                    met |= t
+                    free += 1  # (disjoint sets need an element each)
+        if size + free >= best[0]:
+            return
+        if not least:
+            best[0] = size
+            return
+        if free == len(least):
+            best[0] = size + free
+            return
+        first = next(t for t in least if any(t & u for u in least if u is not t))
+        gone = frozenset()
+        for x in sorted(first):
+            # (x taken, and none of the elements tried before it)
+            go([t - gone for t in least if x not in t], size + 1)
+            gone |= {x}
+    go(sets, 0)
+    return best[0]
 
 
 class PolynomialSequence(list):
@@ -5664,6 +5703,8 @@ class MPolynomialIdeal:
         return hash(tuple(self._groebner()))
 
     def __le__(self, o):
+        if hasattr(o, "_up"):
+            return NotImplemented  # (an ideal of a quotient of the ring)
         return all(g in o for g in self._gens)
 
     def _here(self, J):
@@ -5739,15 +5780,7 @@ class MPolynomialIdeal:
         if any(g.is_constant() and g._d for g in G):
             return _sa().Integer(-1)
         lms = [g._leading()[0] for g in G]
-        n = R._n
-        from itertools import combinations
-        for k in range(n, -1, -1):
-            for S in combinations(range(n), k):
-                Sset = set(S)
-                # S is independent if no leading monomial uses only variables in S
-                if not any(all(i in Sset for i in range(n) if e[i]) for e in lms):
-                    return _sa().Integer(k)
-        return _sa().Integer(0)
+        return _sa().Integer(R._n - _least_cover([frozenset(i for i, k in enumerate(e) if k) for e in lms]))
 
     krull_dimension = dimension
 
@@ -6712,11 +6745,11 @@ def _roots_in(h, i, ring, native=False):
         if any(key(a) == key(b) for a, b in zip(roots, roots[1:])):
             raise NotImplementedError("variety order for tied number field factors is not implemented")
     roots = [r for r, _ in roots]
-    if not native and _is_number_field(ring) and getattr(ring, "_real_embedding", None) is not None:
+    if not native and _is_number_field(ring) and getattr(ring, "_exact_root", None) is not None:
         def key(r):
             value = 0
             for c in reversed(r.list()):
-                value = value * ring._real_embedding + c
+                value = value * ring._exact_root + c
             return value
         roots.sort(key=key, reverse=True)
     return roots
@@ -7164,8 +7197,8 @@ _PUSHOUT_CACHE = 8
 
 class QuotientRing_:
     """R/I for a multivariate polynomial ring R over a field and an ideal I:
-    an element is its normal form modulo I. Division and inverses are not
-    available yet (NotImplementedError)."""
+    an element is its normal form modulo I. (Operands, division and ideals
+    are in _sage_quotient, loaded on first use.)"""
 
     def __init__(self, R, I, names=None):
         self._R, self._I = R, I
@@ -7190,44 +7223,80 @@ class QuotientRing_:
             # (an explicit conversion lifts the representative, as Sage's
             # A(b) does; arithmetic goes through _common instead)
             x = x._f
+        if x is None:
+            x = 0
+        elif isinstance(x, float) and self._R._base.characteristic() and not x.is_integer():
+            # (NaN and the infinities too)
+            raise TypeError("Could not find a mapping of the passed element to this ring.")
+        elif self._R._base.characteristic() and getattr(x, "parent", None) and x.parent() is _sa().QQ \
+                and x.denominator() % self._R._base.characteristic() == 0:
+            raise ZeroDivisionError("%s has no image in %r" % (x, self._R._base))
         return QuotientRingElement(self, self._I.reduce(self._R(x)))
 
+    def ideal(self, *gens):
+        """The ideal generated by the elements."""
+        from _sage_quotient import QuotientIdeal
+        if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
+            gens = gens[0]
+        return QuotientIdeal(self, gens)
+
+    def _over_field(self, K):
+        """This quotient with its coefficients in the larger field K, kept."""
+        cache = self.__dict__.setdefault("_extensions", {})
+        if K not in cache:
+            if len(cache) >= _PUSHOUT_CACHE:
+                del cache[next(iter(cache))]
+            cache[K] = QuotientRing_(self._R.change_ring(K), self._I.change_ring(K), list(self._show._names))
+        return cache[K]
+
+    def __eq__(self, o):
+        # (the names the elements are printed in don't count, as in Sage)
+        if self is o:
+            return True
+        return isinstance(o, QuotientRing_) and self._R == o._R and self._I == o._I
+
+    def __hash__(self):
+        return hash((tuple(self._R._names), self._I))
+
     def _cover_compatible(self, Q):
-        """Whether elements of this quotient and of Q (both quotients of
-        polynomial rings) can meet: the same base ring and the same
-        variables in the same order (the term orders may differ; the
-        exponent tuples mean the same monomials).  Variables in another
-        order are refused rather than matched up."""
+        """Whether polynomials of this quotient's cover have a canonical
+        image in Q's: the same variables, in any order (they are matched by
+        name), and the same base ring or a map to Q's."""
         R, S = self._R, Q._R
-        if not (R._base == S._base and R._n == S._n):
+        if sorted(R._names) != sorted(S._names):
             return False
-        if tuple(R._names) != tuple(S._names):
-            if sorted(R._names) == sorted(S._names):
-                raise NotImplementedError("quotients of polynomial rings with their variables in different orders do not mix in sagebrush yet")
-            return False
-        return True
+        if R._base == S._base:
+            return True
+        from _sage_quotient import _coerces
+        return _coerces(R._base, S._base)
+
+    def _take(self, f):
+        """The polynomial f of a compatible cover, in this one's."""
+        if f._ring._names == self._R._names and f._ring._base == self._R._base:
+            return MPolynomial(self._R, f._d)
+        return _by_name(self._R, f)
 
     def _maps_to(self, Q):
         """Whether the canonical map R/I -> R/J exists: I inside J."""
         J = Q._I
-        return all(not J.reduce(MPolynomial(Q._R, g._d))._d for g in self._I._gens)
+        return self._cover_compatible(Q) and all(not J.reduce(Q._take(g))._d for g in self._I._gens)
 
     def _common(self, Q):
         """The parent where an element of self and one of Q meet, through
         the canonical quotient maps, or None, as Sage: the quotient by the
         larger ideal when one contains the other (self's when they are
         equal: Sage picks the left operand's); otherwise, for quotients
-        with the same variable names, the quotient by the sum I + J, unless
-        that is the unit ideal (the zero ring)."""
+        over the same field with the same variable names in the same order,
+        the quotient by the sum I + J, unless that is the unit ideal (the
+        zero ring)."""
         if Q is self:
             return self
-        if not self._cover_compatible(Q):
-            return None
         if Q._maps_to(self):
             return self
         if self._maps_to(Q):
             return Q
-        if tuple(self._show._names) != tuple(Q._show._names):
+        if not (self._R._base == Q._R._base and tuple(self._R._names) == tuple(Q._R._names)
+                and tuple(self._show._names) == tuple(Q._show._names)):
             return None
         # (a small cache on self only: at most _PUSHOUT_CACHE pairs, oldest
         # dropped first; an unbounded one on both parents kept every peer
@@ -7237,7 +7306,7 @@ class QuotientRing_:
         if hit is not None and hit[0] is Q:
             return hit[1]
         R = self._R
-        gens = list(self._I._gens) + [MPolynomial(R, g._d) for g in Q._I._gens]
+        gens = list(self._I._gens) + [self._take(g) for g in Q._I._gens]
         # (Sage lists the sum's generators largest first: by degree, then
         # the last variable most significant)
         key = lambda g: max((sum(e), tuple(reversed(e))) for e in g._d) if g._d else (-1, ())
@@ -7258,7 +7327,7 @@ class QuotientRing_:
         one) under the canonical map."""
         if a._Q is self:
             return a
-        return QuotientRingElement(self, self._I.reduce(MPolynomial(self._R, a._f._d)))
+        return QuotientRingElement(self, self._I.reduce(self._take(a._f)))
 
     def gens(self):
         return tuple(self(g) for g in self._R.gens())
@@ -7306,12 +7375,6 @@ class QuotientRingElement:
     def _latex_(self):
         return self._shown()._latex_()
 
-    def _other(self, o):
-        try:
-            return self._Q(o)
-        except (TypeError, ValueError):
-            return None
-
     def _pair(self, o, op):
         """(parent, a, b): self and o in a common parent.  An element of
         another quotient meets self through the canonical quotient map
@@ -7322,8 +7385,15 @@ class QuotientRingElement:
             if P is None:
                 raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._Q, o._Q))
             return P, P._image(self), P._image(o)
-        o = self._other(o)
-        return None if o is None else (self._Q, self, o)
+        if isinstance(o, QuotientRingElement):
+            return self._Q, self, o
+        from _sage_quotient import operand
+        t = operand(self._Q, o)
+        if t is None:
+            return None
+        P, o = t
+        # (over a larger field: the normal form there is the same one)
+        return P, P._image(self), o
 
     def __add__(self, o):
         t = self._pair(o, "+")
@@ -7349,10 +7419,11 @@ class QuotientRingElement:
         return self._Q(-self._f)
 
     def __pow__(self, n):
-        if isinstance(n, bool) or not isinstance(n, int):
+        if not isinstance(n, int):
             raise TypeError("the exponent must be an integer")
         if n < 0:
-            raise NotImplementedError("inverses in a quotient ring are not available in sagebrush yet")
+            from _sage_quotient import inverse
+            return inverse(self) ** -n
         # square and multiply, reducing each product (the powers of the
         # normal form, not of the representative's expansion)
         out, b = self._Q(1), self
@@ -7365,9 +7436,31 @@ class QuotientRingElement:
         return out
 
     def __truediv__(self, o):
-        raise NotImplementedError("division in a quotient ring is not available in sagebrush yet")
+        t = self._pair(o, "/")
+        if t is None:
+            return NotImplemented
+        from _sage_quotient import divide
+        return divide(t[1], t[2])
 
-    __rtruediv__ = __truediv__
+    def __rtruediv__(self, o):
+        t = self._pair(o, "/")
+        if t is None:
+            return NotImplemented
+        from _sage_quotient import divide
+        return divide(t[2], t[1])
+
+    def __invert__(self):
+        from _sage_quotient import inverse
+        return inverse(self)
+
+    inverse_of_unit = __invert__
+
+    def is_unit(self):
+        from _sage_quotient import is_unit
+        return is_unit(self)
+
+    def __pos__(self):
+        return self
 
     def __eq__(self, o):
         # (symmetric: through the canonical map when there is one, and
@@ -7376,7 +7469,9 @@ class QuotientRingElement:
             t = self._pair(o, "==")
         except TypeError:
             return False
-        return t is not None and not (t[1]._f - t[2]._f)._d
+        if t is None:
+            return NotImplemented if hasattr(o, "_up") else False  # (an ideal of the ring: (self) == o)
+        return not (t[1]._f - t[2]._f)._d
 
     def __ne__(self, o):
         return not self == o
