@@ -1675,7 +1675,11 @@ function loadModule(path) {
   });
 }
 // (the machine's Files pane: made on first use, hidden whenever the notebook leaves the machine)
-let hostFilesEl = null, hostFilesView = null, hostBindBC = null;
+let hostFilesEl = null, hostBindBC = null;
+// (one files pane for each machine opened in it, by its id: {el, name, view}; only the chosen machine's is ever shown, and
+//  another's keeps what was typed in it until that machine is chosen again)
+const hostPanes = new Map();
+let hostPaneShown = null;
 const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
 // The status line's actions for remote compute ([{label, run, disabled}]; [] removes them).  Real buttons, reachable by
 // keyboard; when one that has the focus goes, the focus goes to the notebook's active cell, not to the page.
@@ -1751,6 +1755,8 @@ function restoreLocal() {
 async function useRemote() {
   // (This browser: the notebook's own interpreter; useKernel ends remote compute and any pending attempt)
   const kind = pickedKind();
+  // (another machine, or none: the files of the one left are shown no more)
+  if (hostFilesEl && !(kind === "host" && hostPaneShown === kernelPick.value.slice(5))) hostFilesEl.hidden = true;
   if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "host") {
     // (This browser chosen: a remote choice's actions (Retry, Allow…) leave with it (Codex #7872 r1, 4))
     hostBindBC?.close(); hostBindBC = null;
@@ -1821,7 +1827,12 @@ async function useRemote() {
       if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
       hostName = info.name || "your machine";
       // (the machine's files pane, if open already, named for it now: its heading and its label)
-      if (hostFilesEl) { hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`); hostFilesView?.retitle?.(); }
+      const pane = hostPanes.get(kernelPick.value.slice(5));
+      if (pane) {
+        pane.name = hostName;
+        pane.view?.retitle?.();
+        if (hostPaneShown === kernelPick.value.slice(5)) hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
+      }
       const opt = kernelPick.selectedOptions[0];
       if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
       syncRunsIn();
@@ -6123,17 +6134,26 @@ async function toggleHostFiles() {
   if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
   if (!hostFilesEl) {
     hostFilesEl = Object.assign(document.createElement("aside"), { id: "hostfiles" });
-    hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
     document.body.append(hostFilesEl);
+    // (leaving with unsaved edits in a machine's files pane: the page asks, as for its own files. Added only once a pane
+    //  exists: a page with no beforeunload listener reloads and leaves as before)
+    addEventListener("beforeunload", (e) => { if ([...hostPanes.values()].some((p) => p.view?.dirty())) { e.preventDefault(); e.returnValue = ""; } });
   }
+  const ref = kernelPick.value.slice(5);
+  let pane = hostPanes.get(ref);
+  if (!pane) {
+    // (its name as the picker has it until its certificate is read: hostName may still be the last machine's)
+    hostPanes.set(ref, pane = { el: document.createElement("div"), name: kernelPick.selectedOptions[0]?.dataset.name || "your machine", view: null });
+    hostFilesEl.append(pane.el);
+  }
+  hostPaneShown = ref;
+  for (const [id, p] of hostPanes) p.el.hidden = id !== ref;
+  hostFilesEl.setAttribute("aria-label", `Files on ${pane.name}`);
   hostFilesEl.hidden = false;
-  if (!hostFilesView) {
+  if (!pane.view) {
     hostLoad ??= loadModule("/agents/fleet/host.js");
     const hostMod = await hostLoad;
-    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5), () => hostName);
-    // (leaving with unsaved edits in the host files pane: the page asks, as for its own files. Added only once the pane
-    //  exists: a page with no beforeunload listener reloads and leaves as before)
-    addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });
+    pane.view ??= hostMod.mountFilesFor(pane.el, ref, () => pane.name);
   }
 }
 // (one toggle for the button and its shortcut: the machine's files while the notebook runs on it, else the browser's;
