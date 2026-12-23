@@ -254,6 +254,9 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
   if (x instanceof DType) return x;
   if (x instanceof NDArray) return x.dt;
   if (typeof x === "string") {
+    // (the size after a type code is read as C's strtol reads it: 'i 4', 'f +8' and 'i04' are 'i4', 'f8' and 'i4')
+    const sized = /^([<>=|]?)([biufc])[ \t-\r]*\+?0*(\d+)$/.exec(x);
+    if (sized && ALIASES[sized[2] + sized[3]]) x = sized[1] + sized[2] + sized[3];
     // (one byte-order character, and only before a type code ('<i4', '>f8', '|b1', '=?'): never before a name
     // ('<int32') or another order character ('><i4'), which NumPy doesn't understand)
     const ordered = /^[<>=|]/.test(x);

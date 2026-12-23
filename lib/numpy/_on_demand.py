@@ -533,6 +533,21 @@ def _read_lines(fname, encoding=None):
     its iteration gives (so its own newline setting's), bytes read by encoding, else as latin1; a path's, a .gz one's too, end at \\n,
     \\r\\n and \\r"""
     if not hasattr(fname, "read"):
+        import os
+        if not isinstance(fname, (str, os.PathLike)):
+            # (a list of lines, or whatever gives them one by one)
+            try:
+                items = iter(fname)
+            except TypeError:
+                raise ValueError("fname must be a string, filehandle, list of strings,\nor generator. Got %s instead." % type(fname)) from None
+            lines = []
+            for l in items:
+                if isinstance(l, bytes):
+                    l = l.decode(encoding or "latin1")
+                elif not isinstance(l, str):
+                    raise TypeError("non-string returned while reading data")
+                lines.append(l)
+            return lines
         t = _read_text(fname, encoding)
         if str(fname).endswith(".gz"):
             t = t.replace("\r\n", "\n").replace("\r", "\n")
@@ -572,6 +587,11 @@ def _read_whole(f, encoding):
         return t
     f.seek(at)
     return None
+
+
+def _line(l):
+    """a line of genfromtxt's list: a str, or else the error of splitting it as one, as NumPy does"""
+    return l if isinstance(l, str) else l.split("#") and str(l)
 
 
 def _read_text(fname, encoding=None):
@@ -776,11 +796,17 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     # (this module's max is numpy's: plain comparisons here)
     skip_header = skip_header if skip_header > 0 else 0
     skip_footer = skip_footer if skip_footer > 0 else 0
-    listed = isinstance(fname, (list, tuple)) or (not hasattr(fname, "read") and not isinstance(fname, (str, bytes)) and hasattr(fname, "__iter__"))
+    import os
+    listed = not hasattr(fname, "read") and not isinstance(fname, (str, os.PathLike))
+    if listed:
+        try:
+            fname = iter(fname)
+        except TypeError:
+            raise TypeError("fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got %s instead." % type(fname)) from None
     # the lines, and whether each ended with a newline (\n only, as a file's lines; a list's items are lines as they are)
     if encoding == "bytes":
         encoding = None
-    lines = [l.decode(encoding or "latin1") if isinstance(l, bytes) else str(l) for l in fname] if listed else _read_lines(fname, encoding)
+    lines = [l.decode(encoding or "latin1") if isinstance(l, bytes) else _line(l) for l in fname] if listed else _read_lines(fname, encoding)
     nl = [l.endswith("\n") for l in lines]
     lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
     if isinstance(dtype, (list, tuple, dict)):

@@ -1152,20 +1152,37 @@ B.builtins.__pyjs_host__ = Obj.builtin((op: any, ...args: any[]) => {
 // page: R.host.input(prompt) gives the line typed, without its newline; null
 // at the end of input; {interrupted: true} if a Stop came while it waited);
 // the prompt and the line are then written as output, as Jupyter shows them.
-// With no such host: the prompt written, then a line of stdin when it is a
-// pipe or a file (R.stdinInput), not echoed, as CPython's with a redirected
-// stdin; else, or at its end, EOFError, as CPython's with no stdin.
+// With no such host, as CPython's with a redirected stdin: the prompt written to sys.stdout as it is now, then a line
+// of sys.stdin as it is now, not echoed; the program's own stdin only when it is a pipe or a file (R.stdinInput), else,
+// or at its end, EOFError.
 B.builtins.input = Obj.builtin((...args: any[]) => {
   if (args.length > 1) raise(T.TypeError, `input expected at most 1 argument, got ${args.length}`);
-  const prompt = args.length ? String(F.str(args[0])) : "";
   const ask = R.host != null && Object.hasOwn(R.host, "input") ? R.host.input : null;
   if (typeof ask !== "function") {
-    if (prompt) B.stdout.write(prompt);
-    B.stdout.flush();
-    const line = R.stdinInput === true ? B.stdinReadline() : "";
-    if (line === "") return raise(T.EOFError, "EOF when reading a line");
-    return line.endsWith("\n") ? line.slice(0, -1) : line;
+    const sys = B.sysRef.m;
+    const [fin, fout] = sys === null ? [B.stdin, B.stdout] : ["stdin", "stdout", "stderr"].map((k) => sys[k] ?? raise(T.RuntimeError, `lost sys.${k}`));
+    if (args.length) {
+      const text = F.str(args[0]);
+      if (fout === B.stdout) B.stdout.write(String(text));
+      else Obj.callObj(Obj.getattr(fout, "write"), [text]);
+    }
+    if (fout === B.stdout) B.stdout.flush();
+    else {
+      try {
+        Obj.callObj(Obj.getattr(fout, "flush"), []);
+      } catch (e) {
+        if (!Obj.isinstance(e, T.Exception)) throw e;
+      }
+    }
+    const line = fin === B.stdin ? (R.stdinInput === true ? B.stdinReadline() : "") : Obj.callObj(Obj.getattr(fin, "readline"), []);
+    const isBytes = line instanceof Obj.PyBytes && !(line instanceof Obj.PyByteArray);
+    const text = isBytes ? line : Obj.unbox(line);
+    if (!isBytes && typeof text !== "string") return raise(T.TypeError, "object.readline() returned non-string");
+    if (O.len(text) === 0) return raise(T.EOFError, "EOF when reading a line");
+    if (!O.truth(Obj.callObj(Obj.getattr(text, "endswith"), [isBytes ? Ty.encode("\n") : "\n"]))) return line;
+    return O.getitem(text, Obj.callObj(T.slice, [null, -1]));
   }
+  const prompt = args.length ? String(F.str(args[0])) : "";
   B.stdout.flush();
   const line = ask(prompt);
   if (line !== null && typeof line === "object" && line.interrupted === true) {

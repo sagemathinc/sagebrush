@@ -1,0 +1,179 @@
+"loadtxt ['1 2', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"loadtxt int ['1 2', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"loadtxt ['1 2\\n', '3 4\\n']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"loadtxt int ['1 2\\n', '3 4\\n']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"loadtxt ('1 2', '3 4')" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"loadtxt int ('1 2', '3 4')" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"loadtxt [b'1 2', b'3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"loadtxt int [b'1 2', b'3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+'loadtxt []' -> '(0,) float64 []' UserWarning
+'loadtxt int []' -> '(0,) int64 []' UserWarning
+"loadtxt ['']" -> '(0,) float64 []' UserWarning
+"loadtxt int ['']" -> '(0,) int64 []' UserWarning
+"loadtxt ['', '1 2', '', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"loadtxt int ['', '1 2', '', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"loadtxt ['1 2 # c', '# d', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"loadtxt int ['1 2 # c', '# d', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"loadtxt ['a b', '3 4']" -> "ValueError: could not convert string 'a' to float64 at row 0, column 1."
+"loadtxt int ['a b', '3 4']" -> "ValueError: could not convert string 'a' to int64 at row 0, column 1."
+'loadtxt [1, 2]' -> 'TypeError: non-string returned while reading data'
+'loadtxt int [1, 2]' -> 'TypeError: non-string returned while reading data'
+"loadtxt [['1', '2']]" -> 'TypeError: non-string returned while reading data'
+"loadtxt int [['1', '2']]" -> 'TypeError: non-string returned while reading data'
+'loadtxt 5' -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'int'> instead."
+'loadtxt int 5' -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'int'> instead."
+'loadtxt 2.5' -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'float'> instead."
+'loadtxt int 2.5' -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'float'> instead."
+'loadtxt None' -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'NoneType'> instead."
+'loadtxt int None' -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'NoneType'> instead."
+"loadtxt b'1 2'" -> 'TypeError: non-string returned while reading data'
+"loadtxt int b'1 2'" -> 'TypeError: non-string returned while reading data'
+"loadtxt bytearray(b'1 2')" -> 'TypeError: non-string returned while reading data'
+"loadtxt int bytearray(b'1 2')" -> 'TypeError: non-string returned while reading data'
+"loadtxt {'1 2': 3}" -> '(2,) float64 [1.0, 2.0]'
+"loadtxt int {'1 2': 3}" -> '(2,) int64 [1, 2]'
+"loadtxt {'5'}" -> '() float64 5.0'
+"loadtxt int {'5'}" -> '() int64 5'
+"loadtxt ['1 2\\n3 4']" -> 'ValueError: Found an unquoted embedded newline within a single line of input.  This is currently not supported.'
+"loadtxt int ['1 2\\n3 4']" -> 'ValueError: Found an unquoted embedded newline within a single line of input.  This is currently not supported.'
+"loadtxt ['1 2\\r']" -> '(2,) float64 [1.0, 2.0]'
+"loadtxt int ['1 2\\r']" -> '(2,) int64 [1, 2]'
+"loadtxt ['1 2\\r\\n', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"loadtxt int ['1 2\\r\\n', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"loadtxt ['1', 2]" -> 'TypeError: non-string returned while reading data'
+"loadtxt int ['1', 2]" -> 'TypeError: non-string returned while reading data'
+"loadtxt ['1', None]" -> 'TypeError: non-string returned while reading data'
+"loadtxt int ['1', None]" -> 'TypeError: non-string returned while reading data'
+"loadtxt ['1 2', '3']" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
+"loadtxt int ['1 2', '3']" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
+"loadtxt array(['1 2', '3 4'], dtype='<U3')" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"loadtxt int array(['1 2', '3 4'], dtype='<U3')" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"loadtxt [np.str_('1 2')]" -> '(2,) float64 [1.0, 2.0]'
+"loadtxt int [np.str_('1 2')]" -> '(2,) int64 [1, 2]'
+"loadtxt [bytearray(b'1 2')]" -> 'TypeError: non-string returned while reading data'
+"loadtxt int [bytearray(b'1 2')]" -> 'TypeError: non-string returned while reading data'
+'loadtxt range(0, 3)' -> 'TypeError: non-string returned while reading data'
+'loadtxt int range(0, 3)' -> 'TypeError: non-string returned while reading data'
+"loadtxt <class 'object'>" -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'type'> instead."
+"loadtxt int <class 'object'>" -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'type'> instead."
+'loadtxt <built-in function len>' -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'builtin_function_or_method'> instead."
+'loadtxt int <built-in function len>' -> "ValueError: fname must be a string, filehandle, list of strings,\nor generator. Got <class 'builtin_function_or_method'> instead."
+'loadtxt generator' -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+'loadtxt iterator' -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+'loadtxt map' -> '(3,) float64 [0.0, 1.0, 2.0]'
+'loadtxt __iter__' -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+'loadtxt __getitem__' -> '(2, 2) float64 [[5.0, 6.0], [7.0, 8.0]]'
+'loadtxt options' -> '(2,) float64 [2.0, 4.0]'
+'loadtxt unpack' -> '(2,) float64 [1.0, 3.0]'
+'loadtxt ndmin' -> '(1, 2) float64 [[1.0, 2.0]]'
+'loadtxt complex' -> '(2,) complex128 [(1+2j), (3+0j)]'
+"genfromtxt ['1 2', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt int ['1 2', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"genfromtxt ['1 2\\n', '3 4\\n']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt int ['1 2\\n', '3 4\\n']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"genfromtxt ('1 2', '3 4')" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt int ('1 2', '3 4')" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"genfromtxt [b'1 2', b'3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt int [b'1 2', b'3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+'genfromtxt []' -> '(0,) float64 []' UserWarning
+'genfromtxt int []' -> '(0,) int64 []' UserWarning
+"genfromtxt ['']" -> '(0,) float64 []' UserWarning
+"genfromtxt int ['']" -> '(0,) int64 []' UserWarning
+"genfromtxt ['', '1 2', '', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt int ['', '1 2', '', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"genfromtxt ['1 2 # c', '# d', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt int ['1 2 # c', '# d', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"genfromtxt ['a b', '3 4']" -> '(2, 2) float64 [[nan, nan], [3.0, 4.0]]'
+"genfromtxt int ['a b', '3 4']" -> '(2, 2) int64 [[-1, -1], [3, 4]]'
+'genfromtxt [1, 2]' -> "AttributeError: 'int' object has no attribute 'split'"
+'genfromtxt int [1, 2]' -> "AttributeError: 'int' object has no attribute 'split'"
+"genfromtxt [['1', '2']]" -> "AttributeError: 'list' object has no attribute 'split'"
+"genfromtxt int [['1', '2']]" -> "AttributeError: 'list' object has no attribute 'split'"
+'genfromtxt 5' -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'int'> instead."
+'genfromtxt int 5' -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'int'> instead."
+'genfromtxt 2.5' -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'float'> instead."
+'genfromtxt int 2.5' -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'float'> instead."
+'genfromtxt None' -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'NoneType'> instead."
+'genfromtxt int None' -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'NoneType'> instead."
+"genfromtxt b'1 2'" -> "AttributeError: 'int' object has no attribute 'split'"
+"genfromtxt int b'1 2'" -> "AttributeError: 'int' object has no attribute 'split'"
+"genfromtxt bytearray(b'1 2')" -> "AttributeError: 'int' object has no attribute 'split'"
+"genfromtxt int bytearray(b'1 2')" -> "AttributeError: 'int' object has no attribute 'split'"
+"genfromtxt {'1 2': 3}" -> '(2,) float64 [1.0, 2.0]'
+"genfromtxt int {'1 2': 3}" -> '(2,) int64 [1, 2]'
+"genfromtxt {'5'}" -> '() float64 5.0'
+"genfromtxt int {'5'}" -> '() int64 5'
+"genfromtxt ['1 2\\n3 4']" -> '(4,) float64 [1.0, 2.0, 3.0, 4.0]'
+"genfromtxt int ['1 2\\n3 4']" -> '(4,) int64 [1, 2, 3, 4]'
+"genfromtxt ['1 2\\r']" -> '(2,) float64 [1.0, 2.0]'
+"genfromtxt int ['1 2\\r']" -> '(2,) int64 [1, 2]'
+"genfromtxt ['1 2\\r\\n', '3 4']" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt int ['1 2\\r\\n', '3 4']" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"genfromtxt ['1', 2]" -> "AttributeError: 'int' object has no attribute 'split'"
+"genfromtxt int ['1', 2]" -> "AttributeError: 'int' object has no attribute 'split'"
+"genfromtxt ['1', None]" -> "AttributeError: 'NoneType' object has no attribute 'split'"
+"genfromtxt int ['1', None]" -> "AttributeError: 'NoneType' object has no attribute 'split'"
+"genfromtxt ['1 2', '3']" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
+"genfromtxt int ['1 2', '3']" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
+"genfromtxt array(['1 2', '3 4'], dtype='<U3')" -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+"genfromtxt int array(['1 2', '3 4'], dtype='<U3')" -> '(2, 2) int64 [[1, 2], [3, 4]]'
+"genfromtxt [np.str_('1 2')]" -> '(2,) float64 [1.0, 2.0]'
+"genfromtxt int [np.str_('1 2')]" -> '(2,) int64 [1, 2]'
+"genfromtxt [bytearray(b'1 2')]" -> "TypeError: a bytes-like object is required, not 'str'"
+"genfromtxt int [bytearray(b'1 2')]" -> "TypeError: a bytes-like object is required, not 'str'"
+'genfromtxt range(0, 3)' -> "AttributeError: 'int' object has no attribute 'split'"
+'genfromtxt int range(0, 3)' -> "AttributeError: 'int' object has no attribute 'split'"
+"genfromtxt <class 'object'>" -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'type'> instead."
+"genfromtxt int <class 'object'>" -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'type'> instead."
+'genfromtxt <built-in function len>' -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'builtin_function_or_method'> instead."
+'genfromtxt int <built-in function len>' -> "TypeError: fname must be a string, a filehandle, a sequence of strings,\nor an iterator of strings. Got <class 'builtin_function_or_method'> instead."
+'genfromtxt generator' -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+'genfromtxt iterator' -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+'genfromtxt map' -> '(3,) float64 [0.0, 1.0, 2.0]'
+'genfromtxt __iter__' -> '(2, 2) float64 [[1.0, 2.0], [3.0, 4.0]]'
+'genfromtxt __getitem__' -> '(2, 2) float64 [[5.0, 6.0], [7.0, 8.0]]'
+'genfromtxt options' -> '(2,) float64 [2.0, 4.0]'
+'genfromtxt unpack' -> '(2,) float64 [1.0, 3.0]'
+'genfromtxt ndmin' -> '(1, 2) float64 [[1.0, 2.0]]'
+'genfromtxt complex' -> '(2,) complex128 [(1+2j), (3+0j)]'
+'genfromtxt footer' -> '(2,) float64 [1.0, 2.0]'
+'genfromtxt max_rows' -> '(2,) float64 [1.0, 2.0]'
+"dtype 'U 4'" -> "dtype('<U4')"
+"dtype 'U\\t4'" -> "dtype('<U4')"
+"dtype 'U04'" -> "dtype('<U4')"
+"dtype 'U +4'" -> "dtype('<U4')"
+"dtype 'U 0'" -> "dtype('<U')"
+"dtype 'U4 '" -> "TypeError: data type 'U4 ' not understood"
+"dtype 'U4 4'" -> "TypeError: data type 'U4 4' not understood"
+"dtype 'i 4'" -> "dtype('int32')"
+"dtype 'i  8'" -> "dtype('int64')"
+"dtype 'i\\n4'" -> "dtype('int32')"
+"dtype 'i04'" -> "dtype('int32')"
+"dtype 'i +4'" -> "dtype('int32')"
+"dtype 'i -4'" -> "TypeError: data type 'i -4' not understood"
+"dtype 'i 5'" -> "TypeError: data type 'i 5' not understood"
+"dtype ' i4'" -> "TypeError: data type ' i4' not understood"
+"dtype 'i4 '" -> "TypeError: data type 'i4 ' not understood"
+"dtype 'i4 4'" -> "TypeError: data type 'i4 4' not understood"
+"dtype 'i 4\\x00'" -> "TypeError: data type 'i 4\\x00' not understood"
+"dtype 'f 8'" -> "dtype('float64')"
+"dtype 'f 4'" -> "dtype('float32')"
+"dtype 'c 16'" -> "dtype('complex128')"
+"dtype 'c08'" -> "dtype('complex64')"
+"dtype 'b 1'" -> "dtype('bool')"
+"dtype 'b1'" -> "dtype('bool')"
+"dtype 'b +1'" -> "dtype('bool')"
+"dtype 'u 2'" -> "dtype('uint16')"
+"dtype 'u 1'" -> "dtype('uint8')"
+"dtype '? 1'" -> "TypeError: data type '? 1' not understood"
+"dtype 'd 8'" -> "TypeError: data type 'd 8' not understood"
+"dtype '<i 4'" -> "dtype('int32')"
+"dtype '=f 8'" -> "dtype('float64')"
+"dtype '|b 1'" -> "dtype('bool')"
+"dtype '> i4'" -> "TypeError: data type '> i4' not understood"
+"dtype '< f8'" -> "TypeError: data type '< f8' not understood"
+"dtype 'ii4'" -> "TypeError: data type 'ii4' not understood"
+"dtype 'i'" -> "dtype('int32')"
+"dtype 'i '" -> "TypeError: data type 'i ' not understood"
+"dtype 'i +'" -> "TypeError: data type 'i +' not understood"
+"dtype 'i\\xa04'" -> "TypeError: data type 'i\\xa04' not understood"

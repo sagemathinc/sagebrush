@@ -8,12 +8,14 @@ import { magicSyntax } from "../src/magic-syntax";
 
 // Whitespace is CPython's where Python code reads text (#22251), not JavaScript's \s and trim(), which also take U+FEFF
 // and U+00A0 and leave U+001C-U+001F and U+0085. test/js_whitespace_cases.py, its .out CPython 3.14.10's (python3 -I);
-// test/js_whitespace_numpy_cases.py, and numpy_text_shapes_cases.py (loadtxt and genfromtxt shapes), their .out NumPy 2.5.1's.
+// test/js_whitespace_numpy_cases.py, numpy_text_shapes_cases.py (loadtxt and genfromtxt shapes) and numpy_text_lists_cases.py
+// (lists of lines, dtype sizes), their .out NumPy 2.5.1's; text_inputs_cases.py (base32, base85, re flags, input()), CPython's.
 const ROOT = join(__dirname, "../..");
 const CLI = join(__dirname, "../src/cli.js");
 const INPUT = "\ufeffabc\ufeff\n\x1cx \n\xa0y\r\n  z";
 
-for (const [name, least] of [["js_whitespace_cases", 190], ["js_whitespace_numpy_cases", 380], ["numpy_text_shapes_cases", 370]] as const) {
+for (const [name, least] of [["js_whitespace_cases", 190], ["js_whitespace_numpy_cases", 380], ["numpy_text_shapes_cases", 370],
+  ["numpy_text_lists_cases", 175], ["text_inputs_cases", 680]] as const) {
   const cases = join(ROOT, `test/${name}.py`), out = join(ROOT, `test/${name}.out`);
   test(`${name}: as CPython 3.14.10`, () => {
     const want = readFileSync(out, "utf8").split("\n");
