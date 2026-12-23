@@ -111,9 +111,9 @@ assert _ec._near_integer(11, (1 + Fraction(1, 2^300), 0), 0, 53) is None
 
 # strings, and arrays of dimension 0
 near(L("1+2j"), "0.40432314778227363521168312392073267108", "0.89914488181856095701838673853290567419")
-for a, b in (("2", (2, 0)), (" 1 - 2.5e1*I", (1, -25)), ("-I", (0, -1)), ("(1e+2+3j)", (100, 3)), ("5e-1", (Fraction(1, 2), 0)), ("+j", (0, 1))):
+for a, b in (("2", (2, 0)), (" 1 - 2.5e1*I", (1, -25)), ("-I", (0, -1)), ("(1e+2+3j)", (100, 3)), ("5e-1", (Fraction(1, 2), 0)), ("+j", (0, 1)), ("1e0_1+2_0j", (10, 20))):
     assert _ec._lfun_point(a, 128) == _ec._lfun_point(a, 53) == b, (a, _ec._lfun_point(a, 128))
-for t in ("1 2", "1 e5", "0x10", "(1", "1)", "()", "1 2j", "1+*j", "--1", "1__0", "1/2", "j2", "e", ".", b"2"):
+for t in ("1 2", "1 e5", "0x10", "(1", "1)", "()", "1 2j", "1+*j", "--1", "1__0", "1/2", "j2", "e", ".", b"2", "1"*3000 + "x", "1+-2j", "1e+j"):
     for prec in (53, 128):
         try:
             v = _ec._lfun_point(t, prec)
@@ -136,11 +136,14 @@ for a, b in ((pi*I, (0, pi)), (sqrt(2) + I, (sqrt(2), 1))):
 # (beside a part that does not cancel; at 53 bits; parts that are 0 but do not
 # look so; functions known to 53 bits only)
 D = E.lseries().dokchitser()
-for a, b in ((2^400*log(1 + 2^-400) + exp(I), 1 + exp(I)), (2^500*log(1 + 2^-500) + exp(I), 1 + exp(I)), (1 + 2^9000*log(1 + 2^-9000), 2)):
+for a, b in ((2^400*log(1 + 2^-400) + exp(I), 1 + exp(I)), (2^500*log(1 + 2^-500) + exp(I), 1 + exp(I)), (1 + 2^9000*log(1 + 2^-9000), 2),
+             (pi^400*log(1 + pi^-400) + 1, 2), ((cosh(200) - sinh(200))*exp(200) + 1, 2)):
     assert abs(D(a) - D(b)) < 1e-15 * abs(D(b)), a
 null = (sqrt(2) + sqrt(3))^2 - 5 - 2*sqrt(6)
 assert abs(D(null)) < 1e-15 and abs(D(1 + I*null) - D(1)) < 1e-15
-for a, v in ((gamma(1/3), 0.697066347796412), (erf(1), 0.205710741543299), (Ei(1), 0.518653474981789)):
+for a, v in ((gamma(1/3), 0.697066347796412), (erf(1), 0.205710741543299), (Ei(1), 0.518653474981789),
+             (gamma(I), CC(-0.0612970207422718, -0.0550682549992003)), (zeta(1/2 + 14*I), CC(0.00191770368460873, -0.0164189972193843)),
+             (erf(1) + I, CC(0.184912007685415, 0.345834840051504))):
     assert abs(D(a) - v) < 1e-14, (a, D(a))
 
 

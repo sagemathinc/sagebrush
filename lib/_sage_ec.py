@@ -317,7 +317,8 @@ def _lfun_point(s, prec):
     field of any precision; any other number (1/3, sqrt(2), pi*I) is rounded
     to 2 prec + 64 significant bits in each part (_settled_point says how a
     symbolic expression is evaluated for that).  NumPy's scalars and arrays
-    of dimension 0 are read exactly.  A decimal literal, or a string such as
+    of dimension 0 are read exactly, an object with __complex__ as its double.
+    A decimal literal, or a string such as
     "0.3" or "1+2j", is read by its digits (0.3 is 3/10, rounded as 1/3 is),
     except that for prec <= 53 a literal that is a double is that double, and
     a string's numbers are the nearest doubles.  ValueError for an s that is
@@ -347,32 +348,49 @@ def _complex_string(t):
     """The strings of the real and imaginary parts of "2", "1+2j", "-I" or
     "1 - 2.5e-3*I".  ValueError for anything else, as from complex()."""
     import re
-    num = r"(?:[0-9][0-9_]*\.?[0-9_]*|\.[0-9][0-9_]*)(?:[eE][+-]?[0-9]+)?|inf|infinity|nan"
-    m = re.fullmatch(r"\s*(\(?)\s*(?:([+-]?\s*(?:%s))(?![0-9_.*\s]*[ij]))?\s*(?:([+-]?)\s*(%s)?\s*(\*?)\s*([ij]))?\s*(\)?)\s*" % (num, num),
-                     str(t), re.IGNORECASE | re.ASCII)
-    if m is not None:
-        left, re_, sign, im, star, unit, right = m.groups()
-        # (a bracket alone, nothing at all, "1 2j", "1 + *I")
-        if bool(left) == bool(right) and (re_ or unit) and not (re_ and unit and not sign) and not (star and not im):
-            parts = ("".join((re_ or "0").split()), sign + (im or "1") if unit else "0")
-            for x in parts:
-                float(x)  # (its ValueError: "1__0")
-            return parts
-    raise ValueError("%r is not a complex number" % (t,))
+    bad = ValueError("%r is not a complex number" % (t if len(t) < 100 else t[:80] + "...",))
+
+    def number(x):
+        x, sign = x.strip(), ""
+        if x[:1] in ("+", "-"):
+            x, sign = x[1:].lstrip(), x[0]
+        if not re.fullmatch(r"(?:[0-9][0-9_]*(?:\.[0-9_]*)?|\.[0-9][0-9_]*)(?:[eE][+-]?[0-9][0-9_]*)?|inf|infinity|nan", x, re.IGNORECASE):
+            raise bad
+        float(x)  # (its ValueError: "1__0")
+        return sign + x
+
+    u = str(t).strip()
+    if u[:1] == "(" and u[-1:] == ")":
+        u = u[1:-1].strip()
+    if u[-1:] not in ("i", "j", "I", "J"):
+        return number(u), "0"
+    u = u[:-1].rstrip()
+    # (the sign that begins the imaginary part: the last one that is not an
+    # exponent's)
+    i = max([j for j in range(len(u)) if u[j] in "+-" and (j == 0 or u[j - 1] not in "eE")] or [0])
+    im = u[i:]
+    if im in ("", "+", "-"):
+        im += "1"
+    elif im[-1:] == "*":
+        im = im[:-1]
+    return number(u[:i]) if i else "0", number(im)
 
 
 def _settled_point(s, prec):
     """A symbolic s as a number of ComplexField(2 prec + 64).  An expression
-    can cancel (2^400 log(1 + 2^-400)), so it is evaluated with as many bits
-    more as its numbers have together (at most 2^16 in all), then with up to
+    can cancel (2^400 log(1 + 2^-400)), so it is evaluated with more bits,
+    three times those of its longest number (at most 2^16 in all), then with
     1024 more, and again with more until two evaluations differ by at most
     2^-(2 prec + 64) max(1, |part|) in each part.  This is no proof: an
-    expression can cancel by more than its numbers show.  At prec <= 53 a
-    function known to 53 bits only is taken with those."""
+    expression can cancel by more than that.  At prec <= 53 an expression that
+    cannot be evaluated above 53 bits (erf(1), gamma(I)) is returned as a
+    complex."""
+    import re
     from _sage_real import ComplexField
     bits = 2 * prec + 64
     # (_s is the expression's text, its numbers in decimal: 10 digits have less than 34 bits)
-    p = min(bits + 34 * sum(c.isdigit() for c in s._s) // 10, 2**16)
+    longest = max(map(len, re.findall("[0-9]+", s._s)), default=0)
+    p = min(bits + 3 * 34 * longest // 10, 2**16)
     last = None
     while True:
         try:
@@ -380,14 +398,14 @@ def _settled_point(s, prec):
         except NotImplementedError:
             if prec > 53:
                 raise
-            return ComplexField(53)(s)
+            return complex(s)
         now = (z._re._q(), z._im._q())
         if last is not None:
             if all(abs(a - b) * 2**bits <= max(1, abs(b)) for a, b in zip(last, now)):
                 return ComplexField(bits)(z)
             if p >= 2**17:
                 raise ArithmeticError("s = %s cannot be evaluated: its digits do not settle up to %d bits" % (s, p))
-        last, p = now, (min(2 * p, p + 1024) if last is None else 2 * p)
+        last, p = now, (p + 1024 if last is None else 2 * p)
 
 
 def _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_of):
@@ -430,6 +448,8 @@ def _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_
     if not isinstance(s, (int, float, Fraction, RealNumberMP, ComplexNumberMP)) and type(s).__name__ != "Rational":
         if isinstance(getattr(s, "_s", None), str):
             s = _settled_point(s, prec)
+            if isinstance(s, complex):
+                return Fraction(s.real), Fraction(s.imag)
         else:
             try:
                 s = C(s)
@@ -477,12 +497,12 @@ def lseries_number(E, s, k=0, prec=53):
 
 def _near_integer(N, s, k, prec):
     """(n, x, y, m, rests) with s = n + d, d = x + I*y, for an integer n != 1
-    and 0 < |d| < 2^-(20 + prec/4), else None: next to n the evaluator loses
+    and 0 < |d| < 2^-(20 + prec//4), else None: next to n the evaluator loses
     about (k + 1) log2(1/|d|) bits to a pole of Gamma(s) or Gamma(2 - s)
-    (observed; 20 + prec/4 is chosen with room to spare, and decides which way
+    (observed; 20 + prec//4 is chosen with room to spare, and decides which way
     is taken, not the error).  m <= 12 is the number of terms of Taylor's
     formula at n that brings the bound rests[j] of its remainder for L^(j)
-    below 2^-(prec + 16), for every j <= k.
+    below 2^-(prec + 16), for every j <= k (None when 12 are not enough).
 
     The bound: |R| is at most |d|^m/m! times the largest |L^(j+m)| between n
     and n + d.  A circle of radius 0.39 about a point there is within 0.4 of

@@ -5089,10 +5089,11 @@ class _LSeries:
         complex field of any precision.  Any other s (1/3, sqrt(2), pi*I) is
         first rounded to 2 prec + 64 significant bits in each part, and the
         value is L at that rounded s.  A symbolic expression is evaluated
-        twice at least, with more bits the longer its numbers are, until its
-        digits settle; that is no proof that they are right (it may cancel by
-        more than its numbers show).  At 53 bits a function known to 53 bits
-        only (erf) is taken with those.  A decimal literal, or a string ("1+2j"), is read by its digits (above 53 bits,
+        twice at least, with more bits, until its digits settle; that is no
+        proof that they are right, for it can cancel by more than those bits.
+        At 53 bits an expression that cannot be evaluated above 53 bits
+        (erf(1)) is taken with those.  A decimal literal, or a string
+        ("1+2j"), is read by its digits (above 53 bits,
         0.3 is 3/10), except that at 53 bits a literal that is a double is
         that double, and a string's numbers are the nearest doubles;
         RR(3/10) is always its double.
