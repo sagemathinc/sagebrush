@@ -9724,7 +9724,29 @@ newBuiltinModule("_numpy", (m) => {
   M("__invert__", (a: NDArray) => unary("invert", a));
   M("__copy__", cp);
   M("__deepcopy__", (a: any, memo: any) => cp(a));
-  M("__array__", (a: NDArray) => a);
+  // (ndarray.__array__(dtype=None, *, copy=None), array_getarray: the array itself unless its dtype is another or copy is
+  // true, then a C-ordered copy, which copy=False refuses. Its arguments are laid out here for NumPy's messages.)
+  const arrayOf = (a: any, pos: any[], names: string[] = [], values: any[] = []): any => {
+    const given = pos.length + names.length;
+    if (given > 2) raise(T.TypeError, `__array__() takes at most 2 ${pos.length ? "" : "keyword "}arguments (${given} given)`);
+    if (pos.length > 1) raise(T.TypeError, `__array__() takes at most 1 positional argument (${pos.length} given)`);
+    if (pos.length && names.includes("dtype")) raise(T.TypeError, "argument for __array__() given by name ('dtype') and position (1)");
+    for (const k of names) if (k !== "dtype" && k !== "copy") Obj.unexpectedKeyword("__array__", k, ["dtype", "copy"]);
+    const kw = new Map(names.map((k, i) => [k, values[i]]));
+    return dtypeScope(() => {
+      const dtype = (pos.length ? pos[0] : kw.get("dtype")) ?? null, copyArg = kw.get("copy") ?? null;
+      const obj = objSpec(dtype), str = obj ? null : strSpec(dtype);
+      const target = dtype === null || obj || str !== null ? null : toDtype(dtype);
+      if (typeof copyArg === "string" || Obj.isinstance(copyArg, T.str)) raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
+      const force = copyArg !== null && O.truth(copyArg);
+      const same = dtype === null || (isO(a) ? obj : isS(a) ? str !== null && O.eq(str, a.dt) : target === a.dt);
+      if (same && !force) return a;
+      if (copyArg !== null && !force) raise(T.ValueError, NO_COPY_ERROR);
+      return dtype === null || (isO(a) && obj) ? cp(a) : m.astype(a, dtype, "C");
+    });
+  };
+  const arrayMethodOf: any = M("__array__", (a: any, ...pos: any[]) => arrayOf(a, pos));
+  arrayMethodOf.$kw = (pos: any[], names: string[], values: any[]) => arrayOf(pos[0], pos.slice(1), names, values);
   // (ndarray.copy(order='C'): NewLikeArray's layout for order, B1429; a complex64 scalar's copy still a scalar, #13679)
   M("copy", (a: any, order: any = "C") => scalarMethod(a, orderArg(order) === "C" || isO(a) ? cp(a) : isS(a) ? likeOrder(a, orderArg(order), strCopy) : !(a instanceof NDArray) ? cp(a) : layoutCopy(a, a.dt, orderArg(order))), Obj.sig(["self", "order"]));
   M("tolist", (a: NDArray) => (isS(a) ? strTolist(a) : isO(a) ? objTolist(a) : tolist(a)));

@@ -70,6 +70,7 @@
   "test_mgrid_ogrid.py",
   "test_minmax_empty.py",
   "test_minmax_into_out.py",
+  "test_ndarray_array_method.py",
   "test_nep50_int_ufuncs.py",
   "test_nextafter_audit_b1410.py",
   "test_object.py",
