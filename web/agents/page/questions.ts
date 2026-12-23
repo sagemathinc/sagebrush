@@ -400,7 +400,8 @@ function steady(what: string, so: boolean): boolean {
   return true;
 }
 /** The answers the chat's host took, once nothing runs or waits there: their agent has them, and they go from what's kept;
- *  or its question is open again, as its turn was stopped first, and its box says so (it takes that from what's kept). */
+ *  or its question is open again, as its turn was stopped first, and its box says so (it takes that from what's kept).
+ *  Of every chat with words kept, the one shown or not: one left at once has its answers settled too. */
 function settle(chat: string, open: ShortQuestion[]) {
   const idle = A!.idle(chat);
   for (const [k, v] of Object.entries(kept())) {
@@ -417,7 +418,7 @@ export function sync() {
   // (a drawer left open on questions since closed doesn't open on later ones)
   for (const c of opened) if (c !== state.current && !openOf(c).length) opened.delete(c);
   const chat = state.current, here = !fileMode && !!A.who(chat), open = here ? openOf(chat) : [];
-  if (here) settle(chat, open);
+  for (const c of new Set(Object.keys(kept()).map((k) => k.slice(0, k.lastIndexOf("/"))))) if (A.who(c)) settle(c, c === chat && here ? open : openOf(c));
   // (words for one that's closed: sent after all, they go; else they stay in a box of their own)
   if (here) for (const b of [...boxes.values()].filter((x) => x.chat === chat && !x.busy)) {
     const q = open.find((x) => x.id === b.q.id), k = kept()[b.key] as Kept | undefined;

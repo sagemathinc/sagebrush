@@ -95,6 +95,23 @@ try {
   await type(P, "the 2025 one");
   ok(await seen(P, `document.querySelector(".hc-ask").hidden`, 5000), "A-3: the person's next message answers it");
   ok(H.chats.openQuestions(conv).length === 0, "A-4: …on the host too", H.chats.openQuestions(conv));
+  ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 10_000), "(that turn ends)");
+  const steer = (on) => P.ev(`(() => { const s = document.querySelector(".hc-steer"); if (s.checked !== ${on}) s.click(); return true; })()`);
+  await type(P, "slow with a question");
+  ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(a slow turn)");
+  await steer(false);
+  const long = "Which version? " + "The notes name two of them. ".repeat(14) + "Should I publish it now?";
+  await H.tools.call(conv, "ask_person", { question: long });
+  ok(await seen(P, `/Should I publish it now\\?/.test(document.querySelector(".hc-ask").textContent)`, 5000), "A-5: a long question is shown whole", await P.ev(`document.querySelector(".hc-ask").textContent`));
+  ok(await P.ev(`/doesn't answer this/.test(document.querySelector(".hc-ask").textContent)`), "A-6: steer off while a turn runs: it says the next message doesn't answer the question");
+  const queuedWas = H.chats.openQuestions(conv).length;
+  await type(P, "for the next turn");
+  ok(queuedWas === 1 && await seen(P, `document.querySelector(".hc-text").value === ""`, 5000) && H.chats.list().find((c) => c.id === conv)?.queued === 1 && H.chats.openQuestions(conv).length === 1, "A-7: …and it waits in the queue, the question still open", { chat: H.chats.list().find((c) => c.id === conv), open: H.chats.openQuestions(conv).length });
+  await steer(true);
+  ok(await seen(P, `/Your next message answers it/.test(document.querySelector(".hc-ask").textContent)`, 3000), "A-8: steer on: it answers it");
+  await type(P, "version two");
+  ok(await seen(P, `document.querySelector(".hc-ask").hidden`, 5000) && H.chats.openQuestions(conv).length === 0, "A-9: …and does", H.chats.openQuestions(conv));
+  ok(await seen(P, `/stub reply to: for the next turn/.test(document.querySelector(".hc-log").textContent) && document.querySelector(".hc-stop").hidden`, 15_000), "(the queued one runs next)");
 
   // ---- a second chat, the list per host; each chat keeps its own unsent text
   await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "draft A"; f.dispatchEvent(new Event("input")); return true; })()`);

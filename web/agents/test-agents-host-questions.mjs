@@ -420,6 +420,44 @@ try {
   ok("HQ-reopened-log", await ev(`(() => { const t = [...document.querySelectorAll("#log .tag.answers")].filter((e) => /Answers: Again\?/.test(e.textContent)); return t.length === 1; })()`), "…once in the log", await ev(log));
   ok("HQ-reopened-kept", await seen(`localStorage.getItem(${JSON.stringify(KEY)}) === null`, 12000), "…and no longer kept", await ev(`localStorage.getItem(${JSON.stringify(KEY)})`));
 
+  // (sent, and its chat left at once: settled all the same, with nobody back in it)
+  const leaveFor = async (id) => { await click(`#threads .thread[data-thread="${id}"]`); await until(`new URLSearchParams(location.search).get("chat") === "${id}"`, 5000); await sleep(100); };
+  const keptNow = () => ev(`localStorage.getItem(${JSON.stringify(KEY)})`);
+  [a] = await askThem({ question: "And away?" });
+  await into(a, "sent and left");
+  await enter();
+  await until(`!document.querySelector(${JSON.stringify(ask(a))})`, 8000);
+  await leaveFor(B);
+  ok("HQ-away-had", await seen(`localStorage.getItem(${JSON.stringify(KEY)}) === null`, 20000) && !H.chats.openQuestions(A).length, "an answer the agent has is no longer kept, also while another chat is shown", await keptNow());
+  await leaveFor(A);
+  // (stopped while another chat is shown, and then its question taken back: the words are still said not to have gone)
+  const cutOff = async (chat, words, to) => {
+    writeFileSync(process.env.STUB_HOLD, "turn to stop");
+    await say("another turn to stop");
+    await until(`!!document.querySelector("#stop") && !document.querySelector("#stop").hidden`, 8000);
+    await H.tools.call(chat, "ask_person", { question: "Still wanted?" });
+    await until(`!!document.querySelector("#host-ask button")`, 8000);
+    await click("#host-ask button");
+    const q = H.chats.openQuestions(chat)[0].id;
+    await until(`!!document.querySelector(${JSON.stringify(ask(q) + " .ask-send")})`, 3000);
+    await into(q, words);
+    await enter();
+    await until(`!document.querySelector(${JSON.stringify(ask(q))})`, 8000);
+    await leaveFor(to);
+    H.chats.interrupt(chat);
+    rmSync(process.env.STUB_HOLD);
+    return seen(`/"lost":true/.test(localStorage.getItem(${JSON.stringify(KEY)}) ?? "")`, 15000);
+  };
+  const cut = await cutOff(A, "lost while away", B);
+  for (const q of H.chats.openQuestions(A)) H.chats.dismiss(A, q.id);
+  await until(`!document.querySelector("#threads .asks-h")`, 5000);
+  await leaveFor(A);
+  const said = await seen(`/wasn't sent/.test(${text("#host-ask")})`, 8000);
+  if (said) await click("#host-ask button");
+  ok("HQ-away-lost", cut && said && await seen(`/lost while away/.test(${text("#ask-drawer")})`, 5000), "an answer cut off while another chat was shown, its question then taken back: the words are there, said not to have gone", { cut, kept: await keptNow(), bar: await ev(text("#host-ask")) });
+  await click("#ask-drawer .ask-away");
+  await clear();
+
   // (open here, then all closed while another chat is shown; asked anew)
   await click(`#threads .thread[data-thread="${B}"]`);
   await until(`/beta chat/.test(${log})`, 5000);
@@ -474,6 +512,17 @@ try {
   ok("HQ-delete", await seen(`!document.querySelector('#threads .thread[data-thread="${G}"]')`, 8000) && /An answer you wrote there and didn't send goes too\./.test(confirmed), "deleting a chat asks first, and says an unsent answer goes too", confirmed);
   await click(`#threads .thread[data-thread="${A}"]`);
   await until(`/alpha chat/.test(${log})`, 5000);
+  // (…and one its agent never had, cut off while another chat was shown)
+  await click("#threads .thost .tnew-host");
+  await until(`!/alpha chat/.test(${log})`, 5000);
+  await say("delta chat");
+  await until(turns(1), 20000);
+  const D = await named(A), off = await cutOff(D, "cut off", A);
+  confirmed = "";
+  await ev(`([...document.querySelectorAll("#threads .trow")].find((r) => r.querySelector('.thread[data-thread="${D}"]')).querySelector(".thread-more").click(), true)`);
+  await until(`!!document.querySelector(".tmenu")`, 3000);
+  await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => /^Delete/.test(b.textContent)).click(), true)`);
+  ok("HQ-delete-away", off && await seen(`!document.querySelector('#threads .thread[data-thread="${D}"]')`, 8000) && /An answer you wrote there and didn't send goes too\./.test(confirmed), "…and of one cut off while another chat was shown", { off, confirmed });
 
   // ---- a narrow page
   await H.tools.call(A, "ask_person", { question: "Shall I go on?" });

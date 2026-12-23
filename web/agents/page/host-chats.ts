@@ -188,15 +188,30 @@ export async function openHostChats(id: string) {
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
     log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md) : turnNode(t, e, hooks))));
     if (stick) log.scrollTop = log.scrollHeight;
-    // (its questions that have ids are answered one at a time, the first one asked first)
-    const asking = l!.chats.waiting(c.id)[0]?.text ?? l!.chats.asking(c.id);
-    ask.hidden = !asking;
-    if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">Your next message answers it.</small>`;
     // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
     const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
+    // (its questions that have ids are answered one at a time, the first one asked first; whole, once the host has said it)
+    const first = l!.chats.waiting(c.id)[0], asking = first ? wholeOf(c.id, first) : l!.chats.asking(c.id);
+    ask.hidden = !asking;
+    if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">${first && running && !steer.checked ? "Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”." : "Your next message answers it."}</small>`;
     q<HTMLElement>(".hc-stop").hidden = !running;
     q<HTMLElement>(".hc-steer-l").hidden = !running;
   }
+  /** A question's text: as the chats' list has it (which cuts a long one), until the host has been asked for it whole. */
+  const wholes = new Map<string, string | null>();
+  function wholeOf(conv: string, asked: { id: string; text: string }): string {
+    const key = `${conv}/${asked.id}`;
+    if (!wholes.has(key) && l!.client) {
+      wholes.set(key, null);
+      void l!.chats.questions(conv).catch(() => null).then((qs) => {
+        const its = Array.isArray(qs) ? qs.find((x) => x.id === asked.id) : undefined;
+        // (not told: asked again as the chat is next drawn)
+        if (its) { wholes.set(key, its.text); draw(); } else wholes.delete(key);
+      });
+    }
+    return wholes.get(key) ?? asked.text;
+  }
+  steer.onchange = () => draw();
   async function show(id: string) {
     // (each conversation keeps its own unsent text)
     if (shown) drafts.set(draftKey(shown), text.value);
@@ -245,7 +260,8 @@ export async function openHostChats(id: string) {
     if (sending.has(on)) return;
     sending.add(on);
     const running = !q<HTMLElement>(".hc-stop").hidden;
-    const asked = l!.chats.waiting(conv)[0];
+    // (a message that isn't to go into the running turn waits for the next one, and closes no question)
+    const asked = running && !steer.checked ? undefined : l!.chats.waiting(conv)[0];
     const r = await (async () => {
       if (!(await ensure())) return null;
       if (!asked) return l!.chats.send(conv, msg, { steer: running && steer.checked });
