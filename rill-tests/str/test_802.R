@@ -95,3 +95,9 @@ e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditi
 e(grepl("a{255}", strrep("a", 255)))
 e(grepl("a{256}", "a"))
 e(grepl("a{1,256}", "a"))
+#-- regex-invalid-on-factor-all-levels
+grep("(a", factor(c("a", "b")))
+#-- regex-on-factor
+f <- factor(c("a", "b", "a")); grep("a|c", f); grepl("a|c", f); sub("a|c", "-", f)
+#-- strsplit-many-splits
+strsplit(c("ak1b", "ak2b"), rep(paste0("k", 1:4097), 130), fixed = TRUE)

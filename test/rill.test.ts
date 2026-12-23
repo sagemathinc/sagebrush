@@ -1831,7 +1831,7 @@ from _rill.eval import Session
 out = []
 s = Session(out.append, out.append)
 _rill._run(s, 's <- strrep("a,", 200000); b <- strrep("b", 100000); v <- rep(c("a,b", "x"), 10000); n <- 0', out.append)
-_rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000)', out.append)
+_rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000); k <- paste0("k", 1:20000); ab <- strrep("ab", 100000); wb <- strrep("😀b", 30000)', out.append)
 _rill._run(s, 'n <- sub("a", "b", "a"); n <- strtoi("1")', out.append)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -1863,9 +1863,14 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
              'y <- gsub(s, "😀", s, fixed = TRUE)', 'y <- sub("a", "😀", s)', 'y <- grepl(s, w)', 'y <- regexpr(s, w)', 'y <- gregexpr(s, w)', 'y <- strsplit(w, s)',
              'y <- gsub("😀", s, "😀")', 'y <- strtoi(d)', 'y <- strtoi("10", rep(10, 1e5))', 'y <- regexpr("c", l)', 'y <- gregexpr("c", l)',
              'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))',
-             'y <- grepl(factor(s), w, fixed = TRUE)', 'y <- grepl(list(s), w, fixed = TRUE)', 'y <- strsplit(w, factor(s), fixed = TRUE)']:
+             'y <- grepl(factor(s), w, fixed = TRUE)', 'y <- grepl(list(s), w, fixed = TRUE)', 'y <- strsplit(w, factor(s), fixed = TRUE)',
+             'y <- sub("(?:ab|c)*", "-", ab, perl = TRUE)', 'y <- sub("(?:a(?:b|c)|d)*", "-", ab, perl = TRUE)', 'y <- strsplit(wb, "^a|b")', 'y <- strsplit(k, k, fixed = TRUE)']:
     res["ran"][code] = measure(code)
     _rill._run(s, "y <- 0", out.append)
+given, mem._allowance = mem._allowance, lambda: (None, "no memory figure")
+for code in ['y <- strsplit("ak1b", rep(k[1:4097], 130), fixed = TRUE)']:
+    res["ran"][code] = measure(code)
+mem._allowance = given
 _rill._run(s, 'q <- strrep("a", 300000); q <- list(gregexpr("a", q)[[1]] - 2L); u <- rep(1L, 300000); z <- rep(",", 300000); uz <- rep("a", 300000)', out.append)
 res["errors"] = {code: measure(code) for code in ['regmatches(strrep("a", 9), q)', 'strsplit(u, z, fixed = TRUE)']}
 mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)
@@ -1919,14 +1924,15 @@ later = ['p <- "(a*)*c"; gsub(p, "\\\\\\\\1", %s)' % x, 'grepl("(?=(?:a|a){30}c)
          'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'gsub("[ab]{1,60}\\\\\\\\b", "", {cat("ran"); strrep("a", 1e6)})',
          'gsub("a|a.*b", "-", {cat("ran"); strrep("a", 2e4)})', 'cat("ran"); x <- paste(sample(letters, 5e4, TRUE), collapse = ""); grepl("([a-z]?){200}x", x)',
          'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
-         'i <- TRUE; regexpr("(a)\\\\\\\\1", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "^(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "^(a*)*"))']
+         'i <- TRUE; regexpr("(a)\\\\\\\\1", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "^(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "^(a*)*"))',
+         'grepl("(a", {cat("ran"); factor(c("a", "a"))})', 'grep("(a", {cat("ran"); factor(c("a", "a"))}, perl = TRUE)']
 print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later", c] for c in later])]))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   const [loaded, rows] = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
-  assert.equal(rows.length, 23);
+  assert.equal(rows.length, 25);
   for (const { id, stdout, stderr, status } of rows) {
     assert.match(stderr, /^Error: Sagebrush's R doesn't support \w+\(\) with [^\n]* yet\n$|^Error: Sagebrush's R doesn't support \w+\(useBytes = TRUE\) yet\n$/);
     assert.equal(status, 1);
