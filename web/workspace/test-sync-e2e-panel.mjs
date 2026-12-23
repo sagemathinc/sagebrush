@@ -599,14 +599,15 @@ try {
       const act = (what) => async (x) => { calls.push(what + " " + x.device); left = []; const r = said.shift(); if (r === "throw") throw new Error("offline"); return r; };
       const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => left, dropEnrollment: act("drop"), finishEnrollment: act("finish") };
       await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
-      for (const label of ["Don't add it", "Don't add it", "Finish adding it", "Don't add it"]) { const n = calls.length; click(label); for (let i = 0; i < 100 && (calls.length === n || sec.busy()); i++) await new Promise((r) => setTimeout(r, 25)); await new Promise((r) => setTimeout(r, 100)); out.push(buttons().includes("Don't add it")); }
+      const says = [() => text().includes(Panel.UNTOLD_LINE), () => !!document.querySelector("#box .error"), () => text().includes("couldn't be confirmed yet"), () => text().includes(Panel.TOO_LATE_LINE)];
+      for (const [k, label] of ["Don't add it", "Don't add it", "Finish adding it", "Don't add it"].entries()) { click(label); for (let i = 0; i < 400 && !(calls.length > k && says[k]()); i++) await new Promise((r) => setTimeout(r, 25)); out.push(buttons().includes("Don't add it")); }
       return { out, calls, told: text().includes(Panel.TOO_LATE_LINE) }; })()`);
     ok(J(kept) === J({ out: [true, true, true, false], calls: ["drop d1", "drop d1", "finish d1", "drop d1"], told: true }), "its record gone and the chain unreadable: still asked about, until the answer is known, and then said", kept);
     // (settled by the page's own load, not by a click: said too)
     const load = await P.ev(`(async () => { const out = []; for (const outcome of ["done", "stale"]) { let left = [{ session: "s1", name: "one", device: "d1" }];
       const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => { const r = left.length ? [{ session: "s1", outcome }] : []; left = []; return r; }, heldEnrollments: async () => left };
       await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
-      const want = outcome === "done" ? "Added one" : Panel.LAPSED_LINE; for (let i = 0; i < 100 && !text().includes(want); i++) await new Promise((r) => setTimeout(r, 25)); out.push(text().includes(want) && !buttons().includes("Don't add it")); }
+      const want = outcome === "done" ? "Added one" : Panel.LAPSED_LINE; for (let i = 0; i < 400 && !text().includes(want); i++) await new Promise((r) => setTimeout(r, 25)); out.push(text().includes(want) && !buttons().includes("Don't add it")); }
       return out; })()`);
     ok(J(load) === "[true,true]", "one asked about that this page's load finds added, or lapsed: said so", load);
     const settled = await P.ev(`(async () => { let left = [{ session: "s1", name: "one" }], drawn = 0;
