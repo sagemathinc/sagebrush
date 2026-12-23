@@ -246,6 +246,9 @@ test("the compat gate's step: removed, skippable by if: or continue-on-error, or
 const selfhost = readFileSync(new URL("../../../.github/workflows/cloud-selfhost.yml", import.meta.url), "utf8");
 const VAR = "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}";
 const SELF = "    runs-on: [self-hosted, sagebrush-cloud-private]";
+// (cloud-selfhost.yml's compare runs for pull requests, so a fork's pull request takes GitHub's label before CI_RUNNER is
+//  read: #15952)
+const FORK_VAR = "    runs-on: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}";
 // (a job's block: from its two-space name to the next one)
 // (searched below jobs: only, so a trigger of the same name (on: push:) is never taken for the job)
 const jobOf = (text, j) => { const at = text.indexOf("\njobs:\n"); assert.ok(at >= 0); const m = new RegExp(`\\n  ${j}:\\n(?:(?:    .*|      .*|)\\n)*?(?=  [A-Za-z0-9_-]+:\\n|$)`).exec(text.slice(at)); assert.ok(m, j); return m[0]; };
@@ -255,7 +258,8 @@ test("runner policy: the real workflows are clean; the allowed jobs use the vari
   assert.deepEqual(runnerPolicy(real, RUNNER_ALLOWED["cloud-dev.yml"]), []);
   assert.deepEqual(runnerPolicy(selfhost, RUNNER_ALLOWED["cloud-selfhost.yml"]), []);
   for (const [text, file] of [[real, "cloud-dev.yml"], [selfhost, "cloud-selfhost.yml"]]) {
-    for (const j of RUNNER_ALLOWED[file]) assert.ok(jobOf(text, j).includes(`\n${VAR}\n`), `${file} ${j}`);
+    const want = file === "cloud-selfhost.yml" ? FORK_VAR : VAR;
+    for (const j of RUNNER_ALLOWED[file]) assert.ok(jobOf(text, j).includes(`\n${want}\n`), `${file} ${j}`);
   }
 });
 test("runner policy: a protected job moved to the variable or the self-hosted label is refused (auto-dev and selfhost-artifact)", () => {

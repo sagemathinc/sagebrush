@@ -19,6 +19,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
+    "AbelianGroup", "GL", "MatrixGroup", "Sp",
     # permutation groups (Sagebrush's engine)
     "GroupAlgebra",
     "PermutationGroup",
@@ -2018,6 +2019,26 @@ def _real_kind(x):
     return None
 
 
+def _inexact_number(x):
+    """Whether x is an element of RR, RealField(p), RDF, CC, ComplexField(p)
+    or CDF, or a Python or NumPy float or complex: an element of a field, where every
+    nonzero number is a unit, however integral its value."""
+    return isinstance(x, (float, complex)) or type(x).__name__ in (
+        "RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "_WideComplex", "ComplexDoubleElement") or (
+            _parents._numpy_kind(type(x)) in ("float", "complex"))
+
+
+def _unit_factorization(x):
+    """The factorization of x, an element of a real or complex field, as a
+    unit and no primes.  0, NaN and the infinities aren't units (u * ~u is
+    not 1), so they have none (Sage 10.10 returns NaN and the infinities as
+    units: design/sage-deviations.md)."""
+    if x == 0 or x.is_NaN() or x.is_infinity():
+        raise ArithmeticError("factorization of %s is not defined" % x)
+    from _sage_poly import PolyFactorization
+    return PolyFactorization([], x, field=True)
+
+
 def _real_qq(x):
     """The exact rational value of a real number x (its binary value, as
     x.exact_rational(); QQ(x) is the simplest rational rounding to x)."""
@@ -3202,6 +3223,8 @@ def prime_divisors(n):
         sage: prime_divisors(360), prime_factors(-12), prime_factors(1)
         ([2, 3, 5], [2, 3], [])
     """
+    if _inexact_number(n):
+        return [q for q, _ in factor(n)]  # (a unit's: none)
     n = abs(Integer(n))
     return [] if n == 1 else [Integer(q) for q, _ in factor(n)]
 
@@ -3396,7 +3419,7 @@ def _is_real_number(p):
     return isinstance(p, (int, float, _Fraction)) or type(p).__name__ == "RealNumberMP"
 
 
-class Factorization(list):
+class Factorization(_parents.FactorizationOrder, list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
     EXAMPLES::
@@ -3410,7 +3433,17 @@ class Factorization(list):
     """
     def __init__(self, pairs, unit=1):
         super().__init__(pairs)
-        self.unit = unit
+        self._unit = unit
+
+    def unit(self):
+        """The unit: 1 or -1, for an integer or a rational number.
+
+        EXAMPLES::
+
+            sage: factor(-12).unit(), factor(3/4).unit(), Factorization([(2, 3)], unit=-1).unit()
+            (-1, 1, -1)
+        """
+        return self._unit
 
     def _parts(self, show, power):
         """The printed unit and factors: show(p) is a factor's text, and
@@ -3433,8 +3466,8 @@ class Factorization(list):
             elif not real and any(c in s for c in "+- "):
                 s = "(%s)" % s
             parts.append(s)
-        unit = None if bool(self.unit == 1) else show(self.unit)
-        return unit, parts, real and _is_real_number(self.unit)
+        unit = None if bool(self._unit == 1) else show(self._unit)
+        return unit, parts, real and _is_real_number(self._unit)
 
     def __repr__(self):
         """The factorization, as Sage prints it.
@@ -3454,8 +3487,8 @@ class Factorization(list):
             ((-3)^2, (1/2)^3)
         """
         if not self:
-            return str(self.unit)
-        if len(self) == 1 and self[0][1] == 1 and bool(self.unit == 1):
+            return str(self._unit)
+        if len(self) == 1 and self[0][1] == 1 and bool(self._unit == 1):
             return str(self[0][0])
         unit, parts, bare = self._parts(str, lambda s, e: "%s^%s" % (s, e))
         if unit is not None:
@@ -3476,7 +3509,7 @@ class Factorization(list):
             (-x)^{2}
         """
         if not self:
-            return str(latex(self.unit))
+            return str(latex(self._unit))
         unit, parts, bare = self._parts(lambda p: str(latex(p)), lambda s, e: "%s^{%s}" % (s, e))
         if unit is not None:
             parts.insert(0, unit if bare else "\\left(%s\\right)" % unit)
@@ -3501,7 +3534,7 @@ class Factorization(list):
             -360
         """
         # exact (rationally for negative exponents): never a float
-        v = self.unit
+        v = self._unit
         for p, e in self:
             v *= (QQ(p) ** e) if e < 0 else p ** e
         return v
@@ -3534,6 +3567,14 @@ def factor(n, proof=None, **kwds):
         sage: factor(x^4 - 1)
         (x - 1) * (x + 1) * (x^2 + 1)
 
+    A nonzero element of a field, such as RR, is a unit: it has no prime
+    factors, however integral its value (a Python float is taken in RDF)::
+
+        sage: F = factor(12.0); F, list(F), F.unit()
+        (12.0000000000000, [], 12.0000000000000)
+        sage: factor(float(12)), factor(CC(1, 2)), factor(ZZ(12.0))
+        (12.0, 1.00000000000000 + 2.00000000000000*I, 2^2 * 3)
+
     The agent API's call options (deadline=, work=, checkpoints) are refused
     before anything runs until this build has them
     (sagebrush.capabilities())::
@@ -3546,6 +3587,12 @@ def factor(n, proof=None, **kwds):
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
+    if not isinstance(n, int) and _inexact_number(n):
+        if not hasattr(n, "parent"):
+            from _sage_rdf import RDF, CDF
+            n = CDF(complex(n)) if "complex" in type(n).__name__ else RDF(float(n))
+        # (the integer algorithm's options are accepted and unused, as Sage's)
+        return n.factor(**{k: v for k, v in kwds.items() if k not in ("algorithm", "int_", "verbose")})
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
         if proof:
@@ -3557,7 +3604,7 @@ def factor(n, proof=None, **kwds):
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
-        return Factorization(pairs, num.unit)
+        return Factorization(pairs, num.unit())
     n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")
@@ -3612,6 +3659,12 @@ def divisors(n):
         if not n:
             raise ArithmeticError("factorization of 0 is not defined")
         return [n.parent()(1)]
+    elif _inexact_number(n):
+        # (likewise a unit of RR, CC, ...; Sage takes a Python float in RDF, whose elements have no divisors method)
+        if not hasattr(n, "parent"):
+            raise AttributeError("%r object has no attribute 'divisors'" % type(n).__name__)
+        factor(n)
+        return [n.parent()(1)]
     elif isinstance(n, int) and n == 0:
         raise ValueError("n must be nonzero")
     ds = [1]
@@ -3628,6 +3681,10 @@ def number_of_divisors(n):
         sage: number_of_divisors(28), number_of_divisors(2^10 * 3^5)
         (6, 66)
     """
+    if _inexact_number(n):
+        n = ZZ(n)  # (an integer or a TypeError, as Sage)
+    if n == 0:
+        raise ValueError("input must be nonzero")
     return prod(e + 1 for _, e in factor(n))
 
 
@@ -3648,6 +3705,8 @@ def sigma(n, k=1):
     # nothing larger than the result is formed: q^(e+1) could pass the integer
     # limit where the result doesn't, sigma(2, 2^29).  n == 0 with an integer
     # k raises as Sage does.  Any other input takes the sum as before)
+    if _inexact_number(n):
+        n = ZZ(n)  # (an integer or a TypeError, as Sage)
     if isinstance(n, (int, float)) and isinstance(k, int):
         try:
             m = int(n)
@@ -3678,6 +3737,32 @@ def euler_phi(n):
         sage: euler_phi(36), [euler_phi(n) for n in range(1, 13)]
         (12, [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4])
     """
+    if _inexact_number(n):
+        # (as Sage: 0 up to 0, 1 up to 2, and then PARI's eulerphi, which refuses a real number, 12.0 too; a Python
+        # complex has no order: a TypeError).  A complex number counts as its real part where it is real; Sage orders
+        # the others by their real parts, so its phi(i) is 1: design/sage-deviations.md
+        from _sage_numfun import PariError
+        numpy, kind = _parents._numpy_kind(type(n)), "REAL"
+        double = numpy or _real_kind(n) in ("rdf", "float") or type(n).__name__ == "ComplexDoubleElement"
+        if numpy:
+            from _sage_rdf import RDF, CDF
+            n = RDF(float(n)) if numpy == "float" else CDF(complex(n))
+            kind = "REAL" if numpy == "float" else "COMPLEX"
+        finite = True
+        if hasattr(n, "parent") and not _real_kind(n):
+            re, im = n.real(), n.imag()
+            if im != 0:  # (NaN too)
+                kind, finite = "COMPLEX", re - re == 0 and im - im == 0
+            n = re
+        if kind == "REAL" or numpy and finite and im == 0:
+            if n <= 2:
+                return Integer(0 if n <= 0 else 1)
+            finite = n - n == 0
+        if finite:
+            raise PariError("incorrect type in eulerphi (t_%s)" % kind)
+        if double:
+            raise PariError("overflow in dbltor [NaN or Infinity]")
+        raise ValueError("cannot convert NaN or infinity to Pari float")
     n = int(n)
     if n < 1:
         return 0
@@ -3695,7 +3780,7 @@ def moebius(n):
         sage: [moebius(n) for n in range(1, 13)]
         [1, -1, -1, 0, -1, 1, -1, 0, 0, 1, -1, 0]
     """
-    if n == 0:
+    if n == 0 and not _inexact_number(n):
         return 0
     f = factor(n)
     if any(e > 1 for _, e in f):
@@ -3733,6 +3818,12 @@ def is_squarefree(n):
         sage: is_squarefree(30), is_squarefree(12)
         (True, False)
     """
+    if _inexact_number(n):
+        # (a unit of its field is squarefree, 12.0 too; 0, NaN and the infinities aren't units)
+        try:
+            return not factor(n)
+        except ArithmeticError:
+            return False
     n = abs(int(n))
     if n == 0:
         return False
