@@ -693,10 +693,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/persist-probe.ts :: on :: f.srcdoc = probe; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/workspace/persist-probe.ts :: on :: f.srcdoc = `<script src=\"${location.origin}/sagebrush-ipc-probe.js\"><\\/script>`; #0": {
    "kind": "host",
    "owner": "host"
