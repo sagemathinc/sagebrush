@@ -2,19 +2,26 @@
 // volume.ts's purge): that R2 accepts the delete-only credential, refuses it for another volume and for a read, a write
 // and a listing, and that a purge leaves the volume beside it as it was.
 //
-// DEV only.  This module is imported by web/cloud/site/src/dev.ts (the dev entry) and web/cloud/sync/test-entry.ts, never
-// by the production entry (web/cloud/site/test-no-probe-in-prod.mjs).
+// DEV only.  This module is imported by web/cloud/site/src/dev.ts (the dev entry) and web/cloud/sync/test-entry.ts, and
+// by no other entry (web/cloud/site/test-no-probe-in-prod.mjs); and each call checks the site's and the bucket's names
+// before it touches either.
 //
 // - The route, POST /api/cloud/dev/delete-probe, answers 404 with an empty body to anything but a well-formed request with
 //   DEV's token, as the size probe's does (dev-probe.ts): exactly {op, run, token}, the token compared in constant time.
 // - It works on two volumes of its own, A (deleted) and B (its neighbour), of an owner of its own.  Their ids are hashes
-//   of the run id under this probe's label, never taken from the request, so it can name no person's volume.
+//   of the run id under this probe's label, never taken from the request, so it can name no person's volume.  It
+//   deletes only what a run made: a delete it signs names keys listed after the run wrote them, and before a purge
+//   every object in the volume is checked to be the run's, by its bytes (one that isn't: nothing is purged).
 // - An answer has statuses, R2's error codes and counts: no key, no volume id, no credential.
 //
-//   run      makes A and B, and goes through STEPS below; it stops at the first that fails.  Refused if either exists.
-//   check    70 minutes to 40 hours later: A's purge says "deleted", and B is still whole.  (Not later: the bucket
-//            expires staging, B's too, at 2 days.)
-//   cleanup  purges both, whatever state a run left them in; to be repeated until it answers ok (again 70 minutes).
+//   run      makes A and B, and goes through the steps below; it stops at the first that fails, and then empties both.
+//            Refused if either exists.  One that passes leaves B, for check.
+//   check    70 minutes to 40 hours later: A's purge says "deleted", and B is still whole; then it empties B.  (Too
+//            early, it leaves B for the next check.  Not later: the bucket expires staging, B's too, at 2 days.)
+//   cleanup  empties both, whatever state a run left them in; to be repeated until it answers ok (again 70 minutes).
+//
+// A run killed on the way leaves at most its two volumes, 13 small objects of made-up data each (the staged ones expire
+// at 2 days), and the runner has written down the run id that cleanup needs.
 //
 // It calls the volume's purge itself: the registry's alarm and an account's purge are not exercised.
 import { same } from "../../sync-protocol/protocol.ts";
@@ -26,6 +33,8 @@ import { keys, type CloudBucket, type SyncVolume } from "./volume.ts";
 
 export const DELETE_PROBE_PATH = "/api/cloud/dev/delete-probe";
 const LABEL = "cloud-delete-probe";
+/** The one site and the one bucket it works on (and a test's own machine). */
+const HOSTS = new Set(["dev.sagebrush.space", "127.0.0.1"]), BUCKET = "sagebrush-cloud-dev";
 const RUN = /^[0-9a-f]{16}$/;
 const OPS = new Set(["run", "check", "cleanup"]);
 /** B's objects were all uploaded before its commit's HEAD, by R2's own times, or this long after at most */
@@ -97,8 +106,42 @@ const refused = (a: Awaited<ReturnType<typeof answer>>, key: string) => (a.statu
 
 class Stop extends Error {}
 
-/** The run: every step in order, the first failure ending it. */
+/** Whether everything in the run's volume `which` is what a run writes, by its bytes (HEAD's by the device it names). */
+async function onlyOurs(b: CloudBucket, run: string, which: "A" | "B"): Promise<boolean> {
+  const vid = await probeVid(run, which), names = new Set([...Object.values(await contents(run, "A")), ...Object.values(await contents(run, "B"))].map((x) => x.name));
+  for (const x of await inventory(b, vid)) if (!names.has(x.sha) && !(x.key === keys.head(vid) && (await headOf(b, vid).catch(() => null))?.device === LABEL)) return false;
+  return true;
+}
+/** The volume's own purge of `which`, called only if everything there is the run's; then what is still listed. */
+async function purgeOurs(env: DeleteProbeEnv, run: string, which: "A" | "B"): Promise<{ state: "deleted" | "deleting" | "stuck" | "refused" | "not ours"; status?: number; left: number }> {
+  const b = env.CLOUD_BUCKET!, ns = env.SYNC_VOLUME!, vid = await probeVid(run, which);
+  if (!(await onlyOurs(b, run, which))) return { state: "not ours", left: (await inventory(b, vid)).length };
+  const p = await ns.get(ns.idFromName("vol:" + vid)).purge({ vid, owner: await probeOwner(run) }), left = (await inventory(b, vid)).length;
+  if ("error" in p) return { state: "refused", status: p.error.status, left };
+  return p.ok.state === "deleting" ? { state: p.ok.stuck ? "stuck" : "deleting", status: p.ok.status, left } : { state: "deleted", left };
+}
+/** Empties `which`, as a step: nothing left listed ("deleted" comes later, from cleanup). */
+async function empty(env: DeleteProbeEnv, run: string, which: "A" | "B", what: string, steps: Step[]): Promise<void> {
+  try {
+    const r = await purgeOurs(env, run, which);
+    steps.push({ what, ok: r.left === 0 && (r.state === "deleting" || r.state === "deleted"), count: r.left, status: r.status });
+  } catch {
+    steps.push({ what, ok: false });
+  }
+}
+
+/** The run: every step in order, the first failure ending it; then what it made is emptied. */
 async function probeRun(env: DeleteProbeEnv, run: string, steps: Step[]): Promise<void> {
+  const began = { made: false };
+  try {
+    await runSteps(env, run, steps, began);
+  } catch (e) {
+    if (!(e instanceof Stop)) steps.push({ what: "no step threw", ok: false });
+    // (volumes that were there before this run aren't its own to empty)
+    if (began.made) for (const which of ["A", "B"] as const) await empty(env, run, which, `after the failure, ${which} is emptied`, steps);
+  }
+}
+async function runSteps(env: DeleteProbeEnv, run: string, steps: Step[], began: { made: boolean }): Promise<void> {
   const step = (what: string, ok: boolean, more: Omit<Step, "what" | "ok"> = {}) => {
     steps.push({ what, ok, ...more });
     if (!ok) throw new Stop();
@@ -106,7 +149,7 @@ async function probeRun(env: DeleteProbeEnv, run: string, steps: Step[]): Promis
   // (the feature's switch; check and cleanup work without it)
   step("cloud volumes are on", env.CLOUD_VOLUMES === "1");
   const c = r2Config(env);
-  if ("missing" in c) return step(`direct storage access is configured (${c.missing})`, false);
+  if ("missing" in c) return; // (handleDeleteProbe checked)
   const b = env.CLOUD_BUCKET!, ns = env.SYNC_VOLUME!, owner = await probeOwner(run), who = { owner, device: LABEL };
   const [A, B] = [await probeVid(run, "A"), await probeVid(run, "B")];
   const vol = (vid: string) => ns.get(ns.idFromName("vol:" + vid));
@@ -115,6 +158,8 @@ async function probeRun(env: DeleteProbeEnv, run: string, steps: Step[]): Promis
     const h = await vol(vid).head({ owner });
     step("neither volume exists yet", "error" in h && h.error.status === 404 && (await inventory(b, vid)).length === 0);
   }
+
+  began.made = true;
 
   // ---- both volumes, made and committed as a device's are; then one more push, staged and never committed
   const [inA, inB] = [await contents(run, "A"), await contents(run, "B")];
@@ -141,7 +186,12 @@ async function probeRun(env: DeleteProbeEnv, run: string, steps: Step[]): Promis
   // ---- one delete credential, A's, for all that follows: it works first, and still works last, so a refusal between is
   // R2's word on the request, not on a bad signature or an expired credential
   const now = Date.now(), cred = await deleteCredential(c.ok, A, now);
-  const del = async (ks: string[]) => answer(await sendDelete(c.ok, cred, ks));
+  const made = new Set([...before, ...(await inventory(b, A))].map((x) => x.key));
+  const del = async (ks: string[]) => {
+    // (every key is one the run made, listed above; anything else is a bug here, and nothing is sent)
+    if (!ks.length || !ks.every((k) => made.has(k))) throw new Error("a key the run didn't make");
+    return answer(await sendDelete(c.ok, cred, ks));
+  };
   const send = async (cr: typeof cred, q: Parameters<typeof signedSend>[2]) => answer(await signedSend(c.ok, cr, q));
   const mine = { left: keys.staging(A, pushes[A]) + inA.left.name, spare: keys.staging(A, pushes[A]) + inA.spare.name, extra: keys.data(A, inA.extra.name) };
   const theirs = { stored: keys.data(B, inB.pack.name), staged: keys.staging(B, pushes[B]) + inB.left.name };
@@ -171,10 +221,10 @@ async function probeRun(env: DeleteProbeEnv, run: string, steps: Step[]): Promis
   step("and it still deletes an object of A's", r.status === 200 && r.perKey.size === 0 && !(await there(mine.spare)), { status: r.status, code: r.code });
 
   // ---- the purge itself, and B after it
-  const p = await vol(A).purge({ vid: A, owner });
-  step("A's purge deletes, and waits for a last upload", "ok" in p && p.ok.state === "deleting" && !p.ok.stuck, "error" in p ? { status: p.error.status } : p.ok.state === "deleting" ? { status: p.ok.status } : {});
-  const left = (await inventory(b, A)).length;
-  step("nothing of A is listed", left === 0, { count: left });
+  const p = await purgeOurs(env, run, "A");
+  step("everything in A is the run's own", p.state !== "not ours");
+  step("A's purge deletes, and waits for a last upload", p.state === "deleting", { status: p.status });
+  step("nothing of A is listed", p.left === 0, { count: p.left });
   const after = await inventory(b, B);
   step("B is as it was: every key, byte, etag and upload time", JSON.stringify(after) === JSON.stringify(before), { count: after.length });
 }
@@ -203,24 +253,24 @@ async function probeCheck(env: DeleteProbeEnv, run: string, steps: Step[]): Prom
   // (listed before the purge is called again, which would delete what came back)
   const back = (await inventory(b, A)).length;
   steps.push({ what: "nothing of A has come back", ok: back === 0, count: back });
-  const p = await stub.purge({ vid: A, owner });
-  steps.push({ what: "A's purge says deleted", ok: "ok" in p && p.ok.state === "deleted", ...("error" in p ? { status: p.error.status } : {}) });
-  const left = (await inventory(b, A)).length;
-  steps.push({ what: "nothing of A is listed", ok: left === 0, count: left });
+  const p = await purgeOurs(env, run, "A");
+  steps.push({ what: "A's purge says deleted", ok: p.state === "deleted", status: p.status });
+  steps.push({ what: "nothing of A is listed", ok: p.left === 0, count: p.left });
   const inv = await inventory(b, B);
   // (its bytes and upload times; run compared etags too, and the same bytes have the same etag)
   steps.push({ what: "B is whole, and nothing of it was written since its commit", ok: whole(inv, await contents(run, "B"), await headOf(b, B)), count: inv.length });
+  // (only too early: B stays for the next check.  Otherwise this check was the last word, passed or not)
+  if (p.state === "deleting" && steps.filter((s) => !s.ok).length === 1) return;
+  await empty(env, run, "B", "B is emptied, its check done", steps);
 }
 
 async function probeCleanup(env: DeleteProbeEnv, run: string, steps: Step[]): Promise<void> {
-  const ns = env.SYNC_VOLUME!, owner = await probeOwner(run);
   for (const which of ["A", "B"] as const) {
     const what = `${which} is deleted, with nothing left`;
     // (one that throws doesn't keep the other from its cleanup)
     try {
-      const vid = await probeVid(run, which), p = await ns.get(ns.idFromName("vol:" + vid)).purge({ vid, owner });
-      const left = (await inventory(env.CLOUD_BUCKET!, vid)).length;
-      steps.push({ what, ok: "ok" in p && p.ok.state === "deleted" && left === 0, count: left, ...("error" in p ? { status: p.error.status } : {}) });
+      const r = await purgeOurs(env, run, which);
+      steps.push({ what, ok: r.state === "deleted" && r.left === 0, count: r.left, status: r.status });
     } catch {
       steps.push({ what, ok: false });
     }
@@ -241,12 +291,17 @@ export async function handleDeleteProbe(req: Request, env: DeleteProbeEnv): Prom
   if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).sort().join(",") !== "op,run,token") return no();
   const { op, run, token } = x;
   if (typeof op !== "string" || !OPS.has(op) || typeof run !== "string" || !RUN.test(run) || typeof token !== "string" || !same(token, env.DEV_AUTH_TOKEN)) return no();
-  const steps: Step[] = [];
-  try {
-    await (op === "run" ? probeRun : op === "check" ? probeCheck : probeCleanup)(env, run, steps);
-  } catch (e) {
-    // (what was thrown isn't answered: it could name a key)
-    if (!(e instanceof Stop)) steps.push({ what: "no step threw", ok: false });
-  }
+  const steps: Step[] = [], c = r2Config(env);
+  // (the binding's own bucket name can't be read here: a run shows the two are one bucket, since what the signed
+  // requests delete is gone from the binding's)
+  if ("missing" in c) steps.push({ what: `direct storage access is configured (${c.missing})`, ok: false });
+  else steps.push({ what: "this is DEV: its site and its bucket, by name", ok: HOSTS.has(new URL(req.url).hostname) && c.ok.bucket === BUCKET });
+  if (steps[0].ok)
+    try {
+      await (op === "run" ? probeRun : op === "check" ? probeCheck : probeCleanup)(env, run, steps);
+    } catch {
+      // (what was thrown isn't answered: it could name a key)
+      steps.push({ what: "no step threw", ok: false });
+    }
   return Response.json({ op, run, version: env.CF_VERSION_METADATA?.id ?? null, pass: steps.length > 0 && steps.every((s) => s.ok), steps }, { headers: { "x-content-type-options": "nosniff" } });
 }

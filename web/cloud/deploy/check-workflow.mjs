@@ -5,9 +5,9 @@
 //     on exactly when the one switch is (web/cloud/deploy/auto-dev.config.json at this commit, flag.mjs's reading): one
 //     source of truth for "the automation is on"; the input tick only as plan's EVENT (schedule);
 //   - every action pinned by a full commit sha; every checkout with persist-credentials: false; no cache;
-//   - each secret only in its job (the deploy's in deploy, the DEV token in token-check and keys-dev) and only in a
-//     STEP's env, never a job's or the workflow's, never in a run: line; only deploy, token-check and keys-dev have an
-//     environment, and it's dev;
+//   - each secret only in its job (the deploy's in deploy, the DEV token in token-check and keys-dev, DEV_AUTH_TOKEN in dev-probe too) and only in a
+//     STEP's env, never a job's or the workflow's, never in a run: line; only deploy, token-check, dev-probe and
+//     keys-dev have an environment, and it's dev;
 //   - deploy's and keys-dev's npm ci is --ignore-scripts; no ${{ github.event... }} or ${{ inputs... }} inside a run:
 //     script;
 //   - plan and build check out the full history (fetch-depth: 0): the release n is derived from it, and a shallow clone
@@ -20,7 +20,8 @@
 //     is GET, and it has no S3 client or R2 credential (no put, get, POST, PUT, PATCH or DELETE);
 //   - no R2 credential and no engine publisher anywhere (the deploy publishes nothing); deploy checks the engine's
 //     presence and DEV's prior state before cf deploy, and recovers on failure() || cancelled();
-//   - plan doesn't run in token-check mode;
+//   - plan doesn't run in token-check or dev-probe mode;
+//   - dev-probe is exactly DEV_PROBE_JOB's text (comments aside), and its inputs reach nothing else;
 //   - the input ack_version, declared once (type string, default ""), reaches only plan's decision step, as ACK_VERSION
 //     (gates.mjs and dev-state.mjs prior check it);
 //   - the input adopt_run reaches only plan's decision step, as ADOPT_RUN, with MODE beside it (gates.mjs refuses it unless
@@ -50,10 +51,51 @@ import { enabledFrom } from "../auto-dev/flag.mjs";
 // (dev-auto-deploy r3 §4: no R2 credential anywhere; the deploy publishes no engine)
 export const SECRETS = {
   "token-check": ["CF_DEV_WORKER_TOKEN", "SYNC_URL_KEY"],
+  "dev-probe": ["DEV_AUTH_TOKEN"],
   // (the keys Worker has no secret of its own: the DEV Worker token deploys and reads it back, nothing else)
   "keys-dev": ["CF_DEV_WORKER_TOKEN"],
   deploy: ["CF_DEV_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY"],
 };
+// The probe of DEV a person dispatches (dev-probe), its lines without comments and blank lines: one node command holds
+// DEV_AUTH_TOKEN, another the read-only repository token; no other secret, no script, no write permission.
+export const DEV_PROBE_JOB = [
+  "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe'",
+  "    runs-on: ubuntu-24.04",
+  "    timeout-minutes: 10",
+  "    environment: dev",
+  "    permissions:",
+  "      contents: read",
+  "      deployments: read",
+  "    steps:",
+  "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+  "        with:",
+  "          ref: master",
+  "          persist-credentials: false",
+  "      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0",
+  "        with:",
+  "          node-version: \"24.21.0\"",
+  "      - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)",
+  "        id: dev",
+  "        env:",
+  "          GITHUB_TOKEN: ${{ github.token }}",
+  "          REPO: ${{ github.repository }}",
+  "        run: node web/cloud/deploy/dev-version.mjs >> \"$GITHUB_OUTPUT\"",
+  "      - name: the probe, one request",
+  "        env:",
+  "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
+  "          OP: ${{ inputs.probe }}",
+  "          RUN: ${{ inputs.probe_run }}",
+  "          EXPECT_VERSION: ${{ steps.dev.outputs.version }}",
+  "          OUT_DIR: ${{ runner.temp }}/probe",
+  "        run: node web/cloud/sync/dev-delete-probe.mjs",
+  "      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2",
+  "        if: always()",
+  "        with:",
+  "          name: dev-probe-${{ github.run_id }}",
+  "          path: ${{ runner.temp }}/probe",
+  "          retention-days: 90",
+  "          if-no-files-found: warn",
+].join("\n");
 // (the jobs that hold the DEV Worker token and install the cf CLI: never with install scripts)
 const CREDENTIALED = ["deploy", "keys-dev"];
 export const NO_SECRET_ANYWHERE = /R2_(?:ENDPOINT|BUCKET|ACCESS_KEY_ID|SECRET_ACCESS_KEY)|publish-engine\.mjs/;
@@ -87,10 +129,10 @@ export function check(text, { enabled = false } = {}) {
     if (!/^ {4}permissions:/m.test(t)) fail(`job ${name} doesn't state its permissions`);
     if (!/^ {4}timeout-minutes: \d+/m.test(t)) fail(`job ${name} has no timeout`);
     const env = /^ {4}environment: (.*)$/m.exec(t)?.[1];
-    if (["deploy", "token-check", "keys-dev"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
+    if (["deploy", "token-check", "dev-probe", "keys-dev"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
     // (the release n comes from master's first-parent line: plan's and build's checkouts are the full history)
     if (["plan", "build"].includes(name)) for (const st of t.split(/\n(?= {6}- )/).filter((x) => /uses: actions\/checkout@/.test(x))) if (!/\n {10}fetch-depth: 0\n/.test(st + "\n")) fail(`job ${name} checks out without fetch-depth: 0`);
-    if (name === "plan" && !/^ {4}if: inputs\.mode != 'token-check'$/m.test(t)) fail("job plan runs in token-check mode (N-TC-1: if: inputs.mode != 'token-check')");
+    if (name === "plan" && !/^ {4}if: inputs\.mode != 'token-check' && inputs\.mode != 'dev-probe'$/m.test(t)) fail("job plan runs in token-check or dev-probe mode (N-TC-1: if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe')");
     if (name === "token-check") {
       const runs = [...t.matchAll(/^ {8}run: (.*)$/gm)].map((m) => m[1]);
       if (runs.length !== 1 || runs[0] !== "node web/cloud/deploy/token-check.mjs") fail(`job token-check runs ${JSON.stringify(runs)}, not exactly node web/cloud/deploy/token-check.mjs`);
@@ -177,6 +219,9 @@ export function check(text, { enabled = false } = {}) {
   for (const x of checkD1Step(dj, { mode: "dev", token: "CF_DEV_WORKER_TOKEN", input: "migrations_applied", after: ["npm ci --ignore-scripts", "dev-state.mjs prior", "attempt.mjs start"] })) fail(x);
   if (lines.filter((l) => /inputs\.migrations_applied\b/.test(l)).length !== 2 || !pj.includes("          ACK: ${{ inputs.migrations_applied }}")) fail("migrations_applied doesn't reach exactly plan's decision (ACK) and deploy's D1 migrations step (MIGRATIONS)");
   for (const x of checkKeysJob(jobs)) fail(x);
+  // (the probe of DEV: its whole job, to the letter; its two inputs in its one step's env only)
+  if ((jobs["dev-probe"] ?? []).map(([, l]) => l).filter((l) => l.trim() && !/^ *#/.test(l)).join("\n") !== DEV_PROBE_JOB) fail("job dev-probe isn't exactly DEV_PROBE_JOB");
+  if (text.split("inputs.probe").length !== 3) fail("the inputs probe and probe_run are used outside dev-probe's one step");
   for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);
   if (deployModes !== paired) fail(`${deployModes - paired} of ${deployModes} inputs.mode == 'deploy' tests don't also take a schedule event (github.event_name == 'schedule' || ...)`);
   return problems;

@@ -8,12 +8,19 @@
 //
 // The token comes from the environment only, is sent only in the request's body, and is never printed or recorded.  No
 // request is retried.  Exit 0 only if every step passed; a cleanup that left anything, or is still waiting, exits 1 and
-// says to run it again.  The record has statuses, R2's error codes, counts and the run id.
+// says to run it again.  (A cleanup passes whichever deployment answers.)  The record has statuses, R2's error codes, counts and the run id.
 import { randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const { DEV_AUTH_TOKEN: token = "", OP: op = "", OUT_DIR: outDir = "probe-out", PROBE_ORIGIN: origin = "https://dev.sagebrush.space", EXPECT_VERSION: version = "" } = process.env;
+const { DEV_AUTH_TOKEN: token = "", OP = "", OUT_DIR: outDir = "probe-out", PROBE_ORIGIN: origin = "https://dev.sagebrush.space", EXPECT_VERSION: version = "" } = process.env;
+// (cloud-dev.yml's dev-probe job names them delete-run, delete-check and delete-cleanup, and sets RUN to "" for a run)
+const op = OP.replace(/^delete-/, "");
+// (DEV by name, before anything is sent; or a test's own machine)
+if (!/^(?:https:\/\/dev\.sagebrush\.space|http:\/\/127\.0\.0\.1:\d+)$/.test(origin)) {
+  console.error("refused: the probe's one target is https://dev.sagebrush.space");
+  process.exit(2);
+}
 const run = op === "run" ? randomBytes(8).toString("hex") : (process.env.RUN ?? "");
 if (!token || (op !== "cleanup" && !version) || !["run", "check", "cleanup"].includes(op) || !/^[0-9a-f]{16}$/.test(run) || (op === "run" && process.env.RUN)) {
   console.error("needs DEV_AUTH_TOKEN, OP (run, check or cleanup), except for cleanup EXPECT_VERSION, and except for run RUN (the run id: 16 hex digits)");
@@ -26,25 +33,35 @@ mkdirSync(outDir, { recursive: true });
 const file = join(outDir, `dev-delete-probe-${run}-${op}-${record.started.replace(/[^0-9TZ]/g, "")}.json`);
 const save = () => writeFileSync(file, JSON.stringify(record, null, 1) + "\n");
 save(); // (before the request: a run cut off is still known by its id, for its cleanup)
-try {
-  const r = await fetch(origin + "/api/cloud/dev/delete-probe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op, run, token }), signal: AbortSignal.timeout(120_000), redirect: "error" });
-  record.status = r.status;
-  const j = r.status === 200 ? await r.json() : null;
-  if (j) {
-    record.version = j.version;
+const ask = async (what) => {
+  try {
+    const r = await fetch(origin + "/api/cloud/dev/delete-probe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: what, run, token }), signal: AbortSignal.timeout(120_000), redirect: "error" });
+    const j = r.status === 200 ? await r.json() : null;
     // (only the fields the record may hold)
-    record.steps = (Array.isArray(j.steps) ? j.steps : []).map(({ what, ok, status, code, count }) => ({ what, ok, status, code, count }));
-    record.pass = j.pass === true && j.op === op && j.run === run && record.steps.length > 0 && record.steps.every((s) => s.ok === true) && (!version || j.version === version);
+    return { status: r.status, answered: j !== null, version: j?.version ?? null, same: j?.op === what && j?.run === run && j?.pass === true, steps: (Array.isArray(j?.steps) ? j.steps : []).map(({ what, ok, status, code, count }) => ({ what, ok, status, code, count })) };
+  } catch (e) {
+    return { status: null, answered: false, version: null, same: false, steps: [], error: String(e?.name ?? "error") };
   }
-} catch (e) {
-  record.error = String(e?.name ?? "error");
-}
+};
+const a = await ask(op);
+Object.assign(record, { status: a.status, version: a.version, steps: a.steps, ...(a.error ? { error: a.error } : {}) });
+record.pass = a.same && a.steps.length > 0 && a.steps.every((s) => s.ok === true) && (op === "cleanup" || a.version === version);
+// (a run that never answered may have left its volumes: one cleanup, at once.  One that answered has emptied its own)
+if (op === "run" && !a.answered) record.cleanup = (await ask("cleanup")).steps;
 record.finished = new Date().toISOString();
+const show = (s) => console.log(`${s.ok ? "ok  " : "FAIL"} ${s.what}${s.status === undefined ? "" : ` (${s.status}${s.code ? " " + s.code : ""})`}${s.count === undefined ? "" : ` [${s.count}]`}`);
+record.steps.forEach(show);
+if (record.cleanup) console.log("no answer: a cleanup was sent"), record.cleanup.forEach(show);
+// (the one line to read: what passed, what didn't, and what that says about the switch)
+const bad = record.steps.filter((s) => s.ok !== true).map((s) => s.what);
+const why = bad.length ? `failed: ${bad.join("; ")}` : a.answered ? `another deployment answered (${a.version}, not ${version})` : `no answer (${a.status ?? a.error})`;
+const says = op === "cleanup" ? "" : !record.pass ? "; deletes may NOT be switched on for DEV" : op === "run" ? "; deletes may be switched on for DEV only once this run's check passes too" : `; with run ${run} passed before it, deletes may be switched on for DEV`;
+record.result = `RESULT: ${op} ${record.pass ? "PASSED" : "DID NOT PASS"}, ${record.steps.length - bad.length} of ${record.steps.length} steps${record.pass ? "" : `; ${why}`}${says} (run ${run}, deployment ${a.version})`;
 save();
-for (const s of record.steps) console.log(`${s.ok ? "ok  " : "FAIL"} ${s.what}${s.status === undefined ? "" : ` (${s.status}${s.code ? " " + s.code : ""})`}${s.count === undefined ? "" : ` [${s.count}]`}`);
-console.log(`${record.pass ? "PASS" : "FAIL"}: ${op}, run ${run}, HTTP ${record.status ?? record.error}, deployment ${record.version}`);
+console.log(record.result);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${record.result}\n\nNot covered: ${NOT_COVERED}.\n`);
 console.log(`not covered: ${NOT_COVERED}`);
-if (op === "run") console.log(`next: ${record.pass ? `OP=check RUN=${run} in 70 minutes to 40 hours, then ` : ""}OP=cleanup RUN=${run} until it passes`);
-if (op === "cleanup" && !record.pass) console.log(`not finished: run OP=cleanup RUN=${run} again, 70 minutes or more after the first`);
+if (op === "run" && record.pass) console.log(`next: OP=check RUN=${run} in 70 minutes to 40 hours`);
+else if (op !== "cleanup" || !record.pass) console.log(`next: OP=cleanup RUN=${run} in 70 minutes or more, and again until it passes`);
 console.log(`record: ${file}`);
 process.exit(record.pass ? 0 : 1);

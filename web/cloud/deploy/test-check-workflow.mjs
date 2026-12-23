@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check, checkTick, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED, TICK_DISPATCH } from "./check-workflow.mjs";
+import { devVersion } from "./dev-version.mjs";
 import { enabledFrom } from "../auto-dev/flag.mjs";
 
 const real = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8");
@@ -228,7 +229,39 @@ test("token-check.mjs reads only: GET; a write verb, an S3 client or an R2 crede
 });
 
 test("plan in token-check mode (N-TC-1): refused", () => {
-  refuses(once("    if: inputs.mode != 'token-check'\n", ""), /job plan runs in token-check mode/);
+  refuses(once("    if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe'\n", ""), /job plan runs in token-check or dev-probe mode/);
+  refuses(once("    if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe'\n", "    if: inputs.mode != 'token-check'\n"), /job plan runs in token-check or dev-probe mode/);
+});
+test("dev-probe: exactly its text; another command, secret, permission, runner, condition or step, or its inputs elsewhere: refused", () => {
+  const probe = (a, b) => inJob(real, "dev-probe", (t) => { assert.equal(t.split(a).length, 2, a); return t.replace(a, b); }), RE = /job dev-probe isn't exactly DEV_PROBE_JOB/;
+  const CMD = "        run: node web/cloud/sync/dev-delete-probe.mjs\n";
+  refuses(probe(CMD, "        run: node web/cloud/sync/dev-delete-probe.mjs && true\n"), RE);
+  refuses(probe(CMD, "        run: |\n          node web/cloud/sync/dev-delete-probe.mjs\n"), RE);
+  refuses(probe(CMD, CMD + "      - run: env\n"), RE);
+  refuses(probe(CMD, "        continue-on-error: true\n" + CMD), RE);
+  refuses(probe("      deployments: read\n", "      deployments: write\n"), RE);
+  refuses(probe(" && github.ref == 'refs/heads/master'", ""), RE);
+  refuses(probe("github.event_name == 'workflow_dispatch' && ", ""), RE);
+  refuses(probe("inputs.mode == 'dev-probe'", "inputs.mode == 'deploy'"), RE);
+  refuses(once("  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), /concurrency isn't group cloud-dev/);
+  refuses(probe("          ref: master\n", ""), RE);
+  refuses(probe("          OP: ${{ inputs.probe }}\n", "          OP: ${{ inputs.probe }}\n          T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n"), /secret CF_DEV_WORKER_TOKEN in job dev-probe/);
+  refuses(probe("          REPO: ${{ github.repository }}\n", "          REPO: ${{ github.repository }}\n          T: ${{ secrets.DEV_AUTH_TOKEN }}\n"), RE);
+  refuses(probe("    environment: dev\n", ""), /job dev-probe's environment is undefined/);
+  refuses(probe("    runs-on: ubuntu-24.04\n", "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}\n"), /job dev-probe runs on /);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version }}\n          P: ${{ inputs.probe_run }}\n"), /inputs probe and probe_run are used outside/);
+  refuses(real.replace(jobOf(real, "dev-probe"), "\n"), RE);
+  // (its comments are free)
+  assert.deepEqual(check(probe("    environment: dev\n", "    # a note\n    environment: dev\n"), { enabled: ENABLED }), []);
+});
+test("dev-version.mjs: the workflow's newest success only, with its Worker version", async () => {
+  const V = "0800eb97-4bd2-4b00-9217-b35d9181a857", W = "11111111-2222-4333-8444-555555555555", sha = "a".repeat(40), bot = "github-actions[bot]";
+  const rec = (id, state, o = {}, login = bot) => ({ id, state, creator: { login }, payload: { cloud: sha, core: sha, migrations_applied: [], worker_version: V, ...o } });
+  const at = (list) => devVersion({ list: async (p) => (assert.equal(p, "/repos/o/r/deployments?environment=dev-site"), { items: list, complete: true }), get: async (p) => [{ state: list.find((d) => p.includes(`/deployments/${d.id}/`)).state }] }, "o/r");
+  assert.deepEqual(await at([rec(3, "failure", { worker_version: W }), rec(2, "success"), rec(1, "success", { worker_version: W })]), { version: V, cloud: sha });
+  assert.equal((await at([rec(4, "success", { worker_version: W, attempt: true }), rec(3, "success", { worker_version: W }, "someone"), rec(2, "success")])).version, V);
+  // (nothing usable: refused, not an older version; and nothing that could add a line to $GITHUB_OUTPUT)
+  for (const l of [[], [rec(1, "failure")], [rec(2, "success", { worker_version: undefined }), rec(1, "success")], [rec(1, "success", { worker_version: V + "\nx=1" })]]) await assert.rejects(at(l), /no deploy's record names DEV's Worker version/);
 });
 
 // (census r3 §6, the coordinator's ruling; a review's T-1 static row: MB3-wire)
@@ -259,7 +292,7 @@ test("runner policy: the real workflows are clean; the allowed jobs use the vari
   }
 });
 test("runner policy: a protected job moved to the variable or the self-hosted label is refused (auto-dev and selfhost-artifact)", () => {
-  for (const [text, file, jobs] of [[real, "cloud-dev.yml", ["deploy", "token-check", "record-stop"]], [selfhost, "cloud-selfhost.yml", ["build", "docker", "push"]]]) {
+  for (const [text, file, jobs] of [[real, "cloud-dev.yml", ["deploy", "token-check", "dev-probe", "record-stop"]], [selfhost, "cloud-selfhost.yml", ["build", "docker", "push"]]]) {
     for (const j of jobs) for (const to of [VAR, SELF]) {
       const p = runnerPolicy(inJob(text, j, runsTo(to)), RUNNER_ALLOWED[file]);
       assert.ok(p.some((x) => x.startsWith(`job ${j} runs on `)), `${file} ${j} -> ${to.trim()}: ${JSON.stringify(p)}`);
@@ -311,7 +344,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-delete-probe.mjs", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }

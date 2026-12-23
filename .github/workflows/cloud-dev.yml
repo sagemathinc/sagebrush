@@ -35,6 +35,8 @@
 #     one id instead of the baseline's, only while DEV still serves the baseline's n, stamp core and stamp n; for this
 #     run only; the deploy that follows is the new baseline (gates.mjs, dev-state.mjs prior).
 #   token-check: the DEV credential's pre-live check (Environment dev; GET only; status codes only).
+#   dev-probe: one probe of DEV by a person (Environment dev; no deploy): the inputs probe and probe_run; today the cloud
+#     volumes' delete probe on real R2 (web/cloud/sync/dev-delete-probe.mjs).
 # DEV's D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode dev, with the DEV Worker token, every cf output scanned
 # by scan-log.mjs before a line of it is printed), after the attempt record and before cf deploy.  Nothing named
 # (migrations_applied "" or [], a scheduled deploy included): the step does nothing, no cf call and no token use ("no
@@ -54,7 +56,7 @@ on:
       mode:
         description: "plan-only, build-only, or deploy (deploy on the coordinator's GO only)"
         type: choice
-        options: [plan-only, build-only, deploy, token-check]
+        options: [plan-only, build-only, deploy, token-check, dev-probe]
         default: plan-only
       migrations_applied:
         description: "deploy only: JSON [{name, sha256}], exactly the new migration files since the baseline; the deploy applies those DEV still has pending"
@@ -84,6 +86,15 @@ on:
         description: "set by cloud-dev-tick.yml only (the schedule): the cycle decides as a schedule event (never acknowledges, resumes or adopts)"
         type: boolean
         default: false
+      probe:
+        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes)"
+        type: choice
+        options: [none, delete-run, delete-check, delete-cleanup]
+        default: none
+      probe_run:
+        description: "dev-probe only, for delete-check and delete-cleanup: the run id delete-run printed (16 hex digits)"
+        type: string
+        default: ""
   # (the schedule: cloud-dev-tick.yml, on exactly while web/cloud/deploy/auto-dev.config.json is; the workflow lint holds
   # the two together)
 
@@ -95,9 +106,9 @@ concurrency:
 
 jobs:
   plan:
-    # (not in token-check mode: a read-only credential check needs no decision, and a plan failure would show red
+    # (not in token-check or dev-probe mode: a check of what DEV runs needs no decision, and a plan failure would show red
     # over a passing check, a review's N-TC-1)
-    if: inputs.mode != 'token-check'
+    if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:
@@ -532,6 +543,48 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           SYNC_URL_KEY: ${{ secrets.SYNC_URL_KEY }}
         run: node web/cloud/deploy/token-check.mjs
+
+  dev-probe:
+    # (a probe of DEV, dispatched by a person: one request to one DEV-only route, with DEV's token, never a deploy.  It
+    # shares the workflow's lock, so no deploy runs beside it, and its repository token only reads.
+    # web/cloud/deploy/check-workflow.mjs (DEV_PROBE_JOB) holds this job to exactly this text, comments aside.  Its log
+    # and record are public: the probe's runner prints statuses, error codes, counts and the run id only)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dev
+    permissions:
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)
+        id: dev
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node web/cloud/deploy/dev-version.mjs >> "$GITHUB_OUTPUT"
+      - name: the probe, one request
+        env:
+          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+          OP: ${{ inputs.probe }}
+          RUN: ${{ inputs.probe_run }}
+          EXPECT_VERSION: ${{ steps.dev.outputs.version }}
+          OUT_DIR: ${{ runner.temp }}/probe
+        run: node web/cloud/sync/dev-delete-probe.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: dev-probe-${{ github.run_id }}
+          path: ${{ runner.temp }}/probe
+          retention-days: 90
+          if-no-files-found: warn
 
   record-stop:
     needs: plan

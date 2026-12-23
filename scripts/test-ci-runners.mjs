@@ -736,7 +736,7 @@ n += 2;
   const CLOUD_NODE = {
     "cloud-dev-d1-inspect.yml": { d1: "24.21.0" },
     "cloud-dev-rollback.yml": { rollback: "24.21.0", record: "24.21.0" },
-    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "record-stop": "24.21.0" },
+    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "dev-probe": "24.21.0", "record-stop": "24.21.0" },
     "cloud-entry.yml": { build: "24.21.0", "deploy-dev": "24.21.0", "deploy-prod": "24.21.0" },
     "cloud-guard.yml": { environments: "24.21.0" },
     "cloud-prod-d1.yml": { d1: "24.21.0" },
