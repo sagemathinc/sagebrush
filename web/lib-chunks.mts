@@ -124,6 +124,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_data") return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
+  if (/^_matlab_(more|text)$/.test(top)) return "matlab-text";
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)

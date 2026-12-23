@@ -934,3 +934,7 @@ def mat2cell_(nargout, *args):
             idx.append(np.arange(s + 1, s + n + 1, dtype=float).reshape((n, 1)) if n != 1 else float(s + 1))
         out.append(_m.index(A, idx))
     return Cell(out, cdims)
+
+
+# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
+_m._lazy_loaded(__name__)

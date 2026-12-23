@@ -16178,4 +16178,9 @@ _lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast"))
 _lazy_family("_matlab_text", ("strtok", "base2dec"))
 _lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell"))
 import _matlab_special  # noqa: E402,F401  (special functions)
-import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)
+# (lib/_matlab_more.py, split, replace, pad and the others, dec2bin, sub2ind, ind2sub, mat2cell: lazy, in the chunk
+# matlab-text (web/lib-chunks.mts), imported by the first call of one of its built-ins)
+_lazy_family("_matlab_more", ("split", "replace", "join", "extractBetween", "replaceBetween", "eraseBetween", "count", "strip", "pad",
+                              "extractAfter", "extractBefore", "insertAfter", "insertBefore",
+                              "erase", "reverse", "append", "splitlines", "strings", "dec2bin", "dec2hex",
+                              "bin2dec", "hex2dec", "sub2ind", "ind2sub", "mat2cell"))
