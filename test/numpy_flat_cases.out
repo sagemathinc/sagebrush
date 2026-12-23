@@ -68,3 +68,7 @@ TypeError The `dtype` and `signature` arguments to ufuncs only select the genera
 TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
 TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
 ('0100020002000100', [True, False, True, False, True, False, True, False])
+("array([2.3879393e-38, 1.0000000e-01], dtype='>f4')", '[2.3879393e-38 1.0000000e-01]', "array([0.1+0.2j], dtype='>c8')", "array([0.1], dtype='>f8')")
+(1, [('DeprecationWarning', 'Invalid non-array indices for iterator objects are deprecated and will be removed in a future version. (Deprecated NumPy 2.4)')])
+1
+IndexError only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices

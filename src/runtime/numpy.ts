@@ -8443,7 +8443,7 @@ function sliceRange(n: number, start: number, stop: number): number[] {
 // _extendLine (numpy/_core/arrayprint.py, legacy=False).  `prefix` is what
 // precedes the "[" ("array(" for repr), `suffix` what follows it.
 export function arrayText(a: NDArray, sep: string, prefix: string, suffix = ""): string {
-  printingF32 = a.dt === D.float32 || a.dt === D.complex64;
+  printingF32 = a.dt.name === "float32" || a.dt.name === "complex64";
   try {
     return arrayText1(a, sep, prefix, suffix);
   } finally {
@@ -10366,6 +10366,11 @@ function flatArray(f: FlatIter): FlatBase {
 }
 const unflat = (x: any): any => (x instanceof FlatIter ? flatArray(x) : x);
 
+function flatIndexWarning(): void {
+  const msg = "Invalid non-array indices for iterator objects are deprecated and will be removed in a future version. (Deprecated NumPy 2.4)";
+  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 1]);
+}
+
 // Walk the selected logical indices in C order, without materializing the
 // base or a range of its size. An integer array keeps its own shape.
 function flatSelection(f: FlatIter, key: any, set = false) {
@@ -10384,8 +10389,7 @@ function flatSelection(f: FlatIter, key: any, set = false) {
     // NumPy 2.5 still casts a non-array list of floats (or complex numbers) to indices, with this warning.
     if (key.dt.kind === "f" || key.dt.cplx) {
       key = copy(key, D.int64);
-      const msg = "Invalid non-array indices for iterator objects are deprecated and will be removed in a future version. (Deprecated NumPy 2.4)";
-      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 1]);
+      flatIndexWarning();
     }
   }
   const b = boolScalarIndex(key);
@@ -10414,6 +10418,7 @@ function flatSelection(f: FlatIter, key: any, set = false) {
       if (!Obj.isinstance(e, T.TypeError)) throw e;
       try {
         key = Ty.intCall(key);
+        flatIndexWarning();
       } catch (err) {
         if (!Obj.isinstance(err, T.TypeError) && !Obj.isinstance(err, T.ValueError)) throw err;
         raise(T.IndexError, "only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices");

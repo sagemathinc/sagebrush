@@ -79,6 +79,10 @@ np.add.reduce(np.ones(2), dtype='>f8')
 np.maximum.accumulate(np.ones(2), dtype='>f8')
 np.multiply.outer(np.ones(2), np.ones(2), dtype='>f8')
 b = bytearray([2, 0] * 4); v = np.ndarray(8, '?', b); m = np.arange(8) % 3 == 0; r = np.add([1, 0, 1, 0] * 2, 0, out=v, where=m, casting='unsafe'); b.hex(), v.tolist()
+a = np.array([2.38793926e-38, .1], '>f4'); repr(a), str(a), repr(np.array([.1 + .2j], '>c8')), repr(np.array([.1], '>f8'))
+import warnings; c = warnings.catch_warnings(record=True); w = c.__enter__(); warnings.simplefilter('always'); r = np.arange(4).flat[1.5].item(); x = c.__exit__(None, None, None); r, [(v.category.__name__, str(v.message)) for v in w]
+np.arange(4).flat['1'].item()
+np.arange(4).flat['x']
 '''
 
 
