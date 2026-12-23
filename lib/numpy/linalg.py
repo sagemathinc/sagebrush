@@ -845,6 +845,14 @@ def matrix_norm(x, /, *, keepdims=False, ord="fro"):
     return norm(_np.asanyarray(x), axis=(-2, -1), keepdims=keepdims, ord=ord)
 
 
+def _inv_or_nan(m):
+    """The inverse of one matrix, all NaN when it is singular (NumPy's cond reads the inverse with errors ignored)."""
+    try:
+        return _L.inv(m)
+    except LinAlgError:
+        return _np.full(m.shape, _np.nan)
+
+
 def cond(x, p=None):
     return _single_out(_cond(x, p), x)
 
@@ -852,7 +860,7 @@ def cond(x, p=None):
 def _cond(x, p=None):
     x0 = _np.asarray(x)
     x = _float(x)
-    if x.ndim >= 2 and x.shape[-1] * x.shape[-2] == 0:
+    if x.size == 0 and 0 in x.shape[-2:]:
         raise LinAlgError("cond is not defined on empty arrays")
     # (NumPy's cast points: the singular values in the result's precision, then divided; else the input's norm in
     # its own precision times the inverse's, the inverse computed in double)
@@ -861,7 +869,13 @@ def _cond(x, p=None):
         s = svd(xr, compute_uv=False)
         r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
     else:
-        r = norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
+        _square(x)
+        inv = _stacked(_inv_or_nan, x, empty=lambda m, n, dt: ((n, n), dt))
+        if p == "nuc" and _np.isnan(inv).any():
+            # (the singular values of a NaN matrix, a 1 by 1 one too)
+            raise LinAlgError("SVD did not converge")
+        with _np.errstate(all="ignore"):
+            r = norm(xr, p, axis=(-2, -1)) * norm(inv, p, axis=(-2, -1))
     # (a NaN is inf unless the matrix itself has a NaN, as NumPy's: float32 singular values past its range are inf,
     # and inf / inf is such a NaN)
     nan = _np.asarray(_np.isnan(r)) & ~_np.asarray(_np.isnan(x).any(axis=(-2, -1)))

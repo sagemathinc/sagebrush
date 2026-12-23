@@ -32,6 +32,7 @@
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
 import type { FileLocation } from "./locations";
+import { copyPath } from "./copy-name";
 
 export type DocState =
   | { kind: "loading" }
@@ -45,6 +46,9 @@ export type DocState =
 export type DocEvents = {
   /** the text to show, replacing what's shown: only ever when nothing of the person's is unsaved */
   text(t: string): void;
+  /** the person's text now, where the view tells it late (a notebook's cells): asked before anything is decided on it;
+   *  null: as told last */
+  typed?(): string | null;
   /** the state changed: the page draws its words and buttons from state() */
   state(): void;
 };
@@ -57,6 +61,7 @@ type Form = { text: string; raw: string; bom: boolean };
 const dec = (b: Uint8Array): Form | null => {
   let t: string;
   try { t = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b); } catch { return null; }
+  if (t.includes("\0")) return null; // (a data file whose bytes happen to be valid UTF-8)
   const bom = t.startsWith(BOM), raw = bom ? t.slice(1) : t;
   return { text: lf(raw), raw, bom };
 };
@@ -118,23 +123,26 @@ export class LocationDoc {
   private sent: Flight[] = []; // (writes of ours that may have landed, or may yet, without an answer)
   private readMs = 0; // (how long the slowest read of it took: a big file on a slow line isn't given up on)
   private unknown = false; // (one of them since the file was last looked at: what it has isn't known)
+  private disputed: string | null = null; // (the version the view can't show, asked about: the text here didn't come from it)
   private choice = 0; // (each click on the question numbered: the last one counts)
   private asks = 0; // (each time the person is asked numbered)
   private closing: Promise<{ text: string; why: string } | null> | null = null;
 
-  constructor(readonly loc: FileLocation, readonly path: string, private ev: DocEvents) {
+  constructor(private loc: FileLocation, readonly path: string, private ev: DocEvents) {
     this.off = loc.onChange(() => void this.changedElsewhere());
     this.opened = this.read();
   }
 
   state(): DocState { return this.st; }
   writable(): boolean { return this.loc.writable() && this.st.kind !== "gone" && (this.base !== null || this.draft !== null); }
+  /** whether an edit made now is kept here (the version it's made over is known): else a view takes none */
+  holds(): boolean { return this.base !== null || this.draft !== null; }
   /** the person's text now */
   text(): string { return this.latest; }
   /** the person's text now, as the file would have it (its line endings and byte-order mark): for a download */
   fileText(): string { return this.form ? (this.form.bom ? BOM : "") + withEndings(this.form, this.latest) : this.latest; }
   /** the sha the person's text came from (to keep unsaved text across a reload: restore) */
-  baseSha(): string | null { return this.draft ? this.draft.base : this.base?.sha ?? null; }
+  baseSha(): string | null { return this.draft ? this.draft.base : this.base && this.base.sha !== this.disputed ? this.base.sha : null; }
   /** whether some of the person's text isn't in the file */
   unsaved(): boolean { return this.draft !== null || (this.base !== null && (this.latest !== this.saved || this.unknown)); }
   /** the last write of ours that hasn't answered, if any (kept with unsaved text over a reload of the page: restore) */
@@ -161,7 +169,7 @@ export class LocationDoc {
     try { r = await this.fetch(); }
     catch (e) {
       if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
-      if (missingErr(e)) this.looked(null, asked);
+      if (missingErr(e)) { this.looked(null, asked); this.hear(); }
       if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
       else if (this.unsaved()) { this.theirs = null; this.set({ kind: "conflict", why: "missing" }); }
       else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved elsewhere" : msg(e) }); }
@@ -169,6 +177,7 @@ export class LocationDoc {
       return false;
     }
     if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
+    this.hear();
     const f = dec(r.bytes);
     const ours = f !== null && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
     this.looked(r.sha256, asked);
@@ -243,12 +252,49 @@ export class LocationDoc {
 
   /** The person typed: their text is `t`. Written after the caller's debounce, with save(). */
   edit(t: string) {
-    if (!this.alive || this.st.kind === "gone" || this.st.kind === "loading" || (this.base === null && this.draft === null)) return;
+    if (!this.alive) return;
+    // (typed over a file that went: asked (Save as new), never dropped, nor taken for saved if the file comes back)
+    if (this.st.kind === "gone" && this.base && lf(t) !== this.latest) {
+      this.latest = lf(t);
+      this.theirs = null;
+      this.set({ kind: "conflict", why: "missing" });
+      return;
+    }
+    if (this.st.kind === "gone" || (this.st.kind === "loading" && !this.draft) || (this.base === null && this.draft === null)) return;
     this.latest = lf(t);
   }
 
   /** Resolves once the file's opening read has answered, whatever it said. */
   async ready(): Promise<void> { await this.opened; }
+
+  /** Its place connected again (another FileLocation of the same place): read, asked about and written through that one
+   *  from here on, once a write on its way through the old one is over. */
+  connect(loc: FileLocation): Promise<void> {
+    if (!this.alive || loc === this.loc) return Promise.resolve();
+    this.off();
+    this.loc = loc;
+    this.off = loc.onChange(() => void this.changedElsewhere());
+    if (!this.base) { this.opened = this.read(); return this.opened.then(() => this.queue); }
+    return this.line(async () => { await this.read(); }).then(() => this.queue);
+  }
+
+  private hear() { const t = this.ev.typed?.(); if (t !== null && t !== undefined) this.edit(t); }
+
+  /** The version read just now can't be shown by the view (not a notebook, say): the text there didn't come from it, so
+   *  nothing is written over it unasked. */
+  cantShow() { if (this.base) this.disputed = this.base.sha; }
+  /** Whether the file is still a version the view can't show. */
+  unshown(): boolean { return this.base !== null && this.base.sha === this.disputed; }
+
+  /** The file as it is now can't be shown by the view (not a notebook, say), and the person has edits over an earlier one:
+   *  asked, as any change elsewhere is, before anything is written over it. */
+  dispute() {
+    if (!this.alive || !this.base || this.st.kind === "conflict") return;
+    this.writeNo++;
+    this.disputed = this.base.sha;
+    this.theirs = { ...this.base };
+    this.set({ kind: "conflict", why: "changed" });
+  }
 
   /** Unsaved text kept from before a reload of the page, that came from version `baseSha`: put back, at once (it's the
    *  person's text from here on, whatever the file's read answers). The file still that version: written as an edit;
@@ -390,6 +436,7 @@ export class LocationDoc {
     // (gone: there again, or another version of what wasn't text)
     if (this.st.kind === "gone") { if (v && !("missing" in v) && v.version !== this.goneVersion) await this.read(); return; }
     if (!this.base) return;
+    this.hear();
     const unsaved = this.unsaved() || this.st.kind === "saving" || this.st.kind === "failed";
     if (!v || "missing" in v) {
       this.theirs = null;
@@ -407,15 +454,28 @@ export class LocationDoc {
   async reloadTheirs(): Promise<void> {
     this.writeNo++; // (a write waiting in line is dropped)
     // (their text as it is at the click: what they type while this waits its turn is newer than the choice)
+    this.hear();
     const typed = this.latest, mine = this.choose();
     await this.line(async () => { if (mine()) await this.read(mine, typed); });
     await this.queue; // (and that newer text's write, if the file is still the version it came from)
+  }
+
+  /** Read again from where it is (the person's Reload, said yes to), whatever the state: their unsaved text dropped,
+   *  unless they've typed since. */
+  async reload(): Promise<void> {
+    if (this.st.kind === "conflict") return this.reloadTheirs();
+    this.writeNo++;
+    this.hear();
+    const typed = this.latest;
+    await this.line(async () => { if (this.alive) await this.read(() => this.alive, typed); });
+    await this.queue;
   }
 
   /** Keep mine: the person's text written over the version they were asked about. Another there by now, told or not: asked
    *  again, about that one. A failure leaves their text unsaved and says so; nothing reads over it. */
   keepMine(): Promise<void> {
     this.writeNo++; // (the debounced save waits behind this; the newest text is written by it, after)
+    this.hear();
     const mine = this.choose();
     return this.line(async () => {
       if (!mine() || this.st.kind !== "conflict") return;
@@ -538,9 +598,8 @@ export class LocationDoc {
 
   /** "name (copy).ext", "name (copy 2).ext", ...: never over another file. */
   private async keepCopy(text: string): Promise<string> {
-    const m = /^(.*?)(\.[^./]*)?$/.exec(this.path)!;
     for (let i = 1; i <= 50; i++) {
-      const name = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`;
+      const name = copyPath(this.path, i);
       try { await this.loc.create(name, enc.encode(text)); return name; }
       // (only a taken name moves to the next; anything else (offline, refused) is said)
       catch (e) { if ((e as { code?: string }).code !== "exists" || i === 50) throw e; }

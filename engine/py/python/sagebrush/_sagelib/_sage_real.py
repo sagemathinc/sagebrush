@@ -1807,6 +1807,17 @@ class RealNumberMP:
     def __bool__(self):
         return not self.is_zero()
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: x = RealField(100)(12); x.factor(), list(x.factor())
+            (12.000000000000000000000000000, [])
+        """
+        return _sa()._unit_factorization(self)
+
     def is_infinity(self):
         """Whether infinite.
 
@@ -5048,6 +5059,8 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
         if isinstance(o, (str, bytes)):
@@ -5470,6 +5483,17 @@ class ComplexNumberMP:
             (True, False)
         """
         return self._im.is_zero()
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: z = ComplexField(30)(1, 2); z.factor(), list(z.factor())
+            (1.0000000 + 2.0000000*I, [])
+        """
+        return _sa()._unit_factorization(self)
 
     def is_infinity(self):
         """Whether a part is infinite, as Sage's.
@@ -6452,6 +6476,8 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
@@ -6467,11 +6493,45 @@ class RealIntervalElement:
             sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
             (False, True, False)
         """
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
             return True
         return self._hi < o._lo or o._hi < self._lo
+
+    def _beside(self, o):
+        """o as an interval to order self with, or None (an array answers for each of its values)."""
+        if type(o).__name__ == "ndarray" or isinstance(o, (str, bytes)):
+            return None
+        try:
+            return self._o(o)
+        except (TypeError, ValueError):
+            return None
+
+    def __lt__(self, o):
+        """Certainly less, for every pair of numbers of the two intervals, as Sage's; likewise <=, > and >=.
+
+        EXAMPLES::
+
+            sage: RIF(0, 1) < RIF(2, 3), RIF(0, 2) < RIF(1, 3), RIF(0, 1) <= 1, 2 > RIF(0, 1), RIF(1) >= 1
+            (True, False, True, True, True)
+        """
+        o = self._beside(o)
+        return NotImplemented if o is None else self._hi < o._lo
+
+    def __le__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._hi <= o._lo
+
+    def __gt__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._lo > o._hi
+
+    def __ge__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._lo >= o._hi
 
     def __bool__(self):
         """False only for the interval [0, 0].

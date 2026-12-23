@@ -493,8 +493,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// The threads' rule: a block reflector applied to C's columns by 1, 2 or 4 threads (each its [`partition`]) or
-    /// one column at a time gives the same bits.
+    /// The threads' rule: a block reflector applied to C's columns in the parts that 1, 2 or 4 threads would take (each its
+    /// [`partition`], with working space of its own) or one column at a time gives the same bits.
     ///
     /// [`partition`]: crate::gemm::partition
     #[test]
@@ -509,15 +509,13 @@ pub(crate) mod tests {
                 let mut want: Option<Vec<u64>> = None;
                 for t in [1, 2, 4, nc] {
                     let mut c = c0.clone();
-                    std::thread::scope(|s| {
-                        let (mut rest, b) = (&mut c[..], &b);
-                        for id in 0..t {
-                            let (j0, j1) = crate::gemm::partition(nc, t, id, if t == nc { 1 } else { kern.nr() });
-                            let (mine, r) = rest.split_at_mut((j1 - j0) * m);
-                            rest = r;
-                            s.spawn(move || b.apply(kern, trans, mine, m, j1 - j0, &mut vec![0.0; apply_len(k)], &mut vec![0.0; scratch_len()]));
-                        }
-                    });
+                    let mut rest = &mut c[..];
+                    for id in 0..t {
+                        let (j0, j1) = crate::gemm::partition(nc, t, id, if t == nc { 1 } else { kern.nr() });
+                        let (mine, r) = rest.split_at_mut((j1 - j0) * m);
+                        rest = r;
+                        b.apply(kern, trans, mine, m, j1 - j0, &mut vec![0.0; apply_len(k)], &mut vec![0.0; scratch_len()]);
+                    }
                     let bits: Vec<u64> = c.iter().map(|x| x.to_bits()).collect();
                     assert!(want.get_or_insert_with(|| bits.clone()) == &bits, "{} trans={trans} t={t}", kern.name());
                 }

@@ -61,7 +61,7 @@ test("each widening operation is refused one byte under the typed buffers it all
       "FLATA = np.arange(6.0).reshape(2, 3).T; FLAT = FLATA.flat",
       // (values of another dtype, cast first: a value of the array's dtype is read in place, allocating nothing)
       "FIX = np.zeros(1000, dtype=np.int64); FV = np.ones(1, dtype=np.int64); FV3 = np.arange(3); FVL = [1.0]; FVLI = [1, 2]",
-      "FI32 = np.array([0, 2, 4], dtype=np.int32)",
+      "FI32 = np.array([0, 2, 4], dtype=np.int32); FALIAS = np.array([1, 0, 2], dtype=np.int32); FALIAS_IT = FALIAS.flat",
       "FSL = slice(None, None, 2); FMASK = np.array([True, False] * 3); FTUP = (np.array([0, 5]),)",
       // (einsum's sums of products and batched matmul in NumPy's layout: the output their only typed buffer, admitted
       // before it is made; Codex review of #9311)
@@ -173,6 +173,7 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["flat assignment of a list", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FIX"), g("FVL")])],
     ["flat assignment of an int list", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FSL"), g("FVLI")])],
     ["flat assignment, an int32 index", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FI32"), g("FV")])],
+    ["flat assignment, aliased int32 index and cast", () => Obj.callObj(Obj.getattr(g("FALIAS_IT"), "__setitem__"), [g("FALIAS"), g("FV")])],
     ["interp, the output and slopes", () => call("N", "interp_f64", [g("IX"), g("IX"), g("IF"), null, null])],
     ["interp complex, the output and slopes", () => call("N", "interp_c128", [g("IX"), g("IX"), g("IC"), null, null, null, null])],
   ];
