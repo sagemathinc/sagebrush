@@ -1,0 +1,19 @@
+decades neither function [1.0, 1000.0] ['1', '10', '100', '1000'] [1.0, 10.0, 100.0, 1000.0] #440154 #440154 #440154 #440154 #21908d #21908d #21908d #21908d #fde725 #fde725 #fde725 #fde725
+proportional neither linear [0.0, 10.0] ['0', '1', '4', '10'] [0.0, 1.0, 4.0, 10.0] #440154 #21908d #21908d #21908d #21908d #fde725 #fde725 #fde725 #fde725 #fde725 #fde725 #fde725
+across neither function [0.0, 10.0] ['0', '1', '4', '10'] [0.0, 1.0, 4.0, 10.0] #440154 #440154 #440154 #440154 #21908d #21908d #21908d #21908d #fde725 #fde725 #fde725 #fde725
+listed neither function [0.0, 7.0] ['0.0', '0.5', '3.0', '7.0'] [0.0, 0.5, 3.0, 7.0] #ff0000 #ff0000 #ff0000 #ff0000 #00ff00 #00ff00 #00ff00 #00ff00 #0000ff #0000ff #0000ff #0000ff
+extend both function [0.0, 10.0] ['0', '2', '10'] [0.0, 2.0, 10.0] #31688e #31688e #31688e #31688e #31688e #31688e #35b779 #35b779 #35b779 #35b779 #35b779 #35b779
+extend max max function [0.0, 10.0] ['0', '2', '10'] [0.0, 2.0, 10.0] #440154 #440154 #440154 #440154 #440154 #440154 #21908d #21908d #21908d #21908d #21908d #21908d
+extend kw min function [0.0, 10.0] ['0', '2', '10'] [0.0, 2.0, 10.0] #440154 #440154 #440154 #440154 #440154 #440154 #fde725 #fde725 #fde725 #fde725 #fde725 #fde725
+many neither function [0.0, 144.0] ['0', '2', '5', '13', '34', '89'] [0.0, 2.0, 5.0, 13.0, 34.0, 89.0] #440154 #482475 #414487 #355f8d #2a788e #21908d #21908d #22a884 #42be71 #7ad151 #bade28 #fde725
+ticks neither function [0.0, 10.0] ['1', '4'] [1.0, 4.0] #440154 #440154 #440154 #440154 #21908d #21908d #21908d #21908d #fde725 #fde725 #fde725 #fde725
+rgb 0.0 255.0 (np.float64(0.0), np.float64(255.0))
+rgb floats 0.0 0.75
+{'location': 'top'} above True below False
+{'orientation': 'horizontal', 'ticklocation': 'top'} above True below False
+{'location': 'bottom'} above False below True
+{'orientation': 'horizontal', 'ticklocation': 'bottom'} above False below True
+{'location': 'left'} left True right False
+{'ticklocation': 'left'} left True right False
+{'location': 'right'} left False right True
+{'ticklocation': 'right'} left False right True

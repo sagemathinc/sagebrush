@@ -6560,6 +6560,11 @@ class Axes:
             self._opts.pop("fit_aspect", None)
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
+        if A.ndim == 3 and lo is None:
+            # (an RGB image's norm is scaled to its numbers too, as matplotlib's, though it isn't drawn through it)
+            seen = A[np.isfinite(A)] if A.dtype.kind == "f" else A
+            if seen.size:
+                art._clim = (float(seen.min()), float(seen.max()))
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
@@ -7196,10 +7201,10 @@ class Axes:
         self._sync("y")
 
     def get_xscale(self):
-        return self._opts.get("xscale", "linear")
+        return self._opts.get("xscale", "linear") if not self._opts.get("xwarp") else "function"
 
     def get_yscale(self):
-        return self._opts.get("yscale", "linear")
+        return self._opts.get("yscale", "linear") if not self._opts.get("ywarp") else "function"
 
     # (semilogx, semilogy and loglog as matplotlib's: the axis made a log
     # one, with the scale's keywords, then plot with the rest)
@@ -10442,10 +10447,16 @@ class Colorbar:
     set's bands, or a continuous mappable's colormap from vmin to vmax (an image,
     a scatter colored by values, a ScalarMappable)."""
 
-    def __init__(self, mappable, cax, orientation="vertical", plain=False):
+    def __init__(self, mappable, cax, orientation="vertical", plain=False, spacing="uniform"):
         self.mappable, self.ax, self.orientation = mappable, cax, orientation
         across = orientation == "horizontal"  # (the values along x, low at the left, as matplotlib's)
-        from matplotlib.colors import LogNorm
+        from matplotlib.colors import BoundaryNorm, LogNorm
+        # (a BoundaryNorm's boundaries, one band between each two: of equal lengths unless spacing='proportional')
+        norm, self._bounds = getattr(mappable, "norm", None), None
+        if not plain and isinstance(norm, BoundaryNorm):
+            self._bounds = sorted(float(v) for v in norm.boundaries)
+        for a in "xy":
+            cax._opts.pop("%swarp" % a, None)
         # (a log norm's colorbar, unless boundaries or values given (their own scale): its long axis log, as
         # matplotlib's)
         log = not plain and isinstance(getattr(mappable, "norm", None), LogNorm)
@@ -10455,6 +10466,16 @@ class Colorbar:
                      for i in builtin_range(len(L) - 1)]
             cax._prims = [Rects(rects, colors=list(mappable._band))]
             lo, hi = L[0], L[-1]
+        elif self._bounds is not None:
+            L = self._bounds
+            cmap = _cmap_object((mappable.get_cmap() if hasattr(mappable, "get_cmap") else None) or _default_cmap())
+            alpha = getattr(mappable, "_alpha", None)
+            bands = [cmap(int(norm((p + q) / 2))) for p, q in zip(L, L[1:])]
+            rects = [(p, 0.0, q - p, 1.0) if across else (0.0, p, 1.0, q - p) for p, q in zip(L, L[1:])]
+            cax._prims = [Rects(rects, colors=[to_color(tuple(c[:3]) + (c[3] if alpha is None else alpha,)) for c in bands])]
+            lo, hi = L[0], L[-1]
+            if spacing != "proportional" and len(set(L)) == len(L):
+                cax._opts["%swarp" % self._long()] = L
         else:
             import numpy as np
             lo, hi = mappable.get_clim()
@@ -10619,7 +10640,8 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     else:
         extend = kw.get("extend")
         if extend is None:
-            extend = "neither"
+            # (a BoundaryNorm's own, as matplotlib's)
+            extend = getattr(getattr(mappable, "norm", None), "extend", None) or "neither"
         elif extend not in {"neither": 0, "both": 0, "min": 0, "max": 0}:
             raise ValueError("%r is not a valid value for extend. Supported values are 'neither', 'both', 'min', "
                              "'max'" % (extend,))
@@ -10690,9 +10712,23 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             # its _draw_rect)
             parent._cb_box = True
         fig.axes.append(cax)
-    orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
-    cb = Colorbar(mappable, cax, orientation, plain=kw.get("boundaries") is not None or kw.get("values") is not None)
-    if getattr(cax, "_cb_left", False):
+    if kw.get("spacing", "uniform") not in ("uniform", "proportional"):
+        raise ValueError("%r is not a valid value for spacing. Supported values are 'uniform', 'proportional'"
+                         % (kw["spacing"],))
+    # (the side of the ticks and the label: ticklocation, else location, as matplotlib's; an Axes given too)
+    side = kw.get("ticklocation", "auto")
+    side = kw.get("location") if side == "auto" else side
+    orientation = kw.get("orientation") or ("horizontal" if (kw.get("location") or side) in ("bottom", "top") else "vertical")
+    if side is None and g is None:
+        side = "bottom" if orientation == "horizontal" else "right"
+    if side is not None and orientation == "horizontal":
+        if side == "top":
+            cax._opts["xaxis_side"] = "top"
+        else:
+            cax._opts.pop("xaxis_side", None)
+    cb = Colorbar(mappable, cax, orientation, plain=kw.get("boundaries") is not None or kw.get("values") is not None,
+                  spacing=kw.get("spacing", "uniform"))
+    if side == "left" and orientation == "vertical":
         cax._opts["yaxis_side"] = "left"
     # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
     # matplotlib's)
@@ -10703,6 +10739,8 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         # (one boundary interval of the bar's interior: a contour set's bands, else its colormap's N entries)
         if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
             n = max(1, len(mappable.levels) - 1)
+        elif cb._bounds is not None:
+            n = len(cb._bounds) - 1
         else:
             cm = mappable.get_cmap() if hasattr(mappable, "get_cmap") else None
             n = int(getattr(_cmap_object(cm or _default_cmap()), "N", 256) or 256)
@@ -10732,12 +10770,22 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             shared._opts.pop(cb._long() + "tick_strfmt", None)
         else:
             shared._opts[cb._long() + "tick_strfmt"] = kw["format"]
-    if kw.get("ticks") is not None:
+    ticks = kw.get("ticks")
+    if ticks is None and cb._bounds is not None:
+        # (a BoundaryNorm's boundaries, every k-th so that there are at most ten, those with the value nearest 0, as
+        # matplotlib's FixedLocator(boundaries, nbins=10))
+        L = cb._bounds
+        step = max(1, -(-len(L) // 10))
+        ticks = L[::step]
+        for i in builtin_range(1, step):
+            if min(abs(v) for v in L[i::step]) < min(abs(v) for v in ticks):
+                ticks = L[i::step]
+    if ticks is not None:
         # (ticks=: the long axis's ticks, as matplotlib's FixedLocator; its limits the norm's, as the constructor
         # resets them after: ticks outside them aren't drawn)
         a = cb._long()
         keep = {k: cax._opts.get(k) for k in (a + "min", a + "max")}
-        cb.set_ticks(kw["ticks"])
+        cb.set_ticks(ticks)
         cax._opts.update(keep)
     if current is not None:
         fig._ca = (current, len(fig.axes))

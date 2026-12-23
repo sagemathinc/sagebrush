@@ -1965,6 +1965,24 @@ class _Placed:
         # (a box of negative width or height, as negative spacing gives: its axes fractions run the other way too)
         self.mirror = (False, False)
 
+    # (the axis with a scale of equal steps between given values, and those values: a BoundaryNorm's colorbar)
+    _warp = None
+
+    def warp(self, a, vals):
+        self._warp = (a, [float(v) for v in vals])
+        if a == "x":
+            self._x0, self._x1 = self._steps(self.xlo), self._steps(self.xhi)
+        else:
+            self._y0, self._y1 = self._steps(self.ylo), self._steps(self.yhi)
+
+    def _steps(self, v):
+        """v's place among the warped axis' values: i at the i-th, linear between them, and on beyond the ends"""
+        vals = self._warp[1]
+        i = 0
+        while i < len(vals) - 2 and v >= vals[i + 1]:
+            i += 1
+        return i + (v - vals[i]) / (vals[i + 1] - vals[i])
+
     def frac(self, fx, fy):
         """Axes fractions (from the left and the bottom) in pixels."""
         mx, my = self.mirror
@@ -1985,6 +2003,11 @@ class _Placed:
         ty = -1000.0 if clip and self.ylog and y <= 0 else self._t(y, self.ylog)
         if tx is None or ty is None:
             return None
+        if self._warp is not None:
+            if self._warp[0] == "x":
+                tx = self._steps(x)
+            else:
+                ty = self._steps(y)
         px = self.left + (tx - self._x0) / (self._x1 - self._x0) * self.w
         py = self.top + self.h - (ty - self._y0) / (self._y1 - self._y0) * self.h
         if clamp:  # keep huge values (tan near a pole) from overflowing the SVG
@@ -1995,7 +2018,7 @@ class _Placed:
     def map_all(self, xs, ys):
         """map(x, y) of each point, clamped, in one loop (the same numbers:
         a plot of many points spends its time here)."""
-        if self.xlog or self.ylog:
+        if self.xlog or self.ylog or self._warp is not None:
             return [self.map(x, y) for x, y in zip(xs, ys)]
         left, w, x0, dx = self.left, self.w, self._x0, self._x1 - self._x0
         bottom, h, y0, dy = self.top + self.h, self.h, self._y0, self._y1 - self._y0
@@ -3276,6 +3299,9 @@ class Panel:
         else:
             xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
             P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        for a in "xy":
+            if o.get("%swarp" % a):
+                P.warp(a, o["%swarp" % a])
         self._plot_box = P
         P.markup = o.get("markup")
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
