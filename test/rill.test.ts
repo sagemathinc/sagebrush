@@ -1706,6 +1706,8 @@ res = []
 for setup, code, cap in CASES:
     out = []
     s = Session(out.append, out.append)
+    # (the modules it loads aren't part of what it builds: compiling mkfactor.py alone takes 0.7 MB)
+    _rill._run(s, "w <- factor(1, levels = 1)", out.append)
     _rill._run(s, setup, out.append)
     mem._allowance = lambda: (cap, None)
     tracemalloc.start()
