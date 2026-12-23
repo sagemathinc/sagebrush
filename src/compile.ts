@@ -60,6 +60,8 @@ export interface CompileOptions {
   /** compile()'s optimize, and its or its caller's `from __future__ import annotations` (frontend.ts parse) */
   optimize?: number;
   future?: boolean;
+  /** compile()'s flag for `from __future__ import barry_as_FLUFL`: "<>" for "!=" */
+  barry?: boolean;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
