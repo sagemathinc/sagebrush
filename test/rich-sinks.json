@@ -987,7 +987,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/host-chats.ts :: sel :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">Your next message answers it.</small>`; #0": {
+  "web/agents/page/host-chats.ts :: sel :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">${first && running && !steer.checked ? \"Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”.\" : \"Your next message answers it.\"}</small>`; #0": {
    "kind": "host",
    "owner": "host"
   },

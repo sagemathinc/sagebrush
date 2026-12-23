@@ -340,7 +340,7 @@ try {
   await until(`/answered or dismissed elsewhere/.test(${text(ask(a))})`, 5000);
   await ev(`(() => { const t = document.querySelector(${JSON.stringify(ask(a) + " textarea")}); t.value = ""; t.dispatchEvent(new Event("input")); document.querySelector("#ask-drawer .ask-x").click(); return true; })()`);
   await sleep(600);
-  ok("HQ-erased", !(await ev(drawer)) && !(await ev(`!!document.querySelector("#host-ask")`)) && !/old words/.test((await ev(`localStorage.getItem(${JSON.stringify(KEY)})`)) ?? ""), "a closed question's words all taken out: they don't come back", await ev(`localStorage.getItem(${JSON.stringify(KEY)})`));
+  ok("HQ-erased", await seen(`!(${drawer}) && !document.querySelector("#host-ask")`, 5000) && !/old words/.test((await ev(`localStorage.getItem(${JSON.stringify(KEY)})`)) ?? ""), "a closed question's words all taken out: they don't come back", await ev(`localStorage.getItem(${JSON.stringify(KEY)})`));
   await clear();
 
   // (a choice made, then the page loaded again with the host away: the choice is there to see, and to take back)
