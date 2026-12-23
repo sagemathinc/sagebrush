@@ -464,6 +464,9 @@ async function killedThenCompared(root: string) {
       }
     } catch (e) { threw = (e as Error).message; }
     beside.kill("SIGKILL");
+    mkdirSync(join(d, ".disk-probe-0123abce.tmp"));
+    writeFileSync(join(d, ".disk-probe-0123abce.tmp", "x.sqlite"), "not a database");
+    ok(databasesUnder([d]).length === 1, "…and a folder with such a name hides no database");
     ok(threw === "" && listed === 0 && seen > 0, `another process's small file coming and going isn't an error (there ${seen} times): ${threw}`);
   }
   {
@@ -473,8 +476,8 @@ async function killedThenCompared(root: string) {
     const err = (code: string) => { throw Object.assign(new Error(`${code}: made up`), { code }); };
     // (as on a file system that is believed, whatever this one is)
     const base: CompareSeams = { fsType: () => 0x58465342, probe: (_fd, into) => into.fill(0x5b).length, counted: (() => { let n = 0; return () => (n += 1 << 20); })() };
-    const kind = (seams: CompareSeams, roots = [d, e]) => { const r = tryRoots(roots, { ...base, ...seams }); return r === null ? "fine" : "lost" in r ? "lost" : r.disk ? "disk" : "cannot"; };
-    let writes = 0;
+    const kind = (seams: CompareSeams, roots = [d, e], some = false) => { const r = tryRoots(roots, { ...base, ...seams }, undefined, some); return r === null ? "fine" : "lost" in r ? "lost" : r.disk ? "disk" : "cannot"; };
+    let writes = 0, looks = 0;
     const got = {
       fine: kind({}),
       removal: kind({ remove: () => err("EIO") }),
@@ -482,9 +485,13 @@ async function killedThenCompared(root: string) {
       short: kind({ write: (fd, b) => writeSync(fd, b.subarray(0, 32768)) }),
       type: kind({ fsType: () => err("EIO") }),
       later: kind({ fsType: (f) => (f === d ? 1 : 0x58465342), write: () => err("ENOSPC") }),
+      // (only the first look at a folder fails, and all after it works)
+      look: kind({ there: () => (++looks === 1 ? err("EIO") : true) }, [d, e], true),
+      gone: kind({}, [d, join(root, "try-none")]),
+      passed: kind({}, [join(root, "try-none"), d], true),
       worst: kind({ write: () => err(++writes === 1 ? "EACCES" : "EIO") }),
     };
-    ok(JSON.stringify(got) === JSON.stringify({ fine: "fine", removal: "lost", EIO: "lost", ENOSPC: "disk", EDQUOT: "disk", EROFS: "disk", EACCES: "cannot", EFBIG: "cannot", short: "cannot", type: "lost", later: "disk", worst: "lost" }), `what the small file says (here ${JSON.stringify(real)}): ` + JSON.stringify(got));
+    ok(JSON.stringify(got) === JSON.stringify({ fine: "fine", removal: "lost", EIO: "lost", ENOSPC: "disk", EDQUOT: "disk", EROFS: "disk", EACCES: "cannot", EFBIG: "cannot", short: "cannot", type: "lost", later: "disk", look: "lost", gone: "cannot", passed: "fine", worst: "lost" }), `what the small file says (here ${JSON.stringify(real)}): ` + JSON.stringify(got));
     ok([d, e].every((x) => readdirSync(x).length === 0 || readdirSync(x).every((f) => f.startsWith(".disk-probe-"))) && readdirSync(e).length === 0, "…and it isn't left behind: " + readdirSync(d).join());
     if (process.getuid?.() !== 0) {
       chmodSync(root, 0o000);

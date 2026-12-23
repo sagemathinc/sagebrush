@@ -418,10 +418,11 @@ export function databasesUnder(dirs: string[]): string[] {
       return;
     }
     for (const n of names.sort()) {
-      // (a `check` beside this one makes and removes its small file meanwhile, disk-compare.ts)
-      if (isProbe(n)) continue;
       const f = join(p, n);
-      if (lstatSync(f).isDirectory()) visit(f);
+      // (a `check` beside this one makes and removes its small file meanwhile, disk-compare.ts)
+      const st = lstatSync(f, { throwIfNoEntry: !isProbe(n) });
+      if (!st) continue;
+      if (st.isDirectory()) visit(f);
       else if (n.endsWith(".sqlite")) out.push(f);
     }
   };

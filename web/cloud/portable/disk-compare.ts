@@ -46,6 +46,8 @@ export interface CompareSeams {
   /** tests only: writes the small file (the bytes written), and removes it */
   write?(fd: number, bytes: Uint8Array): number;
   remove?(file: string): void;
+  /** tests only: whether a data directory is there */
+  there?(dir: string): boolean;
   /** tests only: the bytes this thread has read from storage */
   counted?(): number | null;
   /** tests only: the file system's type, as statfs gives it */
@@ -248,12 +250,14 @@ function unknownDisk(path: string, seams: CompareSeams): string | null {
 }
 
 /** The small file tried in each of `roots`, on its own file system: what it shows (`check`, and before a comparison).
- * All of them, for a disk's error says more than a folder where it can't be told */
-export function tryRoots(roots: string[], seams: CompareSeams = {}, name = `${PROBE_NAME}-${randomBytes(4).toString("hex")}`): Outcome {
+ * A lost write decides at once; else all of them are tried, for a disk that takes no write says more than a folder where
+ * it can't be told.  With `some`, one that isn't there is passed over (a site not started yet) */
+export function tryRoots(roots: string[], seams: CompareSeams = {}, name = `${PROBE_NAME}-${randomBytes(4).toString("hex")}`, some = false): Outcome {
   let cannot: { cannot: string; disk?: boolean } | null = null;
   for (const d of roots) {
     let bad: Outcome;
     try {
+      if (some && !(seams.there ?? there)(d)) continue;
       const why = unknownDisk(d, seams);
       if (why) {
         cannot ??= { cannot: why };

@@ -632,10 +632,7 @@ async function check(argv: string[]) {
     // (whether a kill while writing needs a reboot here: the small file serve would write first, in the same folders)
     const p = paths(dir);
     if (good) {
-      const bad = tryRoots([p.data, p.state, p.bucket].filter((d) => {
-        // (one that can't be looked at is tried, and the error told)
-        try { return !!lstatSync(d, { throwIfNoEntry: false }); } catch { return true; }
-      }));
+      const bad = tryRoots([p.data, p.state, p.bucket], {}, undefined, true);
       // (an error of the disk's own isn't a note: serve would record it, and stop)
       if (bad && "lost" in bad) say(false, `the disk: ${bad.lost}: fix it, then reboot (RUNBOOK.md, "After a disk error")`);
       else if (bad?.disk) say(false, `the disk takes no writes: ${bad.cannot} (RUNBOOK.md, "After a disk error")`);

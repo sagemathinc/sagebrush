@@ -140,6 +140,7 @@ mutant written-meanwhile-a-loss disk-gate 'if (now.size !== before.size || now.c
 mutant probe-disk-full-a-note disk-gate 'disk: isDiskError(e) }' 'disk: false }'
 mutant probe-short-write-a-loss disk-gate 'if (n !== PROBE) throw' 'if (false) throw'
 mutant probe-first-folder-decides disk-gate '(bad.disk && !cannot.disk)' 'false'
+mutant look-error-passed-over disk-gate '(some && !(seams.there ?? there)(d))' '(some && !(() => { try { return (seams.there ?? there)(d); } catch { return true; } })())'
 mutant folder-not-looked-at disk-gate 'const there = (path: string) => statSync(path, { throwIfNoEntry: false }) !== undefined;' 'const there = existsSync;'
 mutant probe-beside-an-error disk-gate '{ throwIfNoEntry: !isProbe(n) }' '{ throwIfNoEntry: true }'
 mutant probe-removal-hides-a-loss disk-gate 'if (direct && "lost" in direct) {' 'if (false) {'
@@ -147,7 +148,7 @@ mutant ext4-without-a-journal disk-gate 'if (type === EXT4 && !(seams.journal ??
 restore
 src=$here/web/cloud/portable/disk-gate.ts
 cp "$src" "$orig"
-mutant probe-beside-ends-the-check disk-gate 'if (isProbe(n)) continue;' ''
+mutant probe-beside-ends-the-check disk-gate '{ throwIfNoEntry: !isProbe(n) }' '{}'
 mutant clock-back-not-seen disk-gate '    this.watchClock();
     if (!this.timer)' '    if (!this.timer)'
 mutant clock-back-noted-after-the-write disk-gate '    this.watchClock();
