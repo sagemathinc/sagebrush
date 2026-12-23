@@ -685,6 +685,46 @@
    "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
    "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
   },
+  "rill-tests/stats/test_6.R#stats-sum-own-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-print-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "4811b6e67cae6e95728d60394d4881553af82c2c0cbb2cfe7cb0c7b102702212"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-many-digits-refused": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary, where rounding to more than 22 decimals would show in the last digits (A3: statistics)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-format-strings-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-table-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-table-frame-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-date-print-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "4811b6e67cae6e95728d60394d4881553af82c2c0cbb2cfe7cb0c7b102702212"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-date-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
   "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",

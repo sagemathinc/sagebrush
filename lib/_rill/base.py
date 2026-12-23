@@ -1187,6 +1187,9 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
     limit = sess.options["max.print"] if max_print is None else max_print
+    if has_class(v, "summaryDefault"):
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "print", ["summaryDefault"])
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
         from .dates import print_time
         print_time(sess, v, opts, limit, digits, quote is not False)
