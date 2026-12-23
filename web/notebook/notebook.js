@@ -461,9 +461,9 @@ export function createNotebook(root, opts = {}) {
   // (math in `el` typeset now if KaTeX is in, else hidden until it is: never its source first)
   // (`together`: its equations are one display's, and what one defines (\newcommand) the later ones know)
   function typesetMath(el, together = false) {
-    if (mathNow) { try { mathNow.typeset(el, together); } catch {} return; }
+    if (mathNow) { try { mathNow.typeset(el, { together }); } catch {} return; }
     el.classList.add("mathwait");
-    loadMath().then((m) => m.typeset(el, together), () => {}).finally(() => el.classList.remove("mathwait"));
+    loadMath().then((m) => m.typeset(el, { together }), () => {}).finally(() => el.classList.remove("mathwait"));
   }
   // A Jupytext MyST notebook (a copy of a MyST .md: web/notebook/myst.js): its Markdown's directives and roles
   // drawn by sagebrush-myst.js (web/myst), fetched only for such a notebook, once; until it has come, plain Markdown.
