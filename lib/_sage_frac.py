@@ -372,6 +372,8 @@ def _fraction_meet(a, b, R, op, reverse):
     elif kind == "PolynomialInexact" and p.parent().variable_name() != R.variable_name():
         return a, None
     elif kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
+        if R.base_ring() is _sa().ZZ:
+            return None  # (1/x over ZZ and GF(7)(2) meet over GF(7): _lifted)
         other = b
     elif kind == "str" or R.characteristic() and not isinstance(b, (int, _F)) and not (kind == "float" and not b) and kind not in ("MPolynomial", "MFraction", "_TowerPolynomial"):
         return a, None  # (a number, a series or a symbol of characteristic 0)

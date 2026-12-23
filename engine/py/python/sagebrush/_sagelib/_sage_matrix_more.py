@@ -51,7 +51,8 @@ def refuse_generalized_numeric():
 # Theory 26 (1987)): d[i] is the determinant of the first i vectors' Gram
 # matrix, and mu(k, j) = lam[k][j]/d[j + 1].
 
-_ALGORITHMS = ("fpLLL:wrapper", "fpLLL:heuristic", "fpLLL:fast", "fpLLL:proved", "NTL:LLL", "pari")
+_ALGORITHMS = ("fpLLL:wrapper", "fpLLL:heuristic", "fpLLL:fast", "fpLLL:proved", "NTL:LLL", "NTL:LLL_FP", "NTL:LLL_XD",
+               "NTL:LLL_RR", "pari", "flatter")
 _OPTIONS = ("fp", "prec", "early_red", "use_givens", "use_siegel")
 
 
@@ -275,7 +276,26 @@ def _transformation(rows, L):
     return U
 
 
-def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=()):
+def _check_options(algorithm, fp, prec):
+    """Sage's errors for LLL's algorithm, fp and prec: they choose nothing
+    here, but only values that exist pass."""
+    if prec < 0:
+        raise TypeError("precision prec must be >= 0")
+    ntl = str(algorithm).startswith("NTL:")
+    if not ntl and algorithm != "flatter" and fp not in (None, "fp", "ld", "xd", "rr"):
+        raise KeyError(fp)
+    if algorithm not in _ALGORITHMS or ntl and fp == "qd":
+        raise TypeError("algorithm %s not supported" % (algorithm + "_QD" if ntl and fp == "qd" else algorithm,))
+    if algorithm.startswith("fpLLL:"):
+        if 0 < int(prec) < 53:
+            raise TypeError("precision must be >= 53 or equal to 0")
+        if algorithm == "fpLLL:wrapper" and fp is not None:
+            raise ValueError("LLL wrapper function requires float_type==None")
+        if algorithm == "fpLLL:fast" and fp in ("xd", "rr"):
+            raise ValueError("LLL fast function requires float_type == 'double', 'long double', 'dd' or 'qd'")
+
+
+def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options={}):
     """M.LLL(...): see Matrix.LLL."""
     from _sage_matrix import Matrix, _sa, _shape
     from _sagebrush_lib import nf
@@ -286,8 +306,14 @@ def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=(
     for k in options:
         if k not in _OPTIONS:
             raise TypeError("LLL() got an unexpected keyword argument '%s'" % k)
-    if algorithm is not None and algorithm not in _ALGORITHMS:
-        raise TypeError("algorithm %s not supported" % (algorithm,))
+    if M.nrows() and M.ncols():
+        _check_options("fpLLL:wrapper" if algorithm is None else algorithm, options.get("fp"), options.get("prec", 0))
+        if str(algorithm).startswith("NTL:"):
+            eta = None  # (NTL's reduction has no eta)
+        if eta is None and delta is not None and not str(algorithm or "fpLLL").startswith("fpLLL") and _parameter(delta) <= Fraction(501, 1000)**2:
+            eta = Fraction(1, 2)  # (the default 0.501 is fpLLL's)
+    else:
+        delta = eta = None  # (nothing to reduce: Sage looks at no option)
     d, e = _parameters(delta, eta)
     # (rational ones at least as strict as irrational ones: still <= 1, >= 1/2)
     d, e = _bracket(d, 64)[1], _bracket(e, 64)[0]

@@ -823,10 +823,21 @@ def _frac(B):
     return B
 
 
+def _coefficients(o):
+    """The coefficient ring of a series, a polynomial or a fraction, or a number's own ring."""
+    if isinstance(o, Series):
+        return o._R._base
+    P = _inexact_parent(o) or o.parent()
+    if type(o).__name__ == "FractionFieldElement":
+        P = P.ring()
+    return P.base_ring() if _poly_parent(P) else P
+
+
 def _other_char(k, B):
     """Whether the coefficients k have no map to B for their characteristic: QQ
-    to GF(5), GF(5) to QQ or GF(7) (ZZ maps to every ring, Z/6 to GF(9))."""
-    if k is _sa().ZZ:
+    to GF(5), GF(5) to QQ or GF(7) (ZZ maps to every ring, Z/6 to GF(9);
+    QQ meets the fractions of GF(5)[a], as it does GF(5)[a] itself)."""
+    if k is _sa().ZZ or k is _sa().QQ and type(B).__name__ == "_FractionField":
         return False
     p, q = _characteristic(k), _characteristic(B)
     return p != q and (p == 0 or q == 0 or p % q != 0)
@@ -1631,6 +1642,8 @@ class Series:
         if B is _sa().SR or not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
             return False
         P = o.parent()
+        if type(B).__name__ == "PolynomialRingInexact" and _names(P) == _names(B):
+            return False
         if _names(P) != (self._R._name,):
             return True
         # (in the series variable: GF(5)[t] has no map to QQ[[t]], nor QQ[t]
@@ -1646,7 +1659,7 @@ class Series:
         R = self._R
         if type(o) is int:
             return self
-        t = self._common_target(o)
+        t = self._common_target(o, op)
         base, laurent = (self._target_base(o, op), R._laurent) if t is None else t
         laurent = laurent or (isinstance(o, Series) and o._R._laurent)
         if type(o).__name__ == "FractionFieldElement" and _variable_of(o) == R._name:
@@ -1664,7 +1677,7 @@ class Series:
             dp = S._dp if (base is S._base and laurent == S._laurent) else max(R._dp, S._dp)
         return self._over(base, laurent=laurent, dp=dp)
 
-    def _common_target(self, o):
+    def _common_target(self, o, op=None):
         """(base, laurent) of the common parent with a series over another ring, a polynomial, or a
         number of another field (_sage_series_coerce, which may raise a TypeError); None when
         _target_base decides."""
@@ -1680,13 +1693,22 @@ class Series:
             return None
         from _sage_series_coerce import Undecided, scalar_kind, target
         k = None if isinstance(o, Series) else scalar_kind(o, B)
+        if k == "finite" and B is _sa().QQ and op in ("*", "/", "r/") and o.parent().is_field():
+            return o.parent(), self._R._laurent  # (a product of QQ and GF(p) is in GF(p), but no sum, as Sage)
         if k is None and not (isinstance(o, Series) or _polynomial(o) or type(o).__name__ == "FractionFieldElement"):
             return None
         if _is_padic(B) and (k in ("padic", "nf") or isinstance(o, Series) and _is_padic(o._R._base)):
             return None
+        if _kind(B) == "float" and _kind(_coefficients(o)) == "float":
+            return None  # (two floating-point fields: _known_base has Sage's choice for each order)
         try:
             return target(self._R, o)
         except Undecided:
+            return None
+        except NotImplementedError:
+            # (ZZ['a'][[x]] and Qp(5)(3) meet over Qp(5)['a'])
+            if self._known_base(o, op) is None:
+                raise
             return None
 
     def _target_base(self, o, op=None):
@@ -1729,10 +1751,10 @@ class Series:
             return self._poly_target(o, op)
         if not isinstance(o, Series):
             if type(o).__name__ in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement") and o.parent() != B:
-                # (a product of QQ and GF(p) is in GF(p), but no sum, and Z/6 and GF(3) meet in GF(3), as Sage)
+                # (Z/6 and GF(3) meet in GF(3), as Sage)
                 k = o.parent()
                 q = _characteristic(B)
-                if B is _sa().QQ and k.is_field() and op not in ("+", "-") or type(B).__name__ == "IntegerModRing_" and q % k.characteristic() == 0:
+                if type(B).__name__ == "IntegerModRing_" and q % k.characteristic() == 0:
                     return k
             if self._unrelated(o) and B is not _sa().ZZ:
                 return B
@@ -1823,7 +1845,7 @@ class Series:
         elif _poly_parent(S):
             W = _names(S)
             if W != (R._name,):
-                if R._name in W and not R._laurent:
+                if R._name == W[0] and not R._laurent:
                     raise NotImplementedError("a power series in %s with a polynomial in %s is not available in sagebrush yet" % (R._name, ", ".join(W)))
                 _refuse(op, R, S)
             S = S.base_ring()

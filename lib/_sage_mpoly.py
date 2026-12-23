@@ -7360,7 +7360,8 @@ class QuotientRing_:
         if K not in cache:
             if len(cache) >= _PUSHOUT_CACHE:
                 del cache[next(iter(cache))]
-            cache[K] = QuotientRing_(self._R.change_ring(K), self._I.change_ring(K), list(self._show._names))
+            R = self._R.change_ring(K)
+            cache[K] = QuotientRing_(R, R.ideal([R(g) for g in self._I._gens]), list(self._show._names))
         return cache[K]
 
     def __eq__(self, o):
@@ -7497,12 +7498,18 @@ class QuotientRingElement:
         if isinstance(o, QuotientRingElement) and o._Q is not self._Q:
             P = self._Q._common(o._Q)
             if P is None:
+                # (over Z/6 and Z/4: over Z/2)
+                from _sage_quotient import exact_meet
+                C = exact_meet(self._Q._R._base, o._Q._R._base)
+                if C is not None and C not in (self._Q._R._base, o._Q._R._base):
+                    P = self._Q._over_field(C)._common(o._Q._over_field(C))
+            if P is None:
                 raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._Q, o._Q))
             return P, P._image(self), P._image(o)
         if isinstance(o, QuotientRingElement):
             return self._Q, self, o
         from _sage_quotient import operand
-        t = operand(self._Q, o)
+        t = operand(self._Q, o, op)
         if t is None:
             return None
         P, o = t

@@ -59,5 +59,5 @@ for f in (sqrt(-1/x)*sqrt(x), log(-1/x) + log(x), sqrt(-y/x)*sqrt(x/y), sqrt(-1/
 print(taylor(x*y, (x, oo), (y, 0), 2), taylor(1/x + y, (x, oo), (y, 0), 2))
 try:
     print(taylor(sin(x), (x, 0), (x, 1), 2))
-except TypeError:
-    print("TypeError")
+except ValueError:
+    print("ValueError")

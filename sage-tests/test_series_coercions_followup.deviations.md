@@ -18,11 +18,14 @@ With `Z, Q, F = [PowerSeriesRing(k, 'x') for k in (ZZ, QQ, GF(7))]`,
 | `PowerSeriesRing(GF(9,'g'), 'x')(1) + GF(9,'g')['x,y'].gen(1)` | `y + 1` over the power series | `NotImplementedError` |
 | `PowerSeriesRing(RR,'x')([1,1]) - 1` | `0.000000000000000 + 1.00000000000000*x` | `1.00000000000000*x` |
 | `q(RR).gen(0) + K.gen()` | `xbar + 1.41400000000000` | `NotImplementedError` |
-| `q(GF(2)).gen(0) + GF(2)['x,y,z'].gen(0)` | `0` in polynomials in z over the quotient | `NotImplementedError` |
+| `q(GF(2)).gen(0) + GF(2)['x,y,z'].gen(0)` | `0` in polynomials in z over the quotient | `0` in the quotient |
 | `q(Zmod(6)).gen(0) + GF(2)['y,x'].gen(0)` | `TypeError` | `xbar + ybar` over GF(2) |
-| `q(QQ)(1) == RR(1)` | `False` | `True` |
 | `A.LLL(prec=100)`, `A.LLL(delta=1)` | `RuntimeError`, `ReductionError` | a reduced basis |
 | `K.gen() + 1/x`, `1/x*K.gen()` for x in the fraction field of `QQ['x']` | `TypeError` | `(a*x + 1)/x`, `a/x` over K |
+| `Z([1,7])(F([0,1],3))`, `Z([1,7],4)(F([0,1],3))`, `Z([1,0,7])(F([0,1],3))` | `1 + O(x^3)`, `1 + O(x^3)`, `1 + O(x^4)` | `1`, `1 + O(x^4)`, `1` over GF(7) |
+| `A.LLL(eta=e)` for `e` = 0.995, 1, 1.1; `A.LLL(delta=0.75, eta=0.9)` | `RuntimeError`; a basis with `algorithm='pari'` | `TypeError` |
+| `A.LLL(delta=0.251)` | `RuntimeError` | `TypeError` |
+| `A.LLL(delta=0.36, eta=0.6)` | `RuntimeError` | a reduced basis |
 | `groebner_basis('ginv')`, `'giac'`, `'macaulay2'`, `'msolve'` | an error: not installed, or needs `proof=False` | the reduced basis |
 
 `set_real` changes the type of a variable, not its bounds, so the bound set
@@ -44,10 +47,18 @@ Where the two sides of `==` are clearly apart it answers False.
 
 Zero terms of a floating-point series are not shown.
 
-In a quotient over GF(2), a polynomial in x, y and a further variable needs
-polynomials over the quotient, which Sagebrush does not have yet. The variables of
+A polynomial in x, y and further variables stays in the quotient when it is one in
+x and y; the others need polynomials over the quotient, which Sagebrush does not have
+yet (`TypeError`). The variables of
 `GF(2)['y,x']` match by name.
 
 LLL and Groebner bases come from Sagebrush's own algorithms, for which `prec`
 and the name of a system choose nothing; the names and values that Sage does not
 know are refused as Sage refuses them.
+
+The coefficient 7 is 0 over GF(7), so it loses no precision: `1 + 7*y` is 1
+for every y, and `1 + 7*y + O(y^4)` is known as far as y^4.
+
+An LLL-reduced basis needs `eta < sqrt(delta)`; other values are refused with
+one error, whatever the algorithm. The double 0.6 is below 3/5 and the double
+0.36 is above its square, so this pair is allowed.

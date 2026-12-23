@@ -386,6 +386,8 @@ def argument_base(f, x):
     if _s._is_padic(B) and _s._is_padic(C) and B.prime() == C.prime():
         # (Zp's series in one over Qp; the argument's precision cap stays when they are both of a kind)
         return C if C._field or not B._field else C.fraction_field()
+    if _s._kind(B) == _s._kind(C) == "float":
+        return C if _s._maps(B, C) else _s._common_base(C, B)
     try:
         T = common_ring(C, B)
     except Undecided:

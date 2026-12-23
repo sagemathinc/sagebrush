@@ -1,9 +1,4 @@
 {
- "lib/_sage_series.py :: _inexact_meet :: NotImplementedError: arithmetic with Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Real Double Field is not available in sagebrush yet #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices",
-  "reason": "the example of _inexact_meet's docstring, not a site of its own"
- },
  "lib/_sage_series.py :: PowerSeriesRing :: raise NotImplementedError(\"multivariate power series rings are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "series rings",
@@ -49,15 +44,20 @@
   "owner": "power series",
   "reason": "the memory guard of exp and log of a power series: the estimated bytes of p coefficients against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
- "lib/_sage_series.py :: Series._known_base :: raise NotImplementedError(\"a power series in %s with a polynomial in %s is not available in sagebrush yet\" % (R._name, \", \".join(W))) #0": {
-  "class": "coverage",
+ "lib/_sage_series.py :: Series._common_target :: except NotImplementedError: #0": {
+  "class": "none",
   "owner": "power series",
-  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+  "reason": "falls back to the other rule for the common ring; the refusal is raised again when that has none"
  },
  "lib/_sage_series.py :: Series._common_target :: raise TypeError(\"unsupported operand parent(s): '%r' and 'Rational Field'\" % (self._R,)) #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a series and an operand whose coefficient rings have no common parent (Sage's coercion refusal); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: Series._known_base :: raise NotImplementedError(\"a power series in %s with a polynomial in %s is not available in sagebrush yet\" % (R._name, \", \".join(W))) #0": {
+  "class": "coverage",
+  "owner": "power series",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
  },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
@@ -153,6 +153,11 @@
   "class": "coverage",
   "owner": "series rings",
   "reason": "LaurentSeriesRing with a count of 0 (Sage makes a ring that cannot print itself, L39): refused rather than guessed; not a cap"
+ },
+ "lib/_sage_series.py :: _inexact_meet :: NotImplementedError: arithmetic with Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Real Double Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "the example of _inexact_meet's docstring, not a site of its own"
  },
  "lib/_sage_series.py :: _maps :: except NotImplementedError: #0": {
   "class": "none",

@@ -16,7 +16,11 @@ def _named_in(Q, names):
     polynomials use R's variables only: they are among R's, in any order, or
     (Sage's R/I[z], for R's x, y and x, y, z or y, z) R's last ones in
     order, then others."""
-    own = tuple(Q._R._names)
+    return _named_in_ring(Q._R, names)
+
+
+def _named_in_ring(R, names):
+    own = tuple(R._names)
     names = tuple(map(str, names))
     k = next((k for k, n in enumerate(names) if n not in own), len(names))
     return k == len(names) or 0 < k and names[:k] == own[-k:] and not set(names[k:]) & set(own)
@@ -40,17 +44,108 @@ def _coerces(P, B):
     return not n and not p and P is sa.QQ
 
 
-def operand(Q, o):
-    """(parent, element): o in Q, or in Q over a larger finite field; None if
-    o has no canonical image there."""
+def _no_element(o, P):
+    """Whether o, of parent P, is no element of a ring: a list, a dictionary, a
+    vector or a matrix (Q(o) converts some of them)."""
+    return isinstance(P, type) and P not in (float, complex) or not isinstance(o, _m.MPolynomial) \
+        and not hasattr(P, "variable_name") and (hasattr(o, "__len__") or hasattr(o, "nrows"))
+
+
+def _takes(P, R):
+    """Whether the elements of P coerce into the polynomial ring R over a number
+    field or a floating-point field: numbers by their ring, polynomials by their
+    variables; no symbolic expression, fraction or series."""
+    from _sage_series import _kind, _maps, _names, _poly_parent
+    if P is R or P is R._base or P in (float, complex) and _m._ring_kind(R._base) in ("real", "complex"):
+        return True
+    if _poly_parent(P):
+        return _named_in_ring(R, _names(P)) and _takes(P.base_ring(), R)
+    return _kind(P) is not None and _maps(P, R._base)
+
+
+def _rational_part(f, P, R, op):
+    """f of P (a number or a polynomial) as something R converts: from a number
+    field into a floating-point ring, only what is rational. Otherwise == is
+    False: a float is rational."""
+    from _sage_series import _poly_parent
+    k = P.base_ring() if _poly_parent(P) else P
+    if _m._ring_kind(k) != "nf" or _m._ring_kind(R._base) not in ("real", "complex"):
+        return f
+    try:
+        return P.change_ring(_sa().QQ)(f) if k is not P else _sa().QQ(f)
+    except (TypeError, ValueError):
+        if op == "==":
+            return None
+        raise NotImplementedError("numbers of %r in a quotient over %r are not available in sagebrush yet" % (k, R._base)) from None
+
+
+def exact_meet(k, S):
+    """The common ring of two exact base rings (numbers, residues, number fields), which a quotient
+    over k goes over to; None when there is none or another ring takes part."""
+    from _sage_series import _common_base, _kind
+    if not {_kind(k), _kind(S)} <= {"Z", "Q", "mod", "gf", "nf"}:
+        return None
+    return _common_base(k, S)
+
+
+def _constant_part(Q, f):
+    """The polynomial f, in some of R's variables in order and others after the
+    last of them, as the element of Q it equals in Sage's R/I[z]: a term in
+    another variable must vanish in Q (x + x^2*z is x modulo x^2). None where
+    there is no such element or no such ring."""
+    own, names, B = tuple(Q._R._names), tuple(f._ring._names), Q._R._base
+    order = [own.index(n) for n in names if n in own]
+    k = len(order)
+    if not k or any(n not in own for n in names[:k]) or order != sorted(order) or order[-1] != len(own) - 1:
+        return None
+    parts = {}
+    for e, c in f.dict().items():
+        t = [0] * len(own)
+        for i, a in zip(order, e):
+            t[i] = int(a)
+        parts.setdefault(tuple(e[k:]), {})[tuple(t)] = B(c)
+    out = Q(0)
+    for e, d in parts.items():
+        a = Q(sum((c * Q._R.monomial(*t) for t, c in d.items()), Q._R(0)))
+        if not any(e):
+            out = a
+        elif a._f._d:
+            return None
+    return out
+
+
+def operand(Q, o, op=None):
+    """(parent, element): o in Q, or in Q over a larger field or modulo a
+    divisor (R/I over Z/6 and GF(2) meet over GF(2)); None if o has no
+    canonical image there."""
     if isinstance(o, int):
         return Q, Q(int(o))
     if o is None or isinstance(o, (str, QuotientIdeal)):
         return None
+    if op == "==" and isinstance(o, _m.MPolynomial) and not set(o._ring._names) <= set(Q._R._names):
+        B, P = Q._R._base, o._ring._base
+        if not _coerces(P, B):
+            C = P if _over(B, P) else exact_meet(B, P)
+            if C is None:
+                return None
+            Q = Q if C == B else Q._over_field(C)
+        o = _constant_part(Q, o)
+        return None if o is None else (Q, o)
     if isinstance(o, _m.MPolynomial) and not _named_in(Q, o._ring._names):
         return None
     if Q._R._base is not _sa().QQ and not Q._R._base.is_finite():
-        # (number fields, function fields, RR: whatever converts, as before)
+        from _sage_series import _kind
+        P = _sa().parent(o)
+        if _no_element(o, P):
+            return None
+        if _kind(Q._R._base) is not None and not (op == "==" and (isinstance(o, float) or _m._ring_kind(P) == "real")):
+            # (a number field, RR: what coerces; an exact number and a float of the same value are equal here)
+            if not _takes(P, Q._R):
+                return None
+            o = _rational_part(o, P, Q._R, op)
+            if o is None:
+                return None
+        # (function fields: whatever converts)
         try:
             return Q, Q(_m._by_name(Q._R, o) if isinstance(o, _m.MPolynomial) else o)
         except (TypeError, ValueError):
@@ -69,10 +164,12 @@ def operand(Q, o):
     if names is not None and not _named_in(Q, names):
         return None
     if not _coerces(P, B):
-        if not _over(B, P):
+        # GF(p) inside GF(p^k), QQ in a number field: the quotient over the larger field
+        C = P if _over(B, P) else exact_meet(B, P)
+        if C is None:
             return None
-        # GF(p) inside GF(p^k): the quotient over the larger field
-        Q = Q._over_field(P)
+        if C != B:
+            Q = Q._over_field(C)
     if isinstance(o, _m.MPolynomial):
         try:
             return Q, Q(_m._by_name(Q._R, o))

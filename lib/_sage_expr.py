@@ -2190,6 +2190,10 @@ class Expression:
             points, n = [tuple(p) for p in args[:-1]], args[-1]
         else:
             raise ValueError("taylor(x, a, n): expected a variable, a point and an order")
+        if type(n).__name__ == "_RealLiteralMP":
+            # (3.000000000000000, 54 bits, has no symbolic form)
+            from _sage_expr_powers import exponent_number
+            n = exponent_number(n)
         q = n if isinstance(n, int) else _py_number(_expr(n)._s)
         if q is None or isinstance(q, complex) or q != q or q in (_INF, -_INF) or q != int(q):
             # (an order that isn't an integer was cut to one)
