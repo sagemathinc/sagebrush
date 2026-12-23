@@ -54,7 +54,7 @@ export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 
 const TEXLIVE_CLASSES = new Set(("article report book letter slides proc minimal ltxdoc ltxguide ltnews l3doc " +
   "amsart amsbook amsproc amsdtx amsldoc scrartcl scrreprt scrbook scrlttr2 memoir beamer standalone subfiles " +
   "extarticle extreport extbook extletter extproc artikel1 artikel2 artikel3 rapport1 rapport3 boek boek3 brief " +
-  "elsarticle revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
+  "elsarticle revtex4 revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
   "aomart tufte-book tufte-handout elegantbook elegantpaper elegantnote yathesis moderncv " +
   "exam examdesign flashcards leaflet octavo novel screenplay combine powerdot prosper seminar ffslides tikzposter " +
   "a0poster sciposter beamerswitch dinbrief isodoc newlfm " +
@@ -129,11 +129,11 @@ let LOCAL_STY = true, STY_READ = [];
 const URL_NAMES = ["url", "href"];
 // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each, and which of
 //  hyperref and url each loads itself (its \listfiles, as implied.mjs has it): classes that load hyperref themselves
-//  (beamer, acmart, mnras, AASTeX) give both, revtex gives both with url alone; achemso loads url (llncs's own \url reads
+//  (beamer, acmart, mnras, AASTeX) give both, revtex4-1 and -2 give both with url alone; revtex4 gives url's \url (its \href reads % as a comment); achemso loads url (llncs's own \url reads
 //  % as a comment, so it isn't this one); among packages, hyperref and doi give both, and url, xurl, biblatex and uri
 //  give \url. A later \usepackage of one it loads is nothing, as in LaTeX, with or without implied.mjs's table)
 const BOTH = ["url", "href"], URL_ONLY = ["url"];
-export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
+export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^revtex4$/, URL_ONLY, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
 export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
