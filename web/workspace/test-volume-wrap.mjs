@@ -65,6 +65,11 @@ const signed = async (account, b, over = {}) => verifyStrict(dev.raw, await volu
   // (the signature covers every column: change any one and it no longer verifies)
   for (const [col, over] of Object.entries({ account: { account: "x" }, "chain generation": { chainGeneration: "x" }, volume: { vid: "x" }, key_gen: { keyGen: 2 }, recipient_kind: { recipientKind: "device" }, recipient_id: { recipientId: "1" }, alg: { alg: 2 }, sealed: { sealed: new Uint8Array(93) }, commitment: { commitment: "x" }, signer: { signer: "x" } }))
     ok(!(await signed(c0.account, b, over)), `the signature covers the ${col}`);
+  // (a caller that clears its key while the PUT is being made: the row still holds the key it was given, wrap and commitment)
+  const early = un(c0.mk), making = put(k0, early, firstSeen());
+  early.fill(0);
+  const whole = await making;
+  ok(whole.commitment === c0.commitment && hex(await openVolumeKey({ keys: k0, vid, rows: [whole], seen: firstSeen() })) === c0.mk, "the key cleared by its caller while the PUT is made: the row is of the key as it was given");
   const again = await put(k7, await openVolumeKey({ keys: k0, vid, rows: [b], seen }), seen);
   ok(again.commitment === b.commitment && again.recipient_id === "7", "sealed again for a new epoch: the same commitment, its own row");
   // the old epoch's row survives: a device still on it opens the volume, and so does one on the new
@@ -117,6 +122,13 @@ const otherRow = { ...rowOf(c0), sealed: b64(await wrapKey(k0.wrap, volumeKeyCon
   ok(await open([rowOf(c0), { ...otherRow, recipient_id: "9" }]) === "other_commitment", "two commitments in one answer are refused");
   ok(await open([{ ...otherRow, commitment: c0.commitment }]) === "wrong_key", "a wrap of another key under this key's commitment is refused");
   ok(await open([rowOf(c0, { alg: 2 })]) === "unknown_format", "a row naming another format is refused");
+  // (any epoch's row in another format, beside a good one: the whole answer is refused, and nothing is kept as seen)
+  const old = b64(un(V.negatives.find((n) => n.sealed.length === 2 * 92).sealed));
+  for (const [what, over] of [["in the encoding before this one", { sealed: old }], ["naming another format", { alg: 2 }], ["that isn't base64url", { sealed: "!" }]]) {
+    const none = firstSeen();
+    ok(await why(() => openVolumeKey({ keys: k0, vid, rows: [rowOf(c0), rowOf(c0, { recipient_id: "9", ...over })], seen: none })) === "unknown_format" && none.m.size === 0, `another epoch's row ${what}, beside a good one: refused, nothing kept`);
+  }
+  ok(await open([rowOf(c0), rowOf(c0, { recipient_kind: "foreign", alg: 2 })]) === "opened", "(its control) one for another kind of recipient isn't this device's to judge");
   ok(await open([rowOf(c0, { recipient_kind: "foreign" })]) === "no_row_for_epoch", "a row for another kind of recipient isn't this epoch's");
   ok(await open([rowOf(c0, { sealed: "!" })]) === "unknown_format", "a wrap that isn't base64url is refused");
   // two tabs at once: the one that keeps second, with another key, is refused
@@ -125,6 +137,8 @@ const otherRow = { ...rowOf(c0), sealed: b64(await wrapKey(k0.wrap, volumeKeyCon
   // and storing: a device that knows the volume doesn't seal another key for it
   ok(await why(() => put(k0, other, firstSeen({ [vid]: c0.commitment }))) === "other_commitment", "a device doesn't store another key for a volume it knows");
   ok(await why(() => put(k0, new Uint8Array(63), firstSeen())) === "bad_input" && await why(() => put(k0, other, firstSeen(), { vid: "root" })) === "bad_input", "a key of 63 bytes, or a volume id of another form, is refused");
+  const far = async (n) => why(async () => put(await deriveEpochKeys(un(c0.epochSecret), c0.account, n), other, firstSeen()));
+  ok(await far(1e15) === "bad_input" && await far(1e15 - 1) === "opened", "an epoch of 16 digits, which the server refuses, is refused here too");
   ok(await why(() => openVolumeKey({ keys: { ...k0, n: 7 }, vid, rows: [rowOf(c0)], seen: firstSeen() })) !== "opened", "a copy of an epoch's keys naming another epoch is refused");
 }
 console.log(failures ? `${failures} of ${count} failed` : `all ${count} checks passed`);
