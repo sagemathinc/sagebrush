@@ -103,6 +103,11 @@ const msp = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_sparse.py": "S
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(msp.manifest.files["_matlab_sparse.py"] === "matlab-sparse" && msp.manifest.files["_matlab_sparse_extra.py"] === "matlab-more", "_matlab_sparse: matlab-sparse; a name that only starts alike stays in matlab-more");
 ok(msp.manifest.chunks["matlab-sparse"]?.src && !msp.manifest.chunks["matlab-sparse"].pre && !msp.manifest.modes.matlab.includes("matlab-sparse"), "matlab-sparse: sources only, and no mode's start fetches it");
+// (and the factorizations and polynomials, _matlab_linalg and _matlab_poly, matlab-numeric, the same way)
+const mnu = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_linalg.py": "L = 1\n", "_matlab_poly.py": "", "_matlab_numeric_more.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(mnu.manifest.files["_matlab_linalg.py"] === "matlab-numeric" && mnu.manifest.files["_matlab_poly.py"] === "matlab-numeric" && mnu.manifest.files["_matlab_numeric_more.py"] === "matlab-more", "_matlab_linalg and _matlab_poly: matlab-numeric; _matlab_numeric_more stays in matlab-more");
+ok(mnu.manifest.chunks["matlab-numeric"]?.src && !mnu.manifest.chunks["matlab-numeric"].pre && !mnu.manifest.modes.matlab.includes("matlab-numeric"), "matlab-numeric: sources only, and no mode's start fetches it");
 // (and the ODE solvers, _matlab_ode, matlab-ode, the same way; _matlab_ode_stiff stays in matlab-more)
 const mod_ = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_ode.py": "O = 1\n", "_matlab_ode_stiff.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");

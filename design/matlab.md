@@ -70,6 +70,9 @@ and runs on a runtime library with MATLAB's semantics:
     vectorized adaptive Gauss-Kronrod quadrature (2008), with the (7, 15)
     pair computed for Sagebrush from its definition; integral2 and
     integral3 iterate it;
+  - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
+    matlab-numeric): the matrix factorizations, and the polynomial, interpolation
+    and counting functions
   - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
     imports it on the first call): eigs, a direct (thick) Ritz-vector
     restarted Arnoldi method, the Lanczos form for a Hermitian operator,
