@@ -857,6 +857,8 @@ def _data_frame(sess, name, f, e, args):
     then v.<name>, or their own where there is one."""
     from . import fmt
     from .factors import is_factor
+    from .framecol import _MARK
+    from .frames import FORMALS
     strings = [(k, v) for k, v in args if k == "stringsAsFactors"]
 
     def framed(x, depth=0):
@@ -873,9 +875,13 @@ def _data_frame(sess, name, f, e, args):
                 if not (_bare(c) or _is_time(c) or is_factor(c)):
                     raise _Keep
                 nm = _column_text(c)
-            items.append((nm or None, c))
+            # (an element named like one of data.frame()'s own arguments is a column: data.frame(list(row.names = 1:2)),
+            # R 4.5.3; marked while data.frame() reads its arguments)
+            items.append((_MARK + nm if nm in FORMALS else nm or None, c))
         inner = Lang(Sym(name), items)
-        return _within(sess, inner, lambda: f(sess, inner, items + [("check.names", RVector("logical", [False]))] + strings))
+        out = _within(sess, inner, lambda: f(sess, inner, items + [("check.names", RVector("logical", [False]))] + strings))
+        return type(out)(out.data, dict(out.attrs, names=RVector("character", [
+            nm.replace(_MARK, "") for nm in out.attrs["names"].data])))
 
     out = []
     for i, (k, v) in enumerate(args):
