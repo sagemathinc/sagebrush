@@ -160,7 +160,53 @@ try {
   await sleep(1500);
   st = await states();
   check(Object.values(st).every((s) => s === "") && /106/.test(await A.ev(outOf("more"))), "…nothing is stale", st);
+  const dim = (n) => A.ev(`(async () => { let el; for (let i = 0; i < 50 && !el?.querySelector(".board-code-out"); i++) { window.board.focus(["${n}"], true); window.board.render(); await new Promise((r) => setTimeout(r, 200)); el = document.querySelector('[data-code="${n}"]'); } return [el.classList.contains("code-stale"), getComputedStyle(el.querySelector(".board-code-out")).opacity]; })()`);
+  check(JSON.stringify([await dim("sq"), await dim("more")]) === '[[false,"1"],[false,"1"]]', "…nor shown so", [await dim("sq"), await dim("more")]);
   check((await A.ev(outOf("keep"))) === beforeChange, "…approval runs only what changed or was added, keeping the original timestamp");
+  // (an edit that defines a name another item reads, a new item that does, and one moved: the reader is stale; code with
+  // CRLF line ends, not edited, isn't)
+  const four = (b, order = ["a", "b", "r", "c"], extra = []) => ({ title: "Followed", edges: [], nodes: [...order.map((k) => ({ a: { id: "a", title: "A", code: "x = 10\r\nprint('a', x)" }, b: { id: "b", title: "B", code: b },
+    r: { id: "r", title: "R", code: "print('r', x)" }, c: { id: "c", title: "C", code: "z = 1\r\nprint('c', z)" } })[k]), ...extra] });
+  const expect = async (want, what) => { let got; const ok = await (async () => { for (let i = 0; i < 50; i++) { got = await states(); if (JSON.stringify(got) === JSON.stringify(want)) return true; await sleep(100); } return false; })(); check(ok, what, got); };
+  await write(four("y = 20"));
+  check(await A.until(`${items} === 4 && !${runBtn}.hidden`, 15000), "another board's code waits");
+  await runIt();
+  check(await A.until(`${outOf("r")}.then((o) => /r 10/.test(o))`, 60000) && await A.until(`${outOf("c")}.then((o) => /c 1/.test(o))`, 60000), "…and runs", await A.ev(outOf("r")));
+  await write(four("y = 21"));
+  await expect({ a: "", b: "stale", r: "", c: "" }, "an edit no one reads: only it is stale, not those with CRLF line ends");
+  await write(four("x = 20"));
+  await expect({ a: "", b: "stale", r: "stale", c: "" }, "an edit that defines what another item reads: that is stale");
+  await write(four("y = 20", ["a", "b", "r", "c"], [{ id: "n", title: "N", code: "x = 5" }]));
+  await expect({ a: "", b: "", r: "", c: "", n: "" }, "a new item after the reader that defines it again: the reader keeps its own");
+  await write(four("y = 20", ["b", "r", "c"], []));
+  await expect({ b: "", r: "stale", c: "" }, "its definer gone: stale");
+  await write(four("y = 20"));
+  await expect({ a: "", b: "", r: "", c: "" }, "…and back: current");
+  // (a new item that changes a list in place; another seed: every item runs again)
+  const list = (...mid) => [{ id: "l", title: "L", code: "v = [1]" }, ...mid, { id: "s", title: "S", code: "print('s', sum(v))" }];
+  await write({ title: "Followed", nodes: list(), edges: [] });
+  check(await A.until(`${items} === 2 && !${runBtn}.hidden`, 15000), "a list and its sum wait");
+  await runIt();
+  check(await A.until(`${outOf("s")}.then((o) => /s 1/.test(o))`, 60000), "…and run");
+  await write({ title: "Followed", nodes: list({ id: "u", title: "U", code: "v.append(5)" }), edges: [] });
+  await expect({ l: "", u: "", s: "stale" }, "a new item that changes the list in place: what reads it is stale");
+  await write({ title: "Followed", nodes: list(), edges: [], seed: "7".repeat(64) });
+  await expect({ l: "stale", s: "stale" }, "another seed: all are stale");
+  // (a slow item's output shown from the cache isn't greyed, until its code is edited)
+  const slow = (n) => ({ title: "Followed", edges: [], nodes: [{ id: "slow", title: "Slow", code: `import time\nt0 = time.time()\nwhile time.time() - t0 < 2.2:\n    pass\nprint(${n})` }] });
+  await write(slow(17));
+  check(await A.until(`${items} === 1 && !${runBtn}.hidden`, 15000), "a slow item");
+  await runIt();
+  check(await A.until(`${outOf("slow")}.then((o) => /17/.test(o))`, 60000), "…run");
+  await sleep(1500);
+  await A.send("Page.navigate", { url: unconfined });
+  const cachedAt = `(() => { window.board.focus(["slow"], true); window.board.render(); const el = document.querySelector('[data-code="slow"] .board-code-out'); return el?.querySelector(":scope > [data-cached]") ? getComputedStyle(el).opacity : null; })()`;
+  check(await A.until(`${cachedAt} === "1"`, 60000), "…shown from the cache at the next open, not greyed", await A.ev(cachedAt).catch(() => null));
+  origin0 = await A.ev("performance.timeOrigin");
+  await write(slow(18));
+  check(await A.until(`!${runBtn}.hidden && ${cachedAt} === "0.55" && !!document.querySelector('[data-code="slow"].code-stale')`, 15000), "…greyed once its code was edited elsewhere", await A.ev(cachedAt).catch(() => null));
+  await write({ title: "Followed", nodes: nodes(6), edges: [] });
+  check(await A.until(`${items} === 4 && ${outOf("more")}.then((o) => /106/.test(o))`, 60000), "the earlier board, approved then, runs again");
   // (F1: code the person ran runs at the next open)
   await A.send("Page.navigate", { url: unconfined });
   check(await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && ${items} === 4`, 60000) && await A.until(`${outOf("more")}.then((o) => /106/.test(o))`, 60000) && await A.ev(`${runBtn}.hidden`), "reloaded: the code the person ran runs by itself, no Run offered", { more: await A.ev(outOf("more")).catch(() => null) });

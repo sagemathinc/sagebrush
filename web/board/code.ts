@@ -266,16 +266,71 @@ export class BoardCode {
   }
 
   /** The items whose output isn't what `items` would give, their code not given to this engine yet: those with other
-   * code, and what reads their names or a removed item's.  (What an item new there defines isn't known before it runs.) */
-  outdated(items: { id: string; code: string }[]): Iterable<string> {
-    const now: any[] = this.nb?.cells().filter((c: any) => c.type === "code") ?? [], next = new Map(items.map((it) => [it.id, it.code]));
-    // (a fallback runtime's items can read names no one sees: all after the first one edited; one gone marks no other)
+   * code, those that would read another item's name than they did (one edited, new, gone or moved defines it), and what
+   * reads them.  (The analyzer's answers are awaited by onChange: asked again then, there may be more.) */
+  outdated(items: { id: string; code: string }[], seed: string): Iterable<string> {
+    if (!this.nb) return [];
+    const cells: any[] = this.nb.cells().filter((c: any) => c.type === "code");
+    // (another seed: all run again)
+    if (seed !== this.seed) return cells.map((c) => c.id);
+    const now = cells.map((c) => ({ id: c.id as string, code: c.ta.value as string }));
+    // (as the notebook has them: its lines end in \n)
+    const then = items.map((it) => ({ id: it.id, code: it.code.replace(/\r\n?/g, "\n") }));
+    const has = new Set(now.map((it) => it.id)), next = new Map(then.map((it) => [it.id, it.code]));
+    // (a fallback runtime's items can read names no one sees: all from the first difference on; one gone marks no other)
     if (isFallbackMode(this.mode)) {
-      const k = now.findIndex((c) => next.has(c.id) && next.get(c.id) !== c.ta.value);
-      return k < 0 ? [] : now.slice(k).map((c) => c.id);
+      const left = now.filter((it) => next.has(it.id)), k = then.findIndex((it, i) => left[i]?.id !== it.id || left[i].code !== it.code);
+      return k < 0 ? [] : then.slice(k).map((it) => it.id).filter((id) => has.has(id));
     }
-    const changed = now.filter((c) => next.get(c.id) !== c.ta.value).map((c) => c.id);
-    return changed.length ? new Set<string>([...changed, ...(this.nb.reactive?.graph.closure(changed) ?? [])]) : [];
+    const changed = now.filter((it) => next.get(it.id) !== it.code).map((it) => it.id);
+    if (!changed.length && now.length === then.length && now.every((it, i) => it.id === then[i].id)) return [];
+    const was = this.sources(now), will = this.sources(then);
+    if (was && will) for (const { id } of now) if (will.has(id) && was.get(id) !== will.get(id)) changed.push(id);
+    return new Set<string>([...changed, ...(this.nb.reactive?.graph.closure(changed) ?? [])]);
+  }
+  // (each item's, by the names it reads: which item each is from, the last before it that defines it, or else the first,
+  // and which change it in place, for one of those only those before it; and the opaque items above, which may do
+  // anything; null: an analysis isn't there yet, and onChange says when it is)
+  private sources(items: { id: string; code: string }[]): Map<string, string> | null {
+    const found = items.map((it) => this.analysis(it.code));
+    if (found.includes(undefined)) return null;
+    const definers = new Map<string, number[]>(), updaters = new Map<string, number[]>(), opaque: string[] = [];
+    found.forEach((a, i) => {
+      for (const n of a?.defs ?? []) (definers.get(n) ?? definers.set(n, []).get(n)!).push(i);
+      for (const n of a?.mutations ?? []) (updaters.get(n) ?? updaters.set(n, []).get(n)!).push(i);
+    });
+    return new Map(items.map((it, i) => {
+      const from: string[][] = [];
+      for (const n of new Set<string>(found[i]?.refs ?? [])) {
+        const at = definers.get(n);
+        if (!at) continue;
+        const by = (updaters.get(n) ?? []).filter((k) => k !== i && (k < i || !found[i].mutations?.has(n)));
+        from.push([n, items[at.findLast((k) => k < i) ?? at[0]].id, ...by.map((k) => items[k].id)]);
+      }
+      const all = JSON.stringify([from.sort(), opaque]);
+      if (found[i]?.opaque) opaque.push(it.id);
+      return [it.id, all];
+    }));
+  }
+  private analyses = new Map<string, any>();
+  // (null: it can't be analyzed; undefined: not answered yet)
+  private analysis(code: string): any {
+    const key = this.mode + "\0" + code;
+    if (!this.analyses.has(key)) {
+      const ask = this.nb?.reactive?.host?.analyze;
+      if (!ask) return null;
+      if (this.analyses.size > 2000) this.analyses.clear();
+      this.analyses.set(key, undefined);
+      const got = (a: any) => { this.analyses.set(key, a && !a.error ? a : null); this.changed(); };
+      Promise.resolve(ask(code)).then(got, () => got(null));
+    }
+    return this.analyses.get(key);
+  }
+  /** Say which outputs are of other code than the board shows (one from the cache isn't shown as current then). */
+  markOutdated(ids: ReadonlySet<string>) {
+    for (const c of this.nb?.cells() ?? []) if (ids.has(c.id) !== ("outdated" in c.out.dataset)) {
+      if (ids.has(c.id)) c.out.dataset.outdated = "1"; else delete c.out.dataset.outdated;
+    }
   }
 
   /** As the notebook tells agents (its graph()): running, waiting, or how its last run ended. */

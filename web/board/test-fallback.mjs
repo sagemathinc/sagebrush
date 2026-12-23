@@ -161,6 +161,11 @@ try {
   assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["stale", "stale"], "an edited item and those after it are stale");
   await move.ev('B.edit(d => { d.nodes[0].code = "print(6)"; d.nodes[1].code = "print(9)"; })');
   assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["", "stale"], "...not one before it");
+  // (edited and moved at once: by the order the board shows)
+  await move.ev('B.edit(d => { d.nodes[1].code = "print(7)"; d.nodes.splice(0, 0, d.nodes.pop()); })');
+  assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["stale", "stale"], "...and all from the first moved on");
+  await move.ev('B.edit(d => { d.nodes.push(d.nodes.shift()); })');
+  assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["", ""], "...moved back, none is");
   check(await move.ev("!calls.length && openedFrames === 1"), "held edits mark old results without a dispatch");
   await move.ev('B.edit(d => { d.nodes[0].mode = "cpython"; d.nodes[1].code = "print(7)"; })');
   await move.ev('click("runpaused")');

@@ -44,6 +44,7 @@ export class BoardCodes {
   private switched = new Set<string>();
   // (a write that waits for approval: each language's items as it has them, and whose outputs are not of them)
   private waiting = new Map<BoardMode, { id: string; code: string }[]>();
+  private waitingSeed = BOARD_SEED;
   private outdated = new Set<string>();
   // (the document the last sync was of: its cache id)
   private syncedDoc: string | null | undefined = undefined;
@@ -75,10 +76,11 @@ export class BoardCodes {
   /** Keep approved outputs while a write waits. Compare each edit with the last
    * sync, so switching back before approval also restores the original state.
    * An output of other code than the board now shows is stale. */
-  hold(items: { id: string; code: string; mode: BoardMode }[]) {
+  hold(items: { id: string; code: string; mode: BoardMode }[], seed = BOARD_SEED) {
     const keep = new Set<BoardMode>();
     this.switched.clear();
     this.waiting.clear();
+    this.waitingSeed = seed;
     for (const { id, code, mode } of items) {
       const before = this.modeOf.get(id);
       if (before === mode) keep.add(mode);
@@ -91,7 +93,8 @@ export class BoardCodes {
   // (again as an engine's items change: the last approved sync may still be on its way to it)
   private compare() {
     this.outdated.clear();
-    if (this.waiting.size) for (const [m, e] of this.engines) for (const id of e.outdated(this.waiting.get(m) ?? [])) this.outdated.add(id);
+    if (this.waiting.size) for (const [m, e] of this.engines) for (const id of e.outdated(this.waiting.get(m) ?? [], this.waitingSeed)) this.outdated.add(id);
+    for (const e of this.engines.values()) e.markOutdated(this.outdated);
   }
   private engine(mode: BoardMode, make = true): BoardCode | null {
     let e = this.engines.get(mode);
@@ -163,9 +166,11 @@ export class BoardCodes {
       (parts.get(m) ?? parts.set(m, []).get(m)!).push(item);
     }
     this.modeOf.clear();
+    // (what was marked while a write waited: shown as it is again, though nothing may run)
+    const marked = this.switched.size + this.outdated.size > 0;
     this.switched.clear();
     this.waiting.clear();
-    this.outdated.clear();
+    this.compare();
     // Checks also use the board language, even on a board of questions
     // alone. Reserve its slot, leaving creation to the first Check.
     if (!parts.has(mode) && !isFallbackMode(mode) && this.hasChecks()) parts.set(mode, []);
@@ -186,6 +191,7 @@ export class BoardCodes {
       for (const it of its) this.modeOf.set(it.id, m);
       runs.push(this.engine(m)!.sync(its.map(({ mode: _, ...rest }) => rest), m, seed ?? BOARD_SEED, digest));
     }
+    if (marked) this.onChange?.();
     return (await Promise.all(runs)).flat();
   }
 
