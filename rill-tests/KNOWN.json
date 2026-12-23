@@ -670,6 +670,16 @@
    "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
    "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
   },
+  "rill-tests/stats/test_5.R#lm-zero-column": {
+   "class": "lapack-rounding",
+   "reason": "a residual that is 0 in exact arithmetic: 0 here, 2.22e-16 in R (design/rill.md section 14)",
+   "sha256": "9450f594183a9fe22e34034d057c39324f5d20aa31dd24a0295267b5f210679b"
+  },
+  "rill-tests/stats/test_5.R#lm-large-offset": {
+   "class": "lapack-rounding",
+   "reason": "y near 1e15 leaves 3 digits: the exact slope is 2.457 and the residual standard error 1.385; Rill has 2.392 and 1.510, R 2.348 and 1.597",
+   "sha256": "d0b7e554ce15afe1ce57d3f777c7ddeb3911e44397380dd1407c1cdd04399d9f"
+  },
   "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
