@@ -984,8 +984,8 @@ def _named(e, run):
 
 
 def _frame_names():
-    from .dfops import _HANDLERS as frames
-    return frames
+    from . import dfops
+    return dfops._HANDLERS
 
 
 def operand(sess, name, f, e, args, before, refusal):

@@ -12,7 +12,7 @@ An error or warning that R raises inside these methods is shown by its message a
 import math
 
 from . import mem
-from .dfops import CARRIED, _plainly, carried, error, renewed as _result
+from .dfops import CARRIED, _plainly, carried, error, renewed
 from .eval import LazyArg, NotSupported, RError, _LoopJump
 from .factors import is_factor
 from .frames import _auto_rows, _is_auto_rows, class_last, is_df, nrow_of
@@ -175,7 +175,7 @@ def _by_matrix(sess, x, i, value):
     for j, c in enumerate(x.data):
         rows = [r for r in range(nr) if i.data[j * nr + r]]
         cols.append(_put(sess, c, rows, _unnamed(value), nr) if rows else c)
-    return _result(x, cols, list(x.attrs["names"].data), x.attrs["row.names"])
+    return renewed(x, cols, list(x.attrs["names"].data), x.attrs["row.names"])
 
 
 def _assign(sess, x, i, j, value):
@@ -191,7 +191,7 @@ def _assign(sess, x, i, j, value):
             raise NotSupported("[<- NULL past the columns of a data frame")
         gone = set(at)
         keep = [k for k in range(len(names)) if k not in gone]
-        return _result(x, [x.data[k] for k in keep], [names[k] for k in keep], rn)
+        return renewed(x, [x.data[k] for k in keep], [names[k] for k in keep], rn)
     if new and None in new:
         # (positions past the last column: only the next ones, named V and their position)
         past = [k for k in at if k >= len(names)]
@@ -227,7 +227,7 @@ def _assign(sess, x, i, j, value):
             cols[k] = _put(sess, cols[k], rows, part, total)
     if added:
         rn = _more_rows(rn, added, total)
-    out = _result(x, cols, names, rn)
+    out = renewed(x, cols, names, rn)
     if new:
         # (x["new"] <- v leaves the names behind the row names, R 4.5.3)
         attrs = out.attrs
@@ -405,7 +405,7 @@ def within(sess, call, args):
         sess.visible = True
         if not frame:
             return RList(cols, {"names": RVector("character", kept)})
-        out = _result(data, cols, kept, data.attrs["row.names"])
+        out = renewed(data, cols, kept, data.attrs["row.names"])
         if made and any(k not in kept for k in names):
             class_last(out)  # (columns removed after new ones came, R 4.5.3)
         elif made:

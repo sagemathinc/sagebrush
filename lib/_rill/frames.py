@@ -8,9 +8,9 @@ A data frame is a list of columns of one length, with attributes "names", "class
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
 
+import bisect
 import math
 import re
-from bisect import bisect_left
 
 from . import fmt, mem
 from .eval import PLAIN, NotSupported, RError, argument_expr, method_call, plain_error
@@ -637,7 +637,7 @@ def _named_rows(names, wanted):
         if r is None and s:
             if ordered is None:
                 ordered = sorted(names)
-            k = bisect_left(ordered, s)
+            k = bisect.bisect_left(ordered, s)
             if ordered[k:k + 1] and ordered[k].startswith(s) and not (ordered[k + 1:k + 2] and ordered[k + 1].startswith(s)):
                 r = where[ordered[k]]
         out.append(r)
