@@ -1,0 +1,22 @@
+{
+ "lib/_magma_nf.py ::  :: from _magma import (MagmaError, _CYCLO_CLASS_MAX, _Fraction, _MOrder, _global_name, _m_num, _math, _sp, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the existing _CYCLO_CLASS_MAX refusal and the order cached on its field, with their classes in this module"
+ },
+ "lib/_magma_nf.py :: _MCycField._class_admit :: if self._n > _CYCLO_CLASS_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the existing _CYCLO_CLASS_MAX refusal and the order cached on its field, with their classes in this module"
+ },
+ "lib/_magma_nf.py :: _MCycField._class_admit :: raise MagmaError(\"the class group or units of a cyclotomic field of degree more than %d are not supported yet\" % _CYCLO_CLASS_MAX) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the existing _CYCLO_CLASS_MAX refusal and the order cached on its field, with their classes in this module"
+ },
+ "lib/_magma_nf.py :: _MNumberField._maximal_order :: def _maximal_order(self): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the existing _CYCLO_CLASS_MAX refusal and the order cached on its field, with their classes in this module"
+ }
+}

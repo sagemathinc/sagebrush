@@ -1668,6 +1668,14 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     raise _m._err("%s: automatic bin edges are not supported; pass explicit edges, e.g. %s(X, linspace(min(X), max(X), n+1))" % (name, name))
 
 
+def _num_bins(v, name):
+    """a number of bins given: a positive integer"""
+    n = _f(v) if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) == 1 and _m._arr(v).dtype.kind != "c" else 0.0
+    if not (math.isfinite(n) and n >= 1 and n == math.floor(n)):
+        raise _m._err("%s: the number of bins must be a positive integer." % name)
+    return int(n)
+
+
 def _counts(data, edges):
     nb = len(edges) - 1
     c = [0.0] * nb
@@ -1696,12 +1704,12 @@ def histogram_(nargout, args):
     if len(pos) > 1:
         e = pos[1]
         if _m._numel(e) == 1:
-            nbins = int(_f(e))
+            nbins = _num_bins(e, "histogram")
         else:
             edges = _vec(e)
     for k, v in list(props.items()):
         if k.lower() == "numbins":
-            nbins = int(_f(v))
+            nbins = _num_bins(v, "histogram")
             del props[k]
         elif k.lower() == "binedges":
             edges = _vec(v)
@@ -1716,16 +1724,18 @@ def histogram_(nargout, args):
     for k, v in list(props.items()):
         if k.lower() == "normalization":
             norm = _m._text(v).lower()
+    # (N in the page's formulas is the number of elements of the input data, NaNs among them)
+    total = _m._numel(pos[0])
     if norm == "probability":
-        vals = [c / len(data) for c in vals]
+        vals = [c / total for c in vals]
     elif norm == "pdf":
-        vals = [c / (len(data) * (edges[i + 1] - edges[i])) for i, c in enumerate(vals)]
+        vals = [c / (total * (edges[i + 1] - edges[i])) for i, c in enumerate(vals)]
     elif norm == "cdf":
         acc = 0.0
         out = []
         for c in vals:
             acc += c
-            out.append(acc / len(data))
+            out.append(acc / total)
         vals = out
     elif norm == "cumcount":
         acc = 0.0
@@ -3140,7 +3150,8 @@ def get_(nargout, args):
     names = args[1]
     if type(names) is _m.Cell:
         ns = [_m._text(e) for e in names.a]
-        items = [o.mget(n) for o in objs for n in ns]
+        # (a row for each object, a column for each property, stored by columns)
+        items = [o.mget(n) for n in ns for o in objs]
         return _m.Cell(items, (len(objs), len(ns)))
     n = _m._text(names)
     if len(objs) == 1:
@@ -3488,11 +3499,11 @@ def _hc_args(args, name="histcounts"):
     X = args[0]
     data = [v for v in _vec(X) if v == v]
     rest = list(args[1:])
-    edges = nbins = None
+    edges = nbins = last = None
     if rest and not _m._istext(rest[0]):
         e = rest.pop(0)
         if _m._numel(e) == 1:
-            nbins = int(_f(e))
+            nbins = _num_bins(e, name)
         else:
             edges = _vec(e)
     opts = {}
@@ -3503,6 +3514,10 @@ def _hc_args(args, name="histcounts"):
         if k not in ("binedges", "numbins", "binlimits", "binwidth", "binmethod", "normalization"):
             raise _m._err("%s: the option '%s' is not supported in Sagebrush." % (name, _m._text(rest[i]) if k else "?"))
         opts[k] = rest[i + 1]
+        if k in ("numbins", "binwidth", "binmethod"):
+            # (of NumBins, BinWidth and BinMethod, only the last one given counts, a number of bins given by position
+            # being the first)
+            last = k
     if "binmethod" in opts and _m._text(opts["binmethod"]).lower() not in ("auto", "integers", "scott", "fd", "sturges", "sqrt"):
         raise _m._err("%s: 'BinMethod', '%s' is not supported in Sagebrush." % (name, _m._text(opts["binmethod"])))
     if "normalization" in opts and _m._text(opts["normalization"]).lower() not in ("count", "probability", "pdf", "countdensity", "cumcount", "cdf"):
@@ -3510,7 +3525,13 @@ def _hc_args(args, name="histcounts"):
     if "binedges" in opts:
         edges = _vec(opts["binedges"])
     if "numbins" in opts:
-        nbins = int(_f(opts["numbins"]))
+        nbins = _num_bins(opts["numbins"], name)
+    if last is not None:
+        for k in ("numbins", "binwidth", "binmethod"):
+            if k != last:
+                opts.pop(k, None)
+        if last != "numbins":
+            nbins = None
     method = _m._text(opts.get("binmethod", _m.Char("auto"))).lower()
     if edges is None and "binlimits" in opts:
         lo, hi = _vec(opts["binlimits"])
@@ -3555,7 +3576,8 @@ def histcounts_(nargout, args):
     data = [v for v in _vec(X) if v == v]
     N = _counts(data, edges)
     norm = _m._text(opts.get("normalization", _m.Char("count"))).lower()
-    total = float(len(data)) or 1.0
+    # (N in the page's formulas is the number of elements of the input data, NaNs among them)
+    total = float(_m._numel(X)) or 1.0
     if norm == "probability":
         N = [c / total for c in N]
     elif norm == "pdf":
@@ -3572,24 +3594,39 @@ def histcounts_(nargout, args):
     out = [row(N), row(edges)]
     if nargout >= 3:
         d = _m._dims(X)
-        b = np.array([float(_bin_of(v, edges)) for v in _vec(X)])
-        out.append(_m._box(b.reshape(tuple(reversed(d)))) if _m._numel(X) else np.zeros((0, 0)))
+        b = np.array([float(_bin_of(v, edges)) for v in _vec(X)], dtype=np.float64)
+        out.append(_m._box(b.reshape(tuple(reversed(d)))))
     return out[0] if nargout <= 1 else out[:nargout]
 
 
 @_fn("discretize")
 def discretize_(nargout, args):
-    """the bins of X's elements (NaN outside the edges), or the values given for the bins"""
-    X, edges, opts = _hc_args(args[:2] + [a for a in args[2:] if False], "discretize")
+    """the bins of X's elements (NaN outside the edges), or the values given for the bins, of any class"""
+    if len(args) < 2:
+        raise _m._err("Not enough input arguments.")
+    if not _m._isnumlike(args[0]) or type(args[0]) is _m.Char or not _m._isnumlike(args[1]) or type(args[1]) is _m.Char:
+        raise _m._err("discretize: X and the edges must be numeric in Sagebrush (datetime and duration values are not supported).")
+    X, edges, opts = _hc_args(args[:2], "discretize")
     rest = list(args[2:])
+    if len(edges) < 2 or any(not b >= a for a, b in zip(edges, edges[1:])):
+        raise _m._err("discretize: the edges must be a vector of at least two increasing values.")
     values = None
-    if rest and not _m._istext(rest[0]):
-        values = _vec(rest.pop(0))
+    # (one string for one bin is a value, not an option: the options come in pairs)
+    if rest and (not _m._istext(rest[0]) or len(rest) % 2 and _m._text(rest[0]).lower() != "categorical"):
+        values = rest.pop(0)
+        if _m._numel(values) != len(edges) - 1:
+            raise _m._err("discretize: there must be one value for each of the %d bins." % (len(edges) - 1))
     right = False
-    for i in range(0, len(rest) - 1, 2):
-        if _m._text(rest[i]).lower() == "includededge":
-            right = _m._text(rest[i + 1]).lower() == "right"
-    out = []
+    while rest:
+        k = _m._text(rest.pop(0)).lower() if _m._istext(rest[0]) else ""
+        if k == "categorical":
+            raise _m._err("discretize: categorical arrays are not in Sagebrush; give the bins' names as a string array, "
+                          "discretize(X, edges, [\"low\" \"high\"]).")
+        side = _m._text(rest.pop(0)).lower() if rest and _m._istext(rest[0]) else ""
+        if k != "includededge" or side not in ("left", "right"):
+            raise _m._err("discretize: after the edges and the values comes 'IncludedEdge', 'left' or 'right'.")
+        right = side == "right"
+    bins = []
     for v in _vec(X):
         if right:
             # ((e(k), e(k+1)], the first bin closed)
@@ -3600,10 +3637,35 @@ def discretize_(nargout, args):
                     k += 1
         else:
             k = _bin_of(v, edges)
-        out.append(float("nan") if k == 0 else (values[k - 1] if values is not None else float(k)))
+        bins.append(k)
     d = _m._dims(X)
-    Y = _m._box(np.array(out).reshape(tuple(reversed(d)))) if out else np.zeros((0, 0))
-    return [Y, np.array(edges, dtype=float).reshape((len(edges), 1))][:max(1, nargout)] if nargout >= 2 else Y
+    Y = _bin_values(values, bins, d)
+    if nargout < 2:
+        return Y
+    # (the edges as they were given; a row when they were computed)
+    return [Y, _m.cp(args[1]) if _m._numel(args[1]) != 1 else np.array(edges, dtype=float).reshape((len(edges), 1))][:nargout]
+
+
+def _bin_values(values, bins, d):
+    """each bin's value (its number, when values is None), and outside the bins NaN, an integer class's 0 or a
+    missing string"""
+    shape = tuple(reversed(d))
+    if values is None:
+        return _m._box(np.array([float(k) if k else np.nan for k in bins], dtype=float).reshape(shape))
+    if type(values) is _m.StrArr or type(values) is _m.Str:
+        names = values.a if type(values) is _m.StrArr else [values.s]
+        return _m._strarr([names[k - 1] if k else None for k in bins], d)
+    if _m._isnumlike(values) and type(values) is not _m.Char and _m.class_(values) != "logical":
+        a = _m._arr(values).reshape(-1)
+        out = np.zeros(len(bins), dtype=a.dtype) if a.dtype.kind in "iu" else np.full(len(bins), np.nan, dtype=a.dtype)
+        for i, k in enumerate(bins):
+            if k:
+                out[i] = a[k - 1]
+        return _m._canon(out.reshape(shape)) if a.dtype != np.float64 else _m._box(out.reshape(shape))
+    if 0 in bins:
+        raise _m._err("discretize: every element of X must be in a bin when the values are of class %s." % _m.class_(values))
+    r = _m.index(values, [_m._box(np.array([[float(k)] for k in bins], dtype=float).reshape((1, len(bins))))])
+    return _m._B["reshape"].call(1, [r, _m._box(np.array(d, dtype=float).reshape((len(d), 1)))])
 
 
 
@@ -3722,8 +3784,7 @@ def _draw_axes(ax, mx, mfig):
         elif isinstance(c, Stair):
             _draw_line(c, mx, label, stairs=True)
         elif isinstance(c, Stem):
-            col = _hex(_rgbof(c.props["Color"]))
-            mx.stem(_vec(c.props["XData"]), _vec(c.props["YData"]), color=col, label=label)
+            _draw_stem(c, mx, label)
         elif isinstance(c, Line):
             _draw_line(c, mx, label)
         elif isinstance(c, Scatter):
@@ -4054,6 +4115,20 @@ def _bar_geometry(c):
         gw = 0.8 * step
         return [x - gw / 2 + (k + 0.5) * gw / n for x in xs], [w * gw / n] * len(xs), bottoms, ys
     return xs, [w * step] * len(xs), bottoms, ys
+
+
+def _draw_stem(c, mx, label):
+    # Keep the stems together and the legend on their markers. Axes.stem
+    # adds Matplotlib's own baseline in a separate cycle color.
+    from _graphics import Line as GLine, Points
+    col = _hex(_rgbof(c.props["Color"]))
+    xs, ys = _vec(c.props["XData"]), _vec(c.props["YData"])
+    sx, sy = [], []
+    for x, y in zip(xs, ys):
+        sx += [x, x, None]
+        sy += [0, y, None]
+    mx._add(GLine(sx, sy, color=col, thickness=1.2, legend_role="none"))
+    mx._add(Points(xs, ys, color=col, marker="o", size=4, label=label, legend_role="container"))
 
 
 def _draw_errorbar(c, mx, label):
