@@ -61,6 +61,9 @@ function asWritten(token: any, written: (s: string) => string): any {
 const MAX_QUOTES = 64;
 const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
+/** Text for the page, its character references left as they are. */
+const escText = (s: string) => s.replace(/&(?!(?:#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
   // (the equations of the text being read, out of Marked's way (markdown-scan.ts), and put back: `written` in what isn't
@@ -98,10 +101,6 @@ export function render(src: string, opts: Options = {}): string {
       paragraph(t: Tokens.Paragraph) {
         return math ? math.paragraph(this.parser.parseInline(t.tokens), true) : false;
       },
-      // (a block's text, as a list's item has it, or a piece of a line)
-      text(t: Tokens.Text | Tokens.Escape) {
-        return math && "tokens" in t && t.tokens ? math.paragraph(this.parser.parseInline(t.tokens), false) : false;
-      },
       codespan(t: Tokens.Codespan) {
         t.text = written(t.text);
         return false;
@@ -126,6 +125,10 @@ export function render(src: string, opts: Options = {}): string {
         if (opts.remote === "click" && /^https?:/i.test(src)) return remotePicture(src, alt);
         return `<img src="${esc(src)}" alt="${esc(alt)}"${title}>`;
       },
+      // (all text the same way, its character references as they are)
+      text(t: Tokens.Text | Tokens.Escape) {
+        return "tokens" in t && t.tokens ? this.parser.parseInline(t.tokens) : escText(t.text);
+      },
       code(t: Tokens.Code) {
         const lang = written(t.lang ?? "").trim().split(/\s/)[0], text = written(t.text);
         const hl = opts.highlight?.(text, lang) ?? null;
@@ -133,6 +136,8 @@ export function render(src: string, opts: Options = {}): string {
       },
     },
   });
+  // (a list item's text is a paragraph's; all other text is left to the renderer above)
+  md.use({ renderer: { text(t: Tokens.Text | Tokens.Escape) { return math && "tokens" in t && t.tokens ? math.paragraph(this.parser.parseInline(t.tokens), false) : false; } } });
   if (opts.myst) {
     const depth = opts.depth ?? 0;
     const myst = opts.myst.extension({
