@@ -4,7 +4,7 @@ import math
 
 from _graphics import Line, Points
 from matplotlib import rcParams
-from matplotlib.pyplot import Line2D, PT, _ErrorbarLines, _eb_flat, _eb_item, _eb_refuse_units, _eb_shape, _elem_float
+from matplotlib.pyplot import Line2D, PT, _ErrorbarLines, _eb_flat, _eb_item, _eb_refuse_units, _eb_shape, _elem_float, _zed
 
 
 def _eb_errors(err, n, axis):
@@ -149,7 +149,7 @@ def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims
                 sy.append(q[1])
             sx.append(None)
             sy.append(None)
-        bars = _ErrorbarLines(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none")),
+        bars = _ErrorbarLines(self._add(_zed(Line(sx, sy, color=ecol, thickness=thick, legend_role="none"), self._eb_z)),
                               "collections.LineCollection")
         bars._segs = segs
         barlines.append(bars)
@@ -173,4 +173,4 @@ def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims
             cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), mk)
             if capsize > 0:
                 cap(axis, [xv[i] for i in sel], [yv[i] for i in sel], m)
-    return [Line2D(self._add(pt)) for pt in caplines["x"] + caplines["y"]], barlines
+    return [Line2D(self._add(_zed(pt, self._eb_z))) for pt in caplines["x"] + caplines["y"]], barlines

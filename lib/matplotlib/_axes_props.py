@@ -91,6 +91,7 @@ def set_axisbelow(self, b):
         b = v
     self._axisbelow = b
     self._style["grid_above"], self._style["grid_z"] = b is False, 1.5 if b == "line" else None
+    self._style["grid_level"] = 1.5 if b == "line" else 0.5 if b else 2.5
 
 
 def _set_autoscale(self, a, on):

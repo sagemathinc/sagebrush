@@ -104,7 +104,7 @@ class Patch:
         _check_color(edge)
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
-        self._alpha, self._label = alpha, label
+        self._alpha, self._label, self._zorder = alpha, label, None if zorder is None else float(zorder)
         # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         # (the outline's linestyle, as drawn: 'none' no outline, '--' dashed, as matplotlib's)
@@ -176,7 +176,7 @@ class Patch:
         return True
 
     def get_zorder(self):
-        return 1  # (matplotlib's patches')
+        return 1 if self._zorder is None else self._zorder
 
     def set_label(self, s):
         self._label = s

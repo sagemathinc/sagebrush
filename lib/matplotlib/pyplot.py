@@ -1338,12 +1338,20 @@ def _proxy_line(xdata, ydata, kw):
     return p
 
 
+def _zed(p, kw, by=0.0):
+    """the primitive p at the zorder given in kw (and by over it), if one is: what _graphics._z_order draws it by"""
+    z = kw.get("zorder") if kw else None
+    if z is not None:
+        p.options["zorder"] = float(z) + by
+    return p
+
+
 def _line_props(kw):
     """axhline's keywords (Line2D properties): color, linestyle, linewidth,
     alpha, label and visible; another property is NotImplementedError, and
     an unknown keyword matplotlib's AttributeError."""
     o = {"color": None, "linestyle": "-", "linewidth": rcParams.get("lines.linewidth", 1.5), "alpha": None,
-         "label": None, "visible": True}
+         "label": None, "visible": True, "zorder": None}
     for k, v in kw.items():
         if k not in _LINE2D_PROPS:
             raise AttributeError("Line2D.set() got an unexpected keyword argument '%s'" % k)
@@ -2124,6 +2132,8 @@ def _patch_prim(p, face_default, proxy=False):
         opts["thickness"] = abs(p.get_linewidth())
         if p._alpha is not None:
             opts["edge_alpha"] = p._alpha
+    if getattr(p, "_zorder", None) is not None:
+        opts["zorder"] = p._zorder
     return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
 
 
@@ -3146,6 +3156,7 @@ def _axes_style():
         st["grid_above"] = True
     elif rcParams["axes.axisbelow"] == "line":
         st["grid_z"] = 1.5
+    st["grid_level"] = {False: 2.5, "line": 1.5}.get(rcParams["axes.axisbelow"], 0.5)
     cyc = g("axes.prop_cycle")
     if cyc is not None:
         st["_cycle"] = [to_color(c) for c in cyc.by_key()["color"]] or list(TAB10)
@@ -4020,7 +4031,7 @@ class Axes:
                              "markerfacecolor": None if auto(mfc) else mfc,
                              "markeredgecolor": None if auto(mec) else mec,
                              "markeredgewidth": mew}
-            out.append(Line2D(self._add(p, scalex, scaley)))
+            out.append(Line2D(self._add(_zed(p, kw), scalex, scaley)))
         if not out:
             # (no line made, from no arguments or arrays with no columns: matplotlib's plot still asks each axis it
             # scales to autoscale, which from no data is -0.055 to 0.055)
@@ -4479,7 +4490,7 @@ class Axes:
                 import warnings
                 warnings.warn("No data for colormapping provided via 'c'. Parameters %s will be ignored"
                               % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
-        art = _Artist(self._add(p), "collections.PathCollection")
+        art = _Artist(self._add(_zed(p, kw)), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
@@ -4587,7 +4598,7 @@ class Axes:
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
-        return _Artist(self._add(p), "container.BarContainer")
+        return _Artist(self._add(_zed(p, kw)), "container.BarContainer")
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
         kw, lw_iter = _lw_once(kw)
@@ -4613,7 +4624,7 @@ class Axes:
                   **_bar_edges(edgecolor, kw, alpha))
         self._opts.setdefault("_barsh", True)
         self._opts.setdefault("_xsticky", []).extend(float(v) for v in ls_)
-        return _Artist(self._add(p), "container.BarContainer")
+        return _Artist(self._add(_zed(p, kw)), "container.BarContainer")
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
@@ -4670,7 +4681,7 @@ class Axes:
             xs.append(edges[-1])
             ys.append(base[-1] if nb else 0.0)
             if histtype == "step":
-                self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
+                self._add(_zed(Line(xs, ys, color=col, thickness=1.5 * PT, label=label), kw))
             else:
                 for i in builtin_range(nb - 1, 0, -1):
                     xs += [edges[i], edges[i]]
@@ -4679,16 +4690,16 @@ class Axes:
                 ys.append(ys[0])
                 # (an edgecolor given outlines it, at the patch's alpha, as matplotlib's; none by default)
                 edge = to_color(edgecolor) if edgecolor is not None else None
-                self._add(Polygon(xs, ys, color=col, alpha=alpha, label=label, edgecolor=edge,
-                                  edge_alpha=alpha if edge else None))
+                self._add(_zed(Polygon(xs, ys, color=col, alpha=alpha, label=label, edgecolor=edge,
+                                       edge_alpha=alpha if edge else None), kw))
         else:
             if rects is None:
                 rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
             # (matplotlib's: the label on the first bar, and a BarContainer)
             edge = (_bar_edges(*_hist_edges(edgecolor, kw), alpha) if kw is not None
                     else {"edgecolor": to_color(edgecolor), "linewidth": _patch_lw() * PT})
-            self._add(Rects(rects, color=col, alpha=alpha, label=label,
-                            legend_role="both" if label is not None else "container", **edge))
+            self._add(_zed(Rects(rects, color=col, alpha=alpha, label=label,
+                                 legend_role="both" if label is not None else "container", **edge), kw))
         self._opts.setdefault("_bars", True)
         self._opts.setdefault("_ysticky", []).append(0.0)
 
@@ -4956,7 +4967,7 @@ class Axes:
             g = _given_rgba(given)
             # (numpy floats, as a collection's facecolors are an array)
             p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
-        a = _FillBetween(self._add(p), "collections.FillBetweenPolyCollection")
+        a = _FillBetween(self._add(_zed(p, kw)), "collections.FillBetweenPolyCollection")
         a._rings = rings
         return a
 
@@ -5325,6 +5336,7 @@ class Axes:
             # (its label matplotlib's '_nolegend_': the legend entry is the container's; one set since is the line's)
             data_prim.options.update(label=None, label_given="_nolegend_")
             data_prim._z_line = 1.9 if barsabove else 2.1  # (just over or under the bars, as matplotlib's)
+            _zed(data_prim, kw, -0.1 if barsabove else 0.1)
             # (no color given: the cycle's, as an RGB tuple, as matplotlib's errorbar takes it from get_next_color)
             from matplotlib.colors import to_rgb as _to_rgb
             data_prim._style_spec = {"color": color if color is not None else (fcolor if fcolor is not None else _to_rgb(col)),
@@ -5337,7 +5349,7 @@ class Axes:
         if barsabove and data_prim is not None:
             data, data_prim = Line2D(self._add(data_prim)), None
         try:
-            self._eb_given = (x, y)
+            self._eb_given, self._eb_z = (x, y), {"zorder": kw.get("zorder")}
             caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
                                                  every, ecol, elinewidth if elinewidth is not None else lw_kw, capsize)
         finally:
@@ -5508,7 +5520,7 @@ class Axes:
         before = {id(ax): (ax._xlim() if vertical else ax._ylim()) for ax in self._group(a)}
         # (outside, an infinite value too: autoscaling asked for, even without a finite value; NaN asks nothing)
         p.options["autoscale_request"] = not inside and not math.isnan(float(v))
-        art = _AxLine2D(self._add(p, vertical, not vertical))
+        art = _AxLine2D(self._add(_zed(p, kw), vertical, not vertical))
         for ax in self._group(a):
             if ax._opts.get("_" + a + "fixed") or ax._opts.get(a + "min") is not None or ax._opts.get(a + "max") is not None:
                 continue
@@ -5900,7 +5912,7 @@ class Axes:
         # (a log axis's view before the image, whose end set_extent keeps for a nonpositive one of the extent)
         before = {a: (self._xlim() if a == "x" else self._ylim()) for a in ("x", "y")
                   if self._opts.get(a + "scale") == "log" and not self._opts.get("_" + a + "fixed")}
-        self._add(prim)
+        self._add(_zed(prim, kw))
         # (the axes' limits are the extent: y inverted when bottom > top, as with origin 'upper')
         # (and not an earlier invert_xaxis/invert_yaxis: the extent's limits are set, as matplotlib's)
         # (the extent's limits, its directions too, on an axis still autoscaling; one whose limits were set

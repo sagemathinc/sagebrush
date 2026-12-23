@@ -3331,6 +3331,9 @@ class Panel:
         # (grid_z: the grid among the primitives by its zorder, matplotlib's axisbelow='line')
         grid_z = o.get("grid_z") if o.get("grid") else None
         z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None
+        if z_mode and grid_z is None and o.get("grid"):
+            # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
+            grid_z = o.get("grid_level")
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
@@ -3378,7 +3381,7 @@ class Panel:
             # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
             clipped = False
             if grid_z is not None:
-                order = sorted([_GridAt(grid, grid_z)] + order, key=_z_of)
+                order = sorted(order + [_GridAt(grid, grid_z)], key=_z_of)
             for p in order:
                 c = p.options.get("clip") is not False and not p.options.get("under")
                 if c != clipped:
@@ -3387,7 +3390,7 @@ class Panel:
                 out.append(body(p))
             if clipped:
                 out.append("</g>")
-        if grid and o.get("grid_above"):
+        if grid and o.get("grid_above") and grid_z is None:
             out.append(grid)
         if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
             # filled regions reach the frame: draw it again on top
