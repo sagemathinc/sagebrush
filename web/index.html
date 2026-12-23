@@ -135,7 +135,7 @@
   #landing .start button { font-size: 15px; padding: 8px 16px; }
   #landing footer { padding: 18px 0 0; }
   /* (a notebook another tab is editing: read-only here, and why: web/notebook/journal.js's writer lock) */
-  #writerbar { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
+  #writerbar, #octave-refused { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
   #nbname { field-sizing: content; font: 600 16px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 8em; max-width: 100%; }
   #nbname:hover, #nbname:focus { border-color: var(--line); background: var(--cell); }
   /* (one line, in the room the name leaves, never wrapping: it is emptied by every keystroke and set again by every
@@ -484,7 +484,7 @@
   /* (the LaTeX or code page over this one has its own toolbar: this notebook's, at the foot of a phone's screen, was
      left showing over it) */
   html.overpage .bar[aria-label="Notebook"] { display: none !important; }
-  html.phone #writerbar, html.phone #timetravel .tthead { top: 0; }
+  html.phone #writerbar, html.phone #octave-refused, html.phone #timetravel .tthead { top: 0; }
   html.phone .bar button, html.phone .bar select { padding: 8px 10px; }
   /* (over the early-alpha notice, whose z-index is 2147483000; its script's name isn't written here,
      as scripts/build-cli.mjs takes the notice out of the CLI's page by that name) */
@@ -624,6 +624,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 </section>
 <main>
   <div id="writerbar" role="status" hidden></div>
+  <div id="octave-refused" role="alert" hidden></div>
   <!-- one row: what you do most on the left (one of Run all / Stop shows, by
        whether cells are running); settings and menus on the right -->
   <div class="bar" role="toolbar" aria-label="Notebook">
@@ -729,6 +730,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 <dialog id="runsdlg" class="pick" aria-labelledby="runstitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="runstitle">Where code runs</b><button aria-label="Close">✕</button></form>
   <p id="octave-info" hidden>GNU Octave (GPL-3.0-or-later) runs in this browser. Stop restarts it and clears its variables. <a href="__OCTAVE_BASE__LICENSES" target="_blank" rel="noopener">Licenses</a> · <a href="__OCTAVE_BASE__source/SOURCES.md" target="_blank" rel="noopener">Source downloads</a> · <a href="__OCTAVE_BASE__source/lock.json" target="_blank" rel="noopener">Build lock</a></p>
+  <p id="octave-missing" hidden>GNU Octave isn't available in this build. This notebook's cells can't run here in that language.</p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
   <p><b>Remote: NAME</b>: this notebook's cells run in Python on that computer, through <code>sagebrush remote</code>.</p>
   <ul>
@@ -867,7 +869,7 @@ import { pageDrafts, clearDrafts, downloadButton, MAX_AGE_MS } from "./project/d
 // (kept project writes older than MAX_AGE_MS removed at every load, whatever project the page opens: drafts.ts)
 setTimeout(() => { if (typeof indexedDB !== "undefined") void pageDrafts().expire(Date.now() - MAX_AGE_MS).catch(() => {}); }, 5000);
 import { createNotebook, esc } from "./notebook/notebook.js";
-import { anchorOf, restoreAnchor } from "./notebook/anchor.js";
+import { anchorOf, restoreAnchor, restoreFraction } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
 import { DOC_INDEX, DOC_UPSTREAM, STATUS_WORDS, docHead, docStatus, docWords, entryExamples, findArea, prepareIndex, prepareUpstream, requestUrl, searchIndexes, searchWithUpstream } from "./docsearch.ts";
 // (first-party active-user counts, signed-out browsers: after the first idle callback, through consent.ts)
@@ -878,7 +880,7 @@ import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
 import { fallbackFiles } from "./notebook/fallback-files.js";
-import { FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
+import { FALLBACK_MODES, FALLBACK_TITLES, OCTAVE_UNAVAILABLE, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/octave-names.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
@@ -901,7 +903,7 @@ import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSe
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
 import { exact } from "./shell/exact.ts";
-import { toIpynb, toScript, scriptFile, fromFile, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
+import { toIpynb, toScript, scriptFile, fromFile, pyMode, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
@@ -983,22 +985,38 @@ const MODE_TITLE = {
 //  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = fallbackMenus();
+// (the Octave files are in this build, and in this copy of it: the desktop app and the CoCalc entry leave them out)
+const OCTAVE_HERE = __SB_OCTAVE__ && !ENTRY && !tauri();
+if (!OCTAVE_HERE) MODE_TITLE.octave = OCTAVE_UNAVAILABLE;
+// (a new notebook never starts in a language that can't run here)
+const newMode = (m) => m === "octave" && !OCTAVE_HERE ? FALLBACK_MODES.octave.base : m;
+// Why this page runs nothing of a notebook in `m`, or "". Said before any cell is touched (the kernel would say it only
+// in place of the cell's saved outputs), in a bar that stays in view, and to an agent as its error.
+const octaveRefusal = (m) => m === "octave" && !OCTAVE_HERE ? `${OCTAVE_UNAVAILABLE}, so nothing was run. Saved outputs are unchanged.` : "";
+// (a file that doesn't say its language is in the notebook shown's (`mode`), even one that can't run here: its cells are
+//  read by that language's markers; a .py is in Python, whatever the language shown, and in CPython only where that runs:
+//  not in the desktop app or the CoCalc entry)
+const fileMode = (name, mode = nb.mode) => /\.py$/i.test(name) ? pyMode(mode, !ENTRY && !tauri()) : mode;
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
 const fallbackStores = new WeakMap();
 const offerFallbacks = (selected) => {
   for (const [m, f] of Object.entries(FALLBACK_MODES)) {
     const option = modeEl.querySelector(`option[value="${m}"]`);
-    if (m === "octave" && !__SB_OCTAVE__ && selected !== m) option?.remove();
-    else if (!option) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label, title: MODE_TITLE[m] }));
+    const missing = m === "octave" && !OCTAVE_HERE;
+    if (missing && selected !== m) option?.remove();
+    // (label: what the menu shows; the text stays the language's name, for printing)
+    else if (!option) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label, title: MODE_TITLE[m], ...(missing ? { label: "MATLAB (GNU Octave, not available)" } : {}) }));
   }
 };
 if (FALLBACK_ON) offerFallbacks();
 // (offered while the flag is on, and in a notebook that uses one (it can be switched away from); with the flag off,
 //  gone again from any other notebook's menu)
 function showMode(m) {
+  if (!octaveRefusal(m)) $("#octave-refused").hidden = true;
   if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks(m);
   else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
-  $("#octave-info").hidden = m !== "octave";
+  $("#octave-info").hidden = m !== "octave" || !OCTAVE_HERE;
+  $("#octave-missing").hidden = m !== "octave" || OCTAVE_HERE;
   modeEl.value = m;
   modeEl.title = MODE_TITLE[modeEl.value] ?? "";
 }
@@ -2146,12 +2164,19 @@ const readImageFile = async (path) => {
   const r = ws ? await ws.read(path).catch(() => null) : null;
   return r?.content instanceof Uint8Array ? r.content : null;
 };
-const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
+const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages(),
+  cantRun: (m) => !!octaveRefusal(m),
+  refuseRun: () => {
+    const why = octaveRefusal(nb.mode), bar = $("#octave-refused");
+    if (why && bar.textContent !== why) bar.textContent = why;
+    bar.hidden = !why;
+    return !!why;
+  } });
 // (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
 //  Sagebrush, as before: fallback-kernel.js routeFallback)
 {
   const set = nb.setKernel;
-  nb.setKernel = (k, o) => set.call(nb, routeNotebookKernel(k, kernel, fallbackStores), o);
+  nb.setKernel = (k, o) => set.call(nb, routeNotebookKernel(k, kernel, fallbackStores, OCTAVE_HERE), o);
 }
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
@@ -2173,10 +2198,7 @@ function restoreNotebookView(view) {
   if (selected) nb.select(selected);
   const at = cs.findIndex((c) => c.id === view.cell);
   if (at >= 0 && Number.isFinite(view.dy)) restoreAnchor(nb, { id: cs[at].id, index: at, top: -view.dy });
-  else if (Number.isFinite(view.frac)) {
-    const max = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-    scrollTo(0, Math.max(0, Math.min(1, view.frac)) * max);
-  }
+  else if (Number.isFinite(view.frac)) restoreFraction(nb, view.frac);
 }
 addEventListener("scroll", () => notebookView?.changed(), { passive: true });
 nb.on("active", () => notebookView?.changed());
@@ -3490,7 +3512,7 @@ async function openDiskFile(o) {
   try {
     nb.flush();
     if (/\.ipynb$/i.test(name)) await bindDiskFile(f);
-    else await openDocument(fromFile(name, await io.readText(), nb.mode), false, "person");
+    else await openDocument(fromFile(name, await io.readText(), fileMode(name)), false, "person");
     // the folder's files (not hidden; up to 64 MB each, 256 MB in all) for Python
     diskFiles = [];
     let total = 0;
@@ -4889,7 +4911,7 @@ fileMenu.addEventListener("click", async (e) => {
       // (the gallery's panel, the only list of examples; where this page can't reach it, said)
       if (!(await openGallery(ws, (e) => openEntry(e), "notebook"))) announce(statusEl.textContent = "The examples aren't available here.");
       break;
-    case "new": saveNow(); await openNew("Untitled", nb.mode, [""], true); cells()[0].ta.focus(); break;
+    case "new": saveNow(); await openNew("Untitled", newMode(nb.mode), [""], true); cells()[0].ta.focus(); break;
     case "newlatex": if (ws) { saveNow(); await texNew(ws); } break;
     // (a new board in the notebook's language, opened in Edit; this notebook stays saved: board/page.ts ?new=)
     case "whiteboard": await toBoard("/board/?new=" + encodeURIComponent(nb.mode)); break;
@@ -4996,7 +5018,7 @@ fileMenu.addEventListener("click", async (e) => {
         try { await nb.mayLeave(); } catch (err) { statusEl.textContent = `not moved to Trash: ${err?.message ?? err}`; break; }
         // (another notebook opened in its place, and checked to be open: else this one stays)
         const others = (await recentOpened(ws, { kind: "notebook", ref: id })).filter((x) => x.kind === "notebook" && x.ref !== id);
-        try { if (others.length) await openId(others[0].ref); else await openNew("Untitled", nb.mode, [""], true); }
+        try { if (others.length) await openId(others[0].ref); else await openNew("Untitled", newMode(nb.mode), [""], true); }
         catch (err) { statusEl.textContent = `not moved to Trash: ${err?.message ?? err}`; break; }
         if (current.kind === "browser" && current.id === id) { statusEl.textContent = "not moved to Trash: it is still open"; break; }
         try {
@@ -5017,7 +5039,7 @@ fileMenu.addEventListener("click", async (e) => {
       const hdb = await historyDbReady;
       if (hdb) await new IdbPatchStore(hdb, current.id).drop();
       const rest = ((await idb(db, "notebooks", "readonly", (st) => st.getAll())) ?? []).filter((d) => d.id !== FENCE).sort((a, b) => b.updated - a.updated);
-      if (rest.length) await openId(rest[0].id); else await openNew("Untitled", nb.mode, [""], true);
+      if (rest.length) await openId(rest[0].id); else await openNew("Untitled", newMode(nb.mode), [""], true);
       announce("Notebook deleted");
       break;
     }
@@ -5036,7 +5058,7 @@ $("#importinput").onchange = async (e) => {
       statusEl.textContent = `opened ${f.name} with its history: TimeTravel can resume its versions`;
       return;
     }
-    const doc = fromFile(f.name, await f.text(), nb.mode);
+    const doc = fromFile(f.name, await f.text(), fileMode(f.name));
     saveNow();
     await openDocument(doc);
     statusEl.textContent = `opened ${f.name}`;
@@ -5352,7 +5374,7 @@ async function openAs(e, as) {
   if (as === "board") return toBoard("/board/?openas=" + encodeURIComponent(e.path) + "&fid=" + encodeURIComponent(e.fid));
   try {
     let said = "";
-    const made = await convertCopy(ws, e, "notebook", { maxBytes: LIMITS.maxBoardBytes, mode: nb.mode, myst: fromMyst, said: (m) => { said = m; } });
+    const made = await convertCopy(ws, e, "notebook", { maxBytes: LIMITS.maxBoardBytes, mode: fileMode(e.path), myst: fromMyst, said: (m) => { said = m; } });
     wsBrowser?.refresh();
     // (what was said, after the notebook opened: its own status lines come first)
     if (!said) return openEntry(made);
@@ -5541,6 +5563,8 @@ $("#docinsert").onclick = () => {
 
 // ------------------------------------------------------------ WebMCP
 // Tools for AI agents in the browser (https://developer.chrome.com/docs/ai/webmcp).
+// (a tool's run in a language this page doesn't run: an error naming it)
+const refusedRun = (done = "") => ({ isError: true, content: [{ type: "text", text: done + octaveRefusal(nb.mode) }] });
 const result = async (box) => ({ content: [{ type: "text", text: nb.outputText(box) || "(no output)" }, ...(await nb.pictures(box))] });
 // Run reports refer to cells by stable id. Supply their current prompt numbers alongside those ids.
 function promptNumbers() {
@@ -5593,6 +5617,7 @@ const tools = [
           note = `"${was}" is ${from} and has code, so its language isn't changed: this ran in a new ${to} notebook, "${docName()}", open now ("${was}" is saved as it was).`;
         } else setMode(want);
       }
+      if (octaveRefusal(nb.mode)) return refusedRun();
       const last = cells().at(-1);
       const cell = last && last.type === "code" && last.ta.value.trim() === "" ? last : nb.addCell("");
       nb.setInput(cell, code, ENTRY_WRITES && "WebMCP");
@@ -5604,10 +5629,10 @@ const tools = [
   },
   {
     name: "read_notebook",
-    description: "Return the notebook's cells as JSON: code cells with id, output and reactive prompt number (n), and Markdown or raw text cells.",
+    description: "Return the notebook's cells as JSON: code cells with id, output, reactive prompt number (n) and, for one that can't run, its error (its output may then be from before), and Markdown or raw text cells.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
-      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(nb.problemOf(c) ? { error: nb.problemOf(c) } : {}) })) }) }] };
     },
   },
   {
@@ -5636,7 +5661,9 @@ const tools = [
       },
     },
     async execute({ set, insert, remove, budget_ms }) {
-      const r = await nb.applyEdits({ set, insert, remove }, { budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
+      const no = octaveRefusal(nb.mode);
+      const r = await nb.applyEdits({ set, insert, remove }, { run: !no, register: !!no, budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
+      if (no) return refusedRun(`The edits were made (new cells: ${r.ids.join(", ") || "none"}). `);
       return { content: [{ type: "text", text: JSON.stringify({ ...r, ...promptNumbers() }) }] };
     },
   },
@@ -5653,6 +5680,7 @@ const tools = [
     description: "Recompute the whole notebook from scratch in a fresh interpreter and report the cells whose output differs from what was shown before. Use it before telling a person the notebook is done: a difference means an output depended on hidden state (a mutation from another cell, the order things were run in, unseeded randomness, the clock).",
     inputSchema: { type: "object", properties: {} },
     async execute() {
+      if (octaveRefusal(nb.mode)) return refusedRun();
       const r = await nb.verify();
       return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
     },
@@ -6356,6 +6384,8 @@ function agentPageRun(ref, path, gone) {
       if (r?.entry?.kind === "notebook" && r.entry.ref === ref && runInputs(r.content) !== runInputs(nb.snapshot())) { nb.applyRemote({ ...r.content, rev: r.rev }); await new Promise((go) => setTimeout(go, 0)); }
       if (!here()) return null;
       const s = nb.snapshot();
+      // (a language this page doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
+      if (octaveRefusal(s.mode)) return "fallback";
       return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
     },
     current: here,
@@ -6568,7 +6598,7 @@ function wsShowFiles(on) {
             if (edits === seen) break;
             if (round >= 3) return "it kept changing while it was being saved (is a cell running?), so nothing was moved.";
           }
-          try { if (others.length) await openId(others[0].ref, { expect: id }); else await openNew("Untitled", nb.mode, [""], true, { expect: id }); }
+          try { if (others.length) await openId(others[0].ref, { expect: id }); else await openNew("Untitled", newMode(nb.mode), [""], true, { expect: id }); }
           catch (err) { return err?.navWon ? "another notebook was opened here meanwhile, so nothing was moved." : `another notebook couldn't be opened in its place (${err?.message ?? err}).`; }
           wsTrackCurrent();
           if (trashTest.pause) await trashTest.pause("switched");
@@ -6643,7 +6673,13 @@ const dbReady = openDb("sagebrush", { onVersionChange: () => { db = null; update
 // which saves its edits first and asks before dropping any it couldn't save)
 let codePageUp = false;
 const leaveCodePage = (url) => (globalThis.__sbCodeLeave ? void globalThis.__sbCodeLeave(url) : location.assign(url));
-const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close(); nbHistory = null; updated(); } });
+const historyDbReady = openHistoryDb({ onVersionChange: () => {
+  // (the CoCalc entry: another tab's sign-out; what this tab has unsaved is kept and saved first, #22277)
+  const held = entryBar?.holdHistory();
+  nbHistory?.close(); nbHistory = null;
+  if (!held) updated();
+  return held;
+} });
 // (an agent's write of a notebook keeps the version before it and its result in the notebook's TimeTravel, with who
 // made it (S6, web/workspace/agent-history.ts): this page's own history when it shows that notebook the classic way,
 // else one opened for the write)
@@ -6770,7 +6806,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
       statusEl.textContent = `fetching ${name}…`;
       const r = await fetch(remote);
       if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      await openDocument(fromFile(name, await r.text(), mode));
+      await openDocument(fromFile(name, await r.text(), fileMode(name, mode)));
       opened = true;
     } catch (err) { statusEl.textContent = `could not open ${remote}: ${err.message ?? err}`; }
   }
@@ -6848,7 +6884,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
     // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js)
-    await openHostMade(mode === "sage" ? "Sage" : "Welcome", mode, mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
   }
   booted();
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
@@ -6892,7 +6928,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
       try {
         const f = await h.getFile();
         saveNow();
-        await openDocument(fromFile(f.name, await f.text(), nb.mode));
+        await openDocument(fromFile(f.name, await f.text(), fileMode(f.name)));
       } catch (e) { statusEl.textContent = "could not open the file: " + (e?.message ?? e); }
     }
   });
