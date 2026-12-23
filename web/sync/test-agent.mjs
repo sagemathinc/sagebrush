@@ -444,9 +444,23 @@ await section("rates: the grant's, then the account's", async () => {
   // fixed bound measured the runner's speed, #14395)
   await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 90_000, resetRates: true });
   const ra0 = Date.now();
-  await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
+  await agent(g1.token, "stat", { path: "/x" });
+  const ra1 = Date.now();
+  await agent(g1.token, "stat", { path: "/x" });
+  await new Promise((res) => setTimeout(res, 500));
+  const raPast = Date.now() - ra1; // at least this long since the first request
   const ra = await answer(await agent(g1.token, "stat", { path: "/x" })), raTook = Date.now() - ra0;
-  ok(ra.limit === "requests_per_minute" && ra.retry_after >= 45_000 - raTook - 20 && ra.retry_after <= 45_000, `retry_after is the time until a request refills (45 s less at most the ${raTook} ms taken here): ` + ra.retry_after);
+  ok(ra.limit === "requests_per_minute" && ra.retry_after >= 45_000 - raTook - 20 && ra.retry_after <= 45_000 - raPast + 20, `retry_after is the time until a request refills (45 s less the ${raPast} to ${raTook} ms taken here): ` + ra.retry_after);
+  // (and over a short window, where a floor under the answer would show: 2 a 2 s window, so one refills within 1 s.  Eight
+  // at once, so some are refused whatever the runner's speed; a round where none is refused is sent again)
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 2000, resetRates: true });
+  let refused = [];
+  for (let round = 0; round < 5 && !refused.length; round++) {
+    const all = await Promise.all(Array.from({ length: 8 }, async () => answer(await agent(g1.token, "stat", { path: "/x" }))));
+    refused = all.filter((r) => r.status !== 200);
+  }
+  ok(refused.length > 0 && refused.every((r) => r.status === 429 && r.limit === "requests_per_minute" && r.retry_after >= 1 && r.retry_after <= 1000),
+    "over a 2 s window retry_after is at most the 1 s a request takes to refill: " + JSON.stringify(refused.map((r) => r.retry_after)));
   await seam(RT, { perMinute: 100, perHour: 2, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const h = await answer(await agent(g1.token, "stat", { path: "/x" }));

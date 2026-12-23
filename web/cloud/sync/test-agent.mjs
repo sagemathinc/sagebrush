@@ -445,6 +445,16 @@ await section("rates: the grant's, then the account's", async () => {
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const ra = await answer(await agent(g1.token, "stat", { path: "/x" })), raTook = Date.now() - ra0;
   ok(ra.limit === "requests_per_minute" && ra.retry_after >= 45_000 - raTook - 20 && ra.retry_after <= 45_000, `retry_after is the time until a request refills (45 s less at most the ${raTook} ms taken here): ` + ra.retry_after);
+  // (and over a short window, where a floor under the answer would show: 2 a 2 s window, so one refills within 1 s.  Eight
+  // at once, so some are refused whatever the runner's speed; a round where none is refused is sent again)
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 2000, resetRates: true });
+  let refused = [];
+  for (let round = 0; round < 5 && !refused.length; round++) {
+    const all = await Promise.all(Array.from({ length: 8 }, async () => answer(await agent(g1.token, "stat", { path: "/x" }))));
+    refused = all.filter((r) => r.status !== 200);
+  }
+  ok(refused.length > 0 && refused.every((r) => r.status === 429 && r.limit === "requests_per_minute" && r.retry_after >= 1 && r.retry_after <= 1000),
+    "over a 2 s window retry_after is at most the 1 s a request takes to refill: " + JSON.stringify(refused.map((r) => r.retry_after)));
   // (#5661) and it counts the time already passed, from the first request: 2 a 60 s window (one refills in 30 s, far
   // more than any runner takes here, so nothing refills during the check), the second GAP after the first returned
   // and the third 0.5 s after that.  The server's first request falls between t0 and t1, its third between t2 and t3,
