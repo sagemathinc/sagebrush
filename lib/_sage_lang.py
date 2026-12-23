@@ -1612,7 +1612,7 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
 class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
@@ -1815,11 +1815,7 @@ class _RealField(_ParentMethods):
         return RealNumber(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
-        try:
-            float(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _member(self, x)
 
     def _name(self):
         return "RealField53_RNDN"

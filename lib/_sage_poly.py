@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, pushout
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member
 import sys as _sys
 
 
@@ -260,10 +260,13 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
-        try:
-            return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
-        except Exception:
-            return False
+        if type(x) is int:
+            return True
+        if self._field:
+            P = _parents.parent_of(x)
+            if isinstance(x, float) or not isinstance(P, type) and not getattr(P, "is_exact", lambda: True)():
+                return _value_member(self, x)  # (a finite real is rational, whatever simple fraction QQ(x) is)
+        return _member(self, x)
 
     def is_field(self):
         """Whether the ring is a field.

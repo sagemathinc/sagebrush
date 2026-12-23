@@ -49,6 +49,11 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealIntervalField_.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a symbolic value with no enclosure (I, x) is in no interval field; no size decides it"
+ },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
   "owner": "real/complex arithmetic",

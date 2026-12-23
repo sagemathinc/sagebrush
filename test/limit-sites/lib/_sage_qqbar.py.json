@@ -38,5 +38,10 @@
   "class": "3",
   "owner": "algebraic numbers",
   "row": "inv-18"
+ },
+ "lib/_sage_qqbar.py :: _AlgebraicField.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "algebraic numbers",
+  "reason": "a value that has no conversion into QQbar yet is not in it; no size decides it"
  }
 }

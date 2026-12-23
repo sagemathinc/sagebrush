@@ -44,6 +44,7 @@ EXAMPLES::
 """
 
 import operator as _op
+from sys import modules as _modules
 from weakref import ref as _ref
 
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
@@ -187,6 +188,175 @@ def parent_of(x):
         except TypeError:
             pass
     return T
+
+
+_POLYNOMIALS = (("_sage_poly", "Polynomial"), ("_sage_ff", "Polynomial_ff"), ("_sage_nfpoly", "Polynomial_nf"),
+                ("_sage_rpoly", "PolynomialInexact"), ("_sage_mpoly", "MPolynomial"))
+
+
+def _is_a(x, classes):
+    """Whether x is of one of the classes (module, name), a module not yet
+    imported having no elements."""
+    for mod, name in classes:
+        c = getattr(_modules.get(mod), name, None)
+        if c is not None and isinstance(x, c):
+            return True
+    return False
+
+
+def _characteristic(x):
+    """The characteristic of x's parent, 0 when it has none."""
+    try:
+        return int(getattr(parent_of(x), "characteristic", int)())
+    except (TypeError, NotImplementedError):
+        return 0
+
+
+def _member(R, x, known):
+    """(whether the answer is known, the answer) before x is converted into R:
+    an element of R is in it.  A string or a sequence converts into some rings
+    but is no number, so it is in none; a constant polynomial is in the rings
+    its coefficient is in (`known` False: R has polynomials itself)."""
+    if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
+        return True, False
+    if parent_of(x) is R:
+        return True, True
+    if not known and _is_a(x, _POLYNOMIALS):
+        return True, x.degree() <= 0 and x.constant_coefficient() in R
+    return False, False
+
+
+def member(R, x):
+    """Whether x is in the ring R: x converts into R and the result equals x
+    (Sage's rule for `x in R`).
+
+    EXAMPLES::
+
+        sage: 1/2 in GF(5), 7 in GF(5), GF(3)(1) in GF(5), 4/2 in ZZ
+        (False, True, False, True)
+        sage: 2 in GF(9, 'b'), [1] in GF(9, 'b'), "1" in QQ, QQ['x'](3) in ZZ
+        (True, False, False, True)
+        sage: K.<a> = QuadraticField(2); 1/2 in K, a in K, a in QQ, K(3) in QQ
+        (True, True, False, True)
+    """
+    if type(x) is not int:
+        known, r = _member(R, x, False)
+        if known:
+            return r
+    try:
+        return bool(R(x) == x)
+    except (TypeError, ValueError, ArithmeticError):
+        return False
+
+
+def value_member(R, x):
+    """Whether x is in R, a ring of inexact numbers or the symbolic ring: x
+    converts, rounded or not (1/3 and pi are in RR), unless it is a residue,
+    an interval or NaN.
+
+    EXAMPLES::
+
+        sage: 1/3 in RR, pi in RR, I in RR, GF(5)(1) in RR, "1" in RR, RIF(1) in RDF
+        (True, True, False, False, False, False)
+        sage: float('nan') in RR, RR('nan') in RR, 1/3 in RealField(100)
+        (False, True, True)
+        sage: sqrt(2) in SR, QQbar(2).sqrt() in SR, GF(5)(1) in SR, [1] in SR
+        (True, True, False, False)
+    """
+    if type(x) is not int:
+        symbolic = getattr(R, "_symbolic_ring", False)
+        known, r = _member(R, x, symbolic)
+        if known:
+            return r
+        if _characteristic(x):
+            return False
+        if not symbolic and (_is_a(x, (("_sage_real", "RealIntervalElement"),)) or isinstance(x, float) and x != x):
+            return False
+        if symbolic and _is_a(x, (("_sage_qqbar", "AlgebraicNumber"), ("_sage_qqbar", "AlgebraicReal"))):
+            return True
+    try:
+        R(x)
+        return True
+    except (TypeError, ValueError, ArithmeticError):
+        return False
+
+
+def _names(R):
+    """The names of a polynomial ring's variables, as a set."""
+    return {str(n) for n in (R.variable_names() if hasattr(R, "variable_names") else (R.variable_name(),))}
+
+
+def polynomial_member(R, x):
+    """Whether x is in the polynomial ring R: a polynomial in R's variables
+    with its coefficients in R's base ring, or an element of the base ring.
+
+    EXAMPLES::
+
+        sage: R = GF(5)['x']; 1/2 in R, 7 in R, GF(3)(1) in R, [1, 2] in R, "x" in R
+        (False, True, False, False, False)
+        sage: ZZ['x'].gen() in R, QQ['x'].gen() in R, GF(5)['y'].gen() in R, GF(5)['y'](3) in R
+        (True, False, False, False)
+        sage: 1/2 in ZZ['x'], 1/2 in QQ['x'], 2 in RR['x'], x^2 + 1 in QQ['x'], sqrt(2)*x in QQ['x']
+        (False, True, True, True, False)
+        sage: QQ['x'].gen() in QQ['x,y'], QQ['x,y'].gen(1) in QQ['x'], QQ['x,y'].gen(0) in QQ['x']
+        (True, False, True)
+    """
+    B = R.base_ring()
+    if type(x) is int:
+        return x in B
+    known, r = _member(R, x, True)
+    if known:
+        return r
+    if _is_a(x, (("_sage_frac", "FractionFieldElement"), ("_sage_mpoly", "MFraction"))):
+        d = x.denominator()
+        return bool(d == 1) and polynomial_member(R, x.numerator())
+    if _is_a(x, _POLYNOMIALS):
+        P, C = x.parent(), x.base_ring()
+        # (a coefficient 1 of QQ is in GF(5) and x is in ZZ['x'] and GF(5)['x'] alike, but QQ['x'] and GF(5)['x']
+        # have no common ring for their variable)
+        if x.degree() > 0 and B is not _ZZ[0] and C is not _ZZ[0]:
+            b, c = _characteristic(B.one()), _characteristic(C.one())
+            if b != c and not (b and c):
+                return False
+        theirs, ours = _names(P), _names(R)
+        if not (theirs <= ours or ours <= theirs):
+            return False  # (a constant of QQ['y'] equals no element of QQ['x'])
+        used = {str(v) for v in x.variables()} if hasattr(x, "variables") else theirs if x.degree() > 0 else set()
+        return used <= ours and all(c in B for c in x.coefficients() or [x.constant_coefficient()])
+    if getattr(parent_of(x), "_symbolic_ring", False):
+        if x in B:
+            return True
+        if _characteristic(B.one()):
+            return False
+        try:
+            return all(c in B for c in R(x).coefficients()) and bool(R(x) == x)
+        except (TypeError, ValueError, ArithmeticError):
+            return False
+    return x in B
+
+
+def fraction_member(F, x):
+    """Whether x is in F, the field of fractions of a polynomial ring: a
+    fraction whose numerator and denominator are in the ring.
+
+    EXAMPLES::
+
+        sage: F = QQ['x'].fraction_field(); G = GF(5)['x'].fraction_field()
+        sage: 1/2 in F, 1/QQ['x'].gen() in F, ZZ['x'].gen() in F, QQ['y'].gen() in F
+        (True, True, True, False)
+        sage: GF(3)(1) in G, 1/2 in G, 1/5 in G, QQ['x'].gen() in G, "x" in G
+        (False, True, False, False, False)
+    """
+    R = F.ring()
+    if _is_a(x, (("_sage_frac", "FractionFieldElement"), ("_sage_mpoly", "MFraction"))):
+        return x.parent() is F or polynomial_member(R, x.numerator()) and polynomial_member(R, x.denominator())
+    if parent_of(x) is _parent_QQ():
+        return x.numerator() in R and x.denominator() in R and bool(R(x.denominator()))
+    return polynomial_member(R, x)
+
+
+def _parent_QQ():
+    return _modules["_sage_poly"].QQ
 
 
 class SetPythonType:

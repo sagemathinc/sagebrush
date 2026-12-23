@@ -17,6 +17,7 @@ a black-box oracle.
 
 from fractions import Fraction as _F
 
+from _parents import member as _member
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
                          _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
@@ -536,11 +537,7 @@ class EisensteinExtensionGeneric:
         return el
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _member(self, x)
 
 
 class EisensteinExtensionFieldCappedRelative(EisensteinExtensionGeneric):

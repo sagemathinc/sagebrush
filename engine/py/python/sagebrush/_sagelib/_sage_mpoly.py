@@ -378,7 +378,7 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, fraction_member as _fraction_member, member as _member, polynomial_member as _polynomial_member  # Sage's generic parent methods (defaults)
 class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
 
@@ -716,13 +716,7 @@ class MPolynomialRing_(_ParentMethods):
     __mul__ = __rmul__
 
     def __contains__(self, x):
-        if isinstance(x, MPolynomial):
-            return x._ring == self
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _polynomial_member(self, x)
 
     def fraction_field(self):
         """The field of fractions.
@@ -3891,6 +3885,9 @@ class _FractionField:
     def __repr__(self):
         return "Fraction Field of %r" % (self._R,)
 
+    def __contains__(self, x):
+        return _fraction_member(self, x)
+
     def __eq__(self, o):
         return isinstance(o, _FractionField) and o._R == self._R
 
@@ -5975,6 +5972,9 @@ class QuotientRing_:
 
     def __repr__(self):
         return "Quotient of %r by the ideal (%s)" % (self._R, ", ".join(repr(g) for g in self._I._gens))
+
+    def __contains__(self, x):
+        return x._Q is self or _member(self, x) if isinstance(x, QuotientRingElement) else _polynomial_member(self._R, x)
 
     def __call__(self, x=0):
         if isinstance(x, QuotientRingElement):

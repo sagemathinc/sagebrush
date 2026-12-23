@@ -90,6 +90,11 @@
   "owner": "coercion model",
   "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a family that can't say"
  },
+ "lib/_parents.py :: _characteristic :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a parent that has no characteristic, or can't tell it, counts as characteristic 0 when `x in R` is decided; no size decides it"
+ },
  "lib/_parents.py :: _decides_ :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "coercion model",

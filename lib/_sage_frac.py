@@ -36,7 +36,7 @@ def FractionField_(R):
     return _FIELDS[k]
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, fraction_member as _fraction_member, polynomial_member as _polynomial_member  # Sage's generic parent methods (defaults)
 class _FractionField(_ParentMethods):
     """The field of fractions of a univariate polynomial ring.
 
@@ -56,6 +56,9 @@ class _FractionField(_ParentMethods):
 
     def __repr__(self):
         return "Fraction Field of %r" % (self._R,)
+
+    def __contains__(self, x):
+        return _fraction_member(self, x)
 
     def __eq__(self, o):
         return isinstance(o, _FractionField) and o._R == self._R
@@ -971,22 +974,6 @@ def _objgens(self):
     return self, (self.gen(),)
 
 
-def _contains(self, x):
-    if _finite_polynomial(self, x) and not _compatible(self, x):
-        return False
-    if hasattr(x, "parent"):
-        try:
-            if x.parent() == self:
-                return True
-        except Exception:
-            pass
-    try:
-        self(x)
-        return True
-    except (TypeError, ValueError, ArithmeticError):
-        return False
-
-
 def _cyclotomic_polynomial(self, n):
     """The n-th cyclotomic polynomial.
 
@@ -1091,7 +1078,7 @@ def _base_is_domain(B, proof=None):
 
 
 def _install_ring_extras(cls):
-    for name, f in (("ideal", _ideal), ("objgen", _objgen), ("objgens", _objgens), ("__contains__", _contains),
+    for name, f in (("ideal", _ideal), ("objgen", _objgen), ("objgens", _objgens), ("__contains__", _polynomial_member),
                     ("cyclotomic_polynomial", _cyclotomic_polynomial), ("quotient", _quotient),
                     ("quo", _quotient), ("quotient_ring", _quotient), ("fraction_field", _fraction_field),
                     ("is_integral_domain", _is_integral_domain)):
@@ -1246,13 +1233,9 @@ class QuotientRing_:
     def __contains__(self, x):
         if isinstance(x, QuotientElement):
             return x._S == self
-        if _finite_polynomial(self._R, x) and (not _compatible(self._R, x) or x.base_ring().characteristic() == 1):
+        if _finite_polynomial(self._R, x) and x.base_ring().characteristic() == 1:
             return False
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _polynomial_member(self._R, x)
 
 
 class QuotientElement:

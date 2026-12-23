@@ -12,6 +12,7 @@ import math as _m
 import re as _re
 from fractions import Fraction as _Fraction
 import sys as _sys
+from _parents import value_member as _member
 import _display_budget
 from _display_budget import _charge
 
@@ -3311,8 +3312,13 @@ class _SymbolicRing:
         (t + 1)*(t - 1)
     """
 
+    _symbolic_ring = True
+
     def __repr__(self):
         return "Symbolic Ring"
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)

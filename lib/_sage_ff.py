@@ -190,7 +190,7 @@ def _ring_exponent_error(e):
     return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member  # Sage's generic parent methods (defaults)
 class IntegerModRing_(_ParentMethods):
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
@@ -583,11 +583,12 @@ class IntegerModRing_(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError, ZeroDivisionError):
-            return False
+        if isinstance(x, (IntegerMod, FiniteFieldElement)) and x._parent is not self:
+            # (an integer's residue is in every ring whose characteristic meets its own, as in Sage)
+            v = x if isinstance(x, IntegerMod) else _ffsub().prime_value(x)
+            if v is not None:
+                return _m.gcd(x._parent.characteristic(), self.characteristic()) != 1
+        return _member(self, x)
 
     def random_element(self, *args, **kwds):
         """A random element.
@@ -2900,11 +2901,10 @@ class FiniteField_ext(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        if isinstance(x, IntegerMod):
+            # (an integer's residue is in every ring whose characteristic meets its own, as in Sage)
+            return _m.gcd(x._parent.characteristic(), self.characteristic()) != 1
+        return _member(self, x)
 
     def random_element(self, *args, **kwds):
         """A random element.

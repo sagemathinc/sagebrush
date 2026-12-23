@@ -22,6 +22,7 @@ is negative (_element_key).
 """
 
 from fractions import Fraction as _F
+from _parents import polynomial_member as _member
 from _sage_poly import FactorizationOrder
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
@@ -277,12 +278,7 @@ class PolynomialRing_nf_:
             sage: a in R, 1/2 in R, y^2 in R, QQ['z'].gen() in R, "y" in R
             (True, True, True, False, False)
         """
-        if isinstance(x, (str, list, tuple, dict)):
-            return False
-        try:
-            return bool(self(x) == x)
-        except (TypeError, ValueError, ArithmeticError):
-            return False
+        return _member(self, x)
 
     def __getitem__(self, names):
         raise NotImplementedError("iterated polynomial rings over number fields are not available in sagebrush yet")

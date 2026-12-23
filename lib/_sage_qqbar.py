@@ -541,7 +541,7 @@ def _sorted_roots(g, digits=40):
 
 # ------------------------------------------------------------------ the fields
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member  # Sage's generic parent methods (defaults)
 _DEFAULT_ZETA = object()
 
 
@@ -615,9 +615,8 @@ class _AlgebraicField(_ParentMethods):
 
     def __contains__(self, x):
         try:
-            self(x)
-            return True
-        except (TypeError, ValueError, NotImplementedError):
+            return _member(self, x)
+        except NotImplementedError:
             return False
 
     def zero(self):

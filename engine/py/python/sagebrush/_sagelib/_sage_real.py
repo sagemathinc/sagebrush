@@ -1200,7 +1200,7 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
     return _FIELDS[key]
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
@@ -1414,11 +1414,7 @@ class RealField_(_ParentMethods):
         return _to_real(self, x, base)
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _value_member(self, x)
 
     def random_element(self, min=-1, max=1):
         """A random number in [min, max].
@@ -5985,6 +5981,12 @@ class RealIntervalField_:
 
     def __repr__(self):
         return "Real Interval Field with %d bits of precision" % self._prec
+
+    def __contains__(self, x):
+        try:
+            return _member(self, x)
+        except NotImplementedError:
+            return False  # (a symbolic value with no enclosure: I, x)
 
     def is_field(self, proof=True):
         """True.

@@ -65,7 +65,7 @@ def _ipow(x, n):
 
 # ------------------------------------------------------------------ RDF
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
 class RealDoubleField_(_ParentMethods):
     """RDF: real numbers as machine doubles.
 
@@ -216,11 +216,7 @@ class RealDoubleField_(_ParentMethods):
         return RealDoubleElement(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _member(self, x)
 
 
 class RealDoubleElement(float):
@@ -763,6 +759,9 @@ class ComplexDoubleField_(_ParentMethods):
 
     def __repr__(self):
         return "Complex Double Field"
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def _latex_(self):
         return "\\Bold{C}"
