@@ -18,6 +18,7 @@ import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
+import { PMap } from "./core/pmap.mjs";
 import { setKatex, installTables, render, installBeamer, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
 import { itemKey } from "./engine/sagetex.mjs";
@@ -1559,6 +1560,34 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   eng.update(doc, { inputs: { files: ei.files, resolve: ei.resolve, version: 1 } });
   const r2 = eng.update(doc, { inputs: { files: ei2.files, resolve: ei2.resolve, version: 2 } });
   check("input-change-rerenders", r2.stats.mode === "cold" && /\\mathbb ?\{Z\}/.test(r2.chunks.join("")), r2.stats.mode);
+  // A value of the state that is a string is compared as one: \frontmatter made \mainmatter changes every chapter after it
+  // (the text after the edit was kept as it was, its chapters numbered as before)
+  {
+    const doc = (m) => "\\documentclass{book}\n\\begin{document}\n\\chapter{Zero}\nText.\n\n" + m + "\nWords.\n\n\\chapter{One}\nMore.\n\n\\chapter{Two}\nEnd.\n\\end{document}\n";
+    const heads = (r) => r.chunks.join("\n").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").match(/(?:Chapter \d+ )?(?:Zero|One|Two)/g)?.join("; "), cold = (m) => heads(new Engine().update(doc(m), { cold: true }));
+    const e = new Engine(); e.update(doc("\\frontmatter"), { cold: true });
+    const got = ["\\mainmatter", "\\backmatter", "\\mainmatter", "\\frontmatter"].map((m) => heads(e.update(doc(m))));
+    check("string-state-after-an-edit", got[0] === "Chapter 1 Zero; Chapter 2 One; Chapter 3 Two" && got[1] === "Chapter 1 Zero; One; Two" && got[2] === got[0] && got[3] === got[1] && got[0] === cold("\\mainmatter") && got[1] === cold("\\backmatter"), got);
+    // (a \let of a symbol to another; a definition made again in a group, the one before it back after the group)
+    setKatex((src) => src);
+    const seq = (...ds) => { const en = new Engine(), f = (r) => r.chunks.join("\n").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "); let r; ds.forEach((d, i) => { r = en.update("\\documentclass{article}\n\\begin{document}\n" + d + "\n\\end{document}\n", { cold: !i }); }); return [f(r), f(new Engine().update("\\documentclass{article}\n\\begin{document}\n" + ds.at(-1) + "\n\\end{document}\n", { cold: true }))]; };
+    const sym = seq(...["\\vartheta", "\\Theta"].map((x) => "\\section{A}\n\\let\\theta" + x + "\nText.\n\\section{B}\nAngle $\\theta$.")), loc = seq(...[["one", ""], ["two", ""], ["two", " \\thefoo."]].map(([v, u]) => "\\section{A}\n\\def\\thefoo{" + v + "} text\n\\section{B}\n{\\def\\thefoo{x}} text\n\\section{C}\nend" + u));
+    check("symbol-let-after-an-edit", sym[0] === sym[1] && /Theta/.test(sym[0]) && !/vartheta/.test(sym[0]), sym);
+    check("group-restores-the-edited-definition", loc[0] === loc[1] && /end two\./.test(loc[0]), loc);
+    const t0 = performance.now(), sv = new Engine().update("\\documentclass{article}\n\\usepackage{shortvrb}\n\\begin{document}\n" + "\\MakeShortVerb{\\|}\\DeleteShortVerb{\\|}\n".repeat(8000) + "Last\n\\end{document}\n", { cold: true });
+    check("short-verbs-made-again", /Last/.test(sv.chunks.join("")) && performance.now() - t0 < 2500, Math.round(performance.now() - t0));
+    // (what the units after a checkpoint read is kept once for the document, not once for each unit: 200 headings before
+    //  2,000 definitions in groups took 400,000 entries for one edit)
+    {
+      const big = (w) => "\\documentclass{article}\n\\begin{document}\n" + Array.from({ length: 200 }, (_, i) => "\\section*{A}\n" + (i === 5 ? w : "Text") + ".\n").join("\n") + "\n" + Array.from({ length: 2000 }, (_, i) => "{\\def\\thelocal" + String(i).replace(/\d/g, (d) => "abcdefghij"[d]) + "{x}}").join("\n") + "\nEnd.\n\\end{document}\n";
+      const en = new Engine(), add = Set.prototype.add; let n = 0, r; en.update(big("Word"), { cold: true });
+      Set.prototype.add = function (x) { n++; return add.call(this, x); };
+      try { r = en.update(big("Work")); } finally { Set.prototype.add = add; }
+      check("an-edit-keeps-later-reads-once", n < 40000 && r.chunks.join("") === new Engine().update(big("Work"), { cold: true }).chunks.join(""), n);
+    }
+    const s = (v) => PMap.empty().set("k", v);
+    check("string-state-hash", !s("front").hashEquals(s("main")) && s("main").hashEquals(s("ma" + "in")) && !s("").hashEquals(s("x")) && s("a").set("k", "b").hashEquals(s("b")), "");
+  }
 }
 
 // ---- starred references, hyperref's \ref*{key} (and \pageref*, \autoref*, \nameref*, cleveref's \cref*): the same text
