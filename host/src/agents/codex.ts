@@ -36,6 +36,8 @@ type Proc = {
   turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
   /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
   claims: number;
+  /** its thread replaced one that was lost: the next turn's message is made again for it */
+  anew?: boolean;
   /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
    *  read once its thread is known, then emptied */
   lives: (() => boolean)[];
@@ -75,6 +77,8 @@ export type CodexOptions = {
   kept?: (chat: string) => { file: string; rel: string } | null;
   onRollout?: (chat: string, file: string, rel: string) => void;
   onRateLimit?: (account: string, info: unknown) => void;
+  /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
+  onCompact?: (chat: string) => void;
   /** the conversation's chosen model and thinking level (turn/start's model and effort) */
   opts?: (chat: string) => { model?: string; effort?: string };
 };
@@ -199,6 +203,8 @@ export class CodexDriver {
       // (a passing failure (a busy database, a stopped process) keeps the conversation's thread: the turn fails and says
       //  why, and the next one tries again; only a thread Codex no longer has is replaced)
       if (r?.error && !NO_THREAD_RE.test(String(r.error.message ?? ""))) throw new Error(`Couldn't resume the conversation's Codex thread: ${String(r.error.message ?? "error")}`);
+      // (a new thread for a conversation that had one: what its agent was told before is gone)
+      if (r?.error) { me.anew = true; try { this.o.onCompact?.(chat); } catch {} }
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
       const thread = r.result?.thread?.id;
@@ -228,8 +234,9 @@ export class CodexDriver {
   }
 
   /** A turn: `prompt` to the conversation's thread, its events to `emit`. A turn asked for while another runs in the
-   *  same conversation waits for it to end. */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }): Turn {
+   *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has
+   *  nothing of what the conversation was given before). */
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string): Turn {
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
@@ -304,6 +311,7 @@ export class CodexDriver {
         end("error", words);
       }
     };
+    const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
     const hooks: Hooks = {
       end: (outcome, message) => finish(outcome === "error" ? "failed" : outcome, message),
       onNote(m) {
@@ -334,6 +342,7 @@ export class CodexDriver {
           }
           else if (TOOLISH.has(it.type)) { if (!calls.has(it.id)) reads.work(); if (it.type !== "webSearch") reads.step(); }
           if (it.type === "agentMessage" && it.text) text(`codex:${mine?.thread ?? "t"}:${it.id}`, it.text);
+          else if (it.type === "contextCompaction") compacted();
           else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) emit({ type: "thinking_delta", text: r }); }
           else if (TOOLISH.has(it.type)) {
             toolStarted(it.id, label(it), what(it));
@@ -391,7 +400,10 @@ export class CodexDriver {
         }
         mine = me;
         me.turn = hooks;
-        await start(prompt);
+        // (its thread was lost: the message again, with what the new one hasn't been told)
+        const lost = me.anew;
+        me.anew = false;
+        await start(lost && anew ? anew() : prompt);
       } catch (e: any) { end(this.stopped ? "interrupted" : "error", `Couldn't start Codex: ${e?.message ?? e}`); }
     };
     this.last.set(chat, slot);

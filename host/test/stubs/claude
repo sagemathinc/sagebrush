@@ -7,6 +7,7 @@
 //               the rest ("slow fail …" fails after the wait)
 //   "fail …"    the result is an error
 //   "limit …"   a rate-limit event (rejected), then an error result
+//   "compact …" its context is compacted before the reply
 //   "crash"     a line on stderr, then it exits 3 with no result
 //   "think …"   a thinking block before the text
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
@@ -52,6 +53,7 @@ async function handle(text) {
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
   if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text }) + "\n");
+  if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text.startsWith("slow")) await sleep(1500);
   const rest = text.replace(/^slow\s*/, "");

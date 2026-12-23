@@ -59,8 +59,8 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
   like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
   fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
   finds no outcome after it reports it `possibly_delivered` and doesn't run it again;
-- or else is queued (`queued`). Queued messages run together as the next turn when this one ends, before anything
-  sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
+- or else is queued (`queued`). Queued messages run together as the next turn when this one ends (one of Claude
+  Code's own commands, `/compact`, in a turn of its own: its line has `command`), before anything sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 
 If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.

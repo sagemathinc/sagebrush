@@ -65,6 +65,8 @@ const same = (r, path, missing = false) => r.ok && r.path === path && r.missing 
 {
   const o = systemText(null);
   ok(!/address|This computer is called|Found on the PATH|sensor_propose|chat_read/.test(o) && /ask_person/.test(o) && /memory_search/.test(o), "an open model is told nothing of this computer, nor of addresses its own file tools don't take", o);
+  const few = systemText(null, (t) => ["ask_person", "memory_write"].includes(t)), none = systemText(null, () => false);
+  ok(!/memory_index|memory_search|memory_read|watch tool|index of them/.test(few) && /\(memory_write\)/.test(few) && !/ask_person|memory|watch/.test(none), "…nor of a tool it hasn't got", [few, none]);
   const t = systemText({ place: "lite", home: "/home/me", work: "/home/me", found: ["sage", "R"] });
   ok(/called lite\b/.test(t) && t.includes("lite:~/notes.txt") && t.includes("sage, R.") && !t.includes("You start in"), "told: the computer's name, how a file is named, the programs found");
   ok(["ask_person", "withdraw_question", "memory_search", "watch", "sensor_propose", "chat_read", "send_message"].every((n) => t.includes(n)), "…and each of the host's kinds of tools");

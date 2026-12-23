@@ -112,17 +112,29 @@ const m = C.create("claude", "asks"), id = m.id;
   C.send(id, { id: "m3", text: "and on" }); await idle(id);
   ok(given().at(-1) === "and on", "…once", given().at(-1));
   await verb("chat.dismiss", { conversation: id, question: "q4" });
-  C.send(id, { id: "s2", text: "slow again" }); await idle(id);
+  C.send(id, { id: "m3b", text: "/context" }); await idle(id);
+  ok(given().at(-1) === "/context", "a command of the agent's own program goes as it is: the note waits for the next message", given().at(-1));
+  C.send(id, { id: "s2", text: "slow again" }); await until(() => given().at(-1).startsWith("slow again"));
+  // (commands sent meanwhile: into the turn as it is; or queued, each a turn of its own, in the order it all came)
+  await ask(id, [{ question: "Which hat?" }]); await verb("chat.dismiss", { conversation: id, question: "q5" });
+  ok(C.send(id, { id: "k0", text: " /context", steer: true, context: { v: 1 } }) === "delivered", "a command steered into a turn");
+  const was = given().length;
+  for (const [i, text] of ["and this", "this too", "/compact", "/model opus", "/etc/hosts is wrong"].entries()) C.send(id, { id: `k${i + 1}`, text });
+  await until(() => given().length >= was + 5);
+  await idle(id);
+  const out = given().slice(-5);
+  ok(out[0] === " /context" && /^and this\n\nthis too\n\n\[The person closed your question q5/.test(out[1]) && out[2] === "/compact" && out[3] === "/model opus" && out[4] === "/etc/hosts is wrong", "a command goes alone and as it is, steered or queued; the messages around it, and the note, in turns of their own", out);
+  ok(evs(id, "chat.receipt").filter((e) => /^k[1-5]$/.test(e.params.id) && e.params.state === "started").map((e) => e.params.turn_id).filter((x, i, a) => a.indexOf(x) === i).length === 4, "…each with its receipt");
   restart();
   C.send(id, { id: "m4", text: "later" }); await idle(id);
-  ok(given().at(-2).includes("Which colour 'exactly'?") && given().at(-1) === "later", "…and not again after a restart", given().slice(-2));
+  ok(given().find((x) => x.startsWith("slow again")).includes("Which colour 'exactly'?") && given().at(-1) === "later", "…and not again after a restart", given().slice(-2));
 }
 {
   // ---- the agent takes one back
   await ask(id, [{ question: "Is it raining?" }]);
-  const w = await tools.call(id, "withdraw_question", { id: "q5" });
+  const w = await tools.call(id, "withdraw_question", { id: "q6" });
   ok(!w.isError && open(id) === "" && evs(id, "chat.dismiss").at(-1).params.by === "agent", "withdraw_question: no longer waits for the person", w.text);
-  ok((await tools.call(id, "withdraw_question", { id: "q5" })).isError && (await tools.call(id, "withdraw_question", { id: "nope" })).isError, "…again, or an unknown id: an error that says so");
+  ok((await tools.call(id, "withdraw_question", { id: "q6" })).isError && (await tools.call(id, "withdraw_question", { id: "nope" })).isError, "…again, or an unknown id: an error that says so");
   C.send(id, { id: "m5", text: "plain" }); await idle(id);
   ok(given().at(-1) === "plain", "…and it isn't told of its own withdrawal");
 }
@@ -453,6 +465,27 @@ for (const [text, now] of [["quiet", "|"], ["quiet one", "q2|"]]) {
   rmSync(HOLD);
   C.send(k, { id: "s3", text: "hello again" }); await idle(k);
   ok(was === "q2" && open(k) === "q2", "the log full as an answer's turn starts: its question is open again, at once and in the log", [was, open(k)]);
+}
+{
+  // ---- a folder of this computer's isn't a command, nor is a dropped one's id sent again to another agent
+  const y = C.create("claude", "y").id;
+  await ask(y, [{ question: "Which sock?" }, { question: "Which glove?" }]); await verb("chat.dismiss", { conversation: y, question: "q1" });
+  C.send(y, { id: "y1", text: "/tmp is full, clean it up" }); await idle(y);
+  ok(/^\/tmp is full, clean it up\n\n\[The person closed your question q1/.test(given().at(-1)), "a message that starts with a folder of this computer's carries the note", given().at(-1));
+  C.send(y, { id: "y2", text: "slow" }); C.send(y, { id: "y3", text: "/status" }); C.interrupt(y); await idle(y);
+  await verb("chat.dismiss", { conversation: y, question: "q2" });
+  C.set(y, { agent: "codex" });
+  const said = () => evs(y, "turn.event").filter((e) => e.params.agent === "codex").map((e) => e.params.event?.text ?? "").join("|");
+  C.send(y, { id: "y3", text: "/status" }); await idle(y); C.send(y, { id: "y4", text: "and then" }); await idle(y);
+  ok(said().split("closed your question q2").length === 2 && /codex reply to: and then\|*$/.test(said()), "a dropped command sent again to another agent: an ordinary message, and the note once", said());
+}
+{
+  // ---- a Codex message that looks like a command is words like any other: the note goes with it
+  const x = C.create("codex", "x").id;
+  await ask(x, [{ question: "Which shoe?" }]); await verb("chat.dismiss", { conversation: x, question: "q1" });
+  C.send(x, { id: "x1", text: "/status is the route to check" }); await idle(x);
+  const said = evs(x, "turn.event").map((e) => e.params.event?.text ?? "").join("");
+  ok(/\/status is the route to check\n\n\[The person closed your question q1/.test(said) && !evs(x, "chat.message").at(-1).params.command, "Codex: a message that starts with a slash carries the note", said);
 }
 ok(differed === null, "after every turn, what the host held was what a restart would read from the log", differed);
 C.stopAll();

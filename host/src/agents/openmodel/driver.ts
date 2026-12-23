@@ -27,8 +27,8 @@ export type OpenModelOptions = {
   dir(chat: string): string;
   /** the conversation's tools for a model (strict or not; the reaches the person allowed it), and what it's told of them */
   tools(chat: string, strict: boolean, m: ModelEntry): { tools: Tools; specs: ToolSpec[] };
-  /** the host's standing instructions to its agents */
-  standing: string;
+  /** the host's standing instructions to its agents, or what makes them for a model with these tools */
+  standing: string | ((tools: ReadonlySet<string>) => string);
   hostName: string;
   /** whether this model is strict now (its own choice, and the host's) */
   strict(m: ModelEntry): boolean;
@@ -145,7 +145,7 @@ export class OpenModelDriver {
     for (const t of [...this.live]) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
   }
 
-  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string): Turn {
     const ac = new AbortController();
     const steers: Steer[] = [];
     let finish!: (o: string) => void, began = false;
@@ -216,7 +216,7 @@ export class OpenModelDriver {
     const given = this.o.tools(chat, strict, m), specs = given.specs;
     // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)
     const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
-    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: this.o.standing, small: isSmall(m), strict });
+    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m), strict });
     // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
     let runs = 0, tin = 0, tout = 0, cost = 0, prefillMs = 0, decodeMs = 0, inSp = 0, outSp = 0;
     const msgId = (turn: number) => `om${runs}-${turn}-${turnId.slice(-6)}`;

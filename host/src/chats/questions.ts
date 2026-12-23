@@ -15,6 +15,8 @@
 // (A question from a host before ids were kept has none in the log: it's given its number, and, as it was then, the
 //  person's next message closes it (if that reaches the agent), or the next question.)
 
+import { existsSync } from "node:fs";
+
 export type QuestionOption = { label: string; description?: string };
 export type Asked = { text: string; title?: string; options?: QuestionOption[]; multiple?: boolean };
 export type Question = Asked & { id: string; at: number; turn?: string };
@@ -61,12 +63,20 @@ export function inShort(q: Pick<Question, "text" | "title">, max = 160): string 
 }
 /** What the agent is given for the person's answer. */
 export const answerText = (q: Question, answer: string) => `[The person's answer to your question ${q.id}, "${inShort(q)}"]\n${answer}`;
+/** Whether a message to Claude Code is a command of its own ("/compact", "/model opus"), which takes all of the message
+ *  as its own: nothing is added to it, and it goes alone. A path isn't one ("/tmp/x is missing", nor "/tmp is full": a
+ *  folder of this computer's, which is how Claude Code itself tells them apart). (The other agents' programs take such a
+ *  message as ordinary words.) */
+export function isCommand(message: string): boolean {
+  const name = /^\s*\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(message)?.[1];
+  return !!name && !existsSync(`/${name}`);
+}
 /** What it's told, with the next message it gets, of the questions closed without an answer. */
 export const dismissedNote = (qs: readonly Question[]) => (qs.length ? `\n\n[The person closed ${qs.length === 1 ? "your question" : "your questions"} ${qs.map((q) => `${q.id}, "${inShort(q, 80)}"`).join("; ")}, without an answer: use your own judgement there.]` : "");
 
 type Ev = { t: number; method: string; params: Record<string, unknown> };
 /** the events of a turn that show its agent at work (so it has what it was given before them) */
-const WORK = new Set(["text_delta", "thinking_delta", "message_revised", "tool_call_started", "tool_call_finished", "artifact"]);
+export const WORK = new Set(["text_delta", "thinking_delta", "message_revised", "tool_call_started", "tool_call_finished", "artifact"]);
 const num = (id: string) => Number(id.slice(1));
 const pick = (p: Record<string, unknown>, id: string, at: number): Question => ({
   id, text: String(p.text), ...(p.title ? { title: p.title as string } : {}), ...(p.options ? { options: p.options as QuestionOption[] } : {}), ...(p.multiple ? { multiple: true } : {}), at,
@@ -87,6 +97,8 @@ export class Questions {
   private untold: { q: Question; by?: string }[] = [];
   /** the messages a turn was given, not yet known to be with its agent; true: sent into it as it ran */
   private given = new Map<string, Map<string, boolean>>();
+  /** the messages that are a command: nothing goes with them */
+  private commands = new Set<string>();
   /** the last turn that ended, and whether it completed (a message's receipt can come after its turn's last event) */
   private ended: { turn: string; completed: boolean } | null = null;
 
@@ -111,6 +123,7 @@ export class Questions {
       const q = this.close(p.question);
       if (q && p.by !== "agent") this.untold.push({ q });
     } else if (e.method === "chat.message" && id !== undefined) {
+      if (p.command === true) this.commands.add(id); else this.commands.delete(id);
       this.failed.delete(id);
       if (typeof p.answers === "string") { const q = this.close(p.answers); if (q) this.sent.set(id, [q]); }
       else if (p.author === "person") { const qs = this.closeOld(); if (qs.length) this.sent.set(id, qs); }
@@ -180,7 +193,7 @@ export class Questions {
   }
   /** A message given to a turn (`into`: as it ran), with what the agent hasn't been told. */
   private give(id: string, turn: string, into: boolean) {
-    for (const x of this.untold) x.by ??= id;
+    if (!this.commands.has(id)) for (const x of this.untold) x.by ??= id;
     this.given.set(turn, (this.given.get(turn) ?? new Map()).set(id, into));
     if (this.ended?.turn === turn) this.verdict(turn, this.ended.completed);
   }
@@ -195,5 +208,6 @@ export class Questions {
     for (const q of this.sent.get(id) ?? []) this.settled(q);
     this.untold = this.untold.filter((x) => x.by !== id);
     this.back(id);
+    this.commands.delete(id);
   }
 }
