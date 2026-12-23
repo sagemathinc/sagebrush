@@ -924,7 +924,7 @@ class PolynomialRing_(_ParentMethods):
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, (list, tuple)):
-            f = Polynomial(self, list(_numbers(x, self._base)))
+            f = Polynomial(self, _numbers(list(x), self._base))
             if f.parent() is not self:
                 raise TypeError("no conversion of this rational to integer")
             return f
