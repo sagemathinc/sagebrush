@@ -166,7 +166,7 @@ async function sequence(seed, trace) {
     tab.pairing = p;
     if (A.mute) c.lossy = true;
     // (a tab from before the chat had an agent, while another tab used it: it doesn't know there is a log to ask for)
-    if (A.log.length && !tab.s.marked(tab.s.current())) c.lossy = c.unknowing = blind = backlog = true;
+    if (A.seq && !tab.s.marked(tab.s.current())) c.lossy = c.unknowing = blind = backlog = true;
     tab.s.resume();
   };
   const heard = () => { const m = conn?.up.shift(); if (m) agentHears(...m); };
