@@ -1342,7 +1342,64 @@ section("places-as-tex", () => {
     ["\\tikzset{every node/.style={text width=2cm,draw}}\\coordinate (n) at (1,1);\\draw (0,60pt)--(n);", [-0.2, 28.25, 28.65, 60.2], {"n": [28.45, 28.45]}],
     ["\\tikzset{every node/.style={xshift=5pt,diamond}}\\coordinate (n) at (1,1);\\draw (0,60pt)--(n);", [-0.2, 28.25, 33.65, 60.2], {"n": [33.45, 28.45]}],
     ["\\tikzset{every node/.style={shape=star}}\\coordinate (n) at (1,1);\\draw (0,60pt)--(n);", [-0.2, 28.25, 28.65, 60.2], {"n": [28.45, 28.45]}],
-    ["\\tikzset{fancy/.style={diamond,xshift=3pt},every node/.style={fancy}}\\path (0,0) -- (1,1) coordinate[midway] (n);", [0, 0, 28.45, 28.45], {"n": [17.23, 14.23]}]];
+    ["\\tikzset{fancy/.style={diamond,xshift=3pt},every node/.style={fancy}}\\path (0,0) -- (1,1) coordinate[midway] (n);", [0, 0, 28.45, 28.45], {"n": [17.23, 14.23]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle -| (40pt,40pt) node[near start] (n) {} node[near end] (m) {};", [9.8, -10.2, 110.2, 40.2], {"n": [25, 3], "m": [40, 21.5]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle -- (40pt,40pt) -- cycle node[midway] (n) {} coordinate (m);", [9.8, -10.2, 110.2, 40.2], {"n": [64.9, 21.91], "m": [89.8, 3.82]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -- plot coordinates {(30pt,3pt) (40pt,40pt)} node[midway] (n) {} coordinate (m);", [9.8, -10.2, 110.2, 40.2], {"n": [25, 10], "m": [40, 40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle -- (40pt,40pt) node[midway] (n) {} coordinate (m);", [3.8, -10.2, 110.2, 40.2], {"n": [24.5, 20], "m": [40, 40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle -- (b) node[midway] (n) {} -- (5pt,-20pt) coordinate (m);", [9.8, -40.2, 110.2, 30.2], {"n": [64.9, 7.02], "m": [10, -40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle -- plot coordinates {(30pt,3pt) (40pt,40pt)} node[midway] (n) {} coordinate (m);", [19.8, -10.2, 110.2, 80.2], {"n": [30, 18], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle rectangle (40pt,40pt) node[midway] (n) {} coordinate (m);", [19.8, -10.2, 179.8, 80.2], {"n": [129.8, 50.2], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -- (40pt,40pt) node[midway] (n) {} coordinate (m);", [19.8, -10.2, 110.2, 80.2], {"n": [80, 70], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle +(3pt,3pt) node (n) {} -- +(5pt,0) coordinate (m);", [19.8, -10.2, 110.2, 69.33], {"n": [86, 66], "m": [90, 60]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (b) -- cycle circle (5pt) -- (40pt,40pt) node[midway] (n) {} coordinate (m);", [19.8, -10.2, 210.2, 80.2], {"n": [140, 40], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle -- ++(0,20pt) node[midway] (n) {} coordinate (m);", [7.8, -10.2, 110.2, 40.2], {"n": [36, 20], "m": [36, 40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle to (40pt,40pt) coordinate (n) coordinate (m);", [7.8, -10.2, 110.2, 80.2], {"n": [80, 80], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[shift={(9pt,4pt)}] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle to (40pt,40pt) coordinate (n) coordinate (m);", [18.8, -10.2, 110.2, 44.2], {"n": [49, 44], "m": [49, 44]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[shift={(9pt,4pt)}] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle node[below] (n) {} coordinate (m);", [18.8, -10.2, 110.2, 22.8], {"n": [38, 19.47], "m": [38, 23]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[shift={(9pt,4pt)}] (10pt,3pt) -- (b) -- cycle -| (40pt,40pt) node[near start] (n) {} node[near end] (m) {};", [18.8, -10.2, 110.2, 44.2], {"n": [79, 4], "m": [49, 24]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[shift={(9pt,4pt)}] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle -- (40pt,40pt) -- cycle node[midway] (n) {} coordinate (m);", [12.8, -10.2, 110.2, 44.2], {"n": [34, 25.5], "m": [27, 8]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rotate=30] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle -- cycle node[midway] (n) {} coordinate (m);", [1.45, -10.2, 110.2, 23.19], {"n": [4.78, 8.88], "m": [2.4, 10.16]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rotate=30] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -- (b) node[midway] (n) {} -- (5pt,-20pt) coordinate (m);", [0.96, -15.02, 110.2, 23.19], {"n": [43.41, 13.64], "m": [14.33, -14.82]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rotate=30] (10pt,3pt) -- (b) -- cycle rectangle (40pt,40pt) node[midway] (n) {} coordinate (m);", [6.96, -10.2, 110.2, 84.84], {"n": [50.62, 52.32], "m": [14.64, 54.64]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rotate=30] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle +(3pt,3pt) node (n) {} -- +(5pt,0) coordinate (m);", [1.88, -10.2, 110.2, 23.19], {"n": [5.6, 11.89], "m": [8.83, 10.29]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[xshift=5pt,scale=1.5,rotate=20] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle node[below] (n) {} coordinate (m);", [17.36, -10.2, 131.58, 55.06], {"n": [128.25, 51.73], "m": [128.25, 55.26]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[xshift=5pt,scale=1.5,rotate=20] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -| (40pt,40pt) node[near start] (n) {} node[near end] (m) {};", [11.2, -10.2, 110.2, 77.1], {"n": [35.05, 61.07], "m": [43.07, 70.84]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[xshift=5pt,scale=1.5,rotate=20] (10pt,3pt) -- (b) -- cycle -- (40pt,40pt) -- cycle node[midway] (n) {} coordinate (m);", [17.36, -10.2, 110.2, 77.1], {"n": [70.44, 38.45], "m": [145.97, 51.31]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[xshift=5pt,scale=1.5,rotate=20] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle -- plot coordinates {(30pt,3pt) (40pt,40pt)} node[midway] (n) {} coordinate (m);", [9.02, -10.2, 110.2, 77.1], {"n": [21.53, 20.38], "m": [40.86, 76.9]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[yscale=-1] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle -- (b) node[midway] (n) {} -- (5pt,-20pt) coordinate (m);", [4.8, -30.2, 110.2, 20.2], {"n": [89.8, 3.82], "m": [5, 20]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[yscale=-1] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle rectangle (40pt,40pt) node[midway] (n) {} coordinate (m);", [9.8, -40.2, 110.2, 15.2], {"n": [30, -12.5], "m": [40, -40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[yscale=-1] (10pt,3pt) -- (b) -- cycle +(3pt,3pt) node (n) {} -- +(5pt,0) coordinate (m);", [9.8, -10.2, 110.2, 10.2], {"n": [103, -3], "m": [105, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[x=2cm,y=-1cm] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle node[below] (n) {} coordinate (m);", [6.67, -10.2, 110.2, 15.2], {"n": [10, -0.53], "m": [10, 3]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[x=2cm,y=-1cm] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle -| (40pt,40pt) node[near start] (n) {} node[near end] (m) {};", [9.8, -10.2, 110.2, 40.2], {"n": [64.9, 3.82], "m": [40, 21.91]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[x=2cm,y=-1cm] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -- (40pt,40pt) -- cycle node[midway] (n) {} coordinate (m);", [9.8, -10.2, 110.2, 40.2], {"n": [30, 27.5], "m": [20, 15]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[x=2cm,y=-1cm] (10pt,3pt) -- (b) -- cycle -- plot coordinates {(30pt,3pt) (40pt,40pt)} node[midway] (n) {} coordinate (m);", [9.8, -10.2, 110.2, 40.2], {"n": [100, 0], "m": [40, 40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rounded corners] (0,0) -- (2,0) -- (2,1) -- cycle node[below] (n) {A} -| (3,2);", [-7.08, -13.7, 110.2, 57.11]],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rounded corners] (0,0) circle (1) -- (3,2) -- (0,3);", [-28.65, -28.65, 110.2, 85.56]],
+    ["\\draw[scale=2] (1,1) +(1,0) -- +(0,1) coordinate (n);", [56.71, 56.71, 114.01, 114.01], {"n": [56.91, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) -- ++(0,1) -- +(1,1) coordinate (n);", [56.71, 56.71, 114.01, 170.92], {"n": [113.81, 170.72]}],
+    ["\\draw[scale=2] (1,1) ++(1,0) -- +(0,1) coordinate (n);", [56.71, 56.71, 114.01, 114.01], {"n": [113.81, 113.81]}],
+    ["\\draw[scale=2] (1,1) -- +(1,0) +(0,1) -- (0,0) coordinate (n);", [-0.2, -0.2, 114.01, 114.01], {"n": [0, 0]}],
+    ["\\draw (1,1) +(1,0) circle (3pt) +(0,1) coordinate (n);", [28.25, 25.25, 60.11, 57.11], {"n": [28.45, 56.91]}],
+    ["\\draw[scale=2] (1,1) +(1,0) circle (3pt) +(0,1) coordinate (n);", [56.71, 50.71, 120.01, 114.01], {"n": [56.91, 113.81]}],
+    ["\\draw (1,1) +(1,0) rectangle +(2,2) +(0,1) coordinate (n);", [28.25, 28.25, 85.56, 85.56], {"n": [28.45, 56.91]}],
+    ["\\draw[scale=2] (1,1) +(1,0) rectangle +(2,2) +(0,1) coordinate (n);", [56.71, 56.71, 170.92, 170.92], {"n": [56.91, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) -- +(0,1) -- cycle coordinate (n);", [56.71, 56.71, 114.01, 114.01], {"n": [227.62, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) arc (0:90:5pt) -- +(1,1) coordinate (n);", [56.71, 56.71, 160.92, 124.01], {"n": [160.72, 123.81]}],
+    ["\\draw (1,1) +(1,0) grid +(1,1) +(0,3) coordinate (n);", [28.25, 28.25, 57.11, 114.01], {"n": [28.45, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) grid +(1,1) +(0,3) coordinate (n);", [56.71, 56.71, 114.01, 227.82], {"n": [56.91, 227.62]}],
+    ["\\draw (1,1) +(1,0) to +(1,1) -- +(0,3) coordinate (n);", [28.25, 28.25, 57.11, 114.01], {"n": [28.45, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) to +(1,1) -- +(0,3) coordinate (n);", [56.71, 56.71, 114.01, 227.82], {"n": [56.91, 227.62]}],
+    ["\\draw[scale=2] (1,1) +(1,0) plot coordinates {(0,0) (1,3)} -- +(0,3) coordinate (n);", [-0.2, -0.2, 114.01, 341.63], {"n": [56.91, 341.43]}],
+    ["\\draw[scale=2] (0,0) -- (1,0) -- (1,1) -- cycle circle (3pt);", [-6.2, -6.2, 57.11, 57.11]],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle node[below] (n) {A};", [56.71, -13.7, 120.89, 57.11], {"n": [113.81, -6.95]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle -- ++(0,1) node (n) {A};", [56.71, -0.2, 120.89, 63.66], {"n": [113.81, 56.91]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle to[bend left] (3,3) coordinate (n);", [56.71, -0.2, 170.92, 170.92], {"n": [170.72, 170.72]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle coordinate (n) (3,0) -- (4,0);", [56.71, -0.2, 227.82, 57.11], {"n": [113.81, 0]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle grid (3,1) coordinate (n);", [56.71, -0.2, 170.92, 57.11], {"n": [170.72, 56.91]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle -- cycle coordinate (n);", [56.71, -0.2, 114.01, 57.11], {"n": [113.81, 0]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- node[above] (n) {} cycle;", [56.71, -0.2, 114.01, 6.87], {"n": [85.36, 3.53]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle |- (5,5) coordinate (n);", [56.71, -0.2, 284.73, 284.73], {"n": [284.53, 284.53]}]];
   const bad = [];
   for (const [src, t, at = {}] of ROWS) {
     try {
@@ -1354,7 +1411,7 @@ section("places-as-tex", () => {
       }
     } catch (e) { bad.push([src, e.why ?? e.message]); }
   }
-  check("places-as-tex", bad.length === 0 && ROWS.length === 195, [bad.length, bad]);
+  check("places-as-tex", bad.length === 0 && ROWS.length === 252, [bad.length, bad]);
   // (an elbow's line stops at a node's border at either end, a turned one too: its first and last points in the PDF)
   const TN = "\\node[minimum width=40pt,minimum height=20pt,rotate=90] (n) {};";
   const el = [["(100pt,50pt) -| (n)", [100, 50], [0, 20.2]], ["(100pt,50pt) |- (n)", [100, 50], [10.2, 0]], ["(n) -| (100pt,50pt)", [10.2, 0], [100, 50]], ["(n) |- (100pt,50pt)", [0, 20.2], [100, 50]]]
@@ -1407,7 +1464,8 @@ section("coordinate-every-node-unseen", () => {
   //  show does, and so does the coordinate's own shape)
   const P = (o, c) => named("\\tikzset{every node/.style={" + o + "}}\\coordinate" + c + " (n) at (1,1);\\draw (0,0) -- (n);");
   check("coordinate-every-node-unseen", P("diamond,draw", "") === null && P("text width=2cm", "") === null && /diamond/.test(P("diamond", "[draw,circle]") ?? "") && /pin/.test(P("pin=above:x", "") ?? "")
-    && ["\\path -- cycle;", "\\draw -| (1,1);"].every((s) => /before it starts/.test(named(s) ?? "")), null);
+    && ["\\path -- cycle;", "\\draw -| (1,1);"].every((s) => /before it starts/.test(named(s) ?? ""))
+    && /arc right after a cycle/.test(named("\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle arc (0:90:5pt);") ?? ""), null);
 });
 section("olive", () => {
   // (olive is cmyk (0, 0, 1, 0.5) in xcolor, so a mix it starts is mixed in cmyk)

@@ -698,7 +698,7 @@ class Picture {
       if (lift) { segs.push(["M", cur]); lift = false; }
       if (curNode) start = open = apply(inverse(st.m), this.border(curNode, nd ? nd.c : apply(st.m, to)));
     };
-    const move = (p, nd) => { const sg = ["M", p]; segs.push(sg); lift = false; if (nd) vnode.set(sg, nd); cur = ref = open = p; if (!nd) start = p; curNode = nd || null; this.count(); };
+    const move = (p, nd) => { const sg = ["M", p]; segs.push(sg); lift = false; if (nd) vnode.set(sg, nd); cur = open = p; if (!nd) start = p; curNode = nd || null; this.count(); };
     const line = (p, nd) => { if (!cur) fail("a path that draws before it starts"); leave(p, nd); const sg = ["L", p]; segs.push(sg); if (nd) vnode.set(sg, nd); along = way(sg, ["L", cur, p]); cur = p; curNode = nd || null; this.count(); };
     const curve = (c1, c2, p, nd) => { leave(c1); const sg = ["C", c1, c2, p]; segs.push(sg); if (nd) vnode.set(sg, nd); along = way(sg, ["C", cur, c1, c2, p]); cur = p; curNode = nd || null; this.count(); };
     // (an arc, a plot, a circle or a grid at a node's name starts at the node's centre)
@@ -801,13 +801,15 @@ class Picture {
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
         i += 2;
         i = inline(i);
-        if (isWord(toks, i, "cycle") || isWord(toks, i, "cyclenode")) {
+        if (/^cycle(?![a-z])|^cycle(node|coordinate|to|arc|circle|ellipse|rectangle|grid|plot)/.test(toks.slice(i, i + 16).map((t) => (t.t === "ch" ? t.v : " ")).join(""))) {
+          // (the point after it: TikZ reads the start's place on the page as a point of the picture, so a scaled or turned
+          //  picture moves it once more; the pen stays at the start (pdflatex 3.1.11a, measured))
           // (its way: to where the part starts; from a node's name, that node's centre)
           if (!cur) fail("a path that draws before it starts");
           if (curNode) start = open = cur;
           if (curNode || lift) segs.push(["M", cur]);
           lift = false;
-          along = way(null, ["L", cur, start ?? [0, 0]]); segs.push(["Z"]); cur = ref = open; curNode = null; this.count(); placeInline(); i += 5; continue;
+          along = way(null, ["L", cur, start ?? [0, 0]]); cur = ref = apply(st.m, open); segs.push(Object.assign(["Z"], { cur })); curNode = null; this.count(); placeInline(); i += 5; continue;
         }
         if (isPlot(toks, i)) { const was = along, from = (centred(), start); i = plot(i + 4, true); along = was; start = from; continue; }
         const q = coordAt(i); if (!q) fail("-- without the point after it");
@@ -866,7 +868,7 @@ class Picture {
         if (!cur) fail("a circle with nothing before it");
         const ctr = cur, was = along, from = (centred(), start);
         ellipseArc(ctr, rx, ry, 0, 360).forEach((s, k) => { if (k === 0) move(s[0]); else { curve(s[0], s[1], s[2]); segs[segs.length - 1].ell = true; } });
-        segs.push(["Z"]); cur = ref = open = ctr; start = from; along = was; lift = true;
+        segs.push(["Z"]); cur = open = ctr; start = from; along = was; lift = true;
         continue;
       }
       if (isWord(toks, i, "arc")) {
@@ -893,6 +895,8 @@ class Picture {
         } else fail("arc without its angles and radius");
         if ([a0, a1, rx, ry].some((x) => x === undefined)) fail("an arc without its start, end or radius");
         if (!cur) fail("an arc with nothing before it");
+        // (TeX bends it from the point before the closing line)
+        if (segs[segs.length - 1]?.cur) fail("an arc right after a cycle");
         centred();
         // (the angles brought near 0, by whole turns: cos and sin keep their precision)
         { const turn = a0 - (((a0 % 360) + 360) % 360); a0 -= turn; a1 -= turn; }
@@ -1003,7 +1007,7 @@ class Picture {
     let prev = null, prevNode = null, open = null, at = null;
     for (const sg of segs) {
       if (sg[0] === "M") { out.push(sg); open = at = prev = sg[1]; prevNode = vnode.get(sg) || null; continue; }
-      if (sg[0] === "Z") { out.push(sg); at = prev = open; prevNode = null; continue; }
+      if (sg[0] === "Z") { out.push(sg); at = prev = sg.cur ?? open; prevNode = null; continue; }
       const end = sg[sg.length - 1], endNode = vnode.get(sg) || null;
       let b = end;
       if (prevNode) {
@@ -1711,12 +1715,14 @@ function roundCorners(segs, r) {
     return [["L", p1], ["C", [(p1[0] + 2 * b[0]) / 3, (p1[1] + 2 * b[1]) / 3], [(p2[0] + 2 * b[0]) / 3, (p2[1] + 2 * b[1]) / 3], p2]];
   };
   const n = segs.length, first = segs.ring && n > 3 ? corner(segs[n - 3][1], segs[0][1], segs[1][1]) : null;
+  let open = null;   // (where the part being drawn starts: the pen after its Z)
   for (let k = 0; k < n; k++) {
-    const s = segs[k], next = segs[k + 1];
+    const s = segs[k], next = segs[k + 1], prev = segs[k - 1];
+    if (s[0] === "M") open = s[1];
     if (k === 0 && first) { out.push(["M", first[1][3]]); continue; }
     if (first && k === n - 2) { out.push(...first); continue; }
     if (s[0] === "L" && next && next[0] === "L" && k > 0) {
-      const rc = corner(end(segs[k - 1]), s[1], next[1]);
+      const rc = corner(prev[0] === "Z" ? open : end(prev), s[1], next[1]);
       if (rc) { out.push(...rc); continue; }
     }
     out.push(s);
