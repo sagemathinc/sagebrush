@@ -200,6 +200,13 @@ def a():
     W(b'one\ntwo\n'); f=open('p','a+'); f.seek(0); r=f.readline(),f.tell(),f.read(),f.tell(); f.write('x'); r+=f.tell(),; f.close(); return r,B()
 t('a+ tells after reading', a)
 def a():
+    r=[]
+    for e in ('utf-8','latin-1','utf16','cp1252'):
+        r.append((codecs.getwriter(e) is codecs.getwriter(e), codecs.getreader(e) is codecs.getreader(e), codecs.getwriter(e) is codecs.getwriter('ascii')))
+        with codecs.open('p','w+',e) as f: r.append((isinstance(f.writer,codecs.getwriter(e)), isinstance(f.reader,codecs.getreader(e))))
+    return r, codecs.getreader('UTF8') is codecs.getreader('utf-8'), codecs.getreader('iso8859-1') is codecs.getreader('latin-1')
+t('a codec class is one class', a)
+def a():
     b=bytearray(b'a'); b+=Radd(); return b
 t("bytearray += asks __radd__", a)
 def a():

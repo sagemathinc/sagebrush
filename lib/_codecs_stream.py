@@ -269,11 +269,25 @@ class StreamReaderWriter:
         raise TypeError("can't serialize %s" % self.__class__.__name__)
 
 
+_streams = {}
+
+
 def _stream(encoding):
     """(StreamReader, StreamWriter) of an encoding, as codecs.lookup's streamreader and streamwriter; an unknown name is
     CPython's LookupError"""
     from _io_text import _incremental_decoder, _incremental_encoder
     decoder, encoder = _incremental_decoder(encoding), _incremental_encoder(encoding)
+    # (one pair of classes an encoding, whatever its spelling, as CPython's cached codecs.lookup: an encoding with an
+    # incremental decoder of its own by that class, another by its name)
+    key = decoder
+    if "name" in decoder.__dict__:
+        import codecs
+        try:
+            key = codecs.lookup(encoding).name
+        except LookupError:
+            key = encoding.lower().replace("_", "-")
+    if key in _streams:
+        return _streams[key]
 
     class Reader(StreamReader):
         def decode(self, input, errors="strict"):
@@ -309,6 +323,7 @@ def _stream(encoding):
 
     Reader.__name__ = Reader.__qualname__ = "StreamReader"
     Writer.__name__ = Writer.__qualname__ = "StreamWriter"
+    _streams[key] = Reader, Writer
     return Reader, Writer
 
 
