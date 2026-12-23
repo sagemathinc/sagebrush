@@ -64,7 +64,7 @@
 /* a picture a downloaded file couldn't load: its address (refused.ts) */
 .board-refused { font-size: 13px; overflow-wrap: anywhere; }
 .board-refused.board-img { box-sizing: border-box; overflow: auto; }
-.board-item:has(.board-refused) { overflow: auto; }
+.board-note.board-shape:has(.board-refused) { justify-content: safe center; }
 .board-item > b { display: block; margin-bottom: 4px; font-size: 15px; }
 .board-item p { margin: 0 0 6px; }
 .board-item p:last-child { margin-bottom: 0; }
@@ -84,7 +84,7 @@
 .board-group.reveal, .board-group.found { z-index: 3; contain: layout; }
 .board-group.reveal > b, .board-group.found > b { white-space: normal; overflow: visible; width: max-content; max-width: 60ch; position: relative; background: var(--board-plate); border-radius: 4px; box-shadow: 0 1px 4px var(--board-shadow-soft); padding: 2px 4px; margin: -2px -4px; }
 .board-group .board-text { color: var(--board-group-text); max-width: 70ch; }
-.board-group a { pointer-events: auto; }
+.board-group a, .board-group .remote-picture { pointer-events: auto; }
 
 [data-sbb=top] { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--board-topbar-bg); border-bottom: 1px solid var(--board-hairline-soft); pointer-events: none; }
 [data-sbb=top] > * { pointer-events: auto; }

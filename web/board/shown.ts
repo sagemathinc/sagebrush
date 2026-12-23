@@ -4,10 +4,15 @@
 // run, here.
 
 import { ASK_LIMITS } from "./ask";
-import { askOptions, decideLabel, type BoardDoc, type BoardPage, type DocNode } from "./doc";
+import { askOptions, decideLabel, pageCount, pageView, type BoardDoc, type DocAsk, type DocNode } from "./doc";
 
 /** Whether a reader's own text is shown typeset under its field: it has math in it, and is no longer than one may be. */
 export const typesetAnswer = (s: unknown): s is string => typeof s === "string" && s.length <= ASK_LIMITS.text && /\$[^$]+\$/.test(s);
+
+/** Whether a text question is answered in a field of several lines. */
+export const severalLines = (a: DocAsk) => (a.lines ?? 1) > 1;
+/** A text question's answer as its field holds it: one of a single line has no line breaks. */
+export const answerField = (a: DocAsk) => (typeof a.answer !== "string" ? "" : severalLines(a) ? a.answer : a.answer.replace(/[\r\n]/g, ""));
 
 export interface Shown {
   /** the texts shown as Markdown, on every page, drawn yet or not (a hint as its question shows it) */
@@ -28,7 +33,7 @@ export function shownIn(doc: BoardDoc): Shown {
       case "ask":
         md(n.text, n.detail);
         if (n.input === "check" || n.input === "radio" || n.input === "choice") md(...askOptions(n).map((o) => o.label));
-        for (const s of [n.input === "text" ? n.answer : undefined, n.note]) if (typesetAnswer(s)) md(s);
+        for (const s of [n.input === "text" ? answerField(n) : undefined, n.note]) if (typesetAnswer(s)) md(s);
         md(...(n.decide ?? []).map(decideLabel));
         if (n.check === undefined) return;
         out.code = true;
@@ -42,7 +47,9 @@ export function shownIn(doc: BoardDoc): Shown {
         if (n.code !== undefined) out.code = true;
     }
   };
-  for (const p of [doc as BoardPage, ...(doc.pages ?? [])]) {
+  // (each page as it is shown: of a board with pages, the document's own items are on none)
+  for (let i = 0; i < pageCount(doc); i++) {
+    const p = pageView(doc, i);
     md(p.intro, ...(p.steps ?? []).map((s) => s.say));
     (p.nodes ?? []).forEach(item);
   }

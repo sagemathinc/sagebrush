@@ -79,6 +79,14 @@ const unchecked = shownIn({ nodes: [ask({ check: undefined })] });
 check(!unchecked.code && !unchecked.texts.includes(HINT), "with no check, a question runs nothing and shows no hint");
 check(shownIn({ nodes: [{ id: "q", kind: "ask", input: "text", answer: "4", check: "answer == '4'" }] }).code, "a question's check alone is code");
 check(!typesetAnswer("no math") && !typesetAnswer("$x$" + "a".repeat(10_000)) && typesetAnswer("$x$"), "a reader's own text is shown typeset if it has math and is within an answer's length");
+// (an answer's field of one line has no line breaks: what it shows then)
+const lines = "$x$\n\r\n    ![a](https://a.example/p.png)";
+check(texts({ id: "q", kind: "ask", input: "text", answer: lines, note: lines }).join("|") === "$x$    ![a](https://a.example/p.png)|" + lines, "an answer of one line is read as its field holds it; the reader's own words as they are");
+check(texts({ id: "q", kind: "ask", input: "text", lines: 3, answer: lines }).join() === lines, "...and one of several lines as it is");
+// (a board with pages: what is on them, and the document's own intro on the first, if that has none)
+const both = (page) => got([ITEMS.DocNote(), ITEMS.DocAsk()], { intro: "own", steps: [make("DocStep")], pages: [page, { intro: "second" }] });
+check(both({ nodes: [] }) === want({ texts: ["own", "second"], pictures: [], code: false }), "a board with pages shows none of the document's own items: " + both({ nodes: [] }));
+check(both({ intro: "first" }) === want({ texts: ["first", "second"], pictures: [], code: false }), "...nor its intro, if the first page has one");
 // (a document as it is read)
 const cleaned = shownIn(cleanDoc({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", kind: "code", code: "1" }, { id: "b", image: "code" }], images: { code: { w: 1, h: 1 } } }));
 check(cleaned.code && [...cleaned.pictures].join() === "code", "a document as it is read");

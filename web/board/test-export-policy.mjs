@@ -86,30 +86,40 @@ const at_ = (h) => `![a](https://${h}.example/p.png)`;
 const formsBoard = {
   format: "sagebrush-board", version: 1, title: "Pictures",
   images: { far: { w: 40, h: 40, src: "https://images.example/p.png" }, back: { w: 40, h: 40, src: "https://background.example/p.png" }, spare: { w: 40, h: 40, src: "https://spare.example/p.png" } },
+  // (a board with pages: the document's own items are on none)
+  nodes: [{ id: "nowhere", text: at_("nowhere"), image: "spare" }],
   pages: [
     { intro: at_("intro"), nodes: [...Object.entries(FORMS).map(([id, text]) => ({ id, text })), { id: "detail", text: "d", detail: at_("detail") }, { id: "g", kind: "group", text: at_("group"), children: [{ id: "child", text: at_("child") }, { id: "named", image: "far" }] },
       { id: "q", kind: "ask", input: "radio", text: at_("question"), options: [at_("option"), { value: "b", label: at_("label") }], check: "'![a](https://check.example/p.png)'", hints: [at_("hint")], result: "wrong", attempts: 1, wrongAttempts: 1 },
-      { id: "own", kind: "ask", input: "text", text: "In words", answer: "$x$ " + at_("answer"), note: "$y$ " + at_("words") }, { id: "not", text: NOT_PICTURES }, { id: "c", code: "s = '![a](https://code.example/p.png)'", preview: { at: "2026-12-23T00:00:00Z", ms: 11000, total: 11000, outputs: [{ output_type: "stream", name: "stdout", text: at_("printed") }] } }],
+      { id: "line", kind: "ask", input: "text", text: "One line", answer: "$x$\n\n    " + at_("oneline") }, { id: "own", kind: "ask", input: "text", text: "In words", answer: "$x$ " + at_("answer"), note: "$y$ " + at_("words") }, { id: "not", text: NOT_PICTURES }, { id: "c", code: "s = '![a](https://code.example/p.png)'", preview: { at: "2026-12-23T00:00:00Z", ms: 11000, total: 11000, outputs: [{ output_type: "stream", name: "stdout", text: at_("printed") }] } }],
       steps: [{ focus: "inline", say: at_("say") }] },
     { slide: { x: 0, y: 0, w: 800, h: 450 }, background: { image: "back" }, nodes: [{ id: "second", text: at_("second") }] },
   ],
 };
-const FIRST = [...Object.keys(FORMS), "detail", "group", "child", "images", "question", "option", "label", "hint", "answer", "words"], ALL = [...FIRST, "intro", "say", "second"];
+const FIRST = [...Object.keys(FORMS), "detail", "group", "child", "images", "question", "option", "label", "hint", "answer", "words", "oneline"], ALL = [...FIRST, "intro", "say", "second"];
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const board = {
   format: "sagebrush-board", version: 1, title: "Page policy", images: { far: { w: 40, h: 40, src: "https://named.example/far.png" }, near: { w: 40, h: 40, src: "data:image/png;base64," + PNG } },
   nodes: [{ id: "m", title: "Math", text: "Euler: $e^{i\\pi} + 1 = 0$" }, { id: "far", image: "far" }, { id: "near", image: "near" }, { id: "c", title: "Code", code: "print(sum(range(10)), 'is the sum')" }],
 };
 // (pictures the file's policy refuses: at an address that leads to another site, at an http address, at one a policy can't
-// name; one that is only missing; and one at an address that leads to a site another of its pictures is at, which shows)
-const REFUSED = { redirects: "https://redirects.example/p.png", plain: "http://plain.example/p.png", under: "https://my_bucket.example/p.png" }, MISSING = "https://missing.example/p.png", LEADS = "https://leads.example/p.png";
+// name; one that is only missing; one at an address that leads to another; and one refused only after a while)
+const REFUSED = { redirects: "https://redirects.example/p.png", plain: "http://plain.example/p.png", under: "https://my_bucket.example/p.png" }, MISSING = "https://missing.example/p.png", LEADS = "https://leads.example/p.png", SLOW = "https://slow.example/p.png";
+const TWO = "![a](http://one.example/a/picture.png)\n\n![b](http://two.example/a/picture.png)";
+// (each kind of item that shows a text, and each outline a note can have, its pictures at addresses of its own)
+const KINDS = {
+  note: { text: TWO }, detail: { text: "d", detail: TWO }, group: { kind: "group", text: TWO, children: [{ id: "in-group", text: "in it" }] }, ask: { kind: "ask", input: "text", text: TWO }, code: { code: "1", text: TWO },
+  ...Object.fromEntries(["round", "stadium", "circle", "diamond", "hexagon", "cylinder", "subroutine", "lean-right", "lean-left", "trapezoid", "inv-trapezoid", "flag"].map((shape) => [shape, { shape, text: TWO }])),
+};
+const slowBoard = { format: "sagebrush-board", version: 1, title: "Slow", nodes: [{ id: "slow", title: "slow", x: 0, y: 0, text: `![a](${SLOW})` }, { id: "away", title: "away", x: 30000, y: 30000, text: "far" }] };
 const refusedBoard = {
   format: "sagebrush-board", version: 1, title: "Refused",
   images: Object.fromEntries([...Object.entries(REFUSED).filter(([k]) => k !== "plain"), ["missing", MISSING]].map(([k, src]) => [k, { w: 300, h: 200, src }])),
   // (an http picture of a note's own is no part of a board: it is left out as the board is read)
   nodes: [...[...Object.entries(REFUSED), ["missing", MISSING]].flatMap(([k, u]) => [{ id: "t-" + k, title: "t-" + k, text: `Text ![a](${u})` }, ...(k === "plain" ? [] : [{ id: "n-" + k, title: "n-" + k, image: k }])]),
     { id: "leads", title: "leads", text: `![a](${LEADS})` },
-    { id: "two", title: "two", text: "![a](http://one.example/a/picture.png)\n\n![b](http://two.example/a/picture.png)" }, { id: "low", title: "low", h: 85, w: 260, text: "![a](http://one.example/a/picture.png)\n\n![b](http://two.example/a/picture.png)" }],
+    { id: "low", title: "low", h: 100, w: 260, text: TWO }, { id: "low-shape", title: "low-shape", shape: "hexagon", h: 100, w: 260, text: TWO },
+    ...Object.entries(KINDS).map(([k, x], i) => JSON.parse(JSON.stringify({ id: "two-" + k, ...x }).replaceAll("picture.png", `pictu${10 + i}.png`)))],
 };
 // (what has code, and what only seems to: a question's check alone, and a picture by the name of `code`)
 const CHECK_ONLY = { format: "sagebrush-board", version: 1, title: "Check", nodes: [{ id: "q", kind: "ask", title: "Two and two", input: "text", answer: "4", check: "answer == '4'" }] };
@@ -138,6 +148,7 @@ const server = createServer((req, res) => {
   else if (path === "/board/examples/forms.board.json") body = JSON.stringify(formsBoard);
   else if (path === "/board/examples/refused.board.json") body = JSON.stringify(refusedBoard);
   else if (path === "/board/examples/plots.board.json") body = JSON.stringify(plotsBoard);
+  else if (path === "/board/examples/slow.board.json") body = JSON.stringify(slowBoard);
   else if (path === "/board/examples/long.board.json") body = JSON.stringify(longBoard);
   else if (path === "/board/examples/many.board.json") body = JSON.stringify(manyBoard);
   else try { if (!f.startsWith(dist)) throw 0; body = readFileSync(f); } catch { res.writeHead(404); return res.end(); }
@@ -167,6 +178,7 @@ ws.onmessage = (e) => {
     pictures.push(request.url);
     if (request.url === MISSING) void send("Fetch.fulfillRequest", { requestId, responseCode: 404 });
     else if (request.url === REFUSED.redirects) void send("Fetch.fulfillRequest", { requestId, responseCode: 302, responseHeaders: [{ name: "Location", value: "https://elsewhere.example/p.png" }] });
+    else if (request.url === SLOW) setTimeout(() => void send("Fetch.fulfillRequest", { requestId, responseCode: 302, responseHeaders: [{ name: "Location", value: "https://elsewhere.example/p.png" }] }), 1500);
     else if (request.url === LEADS) void send("Fetch.fulfillRequest", { requestId, responseCode: 302, responseHeaders: [{ name: "Location", value: "https://missing.example/there.png" }] });
     else void send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "image/png" }], body: PNG });
   }
@@ -204,6 +216,8 @@ const works = async (what) => {
 try {
   for (const m of ["Page.enable", "Runtime.enable", "Network.enable"]) await send(m);
   await send("Fetch.enable", { patterns: [{ urlPattern: "https://*" }] });
+  // (scrollbars that take room, as on a desktop)
+  await send("Emulation.setScrollbarsHidden", { hidden: false });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__refused = []; addEventListener('securitypolicyviolation', (e) => window.__refused.push({ directive: e.effectiveDirective, uri: e.blockedURI }));" });
   at = "the site";
   check(await goto(`${site}board/?doc=${encodeURIComponent("examples/policy.board.json")}`), "the board opens on the site");
@@ -251,7 +265,7 @@ try {
   await ev("window.sagebrush.board.step(0)");
   check(await shows(["say"]), "a step's caption shows its picture");
   for (const h of FIRST) {
-    await ev(`window.board.focus([${JSON.stringify({ group: "g", images: "named", question: "q", option: "q", label: "q", hint: "q", answer: "own", words: "own" }[h] ?? h)}], true)`);
+    await ev(`window.board.focus([${JSON.stringify({ group: "g", images: "named", question: "q", option: "q", label: "q", hint: "q", answer: "own", words: "own", oneline: "line" }[h] ?? h)}], true)`);
     check(await shows([h]), `a picture in the form "${h}" shows: missing ${await missing([h])}`);
   }
   await ev("window.sagebrush.board.page(1)");
@@ -292,8 +306,8 @@ try {
   check(await goto(`${site}board/?doc=${encodeURIComponent("examples/refused.board.json")}`), "a board of pictures at such addresses opens on the site");
   const refusedFile = await ev("window.sagebrush.board.exportHtml()");
   check(await goto(save("h.html", refusedFile)), "its file opens");
-  // (an item's own element, by its title; its remote pictures asked for)
-  const card = (id) => `[...document.querySelectorAll(".board-item")].find((x) => x.querySelector("b")?.textContent === ${JSON.stringify(id)})`;
+  // (an item's own element; its remote pictures asked for)
+  const card = (id) => `window.board.mounted.get(${JSON.stringify(id)})`;
   const press = async (id) => {
     await ev(`window.board.focus([${JSON.stringify(id)}], true)`);
     await until(`!!${card(id)}?.querySelector("button.remote-picture, img, .board-refused")`, 5000);
@@ -314,21 +328,55 @@ try {
   check(!refusedFile.includes('"n-plain"') && Object.keys(JSON.parse(/id="sb-doc">([^]*?)<\/script>/.exec(refusedFile)[1]).images).join() === "redirects,under,missing", "a note's own picture is at an https address, or carried");
   // (every link can be pressed: its note made as tall as they need, or, of a height of its own, scrolled to them)
   const atPoint = (id, i) => ev(`(() => { const a = ${card(id)}.querySelectorAll(".board-refused a")[${i}], r = a?.getClientRects()[0]; return !!r && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`);
-  await press("two");
-  check(await until(`(() => { const c = ${card("two")}; return c?.querySelectorAll(".board-refused a").length === 2 && c.scrollHeight <= c.clientHeight + 1; })()`, 5000), "a note is as tall as its lines need: " + (await ev(`(() => { const c = ${card("two")}; return [c?.clientHeight, c?.scrollHeight].join(); })()`)));
-  await ev("window.board.focus(['two'], true)");
-  await sleep(300);
-  check((await atPoint("two", 0)) && (await atPoint("two", 1)), "...and each of its links can be pressed");
-  await press("low");
-  await until(`${card("low")}?.querySelectorAll(".board-refused a").length === 2`, 5000);
-  await sleep(300);
-  const [x, y, z] = await ev(`(() => { const r = ${card("low")}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.y]; })()`);
-  await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: 400 });
-  check(await until(`${card("low")}.scrollTop > 0`, 3000), "a note of a height of its own scrolls to them");
-  await sleep(300);
-  check((await atPoint("low", 1)) && Math.abs((await ev(`${card("low")}.getBoundingClientRect().y`)) - z) < 1, "...and its last link can be pressed, the board where it was");
+  const fits = (id) => `(() => { const c = ${card(id)}; return c?.querySelectorAll(".board-refused a").length === 2 && c.scrollHeight <= c.clientHeight + 1; })()`;
+  const size = (id) => ev(`(() => { const c = ${card(id)}; return [c?.clientHeight, c?.scrollHeight, c?.querySelectorAll(".board-refused a").length].join(); })()`);
+  for (const k of Object.keys(KINDS)) {
+    const id = "two-" + k;
+    if (k === "group") {
+      await ev(`window.board.focus([${JSON.stringify(id)}], true)`);
+      await until(`!!${card(id)}?.querySelector("button.remote-picture")`, 5000);
+      check(await ev(`(() => { const b = ${card(id)}.querySelector("button.remote-picture"), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`), `${id}: the button for a picture can be pressed`);
+    }
+    await press(id);
+    check(await until(fits(id), 5000), `${id}: as tall as its lines need: ${await size(id)}`);
+    await ev(`window.board.focus([${JSON.stringify(id)}], true)`);
+    await sleep(200);
+    check((await atPoint(id, 0)) && (await atPoint(id, 1)), `${id}: ...and each of its links can be pressed`);
+  }
+  for (const id of ["low", "low-shape"]) {
+    await press(id);
+    await until(`${card(id)}?.querySelectorAll(".board-refused a").length === 2`, 5000);
+    await sleep(300);
+    check(await atPoint(id, 0), `${id}: a note of a height of its own shows its first link`);
+    const [x, y, z] = await ev(`(() => { const r = ${card(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.y]; })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: 400 });
+    check(await until(`${card(id)}.scrollTop > 0`, 3000), `${id}: ...the wheel moves it to the last`);
+    await sleep(300);
+    check((await atPoint(id, 1)) && Math.abs((await ev(`${card(id)}.getBoundingClientRect().y`)) - z) < 1, `${id}: ...which can be pressed, the board where it was`);
+    await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: 40 });
+    check(await until(`Math.abs(${card(id)}.getBoundingClientRect().y - ${z}) > 10`, 3000), `${id}: ...and at its end the wheel moves the board`);
+  }
   await press("leads");
-  check(await until(`${card("leads")}?.querySelector("img")?.naturalWidth > 0`, 5000), "a picture at an address that leads to a site the policy names shows");
+  check(await until(`${card("leads")}?.querySelector("img")?.naturalWidth > 0`, 5000), "leads: its picture shows");
+  // (a new board made in the file: its pictures are asked for at once, those of an item not drawn yet too)
+  await ev("document.querySelector('[data-sbb=newboard]').click(), 1");
+  await until("!window.sagebrush.board.snapshot().items.length", 10000);
+  await ev(`window.sagebrush.board.edit((d) => { d.nodes = [...Array.from({ length: 100 }, (_, i) => ({ id: "f" + i, text: "note " + i, x: (i % 10) * 300, y: Math.floor(i / 10) * 100 })), { id: "corner", title: "corner", text: ${JSON.stringify(TWO.replaceAll("example/a", "example/b"))}, x: 9000, y: 9000 }]; }).then(() => 1)`);
+  await sleep(1000);
+  await ev("window.board.focus(['corner'], true)");
+  check(await until(fits("corner"), 5000), "a note not drawn yet when its pictures are refused is as tall as its lines need: " + (await size("corner")));
+  await sleep(200);
+  check((await atPoint("corner", 0)) && (await atPoint("corner", 1)), "...and each of its links can be pressed");
+  // (refused while its item is off the page)
+  await ev("localStorage.clear(), 1");
+  await goto(`${site}board/?doc=${encodeURIComponent("examples/slow.board.json")}`);
+  check(await goto(save("o.html", await ev("window.sagebrush.board.exportHtml()"))), "a file whose picture is refused only after a while opens");
+  await press("slow");
+  await ev("window.board.focus(['away'], true)");
+  check(await until(`!${card("slow")}`, 3000), "...its note is off the page meanwhile");
+  await sleep(2500);
+  await ev("window.board.focus(['slow'], true)");
+  check(await until(`!!${card("slow")}?.querySelector(".board-refused a") && !${card("slow")}.querySelector("img")`, 3000), "...and has its line when it is shown again");
   check(!pictures.some((u) => /elsewhere/.test(u)), "the site an address leads to isn't asked");
   await ev("localStorage.clear(), 1");
 
