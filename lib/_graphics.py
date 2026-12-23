@@ -4127,7 +4127,7 @@ def suptitle_place(size):
     return y, y + 10
 
 
-def render_frame(panels, width=640, height=480, title=None, markup=None, title_size=15, title_weight="600"):
+def render_frame(panels, width=640, height=480, title=None, markup=None, title_size=15, title_weight="600", title_own=None):
     """The SVG body (without the <svg> element) and description of panels laid
     out as [(panel, (fx, fy, fw, fh)), ...] in fractions of the figure."""
     width, height = float(width), float(height)
@@ -4190,7 +4190,12 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
             hosts[id(panel)] = len(descs)
             descs.append(d)
     if title:
-        body.insert(0, '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
+        # (title_own: pyplot's figure title with a place, color, turn or box of its own)
+        # (over the plots, as matplotlib's)
+        if title_own:
+            body.append(title_own.svg(width, height, title_y))
+        else:
+            body.insert(0, '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
             _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
             markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold")))
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
@@ -4208,11 +4213,11 @@ def _svg_open(width, height, desc, cls="sb-plot", extra="", x0=0.0, y0=0.0):
             '<title>%s</title>') % (_fmt(x0), _fmt(y0), _fmt(width), _fmt(height), _fmt(width), _fmt(height), _esc(desc), cls, extra, _esc(desc))
 
 
-def render_svg(panels, width=640, height=480, title=None, markup=None, grow=False, title_size=15, title_weight="600"):
+def render_svg(panels, width=640, height=480, title=None, markup=None, grow=False, title_size=15, title_weight="600", title_own=None):
     """SVG for panels laid out as [(panel, (fx, fy, fw, fh)), ...] in fractions of the figure. With grow, a
     legend placed outside the figure (bbox_to_anchor) widens it to show the legend, as a notebook's inline
     figure (bbox_inches="tight") does; without, it is cut off at the figure's edge, as savefig's."""
-    body, desc = render_frame(panels, width, height, title, markup, title_size, title_weight)
+    body, desc = render_frame(panels, width, height, title, markup, title_size, title_weight, title_own)
     x0, y0, x1, y1 = 0.0, 0.0, float(width), float(height)
     for panel, _ in panels:
         b = getattr(panel, "_legend_box", None) if grow else None

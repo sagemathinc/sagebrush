@@ -2769,6 +2769,20 @@ def _text_draw_errors(prim, rotation, ma_error):
     return prim
 
 
+def _text_more(art, kw):
+    """a text's or annotation's alpha, visible, style and backgroundcolor, as matplotlib's Text takes them; a keyword it
+    hasn't, its error"""
+    if any(k not in _TEXT_USUAL for k in kw):
+        from matplotlib._titles import more
+        more(art, kw)
+    return art
+
+
+# (the keywords Axes.text and Axes.annotate read themselves)
+_TEXT_USUAL = frozenset("""fontsize size color c ha va horizontalalignment verticalalignment rotation rotation_mode transform bbox
+    zorder clip_on in_layout ma multialignment weight fontweight""".split())
+
+
 def _text_weight(kw):
     """ax.text's or ax.annotate's font weight, as matplotlib's Text takes it (rcParams['font.weight'] by default)"""
     from matplotlib.text import _font_weight, _weight_arg
@@ -2798,6 +2812,38 @@ class _TextArtist(_Artist):
         self._prim.options["weight"] = _weight_opt(self._weight)
 
     get_weight, set_weight = get_fontweight, set_fontweight
+
+    def get_alpha(self):
+        return self._prim.options.get("alpha")
+
+    def set_alpha(self, a):
+        # (in place of the color's own, as matplotlib's; the color as given kept for set_alpha(None))
+        from matplotlib.text import _alpha
+        o, a = self._prim.options, _alpha(a)
+        given = o.setdefault("color_given", o.get("color"))
+        o["alpha"], o["color"] = a, given if a is None or given is None else _opaque(given)
+
+    def get_color(self):
+        o = self._prim.options
+        return o.get("color_set", o.get("color_given") or o.get("color")) or rcParams["text.color"]
+
+    def set_color(self, c):
+        from matplotlib.text import _check_color
+        if c is None:
+            c = rcParams["text.color"]
+        _check_color(c)
+        o = self._prim.options
+        o["color_set"], o["color_given"] = c, to_color(c)
+        o["color"] = o["color_given"] if o.get("alpha") is None else _opaque(o["color_given"])
+
+    def set_fontstyle(self, style):
+        from matplotlib.text import _font_style
+        self._prim.options["slant"] = _font_style(style)
+
+    def get_fontstyle(self):
+        return self._prim.options.get("slant") or "normal"
+
+    get_style, set_style = get_fontstyle, set_fontstyle
 
 
 class _Annotation(_TextArtist):
@@ -6358,7 +6404,7 @@ class Axes:
         # size, is that)
         if fontdict is not None:
             kw = {**(fontdict if isinstance(fontdict, dict) else {"fontsize": fontdict}), **kw}
-        from matplotlib.text import _both_weights, _FONT_KEYS, _font_props
+        from matplotlib.text import _both_weights, _check_color, _FONT_KEYS, _font_props
         for names in (("fontsize", "size"), ("color", "c"), ("ha", "horizontalalignment"), ("va", "verticalalignment")):
             _both_weights(kw, names)
         fp = [kw[k] for k in kw if k in _FONT_KEYS]
@@ -6370,6 +6416,8 @@ class Axes:
         coords = "axes fraction" if transform is not None and getattr(transform, "_axes_fraction", False) else None
         if color is None:
             color = rcParams._given("text.color")  # (None: the page's text color)
+        else:
+            _check_color(color)
         box = later = None
         if kw.get("bbox") is not None:
             from matplotlib._annotations import text_box, _Later
@@ -6380,14 +6428,14 @@ class Axes:
         weight = _text_weight(kw)
         rot = _text_rotation(rotation)
         ma, ma_error = _text_multialignment(kw)
-        return _TextArtist(_text_draw_errors(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
+        return _text_more(_TextArtist(_text_draw_errors(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
                        vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")), rotation=rot, no_bbox=True,
                        multialignment=ma,
                        rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]), weight=_weight_opt(weight),
-                       no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")._weighted(weight)
+                       no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")._weighted(weight), kw)
 
     @property
     def transAxes(self):
@@ -6398,18 +6446,23 @@ class Axes:
     def annotate(self, text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, **kw):
         # (its coordinates, box and arrow: matplotlib._annotations)
         from matplotlib._annotations import annotation
+        from matplotlib.text import _both_weights, _check_color
+        for names in (("fontsize", "size"), ("color", "c"), ("ha", "horizontalalignment"), ("va", "verticalalignment")):
+            _both_weights(kw, names)
+        if kw.get("color", kw.get("c")) is not None:
+            _check_color(kw.get("color", kw.get("c")))
         size = kw.get("size", kw.get("fontsize", 10))
         size_pt = _size_px(size, 10) / PT
         weight = _text_weight(kw)
         rot = _text_rotation(kw.get("rotation", 0))
         ma, ma_error = _text_multialignment(kw)
-        return _Annotation(_text_draw_errors(self._add(annotation(
+        return _text_more(_Annotation(_text_draw_errors(self._add(annotation(
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
-            color=to_color(kw.get("color")), rotation=rot,
+            color=to_color(kw.get("color", kw.get("c"))), rotation=rot,
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
             multialignment=ma, weight=_weight_opt(weight),
-            rotation_mode=kw.get("rotation_mode") or "default")), rot, ma_error), "text.Text")._weighted(weight)
+            rotation_mode=kw.get("rotation_mode") or "default")), rot, ma_error), "text.Text")._weighted(weight), kw)
 
     def pie(self, x, explode=None, labels=None, colors=None, autopct=None, pctdistance=0.6, shadow=False,
             labeldistance=1.1, startangle=0, radius=1, counterclock=True, wedgeprops=None, textprops=None,
@@ -6874,6 +6927,9 @@ class Axes:
             t = texts[a]
             (t._x, t._y), t._ha, t._va, t._size = xy, "center", va, size
             t._weight = self.__dict__.get("_label_fw", rcParams["axes.labelweight"])
+            t._color, t._page_color = rcParams["text.color"], True
+            t._va_given = False
+            t._rotation, t._mode, t._slant = 90.0 if a == "y" else 0.0, None, "normal"
 
     def _label_bold(self, a):
         # (the label's weight: its Text's, else rcParams['axes.labelweight'] when the Axes was made or cleared)
@@ -8765,18 +8821,28 @@ class Figure:
         size = _font_size(size)
         weight = weight if given else _font_weight(rcParams["figure.titleweight"])
         if self._suptitle_text is None:
-            self._suptitle_text = Text_._bound(lambda: self._suptitle, lambda t: setattr(self, "_suptitle", t), own=("fontsize",))
+            self._suptitle_text = Text_._bound(lambda: self._suptitle, lambda t: setattr(self, "_suptitle", t), own=_OWN_TEXT)
             self._suptitle_text._x, self._suptitle_text._y = 0.5, 0.98
         self._suptitle = "" if s is None else str(s)
         t = self._suptitle_text
         t._ha, t._va, t._size, t._weight = "center", "top", size, weight
+        from matplotlib.text import _set_props
+        _set_props(t, kw, "'Text' object has no property %r")
         return t
 
     def _suptitle_style(self):
         # (render_svg's title_size and title_weight)
         t = self._suptitle_text
         return {} if t is None or getattr(self, "_markup", None) else {
-            "title_size": t._size * PT, "title_weight": "bold" if t._bold() else "normal"}
+            "title_size": t._size * PT, "title_weight": "bold" if t._bold() else "normal", **self._suptitle_own(t)}
+
+    def _suptitle_own(self, t):
+        # (one with a place, color, turn or box of its own: matplotlib._titles)
+        if t._page_color and (t._x, t._y, t._ha, t._va) == (0.5, 0.98, "center", "top") and t._visible and not t._rotation \
+                and t._alpha is None and t._bbox is None and t._slant == "normal":
+            return {}
+        from matplotlib._titles import figure_title
+        return {"title_own": figure_title(t, self._suptitle)}
 
     def tight_layout(self, **kw):
         """Subplot parameters that leave room for each subplot's tick labels, axis labels and title, as matplotlib's

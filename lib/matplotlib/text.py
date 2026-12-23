@@ -136,6 +136,12 @@ def _check_color(color):
         to_rgba(color)
     except NotImplementedError:
         pass
+    except ValueError:
+        raise ValueError(
+            "%r is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; "
+            "'#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats for "
+            "grayscale values; 'C0', 'C1', ... strings for colors of the color cycle; and pairs combining one of the "
+            "above with an alpha value" % (color,)) from None
 
 
 def _check(v, ok, what):
@@ -167,6 +173,8 @@ def _set_props(t, kw, error):
             kw[names[0]] = kw.pop(names[1])
     if "position" in kw:
         kw["x"], kw["y"] = kw.pop("position")
+    if kw.get("bbox") is not None:
+        kw.pop("backgroundcolor", None)  # (the box set after it, as matplotlib's Text.update)
     for k, v in kw.items():
         if k in ("x", "y"):
             if v is not None:
@@ -174,7 +182,7 @@ def _set_props(t, kw, error):
         elif k == "horizontalalignment":
             t._ha = _check(v, _HA, "align")
         elif k == "verticalalignment":
-            t._va = _check(v, _VA, "align")
+            t._va, t._va_given = _check(v, _VA, "align"), True
         elif k == "color":
             if v is not None:
                 _check_color(v)
@@ -241,6 +249,7 @@ class Text:
         self._alpha = _alpha(kwargs.pop("alpha", None))
         self._transform = kwargs.pop("transform", None)
         self._slant, self._mode = "normal", None  # (its style, and rotation_mode as given)
+        self._va_given = False  # (an axis label's va given, not the one of its side)
         self._prim, self.axes = None, None
 
     @classmethod
