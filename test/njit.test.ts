@@ -629,6 +629,39 @@ for f in (made, twin, kept, glob, inner, python):
     "glob False 2 0 -", "glob True 0 2 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 2 0 True"]);
 });
 
+test("a helper's tuple, a repeated element and a NumPy cast: nothing of one call or round stays for the next", () => {
+  assert.deepEqual(regression(`
+@njit
+def bounds(a):
+    lo = hi = a[0]
+    for v in a:
+        if v < lo: lo = v
+        if v > hi: hi = v
+    return lo, hi
+@njit
+def center(a):
+    lo, hi = bounds(a)
+    return a - (lo + hi) / 2
+@njit
+def last_diag(a):
+    pos = (np.int64(-1), np.int64(-1))
+    for i in range(len(a)):
+        if a[i,i] > 0:
+            j = np.int64(i)
+            pos = (j, j)
+    return pos
+@njit
+def track(start, n):
+    first = np.float64(start if start > 0 else 0)
+    last = first
+    for i in range(n): last = last + 1.
+    return first, last
+for k in range(2):
+    a = center(np.array([3., 1., 6.]))
+    print(a.tolist(), last_diag(np.eye(3)), type(track(2.675, 3)[0]).__name__, round(track(2.675, 3)[0], 2))
+`), Array(2).fill("[-0.5, -2.5, 2.5] (np.int64(2), np.int64(2)) float64 2.68"));
+});
+
 test("discarded decorated closures release their captured lists", () => {
   const src = `
 import _njit; _njit.always(True)
