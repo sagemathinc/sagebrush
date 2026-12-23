@@ -25,11 +25,13 @@ import {
   installGeometry,
   installJournals,
   installDocNames,
+  installMathfix,
   installNatbib,
   installRefNames,
   installSageShow,
   installAlgorithms,
 } from "../web/latex/engine/render.mjs";
+import * as mathfixCode from "../web/latex/engine/mathfix.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as tablesCode from "../web/latex/engine/tables.mjs";
@@ -70,6 +72,8 @@ installRefNames(refNamesCode);
 installSageShow(sageShowCode);
 installAlgorithms(algorithmCode);
 installPythontex(pythontexCode);
+// (and the math fix-ups, engine/mathfix.mjs: the same, a chunk in the browser, here always)
+installMathfix(mathfixCode);
 
 /** The largest .tex read (the editor's own bound on a document is far below it). */
 const TEX_MAX = 4 * 2 ** 20;
