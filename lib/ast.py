@@ -3,12 +3,12 @@ classes of CPython's AST.
 
 The nodes are CPython 3.14.10's classes (_ast's names, bases, _fields, _attributes and __match_args__, with 3.14's
 repr), built from the tree of Sagebrush's parser (pyparse: CPython 3.14's grammar, so the tree, its positions and its
-SyntaxErrors are CPython's). parse is CPython's compile(source, filename, mode, PyCF_ONLY_AST) for 'exec' and 'eval'
-over a str or bytes source (PEP 263 coding declarations read) or an AST; literal_eval, dump, walk, the visitors,
-unparse and the location helpers are CPython's code. Not here yet, refused by name, never something that looks like an
-answer: the modes 'single' and 'func_type', type_comments=True, optimize > 0, a feature_version below 3.14, compile()'s
-PyCF_* flags and main.
+SyntaxErrors are CPython's). parse is CPython's compile(source, filename, mode, PyCF_ONLY_AST) over a str or bytes source
+(PEP 263 coding declarations read) or an AST; literal_eval, dump, walk, the visitors, unparse and the location helpers
+are CPython's code. Not here yet, refused by name, never something that looks like an answer: type_comments=True,
+optimize > 0, compile()'s other PyCF_* flags and main.
 """
+from _operator import index as _index
 from _pyjs_ast import tree as _tree
 
 __all__ = ["literal_eval", "AST"]
@@ -448,10 +448,11 @@ def parse(source, filename='<unknown>', mode='exec', *,
             if major != 3:
                 raise ValueError(f"Unsupported major version: {major}")
             feature_version = minor
-        # (the parser has 3.14's grammar only: an older version's refusals of newer syntax aren't here yet)
-        if feature_version < 14:
-            raise NotImplementedError("ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's "
-                                      "parser has Python 3.14's grammar only")
+        feature_version = _index(feature_version)
+        if not -0x80000000 <= feature_version <= 0x7FFFFFFF:
+            raise OverflowError("Python int too large to convert to C int")
+    else:
+        feature_version = -1
     if not isinstance(source, (str, AST)):
         try:
             source = bytes(memoryview(source))
@@ -471,9 +472,6 @@ def parse(source, filename='<unknown>', mode='exec', *,
         # (as CPython's compile: the tree converted (its types, required fields and positions), validated, and given
         # back as new nodes, so the result never shares a node with the tree given)
         return _rebuild(source)
-    if mode not in ("exec", "eval"):
-        raise NotImplementedError(f"ast.parse's mode {mode!r} is not supported yet: Sagebrush's ast parses 'exec' "
-                                  "and 'eval'")
     if type_comments:
         raise NotImplementedError("ast.parse's type_comments=True is not supported yet")
     if optimize > 0:
@@ -495,7 +493,7 @@ def parse(source, filename='<unknown>', mode='exec', *,
     if mode == "exec" and not source.endswith("\n"):
         source += "\n"
     # (the parser applies sys.get_int_max_str_digits() to a decimal int literal as it reads it, as CPython's does)
-    return _build(_tree(source, filename, mode))
+    return _build(_tree(source, filename, mode, feature_version))
 
 
 # (CPython 3.14's ASDL types of each node's fields, in _fields' order: pyparse/vendor/cpython/Python.asdl)
@@ -1425,13 +1423,16 @@ __all__ += ["parse", "unparse", "dump", "walk", "iter_fields", "iter_child_nodes
             "NodeTransformer", "compare"]
 
 
-# (CPython's names this module does not have yet: refused when asked for. compile() takes no PyCF_* flags here, and
-# main's default asks for type comments)
-_NOT_YET = {"PyCF_ONLY_AST", "PyCF_TYPE_COMMENTS", "PyCF_ALLOW_TOP_LEVEL_AWAIT", "PyCF_OPTIMIZED_AST", "main"}
+# (compile()'s flag for a tree in place of code)
+PyCF_ONLY_AST = 0x400
+
+# (CPython's names this module does not have yet: refused when asked for. compile() does not do what the other PyCF_*
+# flags ask, and main's default asks for type comments)
+_NOT_YET = {"PyCF_TYPE_COMMENTS", "PyCF_ALLOW_TOP_LEVEL_AWAIT", "PyCF_OPTIMIZED_AST", "main"}
 
 
 def __getattr__(name):
     if name in _NOT_YET:
-        raise NotImplementedError(f"ast.{name} is not supported yet: compile() takes no PyCF_* flags in Sagebrush")
+        raise NotImplementedError(f"ast.{name} is not supported yet")
     import sys
     raise AttributeError(f"module 'ast' has no attribute '{name}'", name=name, obj=sys.modules[__name__])
