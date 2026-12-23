@@ -132,6 +132,27 @@ original double evaluation. The same rule applies to zeta, Ei, Lambert W,
 complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
 exercise the original symbolic calls.
 
+## `solver='GLPK'` never overspends a budget
+
+GLPK accepts an integer variable that is within `10^-5` of an integer in its relaxation, and doesn't check the
+constraints again after rounding.  So its answer can break a constraint, and which one it breaks depends on the path
+of its simplex method.  Sagebrush accepts a rounded solution only if every constraint holds up to the roundoff of
+floats, and otherwise searches on, so the value is the true optimum.
+
+| Input (binary `x`, `y`; maximize `3*x + y`) | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `20.0001*x + 15*y <= 35` | `4.0`, spending 35.0001 | `3.0`, spending 20.0001 |
+| `1000.005*x + 500*y <= 1000` | `3.0`, spending 1000.005 | `1.0`, spending 500 |
+| `0.01000009*x + 0.005*y <= 0.01` | `3.0`, spending 0.01000009 | `1.0`, spending 0.005 |
+| `1000.01*x + 750*y <= 1000`, with `p.set_max(y, 0)` | `3.0`, spending 1000.01 | `0.0`, spending 0 |
+| `x + z <= 1 - 1/10^5` with a real `z >= 0`; maximize `x` | `1.0` | `0.0` |
+
+The first row's budget has four possible selections, which cost 0, 15, 20.0001 and 35.0001, so 3 is the best within 35.
+The other rows are checked in the same way.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/sage-deviations.test.ts`.
+
 ## Symbolic equalities of logarithms
 
 Sagebrush proves zero for constant linear forms in principal logarithms
@@ -436,7 +457,14 @@ Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's nume
 | `(s^-1)(7 + r)` | `ValueError: constant term 7 is not a unit` | `t^-1` |
 | `(1 + s + O(s^3))(7*r + r^2)` | `1 + t^2 + O(t^3)` | `1 + t^2 + O(t^6)` |
 | `(1 + 7*r + r^2 + O(r^3))(s)` | `1 + t^2 + O(t^4)` | `1 + t^2 + O(t^3)` |
+| `(1 + s + O(s^3))(7*r)` | `1 + O(t^3)` | `1` |
+| `(1 + s^-1)(3)` | `TypeError` | `6` |
+| `(1 + s^-1 + O(s^3))(y)`, `y` the generator of `ZZ['t']` | `TypeError` | `t^-1 + 1 + O(t^3)` |
+| `(1 + s^-1)(7*r)`, `(1 + s^-1)(7)` | `TypeError` | `ZeroDivisionError` |
+| `(v^-1/2)(7*r)`, `v` the generator of `LaurentSeriesRing(QQ, 't')` | `TypeError` | `1/14*t^-1` |
 
 The proof: reduction is a continuous ring map $\varphi:\mathbb{Z}[[t]]\to\mathbb{F}_7[[t]]$, and an operation between the two rings takes place in $\mathbb{F}_7[[t]]$ (in Sage as well: `(1 + s)(7 + r)` is `1 + t` there). So $f(x)=f(\varphi(x))$, with $\varphi(7+t)=t$ and $\varphi(7t+t^2)=t^2$, and $f=1+s+O(s^3)$ at $t^2$ is $1+t^2+O(t^6)$. In the last row Sage's answer is wrong: $1+7r+r^2+r^3$ is one of the series that $1+7r+r^2+O(r^3)$ stands for, and its value is $1+t^2+t^3$, which `1 + t^2 + O(t^4)` excludes.
+
+The new rows are the same rule: $\varphi(7t)=0$ and $\varphi(7)=0$, where a series without negative powers has its constant term as its value and one with a pole has none; $3$ is a unit of $\mathbb{F}_7$ with inverse $5$; and $7t$ has the inverse $\tfrac17t^{-1}$ in $\mathbb{Q}((t))$, the ring where the two meet.
 
 Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`).

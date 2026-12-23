@@ -1,0 +1,66 @@
+1.0 {0: 0.0, 1: 1.0}
+1.0 {0: 0.0, 1: 1.0}
+3.0 {0: 1.0, 1: 0.0}
+1.0 {0: 0.0, 1: 1.0}
+1.0 {0: 0.0, 1: 1.0}
+3.0 {0: 1.0, 1: 0.0}
+1.0 {0: 0.0, 1: 1.0}
+1.0 {0: 0.0, 1: 1.0}
+3.0 {0: 1.0, 1: 0.0}
+3.0 {0: 1.0, 1: 0.0}
+1.0 {0: 0.0, 1: 1.0}
+1.0 {0: 0.0, 1: 1.0}
+3.0 {0: 1.0, 1: 0.0}
+3.0 {0: 1.0, 1: 0.0}
+4.0 {0: 1.0, 1: 1.0}
+4.0 {0: 1.0, 1: 1.0}
+4.0 {0: 1.0, 1: 1.0}
+4.0 {0: 1.0, 1: 1.0}
+4.0 {0: 1.0, 1: 1.0}
+4.0 {0: 1.0, 1: 1.0}
+4.0 {0: 1.0, 1: 1.0}
+4.0 {0: 1.0, 1: 1.0}
+[(None, ([0], [1/10]), 3/10), (None, ([0], [1/5]), 3/5)]
+3 3
+[(None, ([0], [1/10]), 3/10), (None, ([0], [1/5]), 3/5)]
+3 3
+[(3/10, ([0], [1/10]), 3/10), (3/5, ([0], [1/5]), 3/5)]
+3 3
+[(None, ([0], [1/10]), 3/10)]
+3 3
+[(9/10, ([0], [3/10]), 9/10)]
+3 3
+[(None, ([0], [1/10]), 3/10)]
+3 3
+[(None, ([0], [1/10]), 3/10)]
+3 3
+1/10 True
+2/5 2/5
+10
+3/100 3/10
+TypeError Base extension of self (over 'Real Field with 53 bits of precision') to ring 'Rational Field' not defined.
+TypeError Base extension of self (over 'Real Field with 53 bits of precision') to ring 'Rational Field' not defined.
+TypeError Base extension of self (over 'Real Field with 53 bits of precision') to ring 'Rational Field' not defined.
+(1/10, 1/5)*x_0 <= (3/10, 3/5)
+False
+TypeError
+TypeError
+TypeError
+set Real Field with 53 bits of precision
+AttributeError 'sage.rings.real_mpfr.RealNumber' object has no attribute 'denominator'
+set Real Double Field
+AttributeError 'sage.rings.real_double_element_gsl.RealDoubleElement_gsl' object has no attribute 'denominator'
+set Real Field with 53 bits of precision
+0
+set Real Field with 53 bits of precision
+0
+set Rational Field
+1/10
+(1.0, 2.0)*x_0 (0.0, 0.0) + (1.0, 2.0)*x_0 (0.0, 0.0) + (1.0, 2.0)*x_0 (0.0, 0.0) + (1.0, 2.0)*x_0
+(1.0, 2.0)*x_0 == (0.0, 0.0) (0.0, 0.0) == (1.0, 2.0)*x_1
+(0.0, 0.0) == (1.0, 2.0)*x_1
+(0.0, 0.0) == (1.0, 2.0)*x_1
+(0.0, 0.0) + (1.0, 2.0)*x_0 (0.0, 0.0)*x_0 (0.0, 0.0)*x_0
+200000.024 2.0 3.0
+2000000.4 2.0 1.0
+2000.018 2.0 6.0

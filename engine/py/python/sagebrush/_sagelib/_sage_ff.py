@@ -1397,6 +1397,9 @@ _ENGINE_POLY_MUL_MAX = 1 << 15
 _ENGINE_POLY_DIV_MAX = 1 << 15
 _ENGINE_POLY_GCD_MAX = 1 << 14
 _ENGINE_POLY_MIN_WORK = 256
+# SBW1 frame less 100 bytes (header, longest name, p, counts and
+# lengths), split between the two vectors as in bin_ops.rs.
+_ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16
 
 
 def _engine_poly(f, p, a, b):
@@ -1568,6 +1571,8 @@ def _engine_bin_op(op, p, *args):
         return out
     if err[0] == 3:
         return None
+    if err[0] == 7 and op == "nmod_poly_resultant":
+        raise MemoryError(err[2])
     raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
 
 
@@ -5550,6 +5555,49 @@ class Polynomial_ff:
             raise ArithmeticError("element is non-invertible")
         return s if len(s._c) < len(m._c) else s % m
 
+    def _constant_modulus(self, m):
+        """The moduli that Sage takes through the ring of coefficients: None is 0; a list or tuple, and a
+        polynomial in another variable over ZZ, QQ or the prime field, are elements of an extension field,
+        by their value at its generator; a constant polynomial is its constant, an exact series the
+        polynomial it is. None for any other modulus.
+
+        EXAMPLES::
+
+            sage: t = GF(49, 'a')['t'].gen(); t.inverse_mod([1, 1]), t.inverse_mod(ZZ['x'].gen() + 1)
+            (0, 0)
+            sage: (t + 1).inverse_mod(ZZ[['t']].gen()), GF(7)['t'].gen().inverse_mod(QQ['x'](1/3))
+            (1, 0)
+        """
+        import _sage_poly
+        R, B = self._ring, self._ring._base
+        ext = isinstance(B, FiniteField_ext)
+        if m is None:
+            return R(0)
+        if type(m).__name__ == "Series":
+            if m._prec is not None or m._v < 0 or m._R._name != R._name and m._v + len(m._c) > 1:
+                return None
+            return R([B(c) for c in [0] * m._v + list(m._c)]) if m._c else R(0)
+        if isinstance(m, (list, tuple)):
+            if len(m) > 1 and not ext:
+                return None
+            cs = m
+        elif isinstance(m, Polynomial_ff) or _sage_poly._is_polynomial(m):
+            P = m.parent()
+            S, cs = P.base_ring(), m.list()
+            p = 0 if S is _sage_poly.ZZ or S is _sage_poly.QQ else int(S.characteristic())
+            if P.variable_name() == R._name or p and p != int(B.characteristic()) or len(cs) > 1 and (
+                    not ext or isinstance(S, FiniteField_ext)):
+                return None
+        else:
+            return None
+        v = B(0)
+        try:
+            for c in reversed(cs):
+                v = v * B.gen() + B(c) if ext else B(c)
+        except (TypeError, ValueError):
+            return None
+        return R(v)
+
     def _modulus(self, m):
         """m converted into this ring, for inverse_mod. Sage converts here,
         and doesn't coerce: a polynomial over another ring too, if it has an
@@ -5558,6 +5606,9 @@ class Polynomial_ff:
         if isinstance(m, Polynomial_ff) and m._ring is R:
             return m
         import _sage_poly
+        c = self._constant_modulus(m)
+        if c is not None:
+            return c
         try:
             if isinstance(m, str):
                 return R(m)
@@ -5678,12 +5729,35 @@ class Polynomial_ff:
             (99, 95)
             sage: (x^2 - 1).resultant(x - 1), R(0).resultant(x)
             (0, 0)
+            sage: f, g = 2*x^5 + 3*x + 1, 3*x^3 - 5
+            sage: f.resultant(g), g.resultant(f), f.discriminant()
+            (10, 91, 42)
+            sage: f = R([i*i + 7*i + 2 for i in range(4098)])
+            sage: f.resultant(5*x^4095 + x + 7), f.discriminant()
+            (91, 73)
+            sage: K.<a> = GF(9); T.<z> = K[]
+            sage: (z^4 + a*z + 1).resultant(z^2 + z + a)
+            a
         """
         self._need_field("the resultant")
         a, b = self._common(other, resultant=True)
         B = a._ring._base
         if not a or not b:
             return B.zero()
+        p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+        if p and max(_flen(a), _flen(b)) <= _ENGINE_RESULTANT_MAX:
+            # Admit packing before _words builds an int list, arrays
+            # and byte copies. The engine reserves frames and transforms
+            # separately, at the actual lengths, before decoding.
+            import _capacity
+            import _memguard
+            need = 4096 + 160 * (_flen(a) + _flen(b))
+            limit = _capacity.heap_figure() // 4
+            if need > limit:
+                raise _memguard.memory_guard("Packing a polynomial resultant", need, limit, "one polynomial computation")
+            w = _engine_bin_op("nmod_poly_resultant", p, a, b)
+            if w is not None:
+                return B(w[0][0])
         res = B.one()
         while b.degree() > 0:
             r = a % b

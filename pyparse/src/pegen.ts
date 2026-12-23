@@ -61,7 +61,7 @@ export function byteToCharOffset(line: string, col: number): number {
   if (col < 0) col = 0;
   // CPython decodes col bytes of the C string, so an offset one past the
   // end also counts its terminating NUL.
-  const n = [...new TextDecoder().decode(bytes.subarray(0, Math.min(col, bytes.length)))].length;
+  const n = [...new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.subarray(0, Math.min(col, bytes.length)))].length;
   return n + (col > bytes.length ? 1 : 0);
 }
 
@@ -333,7 +333,11 @@ export abstract class BaseParser {
         if (!(e instanceof PegenError)) throw e;
         err = e;
       }
-      if (err === null) err = this.generic_syntax_error(last_token);
+      if (err === null) {
+        err = this.generic_syntax_error(last_token);
+        // (an unexpected indent or unindent stands, whatever the rest of the source holds, as in CPython)
+        if (last_token.type === T.INDENT || last_token.type === T.DEDENT) throw err;
+      }
     }
     // _Pypegen_set_syntax_error: tokenizer errors later in the source can
     // take priority over errors raised by the parser.
