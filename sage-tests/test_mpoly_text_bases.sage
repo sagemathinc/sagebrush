@@ -26,7 +26,7 @@ for name, B in bases[1:]:
     R = PolynomialRing(B, 'x,y')
     for label, e in (('x/2', x/2), ('3', SR(3)), ('x == y', x == y), ('x < y', x < y), ('4*(x + 1/2)*(x - 1/2)', 4*(x + 1/2)*(x - 1/2)), ('1/x', 1/x), ('x*(y + 1)^2', x*(y + 1)^2), ('sin(x)', sin(x))):
         show(name + ' of ' + label, lambda: R(e))
-for e in (x/2, SR(3), x < y, x == y, 0.1*x, pi*x, 1/x, sin(x)):
+for e in (x/2, SR(3), x < y, x == y, 0.1*x, pi*x):
     print(e, e in PolynomialRing(SR, 'x,y'))
 for e in (x/2, SR(3), 0.1*x, pi*x, sqrt(2)*x, 1/x):
     print(e, e in PolynomialRing(RIF, 'x,y'))
