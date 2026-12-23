@@ -401,6 +401,11 @@ export class Machine extends CoreMachine {
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
   }
+  // (a counter's name given as an argument, its macros expanded: \numberwithin{equation}{\parent})
+  expName(raw) {
+    if (!raw.some(isCs)) return this.toks2str(raw).trim();
+    this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]); return this.toks2str(this.readGroupExpanded()).trim();
+  }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
     const toks = [mkChar(CAT.BGROUP, 123)].concat(this.str2toks(s), [mkChar(CAT.EGROUP, 125)]);
@@ -950,16 +955,16 @@ export class Machine extends CoreMachine {
     //  own; then on to the renderer
     P.prim("newtheorem", function (t) {
       const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
-      const a = this.readArgString(), o = this.readOptRaw(), c = o && this.toks2str(o).trim();
-      if (SECTIONS.has(c)) this.setS("sb:th:" + a.trim(), c, true);
+      const a = this.expName(this.readArgRaw()), o = this.readOptRaw(), c = o && this.expName(o);
+      if (SECTIONS.has(c)) this.setS("sb:th:" + a, c, true);
       if (o) this.pushList(this.str2toks("[" + c + "]"));
       this.pushArg(a); if (star) this.back(s);
       this.emit(t);
     });
     // \numberwithin: of a heading, \thesection too; then on to the renderer
     P.prim("sb@numberwithin", function () {
-      const c = this.readArgString().trim(), w = this.readArgString().trim();
-      if (SECTIONS.has(c) && SECTIONS.has(w)) this.defThe(c, "\\the" + w + ".\\arabic{" + c + "}");
+      const c = this.expName(this.readArgRaw()), w = this.expName(this.readArgRaw());
+      if (SECTIONS.has(c) && SECTIONS.has(w) && w !== "part") this.defThe(c, "\\the" + w + ".\\arabic{" + c + "}");
       this.emit(this.nwTok, true); this.pushArg(w); this.pushArg(c);
     });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
