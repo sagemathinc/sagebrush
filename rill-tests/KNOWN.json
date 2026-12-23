@@ -80,6 +80,16 @@
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
    "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
   },
+  "rill-tests/access/test_5.R#drop-factor-error-negative-first": {
+   "class": "internal-call",
+   "reason": "R's header names one of its own calls; Rill names the subscript the user wrote, the message the same (design/rill.md §14)",
+   "sha256": "34eb8f3d7a0619668427253725bd2294816d26eb0f62afcafb3af0a49c23f1c5"
+  },
+  "rill-tests/access/test_5.R#drop-factor-error-extra-subscript": {
+   "class": "internal-call",
+   "reason": "R's header names one of its own calls; Rill names the subscript the user wrote, the message the same (design/rill.md §14)",
+   "sha256": "c88b6cbc70536662c8f8b68338bd95df1d4980df6594584364bf2f095b5c800e"
+  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
@@ -324,6 +334,46 @@
    "class": "internal-call",
    "reason": "R's header or its \"Calls:\" line names functions of its own; Rill names the call the program wrote, the message the same (design/rill.md §14)",
    "sha256": "76520f48a659182ca6a12a1054d58ad5ce16b2c38ab99bc76b878aa5dad02b4c"
+  },
+  "rill-tests/fac/test_902.R#G-evaluation": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "a89b0b303a92517453c2eb0d56bde676660ffcea2742a2f52827a7073b02a0d5"
+  },
+  "rill-tests/fac/test_902.R#G-stop-each": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "0d9ff0d66bb93c6c89bd6fce919ca796bfa7d30ad865d18f27e74c99b6c9ccae"
+  },
+  "rill-tests/fac/test_902.R#G-conversion-of-x": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "5980fcc71d811fb2c83219afaaa3b02f8e9fabf79dcb0032ae3ce3f5ed782c24"
+  },
+  "rill-tests/fac/test_902.R#E-ordered-fun": {
+   "class": "not-implemented",
+   "reason": "ordered(x, ordered = TRUE): the same error with another text (A3)",
+   "sha256": "97084a2c0023149e67f20a8b05c204b445265ca1de19571ad9c7f982d854f400"
+  },
+  "rill-tests/fac/test_902.R#F-before-ordered": {
+   "class": "not-implemented",
+   "reason": "factor(list, nmax = 1): two things are wrong, and R reports the other one first (A3)",
+   "sha256": "10bd943a050091ea02630a56caf7be4f0608a93bb1ab96e35ae1a03e9535662d"
+  },
+  "rill-tests/fac/test_905.R#gl-ordered-factor-times": {
+   "class": "not-implemented",
+   "reason": "gl() of two factors without length: refused (A3)",
+   "sha256": "0036fdd9285812f5a34571ca3d4cf41d4c98bc057a0e48d899a4f087ad85709b"
+  },
+  "rill-tests/fac/test_906.R#F-nmax-not-read": {
+   "class": "loop-order",
+   "reason": "factor() evaluates its arguments first: nmax = is read although levels = is given (R doesn't read it there; design/rill.md)",
+   "sha256": "03b04be224683a112c3534b84c064d601d1cbf70be62cd1985bfda67ce4b20ea"
+  },
+  "rill-tests/fac/test_906.R#F-argument-names": {
+   "class": "not-implemented",
+   "reason": "factor(): two abbreviations of one argument, or an argument given twice, get another message than R's (design/rill.md; C)",
+   "sha256": "257e7be429a82a5f5f7383623e3b7ab697942159fcee011ca6d26f6a3f3d2ab3"
   },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
@@ -1760,6 +1810,31 @@
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
+  "rill-tests/vec/test_902.R#nm-types-8": {
+   "class": "not-implemented",
+   "reason": "raw vectors (A3)",
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
+  },
+  "rill-tests/vec/test_902.R#nm-types-11": {
+   "class": "not-implemented",
+   "reason": "as.POSIXct() is not there yet (A3)",
+   "sha256": "edbfafc25a133c3115621ca3c6b8b0943d36cea7d037871b479fa032d328c824"
+  },
+  "rill-tests/vec/test_902.R#nm-types-12": {
+   "class": "not-implemented",
+   "reason": "as.POSIXlt() is not there yet (A3)",
+   "sha256": "358d5b2287c048322338cdf6928a5e3fe70d82b6b04689081c3596c30e4ef62b"
+  },
+  "rill-tests/vec/test_902.R#nm-types-19": {
+   "class": "not-implemented",
+   "reason": "expression() is not there yet (A3)",
+   "sha256": "8bbf7e94411e344a228117c7080c2ae2a7a3a61723be9653bbf7b71ab3786cb2"
+  },
+  "rill-tests/vec/test_902.R#nm-types-20": {
+   "class": "not-implemented",
+   "reason": "pairlist() is not there yet (A3)",
+   "sha256": "f27ee43c70a5f005cf54f02b89e72725877e11ca89c1c8594c478cdcf274f58b"
+  },
   "rill-tests/print/test_18312.R#negative-text-width-infinite": {
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
@@ -1784,26 +1859,6 @@
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
    "sha256": "eb671d04a38934ac1c328f834063b08d8a3449b95e2ebe0bbd288fbd3fbe3100"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "4854fb64a8fda32e99c7e1f1513eb8b38ef6ec50bc65bfc289a47de1829d921f"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-in-function": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message and the frames the same",
-   "sha256": "db97d56247b59c88d15f0249f2df4130355592aaa03b2351981a2a48c5ec1aa7"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-later": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "86d8988af6466acb11c0ef9c012407650bd075b4775e586c96f970c34e9f23cf"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-ordered": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "bfaa6c28cb0f99ec145a2173652f4eeafe6483be4f28bbf04ec1010d08ae9e14"
   }
  },
  "format": 1

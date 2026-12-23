@@ -1393,10 +1393,12 @@ test("data frames, cor(), cov() and var() refuse what they don't follow R in", (
 });
 
 // setNames() (lib/_rill/setnames.py): what it refuses rather than answer differently from R 4.5.3
-test("setNames() refuses arrays and the names names<- refuses", () => {
+test("setNames() of a matrix, and the names it refuses", () => {
+  // (R 4.5.3: rill-tests/vec/test_901.R, object-matrix)
+  const m = rill("setNames(matrix(1:4, 2), letters[1:4])", ROOT);
+  assert.equal(m.stdout, '     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\nattr(,"names")\n[1] "a" "b" "c" "d"\n', m.stderr);
   for (const [src, what] of [
-    ["setNames(matrix(1:4, 2), letters[1:4])", "setNames\\(\\) of an array or a matrix"],
-    ["setNames(1:2, mean)", "names<- with this kind of value"],
+    ["setNames(1:2, mean)", "setNames\\(nm =\\) of this kind of value"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
@@ -1597,22 +1599,21 @@ print(json.dumps(out))
   }
 });
 
-// (#19531's review) R 4.5.3 builds gl()'s whole pattern before cutting it to length, so a pattern too long to
-// build is R's error ("invalid 'times' value" for gl(2, 1e20, 3)): Rill refuses it, never an answer or a host error
+// (#19531's review) counts past R's integers are refused, never a host error
 test("gl() refuses counts and patterns too long for R to build", () => {
   for (const [src, what] of [
-    ["gl(2, 1e20, 3)", "gl\\(\\) with a pattern this long"],
-    ["gl(2, 1e308)", "gl\\(\\) with a pattern this long"],
-    ["gl(1e20, 1, 3)", "gl\\(\\) with a pattern this long"],
-    ["gl(2, 1, 1e308)", "gl\\(\\) with a length this large"],
+    ["gl(2, 1e20, 3)", "gl\\(\\) with k above 2147483647"],
+    ["gl(2, 1e308)", "gl\\(\\) with k above 2147483647"],
+    ["gl(1e20, 1, 3)", "gl\\(\\) with n above 2147483647"],
+    ["gl(2, 1, 3e9)", "gl\\(\\) with a length above 2147483647"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
   }
-  // (a pattern R builds is cut to length as before: gl(2, 3e9, 3) is 1 1 1 in R 4.5.3)
-  assert.equal(rill("gl(2, 3e9, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
+  assert.match(rill("gl(2, 1, 1e308)", ROOT).stderr, /invalid 'length.out' value/);  // (R 4.5.3's error)
+  assert.equal(rill("gl(2, 2147483647, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
 });
 
 // gl()'s levels are reserved before they are made, the default ones too: a large n is refused at once, whatever

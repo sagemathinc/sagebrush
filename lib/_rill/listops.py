@@ -577,21 +577,6 @@ def _order(sess, name, f, e, args):
     raise _error("unimplemented type 'list' in '%s'\n" % ("greater" if name == "rank" else "orderVector1"), e, name)
 
 
-def _factor(sess, name, f, e, args):
-    """factor() of a list by its elements' text; without levels =, it sorts the distinct ones, which R 4.5.3 does for
-    one of them alone: factor(list(1, 1)) has the level "1", factor(list(1, 2)) is an error."""
-    given = dict(args)
-    x = given.get("x")
-    if not isinstance(x, RList) or any(isinstance(v, RList) for k, v in args if k != "x") or "exclude" in given:
-        raise _Keep
-    text = text_of(x, True)
-    if "levels" not in given:
-        if len(_distinct(x).data) > 1:
-            raise _own("unimplemented type 'list' in 'orderVector1'\n")
-        args = args + [("levels", RVector("character", [t for t in text.data[:1] if t is not None]))]
-    return f(sess, e, [(k, text if v is x else v) for k, v in args])
-
-
 def _diff(sess, name, f, e, args):
     x = args[0][1]
     if len(args) != 1:
@@ -958,7 +943,7 @@ _HANDLERS = {
     "nchar": _text_first("x", True), "sum": _summary, "prod": _summary, "min": _summary, "max": _summary,
     "any": _any_all, "all": _any_all, "mean": _mean, "range": _range, "which.max": _which_extreme,
     "which.min": _which_extreme, "which": _which, "sort": _atomic_only, "median": _atomic_only, "quantile": _atomic_only,
-    "sd": _spread, "var": _spread, "order": _order, "rank": _order, "factor": _factor, "ordered": _factor, "diff": _diff,
+    "sd": _spread, "var": _spread, "order": _order, "rank": _order, "diff": _diff,
     "is.na": _is_na_of, "is.nan": _no_default, "is.finite": _no_default, "is.infinite": _no_default,
     "rev": _pick("x"), "rep": _pick("x"), "head": _pick("x"), "tail": _pick("x"), "rep_len": _pick("x", False),
     "c": _c, "unique": _unique, "duplicated": _duplicated, "match": _match, "%in%": _match, "seq_along": _seq, "seq": _seq, "data.frame": _data_frame,

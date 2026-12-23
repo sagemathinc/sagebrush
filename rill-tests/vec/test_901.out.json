@@ -1,0 +1,145 @@
+{
+ "cases": [
+  {
+   "id": "basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n1 2 3 \np q \n1 2 \n$u\n[1] 1\n\n$v\n[1] \"b\"\n\na b c \n1 2 3 \n[1] \"integer\"\n[1] \"a\" \"b\" \"c\"\n[1] \"names\"\n"
+  },
+  {
+   "id": "object-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a    b \nTRUE   NA \n[1] \"logical\"\n[1] \"a\" \"b\"\n[1] \"names\"\n  a   b \n1.5 2.0 \n[1] \"double\"\n[1] \"a\" \"b\"\n[1] \"names\"\n   a    b \n0+1i 2+0i\n[1] \"complex\"\n[1] \"a\" \"b\"\n[1] \"names\"\n  a   b \n\"u\" \"v\" \n[1] \"character\"\n[1] \"a\" \"b\"\n[1] \"names\"\n           a            b \n\"2020-01-01\" \"2020-01-02\" \na b \nu v \nLevels: u v\na b \nu v \nLevels: u v\n[1] \"integer\"\n[1] \"a\" \"b\"\n[1] \"levels\" \"class\"  \"names\" \n"
+  },
+  {
+   "id": "object-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: attempt to set an attribute on NULL\"\nNULL\n[1] \"error: attempt to set an attribute on NULL\"\n[1] \"error: attempt to set an attribute on NULL\"\n[1] \"error: attempt to set an attribute on NULL\"\n[1] \"error: attempt to set an attribute on NULL\"\n"
+  },
+  {
+   "id": "object-length-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named character(0)\n[1] \"character\"\ncharacter(0)\n[1] \"names\"\nnamed character(0)\ninteger(0)\n[1] \"error: 'names' attribute [1] must be the same length as the vector [0]\"\nnamed list()\n[1] \"list\"\ncharacter(0)\n[1] \"names\"\nnamed list()\n[1] \"error: 'names' attribute [1] must be the same length as the vector [0]\"\nnamed integer(0)\n[1] \"integer\"\ncharacter(0)\n[1] \"names\"\n"
+  },
+  {
+   "id": "object-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n  a a\n1 1 3\n2 2 4\n[1] \"error: 'names' attribute [3] must be the same length as the vector [2]\"\n  a b\n1 1 3\n2 2 4\n[1] \"list\"\n[1] \"a\" \"b\"\n[1] \"names\"     \"class\"     \"row.names\"\n  1 2\n1 1 3\n2 2 4\n[1] 0 0\n"
+  },
+  {
+   "id": "object-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\nattr(,\"names\")\n[1] \"a\" \"b\" NA  NA \n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\nattr(,\"names\")\n[1] \"a\" \"b\" NA  NA \n[1] \"integer\"\n[1] \"a\" \"b\" NA  NA \n[1] \"dim\"   \"names\"\n  [,1] [,2]\nr    1    3\ns    2    4\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"integer\"\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"dim\"      \"dimnames\" \"names\"   \n[1] \"error: 'names' attribute [5] must be the same length as the vector [4]\"\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] \"integer\"\nNULL\n[1] \"dim\"\n"
+  },
+  {
+   "id": "object-one-d-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \na b \n1 2 \n[1] \"integer\"\n[1] \"a\" \"b\"\n[1] \"dim\"      \"dimnames\" \"class\"   \n"
+  },
+  {
+   "id": "nm-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] \"double\"\nNULL\nNULL\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[1] \"list\"\nNULL\nNULL\n[1] 1 2\n[1] \"integer\"\nNULL\nNULL\n[1] u\nLevels: u\n[1] \"integer\"\nNULL\n[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "nm-types-language",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"error: cannot coerce type 'environment' to vector of type 'character'\"\n~ y x \n1 2 3 \n[1] \"integer\"\n[1] \"~\" \"y\" \"x\"\n[1] \"names\"\n"
+  },
+  {
+   "id": "nm-na-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a <NA> \n   1    2 \n[1] \"integer\"\n[1] \"a\" NA \n[1] \"names\"\n   a <NA> \n   1    2 \n  b \n1 2 \n    \n1 2 \n    \n1 2 \n[1] \"integer\"\n[1] \"\" \"\"\n[1] \"names\"\n<NA> <NA> \n   1    2 \n[1] \"integer\"\n[1] NA NA\n[1] \"names\"\n<NA>    1 \n   1    2 \n[1] \"integer\"\n[1] NA  \"1\"\n[1] \"names\"\nNaN Inf \n  1   2 \n[1] \"integer\"\n[1] \"NaN\" \"Inf\"\n[1] \"names\"\n$a\n[1] 1\n\n$<NA>\n[1] 2\n\n[[1]]\n[1] 1\n\n$b\n[1] 2\n\na a \n1 2 \na b `x` \n  1   2 \n$`a b`\n[1] 1\n\n$é\n[1] 2\n\n"
+  },
+  {
+   "id": "nm-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \n[1] \"integer\"\n[1] \"a\" \"b\"\n[1] \"names\"\na b c d \n1 2 3 4 \n[1] \"integer\"\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"names\"\n"
+  },
+  {
+   "id": "object-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b \n\"a\" \"b\" \n  a   b \n\"a\" \"b\" \n[1] \"character\"\n[1] \"a\" \"b\"\n[1] \"names\"\n1 2 3 \n1 2 3 \n[1] \"integer\"\n[1] \"1\" \"2\" \"3\"\n[1] \"names\"\n1.5   2 \n1.5 2.0 \n[1] \"double\"\n[1] \"1.5\" \"2\"  \n[1] \"names\"\n  a   b \n\"a\" \"b\" \n[1] \"character\"\n[1] \"a\" \"b\"\n[1] \"names\"\nz y \nz y \nLevels: y z\n[1] \"integer\"\n[1] \"z\" \"y\"\n[1] \"levels\" \"class\"  \"names\" \n$a\n[1] \"a\"\n\n$`2`\n[1] 2\n\n[1] \"list\"\n[1] \"a\" \"2\"\n[1] \"names\"\nNULL\nnamed character(0)\n[1] \"character\"\ncharacter(0)\n[1] \"names\"\n   a <NA> \n \"a\"   NA \n[1] \"character\"\n[1] \"a\" NA \n[1] \"names\"\n     [,1] [,2]\n[1,] \"a\"  \"b\" \nattr(,\"names\")\n[1] \"a\" \"b\"\n[1] \"character\"\n[1] \"a\" \"b\"\n[1] \"dim\"   \"names\"\n  a   b \n\"a\" \"b\" \n"
+  },
+  {
+   "id": "nm-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error: argument \\\"nm\\\" is missing, with no default\"\n[1] \"error: argument \\\"nm\\\" is missing, with no default\"\n[1] \"error: argument \\\"nm\\\" is missing, with no default\"\n[1] \"error: argument \\\"nm\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "attributes-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"levels\" \"class\"  \"names\" \n"
+  },
+  {
+   "id": "caller-unchanged",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \np q \n1 2 \na b \n1 2 \n  k   l \n\"a\" \"b\" \n"
+  },
+  {
+   "id": "own-replacement-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "own-as-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "own-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "lazy-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "nm\nobject\na b \n1 2 \nnm\nobject\na b \n1 2 \nnm\nobject\nNULL\nnm\nobject\n[1] 1 2\n"
+  },
+  {
+   "id": "lazy-object-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "nm\n  a   b \n\"a\" \"b\" \n"
+  },
+  {
+   "id": "lazy-sees-changes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n5 6 \n[1] 5 6\na b \n1 2 \n"
+  },
+  {
+   "id": "in-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a bb \n 1  2 \n$p\n[1] 2\n\n$q\n[1] 4\n\np1 p2  q \n 1  2  3 \n"
+  },
+  {
+   "id": "setnames-argument-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \na b \n1 2 \na b \n1 2 \n[1] \"error: unused argument (names = c(\\\"a\\\", \\\"b\\\"))\"\n[1] \"error: unused argument (3)\"\n[1] \"error: unused argument (NM = c(\\\"a\\\", \\\"b\\\"))\"\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_901.R",
+ "format": "rill-out",
+ "v": 1
+}
