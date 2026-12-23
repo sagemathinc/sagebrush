@@ -630,7 +630,7 @@ class DirichletGroup:
         return _Cyc(self._lam, [1]).parent()
 
     def _admit(self):
-        """Refuse a cyclotomic field of values too large for the memory before it is made."""
+        """Charge the memory for the cyclotomic field of the values before it is made."""
         if self._lam > 4096:
             from _sage_modsym import _Charge, _reserve
             _reserve(_Charge("Dirichlet group root of unity"), 4 * self._lam, self._lam.bit_length(), False)
