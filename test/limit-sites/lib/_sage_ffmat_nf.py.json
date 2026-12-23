@@ -1,4 +1,9 @@
 {
+ "lib/_sage_ffmat_nf.py :: _find_i :: raise NotImplementedError(\"the square root of -1 in %r is not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "an embedding whose text is no number and whose field of degree above 2 holds I: which root is I is not decided"
+ },
  "lib/_sage_ffmat_nf.py :: _matrix_times_vector :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent()))) #0": {
   "class": "none",
   "owner": "number fields",

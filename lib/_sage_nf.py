@@ -2480,8 +2480,18 @@ def _set_embedding(K, choice):
         return sa.AA(_F(t) if isinstance(t, float) else t)
 
     x, y = exact(sa.real_part(choice)), exact(sa.imag_part(choice))
+    # Doubles leave the roots that can be the nearest (exact distances of the roots of x^4 + x + 1 take minutes).
+    try:
+        w = complex(float(x), float(y))
+        values = [complex(r) for r in roots]
+        near = [abs(z - w) for z in values]
+        bound = min(near) + 1e-9 * (1 + abs(w) + max(map(abs, values)))
+        if bound < float("inf"):
+            roots = [r for r, d in zip(roots, near) if d <= bound]
+    except OverflowError:
+        pass
     # Compare squared distances exactly, keeping the first root on a tie.
-    root = min(roots, key=lambda r: (r.real() - x)**2 + (r.imag() - y)**2)
+    root = roots[0] if len(roots) == 1 else min(roots, key=lambda r: (r.real() - x)**2 + (r.imag() - y)**2)
     K._embedded_gen = root
     K._emb = repr(root)
 

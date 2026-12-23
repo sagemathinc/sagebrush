@@ -44,3 +44,13 @@ print(bool(real(s) == sqrt(2)), bool(imag(s) == 1), real(s), imag(s), s.real(), 
 for q in (sqrt(2) + I, (1 + I)*sqrt(2), pi*I + 1, (sqrt(2) + I)*(sqrt(3) + I), (sqrt(2) + I)^2, (sqrt(2) + I)^3, 1/(sqrt(2) + I), sqrt(2)*pi, log(2) + I*log(3),
           I*sin(1) + cos(1), exp(1)*I, sqrt(2) + sqrt(3)*I + I, I*2^(1/3) + 3^(1/3), I*pi^2, sqrt(1 + sqrt(2)) + I, SR(2)^(1/3)*(1 - I), pi + I*e, sqrt(-2) + 1):
     print(real(q), imag(q))
+
+# fields of higher degree with I or without it
+for F in (NumberField(x^4 + 1, 'c', embedding=CC(0.7, 0.7)), NumberField(x^4 + 1, 'c', embedding=CC(-0.7, 0.7)), QQ[I + sqrt(2)], NumberField(x^4 - x^2 + 1, 'c', embedding=CC(0.86, -0.5)),
+          NumberField(x^8 + 1, 'c', embedding=CC(0.92, 0.38)), NumberField(x^4 - 2, 'c', embedding=CC(0, 1.1)), NumberField(x^4 + x + 1, 'c', embedding=CC(0.7, 0.9)), NumberField(x^3 - 2, 'c', embedding=1.2),
+          NumberField(x^4 + 1, 'c'), QuadraticField(2, 'c'), CyclotomicField(5), QuadraticField(-3, 'c'), QuadraticField(-1, 'c')):
+    c = F.gen()
+    print([c^2 == I, I == c^2, c^2 + 1 == 1 + I, F(3) == 3 + 0*I, c == I, c != I, F(-1) == I^2, I^2 == F(-1)])
+    print([matrix(F, 1, [c^2]) == I, matrix(F, 1, [-1]) == I^2, matrix(F, 1, [0]) == I - I, matrix(F, 0, 0) == I, matrix(F, 1, 2, [0, 0]) == I - I, vector(F, [0, 0]) == I - I])
+c = NumberField(x^4 + 1, 'c', embedding=CC(0.7, 0.7)).gen(); print(vector([c, 1])*I, I*matrix(c.parent(), 1, [c + 1]))
+c = QQ[I + sqrt(2)].gen(); print(vector([c, 1])*I)
