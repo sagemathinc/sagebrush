@@ -155,7 +155,7 @@ class Philox {
   pos = 4;
   hasU32 = 0;
   u32 = 0;
-  constructor(readonly key: readonly bigint[], public counter: bigint) {}
+  constructor(public key: readonly bigint[], public counter: bigint) {}
   save(): () => void {
     const { buffer, pos, hasU32, u32, counter } = this;
     return () => void Object.assign(this, { buffer, pos, hasU32, u32, counter });
@@ -199,7 +199,10 @@ function seedPool(entropy: number[], poolSize: number): number[] {
   };
   const N = poolSize, pool: number[] = [];
   for (let i = 0; i < N; i++) pool.push(hashmix(i < entropy.length ? entropy[i] : 0));
-  for (let s = 0; s < N; s++) for (let d = 0; d < N; d++) if (s !== d) pool[d] = mix(pool[d], hashmix(pool[s]));
+  for (let s = 0; s < N; s++) {
+    if ((s & 255) === 255) O.pollInterrupt();
+    for (let d = 0; d < N; d++) if (s !== d) pool[d] = mix(pool[d], hashmix(pool[s]));
+  }
   for (let s = N; s < entropy.length; s++) for (let d = 0; d < N; d++) pool[d] = mix(pool[d], hashmix(entropy[s]));
   return pool;
 }
@@ -687,8 +690,18 @@ function binomial(g: Gen, N: BinomN, p: number, legacy: boolean): number | bigin
 
 newBuiltinModule("_nprandom", (m) => {
   const fn = (name: string, f: any) => (m[name] = Obj.builtin(f, name));
-  const shape = (size: any, dt: string): number[] | null => (size === null || size === undefined ? null : shapeFor(size, toDtype(dt)));
-  const num = (x: any): number => O.fv(x) ?? Number(x);
+  // (a small count, as a number or in a list, is its own shape)
+  const small = (n: any): boolean => typeof n === "number" && n >= 0 && n < 65536 && Number.isInteger(n);
+  const shape = (size: any, dt: string): number[] | null => {
+    if (size === null || size === undefined) return null;
+    if (small(size)) return [size];
+    if (Array.isArray(size) && size.length === 1 && small(size[0])) return [size[0]];
+    return shapeFor(size, toDtype(dt));
+  };
+  // (a Python number, or a NumPy one, which is an object that Number would make NaN)
+  const big = (x: any): bigint => BigInt(O.index(x));
+  const int = (x: any): number => typeof x === "number" ? x : Number(O.index(x));
+  const num = (x: any): number => O.fv(x) ?? int(x);
   // the WebAssembly kernels for big fills (the same streams), else f()
   // (a small fill is JavaScript's: the same stream, without copying the generator's state in and out of the module,
   //  which costs more than the draws below a few hundred)
@@ -756,18 +769,21 @@ newBuiltinModule("_nprandom", (m) => {
   };
   // the words of an integer seed, least significant first (_int_to_uint32_array)
   fn("seed_words", (seed: any) => {
-    let s = BigInt(seed);
+    let s = big(seed);
     const out: number[] = [];
     do out.push(Number(s & 0xffffffffn)); while ((s >>= 32n) > 0n);
     return out;
   });
-  fn("seed_pool", (entropy: any[], poolSize: any) => seedPool(entropy.map(Number), Number(poolSize)));
-  fn("seed_state", (pool: any[], n: any) => seedState(pool.map(Number), Number(n)));
+  fn("seed_pool", (entropy: any[], poolSize: any) => seedPool(entropy.map(int), int(poolSize)));
+  fn("seed_state", (pool: any[], n: any) => {
+    admitWork(8 * int(n), "generate_state");
+    return seedState(pool.map(int), int(n));
+  });
   const pair = (w: number[], i: number) => (BigInt(w[i + 1]) << 32n) | BigInt(w[i]);
   // the bit generators from their SeedSequence's words, and RandomState's legacy seeding in place
   fn("mt19937", (seed: any) => {
     const g = new MT19937();
-    g.seed(Number(seed));
+    g.seed(int(seed));
     return g;
   });
   fn("mt19937_words", (words: number[]) => {
@@ -776,8 +792,8 @@ newBuiltinModule("_nprandom", (m) => {
     return g;
   });
   fn("mt19937_legacy_seed", (g: MT19937, seed: any) => {
-    if (Array.isArray(seed)) g.seedArray(seed.map(Number));
-    else g.seed(Number(seed));
+    if (Array.isArray(seed)) g.seedArray(seed.map(int));
+    else g.seed(int(seed));
     return null;
   });
   fn("pcg64", (w: number[]) => {
@@ -785,7 +801,7 @@ newBuiltinModule("_nprandom", (m) => {
     g.setSeed((pair(w, 0) << 64n) | pair(w, 2), (pair(w, 4) << 64n) | pair(w, 6));
     return g;
   });
-  fn("philox", (key: any, counter: any) => new Philox([BigInt(key) & M64, BigInt(key) >> 64n], BigInt(counter)));
+  fn("philox", (key: any, counter: any) => new Philox([big(key) & M64, big(key) >> 64n], big(counter)));
   fn("legacy", (g: Gen) => new Legacy(g));
   fn("gauss_state", (a: Legacy) => [a.hasGauss ? 1 : 0, O.mkfloat(a.gauss)]);
   fn("set_gauss", (a: Legacy, hasGauss: any, gauss: any) => {
@@ -799,7 +815,8 @@ newBuiltinModule("_nprandom", (m) => {
     return orRestore(g, () => fill(size, "uint64", () => g instanceof MT19937 ? g.next32() : admitWide(g.next64(), dt)));
   });
   fn("skip_raw", (g: Gen, n: any) => {
-    for (let i = 0; i < Number(n); i++) {
+    const count = int(n);
+    for (let i = 0; i < count; i++) {
       if (g instanceof MT19937) g.next32();
       else g.next64();
       if ((i & 1023) === 0) O.pollInterrupt();
@@ -807,13 +824,14 @@ newBuiltinModule("_nprandom", (m) => {
     return null;
   });
   fn("pcg_state", (g: PCG64) => [O.normBig(g.state), O.normBig(g.inc), g.hasU32, g.u32]);
-  fn("pcg_set_state", (g: PCG64, state: any, inc: any, hasU32: number, u32: number) => {
-    [g.state, g.inc, g.hasU32, g.u32] = [BigInt(state), BigInt(inc), hasU32, u32];
+  fn("pcg_set_state", (g: PCG64, state: any, inc: any, hasU32: any, u32: any) => {
+    [g.state, g.inc, g.hasU32, g.u32] = [big(state), big(inc), int(hasU32), int(u32)];
     return null;
   });
-  fn("philox_state", (g: Philox) => [O.normBig(g.counter), g.buffer.map((b) => O.normBig(b)), g.pos, g.hasU32, g.u32]);
-  fn("philox_set_state", (g: Philox, counter: any, buffer: any[], pos: any, hasU32: any, u32: any) => {
-    [g.counter, g.buffer, g.pos, g.hasU32, g.u32] = [BigInt(counter), buffer.map(BigInt), Number(pos), Number(hasU32), Number(u32)];
+  fn("philox_state", (g: Philox) => [O.normBig(g.key[0] | (g.key[1] << 64n)), O.normBig(g.counter), g.buffer.map((b) => O.normBig(b)), g.pos, g.hasU32, g.u32]);
+  fn("philox_set_state", (g: Philox, key: any, counter: any, buffer: any[], pos: any, hasU32: any, u32: any) => {
+    [g.key, g.counter, g.buffer] = [[big(key) & M64, big(key) >> 64n], big(counter), buffer.map(big)];
+    [g.pos, g.hasU32, g.u32] = [int(pos), int(hasU32), int(u32)];
     return null;
   });
   // z's elements replaced by loc + scale * z, or by scale * z where loc is null (loc and scale numbers or arrays
@@ -892,16 +910,66 @@ newBuiltinModule("_nprandom", (m) => {
   // (n an int64, exactly, as a number or a bigint, or an array; a draw past 2**53 that is no double is kept only as a
   // scalar)
   fn("binomial", (g: Gen, n: any, p: any, size: any, legacy: any) => {
-    if (n instanceof NDArray || p instanceof NDArray)
+    if (n instanceof NDArray)
       return orRestore(g, () => fillEach(size, "int64", n, p, (n, p) => binomial(g, binomN(BigInt(n)), p, !!legacy)));
-    const N = binomN(BigInt(n)), draws = () => fillEach(size, "int64", 0, p, (_, p) => binomial(g, N, p, !!legacy));
+    const N = binomN(big(n)), draws = () => fillEach(size, "int64", 0, p, (_, p) => binomial(g, N, p, !!legacy));
     return size === null ? draws() : orRestore(g, draws);
   });
-  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean, only = false) => {
-    if (size === null && name === "int64" && typeof low === "number" && typeof high === "number") {
-      // (one draw in a range of 32 bits, at once)
+  // a bound's element (or the number it is), truncated as int() truncates it
+  const at = (a: any, i: number): number | bigint => {
+    if (typeof a !== "object") return a;
+    const v = a.data[i];
+    if (typeof v === "bigint") return v;
+    if (Number.isFinite(v)) return Math.trunc(v);
+    return Number.isNaN(v) ? raise(T.ValueError, "cannot convert float NaN to integer")
+      : raise(T.OverflowError, "cannot convert float infinity to integer");
+  };
+  const elements = (a: any, f: (v: number | bigint) => void): void => {
+    if (typeof a !== "object") return f(a);
+    loop2(a.shape, a.strides, a.offset, a.strides, a.offset, (i, _j, k) => {
+      if ((k & 1023) === 0) O.pollInterrupt();
+      f(at(a, i));
+    });
+  };
+  const outOfOrder = (allZero: boolean, endpoint: boolean) =>
+    raise(T.ValueError, allZero ? (endpoint ? "high < 0" : "high <= 0") : (endpoint ? "low > high" : "low >= high"));
+  // The bounds of a 64-bit dtype (integers or arrays), where NumPy checks them: each one's elements in its range, a low
+  // bound's for low null, else a high one's, low the bounds it goes with; then each pair, broadcast to one shape.
+  fn("check_bound", (a: any, low: any, name: string, endpoint: boolean) => {
+    const lower = name === "int64" ? -(1n << 63n) : 0n, upper = name === "int64" ? (1n << 63n) - 1n : M64;
+    const first = low !== null && !endpoint ? lower + 1n : lower, last = low !== null && !endpoint ? upper + 1n : upper;
+    elements(a, (v) => {
+      if (v > last || (low === null && v < first)) raise(T.ValueError, `${low === null ? "low" : "high"} is out of bounds for ${name}`);
+      if (v < first) {
+        let allZero = true;
+        elements(low, (l) => void (l && (allZero = false)));
+        outOfOrder(allZero, endpoint);
+      }
+    });
+    return null;
+  });
+  fn("check_pairs", (low: any, high: any, shape: number[], endpoint: boolean) => {
+    const still = shape.map(() => 0), strides = (a: any) => typeof a === "object" ? a.strides : still;
+    let allZero = true, invalid = false;
+    loop2(shape, strides(low), low.offset ?? 0, strides(high), high.offset ?? 0, (i, j, k) => {
+      if ((k & 1023) === 0) O.pollInterrupt();
+      const lo = at(low, i), hi = at(high, j);
+      if (lo) allZero = false;
+      if (endpoint ? lo > hi : lo >= hi) invalid = true;
+    });
+    if (invalid) outOfOrder(allZero, endpoint);
+    return null;
+  });
+  // (full: for array bounds, already checked, the shape they are broadcast to, whose first places size's draws take)
+  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean, full: number[] | null = null) => {
+    if (name === "int64" && typeof low === "number" && typeof high === "number") {
+      // (integer bounds and a range of 32 bits, at once)
       const rng = high - (endpoint ? 0 : 1) - low;
-      if (rng >= 0 && rng <= 0xffffffff) return low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
+      if (rng >= 0 && rng <= 0xffffffff) {
+        const one = () => low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
+        if (size === null) return one();
+        if (full === null) return fill(size, name, one, g, lemire ? 4 : 3, low, rng);
+      }
     }
     const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
     const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
@@ -913,21 +981,12 @@ newBuiltinModule("_nprandom", (m) => {
     const exact = (lo: bigint, rng: bigint) => lo + (rng <= 0xffffffffn ? BigInt(draw(Number(rng)))
       : lemire ? lemire64(g, rng) : masked64(g, rng));
     const upper = lower + span - 1n + adjust;
-    let allZero = true, invalid = false;
     const outside = (bound: string) => raise(T.ValueError, `${bound} is out of bounds for ${name}`);
-    const checkPair = (lo: number | bigint, hi: number | bigint) => {
-      if (lo) allZero = false;
-      if (endpoint ? lo > hi : lo >= hi) invalid = true;
-    };
-    const checkOrder = () => {
-      if (invalid) raise(T.ValueError, allZero ? (endpoint ? "high < 0" : "high <= 0") : (endpoint ? "low > high" : "low >= high"));
-    };
-    if (typeof low !== "object" && typeof high !== "object") {
+    if (full === null) {
       const lo = BigInt(low), hi = BigInt(high), rng = hi - adjust - lo;
       if (lo < lower) outside("low");
       if (hi > upper) outside("high");
-      checkPair(lo, hi);
-      checkOrder();
+      if (endpoint ? lo > hi : lo >= hi) outOfOrder(!lo, endpoint);
       if (size === null) return O.normBig(exact(lo, rng));
       if (Number.isSafeInteger(Number(lo)) && Number.isSafeInteger(Number(hi)) && rng <= 0xffffffffn) {
         const start = Number(lo), r = Number(rng);
@@ -938,47 +997,26 @@ newBuiltinModule("_nprandom", (m) => {
       return orRestore(g, () => fill(size, name, () => admitWide(exact(lo, rng), dt)));
     }
 
-    // Validate the entire broadcast before consuming any of the stream. The smaller
-    // dtypes' array bounds come checked and cast to the next larger type (random.py's
-    // _narrow_bounds); a 64-bit one's are truncated and checked here, every low first.
-    const out = empty(shape(size, name)!, dt);
-    const strides = (a: any) => typeof a === "object" ? a.strides : out.shape.map(() => 0);
-    const at = (a: any, i: number): number | bigint => {
-      if (typeof a !== "object") return a;
-      const v = a.data[i];
-      if (typeof v === "bigint") return v;
-      if (Number.isFinite(v)) return Math.trunc(v);
-      return Number.isNaN(v) ? raise(T.ValueError, "cannot convert float NaN to integer")
-        : raise(T.OverflowError, "cannot convert float infinity to integer");
-    };
+    // The smaller dtypes' array bounds come cast to the next larger type (random.py's _narrow_bounds).
+    const out = empty(shape(size, name)!, dt), n = out.data.length, still = full.map(() => 0);
+    const strides = (a: any) => typeof a === "object" ? a.strides : still;
     // C's arithmetic, wrapped to the dtype's width, as a NaN bound's cast and a fractional interval that truncates
     // to an empty one need
     const width = dt.itemsize * 8, open = Number(adjust);
     const wrap = (v: bigint) => Number(BigInt.asUintN(width, v));
     const each = (f: (i: number, j: number, k: number) => void) =>
-      loop2(out.shape, strides(low), low.offset ?? 0, strides(high), high.offset ?? 0, (i, j, k) => {
+      loop2(full, strides(low), low.offset ?? 0, strides(high), high.offset ?? 0, (i, j, k) => {
         if ((k & 1023) === 0) O.pollInterrupt();
-        f(i, j, k);
+        if (k < n) f(i, j, k);
       });
     if (bits === 64) {
-      each((i) => {
-        const lo = at(low, i);
-        if (lo < lower || lo > upper - adjust) outside("low");
-      });
-      each((i, j) => {
-        if (at(high, j) > upper) outside("high");
-      });
-      each((i, j) => checkPair(at(low, i), at(high, j)));
-      checkOrder();
-      // (only: the bounds of a shape broader than the draws', checked and nothing drawn)
-      if (only) return null;
       orRestore(g, () => each((i, j, k) => {
-        const lo = BigInt(at(low, i));
-        out.data[k] = admitWide(exact(lo, BigInt(at(high, j)) - adjust - lo), dt);
+        const l = at(low, i), h = at(high, j), d = Number(h) - open - Number(l);
+        if (d >= 0 && d <= 0xffffffff && Number.isSafeInteger(l) && Number.isSafeInteger(h)) out.data[k] = (l as number) + draw(d);
+        else out.data[k] = admitWide(exact(BigInt(l), BigInt(h) - adjust - BigInt(l)), dt);
       }));
       return out;
     }
-    if (only) return null;
     // (a bool's range is a byte, as NumPy's, and any but 0 draws one bit)
     each((i, j, k) => {
       const lo = low.data[i], hi = high.data[j], d = hi - open - lo;
@@ -1025,7 +1063,7 @@ newBuiltinModule("_nprandom", (m) => {
   });
   // in-place Fisher-Yates shuffle of an array's first axis, as NumPy (legacy: masked; Generator: Lemire)
   fn("shuffle_order", (g: Gen, n: any, lemire: any) => {
-    const N = Number(n);
+    const N = int(n);
     const js: number[] = [];
     for (let i = N - 1; i >= 1; i--) js.push(lemire ? lemireBounded(g, i) : randomInterval(g, i));
     return js;
@@ -1061,9 +1099,30 @@ newBuiltinModule("_nprandom", (m) => {
   fn("shuffle_index", (g: Gen, i: number) => randomInterval(g, i));
   // Generator.choice(replace=False): Floyd's algorithm (or a tail shuffle for
   // large populations), then a shuffle, as numpy/random/_generator.pyx
-  fn("choice_noreplace", (g: Gen, popSize: any, size: any, shuffle: any) => {
-    const N = Number(popSize), k = Number(size), cutoff = shuffle ? 50 : 20;
-    if (N > Number.MAX_SAFE_INTEGER) raise(T.NotImplementedError, "choice(replace=False) from a population past 2**53 is not supported yet");
+  // (scalar: the one draw itself, exact, rather than an array of it)
+  fn("choice_noreplace", (g: Gen, popSize: any, size: any, shuffle: any, scalar: any) => {
+    const N = int(popSize), k = int(size), cutoff = shuffle ? 50 : 20;
+    if (N > Number.MAX_SAFE_INTEGER) {
+      // (Floyd's algorithm in exact integers: a population this large is never shuffled whole)
+      const out = empty([k], toDtype("int64")), last = big(popSize);
+      admitWork(64 * k, "choice");
+      return orRestore(g, () => {
+        const taken = new Set<bigint>(), idx: bigint[] = [];
+        for (let j = last - BigInt(k); j < last; j++) {
+          const val = lemire64(g, j), v = taken.has(val) ? j : val;
+          taken.add(v);
+          idx.push(v);
+          if ((idx.length & 1023) === 0) O.pollInterrupt();
+        }
+        for (let i = shuffle ? k - 1 : 0; i >= 1; i--) {
+          const j = lemireBounded(g, i);
+          [idx[i], idx[j]] = [idx[j], idx[i]];
+        }
+        if (scalar) return O.normBig(idx[0]);
+        for (let i = 0; i < k; i++) out.data[i] = admitWide(idx[i], out.dt);
+        return out;
+      });
+    }
     const lem = (i: number) => lemireBounded(g, i);
     const out = empty([k], toDtype("int64"));
     let idx = out.data;
@@ -1100,7 +1159,7 @@ newBuiltinModule("_nprandom", (m) => {
       }
       if (shuffle) shuffleInts(idx, 1);
     }
-    return out;
+    return scalar ? idx[0] : out;
   });
   fn("zig_normal", (g: Gen, size: any) => fill(size, "float64", () => zigNormal(g), g, 6));
   fn("zig_exponential", (g: Gen, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));

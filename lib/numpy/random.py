@@ -37,8 +37,8 @@ def _cast_error(a, to):
 
 def _doubles(x):
     """A parameter as NumPy's cont() and disc() convert it: a float64 array, from an array only by a safe cast."""
-    if type(x) is float or type(x) is int:
-        return _np.asarray(float(x))
+    if isinstance(x, (float, int)) and not isinstance(x, _np.generic):
+        return _np.asarray(float(x))  # (a subclass's by its __float__)
     x = _buffer_array(x)
     if isinstance(x, _np.complexfloating):
         return _np.asarray(_double(x))
@@ -60,7 +60,11 @@ def _double(x):
         _warnings.warn("Casting complex values to real discards the imaginary part", _np.exceptions.ComplexWarning,
                        stacklevel=2)
         x = x.real
-    if x is None or isinstance(x, (str, _builtins.bytes)) and not isinstance(x, _np.generic):
+    if x is None or type(x) is complex or isinstance(x, (str, _builtins.bytes)) and not isinstance(x, _np.generic):
+        raise TypeError("must be real number, not %s" % type(x).__name__)
+    if isinstance(x, float):
+        return float.__float__(x)  # (a float subclass by its own value, its __float__ unused)
+    if not hasattr(type(x), "__float__") and not hasattr(type(x), "__index__"):
         raise TypeError("must be real number, not %s" % type(x).__name__)
     return float(x)
 
@@ -78,7 +82,7 @@ _PROB = [(lambda a: (a >= 0) & (a <= 1), "{0} < 0, {0} > 1 or {0} is NaN", "{0} 
 def _constrain(a, name, rules, scalar):
     # (NumPy tests an array lam's size before its sign)
     for ok, one, many in rules if scalar else reversed(rules):
-        if not _np.all(ok(a)):
+        if not (ok(a) if scalar else _np.all(ok(a))):
             raise ValueError((one if scalar else many).format(name))
 
 
@@ -175,18 +179,57 @@ def _bound_array(x):
         return _np.asarray(x, object)
 
 
-def _wide_bound(x):
-    """A 64-bit dtype's bound for the kernel, which truncates and checks it: a
-    number array as it is, any other array's elements through int()."""
-    if isinstance(x, int) or x.dtype.kind in "biuf":
+def _wide_bound(x, dt):
+    """An array bound of a 64-bit dtype for the kernel, which truncates it: a number array as it is, any other array's
+    elements through int().  Where NumPy can't cast the array safely it stores the integers, read in C order, into an
+    array of the bound's own memory layout one after another, so a Fortran-ordered bound's are rearranged."""
+    if isinstance(x, int) or x.dtype.kind in "biu" and _np.can_cast(x.dtype, dt):
         return x
-    out = _np.empty(x.shape, object)
-    out[...] = _np.asarray([_c_integer_of_item(v) for v in x.flat], object).reshape(x.shape)
-    return out
+    if x.dtype.kind not in "biuf":
+        out = _np.empty(x.shape, object)
+        out[...] = _np.asarray([_c_integer_of_item(v) for v in x.flat], object).reshape(x.shape)
+    else:
+        out = x
+    if x.ndim < 2 or x.flags.c_contiguous:
+        return out
+    strides = _np.empty_like(x, dtype=_np.int64).strides
+    order = sorted(range(x.ndim), key=lambda i: -strides[i])
+    inverse = sorted(range(x.ndim), key=order.__getitem__)
+    return out.ravel().reshape([x.shape[i] for i in order]).transpose(inverse)
+
+
+def _wide_bounds(low, high, dt, endpoint):
+    """Array bounds of a 64-bit dtype, checked in the order of NumPy's _rand_int64_broadcast: every low, every high (each
+    where its array doesn't cast safely), then each pair."""
+    bounds = [_wide_bound(low, dt)]
+    _r.check_bound(bounds[0], None, dt.name, bool(endpoint))
+    bounds.append(_wide_bound(high, dt))
+    _r.check_bound(bounds[1], bounds[0], dt.name, bool(endpoint))
+    shapes = [() if isinstance(x, int) else x.shape for x in bounds]
+    try:
+        both = _np.broadcast_shapes(*shapes)
+    except ValueError:
+        raise ValueError("operands could not be broadcast together with shapes %s %s " % tuple(
+            "(" + ",".join(map(str, s)) + ("," if len(s) == 1 else "") + ")" for s in shapes)) from None
+    _r.check_pairs(*(x if isinstance(x, int) else _np.broadcast_to(x, both) for x in bounds), list(both), bool(endpoint))
+    return bounds
 
 
 _NEXT_LARGER = {"bool": _np.uint8, "int8": _np.int16, "uint8": _np.uint16, "int16": _np.int32,
                 "uint16": _np.uint32, "int32": _np.int64, "uint32": _np.uint64}
+
+
+_DTYPE_CLASS = {"bool": "BoolDType", "int8": "Int8DType", "uint8": "UInt8DType", "int16": "Int16DType", "uint16": "UInt16DType",
+                "int32": "Int32DType", "uint32": "UInt32DType", "int64": "Int64DType", "uint64": "UInt64DType",
+                "S": "BytesDType", "U": "StrDType"}
+
+
+def _no_text(x, op, dt):
+    # (a string bound compared with a number, as NumPy refuses it)
+    if x.dtype.kind in "SU":
+        raise _np._UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (<class 'numpy.dtypes.%s'>, "
+                                  "<class 'numpy.dtypes.%s'>) -> None"
+                                  % (op, _DTYPE_CLASS[x.dtype.kind], _DTYPE_CLASS[_np.dtype(dt).name]))
 
 
 def _narrow_bounds(low, high, dt, endpoint):
@@ -195,8 +238,11 @@ def _narrow_bounds(low, high, dt, endpoint):
     bits = 1 if dt.kind == "b" else dt.itemsize * 8
     span = 2**bits
     lower = -(span // 2) if dt.kind == "i" else 0
+    wider = _NEXT_LARGER[dt.name]
+    _no_text(low, "less", dt)
     if not _np.can_cast(low.dtype, dt) and _np.any(_np.less(low, lower)):
         raise ValueError("low is out of bounds for %s" % dt.name)
+    _no_text(high, "greater_equal" if endpoint else "greater", "uint%d" % (wider().itemsize * 8))
     if not _np.can_cast(high.dtype, dt) and _np.any(
             (_np.greater_equal if endpoint else _np.greater)(high, lower + span)):
         raise ValueError("high is out of bounds for %s" % dt.name)
@@ -204,7 +250,6 @@ def _narrow_bounds(low, high, dt, endpoint):
         if any(low.flat):
             raise ValueError("low > high" if endpoint else "low >= high")
         raise ValueError("high < 0" if endpoint else "high <= 0")
-    wider = _NEXT_LARGER[dt.name]
     return low.astype(wider), high.astype(wider)
 
 
@@ -227,33 +272,28 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
 
     # Keep scalar bounds as Python ints (including an exclusive 2**64).
     low, high = (int(x) if isinstance(x, (int, _np.integer)) else _bound_array(x) for x in (low, high))
-    shapes = [a.shape for a in (low, high) if isinstance(a, _np.ndarray)]
-    if any(shapes):
-        if dt.itemsize < 8:
-            low, high = _narrow_bounds(_bound_array(low), _bound_array(high), dt, endpoint)
-        else:
-            low, high = _wide_bound(low), _wide_bound(high)
-        if shape is None:
-            shape = list(_np.broadcast_shapes(*shapes))
-        # (the bounds need only broadcast together with size, as NumPy's iterator over the three: where that is a larger
-        # shape, the draws use its first places in order, and every bound is still checked)
-        full = _np.broadcast_shapes(tuple(shape), *shapes)
-        if full != tuple(shape):
-            _r.bounded(g, *(x if isinstance(x, int) else _np.broadcast_to(x, full) for x in (low, high)), list(full), lemire,
-                       dt.name, bool(endpoint), True)
-
-        def bound(x):
-            if isinstance(x, int):
-                return x
-            x = _np.broadcast_to(x, full)
-            return x if full == tuple(shape) else x.ravel()[:_math.prod(shape)].reshape(tuple(shape))
-        low, high = bound(low), bound(high)
-    else:
+    if all(isinstance(x, int) or not x.ndim for x in (low, high)):
         low, high = (int(x.item()) if isinstance(x, _np.ndarray) else x for x in (low, high))
-    r = _r.bounded(g, low, high, shape, lemire, dt.name, bool(endpoint))
-    if shape is not None:
-        return r
-    return dtype(r) if dtype is int or dtype is bool else dt.type(r)
+        r = _r.bounded(g, low, high, shape, lemire, dt.name, bool(endpoint))
+        if shape is not None:
+            return r
+        return dtype(r) if dtype is int or dtype is bool else dt.type(r)
+    if dt.itemsize < 8:
+        low, high = _narrow_bounds(_bound_array(low), _bound_array(high), dt, endpoint)
+    else:
+        low, high = _wide_bounds(low, high, dt, endpoint)
+    shapes = [() if isinstance(x, int) else x.shape for x in (low, high)]
+    if shape is None:
+        shape = _broadcast_dims(shapes)
+    elif any(d < 0 for d in shape):
+        raise ValueError("negative dimensions are not allowed")
+    # (the bounds need only broadcast together with size, as in NumPy's iterator over the three: where that is a larger
+    # shape, the draws use its first places in order)
+    full = _broadcast_dims(shapes + [shape])
+    if 0 in full and 0 not in shape:
+        raise ValueError(f"Output size {tuple(shape)} is not compatible with broadcast dimensions of inputs {full}.")
+    return _r.bounded(g, *(x if isinstance(x, int) else _np.broadcast_to(x, full) for x in (low, high)), shape, lemire,
+                      dt.name, bool(endpoint), list(full))
 
 
 def _poisson(g, lam, size):
@@ -263,37 +303,45 @@ def _poisson(g, lam, size):
     return _r.poisson(g, lam, size)
 
 
-def _int64s(x):
-    """An int64 parameter: an array of int64, from an array only by a safe cast, or a scalar's exact Python int."""
-    if type(x) is not int:
-        x = _buffer_array(x)
-        if isinstance(x, _np.ndarray):
-            if not _safe_cast(x.dtype, _np.int64):
-                raise _cast_error(x, "int64")
-            if x.ndim:
-                return x.astype(_np.int64)
-        elif x is None or type(x) is complex:
-            raise TypeError(f"int() argument must be a string, a bytes-like object or a real number, not '{type(x).__name__}'")
-        elif _count_shape(x):
-            return _np.asarray(x, _np.int64)
-        x = _c_integer(x)
-    if not -2**63 <= x < 2**63:
+def _long(n):
+    if not -2**63 <= n < 2**63:
         raise OverflowError("Python int too large to convert to C long")
-    return x
+    return n
+
+
+def _int64_array(x):
+    """An int64 parameter as NumPy first converts it: an array of int64, from an array only by a safe cast, or for a
+    scalar, a number's text among them, its exact Python int."""
+    if type(x) is int:
+        return _long(x)
+    x = _buffer_array(x)
+    if isinstance(x, _np.ndarray):
+        if not _safe_cast(x.dtype, _np.int64):
+            raise _cast_error(x, "int64")
+        if x.ndim:
+            return x.astype(_np.int64)
+        x = x.item()
+    elif _count_shape(x):
+        return _np.asarray(x, _np.int64)
+    if type(x) in (str, _builtins.bytes):
+        x = int(x)
+    return _long(_c_integer_of_item(x))
 
 
 def _binomial(g, n, p, size, legacy):
     """NumPy's binomial draws (random_binomial: inversion, or BTPE when n min(p, 1 - p) > 30)"""
-    pa, n = _doubles(p), _int64s(n)
-    scalar = not pa.ndim and isinstance(n, int)
-    pa = _double(p) if scalar else pa
+    pa, na = _doubles(p), _int64_array(n)
+    scalar = not pa.ndim and isinstance(na, int)
+    if scalar:
+        # (each read again as a C number: text has none)
+        pa, na = _double(p), na if type(n) is int else _long(_c_integer(n))
     _constrain(pa, "p", _PROB, scalar)
-    if _np.any(n < 0):
+    if _np.any(na < 0):
         raise ValueError("n < 0")
     if not scalar:
-        size, fitted = _fit(size, [pa] if isinstance(n, int) else [pa, n])
-        pa, n = fitted[0], fitted[-1] if len(fitted) == 2 else n
-    return _r.binomial(g, n, pa, size, legacy)
+        size, fitted = _fit(size, [pa] if isinstance(na, int) else [pa, na])
+        pa, na = fitted[0], fitted[-1] if len(fitted) == 2 else na
+    return _r.binomial(g, na, pa, size, legacy)
 
 
 def _gamma(g, size, shape, *scale):
@@ -307,23 +355,20 @@ def _gamma(g, size, shape, *scale):
     return ps[1] * z if size is None else _r.affine(z, ps[1], None)
 
 
-def _population(a, given, size, axis, words):
-    """The length of choice's population a, an array made of the argument given."""
-    empty = lambda: size is not None and _np.prod(size) == 0  # noqa: E731
-    if a.ndim == 0:
+def _no_draws(size):
+    return size is not None and _np.prod(size) == 0
+
+
+def _integer_population(a, given, size, not_integer, not_positive):
+    """The population of a choice from range(a), a an integer or a 0-d array."""
+    if isinstance(a, _np.ndarray):
         try:
-            n = _operator.index(a.item())
+            a = _operator.index(a.item())
         except TypeError:
-            raise ValueError(words[0] % type(given) if "%" in words[0] else words[0]) from None
-        if n <= 0 and not empty():
-            raise ValueError(words[1])
-        return n
-    if axis is None and a.ndim != 1:
-        raise ValueError("a must be 1-dimensional")
-    n = a.shape[axis or 0]
-    if n == 0 and not empty():
-        raise ValueError(words[2])
-    return n
+            raise ValueError(not_integer % type(given) if "%" in not_integer else not_integer) from None
+    if a <= 0 and not _no_draws(size):
+        raise ValueError(not_positive)
+    return a
 
 
 def _probabilities(p, n, words):
@@ -355,14 +400,15 @@ def _probabilities(p, n, words):
     return p
 
 
-def _found(uniform, p, shape, k):
+def _found(uniform, p, size, k):
     """The indices of a choice without replacement by p: uniforms for those still missing, through the cdf of p with
     those already found zeroed, keeping each new index's first occurrence, until there are k."""
     if _np.count_nonzero(p > 0) < k:
         raise ValueError("Fewer non-zero entries in p than size")
     n_uniq = 0
     p = p.copy()
-    found = _np.zeros(k, dtype=_np.int64)
+    shape = () if size is None else _size(size)
+    found = _np.zeros(shape, dtype=_np.int64).ravel()
     while n_uniq < k:
         x = uniform((k - n_uniq,))
         if n_uniq > 0:
@@ -385,15 +431,18 @@ def _by_p(uniform, p, shape):
 
 
 def _chosen(a, idx, size, axis):
-    """a's elements at the indices drawn: a scalar for a None size, an array otherwise, a 0-d one too."""
+    """a's elements at the indices drawn, or for a population that is an integer the indices: a scalar for a None size,
+    an array otherwise, a 0-d one too."""
     if size is None:
         idx = idx.item(0) if isinstance(idx, _np.ndarray) else int(idx)
-    if a.ndim == 0:
+    if isinstance(a, int) or a.ndim == 0:
         return idx
     if size is not None and idx.ndim == 0 and a.ndim == 1:
         res = _np.empty((), dtype=a.dtype)
         res[()] = a[int(idx)]
         return res
+    if isinstance(axis, bool):
+        raise TypeError("an integer is required for the axis")
     return a[idx] if a.ndim == 1 else a.take(idx, axis=axis)
 
 
@@ -461,9 +510,7 @@ class RandomState:
             has_gauss, gauss = (0, 0.0) if len(state) == 3 else (state[3], state[4])
         else:
             raise TypeError("state must be a dict or a tuple.")
-        if gauss is None or isinstance(gauss, (str, _builtins.bytes, bytearray)):
-            raise TypeError(f"must be real number, not {type(gauss).__name__}")
-        has_gauss, gauss = _c_int(has_gauss), float(gauss)
+        gauss, has_gauss = _double(gauss), _c_int(has_gauss)
         self._bit_generator.state = st
         _r.set_gauss(self._aug, has_gauss, gauss)
 
@@ -508,6 +555,9 @@ class RandomState:
         return _gamma(self._aug, size, shape, scale)
 
     def randint(self, low, high=None, size=None, dtype=int):
+        # (the common Python int bounds and size, drawn at once)
+        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size > 0:
+            return _r.bounded(self._g, low, high, [size], False, "int64", False)
         return _integers(self._g, low, high, size, dtype, False, False)
 
     def random_integers(self, low, high=None, size=None):
@@ -515,7 +565,7 @@ class RandomState:
             low, high = 1, low
         _warnings.warn(f"This function is deprecated. Please call randint({low}, {high} + 1) instead",
                        DeprecationWarning, stacklevel=2)
-        return self.randint(low, int(high) + 1, size)
+        return self.randint(low, int(high) + 1, size, _np.int64)
 
     def shuffle(self, x):
         # (a read-only array refused before any draw, in NumPy's words)
@@ -537,7 +587,7 @@ class RandomState:
                 x[i], x[j] = x[j], x[i]
 
     def permutation(self, x):
-        if isinstance(x, (int, _np.integer)):
+        if isinstance(x, (int, _np.integer)) and not isinstance(x, _np.bool_):
             arr = _np.arange(x, dtype=float if isinstance(x, _np.uint64) else _np.int64)
             self.shuffle(arr)
             return arr
@@ -555,28 +605,40 @@ class RandomState:
     def choice(self, a, size=None, replace=True, p=None):
         # (draws with replacement from a 1-D real or string array: the indices randint draws, the same stream, gathered
         # at once)
-        pop = _np.asarray(a)
+        pop = a if type(a) is int else int(a) if isinstance(a, _np.integer) else _np.asarray(a)
         if replace and p is None and size is not None:
             if type(pop) is _np.ndarray and pop.ndim == 1 and pop.dtype.kind in "biufU" and len(pop):
                 size = _choice_size(size)
                 r = _r.choice_take(self._g, pop, size, False)
                 if r is not None:
                     return r
-        n = _population(pop, a, size, None, ("a must be 1-dimensional or an integer",
-                                           "a must be greater than 0 unless no samples are taken",
-                                           "'a' cannot be empty unless no samples are taken"))
+        if isinstance(pop, int) or pop.ndim == 0:
+            n = _integer_population(pop, a, size, "a must be 1-dimensional or an integer",
+                                    "a must be greater than 0 unless no samples are taken")
+        elif pop.ndim != 1:
+            raise ValueError("a must be 1-dimensional")
+        else:
+            n = pop.shape[0]
+            if n == 0 and not _no_draws(size):
+                raise ValueError("'a' cannot be empty unless no samples are taken")
         if p is not None:
             p = _probabilities(p, n, ("'p' must be 1-dimensional", "'a' and 'p' must have same size",
                                       "probabilities contain NaN", "probabilities are not non-negative",
                                       "probabilities do not sum to 1"))
-        shape = _choice_shape(size, None if replace else "Negative dimensions are not allowed")
-        k = _math.prod(shape)
         if replace:
+            shape = _choice_shape(size)
             idx = self.randint(0, n, None if size is None else shape) if p is None else _by_p(self.random_sample, p, shape)
         else:
+            k = _choice_count(size)
             if k > n:
                 raise ValueError("Cannot take a larger sample than population when 'replace=False'")
-            idx = self.permutation(n)[:k].reshape(shape) if p is None else _found(self.random_sample, p, shape, k)
+            if k < 0:
+                raise ValueError("Negative dimensions are not allowed")
+            if p is None:
+                idx = self.permutation(n)[:k]
+                idx = idx if size is None else idx.reshape(size)
+            else:
+                idx = _found(self.random_sample, p, size, k)
         return _chosen(pop, idx, size, 0)
 
     def bytes(self, length):
@@ -591,17 +653,31 @@ class RandomState:
 def _choice_size(size):
     # (NumPy's choice multiplies the dimensions as C longs before it reads them: an int past 64 bits is refused there)
     for d in size if isinstance(size, (list, tuple)) else (size,):
-        if isinstance(d, int) and not -2 ** 63 <= d < 2 ** 64:
+        if type(d) is int and not -2 ** 63 <= d < 2 ** 64:
             raise OverflowError("Python int too large to convert to C long")
     return _size(size)
 
 
-def _choice_shape(size, message):
-    # (without replacement, NumPy checks the count's sign, in words of its own, before it makes an array)
+def _choice_shape(size):
     shape = () if size is None else _choice_size(size)
     if any(d < 0 for d in shape):
-        raise ValueError(message if message and _math.prod(shape) < 0 else "negative dimensions are not allowed")
+        raise ValueError("negative dimensions are not allowed")
     return shape
+
+
+def _choice_count(size):
+    # (the number of draws without replacement, np.prod(size, dtype=np.intp): a size that is no shape, such as 2.0, has
+    # one too, and is refused only when the numbers drawn are given that shape)
+    if size is None:
+        return 1
+    dims = size if type(size) in (tuple, list) else (size,)
+    if not all(type(d) is int for d in dims):
+        dims = _np.asarray(size)
+        return int(_np.prod(dims if dims.dtype.kind in "biu" else dims.astype(_np.int64), dtype=_np.int64))
+    for d in dims:
+        if not -2 ** 63 <= d < 2 ** 64:
+            raise OverflowError("Python int too large to convert to C long")
+    return (_math.prod(dims) + 2 ** 63) % 2 ** 64 - 2 ** 63
 
 
 def _bytes_length(length):
@@ -657,7 +733,7 @@ def _fill(name, draws, g, size, dtype, out):
     if not isinstance(out, _np.ndarray):
         raise TypeError(f"out must be an ndarray, not {type(out).__name__}")
     flags = out.flags
-    if not (flags.writeable and (flags.c_contiguous or flags.f_contiguous)):
+    if not (flags.writeable and flags.aligned and (flags.c_contiguous or flags.f_contiguous)):
         raise ValueError("Supplied output array must be contiguous, writable, aligned, and in machine byte-order.")
     if out.dtype != dt:
         raise TypeError(f"Supplied output array has the wrong type. Expected {dt}, got {out.dtype}")
@@ -681,13 +757,22 @@ def _axis(axis, ndim):
 
 
 def _c_int(x):
-    # (a C int argument, as NumPy's set_state reads pos and has_gauss: an integer, or a float truncated)
-    try:
-        return _operator.index(x)
-    except TypeError:
-        if isinstance(x, (float, _np.floating)):
-            return int(x)
-        raise TypeError("an integer is required") from None
+    # (a C int argument, as set_state's pos and has_gauss and spawn's count: a float truncated)
+    n = _long(_c_integer(x))
+    if not -2**31 <= n < 2**31:
+        raise OverflowError("value too large to convert to int")
+    return n
+
+
+def _c_uint32(x):
+    n = _c_integer(x)
+    if n < 0:
+        raise OverflowError("can't convert negative value to uint32_t")
+    if n >= 2**64:
+        raise OverflowError("Python int too large to convert to C unsigned long")
+    if n >= 2**32:
+        raise OverflowError("value too large to convert to uint32_t")
+    return n
 
 
 def _nonneg(x, name):
@@ -721,6 +806,13 @@ def _entropy_words(x):
     return words
 
 
+def _read_only(cls, name):
+    # (an attribute of one of NumPy's extension types, kept in self._<name>: neither set nor deleted, in NumPy's words)
+    def refuse(self, value=None):
+        raise AttributeError(f"attribute '{name}' of 'numpy.random.bit_generator.{cls}' objects is not writable")
+    return property(_operator.attrgetter("_" + name), refuse, refuse)
+
+
 class SeedSequence:
     """Entropy mixed into the initial state of bit generators, as NumPy mixes it, and spawned into independent
     children."""
@@ -728,6 +820,10 @@ class SeedSequence:
     def __init__(self, entropy=None, *, spawn_key=(), pool_size=4, n_children_spawned=0):
         if pool_size < 4:
             raise ValueError("The size of the entropy pool should be at least 4")
+        if pool_size > 1024:
+            if pool_size >= 2**63:
+                raise OverflowError("Python int too large to convert to C ssize_t")
+            _array_core._admit_work(16 * _operator.index(pool_size), "SeedSequence")
         if entropy is None:
             if _cell_seed():
                 # (each generator of a reactive cell's run has its own stream)
@@ -736,21 +832,31 @@ class SeedSequence:
                 entropy = list(s[1]) + [s[2][0]]
             else:
                 import os
-                entropy = int.from_bytes(os.urandom(4 * pool_size), "little")
+                entropy = int.from_bytes(os.urandom(4 * _operator.index(pool_size)), "little")
         elif not isinstance(entropy, (int, _np.integer, list, tuple, range, _np.ndarray)) or isinstance(entropy, _np.bool_):
             raise TypeError(f"SeedSequence expects int or sequence of ints for entropy not {entropy}")
-        self.entropy = entropy
-        self.spawn_key = tuple(spawn_key)
-        self.pool_size = pool_size
-        self.n_children_spawned = n_children_spawned
-        run, spawned = _entropy_words(entropy), _entropy_words(self.spawn_key)
-        if spawned and len(run) < pool_size:
-            run += [0] * (pool_size - len(run))
-        self._pool = _r.seed_pool(run + spawned, pool_size)
+        self._entropy = entropy
+        self._spawn_key = tuple(spawn_key)
+        self._pool_size = n = _operator.index(pool_size)
+        self._n_children_spawned = _c_uint32(n_children_spawned)
+        run, spawned = _entropy_words(entropy), _entropy_words(self._spawn_key)
+        if spawned and len(run) < n:
+            run += [0] * (n - len(run))
+        # (the pool's words, and once it is asked for its array, which is then the pool)
+        self._words, self._pool = _r.seed_pool(run + spawned, n), None
 
-    @property
-    def pool(self):
-        return _np.array(self._pool, dtype=_np.uint32)
+    entropy, spawn_key, pool_size, n_children_spawned = (
+        _read_only("SeedSequence", name) for name in ("entropy", "spawn_key", "pool_size", "n_children_spawned"))
+
+    def _get_pool(self):
+        if self._pool is None:
+            self._pool = _np.array(self._words, dtype=_np.uint32)
+        return self._pool
+
+    pool = property(_get_pool, *[_read_only("SeedSequence", "pool").fset] * 2)
+
+    def _state_words(self, n):
+        return _r.seed_state(self._words if self._pool is None else self._pool.tolist(), n)
 
     @property
     def state(self):
@@ -769,21 +875,27 @@ class SeedSequence:
 
     def generate_state(self, n_words, dtype=_np.uint32):
         dt = _np.dtype(dtype)
-        if dt == _np.uint32:
-            return _np.array(_r.seed_state(self._pool, _operator.index(n_words)), dtype=_np.uint32)
-        if dt != _np.uint64:
+        if dt != _np.uint32 and dt != _np.uint64:
             raise ValueError("only support uint32 or uint64")
+        n = n_words if dt == _np.uint32 else n_words * 2
+        if type(n) is not int or not 0 <= n < 2**40:
+            _np.zeros(n, dtype=_np.uint32)  # (refuses what is no size)
+            n = _operator.index(n)
+        w = self._state_words(n)
+        if dt == _np.uint32:
+            return _np.array(w, dtype=_np.uint32)
         # (refused by name where a word is one a uint64 array can't hold here)
-        w = _r.seed_state(self._pool, 2 * _operator.index(n_words))
         return _np.array([lo | hi << 32 for lo, hi in zip(w[::2], w[1::2])], dtype=_np.uint64)
 
     def spawn(self, n_children):
         if n_children < 0:
             raise ValueError("n_children must be non-negative")
-        first = self.n_children_spawned
-        self.n_children_spawned += n_children
-        return [type(self)(self.entropy, spawn_key=self.spawn_key + (i,), pool_size=self.pool_size)
+        first = self._n_children_spawned
+        seqs = [type(self)(self.entropy, spawn_key=self.spawn_key + (i,), pool_size=self.pool_size)
                 for i in range(first, first + n_children)]
+        # (counted only once they are made)
+        self._n_children_spawned = _c_uint32(first + n_children)
+        return seqs
 
 
 class BitGenerator:
@@ -800,6 +912,7 @@ class BitGenerator:
         return self._seed_seq
 
     def spawn(self, n_children):
+        n_children = _c_int(n_children)
         if n_children < 0:
             raise ValueError("n_children must be non-negative")
         if self._seed_seq is None:
@@ -810,7 +923,11 @@ class BitGenerator:
         """The generator's next words, as they are."""
         if output:
             return _r.random_raw(self._g, size)
-        _r.skip_raw(self._g, 1 if size is None else int(_np.asarray(size).sum()))
+        # (NumPy skips the sum of size's items; a float's is no count)
+        if size is not None and type(size) is not int:
+            size = _np.asarray(size)
+            size = _operator.index(size.sum() if size.ndim or size.dtype.kind != "O" else size[()])
+        _r.skip_raw(self._g, 1 if size is None else size)
         return None
 
     def __reduce__(self):
@@ -854,7 +971,7 @@ class MT19937(BitGenerator):
         return _r.mt19937(0)
 
     def _seeded(self):
-        return _r.mt19937_words(_r.seed_state(self._seed_seq._pool, 624))
+        return _r.mt19937_words(self._seed_seq._state_words(624))
 
     def _raw_state(self):
         return _r.get_state(self._g)
@@ -869,7 +986,7 @@ class MT19937(BitGenerator):
             s[2][0] += 1
             seed = list(s[1]) + [s[2][0]]
         if seed is None:
-            words = _r.seed_state(SeedSequence()._pool, 624)
+            words = SeedSequence()._state_words(624)
             _r.set_state(self._g, [0x80000000] + words[1:], 624)
             self._seed_seq = None
             return
@@ -877,12 +994,10 @@ class MT19937(BitGenerator):
             seed = seed.squeeze()
         try:
             n = _operator.index(seed)
-        except TypeError:
-            n = None
-        if n is not None:
             if n > 2**32 - 1 or n < 0:
                 raise ValueError("Seed must be between 0 and 2**32 - 1")
-        else:
+            n = _c_uint32(seed)  # (read again as a C integer, through its __int__)
+        except TypeError:
             a = _np.asarray(seed)
             if a.size == 0:
                 raise ValueError("Seed must be non-empty")
@@ -908,13 +1023,14 @@ class MT19937(BitGenerator):
                 raise ValueError("state is not a legacy MT19937 state")
             value = {"bit_generator": "MT19937", "state": {"key": value[1], "pos": value[2]}}
         value = self._state_dict(value)["state"]
-        # (NumPy reads the key's first 624 words: a shorter key is refused, never set in part)
-        key, pos = _np.asarray(value["key"]), value["pos"]
-        if key.ndim != 1:
-            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
-        if len(key) < 624:
-            raise IndexError(f"index {len(key)} is out of bounds for axis 0 with size {len(key)}")
-        _r.set_state(self._g, key[:624].tolist(), _c_int(pos))
+        # (NumPy reads the key's first 624 words, each as a uint32_t: a shorter key or one with another word is refused,
+        # never set in part)
+        key, pos = value["key"], value["pos"]
+        if isinstance(key, _np.ndarray) and key.dtype == _np.uint32 and key.ndim == 1 and len(key) >= 624:
+            key = key[:624].tolist()
+        else:
+            key = [_c_uint32(key[i]) for i in range(624)]
+        _r.set_state(self._g, key, _c_int(pos))
 
 
 class PCG64(BitGenerator):
@@ -925,7 +1041,7 @@ class PCG64(BitGenerator):
         return _r.pcg64([0] * 8)
 
     def _seeded(self):
-        return _r.pcg64(_r.seed_state(self._seed_seq._pool, 8))
+        return _r.pcg64(self._seed_seq._state_words(8))
 
     def _raw_state(self):
         return _r.pcg_state(self._g)
@@ -950,18 +1066,7 @@ class PCG64(BitGenerator):
             words += [_u64_word(v // 2**64), _u64_word(v % 2**64)]
         state, inc = words[0] << 64 | words[1], words[2] << 64 | words[3]
         has_uint32, uinteger = value["has_uint32"], value["uinteger"]
-        has_uint32 = _c_integer(has_uint32)
-        if not -2**63 <= has_uint32 < 2**63:
-            raise OverflowError("Python int too large to convert to C long")
-        if not -2**31 <= has_uint32 < 2**31:
-            raise OverflowError("value too large to convert to int")
-        uinteger = _c_integer(uinteger)
-        if uinteger < 0:
-            raise OverflowError("can't convert negative value to uint32_t")
-        if uinteger >= 2**64:
-            raise OverflowError("Python int too large to convert to C unsigned long")
-        if uinteger >= 2**32:
-            raise OverflowError("value too large to convert to uint32_t")
+        has_uint32, uinteger = _c_int(has_uint32), _c_uint32(uinteger)
         _r.pcg_set_state(self._g, state, inc, has_uint32, uinteger)
 
 
@@ -1090,16 +1195,40 @@ def _safe_cast(dt, to):
     return dt.kind not in "SU" and _np.can_cast(dt, to)
 
 
+def _uint64_words(x):
+    """x's words and shape as np.asarray(x).astype(np.uint64) has them, each an exact Python int (an array of uint64
+    can't hold every one here)."""
+    try:
+        a = _np.asarray(x)
+        kind, shape = a.dtype.kind, a.shape
+        a = list(a.flat) if kind in "SUO" else a.ravel().tolist()
+    except NotImplementedError:
+        # (integers past 2**53: a list of them is one of int64, of uint64, or of both, which NumPy makes float64)
+        a, shape = list(x), (len(x),)
+        if not all(isinstance(v, (int, _np.integer)) for v in a):
+            raise
+        kind = _np.result_type(*(v.dtype if isinstance(v, _np.integer) else _np.int64 if v < 2**63 else _np.uint64
+                                 for v in a)).kind
+    if kind in "biu":
+        return [int(v) % 2**64 for v in a], shape
+    if kind == "c":
+        _warnings.warn("Casting complex values to real discards the imaginary part", _np.exceptions.ComplexWarning,
+                       stacklevel=4)
+        a = [v.real for v in a]
+    return [_u64_word(_np.float64(v) if kind in "fc" else int(v)) for v in a], shape
+
+
 def _wide_words(x, name, n):
     # (a key or counter of Philox: an integer below 2**(64 n), or n words)
-    if _np.shape(x) == ():
-        x = int(x)
+    if isinstance(x, (int, _np.integer)) or not isinstance(x, (list, tuple)) and not _count_shape(x):
+        x = int(x if isinstance(x, (int, _np.integer)) else _np.asarray(x)[()])
         if x < 0 or x >= 2**(64 * n):
             raise ValueError(f"{name} must be positive and less than 2**{64 * n}.")
         return x
-    if len(x) != n:
+    words, shape = _uint64_words(x)
+    if shape != (n,):
         raise ValueError(f"{name} must have {n} elements when using array form")
-    return sum(_operator.index(w) % 2**64 << 64 * i for i, w in enumerate(x))
+    return sum(w << 64 * i for i, w in enumerate(words))
 
 
 class Philox(BitGenerator):
@@ -1119,21 +1248,18 @@ class Philox(BitGenerator):
     def _seeded(self):
         counter, key = self._start
         if key is None:
-            words = _r.seed_state(self._seed_seq._pool, 4)
+            words = self._seed_seq._state_words(4)
             key = sum(w << 32 * i for i, w in enumerate(words))
         else:
             key = _wide_words(key, "key", 2)
             self._seed_seq = None
-        self._key = key
         return _r.philox(key, _wide_words(counter, "counter", 4))
 
     def _raw_state(self):
-        return [self._key] + _r.philox_state(self._g)
+        return _r.philox_state(self._g)
 
     def _set_raw_state(self, state):
-        self._key = state[0]
-        self._g = _r.philox(state[0], 0)
-        _r.philox_set_state(self._g, *state[1:])
+        _r.philox_set_state(self._g, *state)
 
     @property
     def state(self):
@@ -1275,7 +1401,7 @@ class Generator:
         return Generator, (self._bit_generator,)
 
     def spawn(self, n_children):
-        return [type(self)(g) for g in self._bit_generator.spawn(n_children)]
+        return [type(self)(g) for g in self._bit_generator.spawn(_c_int(n_children))]
 
     def random(self, size=None, dtype=_np.float64, out=None):
         return _fill("random", (_r.doubles, _r.floats), self._g, size, dtype, out)
@@ -1399,29 +1525,14 @@ class Generator:
         return _r.dirichlet(self._g, alpha, out)
 
     def hypergeometric(self, ngood, nbad, nsample, size=None):
-        # (a bytearray or memoryview count is a buffer, an array of its items)
-        inputs = tuple(_buffer_array(x) for x in (ngood, nbad, nsample))
-        scalar = not any(_count_shape(x) for x in inputs)
-        counts = []
-        for x in inputs:
-            if isinstance(x, _np.ndarray) and not _safe_cast(x.dtype, _np.int64):
-                raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
-                                % ("array data" if x.ndim else "scalar", x.dtype))
-            if type(x) in (str, _builtins.bytes):
-                x = int(x)
-            if scalar or not (isinstance(x, _np.ndarray) or _count_shape(x)):
-                # (a scalar count, kept a Python int beside array counts too)
-                x = _c_integer_of_item(x.item() if isinstance(x, _np.ndarray) else x)
-                if not -2**63 <= x < 2**63:
-                    raise OverflowError("Python int too large to convert to C long")
-            else:
-                x = _np.asarray(x, _np.int64)
-            counts.append(x)
+        inputs = (ngood, nbad, nsample)
+        counts = [_int64_array(x) for x in inputs]
+        scalar = all(isinstance(x, int) for x in counts)
         if scalar:
             # (all three converted as arrays first, then each read again as a C integer, through its __int__ (a
             # string or bytes count, which the array conversion takes, has none), and that second value is drawn
             # with)
-            counts = [_c_integer(x) for x in inputs]
+            counts = [_long(_c_integer(x)) for x in inputs]
         good, bad, sample = counts
         if _np.any(good >= 10**9) or _np.any(bad >= 10**9):
             raise ValueError("both ngood and nbad must be less than 1000000000")
@@ -1540,7 +1651,7 @@ class Generator:
         return out
 
     def choice(self, a, size=None, replace=True, p=None, axis=0, shuffle=True):
-        pop = _np.asarray(a)
+        pop = a if type(a) is int else int(a) if isinstance(a, _np.integer) else _np.asarray(a)
         # (a positive Python int of draws with replacement from a non-empty 1-D array, along its axis: the indices
         # integers draws, the same stream, gathered at once, before the general checks below, which pass for it)
         if replace and p is None and type(size) is int and 0 < size < 2 ** 63 and type(pop) is _np.ndarray and pop.ndim == 1 \
@@ -1548,29 +1659,40 @@ class Generator:
             r = _r.choice_take(self._g, pop, [size], True)
             if r is not None:
                 return r
-        n = _population(pop, a, size, axis, (
-            "a must be a sequence or an integer, not %s", "a must be a positive integer unless no samples are taken",
-            "a cannot be empty unless no samples are taken"))
+        if isinstance(pop, int) or pop.ndim == 0:
+            n = _integer_population(pop, a, size, "a must be a sequence or an integer, not %s",
+                                    "a must be a positive integer unless no samples are taken")
+        else:
+            if isinstance(axis, _np.bool_):
+                raise TypeError("tuple indices must be integers or slices, not numpy.bool")
+            n = pop.shape[axis]
+            if n == 0 and not _no_draws(size):
+                raise ValueError("a cannot be empty unless no samples are taken")
         if p is not None:
             p = _probabilities(p, n, ("p must be 1-dimensional", "a and p must have same size",
                                       "Probabilities contain NaN", "Probabilities are not non-negative",
                                       "Probabilities do not sum to 1. See Notes section of docstring for more information."))
-        shape = _choice_shape(size, None)
-        # (draws with replacement from a 1-D real or string array: the indices integers draws, the same stream,
-        # gathered at once)
-        if replace and p is None and size is not None and n > 0 and type(pop) is _np.ndarray and pop.ndim == 1 \
-                and pop.dtype.kind in "biufU":
-            r = _r.choice_take(self._g, pop, shape, True)
-            if r is not None:
-                return r
-        k = _math.prod(shape)
         if replace:
+            shape = _choice_shape(size)
+            # (draws with replacement from a 1-D real or string array: the indices integers draws, the same stream,
+            # gathered at once)
+            if p is None and size is not None and n > 0 and type(pop) is _np.ndarray and pop.ndim == 1 \
+                    and pop.dtype.kind in "biufU" and not isinstance(axis, bool):
+                r = _r.choice_take(self._g, pop, shape, True)
+                if r is not None:
+                    return r
             idx = self.integers(0, n, None if size is None else shape) if p is None else _by_p(self.random, p, shape)
         else:
+            k = _choice_count(size)
             if k > n:
                 raise ValueError("Cannot take a larger sample than population when replace is False")
-            idx = _r.choice_noreplace(self._g, n, k, bool(shuffle)).reshape(shape) if p is None \
-                else _found(self.random, p, shape, k)
+            if k < 0:
+                raise ValueError("negative dimensions are not allowed")
+            if p is None:
+                idx = _r.choice_noreplace(self._g, _long(n), k, bool(shuffle), size is None)
+                idx = idx if size is None else idx.reshape(size)
+            else:
+                idx = _found(self.random, p, size, k)
         return _chosen(pop, idx, size, axis)
 
     def bytes(self, length):
@@ -1592,7 +1714,15 @@ def default_rng(seed=None):
 
 # (fresh entropy, as NumPy; in a reactive notebook's cell, from the cell's seed)
 _global = RandomState(_cell_seed()[1] if _cell_seed() else None)
-seed = _global.seed
+
+
+def seed(seed=None):
+    if isinstance(_global._bit_generator, MT19937):
+        return _global.seed(seed)
+    # (another bit generator, set by set_bit_generator: the state one of its class has from that seed)
+    _global._bit_generator._set_raw_state(type(_global._bit_generator)(seed)._raw_state())
+
+
 get_state = _global.get_state
 set_state = _global.set_state
 random_sample = _global.random_sample

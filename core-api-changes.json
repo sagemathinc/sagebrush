@@ -332,7 +332,7 @@
    "old": "(function)",
    "new": "(class)",
    "reason": "In NumPy, MT19937 is a class (isinstance(rng.bit_generator, np.random.PCG64)). The function that stood in for it takes the same calls. It returned a RandomState seeded the legacy way; the class is NumPy's bit generator, seeded by SeedSequence, whose stream differs, as NumPy's does.",
-   "pr": 0
+   "pr": 22897
   },
   {
    "name": "numpy.random.PCG64",
@@ -340,7 +340,7 @@
    "old": "(function)",
    "new": "(class)",
    "reason": "In NumPy, PCG64 is a class (isinstance(rng.bit_generator, np.random.PCG64)). The function that stood in for it takes the same calls.",
-   "pr": 0
+   "pr": 22897
   },
   {
    "name": "mpl_toolkits.mplot3d.Axes3D.plot",
