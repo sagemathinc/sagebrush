@@ -930,5 +930,3 @@ def _log_ratio_integer(c, a, b):
         return None
     n = c * q
     return n.numerator if n.denominator == 1 else None
-
-
