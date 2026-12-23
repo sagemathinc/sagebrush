@@ -136,7 +136,8 @@ function createScreen(s: Session, aud: string | null) {
       s = now;
       const fleet = fleetCore().newId() as string;
       say("Creating your fleet…");
-      const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value });
+      // (judged and dated by the service's clock and this session's own window, both read just above: #13131)
+      const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value, now: s.now_ms, freshMs: s.fresh_ms });
       label.remove(); go.remove();
       await finishCreate(s, { fleet, aud }, made);
     } catch (e) {
