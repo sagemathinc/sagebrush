@@ -219,17 +219,23 @@ def attr(sess, call, args):
     if len(which.data) != 1:
         raise RError("exactly one attribute 'which' must be given", call)
     w = which.data[0]
-    if isinstance(x, (Sym, REnv, RClosure, RBuiltin)) or x is NULL or w is None:
+    if isinstance(x, (Sym, RClosure, RBuiltin)) or x is NULL or w is None:
         return NULL
-    if not isinstance(x, (RVector, RList, Lang)):
+    if isinstance(x, REnv):
+        from .envs import attributes
+        attrs = attributes(x)
+    elif isinstance(x, (RVector, RList, Lang)):
+        attrs = x.attrs or {}
+    else:
         raise NotSupported("attr() of this kind of value")
-    attrs = x.attrs or {}
     if w not in attrs and not exact:
         hits = [k for k in attrs if k.startswith(w)]
         w = hits[0] if len(hits) == 1 else None
     if w not in attrs:
         return NULL
     a = attrs[w]
+    if a is None:
+        raise NotSupported("the \"%s\" attribute of a package's environment" % w)
     if w == "row.names" and isinstance(a, RVector) and a.attrs:
         # (a data frame's row names as R gives them: frames.py's mark of automatic ones is Rill's own)
         with mem.reserve(len(a.data), a.type):

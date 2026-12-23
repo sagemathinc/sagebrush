@@ -218,10 +218,28 @@ The order of an environment's names, which as.list(), eapply(), names() and ls(s
   and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
   after rm() has taken a binding out of a hashed environment the order is refused.
 
-Refused, among others: the search path (attach(), pos and where other than the current or the global
-environment; part 2), environments that aren't new.env()'s, the global one, base's, the empty one or a
-function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
-end at base or the empty environment.
+The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
+environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
+package's, which has a name and a parent but whose bindings are refused.  An attached object's names are listed in
+R's order up to 24 of them.  A name an attached list repeats is kept as often as R keeps it: ls() lists each, and
+rm() uncovers the value before.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
+refused with any other package attached.
+
+A promise is forced in its own environment, without the data of a with() around the lookup that forces it; only an
+argument of a builtin called inside with() sees that data (eval._DataPromise).
+
+Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
+where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is
+detached only base's names are past it (base_names.py).  <<- and assign(inherits = TRUE)
+past the global environment change the first attached object's copy that has the name (Session._past_global); a
+package's and base's names are locked.  A call that finds
+a name bound to a promise there forces it, and a function there named as syntax ("(", "if") is the one called.
+as.environment(-1) is where the innermost function running was called from, R's own closures included: an
+argument R forces in the function's own frame is known, and one inside tryCatch(), try(), local() or
+suppressWarnings(), or in a tryCatch() handler, is refused.
+
+Refused, among others: environments that aren't new.env()'s, the global one, base's, the empty one, an attached
+object's or a function's, printing an environment R prints by its address, and code evaluated in an environment whose parents end at base or the empty environment.
 
 Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
 
@@ -243,6 +261,8 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
   | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
   | `seq` and `rep` in full, and the rare forms of `stop`, `[[`, `complex` and lengths: `_rill/seqs.py`, `_rill/rare.py` | `rill-seqs` |
+  | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
+  | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
   | any other `_rill/**` | `rill-more` |
 
 - **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
@@ -253,7 +273,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`, `rill-s3`, `rill-calls`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy

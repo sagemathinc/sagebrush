@@ -341,6 +341,9 @@ def _keys(sess, call, data, dots, names, verb):
     made = []
     have = {k for k, _ in columns(data)}
     for name, e in dots:
+        if name is None and e is NULL:
+            # (group_by(d, NULL) groups by nothing)
+            continue
         if name is None and isinstance(e, Sym):
             if e.name not in have:
                 if verb == "count":

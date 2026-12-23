@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "order-radix-second-key-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Arg 2 is type 'complex', not yet supported \n"
+  },
+  {
+   "id": "order-radix-second-key-complex-decreasing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Arg 2 is type 'complex', not yet supported \n"
+  },
+  {
+   "id": "order-radix-third-key-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Arg 3 is type 'complex', not yet supported \n"
+  },
+  {
+   "id": "order-radix-two-complex-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Arg 2 is type 'complex', not yet supported \n"
+  },
+  {
+   "id": "order-radix-complex-key-partial-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Arg 2 is type 'complex', not yet supported \n"
+  },
+  {
+   "id": "order-radix-complex-key-forwarded",
+   "status": 1,
+   "stderr": "Error in order(...) : Arg 2 is type 'complex', not yet supported\nCalls: f -> order\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-complex-key-not-reached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 2 1\n[1] 1 2\n[1] 1\ninteger(0)\n"
+  },
+  {
+   "id": "order-radix-complex-key-na-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Arg 2 is type 'complex', not yet supported \n"
+  },
+  {
+   "id": "order-radix-first-key-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "First arg is type 'complex', not yet supported \n"
+  },
+  {
+   "id": "order-complex-keys-other-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 1 2\n[1] 2 1\n[1] 2 1\n[1] 2 1\n[1] 1 2\n[1] 2 1\n[1] 0+1i 0+2i\n[1] 0+2i 0+1i\n"
+  },
+  {
+   "id": "order-radix-lengths-before-complex-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument lengths differ \n"
+  }
+ ],
+ "file": "rill-tests/vec/test_82.R",
+ "format": "rill-out",
+ "v": 1
+}

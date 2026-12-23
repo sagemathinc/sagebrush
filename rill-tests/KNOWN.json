@@ -325,31 +325,6 @@
    "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
    "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
   },
-  "rill-tests/dplyr/test_6.R#dots-refused-selection": {
-   "class": "not-implemented",
-   "reason": "a selection helper forwarded through a caller's `...`: only column names are taken from there yet; refused (phase D's tidyselect)",
-   "sha256": "1935aed3388eb694d6df16dd5ce381e004c884a24e20ce481afbf633a22f3c8b"
-  },
-  "rill-tests/errfmt/test_7.R#dots-forward-alias": {
-   "class": "not-implemented",
-   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
-   "sha256": "7ea2961fa12b5bdaff8e7b763952dd9d32ff83f18b5dc16c472bc9952ab58e4b"
-  },
-  "rill-tests/errfmt/test_7.R#dots-forward-mean": {
-   "class": "not-implemented",
-   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
-   "sha256": "6c4fe2b6fdda59828ba704fec269c374aa61de07f52ce528d4c22fe67cc350e4"
-  },
-  "rill-tests/errfmt/test_7.R#dots-forward-nested": {
-   "class": "not-implemented",
-   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
-   "sha256": "cd2259af9fc79842f810144c92037145877283ce6753fb0c249194d762800c4f"
-  },
-  "rill-tests/errfmt/test_7.R#dots-forward-paste": {
-   "class": "not-implemented",
-   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
-   "sha256": "59d55029411a04bd38110f37977d700cf802cbf49b8e2ea7108de47ff1016275"
-  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
@@ -505,6 +480,21 @@
    "reason": "R's contrasts error for a factor of one level, in model.matrix.default's call to contrasts<-; refused as for a factor in a term (B)",
    "sha256": "76e045594aa7ef8c46546ac71d8e1a0805f3d553e2e90586357c739984946de7"
   },
+  "rill-tests/graphics/test_3.R#barplot-overflow-span": {
+   "class": "not-implemented",
+   "reason": "A5 graphics cannot draw barplot() when subtracting the finite value limits overflows.",
+   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+  },
+  "rill-tests/graphics/test_3.R#barplot-subnormal-span": {
+   "class": "not-implemented",
+   "reason": "A5 graphics cannot draw barplot() with a subnormal value span that underflows when divided into ticks.",
+   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+  },
+  "rill-tests/graphics/test_3.R#boxplot-formula-environment-values": {
+   "class": "not-implemented",
+   "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
+   "sha256": "99062bdb6297a1e3150fddc25ddae677d5dc03502e3719305c5de3ca6906624d"
+  },
   "rill-tests/inspect/test_3.R#str-extra-not-evaluated": {
    "class": "not-implemented",
    "reason": "arguments a builtin never uses are evaluated before it runs, then refused: lazy arguments, with closures (A1.3)",
@@ -524,16 +514,6 @@
    "class": "not-implemented",
    "reason": "str() and list replacement ($<-), later A3 PRs",
    "sha256": "c517aaaf641cfb967513e5993aaf3db1bf0ee0518323aea89432fea9383155fa"
-  },
-  "rill-tests/mat/test_2.R#mat2-12": {
-   "class": "not-implemented",
-   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
-   "sha256": "14ee3c77b296cd3f7ae304df51a962fe6512f87c7a8aeacb4e206e2a55c61b10"
-  },
-  "rill-tests/mat/test_2.R#mat2-2": {
-   "class": "not-implemented",
-   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
-   "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
   },
   "rill-tests/mat/test_3.R#det-lu-cancellation-blas": {
    "class": "lapack-rounding",
@@ -775,16 +755,6 @@
    "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
    "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
   },
-  "rill-tests/str/test_1.R#str-10": {
-   "class": "not-implemented",
-   "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
-   "sha256": "4dc6a8baffc4fce2eb7218109b5dc8ff1c83e6f535082591848c682145a96701"
-  },
-  "rill-tests/str/test_1.R#str-9": {
-   "class": "not-implemented",
-   "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
-   "sha256": "33f8ecf75c06d455302ed8a03936d52cf46b95ee8349dee605278c3e4e3e5353"
-  },
   "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
@@ -827,8 +797,8 @@
   },
   "rill-tests/table/test_3.R#table-class-without-dim-arith": {
    "class": "not-implemented",
-   "reason": "class<- is not implemented; pins R's arithmetic on a class-\"table\" vector without dim (plain arithmetic, class kept) for when it is (B)",
-   "sha256": "ffbf729fc17a9698b231593f26e11f6d4a8cbd7612334b267394cfbb30adcc5e"
+   "reason": "class<- refuses Rill's own classes (\"table\" here); pins R's arithmetic on a class-\"table\" vector without dim (plain arithmetic, class kept) for when it takes them (B)",
+   "sha256": "c50b7ba31213712617fe65f26c7bd191ac13571cb8da232d307ca8a17120bd50"
   },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
@@ -950,45 +920,85 @@
    "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
    "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
   },
+  "rill-tests/attr/test_2.R#empty-index-keeps-attributes": {
+   "class": "not-implemented",
+   "reason": "x[] of a value with the user's own attributes is refused; R keeps them all (B)",
+   "sha256": "14c30b5d5715659b4693dfbecf6992a68bc93b327af5ba2f99469dc3f1a2b8bb"
+  },
+  "rill-tests/attr/test_2.R#c-date-then-user-class": {
+   "class": "not-implemented",
+   "reason": "c() of a Date and a user-classed value is refused; R's error is as.Date.default's, through c.Date (B)",
+   "sha256": "b63fd7ac3d31e845705d4658afb9dbf90135518d2edee4ee39e031ff5c86f22f"
+  },
+  "rill-tests/errfmt/test_7.R#dots-forward-alias": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
+   "sha256": "7ea2961fa12b5bdaff8e7b763952dd9d32ff83f18b5dc16c472bc9952ab58e4b"
+  },
+  "rill-tests/errfmt/test_7.R#dots-forward-mean": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
+   "sha256": "6c4fe2b6fdda59828ba704fec269c374aa61de07f52ce528d4c22fe67cc350e4"
+  },
+  "rill-tests/errfmt/test_7.R#dots-forward-nested": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
+   "sha256": "cd2259af9fc79842f810144c92037145877283ce6753fb0c249194d762800c4f"
+  },
+  "rill-tests/errfmt/test_7.R#dots-forward-paste": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
+   "sha256": "59d55029411a04bd38110f37977d700cf802cbf49b8e2ea7108de47ff1016275"
+  },
   "rill-tests/vec/test_12.R#range-frame-recursive-null": {
    "class": "not-implemented",
    "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
    "sha256": "0d33b89a40c3e4422ea7085b2d85c3d006534ad4bd1e2eaff5b161f6cdc0355a"
   },
-  "rill-tests/apply/test_2.R#with-callback-of-the-callers-name": {
+  "rill-tests/attr/test_2.R#user-method-any-binding": {
    "class": "not-implemented",
-   "reason": "R finds lapply()'s own i there; an expression naming one of its variables is refused (A1.4)",
-   "sha256": "363bcc39401eae732829f00566be12fc9abbebcedf71680f768daf194c24117e"
+   "reason": "the user's method is rev() itself, which Rill refuses for a value with a class of the user's (B)",
+   "sha256": "bc6accb4dbd8ead8e07ff5dac4333e59c61858a3aada689daea278b9d664cde2"
   },
-  "rill-tests/apply/test_2.R#not-of-a-numeric-array-times-two": {
+  "rill-tests/attr/test_2.R#attr-assign-x-not-first": {
    "class": "not-implemented",
-   "reason": "R keeps the names attribute of ! of a numeric array in arithmetic; refused (A1.4)",
-   "sha256": "74d8278dc68578c1fa2ca31467673dd62135127a2580bbe8bc433041f832ec61"
+   "reason": "attr<- called with another argument before x: R takes the first one as x whatever its name; refused (A1.1's evaluator)",
+   "sha256": "aa573b145d9f79e04860ec69575b8d7043a275264728455a091fe51d13e1644f"
   },
-  "rill-tests/dplyr/test_6.R#injection-refused": {
+  "rill-tests/attr/test_2.R#class-of-r-socket": {
    "class": "not-implemented",
-   "reason": "rlang's injection operator !! is refused, never read as two negations (A2)",
-   "sha256": "986468436bd7f888da781f72ca94317a873b52ccdf2d23d03de44234cf06c997"
+   "reason": "the class \"socket\" is R's own (print.socket); setting it by structure() is refused, as other classes of R's are (A1.1's evaluator)",
+   "sha256": "3a0a10e6d2309479643e4effedc3be627c376dd637ff9da7f84010eb23b121b5"
   },
-  "rill-tests/dplyr/test_6.R#embrace-refused": {
+  "rill-tests/attr/test_2.R#method-among-data": {
    "class": "not-implemented",
-   "reason": "rlang's {{ }} is refused, never read as a block in a block (A2)",
-   "sha256": "f0f76484d1c41a2301308cef2c5b119159f0b978ae1b4fb46a3bcd7892de9f9e"
+   "reason": "a method bound among with()'s data: refused, Rill looks for methods in environments only (A1.1's evaluator)",
+   "sha256": "89adca689c3844f982e2a740435ebb467f904ee6e71278b441df18f55ce96941"
   },
-  "rill-tests/graphics/test_3.R#barplot-overflow-span": {
+  "rill-tests/attr/test_2.R#method-is-a-builtin": {
    "class": "not-implemented",
-   "reason": "A5 graphics cannot draw barplot() when subtracting the finite value limits overflows.",
-   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+   "reason": "a method that is a builtin given a value with a class of the user's own: refused until sum() takes one (A1.1's evaluator)",
+   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
   },
-  "rill-tests/graphics/test_3.R#barplot-subnormal-span": {
+  "rill-tests/s3/test_1.R#nextmethod-from-own-method-skips-groups": {
    "class": "not-implemented",
-   "reason": "A5 graphics cannot draw barplot() with a subnormal value span that underflows when divided into ticks.",
-   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+   "reason": "sum.foo's NextMethod() passes Summary.bar over as R does, then sum() of a value with a class of its own is refused (A1.1's evaluator)",
+   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
   },
-  "rill-tests/graphics/test_3.R#boxplot-formula-environment-values": {
+  "rill-tests/s3/test_1.R#group-variable": {
    "class": "not-implemented",
-   "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
-   "sha256": "99062bdb6297a1e3150fddc25ddae677d5dc03502e3719305c5de3ca6906624d"
+   "reason": ".Group in a group's method is refused (A1.1's evaluator)",
+   "sha256": "58f18d5cc3974aabe68e8941b2ac4f330552b32866d8f58b91cc4e32f2d2f55d"
+  },
+  "rill-tests/s3/test_1.R#method-variable": {
+   "class": "not-implemented",
+   "reason": ".Method in a method is refused (A1.1's evaluator)",
+   "sha256": "5bb8c1adaede0f81cbc066389e403c09513fb7b75687ccf5f4c9195671bbee2f"
+  },
+  "rill-tests/attr/test_2.R#attr-assign-later-x": {
+   "class": "not-implemented",
+   "reason": "attr<- called with a later argument named x: R takes the first one as x and this one's value; refused (A1.1's evaluator)",
+   "sha256": "97c2448023360570b8375707b660372715ee9ca2e7b13cc4be03fa071a9151f4"
   },
   "rill-tests/apply/test_22464.R#aggregate-c-1-5-9-list-g-c-1-1-2-p-68": {
    "class": "not-implemented",
@@ -1029,6 +1039,26 @@
    "class": "not-implemented",
    "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
    "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
+  },
+  "rill-tests/apply/test_2.R#with-callback-of-the-callers-name": {
+   "class": "not-implemented",
+   "reason": "R finds lapply()'s own i there; an expression naming one of its variables is refused (A1.4)",
+   "sha256": "363bcc39401eae732829f00566be12fc9abbebcedf71680f768daf194c24117e"
+  },
+  "rill-tests/apply/test_2.R#not-of-a-numeric-array-times-two": {
+   "class": "not-implemented",
+   "reason": "R keeps the names attribute of ! of a numeric array in arithmetic; refused (A1.4)",
+   "sha256": "74d8278dc68578c1fa2ca31467673dd62135127a2580bbe8bc433041f832ec61"
+  },
+  "rill-tests/dplyr/test_6.R#injection-refused": {
+   "class": "not-implemented",
+   "reason": "rlang's injection operator !! is refused, never read as two negations (A2)",
+   "sha256": "986468436bd7f888da781f72ca94317a873b52ccdf2d23d03de44234cf06c997"
+  },
+  "rill-tests/dplyr/test_6.R#embrace-refused": {
+   "class": "not-implemented",
+   "reason": "rlang's {{ }} is refused, never read as a block in a block (A2)",
+   "sha256": "f0f76484d1c41a2301308cef2c5b119159f0b978ae1b4fb46a3bcd7892de9f9e"
   },
   "rill-tests/files/test_4.R#cat-file-argument-fails": {
    "class": "file-safety",
