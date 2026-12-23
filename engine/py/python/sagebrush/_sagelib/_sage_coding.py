@@ -721,7 +721,8 @@ class ErrorErasureChannel(Channel):
         Channel.__init__(self, space, _Cartesian([space, _sa().VectorSpace(_sa().GF(2), n)]))
 
     def _repr_(self):
-        return "Error-and-erasure channel creating %s errors and %s erasures of input space %s and output space %s" % (format_interval(self._ne), format_interval(self._nr), self._input_space, self._output_space)
+        return "Error-and-erasure channel creating %s errors and %s erasures of input space %s and output space %s" % (
+            format_interval(self._ne), format_interval(self._nr), self._input_space, self._output_space)
 
     def number_errors(self):
         """The number of errors (or the range).
@@ -1441,7 +1442,8 @@ class HammingCode(AbstractLinearCode):
         if not isinstance(order, int):
             raise ValueError("order has to be a Sage Integer or a Python int")
         if not base_field.is_field():
-            raise ValueError("'base_field' must be a field (and %s is not one)" % (base_field,))
+            raise ValueError("'base_field' must be a field (and %s is not one)" % (base_field,) if base_field.is_finite()
+                             else "base_field has to be a finite field")
         if not base_field.is_finite():
             raise ValueError("base_field has to be a finite field")
         r, q = int(order), int(base_field.order())
@@ -2555,9 +2557,14 @@ class LinearRankMetricCode(AbstractLinearCode):
     def __init__(self, generator, sub_field=None, basis=None):
         G = generator
         F = G.base_ring()
+        if not F.is_field():
+            raise ValueError("'generator' must be defined on a field (not a ring)")
+        if sub_field is not None and not sub_field.is_field():
+            raise ValueError("'sub_field' must be a field (and %s is not one)" % (sub_field,))
+        if not F.is_finite() or sub_field is not None and (
+                not sub_field.is_finite() or sub_field.characteristic() != F.characteristic()):
+            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "NearestNeighbor", metric="rank")
-        if not F.is_field() or not F.is_finite():
-            raise ValueError("the generator matrix must be over a finite field, not %s" % (F,))
         r = G.rank()
         if r < G.nrows():
             # dependent rows: a basis of the row space, so that the encoder
@@ -2568,10 +2575,7 @@ class LinearRankMetricCode(AbstractLinearCode):
         self._generator_matrix = G
         self._dimension = r
         p = int(F.characteristic())
-        self._sub = sub_field or _sa().GF(p)
-        if not self._sub.is_finite() or not self._sub.is_field():
-            # (Z/4 has 4 elements and Z/1 has one, but neither is a field)
-            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
+        self._sub = _sa().GF(p) if sub_field is None else sub_field
         q = int(self._sub.order())
         Q = int(F.order())
         m = 0
@@ -2790,16 +2794,26 @@ def lfsr_sequence(key, fill, n):
         sage: lfsr_sequence(key, fill, 20)
         [1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0]
     """
+    if not isinstance(key, list):
+        raise TypeError("key must be a list")
+    # (the coefficients' common parent, that of their sum: 1 and GF(7)(1) meet in GF(7))
+    try:
+        P = _sa().parent(sum(key[1:], key[0]))
+        finite = P.is_field() and P.is_finite()
+    except (AttributeError, IndexError, TypeError):
+        finite = False
+    if not finite:
+        raise TypeError("universe of sequence must be a finite field")
     # (2.7 and 5/2 terms are a TypeError, as in Sage; SR(3) is 3)
-    n = int(_sa().ZZ(n)) if _sa().parent(n) is _sa().SR else _operator.index(n)
-    if n <= 0:
-        return []
+    n = max(int(_sa().ZZ(n)) if _sa().parent(n) is _sa().SR else _operator.index(n), 0)
     k = len(fill)
     s = list(fill)
-    while len(s) < n:
-        t = key[0] * s[-k]
+    # (a term's successor is computed with it, so that a key shorter than the
+    # fill is an error for every n > 0, as in Sage)
+    for i in range(n):
+        t = key[0] * s[i]
         for j in range(1, k):
-            t = t + key[j] * s[-k + j]
+            t = t + key[j] * s[i + j]
         s.append(t)
     return s[:n]
 
