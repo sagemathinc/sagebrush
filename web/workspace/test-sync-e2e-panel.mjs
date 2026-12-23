@@ -581,7 +581,7 @@ try {
     ok(await Q.ev(`deviceOf("ENR").then((d) => !!d)`), "the new browser, which only waited, is a device");
     await Q.ev(`(async () => { await K.resetDevice(e2eAccountOf(await accountHash(IDS.ENR))); return true; })()`);
     const drop = await P.ev(`(async () => { const calls = []; let left = [{ session: "s1", name: "one" }, { session: "s2", name: "two" }];
-      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => left, finishEnrollment: async (s) => { calls.push("finish " + s); return "stale"; }, dropEnrollment: async (s) => { calls.push("drop " + s); left = left.filter((x) => x.session !== s); } };
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => left, finishEnrollment: async (x) => { calls.push("finish " + x.session); return "stale"; }, dropEnrollment: async (x) => { calls.push("drop " + x.session); left = left.filter((y) => y !== x); return "dropped"; } };
       await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
       const none = [...calls]; [...document.querySelectorAll("#box button")].filter((b) => b.textContent === "Don't add it")[1].click();
       for (let i = 0; i < 100 && (sec.busy() || text().includes("two")); i++) await new Promise((r) => setTimeout(r, 25));
@@ -594,6 +594,21 @@ try {
       const want = r === "done" ? Panel.TOO_LATE_LINE : Panel.UNTOLD_LINE; click("Don't add it"); for (let i = 0; i < 100 && !text().includes(want); i++) await new Promise((r) => setTimeout(r, 25)); out.push(text().includes(want)); }
       return out; })()`);
     ok(J(told) === "[true,true]", "Don't add it for a device that was added already, or when that can't be checked: said so", told);
+    // (its record gone while it is asked about, and the chain unreadable: still asked about, until it is known)
+    const kept = await P.ev(`(async () => { const said = ["pending", "throw", "pending", "done"], calls = []; let left = [{ session: "s1", name: "one", device: "d1" }]; const out = [];
+      const act = (what) => async (x) => { calls.push(what + " " + x.device); left = []; const r = said.shift(); if (r === "throw") throw new Error("offline"); return r; };
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => left, dropEnrollment: act("drop"), finishEnrollment: act("finish") };
+      await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
+      for (const label of ["Don't add it", "Don't add it", "Finish adding it", "Don't add it"]) { const n = calls.length; click(label); for (let i = 0; i < 100 && (calls.length === n || sec.busy()); i++) await new Promise((r) => setTimeout(r, 25)); await new Promise((r) => setTimeout(r, 100)); out.push(buttons().includes("Don't add it")); }
+      return { out, calls, told: text().includes(Panel.TOO_LATE_LINE) }; })()`);
+    ok(J(kept) === J({ out: [true, true, true, false], calls: ["drop d1", "drop d1", "finish d1", "drop d1"], told: true }), "its record gone and the chain unreadable: still asked about, until the answer is known, and then said", kept);
+    // (settled by the page's own load, not by a click: said too)
+    const load = await P.ev(`(async () => { const out = []; for (const outcome of ["done", "stale"]) { let left = [{ session: "s1", name: "one", device: "d1" }];
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => { const r = left.length ? [{ session: "s1", outcome }] : []; left = []; return r; }, heldEnrollments: async () => left };
+      await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
+      const want = outcome === "done" ? "Added one" : Panel.LAPSED_LINE; for (let i = 0; i < 100 && !text().includes(want); i++) await new Promise((r) => setTimeout(r, 25)); out.push(text().includes(want) && !buttons().includes("Don't add it")); }
+      return out; })()`);
+    ok(J(load) === "[true,true]", "one asked about that this page's load finds added, or lapsed: said so", load);
     const settled = await P.ev(`(async () => { let left = [{ session: "s1", name: "one" }], drawn = 0;
       const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => { await new Promise((r) => setTimeout(r, 100)); left = []; return []; }, heldEnrollments: async () => (drawn++, left) };
       await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
