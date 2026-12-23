@@ -22,6 +22,8 @@ def boundary(label, check, name="vectors over univariate fraction fields"):
         ok = check()
     except NotImplementedError as exc:
         print(label, in_sagebrush and name in str(exc))
+    except TypeError:
+        print(label, "TypeError")
     else:
         print(label, ok)
 
