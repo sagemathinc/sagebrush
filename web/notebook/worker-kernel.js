@@ -405,7 +405,7 @@ export class WorkerKernel {
         if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
         if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
       }
-      if (m.start) p.start?.();
+      if (m.start) { this.startedId = m.id; p.start?.(); }
       // output of an @interact's function goes to that interact's area
       const dest = m.target != null ? this.targetSink(m.target) : p;
       // input(): the worker waits on m.buffer for a line (web/worker.ts's stdin);
@@ -489,8 +489,11 @@ export class WorkerKernel {
     this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget }));
   }
 
+  /** The sink of the run last started, while it is under way (not one still queued, nor a question). */
+  get runUnderWay() { return this.pending.get(this.startedId); }
   // after the start, in the order asked, if this is still pending in the same worker
   whenStarted(id, entry, f) {
+    this.onRequest?.(entry); // (what the page binds to it as it is asked: the folder its files go to)
     const w = this.worker;
     if (this.startDone && !this.startError && this.queued === 0) return f();
     this.queued++;
