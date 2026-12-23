@@ -12,6 +12,7 @@ str.find, count, replace or split, linear in the text, or a regular expression w
 """
 
 import bisect
+import itertools
 
 from . import mem
 from .args import TEXT_FORMAL
@@ -26,7 +27,7 @@ _INT_MAX = 2147483647
 # (the functions that take regular expressions)
 REGEX = frozenset(("grepl", "grep", "sub", "gsub", "strsplit"))
 # the host's bytes for one vector of a list result beyond its elements (its object and its list), and for one with
-# gregexpr()'s attributes (their dict and the match.length vector)
+# gregexpr()'s attributes (their dict and the match.length vector): 129 and 430 measured
 VECTOR_BYTES = 256
 MATCH_BYTES = 768
 # what an integer of its own can take beyond mem's allowance for one: 40 bytes with its place in a list, which holds
@@ -53,8 +54,19 @@ def _text(v, what):
 
 
 def _longest(v, n):
-    """The length of the longest of v's first n strings, 0 where v isn't character."""
-    return max((len(s) for s in v.data[:n] if s is not None), default=0) if getattr(v, "type", "") == "character" else 0
+    """The length of the longest of the texts of v's first n elements that are there as strings: a character vector's,
+    a factor's levels, a list's single strings."""
+    if not isinstance(v, (RVector, RList)):
+        return 0
+    data = itertools.islice(v.data, n)
+    if isinstance(v, RList):
+        data = (e.data[0] for e in data if isinstance(e, RVector) and e.type == "character" and len(e.data) == 1)
+    elif v.type != "character":
+        levels = v.attrs.get("levels") if v.attrs else None
+        if not isinstance(levels, RVector) or levels.type != "character":
+            return 0
+        data = (levels.data[k - 1] for k in data if k is not None)
+    return max((len(s) for s in data if s is not None), default=0)
 
 
 def _held(*params):
@@ -70,6 +82,7 @@ def _held(*params):
             if not vs and wide < 4096:
                 return f(sess, call, a)
             with mem.reserve(0, "character", *[(len(v.data), "character") for v in vs],
+                             # (4 kB more than the copy measured, in frames and the search's own table)
                              extra_bytes=(wide + 8192 if wide >= 4096 else 0)
                              + sum(mem.text_extra(v) for v in vs)):
                 return f(sess, call, a)
@@ -602,7 +615,7 @@ def _cut(s, first, last):
 def _pieces(s, at, lengths, invert):
     """The pieces regmatches() makes of one string for its gregexpr() matches, each (start, end), None for NA:
     the matches; with invert TRUE what is between them; with invert NA (None) both in turn."""
-    if not at or min((p for p in at if p is not None), default=1) < 1 and list(at) != [-1]:
+    if not at or min((p for p in at if p is not None), default=1) < 1 and (len(at) > 1 or at[0] != -1):
         raise NotSupported("regmatches() with match data other than regexpr()'s or gregexpr()'s")
     if at[0] is None or at[0] == -1:
         if len(at) > 1:
@@ -682,20 +695,39 @@ def strsplit(sess, call, a):
     x = a["x"]
     split = _text(a["split"], "strsplit(split =)") or [""]
     if isinstance(x, RVector) and x.type == "character":
-        for s in split[:len(x.data)]:
+        for s in itertools.islice(split, len(x.data)):
             _check_plain(s, fixed, "strsplit")
     else:
         raise RError("non-character argument", call)
+    # (the texts of each split, a place each in a list that can hold an eighth more, and for each different split its
+    # entries in two dicts and a set and its list, 400 bytes measured; counting them holds at most 4,096 in a set)
+    n, k = len(x.data), len(split)
+    with mem.reserve(0, "character", extra_bytes=10 * n + 64 * min(k, 4096)):
+        kinds = _kinds(split, 4096)
+        with mem.reserve(0, "character", extra_bytes=512 * kinds):
+            return _split(sess, call, x, split, (fixed, perl, fold), min(25, kinds))
+
+
+def _kinds(split, most):
+    """How many different strings split has, or its length where they are more than `most`."""
+    seen = set()
+    for s in split:
+        seen.add(s)
+        if len(seen) > most:
+            return len(split)
+    return len(seen)
+
+
+def _split(sess, call, x, split, options, share):
     n, count, chars, k = len(x.data), 0, 0, len(split)
     rxs, texts = {}, {}
     for i, s in enumerate(x.data):
         texts.setdefault(split[i % k], []).append(s)
     wide = any(s is not None and not s.isascii() for v in (split, x.data) for s in v)
-    share = min(25, len(set(split)))
     for p in split:
         # (R 4.5.3 reads every pattern, one with no text of its own too)
         if p not in rxs:
-            rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", fixed, perl, fold, wide=wide, share=share)
+            rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", *options, wide=wide, share=share)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
     # (a matcher that keeps its states keeps them to the end)

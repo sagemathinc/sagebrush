@@ -245,6 +245,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "repeat-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"invalid regular expression 'a{256}', reason 'Invalid contents of {}'\"\n[1] \"invalid regular expression 'a{1,256}', reason 'Invalid contents of {}'\"\n"
   }
  ],
  "file": "rill-tests/str/test_802.R",

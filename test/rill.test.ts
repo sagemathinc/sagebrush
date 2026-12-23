@@ -1858,18 +1858,29 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
              'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- grep("[a]", rep(v, 5), value = TRUE)',
              'y <- gsub(s, "😀", s, fixed = TRUE)', 'y <- sub("a", "😀", s)', 'y <- grepl(s, w)', 'y <- regexpr(s, w)', 'y <- gregexpr(s, w)', 'y <- strsplit(w, s)',
              'y <- gsub("😀", s, "😀")', 'y <- strtoi(d)', 'y <- strtoi("10", rep(10, 1e5))', 'y <- regexpr("c", l)', 'y <- gregexpr("c", l)',
-             'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))']:
+             'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))',
+             'y <- grepl(factor(s), w, fixed = TRUE)', 'y <- grepl(list(s), w, fixed = TRUE)', 'y <- strsplit(w, factor(s), fixed = TRUE)']:
     res["ran"][code] = measure(code)
     _rill._run(s, "y <- 0", out.append)
+_rill._run(s, 'q <- strrep("a", 300000); q <- list(gregexpr("a", q)[[1]] - 2L); u <- rep(1L, 300000); z <- rep(",", 300000); uz <- rep("a", 300000)', out.append)
+res["errors"] = {code: measure(code) for code in ['regmatches(strrep("a", 9), q)', 'strsplit(u, z, fixed = TRUE)']}
 mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)
 for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(rep(b, 10), 1000)', 'strsplit(rep(s, 100), "")',
              'gregexpr("", rep(s, 100))', 'gsub("[a]", b, s)', 'strsplit(rep(s, 2), "x*")']:
+    res["refused"][code] = measure(code)
+mem._allowance = lambda: (max(0, 2000000 - mem.open_bytes()), None)
+for code in ['strsplit(uz, z, fixed = TRUE)']:
     res["refused"][code] = measure(code)
 print(json.dumps(res))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [st, peak, , open, said]] of Object.entries<any>(res.errors)) {
+    assert.equal(st, 1, `${code}: an error (${said})`);
+    assert.ok(peak < 1000000, `${code}: copied nothing before it (${peak} bytes)`);
+    assert.equal(open, 0, code);
+  }
   for (const [code, [st, peak, reserved, open, said]] of Object.entries<any>(res.ran)) {
     assert.equal(st, 0, `${code}: ran (${said})`);
     assert.ok(peak > 100000, `${code}: the measure saw the result (${peak})`);
