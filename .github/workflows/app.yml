@@ -326,13 +326,17 @@ jobs:
       - name: build (macOS)
         if: runner.os == 'macOS'
         working-directory: app/src-tauri
-        # (an explicit bash is -eo pipefail: the build's status, not tee's)
+        # (PIPESTATUS: the build's status, whatever tee's)
         shell: bash
         run: |
-          build() { tauri build --ci --features selftest-controls 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"; }
+          build() {
+            tauri build --ci --features selftest-controls 2>&1 | tee "$RUNNER_TEMP/tauri-build.log" || return "${PIPESTATUS[0]}"
+          }
+          # (the bundler's own last line, which comes once everything is compiled)
+          busy='failed to bundle project: error running bundle_dmg\.sh: .*hdiutil: create failed - Resource busy'
           build || {
             status=$?
-            grep -qF 'hdiutil: create failed - Resource busy' "$RUNNER_TEMP/tauri-build.log" || exit "$status"
+            grep -q "$busy" "$RUNNER_TEMP/tauri-build.log" || exit "$status"
             echo "::warning::hdiutil: create failed - Resource busy; building the bundle once more in 20 s"
             sleep 20
             build
