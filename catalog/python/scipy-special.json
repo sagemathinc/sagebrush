@@ -12,7 +12,7 @@
     ],
     "differs": [
       "Real arguments only. Complex arguments, out=, where= and dtype= are not supported.",
-      "An element whose accurate value would need too much work raises NotImplementedError naming it. That happens only for parameters or x in the hundreds and up.",
+      "An element whose accurate value would need too much work raises NotImplementedError naming it. That happens for some parameters or x in the hundreds and up, and for some smaller than 1e-100.",
       "At infinite arguments the value is the limit, or nan without one. SciPy gives inf for hyp1f1(-1, 2, inf), where the limit is -inf, and does not return for hyp1f1(0.5, 2, inf).",
       "hyp1f1(0, b, x) is 1 also for b = 0, -1, -2, ..., where SciPy gives inf."
     ],
@@ -32,7 +32,7 @@
     ],
     "differs": [
       "Real arguments only. Complex arguments, out=, where= and dtype= are not supported.",
-      "An element whose accurate value would need too much work raises NotImplementedError naming it. That happens only for parameters or x in the hundreds and up.",
+      "An element whose accurate value would need too much work raises NotImplementedError naming it. That happens for some parameters or x in the hundreds and up, and for some smaller than 1e-100.",
       "The largest relative error measured is 5e-13. SciPy's exceed 1e-8 for 1.7% of the points with |a|, |b| < 10 and 0 < x < 30: hyperu(0.5, 0, 1) is 0.68092059030, SciPy gives 0.68092061211.",
       "At x = 0 and at infinite arguments the value is the limit, or nan without one: hyperu(-3, 2, 0) is -24 (SciPy: inf) and hyperu(0.5, 2, inf) is 0 (SciPy: nan)."
     ],

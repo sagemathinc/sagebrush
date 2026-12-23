@@ -8,7 +8,7 @@ import { WORK_MAX, bigM, bigTerminating, bigU, dyadic, plus } from "../src/runti
 import { tgamma, erf, erfc } from "../src/runtime/fdlibm";
 
 function close(x: number, y: number, tol = 5e-13, what: any = "") {
-  assert.ok(x === y || (Number.isFinite(x) && Math.abs(x - y) <= tol * Math.abs(y)), `${what} ${x} versus ${y}`);
+  assert.ok(x === y || (Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= tol * Math.abs(y)), `${what} ${x} versus ${y}`);
 }
 
 test("loops, shapes, values and special points as SciPy 1.18.1", () => {
@@ -135,6 +135,23 @@ test("hyperu with a subnormal negative a", () => {
   ]) close(U(a, b, x), r, 2e-13, [a, b, x]);
   // The doubles next to a zero: 1 cancels, and the digits left do not suffice.
   for (const [a, b, x] of [[-3e-310, 3, 1.7320508075688744e-155], [-7e-320, 6, 2.786511818344368e-64]]) assert.ok(Number.isNaN(U(a, b, x)), String([a, b, x]));
+});
+
+// Exact values: rational sums, mpmath at 60 digits, and the integral of U at 110.
+test("parameters near the largest and smallest doubles, and a polynomial next to its zero", () => {
+  close(M(-2, 1e18, 1.000000001e18), -2e-27, 1e-12); // (the recurrence's variances cancel too)
+  close(M(5e307, 1e308, 1), 1.6487212707001281468);
+  close(M(5e307, 1e308, -1), .60653065971263342360);
+  close(M(1e308, 1.5e308, 30), Math.exp(20));
+  close(U(.5, -1e307, 1e308), 9.534625892455923e-155);
+  close(U(-1, 1e307, 1.5e308), 1.4e308);
+  for (const [a, b, r] of [[-2, 1e-310, 1e-310], [-1, 5e-324, -5e-324], [-3, -1e-300, 2e-300], [-2, -1 + 2 ** -53, -1.1102230246251564e-16], [-30, .5, 2.720915374483277e31]])
+    close(U(a, b, 0), r, 2e-14, [a, b]);
+  for (const x of [-2, 2, 1e300]) assert.equal(M(-1, -Infinity, x), 1);
+  assert.equal(M(-7, -Infinity, 2), 1);
+  assert.ok(Number.isNaN(M(-1.5, -Infinity, 2)));
+  assert.throws(() => close(0, Infinity));
+  assert.throws(() => close(0, -Infinity));
 });
 
 test("Kummer transformations, contiguous relations and Wronskian", () => {

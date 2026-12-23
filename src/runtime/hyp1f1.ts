@@ -188,13 +188,21 @@ function timesExp(v: number, x: number): number {
   return take();
 }
 
+/** p q / (n d) for a term ratio, n a small count. The products overflow long
+ * before the ratio does for parameters or an argument near the largest double. */
+function termRatio(p: number, q: number, n: number, d: number): number {
+  const u = p * q, v = n * d;
+  if (abs(u) < Infinity && abs(v) < Infinity) return u / v;
+  return abs(p) > abs(q) ? p / d * (q / n) : q / d * (p / n);
+}
+
 /** Whether the tail of a Taylor series is negligible from term n - 1 on,
  * u = a+n-1 and w = b+n-1 > 0. Later ratios of terms u z / (w n) are below
  * the present one if (1-a) w <= u n, which then stays true. Otherwise
  * |u| / w still tends to one monotonically. The tail is geometric. */
 function decided(u: number, w: number, n: number, z: number, size: number, goal: number): boolean {
   if (!(w > 0) || !(size < goal)) return false;
-  const q = (u > 0 && (n - u) * w <= u * n ? u : max(w, abs(u))) * z / (w * n);
+  const q = (u > 0 && (n - u) * w <= u * n ? u : max(w, abs(u))) / w * (z / n);
   return q <= .5 || (q < .99 && size < .01 * goal);
 }
 
@@ -235,7 +243,7 @@ function series(a: number, low: number, b: number, x: number): number {
     if ((j & 1023) === 1023) status.steps += 1024;
     const u = a + j, w = b + j, n = j + 1;
     if (u === 0 && low === 0) { t = 0; break; }
-    t *= ((u + low) * x) / (w * n);
+    t *= termRatio(u + low, x, n, w);
     const v = s + t, size = abs(t);
     err += tail(s, t, v);
     s = v;
@@ -262,6 +270,7 @@ function seriesTwo(a: number, low: number, b: number, shift: number, x: number, 
   let y = 1, yl = 0, t = 1, tl = 0, d = 0, dl = 0, mass = 0, e = 0, late = false;
   const z = abs(x);
   if (z < 1e-120 || abs(b) < 1e-120 || (a && abs(a) < 1e-120)) return false;
+  if (max(abs(a), 1) * max(z, 1) > 1e280 || abs(b) > 1e280) return false; // (the products would overflow)
   const xc = 134217729 * x, xh = xc - (xc - x), xd = x - xh;
   for (let j = 0; ; ++j) {
     if ((j & 255) === 255) status.steps += 1024; // (a step here takes four times as long)
@@ -324,7 +333,7 @@ function growing(a: number, low: number, b: number, x: number, e0: number): numb
   const c = b - a, cl = tail(b, -a, c) - low, d = 1 - a, dl = tail(1, -a, d) - low;
   let s = 1, t = 1, mass = 0, ok = false;
   for (let j = 0; j < 400; ++j) {
-    const r = ((c + j) + cl) * ((d + j) + dl) / ((j + 1) * x);
+    const r = termRatio((c + j) + cl, (d + j) + dl, j + 1, x);
     if (abs(t) < 3e-17 * abs(s) && laterRatio(c, d, j) < .5 * x) { ok = true; break; }
     if (r > .9 && j > -c && j > -d && j * j > abs(c * d)) break;
     t *= r;
@@ -355,7 +364,9 @@ function growing(a: number, low: number, b: number, x: number, e0: number): numb
 // as a covariance: each step maps it by the same matrix and adds its own
 // rounding. This sees both decay and growth of an old error, which a sum of
 // absolute values greatly overestimates in the oscillating regions.
-const SIGMA = 3;
+// The variances cancel as well, and then keep only their own rounding: NOISE
+// times the sizes of their addends is added, so that none ends below it.
+const SIGMA = 3, NOISE = 2 ** -50;
 /** Steps of the recurrences for U, up to 0.1 microseconds each. */
 const STEPS_MAX = 3e5;
 
@@ -372,9 +383,10 @@ function descend(a: number, low: number, b: number, x: number, n: number): numbe
     const g = 1 / (b + j), h = x * g, q = d * g, p = a * y, r = p + low * y + d;
     const v = y + q, w = r * h;
     const ev = EPS * (2 * abs(q) + abs(v)), ew = EPS * ((2 * abs(p) + abs(r)) * abs(h) + 3 * abs(w));
-    const vv = yy + g * (2 * yd + g * dd) + ev * ev;
+    const s1 = 2 * g * yd, s2 = g * g * dd, s3 = a2 * yy, s4 = twice * yd;
+    const vv = yy + s1 + s2 + ev * ev + NOISE * (yy + abs(s1) + s2);
     const vw = h * (a * yy + (1 + a * g) * yd + g * dd);
-    dd = h * h * (a2 * yy + twice * yd + dd) + ew * ew;
+    dd = h * h * (s3 + s4 + dd + NOISE * (s3 + abs(s4) + dd)) + ew * ew;
     yy = vv; yd = vw; y = v; d = w;
     if (j & 3) continue;
     const m = abs(y) + abs(d);
@@ -427,9 +439,10 @@ function laguerre(n: number, b: number, x: number): number {
     const g = 1 / (b + j), u = j * d, v = x * q, h = (u - v) * g, w = q + h;
     const eh = EPS * ((abs(u) + abs(v)) * g + 3 * abs(h)), ew = EPS * abs(w);
     const c = g * (j * qd - x * qq);
-    dd = g * g * (j * j * dd - 2 * j * x * qd + x * x * qq) + eh * eh;
+    const s1 = j * j * dd, s2 = 2 * j * x * qd, s3 = x * x * qq;
+    dd = g * g * (s1 - s2 + s3 + NOISE * (s1 + abs(s2) + s3)) + eh * eh;
     qd = c + dd;
-    qq += 2 * c + dd + ew * ew;
+    qq += 2 * c + dd + ew * ew + NOISE * (qq + 2 * abs(c) + dd);
     q = w; d = h;
     if (abs(q) > 1e60) { q *= 2 ** -200; d *= 2 ** -200; e += 200; qq *= 2 ** -400; qd *= 2 ** -400; dd *= 2 ** -400; }
   }
@@ -586,7 +599,8 @@ export function hyp1f1(a: number, b: number, x: number): number {
 function edgeM(a: number, b: number, x: number): number {
   const wide = [a, b, x].filter(v => abs(v) === Infinity).length;
   if (wide > 1) return NaN;
-  if (abs(b) === Infinity) return b > 0 || x === 0 ? 1 : NaN;
+  // (for b = -inf only a polynomial has a limit: the poles of M lie on the way)
+  if (abs(b) === Infinity) return b > 0 || x === 0 || pole(a) ? 1 : NaN;
   if (abs(x) === Infinity) {
     const c = b - a, cl = tail(b, -a, c);
     if (pole(a)) return (x > 0 && a % 2 ? -1 : 1) * leading(a, b) * Infinity;
@@ -609,7 +623,7 @@ function leading(a: number, b: number): number {
 function terminating(a: number, c: number, cl: number, x: number, n: number): number {
   let s = 1, t = 1, mass = 0, err = 0, e = 0;
   for (let j = 0; j < n; ++j) {
-    t *= -(a + j) * ((c + j) + cl) / ((j + 1) * x);
+    t *= -termRatio(a + j, (c + j) + cl, j + 1, x);
     const v = s + t;
     err += tail(s, t, v);
     s = v;
@@ -626,7 +640,7 @@ function terminating(a: number, c: number, cl: number, x: number, n: number): nu
 function decaying(a: number, c: number, cl: number, x: number): number {
   let s = 1, t = 1, mass = 0;
   for (let j = 0; j < 300; ++j) {
-    const r = -(a + j) * ((c + j) + cl) / ((j + 1) * x), next = t * r;
+    const r = -termRatio(a + j, (c + j) + cl, j + 1, x), next = t * r;
     if ((abs(next) < 1e-17 * abs(s) && laterRatio(a, c, j) < .5 * x) || (j > -a && j > -c && j * j > abs(a * c) && abs(r) >= 1)) {
       begin(s, 0, EPS * (2 + 4 * mass / abs(s)) + 3 * abs(next / s));
       if (product.err > GOAL) break;
@@ -770,9 +784,11 @@ function recur(p: Two, q: Two, bh: number, bl: number, x: number, n: number, s: 
     const xt = x * t, f = c * t, g = xt + o;
     const v = f + (o + cl * t), w = pi * g;
     const ev = EPS * (2 * abs(f) + abs(o) + abs(v)), ew = EPS * (abs(pi) * (abs(xt) + abs(g)) + 2 * abs(w));
-    const vv = c * c * tt + 2 * c * ot + oo + ev * ev;
+    const s1 = c * c * tt, s2 = 2 * c * ot;
+    const vv = s1 + s2 + oo + ev * ev + NOISE * (s1 + abs(s2) + oo);
     const vw = pi * (c * x * tt + (c + x) * ot + oo);
-    oo = pi * pi * (x * x * tt + 2 * x * ot + oo) + ew * ew;
+    const s3 = x * x * tt, s4 = 2 * x * ot;
+    oo = pi * pi * (s3 + s4 + oo + NOISE * (s3 + abs(s4) + oo)) + ew * ew;
     tt = vv; ot = vw; t = v; o = w;
     if (abs(t) + abs(o) > 1e60 || abs(t) + abs(o) < 1e-60) scale();
   }
@@ -781,9 +797,10 @@ function recur(p: Two, q: Two, bh: number, bl: number, x: number, n: number, s: 
     const y = 1 / x, g = o / x, bj = (bh - s + j) + bl, u = p[0] * t, r = bj * g;
     const v = t + g, w = u + p[1] * t + r;
     const ev = EPS * (abs(g) + abs(v)), ew = EPS * (abs(u) + 3 * abs(r) + abs(w)), by = bj * y;
-    const vv = tt + y * (2 * ot + y * oo) + ev * ev;
+    const s1 = 2 * y * ot, s2 = y * y * oo, s3 = p[0] * p[0] * tt, s4 = 2 * p[0] * by * ot, s5 = by * by * oo;
+    const vv = tt + s1 + s2 + ev * ev + NOISE * (tt + abs(s1) + s2);
     const vw = p[0] * tt + (by + p[0] * y) * ot + by * y * oo;
-    oo = p[0] * p[0] * tt + 2 * p[0] * by * ot + by * by * oo + ew * ew;
+    oo = s3 + s4 + s5 + ew * ew + NOISE * (s3 + abs(s4) + s5);
     tt = vv; ot = vw; t = v; o = w;
     if (abs(t) + abs(o) > 1e60 || abs(t) + abs(o) < 1e-60) scale();
   }
@@ -944,6 +961,11 @@ function atZero(a: number, b: number): number {
       return ((c0 % 2 + cl % 2) % 2 !== 0) !== (tail(u, sl, rl) < 0) ? -Infinity : Infinity;
   }
   begin(1, 0, EPS);
+  if (pole(a) && a >= -30) { // (-1)^n (b)_n, each factor rounded once
+    for (let j = 0; j < -a; ++j) factor(-(b + j), 1);
+    product.err += -2 * a * EPS;
+    return scaleB(product.m, product.e);
+  }
   const z = b < 1 ? d[0] : b;
   if (z > 1e15 && a * a < 1e-8 * z) {
     // The gammas' logarithms would cancel. DLMF 5.11.13 with two terms; the
