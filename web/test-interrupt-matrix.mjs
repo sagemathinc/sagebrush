@@ -417,19 +417,34 @@ async function runHost(host) {
     const leakT = c.leak_s != null ? cal.attempts.find((a) => a.s === c.leak_s && a.T_ms)?.T_ms : null;
     const leakAt = leakT ? { s: c.leak_s, T_ms: leakT, delay_ms: Math.round(0.5 * leakT) } : null;
     const dr = leakAt ? leakAt.delay_ms : d;
-    const lr = await run("repeats", Array(reps).fill(dr), leakAt ? leakAt.s : cal.s);
-    for (const t of lr.trials) cells.push({ cell: "repeat", i: t.i, delay_ms: dr, ...(leakAt ? { s: leakAt.s } : {}), ...cls(t, dr) });
-    // one retry for a cell whose target returned before the Stop, at 0.6 of its delay (r4 §3), or half the time that
-    // target took if that is sooner: a machine whose load ended since the calibration can be three times as fast now
+    const ls = leakAt ? leakAt.s : cal.s;
+    let lr = await run("repeats", Array(reps).fill(dr), ls);
+    const repeat = (t, delay, from) => ({ cell: "repeat", i: t.i, delay_ms: delay, ...(leakAt ? { s: leakAt.s } : {}), ...cls(t, delay), ...(from != null ? { retried_from_ms: from } : {}) });
+    let repeats = lr.trials.map((t) => repeat(t, dr));
+    const leakOf = (r) => leakCheck(r.samples, 20, c.leak_measure ?? "rss", leakFrom);
+    let leak0 = leakOf(lr);
+    // one retry where a target returned before its Stop, at 0.6 of its delay (r4 §3), or half the time that target took
+    // if that is sooner: a machine whose load ended since the calibration can be three times as fast now
+    const early = (x) => x.outcome === "INVALID" && x.why === "returned before the Stop";
+    const sooner = (x) => Math.round(Math.min(x.delay_ms * 0.6, (x.returned_ms ?? Infinity) * 0.5));
     for (const [k, x] of cells.entries()) {
-      if (overBudget() || x.outcome !== "INVALID" || x.why !== "returned before the Stop") continue;
-      const rd = Math.round(Math.min(x.delay_ms * 0.6, (x.returned_ms ?? Infinity) * 0.5));
+      if (overBudget() || !early(x)) continue;
+      const rd = sooner(x);
       const rr = await run("retry", [rd]);
       cells[k] = { cell: x.cell, ...(x.i != null ? { i: x.i } : {}), ...cls(rr.trials[0], rd), delay_ms: rd, retried_from_ms: x.delay_ms };
     }
+    // (the repeats are retried as a whole series, in one new process: the leak check compares samples of one process
+    // whose every repeat was stopped, and a single retry elsewhere would leave it judging repeats that never were.
+    // What the first series showed stays: its failed cells, and its leak, unless the leak is the control's own)
+    if (repeats.some(early) && !overBudget()) {
+      const rd = Math.min(...repeats.filter(early).map(sooner));
+      const again = await run("repeats retry", Array(reps).fill(rd), ls);
+      repeats = repeats.map((x, k) => (early(x) || x.outcome === "PASS" || x.outcome === "EXCEPTION" ? repeat(again.trials[k], rd, x.delay_ms) : x));
+      if (c.expect_leak || leak0?.ok !== false) { lr = again; leak0 = leakOf(again); }
+    }
+    cells.push(...repeats);
     // a process that outlived its session's kill is a leaked worker: the row fails (r4 §1)
     const left = [...cal.attempts, ...sessions].flatMap((x) => x.left ?? []);
-    const leak0 = leakCheck(lr.samples, 20, c.leak_measure ?? "rss", leakFrom);
     const leak1 = left.length ? { ...(leak0 ?? {}), ok: false, survived_kill: left } : leak0;
     // (a final-drop candidate of the leak series, marked or not, is recorded with a measured leak, and on the row
     // itself (below) either way, so the report prints its end cause and its margin, the test review's C1; an unmeasured leak

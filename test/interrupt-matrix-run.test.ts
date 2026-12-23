@@ -104,6 +104,51 @@ test("a target that exits after ENTER, with no RET or KI: its pending Stop is ca
   }
 });
 
+// A target whose calibration takes 4 s, and that is much faster in the next process (the leak series), so its repeats
+// return before their Stops.  Every later process is stopped in time, and keeps `leakMB` more after each Stop.
+function fasterLater(dir: string, leakMB: number) {
+  const f = join(dir, "faster-launcher.cjs");
+  writeFileSync(f, `
+const fs = require("node:fs"), RUNS = ${JSON.stringify(join(dir, "runs"))};
+fs.appendFileSync(RUNS, "x");
+const nth = fs.readFileSync(RUNS, "utf8").length, kept = [];
+const n = Number(/range\\(1, (\\d+) \\+ 1\\)/.exec(fs.readFileSync(process.argv.at(-1), "utf8"))[1]);
+const say = (...a) => fs.writeSync(1, a.join(" ") + "\\n");
+let stop = null;
+process.on("SIGINT", () => stop?.());
+(async () => {
+  for (let i = 1; i <= n; i++) {
+    say("SETUP", i); say("ENTER", i, 0);
+    const stopped = await new Promise((r) => { stop = () => r(true); setTimeout(() => r(false), nth === 1 ? 4000 : nth === 2 ? 400 : 20000); });
+    stop = null;
+    if (stopped) { say("KI", i, 0); kept.push(Buffer.alloc(${leakMB} * 1048576, 1)); } else say("RET", i);
+    say("PROBE", i, "ok"); say("DONE", i, "");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  say("END"); process.exit(0);
+})();
+`);
+  return f;
+}
+for (const [leakMB, outcome] of [[48, "FAIL"], [0, "PASS"]] as const) {
+  test(`repeats that returned before their Stops are run again as one series, and the leak check judges that one: ${leakMB} MB kept after each Stop is ${outcome}`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "intr-run-"));
+    try {
+      const h = harness(dir, ["--pilot", "--host", "cli", "--rows", "E2", "--signals", "none", "--budget-ms", "60000"], fasterLater(dir, leakMB));
+      await exitOf(h);
+      const row = readFileSync(join(dir, "out.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((r) => r.case === "E2");
+      assert.deepEqual(row.sessions.map((x: any) => x.label), ["repeats", "repeats retry"]);
+      assert.equal(row.cells.length, 5);
+      assert.ok(row.cells.every((x: any) => x.outcome === "PASS" && x.retried_from_ms > x.delay_ms), JSON.stringify(row.cells));
+      assert.equal(row.outcome, outcome, JSON.stringify(row.leak));
+      assert.equal(row.leak.ok, !leakMB);
+      if (leakMB) assert.ok(row.leak.growth_kb > row.leak.allowed_kb);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 test("a row begun just before the deadline: a budget row, the report written, no children left (daybreak2 LIMIT-INT168-2)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "intr-run-"));
   try {
