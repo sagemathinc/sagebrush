@@ -36,6 +36,7 @@ const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebugge
 await new Promise((r) => (ws.onopen = r));
 let n = 0; const waiting = new Map(); const errors = []; const consoleLines = [];
 let servedWorker = 0;
+let onTrace = null, traceEnded = null; // (readTimes': the trace's events, and its end)
 const chunk = process.env.CHUNK ? readFileSync(process.env.CHUNK) : null, chunkWorker = process.env.CHUNK_WORKER ? readFileSync(process.env.CHUNK_WORKER) : null;
 // (r2c "identity", the test review's P-5: the reference is b00fb43f's chunk and worker as campaign 3 shipped them (its
 // SHIPPED.sha256), kept beside this test and pinned here; served in place of the built ones while `serve.ref` is set)
@@ -46,6 +47,8 @@ let REF = null;
 ws.onmessage = (ev) => {
   const m = JSON.parse(ev.data);
   if (m.id && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); w.ok(m.result ?? m.error); }
+  if (m.method === "Tracing.dataCollected") onTrace?.(m.params.value);
+  if (m.method === "Tracing.tracingComplete") traceEnded?.();
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   if (m.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
   if (m.method === "Runtime.consoleAPICalled") consoleLines.push(m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
@@ -122,15 +125,48 @@ const openFiles = async () => {
 // additive margin, not a factor: an extra copy of a board after its read showed as 252 ms against a 158 ms plain read,
 // which 1.5 times passed and this fails; CI's slow runners: 210 ms against 244)
 const readBound = (plain) => Math.max(plain, 50) + 50;
-// (the long tasks over 50 ms of the last export, each inside a record's read (a capture) or not; reads: every read of
-// the export in its order, its document's path and its longest such task, 0 for none)
-const PROBE = `probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }, readHeld: (p) => { (window.__probe ??= []).push(["path", p, performance.now()]); }`;
-const ATTRIBUTE = `(() => { const iv = [], open = {}; for (const [w, e, t] of window.__probe) { if (w === "path") open.p = e; if (w !== "capture") continue; if (e === 0) { open.c = t; open.p = ""; } else if (open.c !== undefined) { iv.push([open.c, t, open.p]); delete open.c; } } const out = [], inside = []; for (const [s, d] of window.__tasks) { if (d <= 50 || (window.__handT && s >= window.__handT)) continue; (iv.some(([a, b]) => s >= a - 1 && s + d <= b + 1) ? inside : out).push(Math.round(d)); } return { inside, outside: out, reads: iv.map(([a, b, p]) => ({ p, d: Math.round(Math.max(0, ...window.__tasks.filter(([s, d]) => d > 50 && s >= a - 1 && s + d <= b + 1).map(([, d]) => d))) })) }; })()`;
+// (the long tasks over 50 ms of the last export, each inside a record's read (a capture) or not)
+const PROBE = `probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); if (what === "capture") performance.mark("sb-read:" + edge); }, readHeld: (p) => { performance.mark("sb-read:path:" + p); }`;
+const ATTRIBUTE = `(() => { const iv = [], open = {}; for (const [w, e, t] of window.__probe) { if (w !== "capture") continue; if (e === 0) open.c = t; else if (open.c !== undefined) { iv.push([open.c, t]); delete open.c; } } const out = [], inside = []; for (const [s, d] of window.__tasks) { if (d <= 50 || (window.__handT && s >= window.__handT)) continue; (iv.some(([a, b]) => s >= a - 1 && s + d <= b + 1) ? inside : out).push(Math.round(d)); } return { inside, outside: out }; })()`;
+/** Each document read plainly `times` times, one after another, as the export's capture reads it; its longest task and,
+ * by its marks, its CPU time in the round's trace. */
+const readPlainly = async (paths, times, watch) => {
+  for (let k = 0; k < times; k++) for (const p of paths) {
+    await ev(watch);
+    await ev(`(async () => { performance.mark("sb-plain:0"); await ${W}.read(${JSON.stringify(p)}); performance.mark("sb-plain:path:" + ${JSON.stringify(p)}); performance.mark("sb-plain:1"); return 1; })()`);
+    await sleep(300);
+    console.log("(evidence: a plain read of " + p + ": the longest task " + Math.round(await ev(`window.__long`)) + " ms)");
+  }
+};
+/** The CPU time of the page's main thread in each read, from a trace of f's marks (their thread clock, `tts`): `plain`,
+ * by document, and `reads`, the export's in order.  Not the wall clock's: a busy machine makes a read wait, and only
+ * work done in the read, a copy too, takes CPU time. */
+async function readTimes(f) {
+  const events = [];
+  onTrace = (e) => events.push(...e);
+  await send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["blink.user_timing"] } });
+  let r;
+  try { r = await f(); } finally { const end = new Promise((ok, no) => { traceEnded = ok; setTimeout(() => no(new Error("the trace's end never came")), 60_000).unref(); }); await send("Tracing.end"); await end; onTrace = null; }
+  return { ...r, ...readsOf(events) };
+}
+function readsOf(events) {
+  const plain = {}, reads = [], open = {};
+  for (const e of events.filter((e) => /^sb-(read|plain):/.test(e.name)).sort((a, b) => a.ts - b.ts)) {
+    const [, kind, what] = /^sb-(read|plain):(0|1|path:.*)$/s.exec(e.name);
+    if (!Number.isFinite(e.tts)) throw new Error("a mark without its thread's clock: " + JSON.stringify(e).slice(0, 200));
+    if (what === "0") open[kind] = { t: e.tts, p: "" };
+    else if (what !== "1") { if (open[kind]) open[kind].p = what.slice(5); }
+    else if (open[kind]) { const x = { p: open[kind].p, d: Math.round((e.tts - open[kind].t) / 1000) }; delete open[kind]; if (kind === "read") reads.push(x); else (plain[x.p] ??= []).push(x.d); }
+  }
+  return { plain, reads };
+}
 // (the two timing checks of a near-cap export, no task of the export's own over 50 ms and each record's read within its
 // plain read's bound, are single samples on a shared machine, whose speed changes within seconds. CI's master runs show
 // the same code reading in 150 ms or in 235, and a plain read taken in a fast phase against an export in a slow one
 // failed twice in a row (178 ms plain, 236 in the export: run 51249414934).  So a measurement over a bound is taken
-// again, plain reads and export both, up to ROUNDS in all, and the reads are compared by their minima: each read of the
+// again, plain reads and export both, up to ROUNDS in all.  A read is measured in CPU time (readTimes): by the wall clock,
+// one read of the export stayed 3 times slower than the others in every round of a loaded machine.  What the
+// machine still adds (cold caches, a shared core) the minima take out: each read of the
 // export by its own fastest round (a busy machine spoils a different read each time) against the fastest read of the SAME
 // document: its plain reads (two before the export and one after it, in each round) and the export's other reads of it.
 // The machine only adds time, so the minima approach the code's own cost; an extra copy in a read is in every round and
@@ -156,7 +192,7 @@ const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.s
   const got = stoppedAgain({ stopped: (panel + "The export stopped: /Wide.board.json is larger than 1 bytes. Nothing was saved.Export again CloseSyncCan't check sync right nowLearn more about storage").slice(-600) })[0];
   check(/is larger than 1 bytes\. Nothing was saved\./.test(got), "an export measured again that stops is named with its reason, not the panel's first lines (#6521): " + got);
 }
-const ROUNDS = 4;
+const ROUNDS = 6;
 /** The rounds' result.  A round: `plain`, each document's plain reads ({path: [ms]}); `reads`, the export's reads in order
  * ({p, d}); `outside`, its own tasks.  The result: `inside`, each read's fastest round; `bounds`, by document; `over`, the
  * reads over theirs; `outside`, the fewest own tasks. */
@@ -167,15 +203,20 @@ function bestOf(rounds) {
   if (odd > 0) return { ...last, inside: [], bounds: {}, over: [], outside: ["(round " + (odd + 1) + " read " + order(rounds[odd]) + ", the first " + order(rounds[0]) + ")"] };
   const reads = rounds[0].reads.map(({ p }, i) => ({ p, d: Math.min(...rounds.map((r) => r.reads[i].d)) }));
   const bounds = {};
-  for (const { p, d } of reads) if (d > 0) bounds[p] ??= readBound(Math.min(...rounds.flatMap((r) => r.plain[p] ?? []), ...reads.filter((x) => x.p === p).map((x) => x.d)));
+  for (const { p, d } of reads) if (d > 50 || last.plain[p]?.length) bounds[p] ??= readBound(Math.min(...rounds.flatMap((r) => r.plain[p] ?? []), ...reads.filter((x) => x.p === p).map((x) => x.d)));
   const own = rounds.reduce((a, b) => (b.outside.length < a.outside.length ? b : a));
-  // (a long read of a document with no plain read of its own has nothing to be compared with: over)
-  const over = reads.filter((x) => x.d > bounds[x.p] || (x.d > 0 && !rounds.some((r) => r.plain[x.p]?.length)));
-  return { ...last, inside: reads.filter((x) => x.d > 0), bounds, over, outside: own.outside };
+  // (the small documents beside them aren't measured, unless one takes long: with no plain read to compare it, it is over)
+  const counts = (x) => x.d > 50 || !!last.plain[x.p]?.length;
+  const over = reads.filter((x) => counts(x) && (x.d > bounds[x.p] || !last.plain[x.p]?.length));
+  // (no read seen is no pass: the documents read plainly are the export's, so each was read in it, and there are some)
+  const plain = Object.keys(last.plain), unread = plain.length ? plain.filter((p) => !reads.some((x) => x.p === p)) : ["(any)"];
+  over.push(...unread.map((p) => ({ p, d: "no read of it seen" })));
+  return { ...last, inside: reads.filter(counts), bounds, over, outside: own.outside };
 }
 const withinBounds = (m) => m.outside.length === 0 && m.over.length === 0;
 async function measured(label, first, again) {
   const rounds = [first];
+  if (first.stopped) return { ...first, bounds: {}, over: [] };
   let m = bestOf(rounds);
   while (!withinBounds(m) && rounds.length < ROUNDS) {
     if (label) console.log("(" + label + ": over a timing bound after " + rounds.length + " of at most " + ROUNDS + " rounds, " + JSON.stringify(m.inside) + " inside the reads against " + JSON.stringify(m.bounds) + " ms, " + JSON.stringify(m.outside) + " elsewhere: measured again)");
@@ -188,8 +229,8 @@ async function measured(label, first, again) {
 }
 {
   // (the rule on fixed numbers, no clock.  plain: one document's plain reads or [notebook's, board's]; reads: the
-  // export's, notebook and board in turn, or one document's)
-  const play = async (...rounds) => { let n = 0; const m = await measured("", rounds[0], async () => rounds[++n]); return { ok: withinBounds(m), n: n + 1, over: m.over, outside: m.outside }; };
+  // export's, notebook and board in turn, or one document's; fewer rounds than ROUNDS come round again)
+  const play = async (...rounds) => { let n = 0; const m = await measured("", rounds[0], async () => rounds[++n % rounds.length]); return { ok: withinBounds(m), n: n + 1, over: m.over, outside: m.outside }; };
   const two = (nb, bd, reads, outside = []) => ({ plain: { nb: [nb].flat(), bd: [bd].flat() }, reads: reads.map((d, i) => ({ p: i % 2 ? "bd" : "nb", d })), outside });
   const x = (plain, reads, outside = []) => ({ plain: { nb: [plain].flat() }, reads: reads.map((d) => ({ p: "nb", d })), outside });
   const says = (name, r, ok, n) => check(r.ok === ok && r.n === n, "rounds: " + name + ": " + JSON.stringify(r));
@@ -205,12 +246,20 @@ async function measured(label, first, again) {
   const own = () => x(170, [160], [64]);
   says("a task of the export's own in every round fails", await play(own(), own(), own(), own()), false, ROUNDS);
   says("a long read of a document never read plainly fails", await play(...Array.from({ length: ROUNDS }, () => ({ plain: {}, reads: [{ p: "nb", d: 90 }], outside: [] }))), false, ROUNDS);
+  says("a round whose reads weren't seen fails", await play(x(100, [])), false, ROUNDS);
+  says("a round with no read seen at all fails", await play({ plain: {}, reads: [], outside: [] }), false, ROUNDS);
   const other = await play(x(100, [153, 89]), x(100, [90]), x(100, [90, 80]), x(100, [80, 80]));
   says("a round that read another number of records fails", other, false, ROUNDS);
   check(/^\(round 2 read \["nb"\], the first \["nb","nb"\]\)$/.test(other.outside[0]), "rounds: …and the round is named: " + other.outside[0]);
 }
 {
-  // (four rounds' contents all different, whatever the first's last character)
+  // (the reads of a trace: CPU time between each one's marks, whatever the wall clock says; another mark is no read)
+  const e = (name, ts, tts) => ({ name, ts: ts * 1000, tts: tts * 1000 });
+  const got = readsOf([e("sb-read:1", 900, 330), e("sb-plain:0", 0, 0), e("sb-plain:path:/a", 300, 70), e("sb-plain:1", 301, 71), e("app", 350, 90), e("sb-read:0", 400, 100), e("sb-read:path:/a", 800, 180), e("sb-plain:1", 950, 340)]);
+  check(JSON.stringify(got) === '{"plain":{"/a":[71]},"reads":[{"p":"/a","d":230}]}', "reads: the CPU time between a read's marks: " + JSON.stringify(got));
+}
+{
+  // (the rounds' contents all different, whatever the first's last character)
   const bump = new Function(BUMP + " return bump;")();
   const same = [..."ABCDEFGHZ=\n"].filter((c) => { const all = ["x".repeat(999) + c]; while (all.length < ROUNDS) all.push(bump(all.at(-1))); return new Set(all).size !== ROUNDS || all.some((v) => v.length !== 1000); });
   check(same.length === 0, "rounds: every round's fixture has a content of its own: " + JSON.stringify(same));
@@ -1697,47 +1746,36 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     })()`);
     // (evidence, information only: the longest task while the workspace merely reads each near-cap record, as the
     // export's capture does: IndexedDB hands back one value, deserialized in one piece of work)
-    const plainOfNear = async (times, plain = {}) => {
-      for (let k = 0; k < times; k++) for (const p of ["/Near.ipynb", "/Near.board.json"]) {
-        await ev(watch);
-        await ev(`${W}.read(${JSON.stringify(p)}).then(() => 1)`);
-        await sleep(300);
-        const pw = await ev(readWatch);
-        (plain[p] ??= []).push(pw.long);
-        console.log("(evidence: a plain read of " + p + ": " + JSON.stringify(pw) + ")");
-      }
-      return plain;
-    };
-    const plainNear = await plainOfNear(2);
-    await ev(watch);
-    await hooks(PROBE);
-    await ev(`(() => { window.__probe = []; return 1; })()`);
-    const nc = await exportOnce(join(out, "nc.zip"));
-    const wn = await ev(readWatch);
-    // (each long task over 50 ms: inside a record's read (a capture, the workspace's IndexedDB read of one value), or
-    // not; none may be outside one)
-    const att = await ev(ATTRIBUTE);
-    console.log("(long tasks over 50 ms during the near-cap export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
-    check(!nc.stopped, "near-cap documents export: " + (nc.stopped ?? nc.name));
-    if (!nc.stopped) { const z = inspect(join(out, "nc.zip")); check(!z.error && z.bad === null && z.mismatch.length === 0, "…valid, every hash right"); }
-    const nb = await measured("near-cap", { ...att, plain: await plainOfNear(1, plainNear), wn }, async (n) => {
-      await renew(["/Near.ipynb", "/Near.board.json"]);
-      const plain = await plainOfNear(2);
+    const NEAR = ["/Near.ipynb", "/Near.board.json"];
+    let wn, att;
+    const nearRound = (name) => readTimes(async () => {
+      await readPlainly(NEAR, 2, watch);
       await ev(watch);
       await hooks(PROBE);
       await ev(`(() => { window.__probe = []; return 1; })()`);
-      const x = await exportOnce(join(out, `nc-again-${n}.zip`));
-      const wn2 = await ev(readWatch);
-      if (x.stopped) return { stopped: true, inside: [], outside: stoppedAgain(x), plain, wn: wn2 };
-      const a2 = await ev(ATTRIBUTE);
-      console.log("(the near-cap export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
-      return { ...a2, plain: await plainOfNear(1, plain), wn: wn2 };
+      const x = await exportOnce(join(out, name));
+      wn = await ev(readWatch);
+      att = x.stopped ? { inside: [], outside: stoppedAgain(x) } : await ev(ATTRIBUTE);
+      await readPlainly(NEAR, 1, watch);
+      return { x, ...att, stopped: x.stopped, wn };
+    });
+    const first = await nearRound("nc.zip"), nc = first.x;
+    // (each long task over 50 ms: inside a record's read (a capture, the workspace's IndexedDB read of one value), or
+    // not; none may be outside one)
+    console.log("(long tasks over 50 ms during the near-cap export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
+    check(!nc.stopped, "near-cap documents export: " + (nc.stopped ?? nc.name));
+    if (!nc.stopped) { const z = inspect(join(out, "nc.zip")); check(!z.error && z.bad === null && z.mismatch.length === 0, "…valid, every hash right"); }
+    const nb = await measured("near-cap", first, async (n) => {
+      await renew(NEAR);
+      const r = await nearRound(`nc-again-${n}.zip`);
+      if (!r.stopped) console.log("(the near-cap export again: inside a record read " + JSON.stringify(r.inside) + ", elsewhere " + JSON.stringify(r.outside) + ")");
+      return r;
     });
     check(nb.outside.length === 0, "…with no main-thread task over 50 ms of the export's own: every one is a near-cap record's read from IndexedDB (" + JSON.stringify(nb.inside) + " ms" + (nb.outside.length ? ", elsewhere " + JSON.stringify(nb.outside) : "") + "; the longest task " + nb.wn.long + " ms, heartbeat " + nb.wn.heartbeat + " ms)");
     // (the bound is this machine's own plain read of the same records, measured just above, with a margin: the task is
     // IndexedDB handing back one value in one piece, whose time is the host's, not the export's (CI: 203 to 210 ms on
     // busy 4-vCPU runners, the plain read there 244 ms); an export that added work to a read would still show)
-    check(nb.over.length === 0, "…and each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(nb.bounds) + " ms (D-3's exception; plain reads " + JSON.stringify(nb.plain) + " ms): " + JSON.stringify(nb.inside));
+    check(nb.over.length === 0, "…and each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(nb.bounds) + " ms of CPU time (D-3's exception; plain reads " + JSON.stringify(nb.plain) + " ms): " + JSON.stringify(nb.inside) + (nb.over.length ? ", over: " + JSON.stringify(nb.over) : ""));
     const cancelIn = async (label, hook) => {
       await hooks(`${hook}: (p) => { if (!/^\\/Near\\./.test(p) || window.__clickAt) return; setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 150); }`);
       await ev(`(() => { window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);
@@ -1781,43 +1819,32 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       return 1;
     })()`);
     const watch = `(() => { window.__long = 0; window.__tasks = []; window.__lto?.disconnect(); (window.__lto = new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__long = Math.max(window.__long, e.duration); window.__tasks.push([e.startTime, e.duration]); } })).observe({ type: "longtask", buffered: false }); return 1; })()`;
-    const plainOfWide = async (times, plain = {}) => {
-      for (let k = 0; k < times; k++) for (const p of ["/Wide.board.json", "/Many.ipynb"]) {
-        await ev(watch);
-        await ev(`${W}.read(${JSON.stringify(p)}).then(() => 1)`);
-        await sleep(300);
-        const pl = Math.round(await ev(`window.__long`));
-        (plain[p] ??= []).push(pl);
-        console.log("(evidence: a plain read of " + p + ": the longest task " + pl + " ms)");
-      }
-      return plain;
-    };
-    const plainWide = await plainOfWide(2);
-    await ev(watch);
-    await hooks(PROBE);
-    await ev(`(() => { window.__probe = []; return 1; })()`);
-    const r = await exportOnce(join(out, "nc2.zip"));
+    const WIDE = ["/Wide.board.json", "/Many.ipynb"];
+    const wideRound = (name) => readTimes(async () => {
+      await readPlainly(WIDE, 2, watch);
+      await ev(watch);
+      await hooks(PROBE);
+      await ev(`(() => { window.__probe = []; return 1; })()`);
+      const x = await exportOnce(join(out, name));
+      const att = x.stopped ? { inside: [], outside: stoppedAgain(x) } : await ev(ATTRIBUTE);
+      await readPlainly(WIDE, 1, watch);
+      return { x, ...att, stopped: x.stopped };
+    });
+    const first = await wideRound("nc2.zip"), r = first.x;
     check(!r.stopped, "near-cap documents without pictures export: " + (r.stopped ?? r.name));
     if (!r.stopped) { const z = inspect(join(out, "nc2.zip")); check(!z.error && z.bad === null && z.mismatch.length === 0, "…valid, every hash right"); }
     // (E1 r2e, r11: the compressor fed at most DEFLATE_FEED = 256 KiB a write; /Wide.board.json, near the cap and
     // compressible, activates it)
     check(!r.stopped && r.stats?.maxDeflateWrite > 0 && r.stats.maxDeflateWrite <= 256 * 1024, `…the largest write to a member's compressor ${r.stats?.maxDeflateWrite} bytes (at most 262144)`);
-    const att = await ev(ATTRIBUTE);
-    console.log("(long tasks over 50 ms during the export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
-    const wb = await measured("wide", { ...att, plain: await plainOfWide(1, plainWide) }, async (n) => {
-      await renew(["/Wide.board.json", "/Many.ipynb"]);
-      const plain = await plainOfWide(2);
-      await ev(watch);
-      await hooks(PROBE);
-      await ev(`(() => { window.__probe = []; return 1; })()`);
-      const x = await exportOnce(join(out, `nc2-again-${n}.zip`));
-      if (x.stopped) return { stopped: true, inside: [], outside: stoppedAgain(x), plain };
-      const a2 = await ev(ATTRIBUTE);
-      console.log("(the export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
-      return { ...a2, plain: await plainOfWide(1, plain) };
+    console.log("(long tasks over 50 ms during the export: inside a record read " + JSON.stringify(first.inside) + ", elsewhere " + JSON.stringify(first.outside) + ")");
+    const wb = await measured("wide", first, async (n) => {
+      await renew(WIDE);
+      const r = await wideRound(`nc2-again-${n}.zip`);
+      if (!r.stopped) console.log("(the export again: inside a record read " + JSON.stringify(r.inside) + ", elsewhere " + JSON.stringify(r.outside) + ")");
+      return r;
     });
     check(wb.outside.length === 0, "…no main-thread task over 50 ms of the export's own (the clone, cleanDoc, the board's text, the cells, the lines): " + JSON.stringify(wb.outside));
-    check(wb.over.length === 0, "…each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(wb.bounds) + " ms (plain reads " + JSON.stringify(wb.plain) + " ms): " + JSON.stringify(wb.inside));
+    check(wb.over.length === 0, "…each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(wb.bounds) + " ms of CPU time (plain reads " + JSON.stringify(wb.plain) + " ms): " + JSON.stringify(wb.inside) + (wb.over.length ? ", over: " + JSON.stringify(wb.over) : ""));
     const cancelIn = async (label, hook) => {
       await hooks(`${hook}: (p) => { if (!/^\\/(Wide|Many)\\./.test(p) || window.__clickAt) return; setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 150); }`);
       await ev(`(() => { window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);
