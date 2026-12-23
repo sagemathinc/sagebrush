@@ -201,3 +201,265 @@ TypeError 'NoneType' object is not callable
 bytearray(b'a\x00\x00')
 bytearray(b'\x02\x01\x03')
 __iadd__ insert bytearray.replace
+RB 42 bytearray(b'x')
+RA 43 bytearray(b'x')
+RN bytearray(b'xy') bytearray(b'xy')
+bytes bytearray(b'xy') bytearray(b'xy')
+bytearray bytearray(b'xy') bytearray(b'xy')
+memoryview bytearray(b'xy') bytearray(b'xy')
+RB BA(b'xy') BA(b'xy')
+RN BA(b'xy') BA(b'xy')
+bytearray(b'A')
+bytearray(b'AbBd')
+bytearray(b'zA')
+b'ab' ab
+b'new' bytearray(b'new') new b'p-q' p-q b'p-q'
+Bad TypeError: a bytes-like object is required, not 'Bad' | TypeError: a bytes-like object is required, not 'Bad' | TypeError: a bytes-like object is required, not 'Bad'
+C True | True | False
+RB True | True | False
+X True | True | False
+X False | False | True
+XR ZeroDivisionError: division by zero | ZeroDivisionError: division by zero | ZeroDivisionError: division by zero
+XB BufferError: memoryview: underlying buffer is not C-contiguous | BufferError: memoryview: underlying buffer is not C-contiguous | BufferError: memoryview: underlying buffer is not C-contiguous
+IX True | True | False
+Big ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256)
+int True | True | False
+int True | True | False
+int False | False | True
+bool False | False | True
+int ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256)
+int ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256)
+int ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256)
+str TypeError: a bytes-like object is required, not 'str' | TypeError: a bytes-like object is required, not 'str' | TypeError: a bytes-like object is required, not 'str'
+NoneType TypeError: a bytes-like object is required, not 'NoneType' | TypeError: a bytes-like object is required, not 'NoneType' | TypeError: a bytes-like object is required, not 'NoneType'
+float TypeError: a bytes-like object is required, not 'float' | TypeError: a bytes-like object is required, not 'float' | TypeError: a bytes-like object is required, not 'float'
+memoryview True | True | False
+memoryview BufferError: memoryview: underlying buffer is not C-contiguous | BufferError: memoryview: underlying buffer is not C-contiguous | BufferError: memoryview: underlying buffer is not C-contiguous
+bytes True | True | False
+bytes True | True | False
+bytearray True | True | False
+list TypeError: a bytes-like object is required, not 'list' | TypeError: a bytes-like object is required, not 'list' | TypeError: a bytes-like object is required, not 'list'
+Bad TypeError: a bytes-like object is required, not 'Bad' | TypeError: a bytes-like object is required, not 'Bad' | TypeError: a bytes-like object is required, not 'Bad'
+C True | True | False
+RB True | True | False
+X True | True | False
+X False | False | True
+XR ZeroDivisionError: division by zero | ZeroDivisionError: division by zero | ZeroDivisionError: division by zero
+XB BufferError: memoryview: underlying buffer is not C-contiguous | BufferError: memoryview: underlying buffer is not C-contiguous | BufferError: memoryview: underlying buffer is not C-contiguous
+IX True | True | False
+Big ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256)
+int True | True | False
+int True | True | False
+int False | False | True
+bool False | False | True
+int ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256)
+int ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256)
+int ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256) | ValueError: byte must be in range(0, 256)
+str TypeError: a bytes-like object is required, not 'str' | TypeError: a bytes-like object is required, not 'str' | TypeError: a bytes-like object is required, not 'str'
+NoneType TypeError: a bytes-like object is required, not 'NoneType' | TypeError: a bytes-like object is required, not 'NoneType' | TypeError: a bytes-like object is required, not 'NoneType'
+float TypeError: a bytes-like object is required, not 'float' | TypeError: a bytes-like object is required, not 'float' | TypeError: a bytes-like object is required, not 'float'
+memoryview True | True | False
+memoryview BufferError: memoryview: underlying buffer is not C-contiguous | BufferError: memoryview: underlying buffer is not C-contiguous | BufferError: memoryview: underlying buffer is not C-contiguous
+bytes True | True | False
+bytes True | True | False
+bytearray True | True | False
+list TypeError: a bytes-like object is required, not 'list' | TypeError: a bytes-like object is required, not 'list' | TypeError: a bytes-like object is required, not 'list'
+a += b'B' None 0
+a.append(66) None 0
+a.extend(b'BC') None 0
+a[:] = b'WXYZ' None 0
+a.insert(0, 1) None 0
+65
+66 None
+None
+256 int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+256 int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+256 int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+256 int ValueError: byte must be in range(0, 256) | IndexError: bytearray index out of range
+256 int ValueError: byte must be in range(0, 256) | IndexError: bytearray index out of range
+256 Big IndexError: cannot fit 'Big' into an index-sized integer | IndexError: cannot fit 'Big' into an index-sized integer
+256 str TypeError: bytearray indices must be integers or slices, not str | TypeError: bytearray indices must be integers or slices, not str
+256 NoneType TypeError: bytearray indices must be integers or slices, not NoneType | TypeError: bytearray indices must be integers or slices, not NoneType
+256 float TypeError: bytearray indices must be integers or slices, not float | TypeError: bytearray indices must be integers or slices, not float
+1 int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+1 int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+1 int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+1 int IndexError: bytearray index out of range | IndexError: bytearray index out of range
+1 int IndexError: bytearray index out of range | IndexError: bytearray index out of range
+1 Big IndexError: cannot fit 'Big' into an index-sized integer | IndexError: cannot fit 'Big' into an index-sized integer
+1 str TypeError: bytearray indices must be integers or slices, not str | TypeError: bytearray indices must be integers or slices, not str
+1 NoneType TypeError: bytearray indices must be integers or slices, not NoneType | TypeError: bytearray indices must be integers or slices, not NoneType
+1 float TypeError: bytearray indices must be integers or slices, not float | TypeError: bytearray indices must be integers or slices, not float
+'x' int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+'x' int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+'x' int IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+'x' int TypeError: 'str' object cannot be interpreted as an integer | IndexError: bytearray index out of range
+'x' int TypeError: 'str' object cannot be interpreted as an integer | IndexError: bytearray index out of range
+'x' Big IndexError: cannot fit 'Big' into an index-sized integer | IndexError: cannot fit 'Big' into an index-sized integer
+'x' str TypeError: bytearray indices must be integers or slices, not str | TypeError: bytearray indices must be integers or slices, not str
+'x' NoneType TypeError: bytearray indices must be integers or slices, not NoneType | TypeError: bytearray indices must be integers or slices, not NoneType
+'x' float TypeError: bytearray indices must be integers or slices, not float | TypeError: bytearray indices must be integers or slices, not float
+str IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'Big' into an index-sized integer | IndexError: string index out of range
+bytes IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'Big' into an index-sized integer | IndexError: index out of range
+bytearray IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'Big' into an index-sized integer | IndexError: bytearray index out of range
+list IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'Big' into an index-sized integer | IndexError: list index out of range
+tuple IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'Big' into an index-sized integer | IndexError: tuple index out of range
+IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer | IndexError: cannot fit 'int' into an index-sized integer
+TypeError: replace() takes at least 2 positional arguments (1 given)
+TypeError: replace() takes at least 2 positional arguments (0 given)
+TypeError: replace() takes at least 2 positional arguments (0 given)
+TypeError: replace() takes at most 3 arguments (4 given)
+TypeError: replace() got an unexpected keyword argument 'cnt'
+xa
+xx
+TypeError: replace() takes at least 2 positional arguments (1 given)
+TypeError: replace() takes at least 2 positional arguments (0 given)
+TypeError: replace() takes at most 3 arguments (4 given)
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: unbound method str.replace() needs an argument
+TypeError: unbound method str.replace() needs an argument
+TypeError: descriptor 'replace' for 'str' objects doesn't apply to a 'int' object
+TypeError: replace() takes at most 3 arguments (5 given)
+TypeError: replace() takes at most 3 arguments (4 given)
+bytes TypeError: unbound method bytes.hex() needs an argument
+bytes TypeError: unbound method bytes.hex() needs an argument
+bytes TypeError: unbound method bytes.hex() needs an argument
+bytes TypeError: argument for hex() given by name ('sep') and position (1)
+bytes TypeError: hex() takes at most 2 arguments (3 given)
+bytes 61:62:63:64
+bytes 616263:64
+bytes 6162:6364
+bytes 61626364
+bytes TypeError: hex() takes at most 2 arguments (3 given)
+bytes TypeError: hex() got an unexpected keyword argument 'x'
+bytes TypeError: hex() got an unexpected keyword argument 'x'
+bytes TypeError: 'str' object cannot be interpreted as an integer
+bytes TypeError: hex() takes at most 2 arguments (4 given)
+bytearray TypeError: unbound method bytearray.hex() needs an argument
+bytearray TypeError: unbound method bytearray.hex() needs an argument
+bytearray TypeError: unbound method bytearray.hex() needs an argument
+bytearray TypeError: argument for hex() given by name ('sep') and position (1)
+bytearray TypeError: hex() takes at most 2 arguments (3 given)
+bytearray 61:62:63:64
+bytearray 616263:64
+bytearray 6162:6364
+bytearray 61626364
+bytearray TypeError: hex() takes at most 2 arguments (3 given)
+bytearray TypeError: hex() got an unexpected keyword argument 'x'
+bytearray TypeError: hex() got an unexpected keyword argument 'x'
+bytearray TypeError: 'str' object cannot be interpreted as an integer
+bytearray TypeError: hex() takes at most 2 arguments (4 given)
+memoryview TypeError: unbound method memoryview.hex() needs an argument
+memoryview TypeError: unbound method memoryview.hex() needs an argument
+memoryview TypeError: unbound method memoryview.hex() needs an argument
+memoryview TypeError: argument for hex() given by name ('sep') and position (1)
+memoryview TypeError: hex() takes at most 2 arguments (3 given)
+memoryview 61:62:63:64
+memoryview 616263:64
+memoryview 6162:6364
+memoryview 61626364
+memoryview TypeError: hex() takes at most 2 arguments (3 given)
+memoryview TypeError: hex() got an unexpected keyword argument 'x'
+memoryview TypeError: hex() got an unexpected keyword argument 'x'
+memoryview TypeError: 'str' object cannot be interpreted as an integer
+memoryview TypeError: hex() takes at most 2 arguments (4 given)
+0042 42 ValueError: Unknown conversion specifier \x1
+ValueError: Can only resize to positive sizes, got -9007199254740993
+ValueError: Can only resize to positive sizes, got -1
+ValueError: Can only resize to positive sizes, got -9223372036854775808
+OverflowError: Python int too large to convert to C ssize_t
+OverflowError: Python int too large to convert to C ssize_t
+Cx '0s' ValueError: Unknown format code 's' for object of type 'Cx'
+Cx 's' ValueError: Unknown format code 's' for object of type 'Cx'
+Cx 'q' ValueError: Unknown format code 'q' for object of type 'Cx'
+Cx '05' ValueError: Zero padding is not allowed in complex format specifier
+Cx '=5' ValueError: '=' alignment flag is not allowed in complex format specifier
+Cx '\x01' ValueError: Unknown format code '\x1' for object of type 'Cx'
+Fl '0s' ValueError: Unknown format code 's' for object of type 'Fl'
+Fl 's' ValueError: Unknown format code 's' for object of type 'Fl'
+Fl 'q' ValueError: Unknown format code 'q' for object of type 'Fl'
+Fl '05' 001.5
+Fl '=5'   1.5
+Fl '\x01' ValueError: Unknown format code '\x1' for object of type 'Fl'
+In '0s' ValueError: Unknown format code 's' for object of type 'In'
+In 's' ValueError: Unknown format code 's' for object of type 'In'
+In 'q' ValueError: Unknown format code 'q' for object of type 'In'
+In '05' 00003
+In '=5'     3
+In '\x01' ValueError: Unknown format code '\x1' for object of type 'In'
+str None bytearray(b'-')
+str TypeError: expected iterable of integers; got: 'str' bytearray(b'-')
+S None bytearray(b'-a')
+S None bytearray(b'-a')
+Se ZeroDivisionError: division by zero bytearray(b'-')
+memoryview TypeError: can't set bytearray slice from memoryview bytearray(b'-')
+X None bytearray(b'-xy')
+XR TypeError: can't set bytearray slice from XR bytearray(b'-')
+int TypeError: can't extend bytearray with int bytearray(b'-')
+float TypeError: can't extend bytearray with float bytearray(b'-')
+NoneType TypeError: can't extend bytearray with NoneType bytearray(b'-')
+N None bytearray(b'-A')
+list TypeError: 'str' object cannot be interpreted as an integer bytearray(b'-')
+list TypeError: 'str' object cannot be interpreted as an integer bytearray(b'-')
+list ValueError: byte must be in range(0, 256) bytearray(b'-')
+generator None bytearray(b'-\x01\x02')
+str slice(None, None, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+str slice(0, 1, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+str slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+str slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+str slice(None, None, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+str slice(0, 1, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+str slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+str slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+S slice(None, None, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+S slice(0, 1, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+S slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+S slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+memoryview slice(None, None, None) None bytearray(b'ac')
+memoryview slice(0, 1, None) None bytearray(b'ac')
+memoryview slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+memoryview slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+X slice(None, None, None) None bytearray(b'xy')
+X slice(0, 1, None) None bytearray(b'xy')
+X slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+X slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+XR slice(None, None, None) ZeroDivisionError: division by zero bytearray(b'-')
+XR slice(0, 1, None) ZeroDivisionError: division by zero bytearray(b'-')
+XR slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+XR slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+int slice(None, None, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+int slice(0, 1, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+int slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+int slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+float slice(None, None, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+float slice(0, 1, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+float slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+float slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+complex slice(None, None, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+complex slice(0, 1, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+complex slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+complex slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+NoneType slice(None, None, None) TypeError: cannot convert 'NoneType' object to bytearray bytearray(b'-')
+NoneType slice(0, 1, None) TypeError: cannot convert 'NoneType' object to bytearray bytearray(b'-')
+NoneType slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+NoneType slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+N slice(None, None, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+N slice(0, 1, None) TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256) bytearray(b'-')
+N slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+N slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+list slice(None, None, None) TypeError: 'str' object cannot be interpreted as an integer bytearray(b'-')
+list slice(0, 1, None) TypeError: 'str' object cannot be interpreted as an integer bytearray(b'-')
+list slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+list slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+list slice(None, None, None) ValueError: byte must be in range(0, 256) bytearray(b'-')
+list slice(0, 1, None) ValueError: byte must be in range(0, 256) bytearray(b'-')
+list slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+list slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+dict slice(None, None, None) None bytearray(b'\x05')
+dict slice(0, 1, None) None bytearray(b'\x05')
+dict slice(None, None, 0) ValueError: slice step cannot be zero bytearray(b'-')
+dict slice('a', None, None) TypeError: slice indices must be integers or None or have an __index__ method bytearray(b'-')
+b'q,r' bytearray(b'q,r') TypeError: sequence item 1: expected a bytes-like object, int found TypeError: sequence item 1: expected a bytes-like object, str found TypeError: sequence item 0: expected a bytes-like object, memoryview found
+bytearray(b'cba') bytearray(b'cba') False True False True False False True
+bytearray(b'ab\x00\x00')
+bytearray(b'a')
