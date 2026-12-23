@@ -1120,11 +1120,34 @@ _CARETS = {"caretleftbase": [(0, 0.5), (-0.75, 0), (0, -0.5)], "caretrightbase":
            "caretupbase": [(0.5, 0), (0, 0.75), (-0.5, 0)], "caretdownbase": [(-0.5, 0), (0, -0.75), (0.5, 0)]}
 
 
+# (matplotlib's tick-like markers '1' to '4', three lines from the center, and its polygons, y up, in units of half the
+# marker's size, from Matplotlib 3.11.1's markers.py (matplotlib License; NOTICE.md))
+_TRI_ARMS = {"1": [(0, -1), (0.8, 0.5), (-0.8, 0.5)], "2": [(0, 1), (-0.8, -0.5), (0.8, -0.5)],
+             "3": [(-1, 0), (0.5, -0.8), (0.5, 0.8)], "4": [(1, 0), (-0.5, 0.8), (-0.5, -0.8)]}
+
+
+def _marker_polygon(m):
+    """the vertices of matplotlib's pentagon, hexagons, octagon, filled plus and filled x; None for another marker"""
+    if m in ("p", "h", "H", "8"):
+        n, turn = {"p": (5, 0), "h": (6, 0), "H": (6, 30), "8": (8, 22.5)}[m]
+        at = [math.radians(90 + turn + 360 * k / n) for k in range(n)]
+        return [(math.cos(a), math.sin(a)) for a in at]
+    if m == "P":
+        return [(a / 3, b / 3) for a, b in ((-1, -3), (1, -3), (1, -1), (3, -1), (3, 1), (1, 1), (1, 3), (-1, 3), (-1, 1),
+                                            (-3, 1), (-3, -1), (-1, -1))]
+    if m == "X":
+        return [(a / 2, b / 2) for a, b in ((-1, -2), (0, -1), (1, -2), (2, -1), (1, 0), (2, 1), (1, 2), (0, 1), (-1, 2),
+                                            (-2, 1), (-1, 0), (-2, -1))]
+    return None
+
+
 def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     """one marker; line_stroke, (color, width): a marker of lines alone ('+', 'x', '_', '|') stroked in it, as
     matplotlib strokes those in the marker's edge color and width (a width of 0 draws nothing)"""
     c = _esc(color)
-    if line_stroke is not None and m in ("+", "x", "_", "|"):
+    if m in ("None", "none", "", " "):
+        return ""
+    if line_stroke is not None and (m in ("+", "x", "_", "|") or m in _TRI_ARMS):
         if not line_stroke[1] or not line_stroke[0]:
             return ""
         c = _esc(line_stroke[0])
@@ -1155,6 +1178,9 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     if m in ("_", "|"):
         d = "M%s %sH%s" % (_fmt(x - r), Y, _fmt(x + r)) if m == "_" else "M%s %sV%s" % (X, _fmt(y - r), _fmt(y + r))
         return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.2")
+    if m in _TRI_ARMS:
+        d = "".join("M%s %sL%s %s" % (X, Y, _fmt(x + r * a), _fmt(y - r * b)) for a, b in _TRI_ARMS[m])
+        return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.39")
     if m in ("+", "x"):
         if m == "+":
             d = "M%s %sH%sM%s %sV%s" % (_fmt(x - r), Y, _fmt(x + r), X, _fmt(y - r), _fmt(y + r))
@@ -1172,7 +1198,8 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
             rad = 1.4 if k % 2 == 0 else 0.6
             pts.append((rad * math.cos(a), -rad * math.sin(a)))
     else:
-        pts = shapes.get(m, shapes["D"])
+        pts = _marker_polygon(m)
+        pts = shapes.get(m, shapes["D"]) if pts is None else [(a, -b) for a, b in pts]
     d = "M" + "L".join("%s %s" % (_fmt(x + r * a), _fmt(y + r * b)) for a, b in pts) + "Z"
     return '<path d="%s" fill="%s"%s/>' % (d, c, st)
 
@@ -1272,7 +1299,9 @@ class Rects(Primitive):
 
     def bbox(self):
         # (a rectangle with a NaN or infinite corner adds nothing, as matplotlib's path of it)
-        rects = [r for r in self.rects if all(math.isfinite(v) for v in (r[0], r[1], r[0] + r[2], r[1] + r[3]))]
+        # (nor does one of no width and no height, which a histogram's empty bins make)
+        rects = [r for r in self.rects if (r[2] or r[3])
+                 and all(math.isfinite(v) for v in (r[0], r[1], r[0] + r[2], r[1] + r[3]))]
         if not rects:
             return None
         xs = [r[0] for r in rects] + [r[0] + r[2] for r in rects]
@@ -1291,15 +1320,13 @@ class Rects(Primitive):
         if lw is not None and lw == 0:
             edge = None
         lw = 0.8 if lw is None else abs(lw)
+        dashes = _dash_attrs(o, o.get("dash"))
         # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
         edges = o.get("edgecolors")
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
-            if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
-                h, y = y + h - P.ylo, P.ylo
-            if P.xlog and x <= 0:
-                w, x = x + w - P.xlo, P.xlo
-            a, b = P.map(x, y, clamp=True), P.map(x + w, y + h, clamp=True)
+            # (an end at 0 or less on a log axis is far off the picture, its edge too, as matplotlib's nonpositive='clip')
+            a, b = P.map(x, y, clip=True), P.map(x + w, y + h, clip=True)
             if a is None or b is None:
                 continue
             c = colors[i % len(colors)] if colors else fill
@@ -1307,7 +1334,7 @@ class Rects(Primitive):
             wd = lws[i % len(lws)] if lws else lw
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if e and e != "none" and wd != 0 else ""))
+                ' stroke="%s" stroke-width="%s"%s' % (_esc(e), "%g" % wd, dashes) if e and e != "none" and wd != 0 else ""))
         return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
