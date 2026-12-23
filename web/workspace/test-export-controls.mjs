@@ -53,6 +53,8 @@ const CONTROLS = [
   ["A5", "an export from a page waits for that page's own saves, and stops on a refused one", X + "entry.ts", "    await host.saveOpen?.();", "", "boardsave", /while this board's save is paused|while this board's last save was refused/, "chunk"],
   ["A6", "a failed stamp after the archive is saved is said as such", X + "run.ts", "    } catch (e) { r.stampFailed = String((e as Error)?.message ?? e); }", "    } catch (e) { throw e; }", "stamp", /a failed status write after the archive is saved/, "chunk"],
   ["D21", "a document is written as a stream, in bounded pieces of work", X + "run.ts", "  if (e.kind === \"notebook\") return notebookSlices(content, ipynbObject, pace);", "  if (e.kind === \"notebook\") return [new TextEncoder().encode(notebookFileText(content))];", "nearcap", /no main-thread task over 50 ms/, "chunk"],
+  // (what the read bound guards, whatever the machine's speed: the copy is in every one of the test's rounds)
+  ["R-copy", "a record's read is the workspace's read alone, no copy after it", X + "run.ts", "const c = await timed(\"capture\", () => capture(w, e, opts.signal));", "const c = await timed(\"capture\", async () => { const got = await capture(w, e, opts.signal); structuredClone(got.content); return got; });", "nearcap2", /each record's read no longer than/, "chunk"],
   // (E1 r2e, the hardening review's r11 review point 3 and STATIC REVISE 1: the compression feed restored to the 1 MiB slice; exactly
   // the deterministic activation check fails.  The deflate task's duration is reported per run (TRACE-DEFLATE-MAX) and
   // gated only in the counted timing witness, never part of a control's identity)

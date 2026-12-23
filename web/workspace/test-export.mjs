@@ -124,13 +124,14 @@ const openFiles = async () => {
 const readBound = (plain) => Math.max(plain, 50) + 50;
 // (the long tasks over 50 ms of the last export, each inside a record's read (a capture) or not)
 const ATTRIBUTE = `(() => { const iv = [], open = {}; for (const [w, e, t] of window.__probe) { if (w !== "capture") continue; if (e === 0) open.c = t; else if (open.c !== undefined) { iv.push([open.c, t]); delete open.c; } } const out = [], inside = []; for (const [s, d] of window.__tasks) { if (d <= 50 || (window.__handT && s >= window.__handT)) continue; (iv.some(([a, b]) => s >= a - 1 && s + d <= b + 1) ? inside : out).push(Math.round(d)); } return { inside, outside: out }; })()`;
-// (the two timing checks of a near-cap export (no task of the export's own over 50 ms; each record's read within its
-// plain read's bound) are one sample each, and a host's hiccup during the export (an outlier GC, a busy neighbour) can
-// fail either with nothing of the export's in it: CI, a near-cap read of 274 ms against a 146 ms plain read, and a 67 ms
-// task beside it, on a slowed runner (run 47959714377); a wide read of 223 against 171 (run 47963710804); healthy runs
-// show the export's reads at or under the plain read.  So a measurement that fails either is taken once more, plain
-// reads and export both, and only the second decides: an export that adds work (an extra copy in a read: 252 ms against
-// 158) fails both times)
+// (the two timing checks of a near-cap export, no task of the export's own over 50 ms and each record's read within its
+// plain read's bound, are single samples on a shared machine, whose speed changes within seconds. CI's master runs show
+// the same code reading in 150 ms or in 235, and a plain read taken in a fast phase against an export in a slow one
+// failed twice in a row (178 ms plain, 236 in the export: run 51249414934).  So a measurement over a bound is taken
+// again, plain reads and export both, up to ROUNDS in all, and the reads are compared by their minima: the fastest
+// plain read of all rounds against the round whose longest export read was shortest.  The machine only adds time, so
+// the minima approach the code's own cost; an extra copy in a read is in every round and stays in the minimum (252 ms
+// against 158), and a slow plain read can't excuse it.  A task of the export's own must be absent from one round)
 // (the measurement again is cold: the page reloaded first, so no cache in its memory survives, whatever its key; then
 // each fixture removed and made again, a new record and revision, from its own content with every large string (1000
 // characters or more: a picture's data URL, an output's text) changed in its last character, the same size and kind,
@@ -150,10 +151,37 @@ const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.s
   const got = stoppedAgain({ stopped: (panel + "The export stopped: /Wide.board.json is larger than 1 bytes. Nothing was saved.Export again CloseSyncCan't check sync right nowLearn more about storage").slice(-600) })[0];
   check(/is larger than 1 bytes\. Nothing was saved\./.test(got), "an export measured again that stops is named with its reason, not the panel's first lines (#6521): " + got);
 }
-async function measuredTwice(label, first, again) {
-  if (first.outside.length === 0 && first.inside.every((d) => d <= readBound(first.plain))) return first;
-  console.log("(" + label + ": over a timing bound once, " + JSON.stringify(first.inside) + " inside the reads against " + readBound(first.plain) + " ms, " + JSON.stringify(first.outside) + " elsewhere: measured again)");
-  return again();
+const ROUNDS = 4;
+const worst = (inside) => Math.max(0, ...inside);
+/** The rounds' result: the fastest plain read, the round whose longest export read is shortest, the fewest own tasks. */
+function bestOf(rounds) {
+  const reads = rounds.reduce((a, b) => (worst(b.inside) < worst(a.inside) ? b : a)), own = rounds.reduce((a, b) => (b.outside.length < a.outside.length ? b : a));
+  return { ...reads, outside: own.outside, plain: Math.min(...rounds.map((r) => r.plain)) };
+}
+const withinBounds = (m) => m.outside.length === 0 && m.inside.every((d) => d <= readBound(m.plain));
+async function measured(label, first, again) {
+  const rounds = [first];
+  let m = first;
+  while (!withinBounds(m) && rounds.length < ROUNDS) {
+    if (label) console.log("(" + label + ": over a timing bound after " + rounds.length + " of at most " + ROUNDS + " rounds, " + JSON.stringify(m.inside) + " inside the reads against " + readBound(m.plain) + " ms, " + JSON.stringify(m.outside) + " elsewhere: measured again)");
+    const next = await again(rounds.length);
+    if (next.stopped) return next;
+    rounds.push(next);
+    m = bestOf(rounds);
+  }
+  return m;
+}
+{
+  // (the rule on fixed numbers, no clock: the red run's two rounds and a third; an extra copy of 94 ms in every round,
+  // with one slow plain read that would excuse it; a task of the export's own in every round)
+  const play = async (...rounds) => { let n = 0; const m = await measured("", rounds[0], async () => rounds[++n]); return { ok: withinBounds(m), n: n + 1 }; };
+  const x = (plain, inside, outside = []) => ({ plain, inside, outside });
+  const red = await play(x(297, [187, 227, 156, 233], [56]), x(178, [236, 130, 201, 131]), x(170, [94, 158, 80, 149]));
+  check(red.ok && red.n === 3, "rounds: a slow phase of the machine in two rounds passes in the third: " + JSON.stringify(red));
+  const copy = await play(x(158, [252]), x(160, [255]), x(290, [310]), x(162, [251]));
+  check(!copy.ok && copy.n === ROUNDS, "rounds: an extra copy in every read fails, one slow plain read or not: " + JSON.stringify(copy));
+  const own = await play(...Array.from({ length: ROUNDS }, () => x(170, [160], [64])));
+  check(!own.ok && own.n === ROUNDS, "rounds: a task of the export's own in every round fails: " + JSON.stringify(own));
 }
 const hooks = (extra = "") => ev(`(() => { window.__exp = null; window.__handT = 0; window.__SB_EXPORT_TEST__ = { noPicker: true, onHand: (blob, name, then) => { window.__handT = performance.now(); window.__exp = { blob, name, then }; }, stats: {}, ${extra} }; return 1; })()`);
 /** The handoff's cleanup let run (the test has read the archive), then its end awaited: no export's lock left. */
@@ -1537,7 +1565,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     // (the trim probe's floor, 1e12, was the workspace's counter while it stood: a save then (and the OPFS witness's
     // 10 s writer) recorded it in the loss witnesses, which never go down, so with opsFloor back to 0 the next page
     // load found "changes missing (it has up to change N; it had 1e12)" and quarantined the workspace. That load
-    // came only from the near-cap timing retry (measuredTwice's renew), so the later scenarios failed or not by
+    // came only from the near-cap timing retry (measured's renew), so the later scenarios failed or not by
     // timing (#7491). The fixture's own state is put back: both witnesses lowered to the real counter, under the
     // workspace's lock, the one the page writes them under (api.ts flushOpfs, publish), so an OPFS write already
     // sampled at 1e12 finishes before the lowering, and any later one samples the counter as it is now.)
@@ -1661,15 +1689,15 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     console.log("(long tasks over 50 ms during the near-cap export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
     check(!nc.stopped, "near-cap documents export: " + (nc.stopped ?? nc.name));
     if (!nc.stopped) { const z = inspect(join(out, "nc.zip")); check(!z.error && z.bad === null && z.mismatch.length === 0, "…valid, every hash right"); }
-    const nb = await measuredTwice("near-cap", { inside: att.inside, outside: att.outside, plain: plainNear, wn }, async () => {
+    const nb = await measured("near-cap", { inside: att.inside, outside: att.outside, plain: plainNear, wn }, async (n) => {
       await renew(["/Near.ipynb", "/Near.board.json"]);
       const plain = await plainOfNear();
       await ev(watch);
       await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
       await ev(`(() => { window.__probe = []; return 1; })()`);
-      const x = await exportOnce(join(out, "nc-again.zip"));
+      const x = await exportOnce(join(out, `nc-again-${n}.zip`));
       const wn2 = await ev(readWatch);
-      if (x.stopped) return { inside: [], outside: stoppedAgain(x), plain, wn: wn2 };
+      if (x.stopped) return { stopped: true, inside: [], outside: stoppedAgain(x), plain, wn: wn2 };
       const a2 = await ev(ATTRIBUTE);
       console.log("(the near-cap export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
       return { inside: a2.inside, outside: a2.outside, plain, wn: wn2 };
@@ -1746,14 +1774,14 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(!r.stopped && r.stats?.maxDeflateWrite > 0 && r.stats.maxDeflateWrite <= 256 * 1024, `…the largest write to a member's compressor ${r.stats?.maxDeflateWrite} bytes (at most 262144)`);
     const att = await ev(ATTRIBUTE);
     console.log("(long tasks over 50 ms during the export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
-    const wb = await measuredTwice("wide", { inside: att.inside, outside: att.outside, plain: plainWide }, async () => {
+    const wb = await measured("wide", { inside: att.inside, outside: att.outside, plain: plainWide }, async (n) => {
       await renew(["/Wide.board.json", "/Many.ipynb"]);
       const plain = await plainOfWide();
       await ev(watch);
       await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
       await ev(`(() => { window.__probe = []; return 1; })()`);
-      const x = await exportOnce(join(out, "nc2-again.zip"));
-      if (x.stopped) return { inside: [], outside: stoppedAgain(x), plain };
+      const x = await exportOnce(join(out, `nc2-again-${n}.zip`));
+      if (x.stopped) return { stopped: true, inside: [], outside: stoppedAgain(x), plain };
       const a2 = await ev(ATTRIBUTE);
       console.log("(the export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
       return { inside: a2.inside, outside: a2.outside, plain };
