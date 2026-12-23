@@ -1985,14 +1985,35 @@ for (const extra of ["doc", "cell"]) {
   ok(seen.join() === "second,third,fourth" && t.store.state === "readOnly" && !t.store.asking && !t.store.unsynced(), "#14003, read-only: the file is followed again: " + seen);
   t.store.close();
 }
-// ... and with the file gone and back unchanged under the refusal, an edit of it undone again is no longer "dirty"
-{
+// a document made while a file couldn't be opened (the refusal's own cell deleted, or a cell typed just before the open
+// failed) is never written over the file unasked: it is drafted, the next open shows it, and the page is asked
+for (const bad of ["invalid", "missing", "read error"]) for (const answer of ["Reload", "Overwrite"]) for (const undone of [false, true]) {
+  const kv = memKv(), t = await openWithDrafts(kv, "t1", nb("first"), { writes: true }), say = `${bad}, ${answer}${undone ? ", the refusal's own save after it" : ""}`;
+  if (bad === "invalid") t.p.edit("{bad"); else if (bad === "missing") t.p.missing = true; else t.p.fail.read = [new Error("x")];
+  const ph = await t.store.load();
+  t.store.markEdited();
+  const saved = await t.store.save(docOf("typed")).then((r) => r, (e) => (e.refused ? "refused" : e.code));
+  await t.c.settle();
+  const draft = (await kv.get(t.drafts.key))?.doc.cells[0].code;
+  if (undone) { t.store.markEdited(); await t.store.save(structuredClone(ph)).catch(() => {}); ok(t.store.heldEdits(), `made on a refusal (${say}): a reconnect never reads over it`); }
+  t.p.missing = false; if (bad === "invalid") t.p.edit(nb("first"));
+  const shown = await t.store.load(); await t.c.advance(MIN_GAP * 2);
+  const wrote = t.p.count("write");
+  ok(saved === "refused" && draft === "typed" && shown.cells[0].code === "typed" && t.store.state === "diskChanged" && !wrote && t.store.unsynced(), `made on a refusal (${say}): refused, drafted, shown, asked, not written: ` + JSON.stringify({ saved, draft, shown: shown.cells[0].code, state: t.store.state, wrote }));
+  if (answer === "Reload") ok(t.store.reload()?.cells[0].code === "first" && t.store.state === "clean" && !t.store.unsynced(), `made on a refusal (${say}): the file, nothing unsaved`);
+  else { const p = t.store.overwrite(docOf("typed")); await t.c.advance(MIN_GAP); ok(await p === "saved" && t.p.text.includes("typed") && !t.store.unsynced(), `made on a refusal (${say}): written when chosen`); }
+  t.store.markEdited(); const next = t.store.save(docOf("later")); await t.c.advance(MIN_GAP);
+  ok(await next === "saved" && t.p.text.includes("later"), `made on a refusal (${say}): later edits save again`);
+  t.store.close();
+}
+// the file gone and back unchanged, seen by a check: shown again, or, with an edit on the refusal, the page is asked
+for (const edited of [false, true]) {
   const t = await open(nb("first"), { writes: true });
-  t.p.missing = true; const ph = await t.store.load();
-  t.p.missing = false; await t.store.check();
-  t.store.markEdited(); const before = t.store.state;
-  await t.store.save(structuredClone(ph)).catch(() => {});
-  ok(before === "dirty" && t.store.state === "clean" && !t.store.unsynced(), `#14003: the file back, an edit undone: ${before}, then ${t.store.state}`);
+  t.p.missing = true; await t.store.load();
+  if (edited) { t.store.markEdited(); await t.store.save(docOf("typed")).catch(() => {}); }
+  t.p.missing = false; await t.store.check(); await t.c.advance(MIN_GAP * 2);
+  ok(!t.p.count("write") && (edited ? t.store.state === "diskChanged" && t.store.newestOwn().cells[0].code === "typed" && !t.docs.length
+    : t.store.state === "clean" && t.docs.at(-1)?.cells[0].code === "first"), `the file back under its refusal${edited ? ", edited" : ""}: ${t.store.state}, ${t.p.count("write")} writes`);
   t.store.close();
 }
 
