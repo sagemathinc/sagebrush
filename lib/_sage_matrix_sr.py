@@ -177,8 +177,9 @@ def echelon_form(a):
     """
     r, w = _shape(a.nrows(), a.ncols())
     _sr_guard(r, w)
-    E, _ = _echelon(a._rows, w)
-    return _sr_matrix(E, w)
+    E = _sr_matrix(_echelon(a._rows, w)[0], w)
+    E.set_immutable()   # (as Sage's: a change needs a copy)
+    return E
 
 
 def pivots(a):
@@ -254,9 +255,10 @@ def inverse(a):
     return _sr_matrix([row[n:] for row in E], n)
 
 
-def solve_right(a, B):
+def solve_right(a, B, check=True):
     """X with a X = B (B a matrix or a vector): Sage's particular solution
-    (free variables zero); no solution is a ValueError."""
+    (free variables zero); no solution is a ValueError, or with check=False
+    the solution of a's first independent rows."""
     is_vec = not isinstance(B, Matrix)
     m, n = a.nrows(), a.ncols()
     if is_vec:
@@ -271,9 +273,13 @@ def solve_right(a, B):
     _shape(m, n + k)
     _shape(n, k)
     _sr_guard(m, n + k)
-    E, piv = _echelon([list(r) + list(s) for r, s in zip(a._rows, Brows)], n + k)
+    aug = [list(r) + list(s) for r, s in zip(a._rows, Brows)]
+    E, piv = _echelon(aug, n + k)
     if any(p >= n for p in piv):
-        raise ValueError("matrix equation has no solutions")
+        if check:
+            raise ValueError("matrix equation has no solutions")
+        keep = _echelon([list(c) for c in zip(*a._rows)], m)[1] if n else []
+        E, piv = _echelon([aug[i] for i in keep], n + k) if keep else ([], [])
     X = [[0] * k for _ in range(n)]
     for i, p in enumerate(piv):
         X[p] = E[i][n:]
