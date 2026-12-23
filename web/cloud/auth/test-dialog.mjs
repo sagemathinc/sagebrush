@@ -1,9 +1,9 @@
 // ci: web-sync.12 order=71 chrome runner=bun
-// The sign-in dialog in a real browser (dialog.ts, request.ts), through the Sync panel's "Delete my synced data"
+// The sign-in dialog in a real browser (web/auth-client/dialog.ts, request.ts), through the Sync panel's "Delete my synced data"
 // (web/workspace/sync-panel.ts): the page has cross-origin-opener-policy: same-origin, the sign-in window goes to another
-// site and back, and ends on the real landing page (web/cloud/auth/confirmed.ts); the server judges with the real gate
-// (web/cloud/auth/sensitive.ts judge).  What sign-in itself does is test-identity.mjs's.
-//   CHROME=chromium bun web/auth-client/test-dialog.mjs
+// site and back, and ends on the real landing page (confirmed.ts); the server judges with the real gate
+// (sensitive.ts judge).  What sign-in itself does is test-identity.mjs's.
+//   CHROME=chromium bun web/cloud/auth/test-dialog.mjs
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -11,12 +11,12 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort } from "../test-port.mjs";
-import { confirmedPage, FRESH_CHANNEL } from "../cloud/auth/confirmed.ts";
-import { ACCOUNT_HEADER as SERVER_HEADER, freshCovers, judge } from "../cloud/auth/sensitive.ts";
-import { FRESH_CHOICES } from "../cloud/auth/fresh-grant.ts";
-import { ACCOUNT_HEADER, CHANNEL } from "./request.ts";
-import { DURATIONS } from "./dialog.ts";
+import { devtoolsPort } from "../../test-port.mjs";
+import { confirmedPage, FRESH_CHANNEL } from "./confirmed.ts";
+import { ACCOUNT_HEADER as SERVER_HEADER, freshCovers, judge } from "./sensitive.ts";
+import { FRESH_CHOICES } from "./fresh-grant.ts";
+import { ACCOUNT_HEADER, CHANNEL } from "../../auth-client/request.ts";
+import { DURATIONS } from "../../auth-client/dialog.ts";
 
 let count = 0, failures = 0;
 const ok = (c, what, got) => { count++; if (!c) { failures++; console.log("FAIL " + what + (got === undefined ? "" : ": " + JSON.stringify(got))); } };
@@ -32,7 +32,7 @@ const reset = () => Object.assign(S, { who: A, reauthMs: null, freshUntil: null,
 const confirmAs = (id) => Object.assign(S, { who: id, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 });
 
 const site = mkdtempSync(join(tmpdir(), "sb-dialog-")), here = dirname(fileURLToPath(import.meta.url));
-writeFileSync(join(site, "entry.ts"), `export * from ${JSON.stringify(join(here, "../workspace/index.ts"))};\nexport { openDialog } from ${JSON.stringify(join(here, "dialog.ts"))};\n`);
+writeFileSync(join(site, "entry.ts"), `export * from ${JSON.stringify(join(here, "../../workspace/index.ts"))};\nexport { openDialog } from ${JSON.stringify(join(here, "../../auth-client/dialog.ts"))};\n`);
 execFileSync("bun", ["build", join(site, "entry.ts"), "--outdir", site, "--entry-naming", "ws.js", "--target", "browser", "--format", "esm"], { stdio: "ignore" });
 const page = `<!doctype html><meta charset="utf-8"><title>dialog</title><div id="panel"></div><script type="module">
 import * as W from "/ws.js";
