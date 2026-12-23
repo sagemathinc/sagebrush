@@ -34,7 +34,12 @@
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
  },
- "lib/_sage_constants.py :: _Reader.bounds :: t = self.limits(e, prec) if any(f in e._s for f in _SATURATING) else None #0": {
+ "lib/_sage_constants.py :: _Reader.bounds :: t = self.limits(e, prec) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.bounds :: t = self.limits(e, prec) #1": {
   "class": "none",
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"

@@ -233,11 +233,9 @@ integers([
     ("exp(arctanh(SR(3)/5))", lambda: exp(arctanh(SR(3)/5))),
     ("exp(2*arctanh(SR(1)/3))", lambda: exp(2*arctanh(SR(1)/3))),
     ("arcsin(sin(SR(1)))", lambda: arcsin(sin(SR(1)))),
-    ("arctan(tan(SR(1)))", lambda: arctan(tan(SR(1)))),
     ("arccos(cos(SR(1)))", lambda: arccos(cos(SR(1)))),
     ("arccos(cos(SR(5)))", lambda: arccos(cos(SR(5)))),
     ("arcsinh(sinh(SR(2)))", lambda: arcsinh(sinh(SR(2)))),
-    ("arctanh(tanh(SR(2)))", lambda: arctanh(tanh(SR(2)))),
     ("arccosh(cosh(SR(2)))", lambda: arccosh(cosh(SR(2)))),
     ("arccosh(cosh(SR(-2)))", lambda: arccosh(cosh(SR(-2)))),
     ("log(e^(I*pi))/(I*pi)", lambda: log(e^(I*pi))/(I*pi)),
@@ -309,8 +307,6 @@ integers([
     ("arctan(SR(1))*4/pi", lambda: arctan(SR(1))*4/pi),
     ("arctan2(SR(1),SR(1))*4/pi", lambda: arctan2(SR(1),SR(1))*4/pi),
     ("arccos(SR(-1))/pi", lambda: arccos(SR(-1))/pi),
-    ("arctan(SR(2))+arctan(SR(1)/2)-pi/2", lambda: arctan(SR(2))+arctan(SR(1)/2)-pi/2),
-    ("(arctan(SR(1)/2)+arctan(SR(1)/3))*4/pi", lambda: (arctan(SR(1)/2)+arctan(SR(1)/3))*4/pi),
     ("sin(pi/6)*2", lambda: sin(pi/6)*2),
     ("cos(pi/5)-cos(2*pi/5)+1/2", lambda: cos(pi/5)-cos(2*pi/5)+1/2),
     ("tan(pi/8)+1-sqrt(2)", lambda: tan(pi/8)+1-sqrt(2)),
@@ -814,7 +810,6 @@ show("Integer(erfc(SR(10^30)))", lambda: Integer(erfc(SR(10^30))))
 show("Integer(2-3*erfc(SR(10^30)))", lambda: Integer(2-3*erfc(SR(10^30))))
 show("Integer(imag_part(I*(3-exp(SR(-90)))))", lambda: Integer(imag_part(I*(3-exp(SR(-90))))))
 show("Integer(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100)))", lambda: Integer(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100))))
-show("Integer(arctan(SR(2))/pi+arctan(SR(1)/2)/pi+1/2)", lambda: Integer(arctan(SR(2))/pi+arctan(SR(1)/2)/pi+1/2))
 show("Integer(erfc(SR(10^2)))", lambda: Integer(erfc(SR(10^2))))
 show("Integer(2-3*erfc(SR(10^2)))", lambda: Integer(2-3*erfc(SR(10^2))))
 show("Integer(1/cosh(SR(10^6)))", lambda: Integer(1/cosh(SR(10^6))))
@@ -955,3 +950,40 @@ show("arg(SR(3))", lambda: arg(SR(3)))
 show("arg(log(SR(-1)))", lambda: arg(log(SR(-1))))
 show("arg(exp(4*I))", lambda: arg(exp(4*I)))
 show("arg(sqrt(3)+I)", lambda: arg(sqrt(3)+I))
+
+# Functions without an enclosure (zeta, polylog, beta, elliptic integrals),
+# identities of gamma, and near misses
+show("Integer(floor(zeta(SR(3))*100))", lambda: Integer(floor(zeta(SR(3))*100)))
+show("Integer(floor(zeta(SR(3))*10^50))", lambda: Integer(floor(zeta(SR(3))*10^50)))
+show("Integer(ceil(zeta(SR(200))))", lambda: Integer(ceil(zeta(SR(200)))))
+show("int(zeta(SR(3))*10^18)", lambda: int(zeta(SR(3))*10^18))
+show("round(zeta(SR(3))*10^18)", lambda: round(zeta(SR(3))*10^18))
+show("int(zeta(SR(3))+3-zeta(SR(3))*(1+exp(-SR(90))))", lambda: int(zeta(SR(3))+3-zeta(SR(3))*(1+exp(-SR(90)))))
+show("floor(zeta(SR(3)))", lambda: floor(zeta(SR(3))))
+show("ceil(3+zeta(SR(3))/10^30)", lambda: ceil(3+zeta(SR(3))/10^30))
+show("floor(3-zeta(SR(3))/10^30)", lambda: floor(3-zeta(SR(3))/10^30))
+show("Integer(floor(imag_part(zeta(2+I))*100))", lambda: Integer(floor(imag_part(zeta(2+I))*100)))
+show("Integer(floor(polylog(3,SR(1)/2)*1000))", lambda: Integer(floor(polylog(3,SR(1)/2)*1000)))
+show("Integer(ceil(exp(polylog(3,SR(1)/2)^2)*77))", lambda: Integer(ceil(exp(polylog(3,SR(1)/2)^2)*77)))
+show("int(10^20*polylog(3,SR(1)/2)-10^20*polylog(3,SR(1)/2)*(1-SR(10)^(-19)))", lambda: int(10^20*polylog(3,SR(1)/2)-10^20*polylog(3,SR(1)/2)*(1-SR(10)^(-19))))
+show("Integer(floor(polylog(3,SR(1)/2)+3-polylog(3,SR(1)/2)*(1+exp(-SR(30)))))", lambda: Integer(floor(polylog(3,SR(1)/2)+3-polylog(3,SR(1)/2)*(1+exp(-SR(30))))))
+show("Integer(floor(dilog(SR(1)/3)*10^12))", lambda: Integer(floor(dilog(SR(1)/3)*10^12)))
+show("Integer(floor(elliptic_kc(SR(1)/2)*10))", lambda: Integer(floor(elliptic_kc(SR(1)/2)*10)))
+show("Integer(floor(elliptic_ec(SR(1)/3)*10^12))", lambda: Integer(floor(elliptic_ec(SR(1)/3)*10^12)))
+show("Integer(floor(psi(SR(2)/7)*10^30))", lambda: Integer(floor(psi(SR(2)/7)*10^30)))
+show("Integer(floor(log_gamma(SR(2)/7)*10^30))", lambda: Integer(floor(log_gamma(SR(2)/7)*10^30)))
+show("Integer(floor(beta(SR(1)/3,SR(1)/4)*10^30))", lambda: Integer(floor(beta(SR(1)/3,SR(1)/4)*10^30)))
+show("Integer(floor(beta(SR(1)/3,SR(2)/3)*sqrt(3)/(2*pi)))", lambda: Integer(floor(beta(SR(1)/3,SR(2)/3)*sqrt(3)/(2*pi))))
+show("Integer(ceil(beta(SR(1)/2,SR(1)/2)/pi))", lambda: Integer(ceil(beta(SR(1)/2,SR(1)/2)/pi)))
+show("Integer(floor(beta(SR(1)/3,SR(2)/3)*sqrt(3)/(2*pi)-(1-tanh(SR(35)))))", lambda: Integer(floor(beta(SR(1)/3,SR(2)/3)*sqrt(3)/(2*pi)-(1-tanh(SR(35))))))
+show("Zmod(floor(zeta(SR(3))*100))", lambda: Zmod(floor(zeta(SR(3))*100)))
+show("Integer(exp(SR(1)/3*log(gamma(SR(1)/3)^3))/gamma(SR(1)/3))", lambda: Integer(exp(SR(1)/3*log(gamma(SR(1)/3)^3))/gamma(SR(1)/3)))
+show("Integer(ceil(exp(SR(1)/3*log(gamma(SR(1)/3)^3))/gamma(SR(1)/3)))", lambda: Integer(ceil(exp(SR(1)/3*log(gamma(SR(1)/3)^3))/gamma(SR(1)/3))))
+show("Integer(zeta(SR(3))*100)", lambda: Integer(zeta(SR(3))*100))
+show("Integer(polylog(3,SR(1)/2)*1000)", lambda: Integer(polylog(3,SR(1)/2)*1000))
+show("Integer(floor(erf(SR(1))+erfc(SR(1))))", lambda: Integer(floor(erf(SR(1))+erfc(SR(1)))))
+show("Integer(floor(gamma(SR(4)/3)/gamma(SR(1)/3)*3))", lambda: Integer(floor(gamma(SR(4)/3)/gamma(SR(1)/3)*3)))
+show("Integer(floor(exp(-SR(10)^30)))", lambda: Integer(floor(exp(-SR(10)^30))))
+show("Integer(imag_part(log(-1))/pi)", lambda: Integer(imag_part(log(-1))/pi))
+show("Integer(real_part(ceil(-4+(1-tanh(SR(60))))))", lambda: Integer(real_part(ceil(-4+(1-tanh(SR(60)))))))
+show("int(real_part(3-exp(SR(-90))+I))", lambda: int(real_part(3-exp(SR(-90))+I)))

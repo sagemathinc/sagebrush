@@ -83,9 +83,26 @@ most of these (it stops at 256 bits, or cannot compute them), and rounds:
 `real_part(erf(1))` and `imag_part(erf(1))` they are `erf(1)` and 0, since erf
 is real on the real line; the order of the terms of a sum can differ.
 
-`floor`, `ceil`, `round` and `int` of a constant such as `zeta(3)`, for which
-no enclosure is known here, are not decided by proof: `floor(zeta(SR(3)))`
-stays symbolic and `Integer(floor(zeta(SR(3))))` is a TypeError (1 in Sage).
+## Sums of logarithms, square roots in cyclotomic fields, beta and zeta
+
+Sage refuses these inputs.
+
+| proof | inputs and values |
+|---|---|
+| exp(t) = 1 for t = 4*k*I*(x - n)*pi with an integer k, and an enclosure gives abs(t) < 2*pi, so t = 0 | `Integer((arctan(SR(2))+arctan(SR(3)))*4/pi)` = 3, `Integer((16*arctan(SR(1)/5)-4*arctan(SR(1)/239))/pi)` = 1 (Machin), `Integer((48*arctan(SR(1)/18)+32*arctan(SR(1)/57)-20*arctan(SR(1)/239))/pi)` = 1 (Gauss), `Integer(arctan(SR(2))+arctan(SR(1)/2)-pi/2)` = 0, `Integer((arctan(SR(1)/2)+arctan(SR(1)/3))*4/pi)` = 1, `Integer(arctan(SR(2))/pi+arctan(SR(1)/2)/pi+1/2)` = 1, `Integer(arctan(tan(SR(1))))` = 1, `Integer(arctanh(tanh(SR(2))))` = 2 |
+| sqrt(p) is a sum of roots of unity (Gauss) | `Integer(16*sin(pi/9)*sin(2*pi/9)*sin(4*pi/9)/sqrt(3)*2)` = 4, `Integer(8*sin(pi/7)*sin(2*pi/7)*sin(3*pi/7)/sqrt(7))` = 1, `Integer((tan(3*pi/11)+4*sin(2*pi/11))/sqrt(11))` = 1 |
+| beta(a, b) = gamma(a)*gamma(b)/gamma(a + b), gamma(1/2) = sqrt(pi) | `Integer(beta(SR(1)/2,SR(1)/2)/pi)` = 1, `Integer(beta(SR(-1)/2,SR(3)/2)/pi)` = -1, `Integer(log_gamma(SR(1)/2)*2/log(pi))` = 1 |
+| 1 < zeta(s) < 1 + 3*2^-s for s >= 2 | `floor(zeta(SR(900)))` = 1, `ceil(zeta(SR(900)))` = 2 |
+
+## Constants with a function that has no enclosure here
+
+`floor`, `ceil`, `round` and `int` of a constant such as `100*zeta(3)` are not
+decided by proof.  They come from its values with 384 and 768 bits, which must
+agree to 320, or from a double and an estimate of its error where only doubles
+exist (polylog, elliptic integrals, gamma and zeta of a complex number).  An
+integer nearer than that is not decided: `Integer(floor(...))` is then a
+TypeError and `int(...)` a ValueError, as `int` is in Sage.  So
+`Integer(floor(polylog(2,SR(1)/3)*10^30))` is refused, where Sage has the value.
 
 `Zmod(mpmath.mpf(7))` and `Integers(mpmath.mpf(7))` are the ring modulo 7,
 where Sage has a TypeError; an mpf that is not an integer is a TypeError.

@@ -36,6 +36,7 @@ _NOT_NUMBERS = ("c+", "c-", "cu", "c?")
 _TINY = Fraction(1, 1 << 20)
 _FAR = Fraction(1, 1 << 320)
 _EPS = 2.0 ** -50
+_VALUED = frozenset(("zeta", "psi", "beta", "gamma", "log_gamma", "erf", "erfc"))
 _GOOD_DOUBLES = frozenset(("polylog", "dilog", "elliptic_kc", "elliptic_ec", "lambert_w"))
 _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError)
 
@@ -443,7 +444,7 @@ class _Reader:
         over_pi = {((("pi",), Fraction(1)),): Fraction(1)}
         for g in ({(): Fraction(k)}, self.scale((over_pi, _ONE), k)[0]):
             t = self.mul_sums(part, g)[0]
-            if all(len(m) == 1 or m[-1] == (("z",), _HALF) and len(m) == 2 for m in t):
+            if all(len(m) < 2 or len(m) == 2 and m[-1] == (("z",), _HALF) for m in t):
                 for u in (t, self.mul_sums(t, _I_SUM)[0]):
                     try:
                         if _rational(self.sub(self.exp((u, _ONE)), _ONE_FORM)) == 0:
@@ -649,13 +650,15 @@ class _Reader:
                     raise _Stop("work")
                 t, c = _mono({a: k * q for a, k in m}, c ** q.numerator)
                 return {t: c}, _ONE
+            turn = sum((k for a, k in m if a[0] == "z"), Fraction(c < 0))   # the argument is turn*pi
+            m = tuple(t for t in m if t[0][0] != "z")
             if self.is_positive(m):
                 d = {a: k * q for a, k in m}
                 for n, sign in ((abs(c.numerator), 1), (c.denominator, -1)):
                     for p, k in _factor(n).items():
                         d[("p", p)] = d.get(("p", p), 0) + sign * k * q
-                if c < 0:
-                    d[("z",)] = q
+                if turn:
+                    d[("z",)] = (turn if turn <= 1 else turn - 2) * q
                 t, c = _mono(d)
                 return {t: c}, _ONE
         if q.denominator == 1:
@@ -831,7 +834,7 @@ class _Reader:
         if key not in self.signs:
             self.signs[key] = v = w = None
             cost = 3000 * (e._s.count("F") + 1)
-            if 2 * cost < _WORK - self.work:
+            if 2 * cost < _WORK - self.work and self.has_value(e):
                 self.spend(cost)
                 try:
                     v, w = _parts(e.n(384)), _parts(e.n(768))
@@ -847,6 +850,15 @@ class _Reader:
             if w is not None:
                 self.signs[key] = (w - d, False), (w + d, False)
         return self.signs[key]
+
+    def has_value(self, e):
+        """Whether N() of a real constant is quick: every part is real (it
+        looks for a part that is 0 with up to 64 times the bits)."""
+        v = self.enclosure(e, 128)
+        if v != "base":
+            return v is not None and v[2] == (0, 0)
+        tag = e._op()[0]
+        return (tag in ("add", "mul", "pow") or tag[4:] in _VALUED) and all(self.has_value(o) for o in e.operands())
 
     def double(self, e):
         """(z, d): a double near the constant e and a distance, for functions

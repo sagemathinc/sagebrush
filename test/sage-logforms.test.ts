@@ -383,11 +383,45 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["floor(erfc(SR(10^20)))", 0],
     ["floor(2-3*erfc(SR(10^20)))", 1],
     ["ceil(1/sinh(SR(10^30)))", 1],
+    ["Integer(arctan(SR(2))+arctan(SR(1)/2)-pi/2)", 0],
+    ["Integer((arctan(SR(1)/2)+arctan(SR(1)/3))*4/pi)", 1],
+    ["Integer(arctan(SR(2))/pi+arctan(SR(1)/2)/pi+1/2)", 1],
+    ["Integer(arctan(tan(SR(1))))", 1],
+    ["Integer(arctanh(tanh(SR(2))))", 2],
+    ["Integer((arctan(SR(2))+arctan(SR(3)))*4/pi)", 3],
+    ["floor((arctan(SR(2))+arctan(SR(3)))*4/pi)", 3],
+    ["Integer((16*arctan(SR(1)/5)-4*arctan(SR(1)/239))/pi)", 1],
+    ["ceil((16*arctan(SR(1)/5)-4*arctan(SR(1)/239))/pi)", 1],
+    ["floor((arctan(SR(2))+arctan(SR(3)))*4/pi-exp(-SR(60)))", 2],
+    ["Integer((48*arctan(SR(1)/18)+32*arctan(SR(1)/57)-20*arctan(SR(1)/239))/pi)", 1],
+    ["Integer((arctan(SR(2))+arctan(SR(3))+2*pi)*4/pi)", 11],
+    ["Integer(log_gamma(SR(1)/2)*2/log(pi))", 1],
+    ["ceil(log_gamma(SR(1)/2)*2/log(pi))", 1],
+    ["Integer(16*sin(pi/9)*sin(2*pi/9)*sin(4*pi/9)/sqrt(3)*2)", 4],
+    ["int(16*sin(pi/9)*sin(2*pi/9)*sin(4*pi/9)/sqrt(3)*2)", 4],
+    ["Integer(8*sin(pi/7)*sin(2*pi/7)*sin(3*pi/7)/sqrt(7))", 1],
+    ["Integer(32*sin(pi/11)*sin(2*pi/11)*sin(3*pi/11)*sin(4*pi/11)*sin(5*pi/11)/sqrt(11))", 1],
+    ["Integer(prod(2*sin(pi*k/13) for k in range(1,7))/sqrt(13))", 1],
+    ["Integer((tan(3*pi/11)+4*sin(2*pi/11))/sqrt(11))", 1],
+    ["Integer(beta(SR(1)/3,SR(2)/3)*sqrt(3)/(2*pi))", 1],
+    ["Integer(beta(SR(1)/2,SR(1)/2)/pi)", 1],
+    ["Integer(beta(SR(-1)/2,SR(3)/2)/pi)", -1],
+    ["floor(zeta(SR(900)))", 1],
+    ["ceil(zeta(SR(900)))", 2],
+    ["int(3-(zeta(SR(900))-1))", 2],
+    ["Integer(floor(sum(erf(SR(k)/7) for k in range(1,98))))", 93],
+    ["Integer(exp(SR(1)/2*log(zeta(SR(3))^2))/zeta(SR(3)))", 1],
+    ["Integer(gamma(SR(-1)/3)^2/exp(SR(1)/2*log(gamma(SR(-1)/3)^4)))", 1],
+    ["Integer(beta(SR(-1)/2,SR(-1)/2))", 0],
+    ["beta(SR(1)/2,SR(-1)/2)", 0],
+    ["round(zeta(SR(3))/2/zeta(SR(3))+zeta(SR(5)/3)-zeta(SR(5)/3))", 0],
+    ["Integer(floor(zeta(SR(5)/2)-zeta(SR(5)/2)+zeta(SR(3))))", 1],
   ];
   // (the first two ran for minutes, the others are near misses and values without a proof)
   const timed = ["Integer(floor(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi))", "Integer(ceil(gamma(SR(1)/4)*gamma(SR(3)/4)/(pi*sqrt(2))))",
     "Integer(real_part(3+exp(SR(-90))))", "Integer(imag_part(I*(3-exp(SR(-90)))))", "Integer(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100)))",
-    "Integer(cos(SR(10)^-9)^1000)", "Integer(floor(zeta(SR(5)/2)-zeta(SR(5)/2)+zeta(SR(3))))", "Integer(sum(cos(SR(i)) for i in range(1, 41))^2)",
+    "Integer(cos(SR(10)^-9)^1000)", "Integer(floor(abs(gamma(1+I))^2*sinh(pi)/pi))",
+    "Integer(floor(sum(zeta(SR(k)+1/2)-zeta(SR(k)+1/2)*(1+exp(-SR(300))) for k in range(1,20))))", "int(abs(gamma(1+I))^2*sinh(pi)/pi)", "Integer(sum(cos(SR(i)) for i in range(1, 41))^2)",
     "Integer(tan(arctanh(log(SR(-6))+pi)))", "Integer(1/(I^(log(SR(1)/243)/log(SR(3)))+I))"];
   const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
 import time
@@ -401,11 +435,31 @@ for f in [${timed.map(s => `lambda: ${s}`).join(", ")}]:
     v = value(f)
     times.append(time.time() - t)
     print(v)
+# the bound is a count: no conversion does more than one budget of work, whatever the clock says
+import _sage_constants as c
+spend, most = c._Reader.spend, 0
+def counted(self, n):
+    global most
+    try: spend(self, n)
+    finally: most = max(most, self.work - n)
+c._Reader.spend = counted
+evaluations = 0
+call = c._call
+def counted_call(*a):
+    global evaluations
+    evaluations += a[0] == "enclose_ball"
+    return call(*a)
+c._call = counted_call
+for f in [${timed.map(s => `lambda: ${s}`).join(", ")}]:
+    evaluations = 0
+    value(f)
+    if evaluations > 400: print("evaluations", evaluations)
+print("counted" if 0 < most <= c._WORK else most)
 print("slow" if max(times) > ${15 * scale} else "in time")
 import mpmath
 for f in [lambda: Zmod(mpmath.mpf(7)), lambda: Integers(mpmath.mpf(7)), lambda: Zmod(mpmath.mpf(7.5)), lambda: GF(mpmath.mpf(7))]: print(value(f))
 `], { encoding: "utf8", timeout: 120000 * scale });
-  assert.equal(output, ["[]", "2", "1", ...Array(8).fill("TypeError"), "in time",
+  assert.equal(output, ["[]", "2", "1", ...Array(6).fill("TypeError"), "ValueError", "TypeError", "TypeError", "TypeError", "counted", "in time",
     "Ring of integers modulo 7", "Ring of integers modulo 7", "TypeError", "TypeError", ""].join("\n"));
 });
 

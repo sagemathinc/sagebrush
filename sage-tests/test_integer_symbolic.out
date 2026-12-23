@@ -207,11 +207,9 @@ exp(arccosh(SR(5)/4)) -> 2
 exp(arctanh(SR(3)/5)) -> 2
 exp(2*arctanh(SR(1)/3)) -> 2
 arcsin(sin(SR(1))) !! TypeError
-arctan(tan(SR(1))) !! TypeError
 arccos(cos(SR(1))) !! TypeError
 arccos(cos(SR(5))) !! TypeError
 arcsinh(sinh(SR(2))) !! TypeError
-arctanh(tanh(SR(2))) !! TypeError
 arccosh(cosh(SR(2))) !! TypeError
 arccosh(cosh(SR(-2))) !! TypeError
 log(e^(I*pi))/(I*pi) -> 1
@@ -283,8 +281,6 @@ arcsin(SR(1))/pi*2 -> 1
 arctan(SR(1))*4/pi -> 1
 arctan2(SR(1),SR(1))*4/pi -> 1
 arccos(SR(-1))/pi -> 1
-arctan(SR(2))+arctan(SR(1)/2)-pi/2 !! TypeError
-(arctan(SR(1)/2)+arctan(SR(1)/3))*4/pi !! TypeError
 sin(pi/6)*2 -> 1
 cos(pi/5)-cos(2*pi/5)+1/2 -> 1
 tan(pi/8)+1-sqrt(2) -> 0
@@ -775,7 +771,6 @@ Integer(erfc(SR(10^30))) !! TypeError
 Integer(2-3*erfc(SR(10^30))) !! TypeError
 Integer(imag_part(I*(3-exp(SR(-90))))) !! TypeError
 Integer(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100))) !! TypeError
-Integer(arctan(SR(2))/pi+arctan(SR(1)/2)/pi+1/2) !! TypeError
 Integer(erfc(SR(10^2))) !! TypeError
 Integer(2-3*erfc(SR(10^2))) !! TypeError
 Integer(1/cosh(SR(10^6))) !! TypeError
@@ -916,3 +911,37 @@ arg(SR(3)) -> 0
 arg(log(SR(-1))) -> arg(I*pi)
 arg(exp(4*I)) -> arg(e^(4*I))
 arg(sqrt(3)+I) -> arg(sqrt(3) + I)
+Integer(floor(zeta(SR(3))*100)) -> 120
+Integer(floor(zeta(SR(3))*10^50)) -> 120205690315959428539973816151144999076498629234049
+Integer(ceil(zeta(SR(200)))) -> 2
+int(zeta(SR(3))*10^18) -> 1202056903159594285
+round(zeta(SR(3))*10^18) -> 1202056903159594285
+int(zeta(SR(3))+3-zeta(SR(3))*(1+exp(-SR(90)))) -> 2
+floor(zeta(SR(3))) -> 1
+ceil(3+zeta(SR(3))/10^30) -> 4
+floor(3-zeta(SR(3))/10^30) -> 2
+Integer(floor(imag_part(zeta(2+I))*100)) -> -44
+Integer(floor(polylog(3,SR(1)/2)*1000)) -> 537
+Integer(ceil(exp(polylog(3,SR(1)/2)^2)*77)) -> 103
+int(10^20*polylog(3,SR(1)/2)-10^20*polylog(3,SR(1)/2)*(1-SR(10)^(-19))) -> 5
+Integer(floor(polylog(3,SR(1)/2)+3-polylog(3,SR(1)/2)*(1+exp(-SR(30))))) -> 2
+Integer(floor(dilog(SR(1)/3)*10^12)) -> 366213229977
+Integer(floor(elliptic_kc(SR(1)/2)*10)) -> 18
+Integer(floor(elliptic_ec(SR(1)/3)*10^12)) -> 1430315257172
+Integer(floor(psi(SR(2)/7)*10^30)) -> -3685517980285815333623031439160
+Integer(floor(log_gamma(SR(2)/7)*10^30)) -> 1147121498376687580485944135081
+Integer(floor(beta(SR(1)/3,SR(1)/4)*10^30)) -> 6353586485553421530528788972017
+Integer(floor(beta(SR(1)/3,SR(2)/3)*sqrt(3)/(2*pi))) -> 1
+Integer(ceil(beta(SR(1)/2,SR(1)/2)/pi)) -> 1
+Integer(floor(beta(SR(1)/3,SR(2)/3)*sqrt(3)/(2*pi)-(1-tanh(SR(35))))) -> 0
+Zmod(floor(zeta(SR(3))*100)) -> Ring of integers modulo 120
+Integer(exp(SR(1)/3*log(gamma(SR(1)/3)^3))/gamma(SR(1)/3)) -> 1
+Integer(ceil(exp(SR(1)/3*log(gamma(SR(1)/3)^3))/gamma(SR(1)/3))) -> 1
+Integer(zeta(SR(3))*100) !! TypeError
+Integer(polylog(3,SR(1)/2)*1000) !! TypeError
+Integer(floor(erf(SR(1))+erfc(SR(1)))) -> 1
+Integer(floor(gamma(SR(4)/3)/gamma(SR(1)/3)*3)) -> 1
+Integer(floor(exp(-SR(10)^30))) -> 0
+Integer(imag_part(log(-1))/pi) -> 1
+Integer(real_part(ceil(-4+(1-tanh(SR(60)))))) -> -3
+int(real_part(3-exp(SR(-90))+I)) -> 2
