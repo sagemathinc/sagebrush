@@ -33,12 +33,7 @@ files = sorted(f for f in os.listdir(PRE) if f.startswith("test_") and f.endswit
 # Known divergences of the bare native wheel (no NumPy, no mpmath), each an
 # open issue: {file: {1-based .out line: (the native line, issue)}}.  Such a
 # line may print either its .out value or exactly the native one.
-KNOWN_NATIVE = {
-    "test_numeric_coercion.py": {
-        261: ("NotImplementedError", 21527),
-        265: ("ModuleNotFoundError", 21527),
-    },
-}
+KNOWN_NATIVE = {}
 
 
 def known_only(f, ref, out):
