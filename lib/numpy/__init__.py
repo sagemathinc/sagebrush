@@ -8594,69 +8594,9 @@ def apply_along_axis(func1d, axis, arr, *args, **kwargs):
     return res
 
 
-def _vectorize_otypes(otypes):
-    # (NumPy's: a string of type codes, or a list of dtypes, each checked when
-    # the vectorize is made; a string or bytes dtype keeps only its kind)
-    if otypes is None:
-        return None
-    if isinstance(otypes, str):
-        for char in otypes:
-            if char not in typecodes["All"]:
-                raise ValueError(f"Invalid otype specified: {char}")
-        return [dtype(char) if char not in "SU" else char for char in otypes]
-    if iterable(otypes):
-        out = []
-        for x in otypes:
-            d = dtype(x)
-            out.append(d.char if d.char in "SU" else d)
-        return out
-    raise ValueError("Invalid otype specification")
-
-
-def _with_bytes(a):
-    # (Python data of text and bytes: its objects, as the function is called with them, not the text array it makes)
-    x = asarray(a)
-    if x.dtype.kind == "U" and not isinstance(a, (ndarray, str)):
-        o = asarray(a, dtype=object)
-        if _builtins.any(isinstance(v, bytes) for v in o.ravel().tolist()):
-            return o
-    return x
-
-
-def vectorize(pyfunc, otypes=None, excluded=None, signature=None):
-    ots = _vectorize_otypes(otypes)
-
-    def f(*args):
-        if not args:
-            return pyfunc()
-        arrs = broadcast_arrays(*[_with_bytes(a) for a in args])
-        shape = arrs[0].shape
-        # (as NumPy's: without otypes, the outputs' number and types come from
-        # the first call, so an empty input is an error)
-        if ots is None and arrs[0].size == 0:
-            raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
-        flat = [a.ravel().tolist() for a in arrs]
-        res = [pyfunc(*vals) for vals in zip(*flat)]
-        if ots is not None:
-            nout = len(ots)
-        else:
-            nout = len(res[0]) if isinstance(res[0], tuple) else 1
-        cols = [res] if nout == 1 else [[r[k] for r in res] for k in range(nout)]
-        outs = []
-        for k, col in enumerate(cols):
-            dt = ots[k] if ots is not None else None
-            # (an empty output has the declared otype, as NumPy's, never float64)
-            if dt is not None and not isinstance(dt, str) and dt.kind == "O":
-                # (an object output holds each result as it is, a tuple or list too, never discovered as nested, as
-                # NumPy's ufunc loop stores them)
-                a = empty(len(col), dtype=object)
-                for i, v in enumerate(col):
-                    a[i] = v
-            else:
-                a = array(col, dtype=dt) if col else empty(0, dtype=dt)
-            outs.append(a.reshape(shape))
-        return outs[0] if nout == 1 else tuple(outs)
-    return f
+def vectorize(pyfunc=_NoValue, otypes=None, excluded=None, signature=None, *, doc=None, cache=False):
+    from numpy._vectorize import vectorize
+    return vectorize(pyfunc, otypes, doc, excluded, cache, signature)
 
 
 def piecewise(x, condlist, funclist, *args, **kw):
