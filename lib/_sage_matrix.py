@@ -579,10 +579,7 @@ class Vector(list):
             sage: vector((1/3, sqrt(2))).n()
             (0.333333333333333, 1.41421356237310)
         """
-        sa = _sa()
-        if _sr_operand(self):
-            return _sr_module()._vector_n(self, prec, digits)
-        return Vector(sa.n(a, prec=prec, digits=digits) for a in self)
+        return _sr_module()._vector_n(self, prec, digits)
 
     numerical_approx = N = n
 
@@ -733,11 +730,8 @@ class Vector(list):
             sage: vector([1, 2, 3]).pairwise_product(vector(QQ, [1/2, 2, x - x]))
             (1/2, 4, 0)
         """
-        if not isinstance(other, Vector):
-            return _ffmat()._vector_op(self, other, "each") if _is_ffvector(other) else _no_vector(other)
-        if len(other) != len(self):
-            raise ArithmeticError("degrees (%d and %d) must be the same" % (len(self), len(other)))
-        return _over_qq(Vector(_norm(a * b) for a, b in zip(self, other)), self, other)
+        import _sage_ffmat_more
+        return _sage_ffmat_more._products(self, other)
 
     def outer_product(self, other):
         """The matrix of the products of the entries, a row for each entry of self.
@@ -748,7 +742,8 @@ class Vector(list):
             [1/2   3]
             [  1   6]
         """
-        return self.column() * (other if hasattr(other, "row") else _no_vector(other)).row()
+        import _sage_ffmat_more
+        return _sage_ffmat_more._products(self, other, True)
 
     def row(self):
         """The matrix with this vector as its row.

@@ -5012,7 +5012,7 @@ _MORE_MATRIX = frozenset([
 ])
 _MORE_VECTOR = frozenset([
     "inner_product", "pairwise_product", "outer_product", "monic", "normalized", "lift", "lift_centered", "concatenate",
-    "numerical_approx", "n", "N", "dict", "subs",
+    "numerical_approx", "n", "N", "dict", "subs", "row", "column", "change_ring", "apply_map",
 ])
 
 

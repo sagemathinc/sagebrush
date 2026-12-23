@@ -153,7 +153,7 @@ def _entry_in_SR(x, inferred):
 
 
 def _vector_n(v, prec, digits):
-    """v.n() for a vector v over SR: over the real or complex field of its values.
+    """v.n() for a vector v over ZZ, QQ or SR: over the real or complex field of its values.
 
     EXAMPLES::
 
@@ -169,7 +169,7 @@ def _vector_n(v, prec, digits):
     if any(type(a).__name__ == "Expression" for a in e):
         raise TypeError("cannot evaluate symbolic expression numerically")
     if not e:
-        return v
+        return sa.vector(sa.n(0, prec=prec, digits=digits).parent(), [])
     fields = [a.parent() for a in e]
     return sa.vector(next((F for F in fields if "Complex" in str(F)), fields[0]), e)
 

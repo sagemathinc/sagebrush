@@ -1,0 +1,117 @@
+z | z | (1, 4) Integer Ring | 5  | [1 2];[2 4] Integer Ring | 5 
+z | q | (1/2, 4) Rational Field | 9/2  | [1/2   2];[  1   4] Rational Field | 9/2 
+z | s | (x, 4) Symbolic Ring | x + 4  | [  x   2];[2*x   4] Symbolic Ring | x + 4 
+z | g | (1, 4) Finite Field of size 5 | 0 Finite Field of size 5 | [1 2];[2 4] Finite Field of size 5 | 0 Finite Field of size 5
+z | r | (1.00000000000000, 4.00000000000000) Real Field with 53 bits of precision | 5.00000000000000  | [1.00000000000000 2.00000000000000];[2.00000000000000 4.00000000000000] Real Field with 53 bits of precision | 5.00000000000000 
+z | k | (1, 4) Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 5  | [1 2];[2 4] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 5 
+z | t | TypeError | ArithmeticError | [1 2 3];[2 4 6] Integer Ring | ArithmeticError
+z | b | (1, 4) Algebraic Field | 5  | [1 2];[2 4] Algebraic Field | 5 
+z | e | TypeError | ArithmeticError | [] Integer Ring | ArithmeticError
+z | 3 | TypeError | TypeError | TypeError | TypeError
+z | l | TypeError | 5  | TypeError | 5 
+z | N | TypeError | TypeError | TypeError | TypeError
+z | [1 2] Integer Ring | [1];[2] Integer Ring | False  | (2, 3) Integer Ring | (2.00000000000000, 3.00000000000000) Complex Field with 53 bits of precision | (1, 2) Rational Field | (1, 2) Finite Field of size 7 | (1, 2) Symbolic Ring | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.0000000000000000000000000000, 2.0000000000000000000000000000) Real Field with 100 bits of precision | (1.0000, 2.0000) Real Field with 20 bits of precision
+q | z | (1/2, 4) Rational Field | 9/2  | [1/2   1];[  2   4] Rational Field | 9/2 
+q | q | (1/4, 4) Rational Field | 17/4  | [1/4   1];[  1   4] Rational Field | 17/4 
+q | s | (1/2*x, 4) Symbolic Ring | 1/2*x + 4  | [1/2*x     1];[  2*x     4] Symbolic Ring | 1/2*x + 4 
+q | g | TypeError | TypeError | TypeError | TypeError
+q | r | (0.500000000000000, 4.00000000000000) Real Field with 53 bits of precision | 4.50000000000000  | [0.500000000000000  1.00000000000000];[ 2.00000000000000  4.00000000000000] Real Field with 53 bits of precision | 4.50000000000000 
+q | k | (1/2, 4) Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 9/2  | [1/2   1];[  2   4] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 9/2 
+q | t | TypeError | ArithmeticError | [1/2   1 3/2];[  2   4   6] Rational Field | ArithmeticError
+q | b | (1/2, 4) Algebraic Field | 9/2  | [1/2   1];[  2   4] Algebraic Field | 9/2 
+q | e | TypeError | ArithmeticError | [] Rational Field | ArithmeticError
+q | 3 | TypeError | TypeError | TypeError | TypeError
+q | l | TypeError | 9/2  | TypeError | 9/2 
+q | N | TypeError | TypeError | TypeError | TypeError
+q | [1/2   2] Rational Field | [1/2];[  2] Rational Field | False  | (3/2, 3) Rational Field | (1.50000000000000, 3.00000000000000) Complex Field with 53 bits of precision | (1/2, 2) Rational Field | (4, 2) Finite Field of size 7 | (1/2, 2) Symbolic Ring | (0.500000000000000, 2.00000000000000) Real Field with 53 bits of precision | (0.500000000000000, 2.00000000000000) Real Field with 53 bits of precision | (0.50000000000000000000000000000, 2.0000000000000000000000000000) Real Field with 100 bits of precision | (0.50000, 2.0000) Real Field with 20 bits of precision
+s | z | (x, 4) Symbolic Ring | x + 4  | [  x 2*x];[  2   4] Symbolic Ring | x + 4 
+s | q | (1/2*x, 4) Symbolic Ring | 1/2*x + 4  | [1/2*x   2*x];[    1     4] Symbolic Ring | 1/2*x + 4 
+s | s | (x^2, 4) Symbolic Ring | x^2 + 4  | [x^2 2*x];[2*x   4] Symbolic Ring | x^2 + 4 
+s | g | TypeError | TypeError | TypeError | TypeError
+s | r | (1.00000000000000*x, 4.00000000000000) Symbolic Ring | 1.00000000000000*x + 4.00000000000000  | [1.00000000000000*x 2.00000000000000*x];[  2.00000000000000   4.00000000000000] Symbolic Ring | 1.00000000000000*x + 4.00000000000000 
+s | k | (x, 4) Symbolic Ring | x + 4  | [  x 2*x];[  2   4] Symbolic Ring | x + 4 
+s | t | TypeError | ArithmeticError | [  x 2*x 3*x];[  2   4   6] Symbolic Ring | ArithmeticError
+s | b | (x, 4) Symbolic Ring | x + 4  | [  x 2*x];[  2   4] Symbolic Ring | x + 4 
+s | e | TypeError | ArithmeticError | [] Symbolic Ring | ArithmeticError
+s | 3 | TypeError | TypeError | TypeError | TypeError
+s | l | TypeError | x + 4  | TypeError | x + 4 
+s | N | TypeError | TypeError | TypeError | TypeError
+s | [x 2] Symbolic Ring | [x];[2] Symbolic Ring | False  | (x + 1, 3) Symbolic Ring | TypeError | TypeError | TypeError | (x, 2) Symbolic Ring | TypeError | TypeError | TypeError | TypeError
+g | z | (1, 4) Finite Field of size 5 | 0 Finite Field of size 5 | [1 2];[2 4] Finite Field of size 5 | 0 Finite Field of size 5
+g | q | TypeError | TypeError | TypeError | TypeError
+g | s | TypeError | TypeError | TypeError | TypeError
+g | g | (1, 4) Finite Field of size 5 | 0 Finite Field of size 5 | [1 2];[2 4] Finite Field of size 5 | 0 Finite Field of size 5
+g | r | TypeError | TypeError | TypeError | TypeError
+g | k | TypeError | TypeError | TypeError | TypeError
+g | t | TypeError | ArithmeticError | [1 2 3];[2 4 1] Finite Field of size 5 | ArithmeticError
+g | b | TypeError | TypeError | TypeError | TypeError
+g | e | TypeError | ArithmeticError | [] Finite Field of size 5 | ArithmeticError
+g | 3 | TypeError | TypeError | TypeError | TypeError
+g | l | TypeError | TypeError | TypeError | TypeError
+g | N | TypeError | TypeError | TypeError | TypeError
+g | [1 2] Finite Field of size 5 | [1];[2] Finite Field of size 5 | False  | (2, 3) Finite Field of size 5 | (2.00000000000000, 3.00000000000000) Complex Field with 53 bits of precision | (1, 2) Rational Field | (1, 2) Finite Field of size 7 | TypeError | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.0000000000000000000000000000, 2.0000000000000000000000000000) Real Field with 100 bits of precision | (1.0000, 2.0000) Real Field with 20 bits of precision
+r | z | (1.00000000000000, 4.00000000000000) Real Field with 53 bits of precision | 5.00000000000000  | [1.00000000000000 2.00000000000000];[2.00000000000000 4.00000000000000] Real Field with 53 bits of precision | 5.00000000000000 
+r | q | (0.500000000000000, 4.00000000000000) Real Field with 53 bits of precision | 4.50000000000000  | [0.500000000000000  2.00000000000000];[ 1.00000000000000  4.00000000000000] Real Field with 53 bits of precision | 4.50000000000000 
+r | s | (1.00000000000000*x, 4.00000000000000) Symbolic Ring | 1.00000000000000*x + 4.00000000000000  | [1.00000000000000*x   2.00000000000000];[2.00000000000000*x   4.00000000000000] Symbolic Ring | 1.00000000000000*x + 4.00000000000000 
+r | g | TypeError | TypeError | TypeError | TypeError
+r | r | (1.00000000000000, 4.00000000000000) Real Field with 53 bits of precision | 5.00000000000000  | [1.00000000000000 2.00000000000000];[2.00000000000000 4.00000000000000] Real Field with 53 bits of precision | 5.00000000000000 
+r | k | NotImplementedError | NotImplementedError | NotImplementedError | NotImplementedError
+r | t | TypeError | ArithmeticError | [1.00000000000000 2.00000000000000 3.00000000000000];[2.00000000000000 4.00000000000000 6.00000000000000] Real Field with 53 bits of precision | ArithmeticError
+r | b | (1.00000000000000, 4.00000000000000) Complex Field with 53 bits of precision | 5.00000000000000  | [1.00000000000000 2.00000000000000];[2.00000000000000 4.00000000000000] Complex Field with 53 bits of precision | 5.00000000000000 
+r | e | TypeError | ArithmeticError | [] Real Field with 53 bits of precision | ArithmeticError
+r | 3 | TypeError | TypeError | TypeError | TypeError
+r | l | TypeError | TypeError | TypeError | TypeError
+r | N | TypeError | TypeError | TypeError | TypeError
+r | [1.00000000000000 2.00000000000000] Real Field with 53 bits of precision | [1.00000000000000];[2.00000000000000] Real Field with 53 bits of precision | False  | (2.00000000000000, 3.00000000000000) Real Field with 53 bits of precision | (2.00000000000000, 3.00000000000000) Complex Field with 53 bits of precision | (1, 2) Rational Field | (1, 2) Finite Field of size 7 | (1.00000000000000, 2.00000000000000) Symbolic Ring | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | TypeError | (1.0000, 2.0000) Real Field with 20 bits of precision
+k | z | (1, 4) Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 5  | [1 2];[2 4] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 5 
+k | q | (1/2, 4) Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 9/2  | [1/2   2];[  1   4] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 9/2 
+k | s | (x, 4) Symbolic Ring | x + 4  | [  x   2];[2*x   4] Symbolic Ring | x + 4 
+k | g | TypeError | TypeError | TypeError | TypeError
+k | r | NotImplementedError | NotImplementedError | NotImplementedError | NotImplementedError
+k | k | (1, 4) Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 5  | [1 2];[2 4] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 5 
+k | t | TypeError | ArithmeticError | [1 2 3];[2 4 6] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | ArithmeticError
+k | b | (1, 4) Algebraic Field | 5  | [1 2];[2 4] Algebraic Field | 5 
+k | e | TypeError | ArithmeticError | [] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | ArithmeticError
+k | 3 | TypeError | TypeError | TypeError | TypeError
+k | l | TypeError | TypeError | TypeError | TypeError
+k | N | TypeError | TypeError | TypeError | TypeError
+k | [1 2] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | [1];[2] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | False  | (2, 3) Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | (2.00000000000000, 3.00000000000000) Complex Field with 53 bits of precision | (1, 2) Rational Field | (1, 2) Finite Field of size 7 | (1, 2) Symbolic Ring | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.0000000000000000000000000000, 2.0000000000000000000000000000) Real Field with 100 bits of precision | (1.0000, 2.0000) Real Field with 20 bits of precision
+t | z | TypeError | ArithmeticError | [1 2];[2 4];[3 6] Integer Ring | ArithmeticError
+t | q | TypeError | ArithmeticError | [1/2   2];[  1   4];[3/2   6] Rational Field | ArithmeticError
+t | s | TypeError | ArithmeticError | [  x   2];[2*x   4];[3*x   6] Symbolic Ring | ArithmeticError
+t | g | TypeError | ArithmeticError | [1 2];[2 4];[3 1] Finite Field of size 5 | ArithmeticError
+t | r | TypeError | ArithmeticError | [1.00000000000000 2.00000000000000];[2.00000000000000 4.00000000000000];[3.00000000000000 6.00000000000000] Real Field with 53 bits of precision | ArithmeticError
+t | k | TypeError | ArithmeticError | [1 2];[2 4];[3 6] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | ArithmeticError
+t | t | (1, 4, 9) Integer Ring | 14  | [1 2 3];[2 4 6];[3 6 9] Integer Ring | 14 
+t | b | TypeError | ArithmeticError | [1 2];[2 4];[3 6] Algebraic Field | ArithmeticError
+t | e | TypeError | ArithmeticError | [] Integer Ring | ArithmeticError
+t | 3 | TypeError | TypeError | TypeError | TypeError
+t | l | TypeError | ArithmeticError | TypeError | ArithmeticError
+t | N | TypeError | TypeError | TypeError | TypeError
+t | [1 2 3] Integer Ring | [1];[2];[3] Integer Ring | False  | (2, 3, 4) Integer Ring | (2.00000000000000, 3.00000000000000, 4.00000000000000) Complex Field with 53 bits of precision | (1, 2, 3) Rational Field | (1, 2, 3) Finite Field of size 7 | (1, 2, 3) Symbolic Ring | (1.00000000000000, 2.00000000000000, 3.00000000000000) Real Field with 53 bits of precision | (1.00000000000000, 2.00000000000000, 3.00000000000000) Real Field with 53 bits of precision | (1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000) Real Field with 100 bits of precision | (1.0000, 2.0000, 3.0000) Real Field with 20 bits of precision
+b | z | (1, 4) Algebraic Field | 5  | [1 2];[2 4] Algebraic Field | 5 
+b | q | (1/2, 4) Algebraic Field | 9/2  | [1/2   2];[  1   4] Algebraic Field | 9/2 
+b | s | (x, 4) Symbolic Ring | x + 4  | [  x   2];[2*x   4] Symbolic Ring | x + 4 
+b | g | TypeError | TypeError | TypeError | TypeError
+b | r | (1.00000000000000, 4.00000000000000) Complex Field with 53 bits of precision | 5.00000000000000  | [1.00000000000000 2.00000000000000];[2.00000000000000 4.00000000000000] Complex Field with 53 bits of precision | 5.00000000000000 
+b | k | (1, 4) Algebraic Field | 5  | [1 2];[2 4] Algebraic Field | 5 
+b | t | TypeError | ArithmeticError | [1 2 3];[2 4 6] Algebraic Field | ArithmeticError
+b | b | (1, 4) Algebraic Field | 5  | [1 2];[2 4] Algebraic Field | 5 
+b | e | TypeError | ArithmeticError | [] Algebraic Field | ArithmeticError
+b | 3 | TypeError | TypeError | TypeError | TypeError
+b | l | TypeError | TypeError | TypeError | TypeError
+b | N | TypeError | TypeError | TypeError | TypeError
+b | [1 2] Algebraic Field | [1];[2] Algebraic Field | False  | (2, 3) Algebraic Field | (2.00000000000000, 3.00000000000000) Complex Field with 53 bits of precision | (1, 2) Rational Field | (1, 2) Finite Field of size 7 | (1, 2) Symbolic Ring | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.00000000000000, 2.00000000000000) Real Field with 53 bits of precision | (1.0000000000000000000000000000, 2.0000000000000000000000000000) Real Field with 100 bits of precision | (1.0000, 2.0000) Real Field with 20 bits of precision
+e | z | TypeError | ArithmeticError | [] Integer Ring | ArithmeticError
+e | q | TypeError | ArithmeticError | [] Rational Field | ArithmeticError
+e | s | TypeError | ArithmeticError | [] Symbolic Ring | ArithmeticError
+e | g | TypeError | ArithmeticError | [] Finite Field of size 5 | ArithmeticError
+e | r | TypeError | ArithmeticError | [] Real Field with 53 bits of precision | ArithmeticError
+e | k | TypeError | ArithmeticError | [] Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | ArithmeticError
+e | t | TypeError | ArithmeticError | [] Integer Ring | ArithmeticError
+e | b | TypeError | ArithmeticError | [] Algebraic Field | ArithmeticError
+e | e | () Integer Ring | 0  | [] Integer Ring | 0 
+e | 3 | TypeError | TypeError | TypeError | TypeError
+e | l | TypeError | ArithmeticError | TypeError | ArithmeticError
+e | N | TypeError | TypeError | TypeError | TypeError
+e | [] Integer Ring | [] Integer Ring | True  | () Integer Ring | () Complex Field with 53 bits of precision | () Rational Field | () Finite Field of size 7 | () Symbolic Ring | () Real Field with 53 bits of precision | () Real Field with 53 bits of precision | () Real Field with 100 bits of precision | () Real Field with 20 bits of precision
