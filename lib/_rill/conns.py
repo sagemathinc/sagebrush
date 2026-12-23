@@ -917,25 +917,30 @@ class _More(Exception):
 
 def _quoted(lines, row, i, sep, eof, end):
     """Read a quoted field, including line breaks. Keep at most one fragment per physical line. With white space, a
-    backslash before the quote character escapes it and any other backslash is kept ('"a\\b"' is 'a\\b'). A quote
+    backslash before the quote character escapes it, and any other one is kept with the character after it, which it
+    makes an ordinary one ('"a\\b"' is 'a\\b', and '"a\\\\"' ends at its second quote). A quote
     never closed takes the rest of the input, each line ended by "\\n", and eof is set so scan() warns "EOF within
     quoted string", R 4.5.3."""
     q = lines[row][i]
-    escape = q + q if sep else "\\" + q
+    if sep:
+        plain = lambda s: s.replace(q + q, q)
+    else:
+        # (the pairs of backslashes out of the way first: no text here has a NUL)
+        plain = lambda s: s.replace("\\\\", "\0").replace("\\" + q, q).replace("\0", "\\\\") if "\\" in s else s
     start = i + 1
     parts = []
     while row < end:
         line = lines[row]
         j = start
         while j < len(line):
-            if line.startswith(escape, j):
+            if line.startswith(q + q, j) if sep else line[j] == "\\":
                 j += 2
             elif line[j] == q:
-                parts.append(line[start:j].replace(escape, q))
+                parts.append(plain(line[start:j]))
                 return "\n".join(parts), row, j + 1
             else:
                 j += 1
-        parts.append(line[start:].replace(escape, q))
+        parts.append(plain(line[start:]))
         row += 1
         start = 0
     if end < len(lines):
@@ -1162,6 +1167,8 @@ def scan(sess, call, args):
                     if eof and incomplete:
                         # (an unclosed quote takes the last line as it is, without a line end the file doesn't have)
                         field = field[:-1]
+                        if not sep and (len(field) - len(field.rstrip("\\"))) % 2:
+                            field = field[:-1]  # (nor a last backslash with nothing after it, R 4.5.3)
                     # (an empty field that ends the line is no field at a record's start, or, with one type, when it is
                     # the whole line)
                     if field == "" and rest is None and (c == 0 if table else opening):
@@ -1172,6 +1179,10 @@ def scan(sess, call, args):
                             out[c].append(_convert(field, kinds[c], missing, call))
                         except RError:
                             if state is not None:
+                                if not sep and rest is not None and not lines[row][rest:rest + 1].isascii():
+                                    # gate: part of a character left by a failed scan refused
+                                    raise NotSupported("scan() that fails before a field starting with a character "
+                                                       "that isn't ASCII") from None
                                 _leave(state, row, rest if rest is None or sep else rest + 1, sep)
                             raise
                     c += 1

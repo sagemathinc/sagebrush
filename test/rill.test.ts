@@ -2547,15 +2547,15 @@ payload = b"1 2\n" * 30000
 size = len(payload)
 fds, requests = set(), []
 def open_read(path, flags):
-    global pos
-    assert flags == conns.os.O_RDONLY | conns.os.O_NONBLOCK
-    assert mem.open_bytes() >= size + 1 and not fds
+    global pos, held
+    assert flags == conns.os.O_RDONLY | conns.os.O_NONBLOCK and not fds
+    held = mem.open_bytes() >= size + 1  # (scan() first looks whether the file opens, and reads nothing then)
     pos = 0
     fds.add(42)
     return 42
 def read(fd, count):
     global pos
-    assert fd in fds and 0 < count <= size + 1 - pos
+    assert held and fd in fds and 0 < count <= size + 1 - pos
     requests.append(count)
     part = payload[pos:pos + min(count, 8191)]
     pos += len(part)
@@ -4310,7 +4310,7 @@ test("§9: the gate inventory lists every route in lib/_rill, each with its deci
   for (const k of Object.keys(inventory)) assert.ok(!/^call:(open|exec|eval|compile|__import__|setattr|delattr|globals|locals|vars|input|breakpoint)$/.test(k), `${k}: Rill calls no such host builtin`);
   for (const k of Object.keys(inventory)) assert.ok(!/^import:(io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: no other file, process or network modules`);
   assert.deepEqual(Object.keys(inventory).filter(k => k.startsWith("host:os.")).sort(), [
-    "host:os.O_APPEND", "host:os.O_CREAT", "host:os.O_NOFOLLOW", "host:os.O_NONBLOCK", "host:os.O_RDONLY",
+    "host:os.O_APPEND", "host:os.O_CREAT", "host:os.O_EXCL", "host:os.O_NOFOLLOW", "host:os.O_NONBLOCK", "host:os.O_RDONLY",
     "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.lseek",
     "host:os.lstat", "host:os.mkdir", "host:os.open", "host:os.read", "host:os.rmdir", "host:os.stat", "host:os.unlink",
     "host:os.write",

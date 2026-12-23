@@ -147,3 +147,9 @@ cat("1 ", file = p); f <- file(p, "r"); readLines(f, 0); cat("2 3\n", file = p, 
 
 #-- write-through-the-temporary-directory
 d <- tempdir(); p <- paste0(d, "/../", basename(d), "/a"); cat("x\n", file = p); cat("y\n", file = paste0(d, "//./a"), append = TRUE); readLines(paste0(d, "/a")); file.exists(p, paste0(d, "/.//a"))
+
+#-- quoted-field-backslashes
+s <- function(...) { r <- scan(..., what = "", quiet = TRUE); cat(length(r), paste0("<", r, ">"), "\n") }
+s(text = '"a\\\\" b'); s(text = '"C:\\dir\\\\" "x\\"y" z'); s(text = '"a\\\\\\" b" c'); s(text = '"a\\\\"" b'); s(text = "'a\\\\' \"b\\'\" c")
+p <- tempfile(); for (x in c('"a\\', '"a\\\\', '"\\', "'a b\\", '"a\n\\', '"a\\"\\', 'b "\\', 'a\\')) { cat(x, file = p); suppressWarnings(s(p)) }
+cat('"\\', file = p); suppressWarnings(scan(p, list("", ""), quiet = TRUE))
