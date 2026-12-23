@@ -1644,7 +1644,13 @@ class EllipticCurve_finite_field:
             115792089237316195423570985008687907852837564279074904382605163141518161494337
         """
         _check_count_algorithm(algorithm)
+        if _sa()._real_kind(extension_degree) is not None and extension_degree > 1:
+            raise NotImplementedError("non-integral exponents not supported")
         if self._order is None:
+            if algorithm == "subfield":
+                raise ValueError("j-invariant does not lie in a subfield")
+            if algorithm not in (None, "pari", "bsgs", "exhaustive", "all"):
+                raise ValueError("algorithm '%s' is not known" % algorithm)
             self._order = _count(self._C)
         return _extension_count(self._p, self._order, extension_degree)
 
