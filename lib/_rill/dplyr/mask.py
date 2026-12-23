@@ -602,6 +602,51 @@ ACTIVE = []
 PLANS = []
 
 
+def _calls(e, name):
+    return isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == name
+
+
+class Plan:
+    """An unnamed argument across(), pick(), if_any() or if_all() that a grouped verb evaluates in each group: dplyr
+    1.2.1 selects its columns and reads .names once, and computes across()'s columns one after the other, each in
+    every group (a function's side effects show the order)."""
+
+    def __init__(self, expr, whole=False):
+        self.expr = expr
+        # (each pick()'s columns, select_picks())
+        self.picks = {}
+        # (the columns selected, .names as a function, each mask's functions; the column across() computes now, None
+        # for all of them, and how many there are)
+        self.chosen = self.name_of = None
+        self.fns = {}
+        # (what an argument that isn't a formula or a function's definition gave, by expression: evaluated once)
+        self.values = {}
+        self.now, self.count = None if whole else 0, 0
+
+
+def planned(name, e, whole=False):
+    while isinstance(e, Quosure):
+        e = e.expr
+    if name is None and any(_calls(e, f) for f in ("across", "if_any", "if_all")):
+        return Plan(e, whole)
+    return Plan(e, True) if mentions(e, "pick") else None
+
+
+def in_groups(count, plan, value):
+    """[value(i) for each of count groups]; under a plan, across()'s columns one at a time, value(i)'s lists joined."""
+    PLANS.append(plan)
+    try:
+        out = [value(i) for i in range(count)]
+        while plan is not None and plan.now is not None and plan.now + 1 < plan.count:
+            plan.now += 1
+            for i in range(count):
+                # (a new list: value() may have given one it keeps)
+                out[i] = out[i] + value(i)
+        return out
+    finally:
+        PLANS.pop()
+
+
 class ColumnFrame(EnvFrame):
     """An environment of a mask's columns, over the caller's; mask: whose."""
     __slots__ = ("mask",)

@@ -19,9 +19,9 @@ from ..factors import is_factor
 from ..fmt import deparse, format_real
 from ..frames import is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, lgl
-from .across import in_groups, planned
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import SIZES, Mask, Quosure, _symbols, argument_error, argument_text, column_name, evaluate, pronoun_name
+from .mask import (SIZES, Mask, Quosure, _symbols, argument_error, argument_text, column_name, evaluate, in_groups, planned,
+                   pronoun_name)
 from .rlang import OUTSIDE, RlangError
 
 GROUPED_CLASS = ["grouped_df"] + TBL_CLASS

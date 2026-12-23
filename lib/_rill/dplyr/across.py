@@ -18,8 +18,8 @@ from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
-from .mask import (ACTIVE, PLANS, ColumnFrame, Quosure, _call_text, _symbols, column_frame, caused, enclosing,
-                   inner_group, jumps, mentions, outside, written_in)
+from .mask import (ACTIVE, ColumnFrame, PLANS, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
+                   inner_group, jumps, outside, written_in)
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
 from .tidyselect import Names, SelectError, select_columns
@@ -27,24 +27,6 @@ from .tidyselect import Names, SelectError, select_columns
 # (the column each running function of across()'s was given, innermost last: cur_column()'s answer)
 _COLUMN = []
 _LAMBDA = {}
-
-
-class Plan:
-    """An unnamed argument across(), pick(), if_any() or if_all() that a grouped verb evaluates in each group: dplyr
-    1.2.1 selects its columns and reads .names once, and computes across()'s columns one after the other, each in
-    every group (a function's side effects show the order)."""
-
-    def __init__(self, expr, whole=False):
-        self.expr = expr
-        # (each pick()'s columns, select_picks())
-        self.picks = {}
-        # (the columns selected, .names as a function, each mask's functions; the column across() computes now, None
-        # for all of them, and how many there are)
-        self.chosen = self.name_of = None
-        self.fns = {}
-        # (what an argument that isn't a formula or a function's definition gave, by expression: evaluated once)
-        self.values = {}
-        self.now, self.count = None if whole else 0, 0
 
 
 def _plan(call):
@@ -59,14 +41,6 @@ def _evaluated(sess, call, e):
     if id(e) not in plan.values:
         plan.values[id(e)] = sess.evaluate(e)
     return plan.values[id(e)]
-
-
-def planned(name, e, whole=False):
-    while isinstance(e, Quosure):
-        e = e.expr
-    if name is None and any(_calls(e, f) for f in ("across", "if_any", "if_all")):
-        return Plan(e, whole)
-    return Plan(e, True) if mentions(e, "pick") else None
 
 
 # (calls with columns of their own: a pick() among their arguments is dplyr's to select from the outer verb's)
@@ -102,21 +76,6 @@ def select_picks(sess, mask, expr):
     look(expr, False)
 
 
-def in_groups(count, plan, value):
-    """[value(i) for each of count groups]; under a plan, across()'s columns one at a time, value(i)'s lists joined."""
-    PLANS.append(plan)
-    try:
-        out = [value(i) for i in range(count)]
-        while plan is not None and plan.now is not None and plan.now + 1 < plan.count:
-            plan.now += 1
-            for i in range(count):
-                # (a new list: value() may have given one it keeps)
-                out[i] = out[i] + value(i)
-        return out
-    finally:
-        PLANS.pop()
-
-
 def _apart(mask, call):
     return isinstance(mask.expr, Lang) and mask.expr.args is call.args
 
@@ -125,10 +84,6 @@ def _current(call, fn):
     if not ACTIVE or ACTIVE[-1] is None:
         raise RlangError(OUTSIDE, call, "across" if fn.startswith("if_") else fn)
     return ACTIVE[-1]
-
-
-def _calls(e, name):
-    return isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == name
 
 
 def _assigned(e, params, inner=False):
@@ -699,8 +654,6 @@ def _modify(sess, call, fn, data, f, keep):
 across_.unevaluated = pick_.unevaluated = where_.unevaluated = True
 
 
-def entries(trampolined):
-    return {"across": across_, "pick": pick_, "where": where_, "if_any": _if("if_any", False, _or), "if_all": _if("if_all", True, _and),
-            "cur_column": cur_column_, "group_modify": trampolined(_grouped("group_modify")),
-            "group_map": trampolined(_grouped("group_map")),
-            "group_walk": trampolined(_grouped("group_walk"), preserve_visibility=True)}
+ENTRIES = {"across": across_, "pick": pick_, "where": where_, "if_any": _if("if_any", False, _or),
+           "if_all": _if("if_all", True, _and), "cur_column": cur_column_}
+STEPS = {fn: _grouped(fn) for fn in ("group_modify", "group_map", "group_walk")}
