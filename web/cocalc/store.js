@@ -66,6 +66,8 @@ export class CocalcProjectStore {
     this.refusedShown = null;
     // (nothing of the user's was unsaved when the refusal was shown, nor refused since: see keepPlaceholder)
     this.placeholderClean = false;
+    // (the newest snapshot of the refusal kept or found unchanged)
+    this.placeholderStamp = 0;
     // (a host change since the last read: after one, a changed file always asks, never reloads silently: annex D3)
     this.hostChanged = false;
     this.state = "clean"; this.problem = null;
@@ -214,6 +216,7 @@ export class CocalcProjectStore {
     const doc = guard?.();
     if (!doc) return null;
     this.refusedDoc = structuredClone(doc);
+    this.placeholderStamp = this.stamp();
     return doc;
   }
   shown(d) {
@@ -335,15 +338,21 @@ export class CocalcProjectStore {
     return this.waitForWrite();
   }
 
-  // The refusal on the page, as asked to be saved or queued. Unchanged, or with its edits undone, it holds nothing of the
-  // user's: no edit stays counted, or the file opened next would be "clean" yet unsynced, and an older text shown for it
-  // later (#14003). With an edit on it, it is kept as the refused document.
+  // The refusal on the page, as asked to be saved or queued. Exactly as shown, or with its edits undone, it holds nothing
+  // of the user's: no edit stays counted, or the file opened next would be "clean" yet unsynced, and an older text shown
+  // for it later (#14003). With an edit on it (a setting or an attachment too), it is kept as the refused document.
   keepPlaceholder(doc, stamp) {
     if (this.state !== "refused" && !this.placeholderShown) return;
     if (this.pending && this.refusedDoc && !this.isPlaceholder(this.refusedDoc)) return;
-    if (Number.isSafeInteger(stamp) && this.documentStamp(doc, stamp) < this.newestStamp) return;
+    // (its first stamp, as documentStamp's, with writes off too: an older snapshot asked for again, late, never replaces
+    //  an edit made since)
+    if (!this.docStamps.has(doc)) this.docStamps.set(doc, Number.isSafeInteger(stamp) ? stamp : this.stamp());
+    const st = this.docStamps.get(doc);
+    if (st < this.newestStamp || st < this.placeholderStamp) return;
+    this.placeholderStamp = st;
+    const unedited = placeholderShape(doc, this.path);
     this.refusedDoc = doc; this.refusedStamp = null;
-    if (!this.placeholderShown || !this.placeholderClean || this.pending || this.inflight || this.queuedDoc || this.refusedEdited()) return;
+    if (!unedited || !this.placeholderShown || !this.placeholderClean || this.pending || this.inflight || this.queuedDoc) return;
     this.refusedDoc = null; this.savedGen = this.editGen;
     if (this.state === "dirty") this.restoreState();
   }
@@ -1249,7 +1258,7 @@ export class CocalcProjectStore {
     this.asking = null; this.askProblem = null; this.lastDisk = null;
     // A change event on the placeholder must not bring back the previous visit's clean snapshot.
     this.placeholderClean = !this.ownUnsaved();
-    if (this.writesEnabled && this.placeholderClean) this.lastDoc = null;
+    if (this.placeholderClean) this.lastDoc = null;
     this.setState(state, `Can't open ${this.label}: ${why}${detail ? ` (${detail})` : ""}.`);
     const doc = { name: base, mode: "python", cells: [{ id: placeholderId, type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
     this.refusedShown = JSON.parse(JSON.stringify(doc));
