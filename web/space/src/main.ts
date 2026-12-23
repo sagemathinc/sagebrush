@@ -2629,8 +2629,10 @@ function goToFloor(p) {
 
 // ---------------------------------------------------------------- search: full text, click to fly there
 let docs = [];
+// (a math object's program is its `code`)
+const programOf = (n) => (n.kind === "math" ? String(n.code ?? "") : "");
 function buildIndex() {
-  docs = space.nodes.map((n, i) => ({ i, title: (n.title ?? "").toLowerCase(), all: [n.title, n.summary, n.text, n.output, n.group].join("\n").toLowerCase() }));
+  docs = space.nodes.map((n, i) => ({ i, title: (n.title ?? "").toLowerCase(), all: [n.title, n.summary, n.text, programOf(n), n.output, n.group].join("\n").toLowerCase() }));
   search();
 }
 function search() {
@@ -2642,7 +2644,7 @@ function search() {
     .map((d) => ({ ...d, score: words.reduce((s, w) => s + (d.title.includes(w) ? 10 : 0) + (d.all.split(w).length - 1), 0) }))
     .sort((a, b) => b.score - a.score).slice(0, 60);
   ul.innerHTML = hits.map((h) => {
-    const nd = space.nodes[h.i], text = String(nd.text ?? "");
+    const nd = space.nodes[h.i], text = [nd.text, programOf(nd)].map((t) => String(t ?? "")).find((t) => t.toLowerCase().includes(words[0])) ?? "";
     const k = text.toLowerCase().indexOf(words[0]);
     const snip = k >= 0 ? text.slice(Math.max(0, k - 30), k + 60).replace(/\s+/g, " ") : "";
     return `<li data-i="${h.i}"><b>${esc(nd.title)}</b><span>${esc(snip)}</span></li>`;
