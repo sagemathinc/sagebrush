@@ -18,7 +18,8 @@ import { dropFolderVersions, estimate, fmtBytes, openPreview, openStorage } from
 import { SyncOwner } from "./sync-owner";
 import { readNotebooks, sidebarLine, sidebarTitle, type Notebooks, type ReadUnacked } from "./sync-panel";
 import { rowIcons, ROWICON } from "./sync-rows";
-import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere } from "./row-meta";
+import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere, staysThere } from "./row-meta";
+import { stayAsker } from "./doc-sync-switch";
 import { fileLabel, NEW_ITEMS } from "./filemenu";
 import { agentsIcon, modeSwitch } from "./mode-switch";
 import { inApp as tauriApp } from "../tauri-ipc";
@@ -550,6 +551,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (P0 #1: the documents whose content is in this browser, read at each refresh, so another device's that hasn't
   // arrived reads "on another device", and stops as soon as it is here)
   let here: { notebook: Set<string>; board: Set<string> } = { notebook: new Set(), board: new Set() };
+  // (whether this site's server leaves notebooks' contents on the device that made them: asked only once one from another
+  // device is listed, and the rows drawn again if so)
+  let stay = false;
+  const askStay = stayAsker(location.origin, (u, init) => fetch(u, init));
   // (one refresh at a time: serial-refresh.ts. An older list, answered late, never draws over a newer one, and each
   // caller's promise ends after a list read since its call)
   const refresh = serialRefresh(() => refreshOnce());
@@ -562,6 +567,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     index();
     render();
     meter(false);
+    if (ws && !stay && entries.some((e) => e.kind === "notebook" && isElsewhere(e, here))) void askStay().then((y) => { if (y && !stay) { stay = true; render(); } });
   }
   // (each folder's entries from `entries`, sorted; the open document's path)
   function index() {
@@ -601,7 +607,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const name = h("span", { className: "n", textContent: nameOf(e.path) });
     // (the name's hover: why it reads as it does, and its exact last-modified time: row-meta.ts)
     // (a project's files have no times here (its listing gives none): said so, never as 1970)
-    name.title = fileRowTitle(e, here, remote ? () => "not known" : fmtExact);
+    name.title = fileRowTitle(e, here, remote ? () => "not known" : fmtExact, stay);
     if (opts.dir) {
       const d = parentOf(e.path);
       name.classList.add("withdir");
@@ -657,6 +663,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       // (U1: a page with an editor of its own for the file, the board page's .tex)
       if (e.kind === "file" && host.openFile?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       if (e.kind === "file") { preview(e); return; }
+      // (it can't be opened here, and never arrives: said, never a click that does nothing)
+      if (stay && e.kind === "notebook" && elsewhere(e)) { say(staysThere(nameOf(e.path))); return; }
       host.open(e, ev.ctrlKey || ev.metaKey || ev.button === 1 ? "tab" : "here");
     };
     r.onauxclick = (ev) => {

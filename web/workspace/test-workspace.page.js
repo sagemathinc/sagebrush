@@ -2997,6 +2997,35 @@ async function rowWords() {
   check(W.isElsewhere({ ...nb, remote: true }, here) && !W.isElsewhere({ ...nb, ref: "nb-here", remote: true }, here) && !W.isElsewhere(nb, here), "isElsewhere: another device's whose content isn't here, only");
 }
 
+// (a site whose server doesn't sync notebooks' contents (a self-hosted one, today): another device's notebook never
+// arrives.  Its row's hover and a click say so, and nothing is opened; where it can't be told, all is as before)
+async function notebookStays() {
+  const J = JSON.stringify, real = globalThis.fetch;
+  const at = (body, status = 200) => ({ redirected: false, type: "basic", status, url: location.origin + "/api/sync/v1/status", json: async () => body });
+  const seen = {};
+  for (const [name, answer] of [["files only", () => at({ available: true })], ["synced", () => at({ available: true, public_url: location.origin })], ["not known", () => at({}, 503)]]) {
+    const w = await fresh();
+    const own = await w.create("/own.ipynb"), there = await w.create("/there.ipynb"), board = await w.create("/there.board.json");
+    for (const e of [there, board]) await rawPut(w.ws, "entries", { ...(await w.stat(e.path)), ref: "elsewhere-" + e.kind, remote: true });
+    let asked = 0;
+    globalThis.fetch = async (u, init) => String(u).endsWith("/api/sync/v1/status") ? (asked++, answer()) : real(u, init);
+    const opened = [], box = document.body.appendChild(document.createElement("div"));
+    const b = W.mountBrowser(box, { ws: w, open: (e) => void opened.push(e.path) });
+    try {
+      await b.refresh(); await b.refresh();
+      await new Promise((r) => setTimeout(r, 200));
+      const row = (p) => box.querySelector(`.frow[data-path="${p}"][data-sel]`), title = (p) => row(p)?.querySelector(".n").title.split("\n")[0];
+      row("/there.ipynb").click();
+      const said = box.querySelector(".ftoast")?.textContent ?? "";
+      row("/own.ipynb").click(); row("/there.board.json").click();
+      seen[name] = { there: title("/there.ipynb"), own: title("/own.ipynb"), board: title("/there.board.json"), said, opened: opened.join(), asked };
+    } finally { b.destroy(); box.remove(); globalThis.fetch = real; w.close(); }
+  }
+  const f = seen["files only"], words = "is only on another device: notebooks aren't synced on this site yet. To have it here, download it there and upload it here.";
+  check(f.there === "/there.ipynb " + words && f.own === "/own.ipynb" && f.said === "there.ipynb " + words && f.opened === "/own.ipynb,/there.board.json" && f.asked >= 1, "a site that syncs files only: another device's notebook says that it stays there, on its row and when clicked, and isn't opened; others are: " + J(f));
+  for (const k of ["synced", "not known"]) check(/arrives once that device syncs it/.test(seen[k].there) && seen[k].said === "" && seen[k].opened === "/there.ipynb,/own.ipynb,/there.board.json", `…${k}: as before: ` + J(seen[k]));
+}
+
 // (the coordinator's ruling on the delete-on repro's (2): the Files sidebar's sync line, once sync was used here, is never blank
 // after an off: "Turn off sync here" says "Sync off", "Delete my synced data" says "Sync off: your synced data was
 // deleted"; a device that never turned sync on says nothing.  The owner's view as the sidebar reads it (no session: no
@@ -3025,7 +3054,7 @@ async function syncLineOff() {
 }
 
 export async function run() {
-  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder]) {
+  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
     console.log(`test: ${t.name || t}`);
     try { await t(); } catch (e) { results.push([false, `${t.name} threw: ${e?.stack ?? e}`]); }
   }

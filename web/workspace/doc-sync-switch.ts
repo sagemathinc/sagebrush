@@ -155,6 +155,20 @@ export async function syncConfirmDocs(origin: string, fetchFn: typeof fetch, all
   } finally { clearTimeout(timer); }
 }
 
+/** Whether notebooks' contents stay on the device that made them, on this origin: true only where its own server says so
+ * (selfHostedAnswer's "no"); DEV's and PROD's, no, with nothing asked.  Asked once a page; while it can't be told, that is
+ * false, and asked again at most every STAY_GAP_MS. */
+export const STAY_GAP_MS = 60_000;
+export function stayAsker(origin: string, fetchFn: typeof fetch, allowed: readonly string[] = DOC_SYNC_ORIGINS, now: () => number = Date.now): () => Promise<boolean> {
+  let last: Promise<"yes" | "no" | "unknown"> | null = null, at = 0;
+  return async () => {
+    if (docSyncOrigin(origin, allowed)) return false;
+    if (last && now() - at >= STAY_GAP_MS && (await last) === "unknown") last = null;
+    if (!last) { at = now(); last = selfHostedAnswer(origin, fetchFn); }
+    return (await last) === "no";
+  };
+}
+
 /** Said on the notebook page when the journal's activation began (it can't go back) but this page couldn't go on with
  * it: the notebook stays read-only here until a reload, which opens it through the journal. */
 export const DOC_SYNC_RELOAD = "Notebook sync was turned on for this browser, but this page couldn't switch to it: reload this page to edit the notebook.";

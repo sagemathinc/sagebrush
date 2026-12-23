@@ -14,7 +14,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasSite, SITE_GENERATED_ROOTS } from "../site-dir.mts";
-import { DOC_SYNC_ORIGINS, SYNC_CONFIRM_DOCS, SYNC_CONFIRM_FILES_ONLY, SYNC_CONFIRM_MAYBE, syncConfirmDocs, selfHostedAnswer, DOC_SYNC_RELOAD, docSyncOrigin, docSyncAvailable, docSyncSelfHosted, docSyncAllowed, untilAllowed, enableDocSync, followDocSync, docSyncChannel } from "./doc-sync-switch.ts";
+import { DOC_SYNC_ORIGINS, SYNC_CONFIRM_DOCS, SYNC_CONFIRM_FILES_ONLY, SYNC_CONFIRM_MAYBE, syncConfirmDocs, selfHostedAnswer, DOC_SYNC_RELOAD, docSyncOrigin, docSyncAvailable, docSyncSelfHosted, docSyncAllowed, untilAllowed, stayAsker, STAY_GAP_MS, enableDocSync, followDocSync, docSyncChannel } from "./doc-sync-switch.ts";
 
 const here = dirname(fileURLToPath(import.meta.url)), web = join(here, "..");
 const results = [];
@@ -164,6 +164,23 @@ check(/notebooks' code and text sync too, but not their outputs/.test(SYNC_CONFI
   check((await answer({ body: { available: true } })) === "no" && (await answer({ body: { available: true, public_url: "http://other.localhost:1" } })) === "no", "selfHostedAnswer: no public_url, or another origin's: no");
   check((await answer({ body: { available: false, public_url: SELF } })) === "unknown" && (await answer({ status: 503 })) === "unknown" && (await answer({ body: null })) === "unknown", "selfHostedAnswer: this origin's but not available, a failure, no JSON: unknown");
   check((await docSyncSelfHosted(SELF, async () => reply({ body: { available: true } }))) === false && (await docSyncSelfHosted(SELF, async () => reply({ body: { available: false, public_url: SELF } }))) === false && (await docSyncSelfHosted(SELF, async () => reply())) === true, "docSyncSelfHosted is selfHostedAnswer's yes");
+}
+
+// (whether notebooks stay on the device that made them, as the Files list asks it)
+{
+  let asked = 0, t = 0, body = { available: true };
+  const status = async () => { asked++; if (!body) throw new TypeError("network"); return reply({ body }); };
+  const own = stayAsker(PROD, status);
+  check((await own()) === false && asked === 0, "stayAsker on PROD's origin: no, nothing asked");
+  const a = stayAsker(SELF, status, DOC_SYNC_ORIGINS, () => t);
+  check((await Promise.all([a(), a()])).join() === "true,true" && (t += 10 * STAY_GAP_MS, await a()) === true && asked === 1, "…a site whose status doesn't name it: yes, asked once a page: " + asked);
+  asked = 0; body = null;
+  const b = stayAsker(SELF, status, DOC_SYNC_ORIGINS, () => t);
+  check((await b()) === false && (t += STAY_GAP_MS - 1, await b()) === false && asked === 1, "…a status that can't be read: no, and not asked again within a minute: " + asked);
+  body = { available: true };
+  check((t += 1, await b()) === true && asked === 2, "…then asked again: " + asked);
+  body = { available: true, public_url: SELF };
+  check((await stayAsker(SELF, status)()) === false, "…a site that syncs notebooks: no");
 }
 
 // ---- from the sources: no reachable override
