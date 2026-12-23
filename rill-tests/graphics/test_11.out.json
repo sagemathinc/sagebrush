@@ -165,7 +165,7 @@
   {
    "id": "barplot-null",
    "status": 1,
-   "stderr": "Error in barplot.default(NULL) : 'height' must be a vector or a matrix\nCalls: print -> barplot -> barplot.default\nExecution halted\n",
+   "stderr": "Error in barplot.default(NULL) : 'height' must be a vector or a matrix\nCalls: barplot -> barplot.default\nExecution halted\n",
    "stdout": ""
   },
   {

@@ -56,7 +56,7 @@ boxplot(1:4, notch = TRUE)
 #-- boxplot-infinite-warning
 r <- boxplot(c(Inf, Inf), plot = FALSE); print(r$stats)
 #-- barplot-null
-print(barplot(NULL))
+barplot(NULL)
 #-- barplot-factor
 barplot(factor("a"))
 #-- barplot-tiny
