@@ -2,6 +2,7 @@
 // Its stylesheet and fonts are served beside this module (dist/katex/), so
 // pages elsewhere on the site (web/embed) find them too.
 import katex from "katex";
+import { newMacros, sharedMacros, unnumbered } from "./math-macros.js";
 
 let css: Promise<void> | null = null;
 /** KaTeX's stylesheet, added once: resolved once it has loaded (or failed), so math is first shown already styled. */
@@ -28,12 +29,16 @@ export function defines(name: string): boolean {
 }
 /** Each .math[data-tex] under root, typeset. `macros`: KaTeX macros to use (a chat's: agents/chat-macros.ts), copied for
  *  each formula so a \gdef in one can't leak into the next; KaTeX's own maxExpand bounds them. `tex`: each formula's
- *  source as it's rendered (a chat's: its definitions taken out, since they apply through `macros`). */
-export function typeset(root: Element, opts: { macros?: Record<string, string>; tex?: (s: string) => string } = {}) {
+ *  source as it's rendered (a chat's: its definitions taken out, since they apply through `macros`). `together` (without
+ *  `macros`): what one defines at its top level (\newcommand, \def) the later ones know. */
+export function typeset(root: Element, opts: { macros?: Record<string, string>; tex?: (s: string) => string; together?: boolean } = {}) {
   void ready();
+  const shared = newMacros();
   for (const el of root.querySelectorAll<HTMLElement>(".math[data-tex]")) {
     try {
-      katex.render(opts.tex ? opts.tex(el.dataset.tex ?? "") : el.dataset.tex ?? "", el, { displayMode: el.classList.contains("display"), throwOnError: false, output: "htmlAndMathml", ...(opts.macros ? { macros: { ...opts.macros }, maxExpand: 1000 } : {}) });
+      const tex = opts.tex ? opts.tex(el.dataset.tex ?? "") : el.dataset.tex ?? "";
+      katex.render(tex, el, { displayMode: el.classList.contains("display"), throwOnError: false, output: "htmlAndMathml", ...(opts.macros ? { macros: { ...opts.macros }, maxExpand: 1000 } : opts.together ? sharedMacros(tex, shared) : {}) });
+      if (opts.together) unnumbered(el);
     } catch {
       // left as the source text
     }
