@@ -338,7 +338,7 @@ try {
     await make("/table.csv", "n,value\n1,0.5\n");
     await rowSoon("/table.csv");
     await click(row("/table.csv"));
-    ok("SF-preview", await soon(`/table\\.csv/.test(document.querySelector('#artifacts .file-path')?.textContent ?? "") && /0\\.5/.test(document.querySelector('#artifacts').textContent)`), "a table opens beside the chat, with its rows", await toastText());
+    ok("SF-preview", await soon(`/table\\.csv/.test(document.querySelector('#artifacts .tab-wrap.on')?.textContent ?? "") && /0\\.5/.test(document.querySelector('#artifacts').innerText)`), "a table opens beside the chat, with its rows", await toastText());
   });
 
   // ---- a copy is of the same kind, by its name
