@@ -14,8 +14,9 @@ Run with a CPython that has matplotlib 3.11 and fontTools (the metrics are FreeT
     python scripts/matplotlib_text_metrics_gen.py > lib/matplotlib/_text_metrics.py
     python scripts/matplotlib_text_metrics_gen.py bold > lib/matplotlib/_text_metrics_bold.py
 
-With bold: the same tables (SIZES, KERN, POWERS) of DejaVu Sans Bold, and ADVANCES, its unhinted advances in font
-units, as scripts/matplotlib_svg_advances_gen.py's of the regular font.
+With bold: the same tables (SIZES, KERN, POWERS) of DejaVu Sans Bold; ADVANCES, its unhinted advances in font
+units, as scripts/matplotlib_svg_advances_gen.py's of the regular font; and WIDTHS, the advances and the kerning as in
+SIZES at the other whole numbers of points up to 20 (a table shrinks its cells' text a point at a time to fit them).
 """
 import sys
 
@@ -54,7 +55,7 @@ names = {cmap[ord(c)]: c for c in CHARS}
 flags = get_hinting_flag()
 
 sizes = []
-for size in SIZES:
+for size in SIZES + ([s for s in range(1, 21) if s not in SIZES] if BOLD else []):
     size = FontProperties(size=size, weight=WEIGHT).get_size_in_points()
     font = get_font(path)
     font.clear()
@@ -135,7 +136,10 @@ else:
     print("LIGATURES = %r" % (LIGATURES,))
     print("UNITS = list(%r) + LIGATURES" % CHARS)
 print("SIZES = {")
-for size, rows, kerned in sizes:
+for n, (size, rows, kerned) in enumerate(sizes):
+    if n == len(SIZES):
+        print("}")
+        print("WIDTHS = {")
     assert all(r[0] % 64 == 0 for r in rows), size
     differs = {}
     for a in UNITS:
@@ -145,6 +149,10 @@ for size, rows, kerned in sizes:
             got = kerned.get((a, b), 0)
             if got != kern_formula(a, b, size):
                 differs[(a, b)] = got
+    if n >= len(SIZES):
+        print("    %d: (%s," % (size, compact(r[0] // 64 for r in rows)))
+        print("        %r)," % (dict(sorted(differs.items())),))
+        continue
     print("    %r: (%s," % (size, compact(r[0] // 64 for r in rows)))
     print("        %s," % compact(r[1] for r in rows))
     print("        %s," % compact(r[2] for r in rows))

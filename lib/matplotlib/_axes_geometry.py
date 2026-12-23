@@ -263,11 +263,20 @@ _CB_LOCATIONS = {"left": ((1.0, 0.5), (0.0, 0.5), 0.10), "right": ((0.0, 0.5), (
                  "top": ((0.5, 0.0), (0.5, 1.0), 0.05), "bottom": ((0.5, 1.0), (0.5, 0.0), 0.15)}
 
 
+def checked_location(location, orientation=None, places=(None, "left", "right", "top", "bottom")):
+    """a colorbar's location= and orientation= checked, as matplotlib's _api.getitem_checked"""
+    for name, v, known in (("orientation", orientation, (None, "vertical", "horizontal")), ("location", location, places)):
+        if v not in known:
+            raise ValueError("%r is not a valid value for %s. Supported values are %s"
+                             % (v, name, ", ".join(repr(k) for k in known)))
+
+
 def colorbar_geometry(kw):
     """The make_axes arguments of fig.colorbar(...), as matplotlib reads them."""
     location, orientation = kw.get("location"), kw.get("orientation")
     if location is None:
-        location = {None: "right", "vertical": "right", "horizontal": "bottom"}[orientation]
+        location = {None: "right", "vertical": "right", "horizontal": "bottom"}.get(orientation, orientation)
+    checked_location(location, orientation, ("left", "right", "top", "bottom"))
     anchor, panchor, pad = _CB_LOCATIONS[location]
     if orientation is not None and orientation != ("vertical" if location in ("left", "right") else "horizontal"):
         raise TypeError("location and orientation are mutually exclusive")

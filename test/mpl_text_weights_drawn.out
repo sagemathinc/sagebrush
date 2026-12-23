@@ -18,3 +18,30 @@ colorbar horizontal True
 heatmap  4
 cleared  False
 png differs True
+minor    Only:B
+minor y  Only:B major:-
+major    Only:- major:B
+fontdict One:B
+math     <tspan font-weight="normal"><tspan font-
+cleared  Reset:-
+colorbar High:B Low:B
+columns  p:B q:-
+columns  p:- q:B
+3-D tick True
+3-D tick True
+pyplot minor x Major:--0 Minor:B45
+pyplot major x Major:-45 Minor:--0
+pyplot minor x Major:--0 Minor:B30
+pyplot major x Major:-30 Minor:--0
+pyplot now   x Major:--0 Minor:B45
+pyplot 3-D   x East:B North:B Up:R
+pyplot minor y Major:--0 Minor:B45
+pyplot major y Major:-45 Minor:--0
+pyplot minor y Major:--0 Minor:B30
+pyplot major y Major:-30 Minor:--0
+pyplot now   y Major:--0 Minor:B45
+pyplot 3-D   y East:B North:B Up:R
+turned   True
+light axes.titleweight True True
+light axes.labelweight True True
+light font.weight True True

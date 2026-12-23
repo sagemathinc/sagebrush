@@ -19,7 +19,7 @@ def cells(data, **k):
         drawn.append((str(s), float(x), float(y)))
         return text(x, y, s, **kw)
     ax.text = record
-    sns.heatmap(data, annot=True, cbar=False, fmt="g", ax=ax, **k)
+    sns.heatmap(data, **{"annot": True, "cbar": False, "fmt": "g", "ax": ax, **k})
     return sorted(drawn)
 T, F = True, False
 show("mask", cells, d, mask=pd.DataFrame([[T, F], [F, F]], index=["A", "B"], columns=["x", "y"]))
@@ -32,3 +32,36 @@ show("nan", cells, pd.DataFrame([[1., 2.], [float("nan"), 4.]], index=["A", "B"]
 show("mask other", cells, d, mask=pd.DataFrame([[T, F], [F, F]], index=["A", "B"], columns=["x", "z"]))
 show("range", cells, d, vmin=3, vmax=1)
 show("range ok", cells, d, vmin=1, vmax=1)
+# the mask's labels: sorted, found twice, an array's from 0
+def frames(c, m, i=("A", "B"), j=("A", "B"), v=((1., 2.), (3., 4.)), **k):
+    return cells(pd.DataFrame([list(r) for r in v], index=list(i), columns=list(c)),
+                 mask=pd.DataFrame([[T] + [F] * (len(m) - 1), [F] * len(m)], index=list(j), columns=list(m)), **k)
+show("reordered", frames, "ba", "ab")
+show("twice", frames, "xx", "xx")
+show("rows twice", frames, "xy", "xy", "AA", "AA")
+show("twice in the mask", frames, "xy", "xx")
+show("twice in the data", frames, "xx", "xy")
+show("twice, one in the mask", frames, "xx", "x")
+show("nan reordered", frames, "ba", "ab", v=((float("nan"), 2.), (3., 4.)))
+A = np.array([[1., 2.], [3., 4.]])
+for i, c in (([0, 1], [0, 1]), ([1, 0], [0, 1]), ([0, 1], [1, 0]), ([0, 1], ["x", "y"])):
+    show("array %r %r" % (i, c), cells, A, mask=pd.DataFrame([[T, F], [F, F]], index=i, columns=c))
+hid = np.ones((2, 2), bool)
+show("range, all masked", cells, A, mask=hid, vmin=3, vmax=1)
+show("all masked", cells, A, mask=hid)
+show("range, center", cells, A, vmin=3, vmax=1, center=2)
+def bar(**k):
+    # the colorbar's range, and the cells' text colors, which go by their fill
+    fig, ax = plt.subplots()
+    colors, text = [], ax.text
+    def record(x, y, s, **kw):
+        colors.append(kw["color"])
+        return text(x, y, s, **kw)
+    ax.text = record
+    sns.heatmap(A, annot=True, ax=ax, **k)
+    return [round(float(v), 4) for v in fig.axes[1].get_ylim()], colors
+show("range with a colorbar", bar, vmin=3, vmax=1)
+show("range with a colorbar, all masked", bar, vmin=3, vmax=1, mask=hid)
+show("colorbar", bar)
+for lo, hi in ((0, -1), (2, 2), (0, 0), (-1, -3)):
+    show("colorbar %d %d" % (lo, hi), bar, vmin=lo, vmax=hi)

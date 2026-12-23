@@ -487,6 +487,34 @@
    "new": "(self, visible=, which=, axis=, **kw=)",
    "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
    "pr": 22970
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
   }
  ]
 }

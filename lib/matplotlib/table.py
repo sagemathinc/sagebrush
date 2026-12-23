@@ -108,6 +108,10 @@ class Cell(Rectangle):
         if s == "":
             return 0.0
         _check_size(t.get_fontsize(), dpi)
+        if t._bold():
+            # (a bold one's: DejaVu Sans Bold's advances as matplotlib's Agg renderer hints them at this size)
+            from matplotlib._tight_layout import text_width
+            return text_width(s, t.get_fontsize(), dpi, True) * iw
         return 0.6 * t.get_fontsize() / 72.0 * dpi * max(len(u) for u in s.split("\n")) * iw
 
     def get_required_width(self, dpi, iw, ix=0.0):
@@ -154,9 +158,10 @@ class Cell(Rectangle):
 
     def auto_set_font_size(self, dpi, iw, ix=0.0):
         """Shrink the font size until the text fits the cell's width (at least 1), as matplotlib's: returns it."""
-        if not self._builtin_measure():
-            return self._auto_set_font_size_steps(dpi, iw, ix)
         fontsize = self.get_fontsize()
+        # (a bold text's hinted widths needn't grow with the size: matplotlib's loop itself, for the sizes used)
+        if not self._builtin_measure() or (fontsize <= 1000 and self._text._bold()):
+            return self._auto_set_font_size_steps(dpi, iw, ix)
         width = self.get_width()
         required = self.get_required_width(dpi, iw, ix)
         if not (fontsize > 1 and required > width):

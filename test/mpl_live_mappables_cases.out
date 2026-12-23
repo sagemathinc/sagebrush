@@ -172,3 +172,92 @@ minvalue must be less than or equal to maxvalue
 [3.6, 4.4, 3.6, 4.4, 3.6, 4.4]
 [-0.1, 0.1, -0.1, 0.1, -0.1, 0.1] [[0.127568, 0.566949, 0.550556, 1.0], [0.127568, 0.566949, 0.550556, 1.0], [0.127568, 0.566949, 0.550556, 1.0]]
 [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0] [-1.0, 1.0]
+== scatter_values_copied
+#000000 #ffffff
+== bar_turned_round
+[10.0, 0.0]
+[20.0, 0.0]
+== bar_new_norm_scaled
+(2.0, 8.0) #440154 #fde724 lim 2 8  range 2 8  scale linear  ticks 2 3 4 5 6 7 8
+(2.0, 8.0)
+(1.0, 8.0) #46317e #fde724 lim 1 8  range 1 8  scale linear  ticks 1 2 3 4 5 6 7 8
+(1.0, 8.0)
+(2.0, 8.0) #440154 #fde724 lim 2 8  range 2 8  scale log  ticks 
+(2.0, 8.0)
+== canvas_draw_scales
+(2.0, 8.0)
+ValueError: minvalue must be less than or equal to maxvalue
+(2.0, 8.0)
+ValueError: minvalue must be less than or equal to maxvalue
+== contour_autoscaled
+(0.5, 1.5) [0.5, 1.5] #440154 #fde725
+== contour_colors_then_colormap
+NoNorm (0.0, 2.0) 2 [0, 1]
+#00ff00 #ffff00
+== contour_colors_for_the_ends
+both #000000 #ff0000 #0000ff #ffffff #000000 #ffffff  0.700
+min #000000 #ff0000 #000000  0.733
+max #000000 #ff0000 #ff0000  0.733
+both #ff0000 #0000ff #ff0000 #0000ff  0.700
+min #ff0000 #0000ff #ff0000  0.733
+max #ff0000 #0000ff #0000ff  0.733
+both #ff0000 #0000ff #ff0000 #0000ff  0.700
+min #ff0000 #0000ff #00ff00 #ff0000  0.733
+max #ff0000 #0000ff #00ff00 #00ff00  0.733
+== contour_one_rgb_color
+#ff0000
+== contour_colormap_alpha_and_ends
+#ff0000/0.50 #0000ff/0.25
+#00ff00 #0000ff #ffff00
+== scatter_values_taken_away
+#1f77b4 None
+#1f77b4
+== scatter_wrong_values
+ValueError: Collections can only map rank 1 arrays
+(0, 4) 0
+ValueError: Data array shape, (3,) is incompatible with alpha array shape, (2,). This can occur with the deprecated behavior of the "flat" shading option, in which a row and/or column of the data array is dropped.
+== scatter_scaled_without_left_out
+(0.0, 1.0)
+(0.0, 1.0)
+== scatter_bad_color
+#ff0000 #00ff00
+== scatter_left_out_restored
+#440154 #21918c #fde725 #440154 #21918c #fde725
+#440154 #21918c #fde725 #ff0000 #00ff00 #0000ff
+#440154/0.20 #21918c/0.40 #fde725/0.60 #440154/0.20 #21918c/0.40 #fde725/0.60
+#440154 #21918c #fde725 #440154 #21918c #fde725
+== scatter_boundaries
+#ff0000 #00ff00
+== image_colors_in_range
+uint8 [[[255, 0, 42]]] [0, 255]
+[[[1.0, 0.0, 0.2]]]
+ValueError: zero-size array to reduction operation minimum which has no identity
+TypeError: Image data of dtype complex128 cannot be converted to float
+== image_hidden_stays_hidden
+0
+0
+== bar_ends_follow
+#440154 #fde725  0.700
+#123456 #654321  0.700
+0.764
+#ff0000 #0000ff  0.385
+== callback_connected_twice
+True 1
+== image_alpha_of_each_cell
+[[0.5, 0.0]]
+80 00
+TypeError: alpha must be a float, two-dimensional array, or None
+TypeError: alpha must be numeric or None, not a string
+ValueError: alpha must be between 0 and 1, inclusive, but min is 0.5, max is 2.0
+ValueError: alpha (2) is outside 0-1 range
+== image_norm_kept_with_colors
+True (0.0, 10.0) #440154 #482374
+== image_written_in_place
+#fde724 #fde724 #fde724 #fde724
+== image_boundaries_and_bad
+#00ff00 #0000ff
+== image_all_nan_bar
+[-0.1, 0.1]
+== bar_boundaries_to_plain_and_back
+lim 0 8  range 0 8  scale linear  ticks 0 1 2 3 4 5 6 7 8
+0 8 0 2 8 neither

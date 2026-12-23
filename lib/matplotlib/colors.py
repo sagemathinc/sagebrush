@@ -529,12 +529,17 @@ class _Callbacks:
     def connect(self, signal, func):
         self._check(signal)
         owner = getattr(func, "__self__", None)
-        cid, self._n = self._n, self._n + 1
         if owner is None or not hasattr(func, "__func__"):
-            self._fns[cid] = (None, func)
+            entry = (None, func)
         else:
             import weakref
-            self._fns[cid] = (weakref.ref(owner), func.__func__)
+            entry = (weakref.ref(owner), func.__func__)
+        # (one connected already keeps its number, and is called once, as matplotlib's)
+        for cid, kept in self._fns.items():
+            if kept == entry:
+                return cid
+        cid, self._n = self._n, self._n + 1
+        self._fns[cid] = entry
         return cid
 
     def disconnect(self, cid):

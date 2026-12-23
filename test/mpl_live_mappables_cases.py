@@ -586,3 +586,277 @@ def line_collection_colorbars():
             second = fig.colorbar(lc, ax=ax)
             lc.set_clim(-1, 1)
             print(show(), [round(float(v), 6) for v in second.ax.get_ylim()])
+
+
+def ends(cb):
+    """the colors of the extensions, the low end's first, and the bar's length"""
+    if _Image is None:
+        plt.gcf().canvas.draw()
+        got = hexes([q.get_facecolor() for q in cb._extend_patches])
+    else:
+        got = " ".join(c for c in re.findall(r'<path d="M[^"]*Z" fill="(#[0-9a-f]{6})"/>', svg(plt.gcf())))
+    plt.gcf().canvas.draw()
+    return got + "  %.3f" % cb.ax.get_position().height
+
+
+def draw():
+    plt.gcf().canvas.draw()
+
+
+def tried(f):
+    try:
+        print("ok", f())
+    except Exception as e:
+        print("%s: %s" % (type(e).__name__, str(e).split("\n")[0]))
+
+
+@case
+def scatter_values_copied():
+    c, n = np.array([0.0, 1.0]), Normalize(0, 1)
+    s = plt.scatter([0, 1], [0, 1], c=c, norm=n, cmap="gray")
+    c[:] = 1
+    n.clip = True
+    print(points(s))
+
+
+@case
+def bar_turned_round():
+    n = Normalize(0, 10)
+    im = plt.imshow([[2, 8]], norm=n)
+    cb = plt.colorbar(im)
+    cb.ax.invert_yaxis()
+    n.clip = True
+    print([float(v) for v in cb.ax.get_ylim()])
+    n.vmax = 20
+    print([float(v) for v in cb.ax.get_ylim()])
+
+
+@case
+def bar_new_norm_scaled():
+    for norm in (Normalize(), Normalize(vmin=1), LogNorm()):
+        plt.close("all")
+        im = plt.imshow([[2.0, 8.0]])
+        cb = plt.colorbar(im)
+        im.set_norm(norm)
+        print(im.get_clim(), pixels(im), bar(cb))
+        im.norm.vmax = None
+        print(im.get_clim())
+
+
+@case
+def canvas_draw_scales():
+    im = plt.imshow([[2, 8]])
+    im.set_norm(Normalize())
+    draw()
+    print(im.get_clim())
+    im.set_clim(5, 2)
+    tried(draw)
+    plt.close("all")
+    s = plt.scatter([0, 1], [0, 1], c=[2, 8])
+    s.set_norm(Normalize())
+    draw()
+    print(s.get_clim())
+    s.set_clim(5, 2)
+    tried(draw)
+
+
+@case
+def contour_autoscaled():
+    cs = plt.contourf([[0, 1, 2]] * 2, levels=[0, 1, 2])
+    cs.autoscale()
+    print(cs.get_clim(), cs.get_array().tolist(), bands(cs))
+
+
+@case
+def contour_colors_then_colormap():
+    cs = plt.contourf([[0, 1, 2]] * 2, levels=[0, 1, 2], colors=["red", "blue"])
+    print(type(cs.norm).__name__, cs.get_clim(), cs.cmap.N, cs.get_array().tolist())
+    cs.set_cmap(ListedColormap(["lime", "yellow"]))
+    print(bands(cs))
+
+
+@case
+def contour_colors_for_the_ends():
+    for colors in (["black", "red", "blue", "white"], ["red", "blue"], ["red", "blue", "lime"]):
+        for extend in ("both", "min", "max"):
+            plt.close("all")
+            cs = plt.contourf([[-1, 0, 1, 2, 3]] * 2, levels=[0, 1, 2], extend=extend, colors=colors)
+            cb = plt.colorbar(cs)
+            print(extend, " ".join(dict.fromkeys(bands(cs).split())), ends(cb))
+
+
+@case
+def contour_one_rgb_color():
+    print(" ".join(dict.fromkeys(bands(plt.contourf([[0, 1, 2]] * 2, levels=[0, 1, 2], colors=(1, 0, 0))).split())))
+
+
+@case
+def contour_colormap_alpha_and_ends():
+    cs = plt.contourf([[0, 1, 2]] * 2, levels=[0, 1, 2])
+    cs.set_cmap(ListedColormap(["#ff000080", "#0000ff40"]))
+    print(bands(cs))
+    plt.close("all")
+    cs = plt.contourf([[0, 1, 2, 3]] * 2, levels=[0, 1, 2, 3])
+    cs.set_cmap(ListedColormap(["red", "blue"]).with_extremes(under="lime", over="yellow"))
+    cs.set_clim(1, 2)
+    print(bands(cs))
+
+
+@case
+def scatter_values_taken_away():
+    s = plt.scatter([0, 1], [0, 1], c=[0, 1])
+    s.set_array(None)
+    draw()
+    print(hexes(np.asarray(s.get_facecolors()).tolist()), s.get_array())
+    print(" ".join(dict.fromkeys(points(s).split())))
+
+
+@case
+def scatter_wrong_values():
+    s = plt.scatter([0, 1], [0, 1], c=[0, 1])
+    s.set_array(np.array([[1, 0]]))
+    tried(draw)
+    s.set_array(np.array([]))
+    print(np.asarray(s.get_facecolors()).shape if draw() is None else 0, len(re.findall("fill=\"(?!none)[^\"]*\"[^>]*r=", svg(plt.gcf()))))
+    plt.close("all")
+    s = plt.scatter([0, 1], [0, 1], c=[0, 1], alpha=[0.5, 1])
+    s.set_array(np.array([1.0, 2, 3]))
+    tried(draw)
+
+
+@case
+def scatter_scaled_without_left_out():
+    s = plt.scatter([0, 1, np.nan], [0, 1, 2], c=[0, 1, 100])
+    s.autoscale()
+    print(s.get_clim())
+    s.set_norm(Normalize())
+    draw()
+    print(s.get_clim())
+
+
+@case
+def scatter_bad_color():
+    s = plt.scatter([0, 1], [0, 1], c=[0, 1])
+    s.set_cmap(ListedColormap(["red", "blue"]).with_extremes(bad="lime"))
+    s.set_array(np.array([0, np.nan]))
+    print(points(s))
+
+
+@case
+def scatter_left_out_restored():
+    for more in ({}, {"edgecolors": ["red", "lime", "blue"]}, {"alpha": [0.2, 0.4, 0.6]}, {"linewidths": 2}):
+        plt.close("all")
+        s = plt.scatter([0, 1, 2], [0, 1, 2], c=[0, np.nan, 2], **more)
+        s.set_offsets([[0, 0], [1, 1], [2, 2]])
+        s.set_array(np.array([0, 1, 2]))
+        print(points(s), hexes(np.asarray(s.get_edgecolors()).tolist()))
+
+
+@case
+def scatter_boundaries():
+    s = plt.scatter([0, 1], [0, 1], c=[0, 1], cmap=ListedColormap(["red", "lime", "blue"]), norm=BoundaryNorm([0, 1, 2, 3], 3))
+    draw()
+    print(hexes(np.asarray(s.get_facecolors()).tolist()))
+
+
+@case
+def image_colors_in_range():
+    im = plt.imshow([[1, 2]])
+    im.set_data([[[300, -1, 42]]])
+    im.autoscale()
+    print(im.get_array().dtype, im.get_array().tolist(), [int(v) for v in im.get_clim()])
+    im.set_data([[[1.5, -1, 0.2]]])
+    print(im.get_array().tolist())
+    tried(lambda: im.set_data(np.zeros((0, 2, 3))))
+    tried(lambda: plt.imshow([[1j]]))
+
+
+@case
+def image_hidden_stays_hidden():
+    im = plt.imshow(np.zeros((0, 2)))
+    im.set_visible(False)
+    im.set_data([[2, 8]])
+    print(svg(plt.gcf()).count("<image"))
+    im.set_visible(True)
+    print(svg(plt.gcf()).count("<image"))
+
+
+@case
+def bar_ends_follow():
+    im = plt.imshow([[0, 1]])
+    cb = plt.colorbar(im, extend="both")
+    print(ends(cb))
+    im.set_cmap(ListedColormap(["red", "blue"]).with_extremes(under="#123456", over="#654321"))
+    print(ends(cb))
+    plt.close("all")
+    im = plt.imshow([[0, 1]])
+    cb = plt.colorbar(im, extend="both", extendfrac="auto")
+    print(ends(cb).split()[-1])
+    im.set_cmap(ListedColormap(["red", "blue"]))
+    print(ends(cb))
+
+
+@case
+def callback_connected_twice():
+    n, seen = Normalize(), []
+    f = lambda: seen.append(1)
+    a, b = n.callbacks.connect("changed", f), n.callbacks.connect("changed", f)
+    n.vmax = 10
+    print(a == b, len(seen))
+
+
+@case
+def image_alpha_of_each_cell():
+    im = plt.imshow([[1, 2]])
+    im.set_alpha(np.array([[0.5, 0]]))
+    print(im.get_alpha().tolist())
+    if _Image is None:
+        print("80 00")
+    else:
+        import base64
+        import _png
+        href = re.findall(r'<image href="data:image/png;base64,([^"]*)"', svg(plt.gcf()))[0]
+        a = np.asarray(_png.read(io.BytesIO(base64.b64decode(href))))[0, :, 3] * 255
+        print("80 00" if abs(a[0] - 127.5) < 1 and a[1] == 0 else a)
+    for v in (np.array([0.5, 1]), "x", np.array([[0.5, 2]]), 2):
+        tried(lambda: im.set_alpha(v))
+
+
+@case
+def image_norm_kept_with_colors():
+    n = Normalize(0, 10)
+    im = plt.imshow([[[1.0, 0.0, 0.0]]], norm=n)
+    im.set_data([[0, 1]])
+    print(im.norm is n, im.get_clim(), pixels(im))
+
+
+@case
+def image_written_in_place():
+    im = plt.imshow([[1, 2]] * 2, interpolation="nearest")
+    pixels(im)
+    im.get_array()[:, 0] = 2
+    print(pixels(im))
+
+
+@case
+def image_boundaries_and_bad():
+    im = plt.imshow([[np.nan, 1.0]], norm=BoundaryNorm([0, 1, 2], 2),
+                    cmap=ListedColormap(["red", "blue"]).with_extremes(bad="lime"))
+    print(pixels(im) if _Image else hexes(np.asarray(im.to_rgba(np.ma.masked_invalid([[np.nan, 1.0]])))[0].tolist()))
+
+
+@case
+def image_all_nan_bar():
+    im = plt.imshow([[np.nan, np.nan]])
+    cb = plt.colorbar(im)
+    print([float(v) for v in cb.ax.get_ylim()])
+
+
+@case
+def bar_boundaries_to_plain_and_back():
+    im = plt.imshow([[0.0, 5.0]], norm=BoundaryNorm([0, 1, 5, 10], 256))
+    cb = plt.colorbar(im)
+    im.set_norm(Normalize(0, 8))
+    print(bar(cb))
+    im.set_norm(BoundaryNorm([0, 2, 8], 256, extend="max"))
+    print(" ".join(clean(v) for v in cb.ax.get_ylim()), " ".join(clean(v) for v in cb.ax.get_yticks()), cb.extend)

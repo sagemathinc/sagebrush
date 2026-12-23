@@ -34,15 +34,15 @@ def _tables(bold):
     if not _BOLD:
         from matplotlib import _text_metrics_bold as B
         _BOLD.append(({round(k, 6): v for k, v in B.SIZES.items()}, B.SIZES, B.KERN,
-                      {round(k, 6): v for k, v in B.POWERS.items()}))
-    return _BOLD[0]
+                      {round(k, 6): v for k, v in B.POWERS.items()}, B.WIDTHS))
+    return _BOLD[0][:4]
 
 
 def text_metrics(s, size, dpi, bold=False):
     """(width, ascent, descent) in pixels of one line of text, as matplotlib's Agg renderer measures it
     (get_text_width_height_descent): the sum of its characters' (and ligatures') hinted advances and the kerning
     between them, and the highest and lowest ink. At a size and dpi the table doesn't have, the 10 pt metrics scaled,
-    which are within a pixel or so; a character it doesn't have is measured as a digit. A no-break space is a space
+    which are within a pixel or so (a bold text's width at a whole number of points up to 20 is Agg's: WIDTHS); a character it doesn't have is measured as a digit. A no-break space is a space
     (DejaVu Sans gives them one advance; the SVG writes kept spaces as no-break ones, #13693). bold: in DejaVu Sans
     Bold."""
     by_size, sizes, kern, _ = _tables(bold)
@@ -51,6 +51,7 @@ def text_metrics(s, size, dpi, bold=False):
     table = by_size.get(key)
     # (a size the table has: its own, as the formula for kerning was checked at; 11.999999999999998 is 12)
     ppem = (key if table is not None else size * dpi / M.DPI) * M.DPI / 72.0
+    widths = _BOLD[0][4].get(key) if bold and table is None else None
     w, a, d, prev = 0, None, None, None
     for u in _units(s):
         i = _INDEX.get(u)
@@ -60,14 +61,22 @@ def text_metrics(s, size, dpi, bold=False):
             # (a size the table lacks: the unit at 10 pt, scaled; a character it lacks: as '0', the typical digit)
             k, ten, j = ppem / (10.0 * M.DPI / 72.0), sizes[10.0], _INDEX["0"] if i is None else i
             adv, asc, des = round(ten[0][j] * 64 * k), round(ten[1][j] * k), round(ten[2][j] * k)
+            if widths is not None and i is not None:
+                adv = widths[0][i] * 64
         if prev is not None:
-            kv = table[3].get((prev, u)) if table is not None else None
+            kv = (table[3].get((prev, u)) if table is not None else widths[1].get((prev, u)) if widths is not None
+                  else None)
             w += kv if kv is not None else round(kern.get(prev + u, 0) * ppem * 64 / M.UPM)
         w += adv
         a = asc if a is None else max(a, asc)
         d = des if d is None else max(d, des)
         prev = u
     return w / 64.0, (a or 0) / 64.0, (d or 0) / 64.0
+
+
+def text_width(s, size, dpi, bold=False):
+    """The width in pixels of a text's widest line, as matplotlib's Agg renderer measures it."""
+    return max(_measure(line, size, dpi, bold)[0] if line else 0.0 for line in s.split("\n"))
 
 
 def _line_extents(s, size, dpi, bold=False):
@@ -189,7 +198,8 @@ def axes_tight_bbox(ax, dpi):
         if ax.get("xminor") and ax["xminor_labels"]:
             # (the minor labels under their shorter ticks, turned their own angle)
             ym = y0 - (ax["xminor_len"] + ax["xminor_pad"]) * pt
-            xl += [b for b in (text_box(t, size, dpi, px, ym, "center", "top", ax["xminor_rot"], bold=ax.get("xtick_bold", False)) for px, t in ax["xminor"] if t)
+            xl += [b for b in (text_box(t, size, dpi, px, ym, "center", "top", ax["xminor_rot"],
+                                        bold=ax.get("xminor_bold", False)) for px, t in ax["xminor"] if t)
                    if b is not None]
         boxes = [b for b in xl if _sized(b)]
         if ax["xlabel"]:
@@ -209,7 +219,7 @@ def axes_tight_bbox(ax, dpi):
         if ax.get("yminor") and ax["yminor_labels"]:
             xm = x1 + (ax["yminor_len"] + ax["yminor_pad"]) * pt if right else x0 - (ax["yminor_len"] + ax["yminor_pad"]) * pt
             yl += [b for b in (text_box(t, size, dpi, xm, py, "left" if right else "right", "center_baseline", ax["yminor_rot"],
-                                        bold=ax.get("ytick_bold", False))
+                                        bold=ax.get("yminor_bold", False))
                                for py, t in ax["yminor"] if t) if b is not None]
         ybox = [b for b in yl if _sized(b)]
         if ax["ylabel"] and right:
@@ -369,6 +379,7 @@ def _layout_input(ax, dpi):
         xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
         xtick_size=xtick, ytick_size=ytick,
         xtick_bold=ax._tick_weight("x") == "bold", ytick_bold=ax._tick_weight("y") == "bold",
+        xminor_bold=ax._tick_weight("x", "minor") == "bold", yminor_bold=ax._tick_weight("y", "minor") == "bold",
         xlabel_bold=ax._label_bold("x"), ylabel_bold=ax._label_bold("y"), title_bold=ax._title_bold(),
         xrot=xrot, yrot=yrot,
         xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
