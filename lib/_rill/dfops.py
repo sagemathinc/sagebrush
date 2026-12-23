@@ -883,13 +883,16 @@ def _on_list(sess, name, f, e, args):
 
 
 def _droplevels(sess, name, f, e, args):
-    """droplevels(x, except =, exclude =) of a data frame: each factor's, but the columns except picks."""
+    """droplevels(x, except =, exclude =) of a data frame: each factor's, but the columns except picks
+    (?droplevels; rill-tests/fac/test_17.R)."""
     df = args[0][1]
     kept, more = (), []
     for k, v in args[1:]:
         if k == "except" and isinstance(v, RVector) and not v.attrs and None not in v.data and \
                 (v.type == "character" or v.type in ("integer", "double") and all(p >= 1 for p in v.data)):
             names = _names(df)
+            if v.type != "character" and any(int(p) > len(names) for p in v.data):
+                raise NotSupported("droplevels(except =) with a number past the columns")
             kept = {names.index(p) for p in v.data if p in names} if v.type == "character" else {int(p) - 1 for p in v.data}
         elif k == "exclude":
             more.append((k, v))

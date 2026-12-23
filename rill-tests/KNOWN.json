@@ -1439,6 +1439,21 @@
    "class": "internal-call",
    "reason": "R's header is a call that range() makes itself; Rill gives the message without one (design/rill.md §14, Condition calls)",
    "sha256": "4056e1671bc8932bb595bac455a4b643484006e045626d9139a8cb0eafd3e514"
+  },
+  "rill-tests/fac/test_17.R#droplevels-except-past-the-columns-refused": {
+   "class": "not-implemented",
+   "reason": "droplevels(except =) with a number past the columns: refused (B)",
+   "sha256": "62898d4e41e8274fa4f4b4c8b0c27210371fae937332d302c11221f98dafee0d"
+  },
+  "rill-tests/math/test_32.R#zapsmall-data-frame-refused": {
+   "class": "not-implemented",
+   "reason": "zapsmall() of a data frame: refused (B)",
+   "sha256": "23b6ec0659b081ff62dc50ac81b29aa496f7b1b0f4ba77146a6b23218d8e7df2"
+  },
+  "rill-tests/group/test_5.R#ave-recycling-warnings": {
+   "class": "not-implemented",
+   "reason": "withCallingHandlers() (B)",
+   "sha256": "6120a006aa8f5faae89ede18a723e6ad581806f6c1eeb98204d7bc86ec0636e0"
   }
  },
  "format": 1

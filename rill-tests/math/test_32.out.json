@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "zapsmall-logarithm-not-rounded-down",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 0 0\n"
+  },
+  {
+   "id": "zapsmall-infinite-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   12 -Inf    0\n"
+  },
+  {
+   "id": "zapsmall-data-frame-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 0\n"
+  }
+ ],
+ "file": "rill-tests/math/test_32.R",
+ "format": "rill-out",
+ "v": 1
+}

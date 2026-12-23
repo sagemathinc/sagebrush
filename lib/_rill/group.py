@@ -349,6 +349,8 @@ def _interaction_options(run, vals, count, call, inner):
 
 
 # ---------------------------------------------------------------- split and unsplit
+# (which arguments are read and in what order, the parts' recycling, types and names, for interaction(), split(),
+# unsplit(), by() and ave(): ?split, ?interaction, ?by, ?ave and rill-tests/group/test_5.R)
 
 def _split(run, args):
     vals, rest = _args(args, ("x", "f", "drop", "sep", "lex.order"))

@@ -141,7 +141,7 @@ def used_levels(codes, levels):
 
 def droplevels(sess, call, args):
     """droplevels(x, exclude =): a factor without the levels no element has, the rest in their order; an element whose
-    level is one of the strings exclude is missing."""
+    level is one of the strings exclude is missing (?droplevels; rill-tests/fac/test_17.R)."""
     x = _arg(args, "x")
     if not is_factor(x):
         raise NotSupported("droplevels() of this kind of value")
