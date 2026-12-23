@@ -1,0 +1,52 @@
+float 7.0
+float 5.551115123125783e-17
+float 4.440892098500626e-16
+float 1.1102230246251563e-16
+float 0.0
+float 1e-323
+float -0.0
+float 5e-324
+float 1.112536929253601e-308
+float 2.2250738585072014e-308
+OverflowError: overflow in fma
+float 1.7976931348623157e+308
+OverflowError: overflow in fma
+float 1.7976931348623157e+308
+OverflowError: overflow in fma
+float -inf
+float inf
+float 1.0
+float 0.0
+float -0.0
+float -5e-324
+float 0.0
+float 0.0
+float 0.0
+float -0.0
+float 0.0
+ValueError: invalid operation in fma
+ValueError: invalid operation in fma
+float nan
+float nan
+float nan
+float inf
+float inf
+float 9007199254740992.0
+float 5.0
+OverflowError: int too large to convert to float
+TypeError: must be real number, not str
+TypeError: must be real number, not NoneType
+TypeError: must be real number, not complex
+TypeError: fma expected 3 arguments, got 2
+TypeError: math.fma() takes no keyword arguments
+int 0
+int 5
+int -7
+int 9007199254740992
+int 9007199254740993
+int -9223372036854775808
+int 1000000000000000000000000000000
+int 1
+int 3
+int 1180591620717411303424
+bad 0
