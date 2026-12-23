@@ -70,3 +70,27 @@ for w in ("x", "y", "z", "l", "x2"):
 val("lab", lambda: (P.figure(label=3), P.get_figlabels(), P.figure("3").number, P.gcf().get_label())[1:]); val("lab none", lambda: (P.subplots(label=None), P.get_figlabels())[1]); val("lab f", lambda: (P.figure(label=None), P.get_figlabels())[1]); val("lab set", lambda: (P.figure().set_label(5), P.get_figlabels())[1])
 val("full", lambda: (lambda f: (lambda a: (a.set_title("c"), (lambda b: (a is b, len(f.axes), b.get_title()))(P.subplot(111, title="A")))[1])(f.add_axes([0, 0, 1, 1], title="A")))(P.figure()))
 val("full2", lambda: (lambda f: (lambda a: P.subplot(111) is a)(f.add_axes([0, 0, 1, 1])))(P.figure())); val("proj none", lambda: (lambda a: P.subplot(111, projection=None) is a)(P.subplots()[1])); val("proj none2", lambda: (lambda a: P.subplot(111, projection=None) is a)(P.subplot(111)));  val("proj none3", lambda: (lambda a: P.subplot(111, projection=None) is a)(P.subplot(111, projection=None)))
+zv = np.array([np.arange(1., 12.)] * 100).T * 9  # (rows that differ: the Y copied too)
+def muty():
+    x, y = np.arange(1., 101.), np.arange(1., 12.)
+    return px(lambda a: a.set_yscale("log"), (x, y, zv), mut=lambda: y.__setitem__(slice(None), y * 10), levels=[0, 30, 60, 100])
+val("mut y rows", muty)
+# an Axes that autoscales a shared axis gives it to the others, whose own view is read then, their other axis too
+sct = lambda a: a.scatter([2, 6], [4, 12]); fb = lambda a: a.fill_between([2, 6], [4, 12]); qv = lambda a: a.quiver([2, 6], [4, 12], [1, 1], [1, 2])
+G = dict(sharex=lambda: P.subplots(2, 1, sharex=True)[1], sharey=lambda: P.subplots(1, 2, sharey=True)[1], twinx=lambda: (lambda a: (a, a.twinx()))(P.gca()), both=lambda: P.subplots(1, 2, sharex=True, sharey=True)[1])
+C = dict(sct=sct, fb=fb, qv=qv, cf=cf, gx=gx, gy=gy, sx=sx, sy=lambda a: a.set_ylim(1, 9), lg=lg, lgy=lambda a: a.set_yscale("log"), im=im, at=at, av=lambda a: a.autoscale_view(), iv=iv, p2=p2, sxe=lambda a: a.set_xlim(3, 5, emit=False), avx=lambda a: a.autoscale_view(scaley=False))
+def lim(a, b): return [r(q.get_xlim()) + r(q.get_ylim()) for q in (a, b)]
+for g, mk in G.items():
+    for n, f in C.items():
+        for q in (0, 1):
+            def go():
+                a, b = mk(); p1(a); f(b)
+                if q: p2(a)
+                a.autoscale(False); return lim(a, b)
+            val("read %s %s %d" % (g, n, q), go)
+def mar(first, frz):
+    f, (a, b) = P.subplots(2, 1, sharex=True, sharey=True); p1(a); a.set(xmargin=.2); [a, b][first].get_xlim(); p2(b); [a, b][frz].set(autoscale_on=False); return r([a, b][frz].get_xlim()), lim(a, b)
+for i in (0, 1):
+    for j in (0, 1): val("mar %d%d" % (i, j), lambda: mar(i, j))
+for k in ("polar", "projection"):
+    for v in (False, None): val("reuse %s %s" % (k, v), lambda: (lambda a: (P.subplot(111, **{k: v}) is a, len(P.gcf().axes)))(P.subplots()[1]))

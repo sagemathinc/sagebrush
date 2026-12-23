@@ -46,12 +46,18 @@ def _shown(ax, a):
     was = ax.__dict__.get("_seen", {}).get(a)
     if was is None:
         return (0.0, 1.0)
+    by, was = was
     now = [(g, g._prims, g._opts) for g, _, _ in was]
+    first = ax._group(a)[0].__dict__
+    shared = first.get("_shared_view_" + a)
     try:
         for g, g._prims, g._opts in was:
             pass
-        r = ax._panel().ranges(500, 400)
+        # (the shared view, with the margins of the Axes that read it, unless this one has limits of its own)
+        own = by not in ax._group(a) or ax._opts.get(a + "min") is not None or not by._autoscale_on(a)
+        r = (ax if own else by)._panel().ranges(500, 400)
     finally:
+        first["_shared_view_" + a] = shared
         for g, g._prims, g._opts in now:
             pass
     return r[:2] if a == "x" else r[2:4]
