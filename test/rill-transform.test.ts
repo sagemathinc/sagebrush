@@ -52,16 +52,19 @@ const MORE: [string, string, string, number][] = [
   "[1] \"A\" \"B\"\n",
   "",
   0
+ ],
+ // (R's message; its header names a call of its own code, so Rill gives the message alone)
+ [
+  "print(transform(data.frame(x=integer(0)),y=1:3))\n",
+  "",
+  "Error: arguments imply differing number of rows: 0, 3\n",
+  1
  ]
 ];
 const REFUSED: [string, string][] = [
  [
   "x <- 10; f <- function(y) transform(data.frame(x=1:2),z=y); print(f(x+1)$z)\n",
   "transform() called inside a user closure"
- ],
- [
-  "print(transform(data.frame(x=integer(0)),y=1:3))\n",
-  "transform() with a value whose length doesn't fit the rows"
  ],
  [
   "print(rownames(transform(data.frame(x=1:2),row.names=c(\"a\",\"b\"))))\n",

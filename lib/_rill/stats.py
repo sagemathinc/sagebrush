@@ -594,6 +594,9 @@ def _ranks(vals):
 def _pair_values(v, which, call):
     if isinstance(v, list):
         return v
+    if isinstance(v, RList) and v.attrs and "row.names" in v.attrs:
+        # (R makes a matrix of it: cor(d, y) is each column's correlation with y)
+        raise NotSupported("cor() and cov() of a data frame and another value")
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
         raise RError("'%s' must be numeric" % which, call)
     if v.attrs and set(v.attrs) - {"names"}:

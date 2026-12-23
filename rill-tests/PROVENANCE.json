@@ -1611,6 +1611,11 @@
    "cases": 8,
    "out_sha256": "dca28aca4b5515965906fc5b283cf12c5cbf6ec46fa9704641f94d2951c64a89",
    "r_sha256": "c0ea378b25bbce97d25c41e15e268a87787ed479e7db0b0501dd4245f3216ce6"
+  },
+  "rill-tests/df/test_79.R": {
+   "cases": 9,
+   "out_sha256": "04b4d80a42a812180abac34a644a36364f23a5053572d6bb3eadfc633b84a4f9",
+   "r_sha256": "0e3999fc6dd722b36696cc073a32a48bbf386650fc25dec19d4d25ae68f14b4f"
   }
  },
  "format": "rill-provenance",
