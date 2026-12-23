@@ -312,7 +312,7 @@ for out, err, *second in json.loads(sys.argv[2]):
     ["", "checking Error in inner(zz) : bad\nCalls: foo -> inner\nExecution halted\n", "checking Error: bad\nExecution halted\n"],
     ["", "Warning message:\nIn inner(zz) : one\ntwo\n", "Warning message:\none\ntwo \n"],
     // (the program's names in another call; R's assignment to a copy, where the program assigns nothing)
-    ["", 'Error in foo("x", 1 + 3) : bad\n', 'Error in foo("x", 1 + 3) : bad\n'],
+    ["", 'Error in foo("x", 1 + 3) : bad\n', "Error: bad\n"],
     ["", "Error in foo(inner) : bad\n", "Error: bad\n"], ["", "Error in x + 2i : bad\n", "Error: bad\n"],
     ["", "Error in `names<-`(`*tmp*`, value = zz) : bad\nCalls: foo\n", "Error: bad\n"],
     ["In data : missing\n", "", "In data : missing\n"],
@@ -359,7 +359,11 @@ t('3 -> y','Error in q[1] <- 3 : m\\n','Error: m\\n')
 for m in ('Backtrace:\\n  step','Warning messages:\\nnone','Error in inner(zz) : own','Warning in inner(zz) : own','Warning message:\\nIn inner(zz) : own'):
     t('message("%s")'%m.replace('\\n','\\\\n'),m+'\\n',m+'\\n',False)
 t('d()','Error in \`d()\`:\\n! bad\\nBacktrace:\\n    x\\n 1. inner(zz)\\nExecution halted\\n','Error in \`d()\`:\\n! bad\\nExecution halted\\n')
-t('message(paste0("Back", "trace:"), " step")','Backtrace:\\n  step\\n','Backtrace:\\n  step\\n',False)
+t('message(paste0("Back", "trace:"), " step")','Backtrace:\\n  step\\n','Backtrace:\\n  step\\n',False,True)
+t('t2(d, z = 1)','Warning message:\\nbad \\nBacktrace:\\n 1. inner(zz)\\n','Warning message:\\nbad \\nBacktrace:\\n 1. inner(zz)\\n',False,True)
+t('d <- foo(g = 1:2); t2(d, z = 1:3)','Error in foo(list(g = 1:2), z = 1:3) : m\\n','Error: m\\n')
+t('d <- foo(g = 1:2); do.call(foo, list(d, 3))','Error in foo(list(g = 1:2), 3) : m\\n','Error in foo(list(g = 1:2), 3) : m\\n')
+t('foo(1, t = "\\u2003")','Error in foo(1, t = " ") : m\\n','Error in foo(1, t = " ") : m\\n')
 t('message("Backtrace"); d()','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n',src=True)
 t('cat("Error in", "u : "); foo()','Error in inner(zz) : m\\n','Error in inner(zz) : m\\n',src=True)
 t('message("Warning message:"); foo()','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n',False,True)

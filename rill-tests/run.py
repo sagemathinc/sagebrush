@@ -243,7 +243,8 @@ def _tokens(text):
             # (to the 15 digits a header shows)
             t = "%.15g%s" % (float(int(digits, 16)) if digits[:2] in ("0x", "0X") else float(digits), unit)
         elif len(t) > 1 and t[0] in "'\"":
-            t = '"' + re.sub(r"\\(.)", r"\1", t[1:-1], flags=re.S)
+            t = re.sub(r"\\u\{?([\da-fA-F]{1,4})\}?", lambda e: chr(int(e.group(1), 16)), t[1:-1])
+            t = '"' + re.sub(r"\\(.)", r"\1", t, flags=re.S)
         elif t[0] == "`" and len(t) > 1:
             t = t[1:-1]
             called.add(len(out))
@@ -358,8 +359,8 @@ def _targets(mine):
             yield mine[i:k]
 
 
-def own_call(code, call):
-    """Whether a header's call is the program's own: written in it, token for token, or made by R's documented rules from
+def own_call(code, call, header=True):
+    """Whether a header's call (header false: one in printed output) is the program's own: written in it, token for token, or made by R's documented rules from
     a call in it.  Those are: a method R chose, with the arguments as written or as values (print.foo(x),
     Summary.Date(c(1, 2), na.rm = FALSE)); do.call()'s call of a named function with values; `f<-`(`*tmp*`, ...) and
     `*tmp*`[[i]] for an assignment to f(x) or x[[i]] (R Language Definition 3.4.4); FUN(X[[i]], ...) (?lapply); and
@@ -403,6 +404,10 @@ def own_call(code, call):
         return any(_within(name, t) for t in _targets(mine)) and _own_arguments(theirs[3:], mine, False)
     group = f.split(".")[0] in ("Math", "Summary") or f.startswith("Ops.") and any(t in OPERATORS for t in mine)
     method = f in words or f == "NA" and "NA_character_" in words or group or any(f.startswith(w + ".") for w in words)
+    if header and _within([f, "("], mine) and not group and "do.call" not in words:
+        # (a function the program calls, with other arguments than it writes: a call that a function of R's makes, as
+        # transform() calls data.frame())
+        return False
     return method and _own_arguments(theirs[2:], mine, method)
 
 
@@ -582,10 +587,11 @@ def shows_r_source(code, stdout, stderr=""):
     return any(m in both and m not in code for m in PRINTED) or \
         any(not own_call(code, c) for c in CONDITION.findall(both)) or \
         any(not _own_header(code, m) for h in (ERROR_HEADER, WARNING_NOW) for m in h.finditer(both)) or \
+        re.search(r"(?m)^Backtrace:$", stderr) is not None and not any(re.search(r"(?m)^Backtrace:$", x) for x in _strings(code)) or \
         _writes_header(code, "Backtrace") and BACKTRACE.search(stderr) is not None or \
         _writes_header(code, "Warning message") and any(
             not _own_header(code, h) for m in WARNING_REPORT.finditer(stderr) for h in re.finditer(r"(?m)^(?: ?\d+: )?" + WARNING_HEADER.pattern, stderr[m.end():])) or \
-        any(not own_call(code, c) and not _notation(code, c) for c in shown_calls(stdout))
+        any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(stdout))
 
 
 def record_results(prov, paths, cases, results, everything):
