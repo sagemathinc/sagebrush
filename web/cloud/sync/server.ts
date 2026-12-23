@@ -480,6 +480,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
+      // (where cloud volumes are off there are none to keep keys for)
+      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+      if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME) return err(404, "missing", { message: "no such volume" });
       if (!freshCovers(who.reauthMs)) return freshRefusal();
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
       const text = await readBounded(req, 4 << 10);
@@ -492,10 +495,12 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       }
       // (a key is kept for the account's own volumes only: one for any other would never open anything, and rows for ids
       // made up would use up the volumes an account may have keys for. Another account's and none at all read the same)
-      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
-      const own = CLOUD_VOLUMES === "1" && SYNC_VOLUME ? await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("vol:" + vk[1])).owned({ owner: hash }) : null;
-      if (own === null || "error" in own) return own?.error.status === 410 ? err(410, "deleted", { message: "this volume was deleted" }) : err(404, "missing", { message: "no such volume" });
-      return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
+      const own = await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("vol:" + vk[1])).owned({ owner: hash }), gone = () => err(410, "deleted", { message: "this volume was deleted" });
+      if ("error" in own) return own.error.status === 410 ? gone() : err(404, "missing", { message: "no such volume" });
+      const put = await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b });
+      // (deleted while its key was being stored: the account's object, which the deletion told, refuses it)
+      if ("error" in put && put.error.detail?.reason === "deleted") return gone();
+      return answer(put, (v) => json(v, v.stored === "new" ? 201 : 200));
     }
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);
     if (mb && m === "GET") return answer(await stub.e2eMailRead({ account: who.id, bind, session: mb[1], phase: Number(mb[2]) }), json);

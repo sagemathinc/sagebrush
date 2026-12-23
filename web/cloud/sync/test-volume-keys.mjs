@@ -70,8 +70,15 @@ const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--for
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET", "CLOUD_BUCKET"] };
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const ratelimits = { SYNC_PREAUTH: { namespace_id: "4301", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84301", simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94301", simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: "43019", simple: { limit: 1_000_000, period: 60 } } };
+// (R2's DeleteObjects, for the volumes deleted below: refused, or done on the test's bucket; test-cloud-delete.mjs checks the request itself)
+let bucket = null;
+const r2 = async (req) => {
+  if (!bucket) return new Response("", { status: 503 });
+  await bucket.delete([...(await req.text()).matchAll(/<Key>([^<]*)<\/Key>/g)].map((x) => x[1]));
+  return new Response("<DeleteResult></DeleteResult>");
+};
 const mf = new Miniflare(convertV4MiniflareOptions({
-  workers: [{ ...base, name: "on", bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", CLOUD_VOLUMES: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async () => new Response("", { status: 503 }), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: ["sagebrush.test/*"], ratelimits }],
+  workers: [["on", { CLOUD_VOLUMES: "1" }, "sagebrush.test/*"], ["unset", {}, "unset.test/*"], ["zero", { CLOUD_VOLUMES: "0" }, "zero.test/*"]].map(([name, cloud, route]) => ({ ...base, name, bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", ...cloud, R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async (req) => r2(req), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: [route], ratelimits })),
 }));
 try {
   const db = await mf.getD1Database("SHARE_DB", "on");
@@ -187,6 +194,43 @@ try {
     const del = await volume(vol("d")).purge({ vid: vol("d"), owner: hashOf(A) });
     const dead = await put(lap, vol("d"), 0, SEALED(1));
     ok(dead.status === 410 && dead.error === "deleted" && (await keys(vol("d"))).keys.length === 1, `a deleted volume: refused (${dead.status} ${dead.error}; ${JSON.stringify(del)})`);
+
+    // (deleted for good, by a purge and by the orphan sweep, while a key's PUT that had found the volume is held before
+    //  its transaction: the PUT is refused, no row appears, and rows the volume had are gone)
+    bucket = await mf.getR2Bucket("CLOUD_BUCKET", "on");
+    const YEAR = 366 * 86400_000, hold = (ms) => at("/__test/e2e?account=" + A, { method: "POST", body: JSON.stringify({ hold: ms }) });
+    const has = async (v) => (await keys(v)).keys.length;
+    for (const [c, how] of [["p", "purge"], ["w", "sweep"]]) {
+      const v = vol(c), t0 = Date.now();
+      await make(v, A);
+      await hold(1800);
+      const held = put(lap, v, 0, SEALED(1));
+      await new Promise((r) => setTimeout(r, 400));
+      const go = () => (how === "purge" ? volume(v).purge({ vid: v, owner: hashOf(A) }) : volume(v).sweep({ vid: v, owner: hashOf(A), created_ms: t0 - YEAR }));
+      if (how === "purge") await go();
+      await volume(v).testAhead({ ms: YEAR });
+      const done = await go(), at1 = Date.now() - t0;
+      ok(done.ok?.state === "deleted" && at1 < 1700, `the ${how} finishes while the PUT is held: ${JSON.stringify(done)} after ${at1} ms`);
+      const r = await held;
+      ok(r.status === 410 && r.error === "deleted" && (await has(v)) === 0, `a PUT under way when the ${how} finished: refused, nothing stored (${r.status} ${r.error}, ${await has(v)} rows)`);
+    }
+    await hold(0);
+    ok((await has(vol("d"))) === 1, "(a volume whose deletion hasn't finished still has its row)");
+    await volume(vol("d")).testAhead({ ms: YEAR });
+    const over = await volume(vol("d")).purge({ vid: vol("d"), owner: hashOf(A) });
+    ok(over.ok?.state === "deleted" && (await has(vol("d"))) === 0 && (await keys(VOL)).keys.length === 1, `deleted: its keys went with it, no other volume's did (${JSON.stringify(over)})`);
+  }
+
+  // cloud volumes off (unset, or "0"): every signed-in PUT is a 404, whatever it is and however old the sign-in
+  for (const site of ["https://unset.test", "https://zero.test"]) {
+    const to = (o) => dispatch(mf, site + "/api/sync/v1/e2e/volume-key/" + VOL, { method: "PUT", redirect: "manual", ...o }).then(answer);
+    const h = { cookie: s, origin: site, "x-sync-account": hashOf(A) }, js = { "content-type": "application/json" };
+    const got = [await to({ headers: { ...h, ...js }, body: "{}" }), await to({ headers: { ...h, ...js }, body: "not json" }), await to({ headers: h, body: "x" }), await to({ headers: { ...h, ...js }, body: "x".repeat(5000) })];
+    await age(s, 3600_000);
+    got.push(await to({ headers: { ...h, ...js }, body: "{}" }));
+    await age(s, -3600_000);
+    ok(got.every((r) => r.status === 404 && r.error === "missing"), `${site}: 404 each time (${got.map((r) => r.status + " " + r.error)})`);
+    ok((await to({ headers: { origin: site, ...js }, body: "{}" })).status === 401, `${site}: signed out, 401`);
   }
 
   // the signature: by a current device, over every column of exactly this row
@@ -312,7 +356,7 @@ try {
     const newest = seal(state.epoch.n);
     {
       const bounds = (b) => at("/__test/e2e?account=" + A, { method: "POST", body: JSON.stringify({ bounds: b }) });
-      const have = [VOL, vol("d"), vol("e"), vol("a")];
+      const have = [VOL, vol("e"), vol("a")];
       await bounds({ volumeKeys: have.length });
       const over = await put(nd, vol("b"), state.epoch.n, SEALED(9));
       ok(over.status === 413 && over.limit === "volume_keys" && over.max === have.length && (await keys(vol("b"))).keys.length === 0, `a volume past the bound is refused (${over.status} ${over.limit})`);
