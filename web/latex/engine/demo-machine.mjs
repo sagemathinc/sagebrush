@@ -1381,6 +1381,8 @@ export class Machine extends CoreMachine {
     for (const [nm, ctr] of [["part", "part"], ["chapter", "chapter"], ["section", "section"], ["subsection", "subsection"], ["subsubsection", "subsubsection"],
       ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", null], ["footnotetext", null], ["thanks", null]]) {
       P.prim(nm, function (t) {
+        // Inside parts, leave the item and its optional points for the exam renderer.
+        if (nm === "part" && this.getS("sb:cls") === "exam" && this.groups.findLast((g) => g.env)?.env === "parts" && this.groups.some((g) => g.env === "questions")) return this.emit(t);
         if (DOC_NAMES?.first(this, nm, t)) return;
         // (\footnotetext has no starred form: a "*" is its text, as LaTeX reads it)
         const text = nm === "footnotetext", note = text || nm === "footnote";
@@ -1560,6 +1562,9 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readArgString();
+        if (nm === "setcounter" && name === "question" && this.getS("sb:cls") === "exam" && this.groups.at(-1)?.env === "questions" && this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax"))); this.mark({ k: "ctr", name, v: this.scanInt() }); return;
+        }
         if (this.lineCounter(name, nm === "addtocounter")) return;
         // (a lazy renderer may own this counter without the core having a register for it; retain the request)
         if (name === LAZY_COUNTER) this.mark({ k: "ctrset", name });

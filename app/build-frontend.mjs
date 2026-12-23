@@ -39,6 +39,7 @@ if (!checkOnly) {
     "sagebrush-latex-comments.js",
     "sagebrush-latex-doc.js",
     "sagebrush-latex-docnames.js",
+    "sagebrush-latex-exam.js",
     "sagebrush-latex-figures.js",
     "sagebrush-latex-frontmatter.js",
     "sagebrush-latex-geometry.js",
