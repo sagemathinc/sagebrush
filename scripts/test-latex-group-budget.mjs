@@ -109,7 +109,7 @@ const lazyPinned = {
   RUN: [20122, 7934],
   SAGESHOW: [8956, 3881],
   SHARE: [4473, 2270],
-  TOOLS: [26124, 10625],
+  TOOLS: [26452, 10727],
   VIEW: [3378, 1672],
 };
 const CHUNKS = Object.keys(lazyPinned).length;
