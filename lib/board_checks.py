@@ -797,6 +797,12 @@ def _key(v):
             return frozenset([_key(x) for x in v])
         if t.startswith(("Polynomial", "MPolynomial")) and callable(getattr(v, "list" if t[0] == "P" else "dict", None)):
             return _polynomial_key(v)
+        if t == "Expression" and (v.operands() or v.is_symbol()):
+            k = _expression_key(v)
+            if k is not None:
+                return k
+            if v._names():
+                return v
         if t in ("Matrix", "FFMatrix"):
             return (_key, "matrix", int(v.nrows()), int(v.ncols()), tuple([_key(x) for x in v.list()]))
         if t in ("Vector", "FFVector"):
@@ -806,12 +812,48 @@ def _key(v):
             if o == "+Infinity" and (not cs or n == 0 and len(cs) == 1):
                 return cs[0] if cs else 0
             return (_key, "series", str(v.parent().gen()), o, str(n), cs)
-        if t == "FractionFieldElement":
-            a, b = _key(v.numerator()), _key(v.denominator())
-            return a if type(b) is int and b == 1 else (_key, "fraction", a, b)
+        if t in ("FractionFieldElement", "MFraction"):
+            a, b = _reduced(_key(v.numerator()), _key(v.denominator()))
+            return a if type(b) is not tuple and b == 1 else (_key, "fraction", a, b)
     except (AttributeError, RuntimeError):  # (an entry not available)
         return v
     return _number_key(v)
+
+
+def _expression_key(v):
+    """The key of a symbolic expression that is, expanded, a polynomial with
+    rational coefficients: that polynomial's (they hash alike too: x + 1 is
+    x + 1 in QQ[x]); else None."""
+    todo = [v]
+    while todo:
+        u = todo.pop()
+        if u.operands():
+            if getattr(u.operator(), "__name__", None) not in ("add", "mul", "pow"):
+                return None  # (a function or a relation: nothing to expand)
+            todo.extend(u.operands())
+    terms = sys.modules["_sage_expr"]._sr_poly_terms(v, sorted(v._names()))
+    if terms is None:
+        return None
+    return _terms_key([(frozenset(m), _key(c)) for m, c in terms.items() if c != 0])
+
+
+def _reduced(a, b):
+    """The keys of a numerator and denominator over QQ or a finite field,
+    both divided by one coefficient of the denominator: 2*u/(2*v) is u/v."""
+    terms = [list(k[2]) if type(k) is tuple and k[:2] == (_key, "polynomial") else [(frozenset(), k)] for k in (a, b)]
+    qs = []
+    for t in terms:
+        cs = [c if type(c).__name__.startswith(("IntegerMod", "FiniteField")) else _rational(c) for _, c in t]
+        if any(q is None or type(c) is float for q, (_, c) in zip(cs, t)):
+            return a, b
+        qs.append([(m, c) for (m, _), c in zip(t, cs)])
+    lead = max(qs[1], key=lambda t: sorted(t[0]))[1]
+    S = sys.modules.get("sage_all")
+    try:
+        return tuple([_terms_key([(m, _plain(S, c / lead) if type(c / lead) is Fraction else c / lead) for m, c in q if c != 0])
+                      for q in qs])
+    except (TypeError, ZeroDivisionError):  # (no field)
+        return a, b
 
 
 def _polynomial_key(f):
@@ -823,6 +865,10 @@ def _polynomial_key(f):
             continue
         e = e if isinstance(e, tuple) else (e,)
         terms.append((frozenset([(x, int(n)) for x, n in zip(names, e) if n]), _key(c)))
+    return _terms_key(terms)
+
+
+def _terms_key(terms):
     if not terms:
         return 0
     if len(terms) == 1 and not terms[0][0]:
@@ -836,12 +882,12 @@ def _number_key(v):
     w = v
     try:
         if t == "Expression":
-            w = v.pyobject()
-            if _exact_complex(w) is None:
-                w = S.QQbar(w)
+            # (I, 1 + I and (-1 + sqrt(3)*I)/2 as the numbers of QQbar they equal; a real one hashes as its own already)
+            w = S.QQbar(v) if _has_i(v, S) else v.pyobject()
         u = type(w).__name__
         if u.startswith("Algebraic"):
-            w = (S.QQ(w.real()), S.QQ(w.imag()))
+            q = (S.QQ(w.real()), S.QQ(w.imag()))
+            w = q
         elif u == "NumberFieldElement":
             w = S.QQ(w)
         elif u in ("RealDoubleElement", "ComplexDoubleElement"):
@@ -853,7 +899,8 @@ def _number_key(v):
             if man:
                 w = (-1) ** sign * int(man) * Fraction(2) ** int(ex)
     except Exception:
-        return v  # (not a constant, or its parts aren't rational)
+        # (not a constant, or its parts aren't rational)
+        return w if t == "Expression" and type(w).__name__.startswith("Algebraic") else v
     q = tuple([_rational(x) for x in w]) if type(w) is tuple else _exact_complex(w)
     if q is None:
         return v
@@ -864,6 +911,18 @@ def _number_key(v):
         n = q[0].numerator
         return float(n) if (isinstance(v, (float, complex)) or t.startswith(("Real", "Complex"))) and -2**53 <= n <= 2**53 else n
     return _plain(S, q[0])
+
+
+def _has_i(v, S):
+    """Whether the imaginary unit occurs in a symbolic expression."""
+    todo = [v]
+    while todo:
+        u = todo.pop()
+        ops = u.operands()
+        if not ops and not u.is_symbol() and bool(u.imag() != 0):
+            return True
+        todo.extend(ops)
+    return False
 
 
 def _plain(S, q):
@@ -888,6 +947,34 @@ def _counted(xs):
     return out
 
 
+def _scalar(k):
+    """The key of c where k is that of a square matrix c*identity, 0 where
+    it is that of a zero matrix of any size, else None."""
+    if type(k) is tuple and k[:2] == (_key, "matrix") and k[4]:
+        c = k[4][0]
+        if (k[2] == k[3] or c == 0) and all(x == (c if i % (k[3] + 1) == 0 else 0) for i, x in enumerate(k[4])):
+            return c
+    return None
+
+
+def _paired(a, b):
+    """Two results of _counted, with a scalar matrix counted as its scalar
+    where that number is an item too (identity_matrix(2) == 1, as in Sage),
+    unless scalar matrices of two sizes would then be one item."""
+    sizes = {}
+    for k in {**a, **b}:
+        c = _scalar(k)
+        if c is not None:
+            sizes.setdefault(c, []).append(k)
+    for c, ks in sizes.items():
+        if len(ks) == 1 and (c in a or c in b):
+            for d in (a, b):
+                if ks[0] in d:
+                    n, x = d.pop(ks[0])
+                    d.setdefault(c, [0, x])[0] += n
+    return a, b
+
+
 def same_set(answer, expected):
     """Right when they are equal as sets (order and repeats aside).
 
@@ -904,7 +991,7 @@ def same_set(answer, expected):
     a = _items(answer, "same_set: the answer")
     e = _items(expected, "same_set: the expected set")
     try:
-        sa, se = _counted(a), _counted(e)
+        sa, se = _paired(_counted(a), _counted(e))
     except TypeError as err:
         raise TypeError("same_set: items must be hashable (%s)" % err)
     if sa.keys() == se.keys():
@@ -922,6 +1009,9 @@ def _diff(missing, extra):
 
 
 def _sorted(vs):
+    # (Sage's sets are compared by inclusion, no order to sort by, and ZZ would be listed for it)
+    if any(type(v).__name__.startswith("Set_object") for v in vs):
+        return sorted(vs, key=repr)
     try:
         return sorted(vs)
     except Exception:  # (no order, or one that fails between two rings)
@@ -942,7 +1032,7 @@ def same_multiset(answer, expected):
     a = _items(answer, "same_multiset: the answer")
     e = _items(expected, "same_multiset: the expected multiset")
     try:
-        ca, ce = _counted(a), _counted(e)
+        ca, ce = _paired(_counted(a), _counted(e))
     except TypeError as err:
         raise TypeError("same_multiset: items must be hashable (%s)" % err)
     count = lambda c, k: c[k][0] if k in c else 0
@@ -1004,7 +1094,9 @@ def _eq(x, y):
         exact = _settled(a) and _settled(b)
     except Exception:
         exact = False
-    if exact and a == b:
+    if (exact or type(a).__name__.startswith("Algebraic") and type(a) is type(b)) and a == b:
+        return True
+    if exact and (_scalar(a) is not None and _scalar(a) == b or _scalar(b) is not None and _scalar(b) == a):
         return True
     # (else Sage's ==: 0.1 == 1/10, rounded to the decimal's precision)
     try:

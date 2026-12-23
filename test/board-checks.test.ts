@@ -182,6 +182,11 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "[False, False, False, False, False, False, False, False, False]",
     "[False, False, False, False, False, False, False, False, False]",
     "True False True True False True False True",
+    // (fractions, symbolic polynomials, complex numbers and scalar matrices against what they equal, and against others)
+    "[True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]",
+    "[False, False, False, False, False, False, False, False, False, False, False, False, False, False]",
+    "True False True True",
+    "False False",
   ]);
 });
 
