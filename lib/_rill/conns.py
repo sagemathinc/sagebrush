@@ -8,8 +8,8 @@ import re
 import stat
 
 from . import mem
-from .eval import NotSupported, RError
-from .values import Lang, MISSING, NULL, RVector, chr_, sym
+from .eval import PLAIN, NotSupported, RError
+from .values import MISSING, NULL, RVector
 
 # (the console's connections, as R numbers them; a text connection is numbered from 3, in the session)
 STDIN, STDOUT, STDERR = 0, 1, 2
@@ -329,7 +329,7 @@ def _load(state):
 def _input(sess, con, call):
     if isinstance(con, RVector) and con.type == "character":
         state = _FileIn(_file_path(sess, con))
-        where = Lang(sym("file"), [(None, sym("file" if call.fn.name == "scan" else "con")), (None, chr_(["r"]))])
+        where = PLAIN
         _open(sess, state, where, [call.fn.name, "file"])
         return state
     state = _connection(sess, con, call)[1]

@@ -333,13 +333,13 @@
   {
    "id": "fac-sd-f",
    "status": 1,
-   "stderr": "Error in var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) : \n  Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nCalls: sd -> var\nExecution halted\n",
+   "stderr": "Error: Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "fac-sd-o",
    "status": 1,
-   "stderr": "Error in var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) : \n  Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nCalls: sd -> var\nExecution halted\n",
+   "stderr": "Error: Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -699,7 +699,7 @@
   {
    "id": "fac-diff-empty-invalid-error",
    "status": 1,
-   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \nError in class(y) <- oldClass(x) : \n  adding class \"factor\" to an invalid object\nCalls: diff -> diff.default -> [ -> [.factor\nExecution halted\n",
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \nError: adding class \"factor\" to an invalid object\nExecution halted\n",
    "stdout": ""
   },
   {

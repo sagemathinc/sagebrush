@@ -12,7 +12,7 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import NotSupported, RError, argument_expr, plain_error
+from .eval import PLAIN, NotSupported, RError, argument_expr, plain_error
 from .values import MISSING, NULL, REnv, RList, RVector, Sym
 
 
@@ -474,10 +474,8 @@ def dollar_assign(sess, call, args):
 
 
 def _subset2_error(message):
-    """An error of df[[i]]: R 4.5.3 raises it in [[.data.frame's .subset2(x, i, exact = exact), with that call and
-    the frames [[, [[.data.frame and <Anonymous>."""
-    from .parse import parse
-    err = RError(message, parse(".subset2(x, i, exact = exact)")[0])
+    """An error of df[[i]]: R 4.5.3's message, without the call of its own code that it names."""
+    err = RError(message, PLAIN)
     err.frames = ("[[", "[[.data.frame", "<Anonymous>")
     return err
 

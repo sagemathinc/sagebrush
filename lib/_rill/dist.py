@@ -15,8 +15,8 @@ beyond its range.  The runtime's special functions
 import itertools
 import math
 
-from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, sym
+from .eval import PLAIN, NotSupported, RError
+from .values import MISSING, NULL, RList, RVector
 from . import mem
 
 INF = float("inf")
@@ -95,7 +95,7 @@ def _apply(sess, call, args, formals, flags, fn):
         # (R's exponential functions divide by rate in R code, where a factor gives Ops.factor's warning and a
         # plain NA of the factor's length, at least 1: copied, as R 4.5.3 gives it)
         sess.warn(chr(0x2018) + "/" + chr(0x2019) + " not meaningful for factors",
-                  Lang(sym("Ops.factor"), [(None, RVector("double", [1.0])), (None, sym("rate"))]))
+                  PLAIN)
         # (only its length is kept here; its NA values are made inside the reservation below)
         a["rate"] = max(1, len(rate.data))
     srcs = [a[name] if isinstance(a.get(name), int) else _numeric(a[name], call) if name in a else None

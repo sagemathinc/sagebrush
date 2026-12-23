@@ -6,8 +6,8 @@ evaluates each of its variables with data's columns in front of the global varia
 frame of data's rows:
 
 - a variable that isn't data's column is looked up and evaluated as R would at the top level; its errors are R's
-  under "Calls: model.frame -> model.frame.default -> eval -> eval", an unknown name's naming
-  eval(predvars, data, env).  Every variable must have the first one's length, else "variable lengths differ (found
+  under "Calls: model.frame -> model.frame.default -> eval -> eval", without the
+  call.  Every variable must have the first one's length, else "variable lengths differ (found
   for 'x')".
 - na.action "na.omit" (R's default) or "na.exclude" drops each row with a missing value (NA or NaN, a missing
   string or level) and records them in the na.action attribute: their positions, named by their row names, of class
@@ -31,7 +31,7 @@ matrix of a column per coefficient, rows named by the frame's rows:
 """
 
 from . import mem
-from .eval import NotSupported, RError, Shortened
+from .eval import PLAIN, NotSupported, RError, Shortened
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, sym
 
 # a number's one pick in a term's plan, shared
@@ -109,7 +109,7 @@ def _check_environment(sess, formula, fn):
 
 
 def _eval_variable(sess, expr, columns):
-    """One variable's value, data's columns in front of the global variables (R's eval(predvars, data, env))."""
+    """One variable's value, data's columns in front of the global variables."""
     if isinstance(expr, type(sym("x"))) and columns is not None and expr.name in columns:
         return columns[expr.name]
     saved = sess.data_columns, sess.visible
@@ -120,7 +120,7 @@ def _eval_variable(sess, expr, columns):
         return sess.evaluate(expr)
     except RError as err:
         if err.call is None:
-            err.call = Lang(sym("eval"), [(None, sym("predvars")), (None, sym("data")), (None, sym("env"))])
+            err.call = PLAIN
         if err.frames is not None:
             # (R lists the functions below eval, and shortens a long line: not fitted yet)
             raise NotSupported("an error inside a function a model frame's variable calls")
@@ -160,7 +160,7 @@ def model_frame(sess, call, args):
         t = formula
     else:
         try:
-            t = terms_formula(formula, False, Lang(sym("terms.formula"), [(None, sym("formula")), ("data", sym("data"))]),
+            t = terms_formula(formula, False, PLAIN,
                               sess.warn, data_names=list(data.attrs["names"].data) if columns is not None else None)
         except RError as err:
             err.frames = ["model.frame", "model.frame.default", "terms", "terms.formula"]
@@ -279,9 +279,8 @@ def _matrix_frame(sess, call, obj, data):
     from .frames import is_df
     t = obj
     if "terms" not in obj.attrs["class"].data:
-        head = [(None, sym("object"))] + ([("data", sym("data"))] if data is not NULL else [])
         try:
-            t = terms_formula(obj, False, Lang(sym("terms.formula"), head),
+            t = terms_formula(obj, False, PLAIN,
                               sess.warn, data_names=list(data.attrs["names"].data) if is_df(data) else None)
         except RError as err:
             err.frames = ["model.matrix", "model.matrix.default", "terms", "terms.formula"]
@@ -290,8 +289,7 @@ def _matrix_frame(sess, call, obj, data):
         return model_frame(sess, call, [("formula", t), ("data", data)])
     except RError as err:
         if err.call is call:
-            err.call = Lang(sym("model.frame.default"), [(None, sym("object")), (None, sym("data")),
-                                                         ("xlev", sym("xlev"))])
+            err.call = PLAIN
             err.frames = ["model.frame", "model.frame.default"]
         if err.frames and err.frames[0] == "model.frame":
             err.frames = [Shortened("model.matrix ... model.matrix.default")] + err.frames
@@ -324,7 +322,7 @@ def model_matrix(sess, call, args):
         else:
             from .formula import terms_formula
             try:
-                t = terms_formula(obj, False, Lang(sym("terms.formula"), [(None, sym("object")), ("data", sym("data"))]),
+                t = terms_formula(obj, False, PLAIN,
                                   sess.warn, data_names=list(data.attrs["names"].data))
             except RError as err:
                 err.frames = ["model.matrix", "model.matrix.default", "terms", "terms.formula"]
