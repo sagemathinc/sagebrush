@@ -527,7 +527,7 @@ async function gate() {
       const dir = arg("--records"), M = readRecord(dir, "merge-record.json");
       const N = t.base ? readRecord(dir, "base-record.json") : null;
       const S = t.side ? readRecord(dir, "side-record.json") : null;
-      const p = producerProblems(M, t.merge, git("rev-parse", t.merge + "^{tree}"), "checks");
+      const p = producerProblems(M, t.merge, git("rev-parse", t.merge + "^{tree}"), "size-totals");
       if (N) p.push(...producerProblems(N, t.base, git("rev-parse", t.base + "^{tree}"), "size-base"));
       if (S) p.push(...producerProblems(S, t.side, git("rev-parse", t.side + "^{tree}"), "size-base"));
       if (M.key?.measure_sha256 !== ownRecipeSha256()) p.push("record measurement recipe is not this run's script and LaTeX group definition");

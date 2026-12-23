@@ -293,7 +293,7 @@ the limits without it.
 | PyPI (`pypi.yml`, `pypi-mcp.yml`) | doesn't read `wasm/` (native extension) | unchanged |
 | CI jobs | the committed files; the engine jobs overlay the fresh engine module | section 4 |
 | `scripts/ci-local.py`, `scripts/test-all.sh`, `scripts/build-all.sh` | the committed files; `ci-local.py` restores the committed engine after its own build, and `build-all.sh` reports whether its fresh engine matches the committed one | fetch first and print each module's state; both compare with the pin instead |
-| the size gate (`size-base`, `checks`) | `web/dist`, built from the committed files | `size-base`: the base commit's published pins; `checks`: the head's pinned modules (section 4). Same bytes, same governed rows. |
+| the size gate (`size-base`, `size-totals`) | `web/dist`, built from the committed files | `size-base`: the base commit's published pins; `size-totals`: the head's pinned modules (section 4). Same bytes, same governed rows. |
 | tests that read `wasm/` (`test/engine-retire.test.ts`, `test/png.test.ts`, `test/nd-wasm.test.ts`, `engine/web/tests/wasm_designated.mjs`, `engine/bench/run_wasm.cjs`) | the committed files | the files of the run's mode |
 
 ## 8. Checks, and their planted controls

@@ -18,7 +18,7 @@ const key = { ...TOOLCHAIN, measure_sha256: "a".repeat(64) };
 const record = (sizes, commit = "merge", k = key) => ({
   format: "sagebrush-size-record", v: 1, repo: "sagemathinc/sagebrush",
   commit, tree: "tree", key: k, bundles: Object.keys(sizes).sort(), sizes, neutral: {},
-  run: { id: "7", attempt: "2", job: "checks" },
+  run: { id: "7", attempt: "2", job: "size-totals" },
 });
 const compare = (base, merge, k = key) => evaluate({ merge: { record: record(merge, "merge", k) },
   base: { commit: "base", record: record(base, "base") } });
@@ -197,7 +197,7 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
   const baseDir = tree(editor, examples, true), mergeDir = tree(editor + examples, "", false);
   try {
     const k = { ...key, measure_sha256: recipeSha256("s", "l") };
-    const rec = async (d, commit) => makeRecord({ commit, tree: "tree", event: "pull_request", run: { id: "7", attempt: "2", job: "checks" }, key: k, m: await measure(d) });
+    const rec = async (d, commit) => makeRecord({ commit, tree: "tree", event: "pull_request", run: { id: "7", attempt: "2", job: "size-totals" }, key: k, m: await measure(d) });
     const N = await rec(baseDir, "base"), M = await rec(mergeDir, "merge");
     assert.equal(N.sizes["latex/group"], 50000);
     assert.equal(N.sizes["latex/sagebrush-latex-examples"], 900);
@@ -286,11 +286,11 @@ assert(recordProblems({ ...record({ x: 1 }), bundles: ["x", "x"] }).length);
 assert(recordProblems({ ...record({ x: 1 }), bundles: [] }).length);
 assert(recordProblems({ ...record({ x: 1 }), repo: "wrong" }).length);
 const env = { GITHUB_RUN_ID: "7", GITHUB_RUN_ATTEMPT: "2" };
-assert.deepEqual(producerProblems(record({ x: 1 }), "merge", "tree", "checks", env), []);
-assert(producerProblems(record({ x: 1 }), "wrong", "tree", "checks", env).length);
-assert(producerProblems(record({ x: 1 }), "merge", "wrong", "checks", env).length);
+assert.deepEqual(producerProblems(record({ x: 1 }), "merge", "tree", "size-totals", env), []);
+assert(producerProblems(record({ x: 1 }), "wrong", "tree", "size-totals", env).length);
+assert(producerProblems(record({ x: 1 }), "merge", "wrong", "size-totals", env).length);
 assert(producerProblems(record({ x: 1 }), "merge", "tree", "size-base", env).length);
-assert(producerProblems(record({ x: 1 }), "merge", "tree", "checks", { ...env, GITHUB_RUN_ATTEMPT: "3" }).length);
+assert(producerProblems(record({ x: 1 }), "merge", "tree", "size-totals", { ...env, GITHUB_RUN_ATTEMPT: "3" }).length);
 assert.throws(() => strictParse('{"a":1,"a":2}'), /duplicate/);
 assert.throws(() => strictParse('{"a":1e3}'), /integer/);
 assert.throws(() => strictParse("[".repeat(MAX_DEPTH + 1) + "0" + "]".repeat(MAX_DEPTH + 1)), /nesting/);
@@ -446,7 +446,7 @@ try {
   const make = (sizes, commit, job) => ({ ...record(sizes, commit, { ...key, measure_sha256: recipeSha256(source, latexSource) }),
     tree: git("rev-parse", commit + "^{tree}"), event: "pull_request", run: { id: "123", attempt: "1", job } });
   writeFileSync(join(dir, "base-record.json"), JSON.stringify(make({ x: 1_000_000 }, base, "size-base")));
-  const put = n => writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ x: n }, merge, "checks")));
+  const put = n => writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ x: n }, merge, "size-totals")));
   const run = (extra = [], overrides = {}) => spawnSync(process.execPath, [script, "--gate", "--records", dir, ...extra], {
     encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: eventPath,
       GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: "1", GITHUB_STEP_SUMMARY: summary, ...overrides },
@@ -457,15 +457,15 @@ try {
   assert.match(readFileSync(summary, "utf8"), /\| x \| 1000000 \| 1050000 \| \+50000 \| 50000 \|/);
   put(1_050_001);
   assert.equal(run().status, 1);
-  writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ x: 1_000_000, lazy: 538_944 }, merge, "checks")));
+  writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ x: 1_000_000, lazy: 538_944 }, merge, "size-totals")));
   assert.equal(run().status, 0, "actual gate accepts a new chunk");
   assert.match(readFileSync(summary, "utf8"), /\| lazy \| 0 \| 538944 \| \+538944 \| 50000 \| new \|/);
   assert.equal(run(["--docs-only"]).status, 0);
   assert.equal(run(["--docs-only"], { SIZE_GATE_NODE: "true" }).status, 1);
-  const bad = make({ x: 1 }, merge, "checks"); bad.key.measure_sha256 = "a".repeat(64);
+  const bad = make({ x: 1 }, merge, "size-totals"); bad.key.measure_sha256 = "a".repeat(64);
   writeFileSync(join(dir, "merge-record.json"), JSON.stringify(bad));
   assert.match(run().stdout, /recipe is not this run/);
-  writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ "\n| forged |": 1 }, merge, "checks")));
+  writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ "\n| forged |": 1 }, merge, "size-totals")));
   const forged = run();
   assert.equal(forged.status, 1);
   assert.match(forged.stdout, /printable path-like/);
@@ -481,7 +481,7 @@ try {
     const trackEvent = join(dir, "track-event.json");
     writeFileSync(trackEvent, JSON.stringify({ pull_request: { head: { sha: syncHead }, base: { ref: "track/x" } } }));
     writeFileSync(join(dir, "base-record.json"), JSON.stringify(make({ x: 1_000_000 }, trackTip, "size-base")));
-    writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ x: 1_200_000 }, syncMerge, "checks")));
+    writeFileSync(join(dir, "merge-record.json"), JSON.stringify(make({ x: 1_200_000 }, syncMerge, "size-totals")));
     const trackRun = () => run([], { GITHUB_EVENT_PATH: trackEvent, SIZE_DISPATCH_MASTER: tip });
     assert.equal(trackRun().status, 1, "no side record: fails closed");
     writeFileSync(join(dir, "side-record.json"), JSON.stringify(make({ x: 1_190_000 }, tip, "size-base")));
@@ -493,7 +493,7 @@ try {
     assert.equal(trackRun().status, 1, "over against both fails");
     writeFileSync(join(dir, "side-record.json"), JSON.stringify(make({ x: 1_190_000 }, trackTip, "size-base")));
     assert.equal(trackRun().status, 1, "a side record of another commit is refused");
-    writeFileSync(join(dir, "side-record.json"), JSON.stringify(make({ x: 1_190_000 }, tip, "checks")));
+    writeFileSync(join(dir, "side-record.json"), JSON.stringify(make({ x: 1_190_000 }, tip, "size-totals")));
     const wrongJob = trackRun();
     assert.equal(wrongJob.status, 1, "a side record from another job is refused");
     assert.match(wrongJob.stdout, /record producer does not match this run, attempt and size-base job/);
