@@ -56,7 +56,10 @@ _NOT_3D = ("bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fi
            "tripcolor", "triplot", "plot_trisurf", "text3D", "contour3D", "contourf3D",
            "voxels", "twinx", "twiny", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
            "invert_zaxis", "set_xscale", "set_yscale", "set_zscale", "set_xticklabels", "set_yticklabels",
-           "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type")
+           "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type", "set_xmargin", "set_ymargin",
+           "set_zmargin", "set_autoscale_on", "set_autoscalex_on", "set_autoscaley_on", "set_autoscalez_on",
+           "set_xbound", "set_ybound", "set_zbound", "set_xinverted", "set_yinverted", "set_zinverted", "set_anchor",
+           "set_axisbelow")
 
 
 class _NotIn3D:
@@ -99,6 +102,9 @@ class Axes3D(Axes):
     # (a missing public attribute: those of lib/matplotlib/_names.py with the wording the 2-D Axes' had before, as
     # this class inherited it; another named as Axes3D's)
     __sagebrush_missing__ = _hint_known("mpl_toolkits.mplot3d.axes3d.Axes3D", "matplotlib's Axes", _names.AXES)
+
+    # (no such property of a 3-D Axes, as Matplotlib's)
+    get_frame_on = set_frame_on = None
 
     def __init__(self, fig, rect, elev=30, azim=-60, roll=0):
         super().__init__(fig, rect)
@@ -455,6 +461,11 @@ class Axes3D(Axes):
 
     def get_zmargin(self):
         return self._margin["z"]
+
+    def get_box_aspect(self):
+        """The lengths of the box's x, y and z sides, as drawn."""
+        import numpy as np
+        return np.array(self._box, dtype=float)
 
     # ticks and labels
     def _box_in(self):
