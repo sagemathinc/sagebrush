@@ -697,7 +697,8 @@ export class ChatStore {
    *  from elsewhere at load are written now. */
   attach(state: Saved) {
     this.state = state;
-    for (const t of state.threads) if (!this.looks.has(t.id) && this.base.has(t.id)) this.look(t);
+    // (one that is only in a journal too: a change to it here is later than what the journal says)
+    for (const t of state.threads) if (!this.looks.has(t.id)) this.look(t);
     if (this.extras.legacy !== null || this.extras.keys.length || [...this.present].some((id) => !state.threads.some((t) => t.id === id))) this.later(0);
   }
 

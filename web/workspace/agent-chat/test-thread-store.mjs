@@ -1415,6 +1415,18 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     const c = await next();
     check(c.title === "an older page's" && c.pinned === true, "a name given since by a page that keeps no times: that one, and the pin it didn't touch", { title: c.title, pinned: c.pinned });
   }
+  for (const order of ["earlier", "later"]) {
+    // (a chat that is only in a journal, opened in two tabs, each naming it before its first write; `order`: which writes first)
+    const { env, clock, tabs: [A], next } = await held1(1);
+    A.hold(); A.state.threads.push(thread("N", [user("n1", "new")], { title: "new", artifacts: [art("report", "print(1)")] })); A.store.save(A.state); A.store.cached(); await sleep(5);
+    // (the earlier the greater by its text: a tie would be its)
+    const said = { earlier: "z", later: "a" }, go = {}, open = async (name) => { const p = new Promise((r) => (go[name] = r)); return tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { await p; return env.backend.update(ids, fn); } } }); };
+    const tabs = { earlier: await open("earlier"), later: await open("later") };
+    for (const name of ["earlier", "later"]) { clock.t += 1000; const T = tabs[name], c = T.x("N"); c.title = said[name]; c.artifacts[0].body = said[name]; T.store.save(T.state); }
+    for (const name of [order, order === "later" ? "earlier" : "later"]) { go[name](); await tabs[name].store.flush(); }
+    await next(); const c = await storedThread(env, "N");
+    check(c.title === "a" && c.artifacts[0].body === "a" && c.artifacts.length === 1, `a chat only in a journal, named and its artifact changed in two tabs, the ${order} written first: the later of each`, { title: c.title, body: c.artifacts[0].body });
+  }
   {
     // (the work of leaving: of the chats with nothing waiting, no more than telling that they have none)
     const { tabs: [A] } = await held1(1);
