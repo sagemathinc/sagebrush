@@ -2701,7 +2701,8 @@ def _hist_auto_breaks(sess, call, v, finite):
     """The breaks for a number of cells, or for Sturges' formula: pretty values over the finite data (?hist: "the
     number is a suggestion only; as the breakpoints will be set to pretty values")."""
     if v is MISSING or v.type == "character":
-        # (?hist: "Case is ignored and partial matching is used"; "s" alone is also the start of "Scott")
+        # (?hist: "Case is ignored and partial matching is used". Two letters at least, as "s" is also the start of
+        # "scott": R 4.5.3 takes "st", "ST" and "sturges" and stops for "s", "S", "", "stx", "sturgess")
         name = "sturges" if v is MISSING else (v.data[0] or "").lower()
         if len(name) < 2 or not "sturges".startswith(name):
             raise NotSupported("hist(breaks =) of an algorithm other than \"Sturges\"")
@@ -2710,11 +2711,14 @@ def _hist_auto_breaks(sess, call, v, finite):
         cells = math.ceil(math.log2(len(finite)) + 1) if finite else 0
     else:
         cells = v.data[0]
-    # (R 4.5.3: 1 and 1.5 are accepted, 0.99, 0.5, 0, NA and Inf are not: test_3 hist-breaks-infinite)
+    # (R 4.5.3: 1 is accepted, 0.999999999, 0.99, 0.5, 0, -1, NA, NaN and -Inf have this error; Inf is test_3
+    # hist-breaks-infinite)
     if cells is None or not math.isfinite(cells) or cells < 1:
         raise _hist_error("invalid number of 'breaks'", call)
     if cells > 1e6:
-        # (?hist: "the number is limited to 1e6 (with a warning if it was larger)"; test_3 hist-breaks-capped)
+        # (?hist: "the number is limited to 1e6 (with a warning if it was larger)". R 4.5.3: 1e6 has 1e6
+        # cells and no warning, 1000000.001 and 1000001 have the warning and 1e6 cells; 2e6 is test_3
+        # hist-breaks-capped)
         sess.warn("'breaks = %g' is too large and set to 1e6" % cells, _method_call("hist.default", call))
         cells = 1e6
     if not finite:
@@ -2784,10 +2788,10 @@ def _hist_counts(call, x, at, tol):
 
 
 def _hist_equidist(widths):
-    """Whether the cells are equally wide: the widest and the narrowest less than 1e-7 of the mean width apart
-    (test_10 hist-equidist; R 4.5.3: with one of three widths 1 + d the limit of d is 1.00000003e-7, so the mean, and
-    with two widths off by d in opposite directions 0.5e-7, so the whole spread). NA for infinite widths only (test_3
-    hist-open-ends-equidist)."""
+    """Whether the cells between given breaks are equally wide: the widest and the narrowest less than 1e-7 of the mean
+    width apart (test_10 hist-equidist; R 4.5.3: with one of three widths 1 + d the limit of d is 1.00000003e-7, so the
+    mean, and with two widths off by d in opposite directions 0.5e-7, so the whole spread). NA for infinite widths only
+    (test_3 hist-open-ends-equidist)."""
     spread = max(widths) - min(widths)
     # (each width divided first: the sum of large ones could overflow)
     return None if spread != spread else spread < 1e-7 * sum(w / len(widths) for w in widths)
@@ -2822,21 +2826,48 @@ def _hist_conflict(args, call):
         raise _hist_error("'probability' is an alias for '!freq', however they differ.", call)
 
 
+def _hist_not(prob, equidist):
+    """!probability, the value freq has when only probability is given (?hist: probability is "an alias for !freq"); its
+    errors are those of R 4.5.3, for equal and unequal widths."""
+    if not isinstance(prob, RVector) or prob.attrs and "class" in prob.attrs or \
+            prob.type not in ("logical", "integer", "double", "complex", "character"):
+        raise NotSupported("hist(probability =) of this kind of value")
+    if len(prob.data) > 1:
+        raise _error("'length = %d' in coercion to 'logical(1)'" % len(prob.data))
+    v = prob.data[0] if prob.data else None
+    if prob.data and (v is None or v != v or prob.type == "character" and v not in _HIST_WORDS):
+        raise _error("missing value where TRUE/FALSE needed")
+    if not prob.data:
+        raise _error("argument is of length zero" if equidist else "missing value where TRUE/FALSE needed")
+    return not (_HIST_WORDS[v] if prob.type == "character" else v)
+
+
+# (the strings probability takes for TRUE and FALSE, R 4.5.3; not "t", "f", "tRUE", "yes", "0", "", " TRUE", "a" or "1")
+_HIST_WORDS = {"T": True, "TRUE": True, "true": True, "True": True,
+               "F": False, "FALSE": False, "false": False, "False": False}
+
+
 def _hist_freq(args, equidist):
     """Whether the counts are drawn, not the densities: by default "if and only if breaks are equidistant (and
     probability is not specified)" (?hist)."""
     freq, prob = _arg(args, "freq"), _arg(args, "probability")
     if freq in (MISSING, NULL):
-        return equidist if prob is MISSING else not _flag(prob, call_text="hist(probability =)")
-    if isinstance(freq, RVector) and len(freq.data) > 1:
-        raise _error("'length = %d' in coercion to 'logical(1)'" % len(freq.data))
-    if isinstance(freq, RVector) and not freq.data and not equidist:
-        # (R 4.5.3's message for freq = logical(0) then; with equal widths it is test_3 hist-freq-length-zero's)
-        raise _error("missing value where TRUE/FALSE needed")
-    freq = _flag(freq, call_text="hist(freq =)")
+        freq = equidist if prob is MISSING else _hist_not(prob, equidist)
+    else:
+        if not isinstance(freq, RVector) or freq.type not in ("logical", "integer", "double", "complex") \
+                or freq.attrs and "class" in freq.attrs:
+            # (R 4.5.3 for "TRUE", "a", character(0), list(TRUE) and a factor, with equal and unequal widths)
+            raise _error("invalid 'x' type in 'x && y'")
+        if len(freq.data) > 1:
+            raise _error("'length = %d' in coercion to 'logical(1)'" % len(freq.data))
+        if not equidist and (not freq.data or freq.data[0] is None or freq.data[0] != freq.data[0]):
+            # (R 4.5.3 for logical(0), NA, NA_integer_ and NaN then; with equal widths they have _flag's messages:
+            # test_3 hist-freq-length-zero for logical(0))
+            raise _error("missing value where TRUE/FALSE needed")
+        freq = _flag(freq, call_text="hist(freq =)")
     if freq and not equidist:
         # (R draws it with a warning that the areas are wrong)
-        raise NotSupported("hist(freq = TRUE) with breaks that aren't equidistant")
+        raise NotSupported("hist() of the counts with breaks that aren't equidistant")
     return freq
 
 
@@ -2859,10 +2890,32 @@ def _hist_bars(args, call, at, heights):
     boxes = [(at[i], 0.0, at[i + 1], h) for i, h in enumerate(heights)]
     # (?hist: col = "lightgray", which R 4.5.3's pdf() fills as 0.827 of white, 211 of 255; NULL fills nothing)
     fills = ["#d3d3d3"] if _arg(args, "col") is MISSING else _fills(args, "hist", call, len(boxes))
-    border = _border(args, "hist", call)
+    try:
+        border = _border(args, "hist", call)
+    except NotSupported as e:
+        # (_border reads border as a colour, and _colour's refusals name col)
+        raise NotSupported(e.what.replace("(col =", "(border =")) from None
     if len(set(fills)) == 1:
         return [("rect", boxes, fills[0], border)]
     return [("rect", [box], fill, border) for box, fill in zip(boxes, fills)]
+
+
+def _hist_axes(page, freq):
+    """No box, and each axis's line only from its first tick to its last (R 4.5.3's pdf()). The counts' axis has only
+    those of the default ticks that are whole numbers: R 4.5.3 draws 0 1 for a highest count of 1, 0 1 2 for 2 and
+    0 1 2 3 for 3, where axTicks(2) has also 0.2, 0.5 ..., and 0 alone for ylim = c(0, 0.5); from 4 on (4 to 25 tried,
+    and nine more to 3e5) the ticks are whole anyway. The densities' axis has all of them."""
+    ticks = _axis_values(*page.usr[2:], False)[0]
+    if freq and len(ticks) > 1:
+        # (whole but for the rounding in ticks, where 1 is 1.0000000000000002: they are multiples of a step of 1, 2 or 5
+        # times a power of ten, so one that isn't whole is a full step or more away from a whole number)
+        half = (ticks[1] - ticks[0]) / 2
+        ticks = [float(round(t)) for t in ticks if abs(t - round(t)) < half]
+    page.frame = False
+    # (the counts' axis as an item, and none of the page's own there)
+    page.yaxis = [], []
+    if ticks:
+        page.items.append(("axis", 2, ticks, _tick_labels(ticks), None))
 
 
 def _hist_draw(sess, call, args, at, counts, density, equidist, xname):
@@ -2879,8 +2932,19 @@ def _hist_draw(sess, call, args, at, counts, density, equidist, xname):
     ylab = _hist_label(args, "ylab", "Frequency" if freq else "Density")
     usr = _windowed(sess, lambda: _hist_usr(args, at, heights))
     page = _bars_page(sess, args, usr, xlab, ylab, main or None, "hist")
+    _hist_axes(page, freq)
     # (the bars after the page: a colour that isn't one is an error on the new plot, R 4.5.3)
     page.items.extend(_hist_bars(args, call, at, heights))
+
+
+def _hist_xname(call):
+    """x's expression (?hist: xname is "the actual x argument name"). In a call that lapply() and its kin make, the
+    argument they write there, X[[i]] (?lapply; graphics/test_10 hist-name-in-lapply)."""
+    from .eval import _Literal, argument_expr
+    e = _expression(call, "x", _formals("hist"))
+    if isinstance(e, _Literal) and e.written is not None:
+        return _deparsed(argument_expr(e))
+    return _label(call, "x", _formals("hist"))
 
 
 def hist(sess, call, args):
@@ -2890,24 +2954,27 @@ def hist(sess, call, args):
     x, breaks = _arg(args, "x"), _arg(args, "breaks")
     if not isinstance(x, RVector) or x.type not in ("integer", "double"):
         raise _hist_error("'x' must be numeric", call)
-    xname = _label(call, "x", _formals("hist"))
+    xname = _hist_xname(call)
     with mem.reserve(len(x.data), "double"):
         # (NA, NaN and infinite values are left out of everything, the density's total too, R 4.5.3: hist(c(1, 2, Inf),
         # breaks = 0:2)'s densities are 0.5 0.5)
         finite = [v for v in x.data if v is not None and math.isfinite(v)]
-        if breaks is MISSING or len(breaks.data) == 1:
+        given = breaks is not MISSING and len(breaks.data) > 1
+        if not given:
             breaks = _hist_auto_breaks(sess, call, breaks, finite)
         else:
             with mem.reserve(len(breaks.data), "double", (len(breaks.data), "integer")):
                 breaks = _hist_given_breaks(breaks)
         n = len(breaks.data) - 1
-        # (the results density, mids and counts; beside them the breaks as numbers and moved, the widths, sorted too,
-        # and the bars, four numbers and a height each)
-        with mem.reserve(n, "double", (n, "double"), (n, "integer"), (4 * (n + 1), "double"), (5 * n, "double")):
-            return _hist_result(sess, call, args, finite, x.type == "integer", breaks, xname)
+        # (for n cells: the results density, mids and counts. Beside them 3 numbers a cell: the breaks as numbers,
+        # the widths, and the breaks moved by the tolerance or, before that, the widths sorted. And 5 a cell for the
+        # bars: hist() of 200000 cells holds at its peak 120 bytes a cell without drawing and 401 with two colours,
+        # one page item a bar, 281 more (CPython's tracemalloc), and 5 numbers are reserved as 320 bytes)
+        with mem.reserve(n, "double", (n, "double"), (n, "integer"), (3 * (n + 1), "double"), (5 * n, "double")):
+            return _hist_result(sess, call, args, finite, x.type == "integer", breaks, given, xname)
 
 
-def _hist_result(sess, call, args, x, whole, breaks, xname):
+def _hist_result(sess, call, args, x, whole, breaks, given, xname):
     at = [float(b) for b in breaks.data]
     widths = [b - a for a, b in zip(at, at[1:])]
     if any(w != w for w in widths):
@@ -2923,7 +2990,10 @@ def _hist_result(sess, call, args, x, whole, breaks, xname):
     # empty, and no data NaN everywhere, R 4.5.3. The count over (total times width), in this order: with the count
     # divided by the total first, the last digit differed from R's in 36 of 260 random calls; so, in none)
     density = [_ratio(c, total * w) for c, w in zip(counts, widths)]
-    equidist = _hist_equidist(widths)
+    # (breaks hist() chose itself are equidistant, whatever rounding does to their differences: R 4.5.3 for no breaks,
+    # "Sturges", "stu" and the numbers 1, 3 and 7L, of seven x, their widths up to 7% apart for x near 1e8. The same
+    # breaks given as a vector are compared, and those aren't)
+    equidist = _hist_equidist(widths) if given else True
     # (half the sum of the two breaks, Inf when that sum overflows, R 4.5.3; a cell's midpoint has the name of its
     # right-hand break: test_3 hist-named-breaks)
     names = breaks.attrs.get("names") if breaks.attrs else None

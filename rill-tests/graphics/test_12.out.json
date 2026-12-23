@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "id": "boxplot-numbers-1-to-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 3 3 3 3 3 | 3 3 | 1 |  \n2 1.5 1.5 2.25 3 3 | 0.5741569 3.925843 | 2 |  \n3 1.5 2.25 3 5.5 8 | 0.03530637 5.964694 | 3 |  \n4 1.5 1.75 2.5 5.5 8 | -0.4625 5.4625 | 4 |  \n5 1.5 2 3 8 9.25 | -1.239585 7.239585 | 5 |  \n6 1.5 2 3.5 8 9.25 | -0.3701938 7.370194 | 6 |  \n7 1.5 2.5 4 7.5 9.25 | 1.014081 6.985919 | 7 |  \n8 1.5 2.5 5.5 8.625 9.25 | 2.078487 8.921513 | 8 | 30 \n9 -6 2 4 8 9.25 | 0.84 7.16 | 9 | 30 \n"
+  },
+  {
+   "id": "boxplot-numbers-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 1 1 1 1 | 1 1 |  \n1 1 1.5 2 2 | 0.71 2.29 |  \n5 5 5 5 5 | 5 5 | 0 9 \n3 3 3 3 3 | 3 3 |  \n1 2 3 3 3 | 2.402816 3.597184 | 10 \n"
+  },
+  {
+   "id": "boxplot-numbers-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 3 3.5 4 | 1.63168 4.36832 | 3 |  \n2 2 3.5 5 5 | 0.1483139 6.851686 | 2 |  \nNA NA NA NA NA | NA NA | 0 |  \n"
+  },
+  {
+   "id": "boxplot-numbers-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 1.5 2.5 Inf Inf | -Inf Inf | 4 |  \n1 1 2 3 4 | 0.586805 3.413195 | 5 | -Inf \n-Inf -Inf 1.5 Inf Inf | -Inf Inf | 4 |  \n"
+  },
+  {
+   "id": "boxplot-numbers-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0 1 3.5 6 8.5 30 | 3.61806 8.38194 |  \n0.5 1 3.5 6 8.5 9 | 3.61806 8.38194 | 14 30 \n1 1 3.5 6 8.5 9 | 3.61806 8.38194 | 14 30 \n1.4 1 3.5 6 8.5 14 | 3.61806 8.38194 | 30 \n1.5 1 3.5 6 8.5 14 | 3.61806 8.38194 | 30 \n1.6 1 3.5 6 8.5 14 | 3.61806 8.38194 | 30 \n4 1 3.5 6 8.5 14 | 3.61806 8.38194 | 30 \n"
+  },
+  {
+   "id": "boxplot-numbers-default-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 3 5 7 12.0001 |  \n0 1 3 6.995 9.99 0 1 3 7.005 10.01 |  \n0 2 3 4 7 0 2 3 4 4 | 7.0001 \n"
+  },
+  {
+   "id": "boxplot-numbers-empty",
+   "status": 1,
+   "stderr": "Error in boxplot.default(a = 1:3, b = numeric(0), plot = FALSE) : \n  argument \"x\" is missing, with no default\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": "$stats\n     [,1]\n[1,]   NA\n[2,]   NA\n[3,]   NA\n[4,]   NA\n[5,]   NA\n\n$n\n[1] 0\n\n$conf\n     [,1]\n[1,]   NA\n[2,]   NA\n\n$out\nnumeric(0)\n\n$group\nnumeric(0)\n\n$names\n[1] \"1\"\n\n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}
