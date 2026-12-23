@@ -4,6 +4,13 @@ The places where Sagebrush's Sage preparser and Sage mode knowingly differ from 
 oracle), each by a ruling, with the reason and the test that pins both texts.  Anything else that differs from Sage
 is a bug.
 
+## A number right after a keyword
+
+`x if y else.5` and `return.5` are valid Python: the number `.5` after a keyword. Sage 10.10's preparser reads the keyword
+as a name and writes `else.gen(5)` and `return.gen(5)`, a syntax error when the line runs. A keyword has no generators, so
+Sagebrush reads the number: `print(0 if 1 == 2 else.5)` prints `0.500000000000000`. Pinned by `KEYWORDS` in
+`test/sagepre-statements.test.ts` and the last line of `sage-tests/test_preparser_lines.sage`.
+
 ## A literal after a comment inside an f-string field is preparsed
 
 In an f-string's replacement field, Sage's preparser stops preparsing at a `#` comment and leaves the rest of the

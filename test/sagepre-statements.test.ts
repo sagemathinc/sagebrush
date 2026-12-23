@@ -307,19 +307,36 @@ const GENERATORS: [string, string][] = [
   [".5 in M", "RealNumber('.5') in M"],
   ["0.5 in M", "RealNumber('0.5') in M"],
   ["M .0 in M", "M RealNumber('.0') in M"],
+  // (names that start with a letter number, words with no space before them, and raw suffixes)
+  ["\u2163A.0 in \u2163A", "\u2163A.gen(0) in \u2163A"],
+  ["M.0in M", "M.gen(0)in M"],
+  ["[M.0for M in L]", "[M.gen(0)for M in L]"],
+  ["M.0if x else M.12", "M.gen(0)if x else M.gen(12)"],
+  ["M.0in M.1or M.2", "M.gen(0)in M.gen(1)or M.gen(2)"],
+  ["M.0r in M", "M.gen(0) in M"],
+  // (a debug field shows its text: the index is a plain 0, as Sage's)
+  ["f'{M.0 in M=}'", "f'{M.gen(0) in M=}'"],
+  ["f'{M.0=}'", "f'{M.gen(0)=}'"],
+];
+
+// Not Sage's: a keyword has no generators, so these are the numbers Python reads. Sage 10.10 writes return.gen(5).
+const KEYWORDS: [string, string][] = [
+  ["return.5", "return RealNumber('.5')"],
+  ["x if y else.5", "x if y else RealNumber('.5')"],
+  ["x if y else.5e3", "x if y else RealNumber('.5e3')"],
+  ["x in.5, y", "x in RealNumber('.5'), y"],
 ];
 
 test("preparse: R.0 before a word or a call is R.gen(0), as Sage, in both preparsers", () => {
-  for (const [src, want] of GENERATORS) assert.equal(preparse(src), want, src);
+  const rows = [...GENERATORS, ...KEYWORDS];
+  for (const [src, want] of rows) assert.equal(preparse(src), want, src);
   const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
   const { join } = require("node:path") as typeof import("node:path");
   const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
   const script = "import importlib.util, json, sys\n" +
     "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
     "print(json.dumps([pp.preparse(s) for s in json.loads(sys.stdin.buffer.read())]))\n";
-  const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(GENERATORS.map(([s]) => s)), encoding: "utf8" });
+  const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(rows.map(([s]) => s)), encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  // (the CPython package's writes the number as Sage's Integer, the same generator)
-  const out = (JSON.parse(r.stdout) as string[]).map((s) => s.replace(/\.gen\(Integer\((\d+)\)\)/g, ".gen($1)"));
-  assert.deepEqual(out, GENERATORS.map(([, want]) => want));
+  assert.deepEqual(JSON.parse(r.stdout), rows.map(([, want]) => want));
 });

@@ -285,12 +285,21 @@ def _definition(stmt):
     return '%s__tmp__=var("%s"); %s = symbolic_expression(%s).function(%s)' % (indent, ",".join(vs), f, expr.strip(), ",".join(vs))
 
 
+# A name or a closing bracket, then .0 (or .0r and .0L, as Sage)
+_GEN = re.compile(r"(\b[^\W\d]\w*|[)\]])\.([0-9]+)(?:[rRL](?!\w))?")
+# A keyword is no name: return.5 and x if y else.5 have the number .5, as in Python (Sage 10.10 writes return.gen(5), a
+# SyntaxError)
+_WORD_NUM = re.compile(r"\b(and|as|assert|await|del|elif|else|for|from|if|import|in|is|lambda|not|or|raise|return|while|with|yield)(?=\.[0-9])")
+
+
 def _expression(code):
     code = _ellipsis(code)
     # R.0 -> R.gen(0), QQ['x'].0, C.0.ideal() (a digit after a dot is not a
-    # number literal), whatever follows: M.0 in M, R.0(3); before the numbers,
-    # which would read .0 as a float
-    code = re.sub(r"(\b[^\W\d]\w*|[)\]])\.(\d+)\b", r"\1.gen(\2)", code)
+    # number literal), whatever follows: M.0 in M, M.0in M, R.0(3); before the
+    # numbers, which would read .0 as a float.  The number is a raw one (0r), as
+    # Sage's: f'{M.0=}' shows M.gen(0)
+    code = _WORD_NUM.sub(r"\1 ", code)
+    code = _GEN.sub(r"\1.gen(\2r)", code)
     code = _numbers(code)
     code = _powers(code)
     return code

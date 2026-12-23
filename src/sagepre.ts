@@ -387,11 +387,18 @@ function definition(stmt: string): string {
   return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})`;
 }
 
+// A name (which may start with a letter number, as in Python: \u2163A) or a closing bracket, then .0 (or .0r and .0L, as
+// Sage)
+const GEN = /((?<![\p{L}\p{N}_])[\p{L}\p{Nl}_][\p{L}\p{N}_]*|[)\]])\.([0-9]+)(?:[rRL](?![\p{L}\p{N}_]))?/gu;
+// A keyword is no name: return.5 and x if y else.5 have the number .5, as in Python (Sage 10.10 writes return.gen(5), a
+// SyntaxError)
+const WORD_NUM = /(?<![\p{L}\p{N}_])(and|as|assert|await|del|elif|else|for|from|if|import|in|is|lambda|not|or|raise|return|while|with|yield)(?=\.[0-9])/gu;
+
 function expression(code: string): string {
   let L = parseEllipsis(code);
   // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(), whatever follows: M.0 in M,
-  // R.0(3); before the numbers, which would read .0 as a float
-  L = L.replace(/((?<![\p{L}\p{N}_])[\p{L}_][\p{L}\p{N}_]*|[)\]])\.(\d+)(?![\p{L}\p{N}_])/gu, "$1.gen($2)");
+  // M.0in M, R.0(3); before the numbers, which would read .0 as a float
+  L = L.replace(WORD_NUM, "$1 ").replace(GEN, "$1.gen($2)");
   return preparseNumbers(L);
 }
 

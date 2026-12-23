@@ -319,7 +319,7 @@
       "observed": {
         "id": "generator-gen-index",
         "preparse": {
-          "value": "R = QQ[('t',)]; (t,) = R._first_ngens(1)\nans = R.gen(Integer(0)) == t"
+          "value": "R = QQ[('t',)]; (t,) = R._first_ngens(1)\nans = R.gen(0) == t"
         },
         "result": {
           "value": "True"
