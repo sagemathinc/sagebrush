@@ -17,9 +17,28 @@ _HALF = _ONE // 2
 _LN2 = 693147180559945309417232121458176568075 * _ONE // 10**39
 _LOG_SQRT_2PI = 918938533204672741780329736405617639861 * _ONE // 10**39
 _LOG_SQRT_PI = _LOG_SQRT_2PI - _LN2 // 2
+# Relative truncation error allowed in the continued fraction and the gamma series. The most
+# demanding use is 1 - I for I next to 1: below the switch to the reflected integral, 1 - I is
+# about a E_1(1) = 0.22 a > 2^-28 at the least (a = 2^-25, b large), so half a unit in the last
+# place of a binary64 result is 2^-28 2^-54 = 2^-82 of I; 2^-96 is 2^-14 of that.
 _TOL = 1 << (_BITS - 96)
-_CF_TERMS = 2048
+# Pairs of coefficients. The slowest case is the switch x = a + 1 of the gamma fraction at the
+# largest a, 2^23. There d_(2m+1) = -(1 - m/a), d_(2m+2) = m/a nearly, so with e = m/a the tails
+# (see _unit_fraction) are t = sqrt(e), s = 1 + sqrt(e) to first order, and pair m reduces the
+# error by (1-t)(s-1)/(ts) = 1 - 2 sqrt(e). The product is exp(-(4/3) m^(3/2) / sqrt(a)), which is
+# 2^-96 at m = (49.9 sqrt(a))^(2/3) = 2750 (measured: 2791). At the switch of the beta fraction,
+# u = a/(a+b), the same expansion gives 1 - (4-2u)/sqrt(1-u) sqrt(e) <= 1 - 4 sqrt(e): 1735 pairs
+# (measured: 1692). Both decrease away from the switch.
+_CF_TERMS = 4096
+# The gamma series is used for x < a + 1, where term k is below prod_(j=2..k) (a+1)/(a+j), about
+# exp(-k^2/(2a)): 2^-96 at k = sqrt(2 a 96 log 2) = 33400 for a = 2^23. The terms left out sum to
+# at most (a+k)/(k-1) times the last one, so to 2^-88 of the total there, and to about 2^-96 for
+# the small a that need it (see _TOL).
 _GAMMA_SERIES_TERMS = 65536
+# Fraction bits of the recurrence in _unit_fraction, and the largest value it returns.
+_CF_BITS = 192
+_CF_ONE = 1 << _CF_BITS
+_CF_MAX = 1 << 23
 
 
 def _mul(a, b):
@@ -138,20 +157,80 @@ def shape(df):
 
 
 def _unit_fraction(terms):
-    """1/(1 + d1/(1 + d2/(1 + ...))), using modified Lentz iteration."""
-    c, d, value = _ONE, 0, _ONE
-    for v, w in terms:
-        previous = value
-        for coefficient in (v, w):
-            c = (_ONE + _div(coefficient, c)) or 1
-            d = _div(_ONE, (_ONE + _mul(coefficient, d)) or 1)
-            product = _mul(c, d)
-            if not product:
-                raise NotSupported("a central t or F tail outside the accuracy of the continued fraction")
-            value = _div(value, product)
-        if abs(value - previous) <= _mul(abs(value), _TOL):
-            return value
-    raise NotSupported("a central t or F tail whose continued fraction did not converge")
+    """1/(1 + d1/(1 + d2/(1 + ...))) for the pairs of _beta_terms or _gamma_terms.
+
+    Method: the recurrence of numerators and denominators, DLMF 1.12.5-1.12.6, in integers with
+    rescaling. Read for it: DLMF 1.12, 3.10, 8.9, 8.17(v). The bounds below are derived here; the
+    paper of Thompson and Barnett (1986) was not read or used.
+
+    Tails. Let t_m = 1 + d_(2m+1)/s_m and s_m = 1 + d_(2m+2)/t_(m+1), so the result is 1/t_0.
+    - Beta (8.17.22): with A = a+b+m, B = m, C = a+2m and F = 2F1(.;x), Gauss's continued
+      fraction (DLMF 15.7.1) gives t_m = F(A,B;C)/F(A,B+1;C+1) and s_m = F(A,B+1;C+1)/F(A+1,B+1;C+2).
+    - Gamma (8.9.2): with p(u,v) = int_0^oo e^-y y^(u-1) (1+y/x)^-v dy / Gamma(u), which is
+      symmetric in u and v, t_m = p(m,m+1-a)/p(m+1,m+1-a), s_m = p(m+1,m+1-a)/p(m+1,m+2-a).
+    So every tail is positive, and s_m >= 1 exactly when d_(2m+2) >= 0.
+
+    Remainder. By 1.12.20-1.12.21 the result is (a + w a')/(b + w b'), with a/b the convergent
+    after 2m coefficients, a'/b' the one before it, and w = d_(2m+1)/s_m. By 1.12.7 its distance
+    from a/b is |w| det / (b (b + w b')), det = |d_1 ... d_2m|. It remains to bound |w|:
+    - d_(2m+2) >= 0: |w| <= |d_(2m+1)|.
+    - d_(2m+2) < 0 happens only in the beta fraction, for b < m+1. In Euler's integral (DLMF
+      15.6.1) for the two functions in s_m the integrands differ by a factor u <= 1, or 1-u over
+      1-xu, so s_m >= (a+b+m)/(a+2m+1) and s_m >= (a+m)/(a+2m+1). For m >= 1 the first gives
+      |w| <= 3 |d_(2m+1)|; the product of both, with 8.17.23 and x <= (a+1)/(a+b+2), gives
+      s_m^2 >= |d_(2m+1)|, so |w| <= sqrt(|d_(2m+1)|). For m = 0 the test is skipped.
+    b and b' are positive: |d_(2m+1)| < 1 while d_(2m+2) >= 0, and afterwards b + w b' > 0 > w.
+
+    Rounding. The recurrence itself has 64 guard bits, so the error is that of the coefficients:
+    their own rounding, 2^-_BITS each, and in the beta fraction that of x, 2^-_BITS too, which d_n
+    carries times |d_n / x|, up to about (a+b)/(a+1). The g_n below are small where that is large: with
+    x's rounding counted the first-order error was at most 2^-101 (measured for five pairs a, b from
+    2^-25 to 2^23, the worst a = b = 2^23). A change of d_n changes the result, relatively, by g_n times as much, with
+    g_n = prod_(j<=n-2) |1-T_j| / prod_(j<=n) T_j over the tails T = t_0, s_0, t_1, ... Each pair
+    multiplies g by |1-t||1-s|/(ts), which is below 1: for s >= 1 because s^2 - 2|d|s + |d| > 0
+    when |d| < 1, for s < 1 because s^2 > |d| (d = d_(2m+1)). Hence the first terms dominate, and
+    sum g_n is of the order of the square of the result: at most 3.4 times it when measured over
+    the whole range of a, b and x. Up to _CF_MAX the error is thus below 4 2^46 2^-128 = 2^-80;
+    the largest result in range is 5.0e6 (a = 2^23, b = 2^-25). Results that large belong to
+    tails that are not close to 1, for which 2^-80 is ample.
+    """
+    a0, b0, a, b, det = 0, _CF_ONE, _CF_ONE, _CF_ONE, _CF_ONE
+    first = True
+    for d1, d2 in terms:
+        w = abs(d1)
+        if (d2 >= 0 or not first) and w * det <= _TOL * (a * b >> _CF_BITS):
+            if d2 < 0:
+                w = min(3 * w, math.isqrt(w << _BITS) + 1)
+            low = b - (w * b0 >> _BITS) if d1 < 0 else b
+            if low > 0 and w * det <= _TOL * (a * low >> _CF_BITS):
+                if a > _CF_MAX * b:
+                    break
+                return (a << _BITS) // b
+        first = False
+        a1 = a + (d1 * a0 >> _BITS)
+        b1 = b + (d1 * b0 >> _BITS)
+        a0, a = a1, a1 + (d2 * a >> _BITS)
+        b0, b = b1, b1 + (d2 * b >> _BITS)
+        if b0 <= 0 or b <= 0:
+            break
+        det = (abs(d1 * d2) * det >> 2 * _BITS) + 1
+        # Keep b within 2^32 of 1; det is relative to b^2.
+        k = b.bit_length() - _CF_BITS
+        if k > 32:
+            a0 >>= k
+            b0 >>= k
+            a >>= k
+            b >>= k
+            det = (det >> 2 * k) + 1
+        elif k < -32:
+            a0 <<= -k
+            b0 <<= -k
+            a <<= -k
+            b <<= -k
+            det <<= -2 * k
+    else:
+        raise NotSupported("a central t or F tail whose continued fraction did not converge")
+    raise NotSupported("a central t or F tail outside the accuracy of the continued fraction")
 
 
 def _beta_terms(a, b, x):
