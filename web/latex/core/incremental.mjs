@@ -17,12 +17,14 @@ const ctok = (t, I) => (t >= 0 ? t : "\\" + I.name(t));
 const ctoks = (a, I) => a.map((t) => ctok(t, I));
 export function canonValue(v, I) {
   if (v === undefined || v === null) return null;
-  if (typeof v === "number" || typeof v === "string") return v;
+  if (typeof v === "number") return v;
+  if (typeof v === "string") return ["str", v];
   switch (v.type) {
     case "macro": return ["macro", ctoks(v.pre, I), v.delims.map((d) => ctoks(d, I)), ctoks(v.body, I), !!v.long, !!v.prot];
     case "lmacro": return ["lmacro", v.n, v.dflt ? ctoks(v.dflt, I) : null, ctoks(v.body, I), !!v.prot];
     case "char": case "ext": return [v.type, ctok(v.tok, I)];
     case "count": case "chardef": case "toksdef": return [v.type, v.n];
+    case "mathchardef": return [v.type, v.n, !!v.num];
     case "prim": case "xprim": return [v.type, v.name];
     case "data": return ["data", JSON.parse(JSON.stringify(v.data, (k, x) => (typeof x === "number" && x < 0 ? "\\" + I.name(x) : x)))];
     default: return ["?", String(v.type)];
@@ -93,9 +95,10 @@ export function incremental(prev, edit) {
     const res = coldRun(files, prev.main, Object.assign({}, prev.opts, { intern: prev.intern }));
     return { res, stats: { mode: "full", ms: res.ms, reexpandedUnits: res.units.length, reusedUnits: 0, patchedKeys: 0 } };
   }
-  const nU = prev.units.length;
-  const after = new Array(nU + 1); after[nU] = new Set();
-  for (let j = nU - 1; j >= 0; j--) { after[j] = new Set(after[j + 1]); for (const k of prev.units[j].R) after[j].add(k); }
+  // (the last unit that reads each counter-class key, latest first: what is read after a checkpoint, without a set of
+  //  its own for each)
+  const last = new Map(); prev.units.forEach((u, j) => { for (const k of u.R) last.set(k, j); });
+  const lastRead = [...last].sort((a, b) => b[1] - a[1]);
   const declined = {};   // candidate checkpoints that matched semantically but were refused, by guard (fixtures assert the guard was REACHED)
   const decline = (why) => { declined[why] = (declined[why] || 0) + 1; };
   const byPos = new Map();
@@ -109,7 +112,10 @@ export function incremental(prev, edit) {
       if (readersKey(old, prev.main) !== readersKey(ck, prev.main)) return;
       if (!old.A.hashEquals(ck.A)) return;
       if (canonGroups(old.groups, prev.intern) !== canonGroups(ck.groups, prev.intern)) return;
-      for (const k of after[cand.i + 1] || []) if (cstr(old.C.get(k), prev.intern) !== cstr(ck.C.get(k), prev.intern)) return;
+      if (!old.C.hashEquals(ck.C)) for (const [k, j] of lastRead) {
+        if (j <= cand.i) break;
+        if (cstr(old.C.get(k), prev.intern) !== cstr(ck.C.get(k), prev.intern)) return;
+      }
       // the reused suffix keeps its own work, but the cumulative totals shift: they must stay within every
       // bound of the EDITED document, and an old bound failure is never inherited (re-expand instead)
       if (prev.outcome !== "ok") return decline("prevNotOk");

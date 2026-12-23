@@ -8,6 +8,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = 
 export interface ComposerHooks {
   submit(mode: UserEntry["mode"]): void;
   stop(): void;
+  /** which turn Stop would stop now: a word that is another one once that turn has ended or another chat is shown */
+  turn(): string;
   render(src: string): string;
   typeset(el: Element): void;
   /** after every change of the text the person makes (not one set by the page) */
@@ -21,6 +23,9 @@ let steer = false;
 // (a running turn of an agent that can't be steered: the primary action is Send now, which stops that turn and sends
 //  (William, Dec 15: "make 'send now' the default, not 'queue'"); Queue is the menu's other row and Alt+Enter)
 let nowFirst = false;
+// (Stop's question while it is open, and which turn it is about)
+let turnNow = () => "";
+let asked: { turn: string; close(): void } | null = null;
 
 /** The editor in #editor (Shift+Enter sends, or while a turn runs steers it (queues where the agent can't be steered);
  *  Alt+Enter queues; Ctrl/Cmd+Enter adds a note) and the buttons' wiring. Only Send now and Stop interrupt the agent. */
@@ -58,8 +63,55 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   $("#send-now").onclick = () => { showMenu(false); h.submit(steer || nowFirst ? "queued" : "sent"); };
   $("#note").onclick = () => { showMenu(false); h.submit("note"); };
   $("#send-primary").onclick = () => { showMenu(false); primary(); };
-  $("#stop").onclick = () => h.stop();
+  // (on a touch screen, Stop asks first: a tap meant for something near it, or a phone's stray touch, would end the
+  //  turn for good. A mouse click and Escape stop at once)
+  turnNow = h.turn;
+  $("#stop").onclick = () => (coarse() ? confirmStop(h.stop) : h.stop());
   return editor;
+}
+
+/** How long after the question opens its Stop takes no press (ms): a double tap on Stop is still one stray tap. */
+export const STOP_CONFIRM_MS = 400;
+export const STOP_CONFIRM_TEXT = { ask: "Stop this turn?", stop: "Stop", keep: "Keep going" } as const;
+const coarse = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
+/** Stop's question, over the composer: Stop, or Keep going (also a tap anywhere else, or Escape). It is about the turn
+ *  running as it opens: it goes once that turn has ended or another chat is shown (renderComposerState), and its Stop
+ *  never stops another turn. */
+function confirmStop(stop: () => void) {
+  asked?.close();
+  const anchor = $("#stop"), turn = turnNow();
+  const box = document.createElement("div");
+  box.className = "stop-confirm";
+  box.setAttribute("role", "alertdialog");
+  box.setAttribute("aria-label", STOP_CONFIRM_TEXT.ask);
+  const q = document.createElement("span");
+  q.textContent = STOP_CONFIRM_TEXT.ask;
+  const button = (text: string, act: () => void) => Object.assign(document.createElement("button"), { type: "button", textContent: text, onclick: act });
+  // (the focus the question took goes back to the Stop that opened it, unless the person has put it elsewhere)
+  const close = () => {
+    const had = box.contains(document.activeElement);
+    box.remove();
+    document.removeEventListener("pointerdown", outside, true);
+    document.removeEventListener("keydown", esc, true);
+    asked = null;
+    if (had && !anchor.hidden) anchor.focus();
+  };
+  const outside = (e: Event) => { if (!box.contains(e.target as Node)) close(); };
+  // (first, and taken: the Escape that closes the question doesn't also stop the turn)
+  const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
+  const keep = button(STOP_CONFIRM_TEXT.keep, close);
+  const opened = performance.now();
+  const yes = button(STOP_CONFIRM_TEXT.stop, () => { if (performance.now() - opened < STOP_CONFIRM_MS) return; close(); if (turnNow() === turn && !anchor.hidden) stop(); });
+  yes.className = "danger";
+  // (a key held down since before the question, or since its last button, answers nothing)
+  box.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); });
+  box.append(q, keep, yes);
+  document.addEventListener("pointerdown", outside, true);
+  document.addEventListener("keydown", esc, true);
+  asked = { turn, close };
+  $(".composer").append(box);
+  keep.focus();
 }
 
 /** The buttons for the thread shown: Send; while a turn runs, Steer with Queue and Stop beside it where the agent takes
@@ -80,6 +132,7 @@ export function renderComposerState(busy: boolean, queued: number, away = false,
   $("#send-now-t").textContent = steer || nowFirst ? "Queue" : "Send now";
   $("#send-now-d").textContent = steer || nowFirst ? "Send after the current turn." : "Stop the running turn and send this now.";
   $("#stop").hidden = !busy;
+  if (asked && (!busy || asked.turn !== turnNow())) asked.close();
   $("#keys").textContent = steer ? "steer" : nowFirst ? "send now" : busy || away ? "queue" : "send";
   $("#queued").textContent = queued ? `${queued} queued` : "";
 }
