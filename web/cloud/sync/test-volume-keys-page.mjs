@@ -92,13 +92,23 @@ window.addMachine = async (acct, name, provisioned) => {
   return id;
 };
 window.ready = true;</script>`;
+let waits = 0;
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
   if (!u.pathname.startsWith("/api/")) return res.writeHead(200, { "content-type": "text/html" }).end(html);
   const chunks = [];
   for await (const c of req) chunks.push(c);
-  const r = await at(u.pathname + u.search, { method: req.method, headers: { cookie: session, origin: SITE, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+  const ask = () => at(u.pathname + u.search, { method: req.method, headers: { cookie: session, origin: SITE, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+  let r = await ask();
+  // (this test changes the key chain more often than the server lets an account in a minute: a refused change made nothing,
+  //  and is sent again until it is let through)
+  for (let i = 0; i < 40 && r.status === 429 && req.method === "POST" && u.pathname === "/api/sync/v1/e2e/chain"; i++) {
+    waits++;
+    await r.arrayBuffer();
+    await new Promise((x) => setTimeout(x, 1500));
+    r = await ask();
+  }
   res.writeHead(r.status, { "content-type": r.headers.get("content-type") ?? "application/json" }).end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -274,5 +284,6 @@ try {
   server.close();
   await mf.dispose();
 }
+if (waits) console.log(`(${waits} waits for the key chain's limit)`);
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);
