@@ -31,118 +31,6 @@
     ]
   },
   {
-    "suite": "rust",
-    "name": "ap_kernels_stop_everywhere_and_change_nothing_otherwise",
-    "binary": "sagebrush-ap::stop",
-    "issue": 14399,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47791116904
-    ]
-  },
-  {
-    "suite": "rust",
-    "name": "layer_poll_gap_at_two_to_the_19",
-    "binary": "sagebrush-bigint::ntt_layer_poll_gap",
-    "issue": 14399,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48587555774
-    ]
-  },
-  {
-    "suite": "rust",
-    "name": "peak_within_64n_plus_8m",
-    "binary": "sagebrush-bigint::ntt_local_peak",
-    "issue": 14399,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46850367067
-    ]
-  },
-  {
-    "suite": "rust",
-    "name": "f4_host_poll_gap",
-    "binary": "sagebrush-mpoly::f4_poll_gap",
-    "issue": 14399,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48587555774
-    ]
-  },
-  {
-    "suite": "rust",
-    "name": "binary_calls_allocate_only_within_their_reservation",
-    "binary": "sagebrush-web::bin_alloc",
-    "issue": 14399,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46833114726
-    ]
-  },
-  {
-    "suite": "rust",
-    "name": "divrem_peaks_caps_and_baselines",
-    "binary": "sagebrush-web::divrem_alloc",
-    "issue": 14399,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47070944190
-    ]
-  },
-  {
-    "suite": "rust",
-    "name": "eval_peaks_caps_and_baselines",
-    "binary": "sagebrush-web::eval_alloc",
-    "issue": 14399,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47137223611
-    ]
-  },
-  {
-    "suite": "rust",
-    "name": "peaks_caps_and_baselines",
-    "binary": "sagebrush-web::qpoly_alloc",
-    "issue": 14399,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47048076954,
-      46850303368
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/agents/pilot/chat/test-chat.mjs",
-    "issue": 14394,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49021416725,
-      46947833964
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/agents/pilot/test-pilot.mjs",
-    "issue": 14394,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49042235380,
-      47925780027,
-      47769703936
-    ]
-  },
-  {
     "suite": "web",
     "name": "web/agents/test-agents-artifacts.mjs",
     "issue": 14394,
@@ -163,19 +51,6 @@
   },
   {
     "suite": "web",
-    "name": "web/agents/test-agents-chat-here.mjs",
-    "issue": 14394,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49123796818,
-      48958298788,
-      48498802663,
-      47303895701
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/board/test-board-follows-writes.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -184,74 +59,6 @@
       46847563584,
       46833114726,
       46776203072
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/remote/test-relay-engine.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48234349342,
-      47925850149,
-      47925780027,
-      47590552520
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/share/test-share-dialog.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49075691154
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/site/src/test-active.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47071485899,
-      46500665116,
-      46671805693
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/sync/test-sync.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49120345902,
-      48995670217,
-      49015042993,
-      48820995147,
-      47988564501,
-      47930048958,
-      47951790732,
-      47237847048,
-      47050239354,
-      46850367067
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/sync/test-tiered.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47963710804,
-      47686263607,
-      47459692274,
-      47329201077,
-      47200194507
     ]
   },
   {
@@ -330,28 +137,6 @@
   },
   {
     "suite": "web",
-    "name": "web/share/test-share-talk-publish.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48923271475,
-      47391822239,
-      47302317490
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/shell/test-term-bridge.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47983494751
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/space/test-ground.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -368,46 +153,6 @@
     "expires": "2026-12-28",
     "evidence": [
       47903442487
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/sync/test-agent.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47993275884
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-cli-prompt-signals.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46266274344
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-cli-workers.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46585332374
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-cocalc-entry-page.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47816233674
     ]
   },
   {
@@ -458,16 +203,6 @@
     "expires": "2026-12-28",
     "evidence": [
       49105504140
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-port-devtools.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49039753885
     ]
   },
   {
@@ -591,16 +326,6 @@
     "expires": "2026-12-28",
     "evidence": [
       49107468217
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/sync/test-workspace-sync-client.mjs",
-    "issue": 14847,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49209198350
     ]
   }
 ]

@@ -186,8 +186,9 @@ try {
   const blobs = [];
   route = async (p) => (/\/api\/share\/blob\//.test(p.request.url) ? blobs.push(p) : send("Fetch.continueRequest", { requestId: p.requestId }));
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/blob/*", requestStage: "Request" }] });
-  await ev("(() => { const d = document.querySelector('#sharedlg'); if (d.open) d.close(); document.querySelector('#sharemenu').click(); return 1; })()");
-  await until("!document.querySelector('#shareform').hidden && !document.querySelector('#shareupload').disabled && !/^Finding|^Checking/.test(document.querySelector('#sharestatus').textContent)", 60000);
+  const g = await ev("(() => { const g = window.sagebrush.share?.generation ?? 0, d = document.querySelector('#sharedlg'); if (d.open) d.close(); document.querySelector('#sharemenu').click(); return g; })()");
+  // (this opening's own list loaded: until then the status is empty or the last opening's, and Publish does nothing)
+  await until(`window.sagebrush.share?.generation > ${g} && window.sagebrush.share.selection?.gen === window.sagebrush.share.generation && !document.querySelector('#shareform').hidden && !document.querySelector('#shareupload').disabled && !/^Finding|^Checking/.test(document.querySelector('#sharestatus').textContent)`, 60000);
   await ev("(document.querySelector('#shareupload').click(), true)");
   for (let i = 0; i < 300 && !blobs.length; i++) await sleep(100);
   ok(blobs.length >= 1 && (await ev("document.querySelector('#shareupload').classList.contains('busy')")), "(an upload under way, its file held)");
