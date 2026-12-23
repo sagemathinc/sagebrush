@@ -144,10 +144,11 @@ class generic:
         if dtype is ...:
             raise TypeError("astype() missing required argument 'dtype' (pos 1)")
         # (the casting rule checked as NumPy's scalar astype checks it, in its words)
-        if casting != "unsafe" and not can_cast(self.dtype, _dtype_of(dtype), casting):
+        if casting not in ("unsafe", "same_value", b"same_value") and not can_cast(self.dtype, _dtype_of(dtype), casting):
             raise TypeError("Cannot cast scalar from %r to %r according to the rule %r" % (self.dtype, _dtype_of(dtype), casting))
         r = array(self).astype(dtype, order=order, casting=casting, subok=subok, copy=copy)
-        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+        r = r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+        return (True_ if r else False_) if type(r) is bool_ else r  # (NumPy has one of each)
 
     def tobytes(self, order="C"):
         """The scalar's bytes in memory, as a 0-d array of its dtype holds them."""
@@ -2836,6 +2837,8 @@ class ufunc:
                 _ufunc_wrap(inputs)  # NumPy looks up the hook even when out takes its place.
             _store(out, r, self.__name__)
             return out
+        if not scalar and self._op == "add" and isinstance(r, str):
+            r = asarray(r, self._result_dtype(args))  # (the sum of the operands' widths, not the text's own)
         return _ufunc_result(self, inputs, r, subok, scalar)
 
     def _result_dtype(self, args):
@@ -3061,7 +3064,16 @@ class ufunc:
         r = self._reduce(asarray(a), axis, dtype, None if out is Ellipsis else out, keepdims, initial, where)
         return _reduction_result(a, r, out)
 
+    def _no_str_fold(self, a, out, method):
+        # (add of strings gives a longer string, so it has no reduction: NumPy's TypeError)
+        if self._op == "add" and a.dtype.kind == "U":
+            first = _one_out(out).dtype if out is not None else a.dtype
+            if first.kind == "U":
+                raise TypeError("the resolved dtypes are not compatible with add.%s. Resolved (%r, %r, dtype('<U%d'))"
+                                % (method, first, a.dtype, (first.itemsize + a.dtype.itemsize) // 4))
+
     def _reduce(self, a, axis, dtype, out, keepdims, initial, where):
+        self._no_str_fold(a, out, "reduce")
         dtype_given = dtype is not None
         first = initial is None
         if first and out is None:
@@ -3436,6 +3448,7 @@ class ufunc:
     def _accumulate(self, a, axis, dtype, out):
         if a.ndim == 0:
             raise TypeError("cannot accumulate on a scalar")
+        self._no_str_fold(a, out, "accumulate")
         if out is not None:
             # (computed in dtype if given, else in the loop both the input's and out's dtypes convert to, as NumPy's: a
             # float array into an int out accumulates in float, each result cast into out; an invalid conversion
@@ -8155,8 +8168,20 @@ def _dot2(a, b):
     return r
 
 
+def _dot_args(a, b):
+    # (NumPy's dot, inner and vdot convert each operand twice: once for the type of the product, a copy, then to that
+    # type; seen only by an object whose own __array__ does the converting)
+    if (type(a) is ndarray or not hasattr(type(a), "__array__")) and (type(b) is ndarray or not hasattr(type(b), "__array__")):
+        return asarray(a), asarray(b)
+    own = lambda x: not isinstance(x, (ndarray, generic)) and hasattr(type(x), "__array__")
+    x = array(a, copy=True) if own(a) else asarray(a)
+    y = array(b, copy=True) if own(b) else asarray(b)
+    dt = result_type(x.dtype, y.dtype) if x.dtype.kind in "biufc" and y.dtype.kind in "biufc" else None
+    return asarray(a, dtype=dt) if own(a) else x, asarray(b, dtype=dt) if own(b) else y
+
+
 def dot(a, b, out=None):
-    a, b = asarray(a), asarray(b)
+    a, b = _dot_args(a, b)
     if a.ndim == 0 or b.ndim == 0:
         r = multiply(a, b)
         return _out(r if r.ndim else r[()], out)
@@ -8209,13 +8234,13 @@ def matmul(*args, out=_NoValue, **kw):
     subok = True if subok is _omitted else _check_subok(subok)
     a, b = (x, y) if type(x) is ndarray and type(y) is ndarray else (asarray(x), asarray(y))
     if axes is not _omitted:
-        return _matmul_axes(a, b, axes, out)
+        return _matmul_axes(a, b, axes, out, args[:2], subok)
     if out is not Ellipsis and _ufunc_out(out) is not None:
         return _matmul_into(a, b, out)
     return _ufunc_result(matmul, args[:2], _np.matmul(a, b), subok, out is not Ellipsis)
 
 
-def _matmul_axes(a, b, axes, out):
+def _matmul_axes(a, b, axes, out, args, subok):
     """matmul(axes=): each operand's core axes, and the result's, where axes says they are"""
     if type(axes) is not list:
         raise TypeError("axes should be a list.")
@@ -8239,7 +8264,7 @@ def _matmul_axes(a, b, axes, out):
         _matmul_into(a, b, moveaxis(target, axes[2], last[2]))
         return target
     r = asarray(_np.matmul(a, b))
-    return moveaxis(r, last[2], axes[2]) if r.ndim else r[()]
+    return _ufunc_result(matmul, args, moveaxis(r, last[2], axes[2]) if r.ndim else r, subok, out is not Ellipsis)
 
 
 _MATMUL_SIG = "signature (n?,k),(k,m?)->(n?,m?)"
@@ -8363,12 +8388,13 @@ def _imatmul(self, *args, **kw):
 
 def vdot(a, b):
     # (NumPy's vdot is a dot of the flattened operands, a BLAS dot: not dot's scaling of a lone element)
-    r = asarray(_np.matmul(asarray(a).ravel().conj(), asarray(b).ravel()))
+    a, b = _dot_args(a, b)
+    r = asarray(_np.matmul(a.ravel().conj(), b.ravel()))
     return r[()]
 
 
 def inner(a, b, /):
-    a, b = asarray(a), asarray(b)
+    a, b = _dot_args(a, b)
     if a.ndim == 0 or b.ndim == 0:
         return a * b
     # (NumPy's inner is its dot of a with b's last axis made its second last: of 1-D and 2-D operands, dot's
@@ -9620,9 +9646,55 @@ def spacing(x, *args, out=_NoValue, **kw):
 
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
+_C_NAMES = {"bool": "bool", "int8": "byte", "uint8": "ubyte", "int16": "short", "uint16": "ushort", "int32": "int",
+            "uint32": "uint", "int64": "long", "uint64": "ulong", "float16": "half", "float32": "float",
+            "float64": "double", "complex64": "cfloat", "complex128": "cdouble"}
+
+
+def _same_value(a, dt):
+    # (NumPy's casting='same_value': numbers and bools only, and every value kept, or its ValueError for the first
+    # that isn't; NaN is kept as NaN, a bool takes any number)
+    src = a.dtype
+    if src.kind not in "biufc" or dt.kind not in "biufc":
+        raise TypeError("Cannot cast %s from %r to %r according to the rule 'same_value'" % ("array data" if a.ndim else "scalar", src, dt))
+    if src == dt or "b" in (src.kind, dt.kind) or not a.size:
+        return
+    parts = [a.real, a.imag] if src.kind == "c" else [a]
+    lost = []
+    for x in parts:
+        if dt.kind in "iu":
+            info = iinfo(dt)
+            bad = ~((x >= info.min) & (x <= info.max))
+            if x.dtype.kind == "f":
+                # (2.0**63 is not below int64's maximum, though it compares equal to it as a float)
+                bad |= (x != floor(x)) | (x >= float(info.max + 1))
+        else:
+            with errstate(all="ignore"):
+                y = x.astype(float32 if dt in (float32, complex64) else float64)
+            bad = (y != x) & (x == x)
+        lost.append(bad)
+    imag = None
+    if len(parts) == 2 and dt.kind != "c":
+        import warnings
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=3)
+        imag = parts[1] != 0
+        lost[1] = imag
+    bad = lost[0] if len(lost) == 1 else lost[0] | lost[1]
+    if _any0(bad):
+        first = int(argmax(bad.ravel()))
+        only_imag = imag is not None and not lost[0].ravel()[first]
+        raise ValueError("could not cast 'same_value' %s to %s%s" % (_C_NAMES.get(src.name, src.name), _C_NAMES.get(dt.name, dt.name),
+                                                                    ": imag is not 0" if only_imag else ""))
+
+
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
     dtype = _array_dtype(dtype)
-    if casting != "unsafe":
+    if casting in ("same_value", b"same_value"):
+        dtype = _np_dtype(dtype)
+        _same_value(self, dtype)
+        if self.dtype.kind == "c" and dtype.kind in "iuf":
+            self = self.real  # (the warning given, the imaginary parts all 0)
+    elif casting != "unsafe":
         dtype = _np_dtype(dtype)
         if not can_cast(self.dtype, dtype, casting=casting):
             raise TypeError(f"Cannot cast {'array data' if self.ndim else 'scalar'} from {self.dtype!r} to {dtype!r} according to the rule {casting!r}")
@@ -9691,8 +9763,8 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
             if mode[:1].lower() in ("c", "r", "w"):
                 raise ValueError("Use one of 'clip', 'raise', or 'wrap' for clip mode")
             raise ValueError("clipmode must be one of 'clip', 'raise', or 'wrap' (got %r)" % given_mode)
-    elif mode is None or isinstance(mode, int):
-        mode = "wrap" if mode == 0 else "clip" if mode == 1 else "raise"
+    elif mode is None or (isinstance(mode, int) and not isinstance(mode, (_builtins.bool, bool_))):
+        mode = "clip" if mode == 0 else "wrap" if mode == 1 else "raise"
     else:
         raise TypeError("clipmode not understood")
     if isinstance(indices, ndarray) and not can_cast(indices.dtype, int64, "same_kind"):

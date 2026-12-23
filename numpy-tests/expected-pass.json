@@ -42,6 +42,7 @@
   "test_fft_audit3.py",
   "test_fill_wide_float.py",
   "test_flags.py",
+  "test_flat_casts_and_protocols.py",
   "test_flat_consumers.py",
   "test_flat_live.py",
   "test_flatiter_live.py",
