@@ -33,7 +33,7 @@ export const GENESIS_RECHECK_MS = 1500;
 const API = "/api/sync/v1/e2e";
 
 /** How the module reaches the sync server: same-origin requests with the session cookie (tests can give another). */
-export type Transport = (method: "GET" | "POST", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
+export type Transport = (method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
 /** (a string body is JSON text sent exactly as given: the only raw-bytes path, used by enrollment's stored request,
  * re-sent byte for byte; every other caller passes an object) */
 export const sameOrigin: Transport = async (method, path, body) => {
