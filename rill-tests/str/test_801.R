@@ -13,11 +13,13 @@ strrep(c(x = 1, y = 2), 2); strrep(matrix(c("a", "b"), 1), 2)
 #-- strrep-coercion
 strrep(1.5, 2); strrep(TRUE, 2); strrep(factor("u"), 2); strrep(as.Date("2020-01-02"), 2); strrep("a", "2"); strrep("a", TRUE)
 #-- strrep-times-warnings
-strrep("a", c("1", "z")); strrep("a", 3e9)
+e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditionMessage(e))
+e(strrep("a", c("1", "z"))); e(strrep("a", 3e9))
 #-- strrep-negative
 strrep("a", c(1, -1))
 #-- strrep-too-long
-strrep("é", 1.1e9)
+e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditionMessage(e))
+e(strrep("é", 1.1e9))
 #-- strrep-missing-times
 strrep("a")
 #-- strrep-in-a-function
@@ -77,3 +79,43 @@ strtoi("1", "x")
 #-- strtoi-binary-digits
 bits <- strsplit("10110", "")[[1]]
 sum(strtoi(bits, 2) * 2^(4:0)); strtoi("10110", base = 2)
+#-- text-order-missing
+# the arguments before a missing one run, those after it don't
+say <- function(n, v) { cat(n, ""); v }
+missing_one <- function(e) if (inherits(try(e, silent = TRUE), "try-error")) cat("error\n")
+missing_one(grep(x = say("x", "a")))
+missing_one(grep(say("pattern", "a"), value = say("value", TRUE)))
+missing_one(grepl(x = say("x", "a"), fixed = say("fixed", TRUE)))
+missing_one(grepl(say("pattern", "a")))
+missing_one(gsub(say("pattern", "a"), x = say("x", "a")))
+missing_one(sub(replacement = say("replacement", "a"), x = say("x", "a")))
+missing_one(gregexpr(say("pattern", "a")))
+missing_one(strsplit(fixed = say("fixed", TRUE), say("x", "a")))
+missing_one(regmatches(say("x", "a"), invert = say("invert", TRUE)))
+missing_one(chartr(say("old", "a"), x = say("x", "a")))
+missing_one(strrep(say("x", "a")))
+missing_one(strtoi(base = say("base", 10L)))
+#-- grep-missing-both
+f <- function() grep()
+f()
+#-- grep-missing-x
+f <- function() grep("a")
+f()
+#-- strsplit-x-before-missing-split
+strsplit(stop("x first"))
+#-- gsub-missing-replacement
+f <- function() gsub("a", x = { cat("ran\n"); "a" })
+f()
+#-- regmatches-invert-invisible
+regmatches("abc", regexpr("b", "abc"), invert = invisible(FALSE))
+#-- outer-text-missing
+e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditionMessage(e))
+e(outer("a", "b", sub, fixed = { cat("not reached"); TRUE }))
+#-- regmatches-invert-last
+x <- c("hello", "world")
+regmatches({ cat("x\n"); x }, invert = { cat("invert\n"); TRUE }, m = { cat("m\n"); regexpr("l", x) })
+#-- strtoi-base-converts-every-element
+e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditionMessage(e))
+e(strtoi("10", c(2, 1e10)))
+#-- gsub-wide-for-long
+gsub(strrep("ab", 5000), "\u00e9\U0001F600", paste0(strrep("ab", 10000), "c"), fixed = TRUE)

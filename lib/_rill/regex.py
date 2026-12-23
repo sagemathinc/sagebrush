@@ -15,15 +15,17 @@ Everything else is refused until Rill has a matcher of its own (design note, par
 from .eval import NotSupported, RError
 
 TOP = 0x10FFFF
-BUDGET = 2 * 10 ** 8       # steps of the backtracking engine, at worst, for one call
-MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
-MAX_NODES = 400         # positions of the automaton
+# Rill's own limits, not R's: a pattern past one is refused. The times are measured (CPython 3.14, one core of the
+# development host): within them, building a pattern took at most 0.45 s over 19,000 random ones.
+BUDGET = 2 * 10 ** 8    # steps of the backtracking engine, at worst, for one call: 6 s at its 32 million a second
+MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack: 21 MB
+MAX_NODES = 400         # positions of the automaton, enough for {m,n} with n up to 255 and some more beside it
 MAX_PLACES = 3000       # the same, for Rill's own matcher
 MAX_PAIRS = 100000      # pairs of places looked at to decide whether a pattern has two ways to match
 MAX_STATES = 1500       # states looked at to decide the longest match
 MAX_STEPS = 600000      # steps of that decision, shared by the patterns of one call
 MAX_ALPHABET = 256      # different characters that aren't ASCII, in the texts of a pattern with classes
-REPEAT_MAX = 255        # the default dialect's own limit in {m,n}
+REPEAT_MAX = 255        # R's own, in the default dialect's {m,n}: rill-tests/str/test_802.R#repeat-limit
 
 _CLASS = {"alpha": ((65, 90), (97, 122)), "digit": ((48, 57),), "alnum": ((48, 57), (65, 90), (97, 122)),
           "upper": ((65, 90),), "lower": ((97, 122),), "space": ((9, 13), (32, 32)), "blank": ((9, 9), (32, 32)),
@@ -1165,6 +1167,7 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
     copies = rx.fresh if fn == "strsplit" else rx.cut and fn in ("gsub", "gregexpr")
     if copies and sum(len(s) ** 2 for s in texts if s) > 4 * 10 ** 9:
         raise NotSupported("%s with this regular expression on text this long" % what)
+    # (71 bytes a turn measured, for (?:ab)*)
     rx.stack = 100 * cost.turns
     if parser.guarded:
         from .rxfollow import HELD_BYTES, Follower

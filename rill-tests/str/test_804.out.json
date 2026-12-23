@@ -113,6 +113,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"aa\" \"b3\"\n[1] \"N\"\n"
+  },
+  {
+   "id": "regexec-group-not-used",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"ab\" \"a\"  \"b\" \n\n[[2]]\n[1] \"b\" \"\"  \"b\"\n\n[[3]]\n[1] \"b\" \"\"  \"b\"\n\n"
   }
  ],
  "file": "rill-tests/str/test_804.R",

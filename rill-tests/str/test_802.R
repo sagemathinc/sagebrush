@@ -90,3 +90,8 @@ strsplit(c("aaxbb", "abc"), "^[a-w]*x"); strsplit("aab", "^a"); strsplit("a1b2",
 gsub("^\\s+|\\s+$", "", c("  a b  ", "   ", "")); sub("(.*)=(.*)", "\\2", "a=b=c"); gsub("\\d+\\.?\\d*", "N", "1.5 and 22 or 3."); strsplit("bcx", "(b|c|cc)(b|c|cc)"); sub("(b|c|cc)(b|c|cc)", "<>", "bcx")
 #-- regex-two-ways-grepl
 grepl("(b|c|cc)(b|c|cc)", c("bccc", "b"))
+#-- repeat-limit
+e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditionMessage(e))
+e(grepl("a{255}", strrep("a", 255)))
+e(grepl("a{256}", "a"))
+e(grepl("a{1,256}", "a"))
