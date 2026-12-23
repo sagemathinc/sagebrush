@@ -1,0 +1,32 @@
+{
+ "lib/_magma_matrix.py ::  :: from _magma import (Determinant, MRange, MSeq, MagmaError, _COLLECT_MAX, _FF_POWERS_MAX, _Fraction, _MFFMat, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Imports the existing collection and finite field bounds from the Magma runtime."
+ },
+ "lib/_magma_matrix.py :: Minors :: if count > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma_matrix.py :: _matrix_parent :: if isinstance(R, _MFinField) and m and n and (R.n == 1 or R.q <= _FF_POWERS_MAX): #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The existing Matrix display restriction for extension fields without power notation also applies to these parents."
+ },
+ "lib/_magma_matrix.py :: _matrix_shape :: if max(m, n, m * n) > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ }
+}

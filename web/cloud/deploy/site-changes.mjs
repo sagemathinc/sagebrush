@@ -1,4 +1,4 @@
-// Fills the site's "What changed" tables (web/share/migrations/0023_site_changes.sql; read by web/deploys-db.ts) from
+// Fills the site's "What changed" tables (web/share/migrations/0024_site_changes.sql; read by web/deploys-db.ts) from
 // what is already recorded: a deploy job runs it after its deploy is recorded, so it can't change or fail a deploy.
 //   deploys: GitHub's own records of the mode's successful deploys (records.mjs: dev-site, prod-site), each one the
 //     table doesn't have yet, or has with another deploy before it (a record that came late), so a run that failed is made
@@ -144,7 +144,7 @@ ON CONFLICT (number) DO UPDATE SET headline = excluded.headline, summary = exclu
 
 export async function sync({ gh, repo, mode, q, notes = null, log = console.log }) {
   const tables = await q("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('site_deploys', 'change_notes')");
-  if (tables.length !== 2) { log("the tables aren't in this database yet (0023_site_changes.sql): nothing written"); return { deploys: 0, notes: 0, removed: 0 }; }
+  if (tables.length !== 2) { log("the tables aren't in this database yet (0024_site_changes.sql): nothing written"); return { deploys: 0, notes: 0, removed: 0 }; }
   const known = new Map((await q("SELECT id, previous_core FROM site_deploys")).map((r) => [r.id, r.previous_core]));
   const deploys = await deploysOf(gh, repo, mode, known);
   let added = 0;

@@ -16,10 +16,33 @@ import { spawn, type ChildProcess } from "child_process";
 import { pathToFileURL } from "url";
 import katex from "katex";
 import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures, installGeometry } from "../web/latex/engine/render.mjs";
+import {
+  setKatex,
+  installBeamer,
+  installFigures,
+  installTables,
+  installFrontmatter,
+  installGeometry,
+  installJournals,
+  installDocNames,
+  installMathfix,
+  installNatbib,
+  installRefNames,
+  installSageShow,
+  installAlgorithms,
+} from "../web/latex/engine/render.mjs";
+import * as mathfixCode from "../web/latex/engine/mathfix.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
+import * as tablesCode from "../web/latex/engine/tables.mjs";
+import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
 import * as geometryCode from "../web/latex/engine/geometry.mjs";
+import * as journalsCode from "../web/latex/engine/journals.mjs";
+import * as docNamesCode from "../web/latex/engine/docnames.mjs";
+import * as natbibCode from "../web/latex/engine/natbib.mjs";
+import * as refNamesCode from "../web/latex/engine/refnames.mjs";
+import * as sageShowCode from "../web/latex/engine/sageshow.mjs";
+import * as algorithmCode from "../web/latex/engine/algorithms.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
@@ -35,11 +58,22 @@ import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
 setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 // (beamer's code: in the browser a chunk the worker fetches when a document needs it; here, always)
-// (and TikZ's drawing, engine/figures.mjs: the same, a chunk in the browser, here always)
+// (and TikZ's drawing, engine/figures.mjs, and journal classes' front matter, engine/frontmatter.mjs: the same, chunks
+//  in the browser, here always)
 installBeamer(beamerCode);
 installFigures(figuresCode);
+installTables(tablesCode);
+installFrontmatter(frontmatterCode);
 installGeometry(geometryCode);
+installJournals(journalsCode);
+installDocNames(docNamesCode);
+installNatbib(natbibCode);
+installRefNames(refNamesCode);
+installSageShow(sageShowCode);
+installAlgorithms(algorithmCode);
 installPythontex(pythontexCode);
+// (and the math fix-ups, engine/mathfix.mjs: the same, a chunk in the browser, here always)
+installMathfix(mathfixCode);
 
 /** The largest .tex read (the editor's own bound on a document is far below it). */
 const TEX_MAX = 4 * 2 ** 20;
@@ -751,7 +785,7 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
       //  latex_build counts them, web/latex/pages.ts, its source sent to the page)
       : `(() => { const pg = document.querySelector(".page"), r = pg.getBoundingClientRect(), H = Math.round(r.width * 1.294);
           const m = (${measurePage.toString()})(pg);
-          return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`);
+          return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink, m.lines).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`);
     // (--pdf: the page printed by the browser, a beamer document one page per frame of the slide's size, others on
     //  Letter paper; the print rules are STANDALONE_CSS's)
     let pdfOut: { file: string; pages: number } | undefined;
