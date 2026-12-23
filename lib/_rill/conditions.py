@@ -873,6 +873,11 @@ def shown(sess, v):
     if type(v.attrs["class"].data) is SomeClasses:
         # (its first class is what is written)
         v.attrs["class"].data._refuse()
+    # (whether print() asks a method of the user's has no source: refused wherever one is bound)
+    from .s3 import find_method
+    for name in ("conditionMessage", "conditionCall"):
+        if any(find_method(sess, name + "." + c, sess.frame) is not None for c in classes_of(v)):
+            raise NotSupported("printing a condition with a %s() method of the user's own" % name)
     m, call = asked(sess, v)
     if not isinstance(m, RVector) or None in m.data:
         raise NotSupported("printing a condition whose message isn't a string")
