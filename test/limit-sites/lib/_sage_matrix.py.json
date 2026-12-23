@@ -109,6 +109,21 @@
   "owner": "Sage kernel",
   "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
  },
+ "lib/_sage_matrix.py :: FractionVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a product of a matrix and a vector over a fraction field of incompatible shapes (Sage's parent wording); refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: FractionVector.__setitem__ :: raise NotImplementedError(\"slice assignment in vectors over fraction fields is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "no slice assignment in these vectors, as in those over power series rings: a named refusal, never a list's splice"
+ },
+ "lib/_sage_matrix.py :: FractionVector._matvec :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (M.parent(), self.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a product of a matrix and a vector over a fraction field of incompatible shapes (Sage's parent wording); refuses nothing Sage computes"
+ },
  "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -264,6 +279,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "Unsupported parent or enumeration, independent of size"
+ },
+ "lib/_sage_matrix.py :: SeriesVector.__truediv__ :: raise NotImplementedError(\"vectors over Laurent series rings are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "the quotients lie in a Laurent series ring, over which there are no vectors yet: a named refusal"
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",

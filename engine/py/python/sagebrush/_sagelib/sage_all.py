@@ -4927,16 +4927,18 @@ def sqrt(x):
     return r
 
 
-def _srange_args(start, end, step, universe):
+def _srange_args(start, end, step, universe, coerce):
     if end is None:
         start, end = 0, start
+    if not coerce:
+        return [start, end, step]
     if universe is not None:
         return [universe(v) for v in (start, end, step)]
     from _sage_lang import _common_values
     return _common_values([start, end, step])
 
 
-def srange(start, end=None, step=1, universe=None, check=True, include_endpoint=False, endpoint_tolerance=1e-5):
+def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
     """The list start, start + step, ... of numbers before end, in their
     common parent (or in universe).
 
@@ -4952,12 +4954,18 @@ def srange(start, end=None, step=1, universe=None, check=True, include_endpoint=
 
         sage: len(srange(0, 1, 0.1)), srange(0, 0.3, 0.1, include_endpoint=True)[-1]
         (10, 0.300000000000000)
+
+    With coerce=False the numbers stay in the rings they come in (universe
+    is not used then either)::
+
+        sage: [parent(t) for t in srange(1, 2, 1/2, coerce=False)]
+        [Integer Ring, Rational Field]
     """
     from _sage_lang import _steps
-    return list(_steps(*_srange_args(start, end, step, universe), include_endpoint, endpoint_tolerance))
+    return list(_steps(*_srange_args(start, end, step, universe, coerce), include_endpoint, endpoint_tolerance))
 
 
-def xsrange(start, end=None, step=1, universe=None, check=True, include_endpoint=False, endpoint_tolerance=1e-5):
+def xsrange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
     """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.
 
     EXAMPLES::
@@ -4966,7 +4974,7 @@ def xsrange(start, end=None, step=1, universe=None, check=True, include_endpoint
         ([10, 11, 12, 13, 14, 15, 16, 17, 18, 19], [11, 13, 15, 17, 19, 21, 23, 25, 27, 29], [0, 1, 2, 3, 4], [10, 7, 4, 1])
     """
     from _sage_lang import _steps
-    yield from _steps(*_srange_args(start, end, step, universe), include_endpoint, endpoint_tolerance)
+    yield from _steps(*_srange_args(start, end, step, universe, coerce), include_endpoint, endpoint_tolerance)
 
 
 def prod(x, z=None, recursion_cutoff=5):
@@ -5124,7 +5132,8 @@ def continued_fraction(x, value=None):
             # the canonical form, as Sage's: [..., a, 1] is [..., a + 1]
             qs[-2] += 1
             qs.pop()
-        return _ContinuedFraction(qs, value)
+        # (its value is the quotients', whatever value says, as in Sage)
+        return _ContinuedFraction(qs)
     if isinstance(x, _Expr):
         c = _ContinuedFractionReal(x)
         q = c._rational()
@@ -5156,7 +5165,7 @@ def continued_fraction(x, value=None):
             out.append(a)
             f -= a
             if f == 0:
-                return _ContinuedFraction(out, x)
+                return _ContinuedFraction(out)
             f = 1 / f
 
 
@@ -5245,10 +5254,13 @@ def _cf_convergent(qs, n):
     return _q(_Fraction(h1, k1))
 
 
-def _cf_compare(a, b):
+def _cf_compare(a, b, order=None):
     """-1, 0 or 1 by the values of two continued fractions; None when b is
     not one (a tuple of the same quotients is not equal to a, as in Sage)."""
     if not isinstance(b, (_ContinuedFraction, _ContinuedFractionReal)):
+        if order and isinstance(b, (tuple, list)):
+            # (not NotImplemented: b's own order would compare the items)
+            raise TypeError("'%s' not supported between a continued fraction and a %s" % (order, type(b).__name__))
         return None
     if isinstance(a, _ContinuedFractionReal) and isinstance(b, _ContinuedFractionReal):
         if a is b:
@@ -5286,19 +5298,19 @@ class _CFOrder:
         return NotImplemented if c is None else c != 0
 
     def __lt__(self, o):
-        c = _cf_compare(self, o)
+        c = _cf_compare(self, o, "<")
         return NotImplemented if c is None else c < 0
 
     def __le__(self, o):
-        c = _cf_compare(self, o)
+        c = _cf_compare(self, o, "<=")
         return NotImplemented if c is None else c <= 0
 
     def __gt__(self, o):
-        c = _cf_compare(self, o)
+        c = _cf_compare(self, o, ">")
         return NotImplemented if c is None else c > 0
 
     def __ge__(self, o):
-        c = _cf_compare(self, o)
+        c = _cf_compare(self, o, ">=")
         return NotImplemented if c is None else c >= 0
 
 
@@ -5307,11 +5319,6 @@ class _ContinuedFraction(_CFOrder, tuple):
     Immutable, as Sage's (CORR-1D1-4: a list that could be changed
     disagreed with its cached value)."""
     _latex_container = True  # (latex() writes it as a tuple, as before; not yet as Sage writes it)
-
-    def __new__(cls, qs=(), value=None):
-        obj = tuple.__new__(cls, qs)
-        obj._value = value
-        return obj
 
     def __repr__(self):
         return "[%s]" % (str(self[0]) + ("; " + ", ".join(str(a) for a in self[1:]) if len(self) > 1 else ""))
@@ -5369,7 +5376,7 @@ class _ContinuedFraction(_CFOrder, tuple):
 
     def value(self):
         # (a rational, an integer's too, as Sage)
-        return QQ(self._value if self._value is not None else self.convergent(len(self) - 1))
+        return QQ(self.convergent(len(self) - 1))
 
 
 class _ContinuedFractionReal(_CFOrder):

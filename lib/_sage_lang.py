@@ -52,6 +52,9 @@ def _check_finite(v):
             if t != t:
                 raise ValueError("Calling ceil() on infinity or NaN")
             if t - t != 0:
+                if type(t) is RealNumber:
+                    # (RR's, of at most 53 bits, Sage says so)
+                    raise ValueError("Calling ceil() on infinity or NaN")
                 raise OverflowError("cannot convert float infinity to integer")
 
 
@@ -83,7 +86,8 @@ def _steps(start, end, step, include_endpoint, tolerance=1e-5):
     for v in (start, end, step):
         _check_finite(v)
     x = start
-    if _is_inexact(start) and _is_inexact(end) and _is_inexact(step):
+    if any(map(_is_inexact, (start, end, step))) and all(_is_inexact(v) or isinstance(v, (int, _Fraction)) for v in (start, end, step)):
+        # (some of them exact only for srange(coerce=False))
         q = _inexact_steps(start, end, step)
         n = round(q)
         hit = abs(q - n) <= tolerance
@@ -99,9 +103,10 @@ def _steps(start, end, step, include_endpoint, tolerance=1e-5):
             # (symbols, and residues, whose < is no order of the ring)
             raise TypeError
     except TypeError:
-        # (a ring with no order, t, t + 1, ..., t + 3 in QQ[t]: the number of
-        # steps has to be an integer)
-        from sage_all import ZZ
+        # (a ring with no order: the number of steps t, t + 1, ..., t + 3 takes
+        # has to be an integer in QQ[t]; among symbolic expressions 0, 2*x, 4*x
+        # end before 5*x, as for real numbers)
+        from sage_all import ZZ, ceil
         try:
             q = (end - start) / step
         except TypeError:
@@ -114,9 +119,17 @@ def _steps(start, end, step, include_endpoint, tolerance=1e-5):
                 n = int(ZZ(q.numerator().constant_coefficient() / q.denominator().constant_coefficient()))
             if q != n:
                 raise ValueError
+            hit = True
         except (TypeError, ValueError, AttributeError, ZeroDivisionError):
-            raise ValueError("no whole number of steps of %s leads from %s to %s" % (step, start, end)) from None
-        for _ in range(n + (1 if include_endpoint else 0)):
+            hit, n = False, None
+            if type(q).__name__ == "Expression" and not q.variables():
+                try:
+                    n = int(ceil(q))
+                except (TypeError, ValueError, ArithmeticError):
+                    pass
+            if n is None:
+                raise TypeError("no whole number of steps of %s leads from %s to %s" % (step, start, end)) from None
+        for _ in range(n + (1 if include_endpoint and hit else 0)):
             yield x
             x = x + step
         return
@@ -170,8 +183,6 @@ def _ellipsis(args, step, infinite):
                 raise IndexError("Ellipsis range must have an endpoint, use (n..) for infinite sequence.")
             if shared and hit:
                 start = start + cur
-            if cur == 0:
-                raise ValueError("step argument must not be zero")
             yield from out
             while True:
                 yield start
@@ -713,8 +724,8 @@ class RealNumber(float):
                 return _negative_real_log(_rr_mp()(self), base)
             import _sage_matrix
             return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
-        if base is not None and isinstance(base, (int, _Fraction, float)) and float.__float__(self) >= 0 \
-                and (float.__float__(self) in (0.0, _INF) or base <= 0 or base == 1 or base == _INF):
+        if base is not None and (isinstance(base, (int, _Fraction, float)) or type(base).__name__ in ("AlgebraicReal", "RealNumberMP")) \
+                and float.__float__(self) >= 0 and (float.__float__(self) in (0.0, _INF) or base <= 0 or base == 1 or base == _INF):
             # (log_1(1) is NaN, log_1(2) +infinity: _sage_real._log_base_edge)
             r = _rr_mp()(self).log(base)
             if type(r).__name__ == "RealNumberMP":

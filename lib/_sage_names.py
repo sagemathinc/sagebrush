@@ -833,6 +833,8 @@ SHIM_NAMES = {
     'FiniteField_ext': '_sage_ff',
     'FractionFieldElement': '_sage_frac',
     'FractionField_': '_sage_frac',
+    'FractionModule': '_sage_matrix',
+    'FractionVector': '_sage_matrix',
     'Frame': '_sage_manifolds',
     'FreeModule_': '_sage_matrix',
     'GAPError': 'sage_all',

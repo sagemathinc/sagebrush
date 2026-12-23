@@ -322,14 +322,14 @@
   {
    "name": "sage_all.srange",
    "old": "(start, stop=, step=)",
-   "new": "(start, end=, step=, universe=, check=, include_endpoint=, endpoint_tolerance=)",
-   "reason": "Sage's own signature (#2945): the second parameter is end there, and the end point of an inexact range is decided by endpoint_tolerance. Positional calls keep their meaning.",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature (#2945): the second parameter is end there; coerce, include_endpoint and endpoint_tolerance (which decides the end point of an inexact range) are keyword-only. Positional calls keep their meaning.",
    "pr": 22814
   },
   {
    "name": "sage_all.xsrange",
    "old": "(start, stop=, step=)",
-   "new": "(start, end=, step=, universe=, check=, include_endpoint=, endpoint_tolerance=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
    "reason": "Sage's own signature (#2945), as srange's. Positional calls keep their meaning.",
    "pr": 22814
   },

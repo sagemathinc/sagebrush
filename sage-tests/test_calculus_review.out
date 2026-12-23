@@ -1,0 +1,116 @@
+cf (1/2, 10/7, Rational Field)
+cf order TypeError
+cf order TypeError
+cf order [[0; 3], [0; 2]]
+radical sqrt(-y)/sqrt(x)
+radical I
+radical -I*x*y
+radical I
+radical (-x)^(3/4)
+radical 1
+radical (-x)^(7/8)
+radical -x*y
+radical I*sqrt(-y)
+radical [True, True]
+radical [True, True]
+radical [True, True]
+radical [True, True, True]
+coefficient (0, 1)
+coefficient (1, 0, 1)
+coefficient (1, 1, 0)
+taylor (-1/6*x^3 + x, -1/6*x^3 + x)
+taylor NotImplementedError
+taylor (0, 1/2*x^2 + x + 1)
+coefficients [[1, 0], [1, 0.500000000000000], [1, 1]]
+coefficients [[1, 0], [1, 1/3], [1, 0.500000000000000], [1, 1]]
+coefficients [[1, -0.500000000000000], [1, 0], [1, 1]]
+coefficients [[1, 3], [1, 4], [1, pi]]
+dense ([0, 0, sin(x)], [3, 1, sin(x)], [sin(x)])
+dense [0, 1, 1]
+dense ValueError
+dense ValueError
+subs (x, 2, 1)
+subs TypeError
+subs TypeError
+subs TypeError
+subs TypeError
+log (+infinity, +infinity, +infinity, -infinity)
+iter ([1, 1, 1, 1, 1], [1/2, 1/2, 1/2])
+iter ValueError
+symbolic ([], [0, 2*x, 4*x], [0, 2*x, 4*x])
+symbolic ([0, 2*x], [0, 2*x, 4*x], [0], [0, x], [0, x, 2*x, 3*x])
+symbolic ([0, 2*x, 4*x], [0, 2*x, 4*x, 6*x], [x, x + 1, x + 2])
+symbolic TypeError
+polynomial TypeError
+keywords TypeError
+keywords TypeError
+keywords TypeError
+coerce ([0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3])
+coerce [Integer Ring, Rational Field, Rational Field, Rational Field, Rational Field, Rational Field]
+coerce ([0, 0.250000000000000, 0.500000000000000, 0.750000000000000], [0, 0.500000000000000, 1.00000000000000, 1.50000000000000, 2], [0, 1, 2, 3])
+infinite ValueError
+infinite ValueError
+infinite OverflowError
+infinite OverflowError
+infinite ValueError
+round [False, False, False, False]
+round AttributeError
+round TypeError
+round (2, 1, 2, 2)
+fraction (True, Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5)
+fraction (0, 0, 0, 0, (1/t, 2/t))
+fraction ((2/t, 4/t), ((t + 1)/t, (2*t + 2)/t), ((t + 1)/t, (2*t + 2)/t), (0, 0), (4/t, 3/t), (1, 2), (3/t, 1/t), True, False)
+fraction ((2/t, 0), (0, 1/t))
+fraction (Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Rational Field, 7/t, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+fraction TypeError
+fraction TypeError
+series ((t, 2*t), (t, 2*t), Power Series Ring in t over Finite Field of size 5)
+series ((t, 2*t), (t, 2*t), Power Series Ring in t over Ring of integers modulo 6)
+series ((t, 2*t), (t, 2*t), Power Series Ring in t over Finite Field in a of size 3^2)
+series ((t, 2*t), (t, 2*t), Power Series Ring in t over Rational Field)
+series ((t, 2*t), (t, 2*t), Power Series Ring in t over Integer Ring)
+series TypeError
+series TypeError
+series TypeError
+series (a*t, 2*t, 2*t)
+series ((1/2*t, t), 7*t)
+quotient TypeError
+quotient TypeError
+quotient (3*t, 3*t, 5*t, 5*t)
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ([+infinity], (+infinity))
+residue TypeError
+residue [5]
+diff (1, Symbolic Ring, 1, 0, Symbolic Ring, Rational Field, Symbolic Ring)
+rational [False, False, False, False, False, False, False, True, True]
+irrational [False, False, True, True]
+subnormal True

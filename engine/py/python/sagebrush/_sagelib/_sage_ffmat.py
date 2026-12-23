@@ -1064,6 +1064,9 @@ def _vector_op(u, v, op):
     "unsupported operand parent(s)" naming the vector spaces (the base
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
+    for a in (u, v):
+        if type(a).__name__ == "FractionVector" and op != "cross":
+            return u + v if op == "+" and a is u else v + u if op == "+" else a.dot_product(v if a is u else u) if op != "-" else a - v if a is u else a.__rsub__(u)
     R, S = _vec_base(u), _vec_base(v)
     n, m = len(u), len(v)
     sym = "*" if op in ("dot", "cross") else op
@@ -1562,7 +1565,7 @@ class FFVector:
             ...
             ArithmeticError: degrees (2 and 1) must be the same
         """
-        if _vec_base(o) is None:
+        if _vec_base(o) is None and type(o).__name__ != "FractionVector":
             raise TypeError("Cannot convert %s to sage.modules.free_module_element.FreeModuleElement" % type(o).__name__)
         return _vector_op(self, o, "dot")
 
@@ -3097,9 +3100,10 @@ class FFMatrix:
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
             return _matrix_divide(self, o)
-        if type(o) is int and o == 0 and _inexact_parent_of(self._base):
-            # (an exact 0 over RR, CC, RDF: QQ's error, as Sage, not infinities)
-            raise ZeroDivisionError("rational division by zero")
+        if _inexact_parent_of(self._base):
+            # (an exact 0 over RR, CC, RDF: its own ring's error, as Sage, not infinities)
+            import _sage_matrix
+            _sage_matrix._refuse_exact_zero(o)
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "/")
