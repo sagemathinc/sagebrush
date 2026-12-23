@@ -234,7 +234,8 @@ def _entry_cost(base):
 
 def _common_field(a, b):
     """The field where matrices over a and b meet, as Sage's coercion has
-    it: a itself when b is the same field, QQbar for AA with QQbar; None
+    it: a itself when b is the same field, QQbar for AA with QQbar, the
+    numerical field for AA with one (its complex one for QQbar); None
     otherwise (refused, never computed over one of them)."""
     if a is b or a == b:
         return a
@@ -246,6 +247,8 @@ def _common_field(a, b):
         # precision, the left one of RDF and RR or CDF and CC, complex when
         # either is; matrix(RDF)*matrix(CDF) is over CDF)
         return _num_pushout(a, b)
+    if (a is qb.AA or a is qb.QQbar) and _num_kind(b) is not None or (b is qb.AA or b is qb.QQbar) and _num_kind(a) is not None:
+        return _vector_pushout(a, b)
     return None
 
 

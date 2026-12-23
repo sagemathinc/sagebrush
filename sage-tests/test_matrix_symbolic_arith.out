@@ -906,3 +906,76 @@ methods of a matrix or vector over AA or QQbar
 (1.73205080756888, 1.00000000000000) (1.0000000*I, 0.00000000) (1.732050808, 1.000000000) Vector space of dimension 2 over Real Field with 53 bits of precision
 Algebraic Field (1.732050807568878?*I, I) (-1.732050807568878?*I, -I) (3.46410161513775, 2.00000000000000) Real Double Field
 hash -> TypeError
+an algebraic entry is rounded only where it meets a nonzero inexact one
+1 1 0.000000000000000 0.000000000000000 2 True
+[1.732050807568878?   1.00000000000000]
+[                 3 1.732050807568878?] [1.732050807568878?  -1.00000000000000]
+[                 3 1.732050807568878?] [               0 1.73205080756888]
+[               0 3.00000000000000] [3.00000000000000 1.73205080756888]
+[               0                0] [1.73205080756888                0]
+[3.00000000000000 1.73205080756888]
+True True True [0 0]
+[0 0] True True
+(1.732050807568878?, 2.00000000000000) (0, 1.73205080756888) (1.00000000000000, 0) [1.732050807568878?                 pi]
+True True True False True
+matrices over AA and QQbar with numerical ones
+AA, RR + -> [1.73205080756888 1.00000000000000];[4.00000000000000 2.23205080756888] | Real Field with 53 bits of precision
+AA, RR - -> [ 1.73205080756888 -1.00000000000000];[0.000000000000000  1.23205080756888] | Real Field with 53 bits of precision
+AA, RR * -> [0.000000000000000  1.73205080756888];[ 3.46410161513775  2.86602540378444] | Real Field with 53 bits of precision
+RR, AA + -> [1.73205080756888 1.00000000000000];[4.00000000000000 2.23205080756888] | Real Field with 53 bits of precision
+RR, AA - -> [-1.73205080756888  1.00000000000000];[0.000000000000000 -1.23205080756888] | Real Field with 53 bits of precision
+RR, AA * -> [ 2.00000000000000  1.73205080756888];[ 4.46410161513775 0.866025403784439] | Real Field with 53 bits of precision
+AA, RDF + -> [1.7320508075688772                1.0];[               4.0  2.232050807568877] | Real Double Field
+AA, RDF - -> [1.7320508075688772               -1.0];[               0.0 1.2320508075688772] | Real Double Field
+AA, RDF * -> [               0.0 1.7320508075688772];[3.4641016151377544 2.8660254037844384] | Real Double Field
+RDF, AA + -> [1.7320508075688772                1.0];[               4.0  2.232050807568877] | Real Double Field
+RDF, AA - -> [-1.7320508075688772                 1.0];[                0.0 -1.2320508075688772] | Real Double Field
+RDF, AA * -> [               2.0 1.7320508075688772];[ 4.464101615137754 0.8660254037844386] | Real Double Field
+AA, CC + -> [                     1.73205080756888                      1.00000000000000];[2.00000000000000 + 1.00000000000000*I                      2.23205080756888] | Complex Field with 53 bits of precision
+AA, CC - -> [                     1.73205080756888                     -1.00000000000000];[2.00000000000000 - 1.00000000000000*I                      1.23205080756888] | Complex Field with 53 bits of precision
+AA, CC * -> [ 0.000000000000000   1.73205080756888];[1.73205080756888*I   2.86602540378444] | Complex Field with 53 bits of precision
+CC, AA + -> [                     1.73205080756888                      1.00000000000000];[2.00000000000000 + 1.00000000000000*I                      2.23205080756888] | Complex Field with 53 bits of precision
+CC, AA - -> [                     -1.73205080756888                       1.00000000000000];[-2.00000000000000 + 1.00000000000000*I                      -1.23205080756888] | Complex Field with 53 bits of precision
+CC, AA * -> [                     2.00000000000000                      1.73205080756888];[1.00000000000000 + 1.73205080756888*I                     0.866025403784439] | Complex Field with 53 bits of precision
+AA, CDF + -> [1.7320508075688772                1.0];[       2.0 + 1.0*I  2.232050807568877] | Complex Double Field
+AA, CDF - -> [1.7320508075688772               -1.0];[       2.0 - 1.0*I 1.2320508075688772] | Complex Double Field
+AA, CDF * -> [                 0.0   1.7320508075688772];[1.7320508075688772*I   2.8660254037844384] | Complex Double Field
+CDF, AA + -> [1.7320508075688772                1.0];[       2.0 + 1.0*I  2.232050807568877] | Complex Double Field
+CDF, AA - -> [-1.7320508075688772                 1.0];[       -2.0 + 1.0*I -1.2320508075688772] | Complex Double Field
+CDF, AA * -> [                       2.0         1.7320508075688772];[1.0 + 1.7320508075688772*I         0.8660254037844386] | Complex Double Field
+AA, RealField(30) + -> [1.7320508 1.0000000];[4.0000000 2.2320508] | Real Field with 30 bits of precision
+AA, RealField(30) - -> [ 1.7320508 -1.0000000];[0.00000000  1.2320508] | Real Field with 30 bits of precision
+AA, RealField(30) * -> [0.00000000  1.7320508];[ 3.4641016  2.8660254] | Real Field with 30 bits of precision
+RealField(30), AA + -> [1.7320508 1.0000000];[4.0000000 2.2320508] | Real Field with 30 bits of precision
+RealField(30), AA - -> [-1.7320508  1.0000000];[0.00000000 -1.2320508] | Real Field with 30 bits of precision
+RealField(30), AA * -> [ 2.0000000  1.7320508];[ 4.4641016 0.86602540] | Real Field with 30 bits of precision
+QQbar, RR + -> [1.00000000000000*I   2.00000000000000];[  4.00000000000000   2.23205080756888] | Complex Field with 53 bits of precision
+QQbar, RR - -> [1.00000000000000*I  0.000000000000000];[ 0.000000000000000   1.23205080756888] | Complex Field with 53 bits of precision
+QQbar, RR * -> [                      2.00000000000000 0.500000000000000 + 1.00000000000000*I];[                      3.46410161513775                       2.86602540378444] | Complex Field with 53 bits of precision
+RR, QQbar + -> [1.00000000000000*I   2.00000000000000];[  4.00000000000000   2.23205080756888] | Complex Field with 53 bits of precision
+RR, QQbar - -> [-1.00000000000000*I   0.000000000000000];[  0.000000000000000   -1.23205080756888] | Complex Field with 53 bits of precision
+RR, QQbar * -> [                     2.00000000000000                      1.73205080756888];[1.00000000000000 + 2.00000000000000*I                      2.86602540378444] | Complex Field with 53 bits of precision
+QQbar, RDF + -> [            1.0*I               2.0];[              4.0 2.232050807568877] | Complex Double Field
+QQbar, RDF - -> [             1.0*I                0.0];[               0.0 1.2320508075688772] | Complex Double Field
+QQbar, RDF * -> [               2.0        0.5 + 1.0*I];[3.4641016151377544 2.8660254037844384] | Complex Double Field
+RDF, QQbar + -> [            1.0*I               2.0];[              4.0 2.232050807568877] | Complex Double Field
+RDF, QQbar - -> [             -1.0*I                 0.0];[                0.0 -1.2320508075688772] | Complex Double Field
+RDF, QQbar * -> [               2.0 1.7320508075688772];[       1.0 + 2.0*I 2.8660254037844384] | Complex Double Field
+QQbar, CC + -> [                   1.00000000000000*I                      2.00000000000000];[2.00000000000000 + 1.00000000000000*I                      2.23205080756888] | Complex Field with 53 bits of precision
+QQbar, CC - -> [                   1.00000000000000*I                     0.000000000000000];[2.00000000000000 - 1.00000000000000*I                      1.23205080756888] | Complex Field with 53 bits of precision
+QQbar, CC * -> [                    1.00000000000000*I 0.500000000000000 + 1.00000000000000*I];[                    1.73205080756888*I                       2.86602540378444] | Complex Field with 53 bits of precision
+CC, QQbar + -> [                   1.00000000000000*I                      2.00000000000000];[2.00000000000000 + 1.00000000000000*I                      2.23205080756888] | Complex Field with 53 bits of precision
+CC, QQbar - -> [                   -1.00000000000000*I                      0.000000000000000];[-2.00000000000000 + 1.00000000000000*I                      -1.23205080756888] | Complex Field with 53 bits of precision
+CC, QQbar * -> [                      2.00000000000000                       1.73205080756888];[                     0.000000000000000 0.866025403784439 + 1.00000000000000*I] | Complex Field with 53 bits of precision
+QQbar, CDF + -> [            1.0*I               2.0];[      2.0 + 1.0*I 2.232050807568877] | Complex Double Field
+QQbar, CDF - -> [             1.0*I                0.0];[       2.0 - 1.0*I 1.2320508075688772] | Complex Double Field
+QQbar, CDF * -> [               1.0*I          0.5 + 1.0*I];[1.7320508075688772*I   2.8660254037844384] | Complex Double Field
+CDF, QQbar + -> [            1.0*I               2.0];[      2.0 + 1.0*I 2.232050807568877] | Complex Double Field
+CDF, QQbar - -> [             -1.0*I                 0.0];[       -2.0 + 1.0*I -1.2320508075688772] | Complex Double Field
+CDF, QQbar * -> [                       2.0         1.7320508075688772];[                       0.0 0.8660254037844386 + 1.0*I] | Complex Double Field
+QQbar, RealField(30) + -> [1.0000000*I   2.0000000];[  4.0000000   2.2320508] | Complex Field with 30 bits of precision
+QQbar, RealField(30) - -> [1.0000000*I  0.00000000];[ 0.00000000   1.2320508] | Complex Field with 30 bits of precision
+QQbar, RealField(30) * -> [               2.0000000 0.50000000 + 1.0000000*I];[               3.4641016                2.8660254] | Complex Field with 30 bits of precision
+RealField(30), QQbar + -> [1.0000000*I   2.0000000];[  4.0000000   2.2320508] | Complex Field with 30 bits of precision
+RealField(30), QQbar - -> [-1.0000000*I   0.00000000];[  0.00000000   -1.2320508] | Complex Field with 30 bits of precision
+RealField(30), QQbar * -> [              2.0000000               1.7320508];[1.0000000 + 2.0000000*I               2.8660254] | Complex Field with 30 bits of precision

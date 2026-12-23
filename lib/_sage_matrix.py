@@ -74,7 +74,14 @@ def _symbolic_equal(u, v):
     """
     if type(u) is type(v):
         return bool(u == v)
-    u, v = _symbolic_entry(u), _symbolic_entry(v)
+    try:
+        u, v = _symbolic_entry(u), _symbolic_entry(v)
+    except TypeError:
+        # (an element of a tower, which has no symbolic form)
+        try:
+            return bool(u == v)
+        except TypeError:
+            return False
     a, b = type(u).__name__ == "Expression", type(v).__name__ == "Expression"
     if a != b:
         e, x = (u, v) if a else (v, u)
@@ -119,24 +126,15 @@ def _symbolic_pair(a, b):
     if not first and not (getattr(b, "_is_ffmatrix", False) or _is_ffvector(b)):
         return None
     F, S = (a, b) if first else (b, a)
-    ff = _ffmat()
-    R = F._base
-    kind = ff._ring_class(R)
-    if kind not in ("num", "AA", "QQbar") or not (_sr_operand(S) or _is_sr_scalar(S)):
+    if _ffmat()._ring_class(F._base) not in ("num", "AA", "QQbar") or not (_sr_operand(S) or _is_sr_scalar(S)):
         return None
-
-    if kind == "num" and isinstance(S, (Matrix, Vector)):
-        S = _symbolic_over(S, R)
     F = _symbolic_over(F)
     return (F, S) if first else (S, F)
 
 
-def _symbolic_over(M, R=None):
-    """The matrix or vector M over SR; beside a numerical field R, with the
-    algebraic numbers SR doesn't take rounded as they meet R."""
-    def into(x):
-        x = _symbolic_entry(x)
-        return x if R is None or type(x).__name__ == "Expression" else _sa().SR(_ffmat()._meet_ring(x.parent(), R)(x))
+def _symbolic_over(M):
+    """The matrix or vector M over SR."""
+    into = _symbolic_entry
     if _is_ffvector(M) or isinstance(M, Vector):
         w = Vector(into(x) for x in (M._e if _is_ffvector(M) else list.__iter__(M)))
         w._ring = _sa().SR
@@ -144,7 +142,7 @@ def _symbolic_over(M, R=None):
     return Matrix(_sa().SR, [[into(x) for x in r] for r in M._rows], M.ncols())
 
 
-def _symbolic_scalar(M, c):
+def _symbolic_and_number(M, c):
     """The symbolic matrix or vector M and the scalar c of AA, QQbar or a
     numerical field, both over SR; else None.
 
@@ -160,21 +158,20 @@ def _symbolic_scalar(M, c):
     P = getattr(c, "parent", None)
     if not callable(P) or getattr(c, "_is_ffmatrix", False) or _is_ffvector(c):
         return None
-    kind = _ffmat()._ring_class(P())
-    if kind not in ("num", "AA", "QQbar") or not _sr_operand(M):
+    if _ffmat()._ring_class(P()) not in ("num", "AA", "QQbar") or not _sr_operand(M):
         return None
-    return _symbolic_over(M, P()) if kind == "num" else M, _symbolic_entry(c)
+    return M, _symbolic_entry(c)
 
 
 def _meet_symbolic(cls):
-    """cls with its arithmetic taking _symbolic_pair's or _symbolic_scalar's
+    """cls with its arithmetic taking _symbolic_pair's or _symbolic_and_number's
     operands where they are not None (a quotient only by a scalar)."""
     def wrap(f, op, reflected):
         @_ft.wraps(f)
         def method(self, other):
             p = _symbolic_pair(self, other)
             if p is None:
-                p = _symbolic_scalar(self, other)
+                p = _symbolic_and_number(self, other)
                 if p is None:
                     return f(self, other)
                 M, c = p
@@ -198,7 +195,7 @@ def _meet_symbolic(cls):
         p = _symbolic_pair(self, other) if _is_sr_scalar(other) else None
         if p is not None:
             return p[0] / other
-        p = _symbolic_scalar(self, other)
+        p = _symbolic_and_number(self, other)
         return divide(self, other) if p is None else p[0] * (1 / p[1])
     cls.__truediv__ = __truediv__
     return cls

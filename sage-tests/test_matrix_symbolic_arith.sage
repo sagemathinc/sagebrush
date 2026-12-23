@@ -80,3 +80,18 @@ print(P.apply_map(lambda t: t + 1), P.apply_map(lambda t: 2, ZZ).base_ring(), ma
 print(v.n(), w.n(30), v.numerical_approx(digits=10), v.n().parent())
 print((v * i).base_ring(), i * v, v / i, v * RR(2), (v * RDF(2)).base_ring())
 show('hash', lambda: hash(v))
+
+print('an algebraic entry is rounded only where it meets a nonzero inexact one')
+A = matrix(SR, [[s, 0], [3, s]]); B = matrix(RR, [[0, 1], [0, 0]]); O = zero_matrix(RR, 2)
+print((A + B).rank(), (B + A).rank(), (A + B).det(), (B + A).det(), A.rank(), bool(A.det() == 3))
+print(A + B, A - B, A * B, B * A, A * identity_matrix(RR, 2))
+print(A + O == A, O + A == A, A - O == A, A * O, bool((A + zero_matrix(CC, 2))[0, 0]^2 == 3), bool((A + zero_matrix(RDF, 2))[1, 1]^2 == 3))
+print(vector(SR, [s, 1]) + vector(RR, [0, 1]), vector(SR, [s, 1]) * B, B * vector(SR, [s, 1]), matrix(SR, [[s, pi]]) + matrix(RR, [[0, 0]]))
+print(A == A + O, matrix(SR, [[s]]) == RR(s), matrix(SR, [[s]]) == matrix(RR, [[s]]), matrix(SR, [[s]]) == RR(2), matrix(SR, [[RR(s)]]) == matrix(SR, [[s]]))
+print('matrices over AA and QQbar with numerical ones')
+for a, U in (('AA', matrix([[s, 0], [2, s]])), ('QQbar', matrix([[i, 1], [2, s]]))):
+    for b, V in (('RR', matrix(RR, [[0, 1], [2, 1/2]])), ('RDF', matrix(RDF, [[0, 1], [2, 1/2]])), ('CC', matrix(CC, [[0, 1], [I, 1/2]])), ('CDF', matrix(CDF, [[0, 1], [I, 1/2]])), ('RealField(30)', matrix(RealField(30), [[0, 1], [2, 1/2]]))):
+        for n, X, Y in ((a + ', ' + b, U, V), (b + ', ' + a, V, U)):
+            show(n + ' +', lambda: X + Y)
+            show(n + ' -', lambda: X - Y)
+            show(n + ' *', lambda: X * Y)
