@@ -265,6 +265,49 @@ export class BoardCode {
     return copy ? (c.out.cloneNode(true) as HTMLElement) : c.out;
   }
 
+  /** The items whose output isn't what `items` would give, their code not given to this engine yet: those with other
+   * code, those that would read another item's name than they did (one edited, new, gone or moved defines it), and what
+   * reads them.  (The analyzer's answers are awaited by onChange: asked again then, there may be more.) */
+  outdated(items: { id: string; code: string }[], seed: string): Iterable<string> {
+    if (!this.nb) return [];
+    const cells: any[] = this.nb.cells().filter((c: any) => c.type === "code");
+    // (another seed: all run again)
+    if (seed !== this.seed) return cells.map((c) => c.id);
+    const now = cells.map((c) => ({ id: c.id as string, code: c.ta.value as string }));
+    // (as the notebook has them: its lines end in \n)
+    const then = items.map((it) => ({ id: it.id, code: it.code.replace(/\r\n?/g, "\n") }));
+    const has = new Set(now.map((it) => it.id)), next = new Map(then.map((it) => [it.id, it.code]));
+    // (a fallback runtime's items can read names no one sees: all from the first difference on; one gone marks no other)
+    if (isFallbackMode(this.mode)) {
+      const left = now.filter((it) => next.has(it.id)), k = then.findIndex((it, i) => left[i]?.id !== it.id || left[i].code !== it.code);
+      return k < 0 ? [] : then.slice(k).map((it) => it.id).filter((id) => has.has(id));
+    }
+    const changed = now.filter((it) => next.get(it.id) !== it.code).map((it) => it.id);
+    if (!changed.length && now.length === then.length && now.every((it, i) => it.id === then[i].id)) return [];
+    const more = this.compared(now, then);
+    return new Set<string>([...changed, ...(this.nb.reactive?.graph.closure(changed) ?? []), ...more]);
+  }
+  // (what the notebook's scheduler says of the two (its otherwise()): asked once for each two, and for how the items
+  // last ran; what it said before until it has answered, and onChange says when it has)
+  private comparison: { key: string; ids: Iterable<string> } | null = null;
+  private compared(now: { id: string; code: string }[], then: { id: string; code: string }[]): Iterable<string> {
+    const r = this.nb.reactive;
+    if (!r?.otherwise) return [];
+    const key = JSON.stringify([this.mode, now, then, [...r.shown], [...r.outcome.keys()], [...r.files]]);
+    if (this.comparison?.key !== key) {
+      const mine: { key: string; ids: Iterable<string> } = (this.comparison = { key, ids: this.comparison?.ids ?? [] });
+      // (it fails only as the analyzer does: asked again the next time)
+      r.otherwise(now, then).then((ids: Set<string>) => { mine.ids = ids; if (this.comparison === mine) this.changed(); }, () => { mine.key = ""; });
+    }
+    return this.comparison!.ids;
+  }
+  /** Say which outputs are of other code than the board shows (one from the cache isn't shown as current then). */
+  markOutdated(ids: ReadonlySet<string>) {
+    for (const c of this.nb?.cells() ?? []) if (ids.has(c.id) !== ("outdated" in c.out.dataset)) {
+      if (ids.has(c.id)) c.out.dataset.outdated = "1"; else delete c.out.dataset.outdated;
+    }
+  }
+
   /** As the notebook tells agents (its graph()): running, waiting, or how its last run ended. */
   state(id: string): CodeState {
     const c = this.cell(id);

@@ -102,6 +102,7 @@ try {
   await B.send("Page.navigate", { url: base });
   check(await B.until(`!!${W}`, 60000), "tab B, the notebook page, has the workspace");
   const write = (doc) => B.ev(`${W}.read(${JSON.stringify(path)}).then((r) => ${W}.write(${JSON.stringify(path)}, ${JSON.stringify(doc)}, { base: r.rev })).then((r) => r.rev)`);
+  const states = () => A.ev(`window.sagebrush.board.outputs().then((os) => Object.fromEntries(os.map((o) => [o.id, o.state])))`);
   const runBtn = `document.querySelector("[data-sbb=runpaused]")`;
   const runIt = () => A.ev(`(${runBtn}.click(), 1)`);
   const KEEP = { id: "keep", title: "Unchanged", code: "import time\nprint('at', time.time())" };
@@ -137,9 +138,108 @@ try {
   check(await A.until(`${items} === 4`, 15000), "the changed board is shown at once");
   await sleep(3000);
   check(/42/.test(await A.ev(outOf("sq"))) && !/106/.test(await A.ev(outOf("more"))) && !(await A.ev(`${runBtn}.hidden`)), "…its changed and new code not run until the person runs it", { sq: await A.ev(outOf("sq")), more: await A.ev(outOf("more")) });
+  let st = await states();
+  check(st.sq === "stale" && st.keep === "", "…its last output marked as stale, the unchanged item's not", st);
   await runIt();
   check(await A.until(`${outOf("sq")}.then((o) => /48/.test(o))`, 60000) && await A.until(`${outOf("more")}.then((o) => /106/.test(o))`, 60000), "the person's Run runs the changed code and the new item", { sq: await A.ev(outOf("sq")), more: await A.ev(outOf("more")) });
+  st = await states();
+  check(Object.values(st).every((s) => s === ""), "…nothing stale after it", st);
+  // (code that others read, changed: their outputs are of the old value too; changed back, all are current again)
+  const nodes = (x) => [KEEP, { id: "intro", title: "About", text: "Its square: $x^2$." }, { id: "sq", title: "A square", code: `x = ${x}\nprint(x * 8)` }, { id: "more", title: "More", code: "print(x + 100)" }];
+  await write({ title: "Followed", nodes: nodes(7), edges: [] });
+  check(await A.until(`!${runBtn}.hidden`, 15000), "a value others read, changed elsewhere: waits");
+  st = await states();
+  check(st.sq === "stale" && st.more === "stale" && st.keep === "" && /106/.test(await A.ev(outOf("more"))), "…it and what reads it are stale, their outputs kept", st);
+  await write({ title: "Followed", nodes: nodes(7).filter((n) => n.id !== "sq"), edges: [] });
+  check(await A.until(`${items} === 3`, 15000), "the item others read removed elsewhere");
+  await sleep(500);
+  st = await states();
+  check(st.more === "stale" && st.keep === "", "…what read it is stale", st);
+  // (in view and greyed: its mark on the screen is taken off too, not only the states)
+  const dims = `(() => { const el = document.querySelector('[data-code="more"]'); return el && JSON.stringify([el.classList.contains("code-stale"), getComputedStyle(el.querySelector(".board-code-out")).opacity]); })()`;
+  await write({ title: "Followed", nodes: nodes(7), edges: [] });
+  await A.until(`${items} === 4`, 15000);
+  check(await A.until(`(window.board.focus(["more"], true), window.board.render(), ${dims} === '[true,"0.55"]')`, 10000), "a stale one is greyed", await A.ev(dims));
+  await sleep(500);
+  await write({ title: "Followed", nodes: nodes(6), edges: [] });
+  check(await A.until(`${items} === 4 && ${runBtn}.hidden`, 15000), "changed back: the approved code, no Run offered");
+  await sleep(1500);
+  st = await states();
+  check(Object.values(st).every((s) => s === "") && /106/.test(await A.ev(outOf("more"))), "…nothing is stale", st);
+  check(await A.until(`${dims} === '[false,"1"]'`, 5000), "…nor shown so, with nothing else drawn", await A.ev(dims));
   check((await A.ev(outOf("keep"))) === beforeChange, "…approval runs only what changed or was added, keeping the original timestamp");
+  // (an edit that defines a name another item reads, a new item that does, and one moved: the reader is stale; code with
+  // CRLF line ends, not edited, isn't)
+  const four = (b, order = ["a", "b", "r", "c"], extra = []) => ({ title: "Followed", edges: [], nodes: [...order.map((k) => ({ a: { id: "a", title: "A", code: "x = 10\r\nprint('a', x)" }, b: { id: "b", title: "B", code: b },
+    r: { id: "r", title: "R", code: "print('r', x)" }, c: { id: "c", title: "C", code: "z = 1\r\nprint('c', z)" } })[k]), ...extra] });
+  // (the states wanted, and staying so: they are told once the notebook has compared the two)
+  const expect = async (want, what) => { let got; const ok = await (async () => { for (let i = 0, held = 0; i < 80; i++) { got = await states(); held = JSON.stringify(got) === JSON.stringify(want) ? held + 1 : 0; if (held === 8) return true; await sleep(100); } return false; })(); check(ok, what, got); };
+  await write(four("y = 20"));
+  check(await A.until(`${items} === 4 && !${runBtn}.hidden`, 15000), "another board's code waits");
+  await runIt();
+  check(await A.until(`${outOf("r")}.then((o) => /r 10/.test(o))`, 60000) && await A.until(`${outOf("c")}.then((o) => /c 1/.test(o))`, 60000), "…and runs", await A.ev(outOf("r")));
+  await write(four("y = 21"));
+  await expect({ a: "", b: "stale", r: "", c: "" }, "an edit no one reads: only it is stale, not those with CRLF line ends");
+  await write(four("x = 20"));
+  await expect({ a: "", b: "stale", r: "stale", c: "" }, "an edit that defines what another item reads: that is stale");
+  await write(four("y = 20", ["a", "b", "r", "c"], [{ id: "n", title: "N", code: "x = 5" }]));
+  await expect({ a: "", b: "", r: "", c: "", n: "" }, "a new item after the reader that defines it again: the reader keeps its own");
+  await write(four("y = 20", ["b", "r", "c"], []));
+  await expect({ b: "", r: "stale", c: "" }, "its definer gone: stale");
+  await write(four("y = 20"));
+  await expect({ a: "", b: "", r: "", c: "" }, "…and back: current");
+  // (a new item that changes a list in place; another seed: every item runs again)
+  const list = (...mid) => [{ id: "l", title: "L", code: "v = [1]" }, ...mid, { id: "s", title: "S", code: "print('s', sum(v))" }];
+  await write({ title: "Followed", nodes: list(), edges: [] });
+  check(await A.until(`${items} === 2 && !${runBtn}.hidden`, 15000), "a list and its sum wait");
+  await runIt();
+  check(await A.until(`${outOf("s")}.then((o) => /s 1/.test(o))`, 60000), "…and run");
+  await write({ title: "Followed", nodes: list({ id: "u", title: "U", code: "v.append(5)" }), edges: [] });
+  await expect({ l: "", u: "", s: "stale" }, "a new item that changes the list in place: what reads it is stale");
+  await write({ title: "Followed", nodes: list(), edges: [], seed: "7".repeat(64) });
+  await expect({ l: "stale", s: "stale" }, "another seed: all are stale");
+  // (a change in place moved past a new value of its name: what reads that value is stale; one of the earlier value
+  // isn't read by it; the previous result `_`, of another item once two are exchanged)
+  const board = (o, keys) => ({ title: "Followed", edges: [], nodes: keys.map((id) => ({ id, title: id, code: o[id] })) });
+  const mut = { m1: "v = [1]", m2: "v.append(2)", m3: "v = [3]", m4: "print('m4', v)", m5: "w = sum(v)", m6: "print('m6', w)", n1: "v.append(9)" };
+  await write(board(mut, ["m1", "m2", "m3", "m4", "m5", "m6"]));
+  check(await A.until(`${items} === 6 && !${runBtn}.hidden`, 15000), "a list, changed and made again, waits");
+  await runIt();
+  check(await A.until(`${outOf("m6")}.then((o) => /m6 3/.test(o))`, 60000), "…and runs", await A.ev(outOf("m6")));
+  await write(board(mut, ["m1", "m2", "n1", "m3", "m4", "m5", "m6"]));
+  await expect({ m1: "", m2: "", n1: "", m3: "", m4: "", m5: "", m6: "" }, "a change of the earlier list: nothing that reads the later one is stale");
+  await write(board(mut, ["m1", "m3", "m2", "m4", "m5", "m6"]));
+  await expect({ m1: "", m3: "", m2: "stale", m4: "stale", m5: "stale", m6: "stale" }, "the change moved to the later list: what reads that is stale");
+  const last = { p1: "1 + 1", p2: "3 + 4", p3: "print('p3', _)" };
+  await write(board(last, ["p1", "p2", "p3"]));
+  check(await A.until(`${items} === 3 && !${runBtn}.hidden`, 15000), "values and the previous result wait");
+  await runIt();
+  check(await A.until(`${outOf("p3")}.then((o) => /p3 7/.test(o))`, 60000), "…and run", await A.ev(outOf("p3")));
+  await write(board(last, ["p2", "p1", "p3"]));
+  await expect({ p2: "", p1: "", p3: "stale" }, "the values exchanged: the previous result's reader is stale");
+  // (another edit meanwhile, that it doesn't read: it stays stale while the two are compared again; looked at without a
+  // timer, which a tab in the background has once a second)
+  await A.ev(`(window.__seen = [], (async () => { const ch = new MessageChannel(); while (window.__seen) { window.__seen.push((await window.sagebrush.board.outputs()).find((o) => o.id === "p3")?.state); await new Promise((r) => { ch.port1.onmessage = r; ch.port2.postMessage(0); }); } })(), 1)`);
+  await write({ ...board(last, ["p2", "p1", "p3"]), nodes: [...board(last, ["p2", "p1", "p3"]).nodes, { id: "p4", title: "p4", code: "z = 1" }] });
+  await A.until(`${items} === 4`, 15000);
+  await sleep(1000);
+  const seen = await A.ev(`(() => { const s = window.__seen; window.__seen = null; return s; })()`);
+  check(seen.length > 20 && seen.every((x) => x === "stale"), "another edit, that it doesn't read: it is stale throughout", { n: seen.length, other: seen.filter((x) => x !== "stale").length });
+  // (a slow item's output shown from the cache isn't greyed, until its code is edited)
+  const slow = (n) => ({ title: "Followed", edges: [], nodes: [{ id: "slow", title: "Slow", code: `import time\nt0 = time.time()\nwhile time.time() - t0 < 2.2:\n    pass\nprint(${n})` }] });
+  await write(slow(17));
+  check(await A.until(`${items} === 1 && !${runBtn}.hidden`, 15000), "a slow item");
+  await runIt();
+  check(await A.until(`${outOf("slow")}.then((o) => /17/.test(o))`, 60000), "…run");
+  await sleep(1500);
+  await A.send("Page.navigate", { url: unconfined });
+  const cachedAt = `(() => { window.board.focus(["slow"], true); window.board.render(); const el = document.querySelector('[data-code="slow"] .board-code-out'); return el?.querySelector(":scope > [data-cached]") ? getComputedStyle(el).opacity : null; })()`;
+  check(await A.until(`${cachedAt} === "1"`, 60000), "…shown from the cache at the next open, not greyed", await A.ev(cachedAt).catch(() => null));
+  origin0 = await A.ev("performance.timeOrigin");
+  await write(slow(18));
+  check(await A.until(`!${runBtn}.hidden && ${cachedAt} === "0.55" && !!document.querySelector('[data-code="slow"].code-stale')`, 15000), "…greyed once its code was edited elsewhere", await A.ev(cachedAt).catch(() => null));
+  await write({ title: "Followed", nodes: nodes(6), edges: [] });
+  check(await A.until(`${items} === 4 && ${outOf("more")}.then((o) => /106/.test(o))`, 60000), "the earlier board, approved then, runs again");
   // (F1: code the person ran runs at the next open)
   await A.send("Page.navigate", { url: unconfined });
   check(await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && ${items} === 4`, 60000) && await A.until(`${outOf("more")}.then((o) => /106/.test(o))`, 60000) && await A.ev(`${runBtn}.hidden`), "reloaded: the code the person ran runs by itself, no Run offered", { more: await A.ev(outOf("more")).catch(() => null) });
