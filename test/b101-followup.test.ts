@@ -167,6 +167,22 @@ try:
 except (NotImplementedError, TypeError):
     print("refused")
 `, "True False [-a, 1, a, 2] 1414213562373095048801688724209 -1\nrefused"],
+  // Written before DirichletGroup moved to its own module: exponents over the order of the group's zeta.
+  ["characters pickled by the class in the modular forms module", `
+import pickle, zlib, base64
+o = pickle.loads(zlib.decompress(base64.b64decode("eNoBuQJG/YAFla4CAAAAAAAAXZQojA1fc2FnZV9tb2R1bGFylIwORGlyaWNobGV0R3JvdXCUk5QpgZR9lCiMAl9OlEsHjAVfZ2Vuc5RdlEsDSwaGlGGMC19nZW5fcHJpbWVzlF2USwdLAYaUYYwEX2xhbZRLBowFX2Jhc2WUTowJX2V4cGxpY2l0lImMBl9maWVsZJRLBowGX29yZGVylEsGjAVfc3RlcJRLAYwHX29yZGVyc5RdlEsGYXViaAGMEkRpcmljaGxldENoYXJhY3RlcpSTlCmBlH2UKIwCX0eUaAMpgZR9lChoBksHaAddlEsDSwaGlGFoCl2USwdLAYaUYWgNSwZoDk5oD4loEEsGaBFLBmgSSwFoE12USwZhdWKMAl9llEsBhZR1YmgWKYGUfZQoaBloAymBlH2UKGgGSwNoB12USwJLAoaUYWgKXZRLA0sBhpRhaA1LAmgOTmgPiWgQSwJoEUsCaBJLAWgTXZRLAmF1YmghSwGFlHViaBYpgZR9lChoGWgDKYGUfZQoaAZLFGgHXZQoSwtLAoaUSxFLBIaUZWgKXZQoSwJLAoaUSwVLAYaUZWgNSwRoDowKX3NhZ2VfcG9seZSMAlFRlJOUaA+JaBBLBGgRSwJoEksBjAVfcm9vdJSMCHNhZ2VfYWxslIwTX3JhdGlvbmFsX2Zyb21fcGFpcpSTlEr/////SwGGlFKUjAxfaW1hZ2Vfb3JkZXKUSwJoE12UKEsCSwJldWJoIUsASwKGlHViaAGMDk1vZHVsYXJTeW1ib2xzlJOUKYGUfZQojAdfZ2FtbWExlE5oBksHjARfY2hplGgWKYGUfZQoaBloGmghSwKFlHVijAJfa5RLAowFX3NpZ26USwCMD19zYWdlbWF0aF9iYXNpc5SJjARfZGltlE6MBl9wb2x5c5R9lHViZS4ph/P0")))
+G = DirichletGroup(7); N = G.gen()
+print(o[0] == G, o[1] == N, hash(o[1]) == hash(N), o[1](3) == N(3), o[2] == kronecker_character(-3), o[3] == DirichletGroup(20, QQ).gen(1))
+print(o[4] == ModularSymbols(N^2, 2), o[1]*N == N^2, pickle.loads(pickle.dumps(o)) == o)
+`, "True True True True True True\nTrue True True"],
+  ["the field of a large character group is admitted before it is made", `
+for f in (lambda: DirichletGroup(10^9 + 7).base_ring(), lambda: DirichletGroup(10^8 + 7).zeta(),
+          lambda: DirichletGroup(10^20 + 39).decomposition(), lambda: DirichletGroup(10^20 + 39).gen().galois_orbit()):
+    try:
+        print(f())
+    except MemoryError as e:
+        print(type(e).__name__)
+`, Array(4).fill("SagebrushMemoryError").join("\n")],
 ];
 for (const [name, input, output] of rows)
   test(`B101 ${name}`, () => assert.equal(cli("--sage", "-c", input).trim(), output));

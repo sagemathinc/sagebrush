@@ -115,7 +115,7 @@ def _q(c):
 
 
 def _repr_poly(coeffs, name):
-    from _sage_modular import _poly_repr
+    from _sage_poly import _poly_repr
     c = [_q(x) for x in coeffs]
     while c and c[-1] == 0:
         c.pop()
