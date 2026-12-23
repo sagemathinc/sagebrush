@@ -45,6 +45,10 @@ const NATCHUNK = [];
   let loads = 0; const failed = await withChunks(new Engine().update(N, { cold: true }), { natbib: () => Promise.reject(new Error("offline")) }, () => null);
   NATCHUNK.push(["natbib-chunk-asked-for", before.needNatbib === true && /A: \[/.test(text(before)) && !new Engine().update(doc(""), { cold: true }).needNatbib && new Engine().update(doc("", "aastex631"), { cold: true }).needNatbib, text(before).slice(0, 200)],
     ["natbib-chunk-that-fails-is-said", failed.problems.some((p) => p.kind === "natbib") && /natbib's citations could not be loaded/.test(text(failed)), text(failed).slice(0, 200)]);
+  // (the chunk not to be had: an author or a year isn't known, so "?", never the number of a section with that \label)
+  const FA = "\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\section{One}\\label{a}By \\citeauthor{a} in \\citeyear{a} \\citeyearpar{a}, \\citealt{a}.\n\\begin{thebibliography}{1}\n\\bibitem[Ann(2000)]{a} A.\n\\end{thebibliography}\n\\end{document}\n";
+  const fa = await withChunks(new Engine().update(FA, { cold: true }), { natbib: () => Promise.reject(new Error("offline")) }, () => null);
+  NATCHUNK.push(["natbib-chunk-that-fails-no-section-number", /By \[\?\] in \[\?\] \[\?\], \[/.test(text(fa)) && fa.problems.some((p) => p.kind === "natbib"), text(fa).slice(0, 200)]);
   const after = await withChunks(before, { natbib: async () => { loads++; installNatbib(await import("./engine/natbib.mjs")); } }, () => eng.update(N));
   NATCHUNK.push(["natbib-chunk-loaded-and-rendered-again", loads === 1 && !after.needNatbib && /A: \(see Ann, 2000, p\.\s2\)/.test(text(after)), text(after).slice(0, 200)]);
   const pre = [[N, true], [doc("\\usepackage[round,\n sort]{amsmath, natbib}"), true], [doc("", "aastex701"), true], [doc("", "elsarticle"), true], [doc("%\\usepackage{natbib}"), false], [doc("\\usepackage{natbibx}"), false], [doc(""), false]].filter(([t, w]) => declaresNatbib(t) !== w);
@@ -1932,6 +1936,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ["{article}", "\\usepackage[numbers]{natbib}", PT, E(["a", "AB20"], ["b", null]), "[AB20, 2] (author?) [AB20, 2] References [AB20] A. [2] B."],
           ["{article}", "\\usepackage[numbers]{natbib}", "\\citet{a,b}", E(A, ["b", "Ann(2001)"]), "Ann [1, 2] References [1] A. [2] B."],
           ["{article}", "\\usepackage[numbers]{natbib}", PT, E(["a", ""], ["b", "(2001)"]), "[1, 2] (author?) [1, 2] References [1] A. [2] B."],
+          ["{article}", "\\usepackage[numbers,sort&compress]{natbib}", "\\citealp{a,b,c}. \\citealt{a,b,c}. \\citealp[see][p. 2]{c,a,b}. \\citeauthor{c,a}. \\citeyear{c,a}.", E(A, B, ["c", "Cat(2001)"]), "1\u20133. Ann 1, Bob 2, Cat 3. see 1\u20133, p. 2. Ann, Cat. 2000, 2001. References [1] A. [2] B. [3] C."],
           ["{article}", N, PT, E(A) + E(["b", null]), "(1; 1) Ann (1); (author?) (1) References [1] A. References [1] B."],
           ["{article}", N, PT, E(["b", null]) + E(A), "(1; 1) Ann (1); (author?) (1) References [1] B. References [1] A."],
           ["{article}", N, "\\citep{a,b} \\cite{a}", E(A, ["b", null]), "(1; 2) (1) References [1] A. [2] B."],
@@ -2006,6 +2011,106 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const two = optOf("\\usepackage{natbib}", "A: \\citep{m}.\n\nB: \\citet[see][p.~2]{a,x}.\n\nC: \\citep{a,b}.", "\\begin{thebibliography}{1}\n\\bibitem[(1999)]{m} M.\n\\end{thebibliography}\n\\begin{thebibliography}{2}\n\\bibitem[{Smith}(2000)]{a} A.\n\\bibitem[Smith(2001)]{b} B.\n\\end{thebibliography}\n");
       check("natbib-author-year-two-lists-and-one-author", two === "A: (, 1999). | B: Smith (see 2000); ?, p. 2. | C: (Smith, 2000, 2001).", two);
     }
+    // (natbib's \citealt, \citealp, \citeauthor, \citeyear, \citeyearpar and their starred forms: before, undefined to the
+    //  preview, their arguments shown raw, "\citealt[e.g.,][eq. (1–3)]Castor1972RTE". Each line pdflatex's (two passes) for
+    //  this source: author-year, aastex's, [numbers] (by number, the label's author and year), [numbers,sort&compress], and
+    //  natbib's numbers for want of labels ("(author?)", "(year?)"))
+    const ALTBIB = "\\begin{thebibliography}{5}\n\\providecommand{\\natexlab}[1]{#1}\n\\bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{jon90} J.\n\\bibitem[Jones et~al.(1991)Jones, Baker, and Williams]{jon91} J2.\n\\bibitem[James(1991)]{jam91} James.\n\\bibitem[{{\\v{S}}mith} \\& {Br{\\\"o}wn}(2020{\\natexlab{a}})]{smi20a} Sa.\n\\bibitem[{{\\v{S}}mith} \\& {Br{\\\"o}wn}(2020{\\natexlab{b}})]{smi20b} Sb.\n\\end{thebibliography}\n";
+    const ALTBODY = ["A: \\citealt{jon90}.", "B: \\citealp{jon90}.", "C: \\citealt[e.g.,][eq.~1]{jon90}.", "D: \\citealp[see][p.~2]{jon90,jam91}.", "E: \\citeauthor{jon90}.", "F: \\citeauthor*{jon90}.", "G: \\citeyear{jon90}.", "H: \\citeyearpar{jon90}.", "I: \\citealt*{jon90}.", "J: \\citealp*{jon90}.", "K: \\citeauthor{jon90,jam91}.", "L: \\citeyear{smi20a,smi20b}.", "M: \\citealt{jon90,jon91}.", "N: \\citeyear[p.~3]{jam91}.", "O: \\citeauthor{nos}.", "P: \\citeyearpar[see][]{jam91}.", "Q: \\citealt{jon90,jam91}.", "R: \\citealt[p.~4]{jam91,jon90}.", "S: \\citealp[p.~2]{jam91}.", "T: \\citeyearpar[p.~3]{jam91}.", "U: \\citeauthor[p.~3]{jam91}.", "V: \\citeyearpar{jam91,jon90}."].join("\n\n");
+    const altOf = (cls, pre, bib = ALTBIB) => (new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\n" + ALTBODY + "\n" + bib + "\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, "\u00a0").replace(/&amp;/g, "&").match(/^\s*[A-V]: .*$/gm) || []).map((x) => x.trim().replace(/\s+/g, " ")).join(" | ");
+    const altRows = [
+      ["natbib-citealt-family-author-year", "{article}", "\\usepackage{natbib}", ALTBIB, "A: Jones et al. 1990. | B: Jones et al., 1990. | C: Jones et al. e.g., 1990, eq. 1. | D: see Jones et al., 1990; James, 1991, p. 2. | E: Jones et al.. | F: Jones, Baker, and Williams. | G: 1990. | H: (1990). | I: Jones, Baker, and Williams 1990. | J: Jones, Baker, and Williams, 1990. | K: Jones et al.; James. | L: 2020a; 2020b. | M: Jones et al. 1990, 1991. | N: 1991, p. 3. | O: ?. | P: (see 1991). | Q: Jones et al. 1990; James 1991. | R: James 1991; Jones et al. 1990, p. 4. | S: James, 1991, p. 2. | T: (1991, p. 3). | U: James, p. 3. | V: (1991; 1990)."],
+      ["natbib-citealt-family-aastex", "{aastex701}", "", ALTBIB, "A: Jones et al. 1990. | B: Jones et al. 1990. | C: Jones et al. e.g., 1990, eq. 1. | D: see Jones et al. 1990; James 1991, p. 2. | E: Jones et al.. | F: Jones, Baker, and Williams. | G: 1990. | H: (1990). | I: Jones, Baker, and Williams 1990. | J: Jones, Baker, and Williams 1990. | K: Jones et al.; James. | L: 2020a; 2020b. | M: Jones et al. 1990, 1991. | N: 1991, p. 3. | O: ?. | P: (see 1991). | Q: Jones et al. 1990; James 1991. | R: James 1991; Jones et al. 1990, p. 4. | S: James 1991, p. 2. | T: (1991, p. 3). | U: James, p. 3. | V: (1991; 1990)."],
+      // (L left out under [numbers]: pdflatex's "2020, 2020" drops \natexlab's letter, which the .bbl's own \natexlab has
+      //  already put in by then; a difference kept)
+      ["natbib-citealt-family-numbers", "{article}", "\\usepackage[numbers]{natbib}", ALTBIB, "A: Jones et al. 1. | B: 1. | C: Jones et al. e.g., 1, eq. 1. | D: see 1, 3, p. 2. | E: Jones et al.. | F: Jones, Baker, and Williams. | G: 1990. | H: [1990]. | I: Jones, Baker, and Williams 1. | J: 1. | K: Jones et al., James. | M: Jones et al. 1, 2. | N: 1991. | O: ?. | P: [see 1991]. | Q: Jones et al. 1, James 3. | R: James 3, Jones et al. 1, p. 4. | S: 3, p. 2. | T: [1991, p. 3]. | U: James. | V: [1991, 1990]."],
+      ["natbib-citealt-family-numbers-sorted", "{article}", "\\usepackage[numbers,sort&compress]{natbib}", ALTBIB, "A: Jones et al. 1. | B: 1. | C: Jones et al. e.g., 1, eq. 1. | D: see 1, 3, p. 2. | E: Jones et al.. | F: Jones, Baker, and Williams. | G: 1990. | H: [1990]. | I: Jones, Baker, and Williams 1. | J: 1. | K: Jones et al., James. | M: Jones et al. 1, 2. | N: 1991. | O: ?. | P: [see 1991]. | Q: Jones et al. 1, James 3. | R: Jones et al. 1, James 3, p. 4. | S: 3, p. 2. | T: [1991, p. 3]. | U: James. | V: [1990, 1991]."],
+      ["natbib-citealt-family-without-labels", "{article}", "\\usepackage{natbib}", ALTBIB.replace(/\\bibitem\[(?:[^\[\]{}]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*\]/g, "\\bibitem"), "A: (author?) 1. | B: 1. | C: (author?) e.g., 1, eq. 1. | D: see 1; 3, p. 2. | E: (author?). | F: (author?). | G: (year?). | H: ((year?)). | I: (author?) 1. | J: 1. | K: (author?); (author?). | L: (year?); (year?). | M: (author?) 1, 2. | N: (year?). | O: ?. | P: (see (year?)). | Q: (author?) 1, 3. | R: (author?) 3, 1, p. 4. | S: 3, p. 2. | T: ((year?), p. 3). | U: (author?). | V: ((year?); (year?))."],
+    ];
+    for (const [name, cls, pre, bib, want] of altRows) { const got = altOf(cls, pre, bib), cmp = name.includes("numbers") ? got.replace(/ \| L: [^|]*\./, "") : got; check(name, cmp === want, got); }
+    // (an entry without a year, [{NoYear()}]: "(year?)" by number, nothing among authors and years, as pdflatex's)
+    {
+      const got = ["", "numbers", "super"].map((o) => new Engine().update("\\documentclass{article}\n\\usepackage[" + o + "]{natbib}\n\\begin{document}\nY \\citeyear{ny}; P \\citeyearpar{ny}; Q \\citeyearpar[see][p. 2]{ny,a}; A \\citeauthor{ny}.\n\\begin{thebibliography}{2}\n\\bibitem[{Ann(2000)}]{a} A.\n\\bibitem[{NoYear()}]{ny} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").match(/Y .*NoYear\./)?.[0]);
+      check("natbib-citeyear-without-a-year", got.join(" | ") === "Y ; P (); Q (see ; 2000, p. 2); A NoYear. | Y (year?); P [(year?)]; Q [see (year?), 2000, p. 2]; A NoYear. | Y (year?); P (year?); Q (year?); 2000; A NoYear.", got);
+    }
+    // (natbib's bracket and separator options, as \citep's: pdflatex's under [square,comma])
+    {
+      const sq = new Engine().update("\\documentclass{article}\n\\usepackage[square,comma]{natbib}\n\\begin{document}\nE: \\citeyearpar{a}.\n\nF: \\citealp{a,b}.\n\nG: \\citealt{a,b}.\n\\begin{thebibliography}{2}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "");
+      const got = (sq.match(/^\s*[E-G]: .*$/gm) || []).map((x) => x.trim()).join(" | ");
+      check("natbib-citealt-family-options", got === "E: [2000]. | F: Ann, 2000, Bob, 2001. | G: Ann 2000, Bob 2001.", got);
+    }
+    // (the same under [super], the numbers raised and \citeyearpar's brackets and notes gone, and which of a key's
+    //  citations names every author under [longnamesfirst]: its first, \citeauthor's and \citealt's too, \citealp's only
+    //  author-year. Each line pdflatex's, spaces left out: TeX's around raised numbers aren't in the page's text)
+    const LNFBODY = ["\\citeauthor{a}; \\citet{a}; \\citet{a}.", "\\citeyear{b}; \\citet{b}.", "\\citeyearpar{c}; \\citet{c}.", "\\citealp{d}; \\citet{d}; \\citealt{d}.", "\\citep{e}; \\citealt{e}.", "\\citealt*{f}; \\citealt{f}.", "\\citeauthor*{g}; \\citeauthor{g}; \\citet{g}.", "\\citealt{h}; \\citeauthor{h}; \\citealp{h}.", "\\citealt{i,i}; \\citeauthor{j,i}."].map((x, n) => n + 1 + ": " + x).join("\n\n") + "\n\\begin{thebibliography}{9}\n" + [..."abcdefghij"].map((c, n) => "\\bibitem[N" + c + "~et~al.(" + (1990 + n) + ")N" + c + ", Baker, and Other]{" + c + "} X.\n").join("") + "\\end{thebibliography}\n";
+    const optRows = [
+      ["natbib-citealt-family-super", "super", ALTBODY + "\n" + ALTBIB, "A:Jonesetal.1. | B:1. | C:Jonesetal.e.g.,1,eq.1. | D:see1;3p.2. | E:Jonesetal.. | F:Jones,Baker,andWilliams. | G:1990. | H:1990. | I:Jones,Baker,andWilliams1. | J:1. | K:Jonesetal.;James. | M:Jonesetal.1,2. | N:1991. | O:?. | P:1991. | Q:Jonesetal.1;James3. | R:James3;Jonesetal.1,p.4. | S:3p.2. | T:1991. | U:James. | V:1991;1990."],
+      ["natbib-citealt-family-super-square-comma", "super,square,comma", ALTBODY + "\n" + ALTBIB, "A:Jonesetal.1. | B:1. | C:Jonesetal.e.g.,1,eq.1. | D:see1,3p.2. | E:Jonesetal.. | F:Jones,Baker,andWilliams. | G:1990. | H:1990. | I:Jones,Baker,andWilliams1. | J:1. | K:Jonesetal.,James. | M:Jonesetal.1,2. | N:1991. | O:?. | P:1991. | Q:Jonesetal.1,James3. | R:James3,Jonesetal.1,p.4. | S:3p.2. | T:1991. | U:James. | V:1991,1990."],
+      ["natbib-citealt-family-longnamesfirst", "longnamesfirst", LNFBODY, "1:Na,Baker,andOther;Naetal.(1990);Naetal.(1990). | 2:1991;Nbetal.(1991). | 3:(1992);Ncetal.(1992). | 4:Nd,Baker,andOther,1993;Ndetal.(1993);Ndetal.1993. | 5:(Ne,Baker,andOther,1994);Neetal.1994. | 6:Nf,Baker,andOther1995;Nfetal.1995. | 7:Ng,Baker,andOther;Ngetal.;Ngetal.(1996). | 8:Nh,Baker,andOther1997;Nhetal.;Nhetal.,1997. | 9:Ni,Baker,andOther1998;Nietal.1998;Nj,Baker,andOther;Nietal.."],
+      ["natbib-citealt-family-numbers-longnamesfirst", "numbers,longnamesfirst", LNFBODY, "1:Na,Baker,andOther;Naetal.[1];Naetal.[1]. | 2:1991;Nbetal.[2]. | 3:[1992];Ncetal.[3]. | 4:4;Ndetal.[4];Ndetal.4. | 5:[5];Neetal.5. | 6:Nf,Baker,andOther6;Nfetal.6. | 7:Ng,Baker,andOther;Ngetal.;Ngetal.[7]. | 8:Nh,Baker,andOther8;Nhetal.;8. | 9:Ni,Baker,andOther9,Nietal.9;Nj,Baker,andOther,Nietal.."],
+      ["natbib-citealt-family-super-longnamesfirst", "super,longnamesfirst", LNFBODY, "1:Na,Baker,andOther;Naetal.1;Naetal.1. | 2:1991;Nbetal.2. | 3:1992;Ncetal.3. | 4:4;Ndetal.4;Ndetal.4. | 5:5;Neetal.5. | 6:Nf,Baker,andOther6;Nfetal.6. | 7:Ng,Baker,andOther;Ngetal.;Ngetal.7. | 8:Nh,Baker,andOther8;Nhetal.;8. | 9:Ni,Baker,andOther9;Nietal.9;Nj,Baker,andOther;Nietal.."],
+    ];
+    for (const [name, opt, body, want] of optRows) {
+      const h = new Engine().update("\\documentclass{article}\n\\usepackage[" + opt + "]{natbib}\n\\begin{document}\n" + body + "\\end{document}\n", { cold: true }).chunks.join("\n");
+      const got = (h.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, "\u00a0").replace(/&amp;/g, "&").match(/^\s*[A-KM-V1-9]: .*$/gm) || []).map((x) => x.replace(/\s+/g, "")).join(" | ");
+      check(name, got === want && (!opt.includes("super") || / al\.\s*<sup>/.test(h.replace(/&nbsp;|\u00a0/g, " "))), got);
+    }
+    // (by number, the note before at each of one author's: "Ann see 1, see 3")
+    {
+      const h = new Engine().update("\\documentclass{article}\n\\usepackage[numbers]{natbib}\n\\begin{document}\nA: \\citealt[see][p.~2]{a,c}.\n\\begin{thebibliography}{3}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\bibitem[Ann(2002)]{c} C.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ");
+      check("natbib-citealt-family-numbers-note-at-each", h.includes("A: Ann see 1, see 3, p. 2."), h.slice(0, 200));
+    }
+    // ([numbers] with natbib's other options: their brackets and separators, sort for \citet too, one author's numbers
+    //  together, \citet*'s and longnamesfirst's long names; and a document that defines these names itself, without
+    //  natbib or over it. Each pdflatex's)
+    {
+      const NUMBIB = "\\begin{thebibliography}{9}\n\\bibitem[Ann et~al.(2000)Ann, Bob, and Cy]{a} A.\n\\bibitem[Dee(2001)]{b} B.\n\\bibitem[Ann et~al.(2002)Ann, Bob, and Cy]{c} C.\n\\end{thebibliography}\n";
+      const lines = (cls, pre, body) => (new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body.map((x, n) => (n + 1) + ": " + x).join("\n\n") + "\n" + NUMBIB + "\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").match(/^\s*[1-9]: .*$/gm) || []).map((x) => x.trim().slice(3)).join(" | ");
+      const BODY = ["\\citeyearpar{b,a}", "\\citealp{c,b,a}", "\\citeauthor{c,b,a}", "\\citep[see][p. 2]{c,b}", "\\citet[p. 2]{c,b}", "\\citet{a,c}", "\\citet[see][p. 9]{c,a}", "\\citet*{a}"];
+      for (const [name, opt, want] of [
+        ["round", "numbers,round", "(2001, 2000) | 3, 2, 1 | Ann et al., Dee, Ann et al. | (see 3, 2, p. 2) | Ann et al. (3), Dee (2, p. 2) | Ann et al. (1, 3) | Ann et al. (see 3, see 1, p. 9) | Ann, Bob, and Cy (1)"],
+        ["square-semicolon", "numbers,square,semicolon", "[2001; 2000] | 3; 2; 1 | Ann et al.; Dee; Ann et al. | [see 3; 2, p. 2] | Ann et al. [3]; Dee [2, p. 2] | Ann et al. [1, 3] | Ann et al. [see 3, see 1, p. 9] | Ann, Bob, and Cy [1]"],
+        ["angle", "numbers,angle", "<2001, 2000> | 3, 2, 1 | Ann et al., Dee, Ann et al. | <see 3, 2, p. 2> | Ann et al. <3>, Dee <2, p. 2> | Ann et al. <1, 3> | Ann et al. <see 3, see 1, p. 9> | Ann, Bob, and Cy <1>"],
+        ["sort", "numbers,sort", "[2000, 2001] | 1, 2, 3 | Ann et al., Dee, Ann et al. | [see 2, 3, p. 2] | Dee [2], Ann et al. [3, p. 2] | Ann et al. [1, 3] | Ann et al. [see 1, see 3, p. 9] | Ann, Bob, and Cy [1]"],
+      ]) { const got = lines("article", "\\usepackage[" + opt + "]{natbib}", BODY); check("natbib-numbers-options-" + name, got === want, got); }
+      const OWN = "\\newcommand{\\citeauthor}[1]{AUTH-#1}\\newcommand*{\\citeyear}[1]{YR-#1}\\providecommand{\\citealp}[1]{ALP-#1}";
+      const own = lines("article", OWN, ["\\citeauthor{a}, \\citeyear{b}, \\citealp{c}", "\\ifdefined\\citealt yes\\else no\\fi"]);
+      const over = lines("article", "\\usepackage{natbib}\\providecommand{\\citealp}[1]{ALP-#1}\\renewcommand{\\citeyear}[1]{YR-#1}", ["\\citealp{b}, \\citeyear{b}"]);
+      check("natbib-names-a-documents-own", own === "AUTH-a, YR-b, ALP-c | no" && over === "Dee, 2001, YR-b", { own, over });
+      // (a class whose natbib the preview doesn't follow (revtex4-2): said unsupported, never a "??" or a \label's number)
+      const rev = new Engine().update("\\documentclass{revtex4-2}\n\\begin{document}\\section{One}\\label{a} \\citeauthor{a} \\citealt{b}\n" + NUMBIB + "\\end{document}\n", { cold: true }).chunks.join("");
+      check("natbib-names-in-revtex-said-unsupported", /class="unk"[^>]*>\\citeauthor/.test(rev) && /class="unk"[^>]*>\\citealt/.test(rev) && !rev.includes("??"), rev.slice(0, 300));
+      // (a name with math inside \text: its text once, not KaTeX's copies)
+      setKatex((src) => src.includes("text") ? src : "<span><math><semantics><mi>Wey</mi><annotation>W-in</annotation></semantics></math><span>Wey</span></span>");
+      const mt = new Engine().update("\\documentclass{article}\n\\usepackage{natbib,amsmath}\n\\begin{document}\n$x \\text{ by \\citeauthor{n}}$\n\\begin{thebibliography}{1}\n\\bibitem[{$\\alpha$-Co}(2003)]{n} N.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("");
+      // (a stand-in for KaTeX: its MathML, with the TeX in an annotation, and then its HTML)
+      check("natbib-author-with-math-in-math", (mt.match(/Wey-Co/g) || []).length === 1 && !/WeyWey|W-in/.test(mt.replace(/<li[\s\S]*$/, "")), mt.slice(0, 900));
+      setKatex((src) => src);
+    }
+    // (text and links as pdflatex's with hyperref: by author and year both parts are linked, \citet's and \citep's too, by
+    //  number the number, and \citeauthor's author always; an entry without an author, [(2000)], nothing for it, or
+    //  "(author?)" by number; \citeyear and \citeyearpar have no starred form, so their key is the "*". [x] is a link)
+    {
+      const L = ["\\citeauthor{a}", "\\citeauthor*{l}", "\\citeyear{a}", "\\citet{a}", "\\citep{a}", "\\citealt{a,b}", "\\citealp{a}", "L\\citeauthor{e}R", "L\\citeauthor*{e}R", "\\citealt{e}", "\\citeauthor{y}", "Y \\citeyear*{a}", "P \\citeyearpar*{a}", "Q \\citeyearpar*[p]{a}"];
+      const BIB = "\\begin{thebibliography}{9}\n\\bibitem[Ann(2000)]{a} X.\n\\bibitem[Ann(2001)]{b} X.\n\\bibitem[(2000)]{e} X.\n\\bibitem[Ann()]{y} X.\n\\bibitem[Lee et~al.(2003)Lee, Moe, and Poe]{l} X.\n\\end{thebibliography}\n";
+      for (const [opt, want] of [
+        ["", "[Ann]|[Lee, Moe, and Poe]|[2000]|[Ann] ([2000])|([Ann], [2000])|[Ann] [2000], [2001]|[Ann], [2000]|LR|LR|[2000]|[Ann]|Y a|P ()a|Q ()[p]a"],
+        ["numbers", "[Ann]|[Lee, Moe, and Poe]|[2000]|Ann [[1]]|[[1]]|Ann [1], [2]|[1]|L[(author?)]R|L[(author?)]R|(author?) [3]|[Ann]|Y (year?)a|P [(year?)]a|Q [(year?)][p]a"],
+      ]) {
+        const h = new Engine().update("\\documentclass{article}\n\\usepackage[" + opt + "]{natbib}\n\\usepackage{hyperref}\n\\begin{document}\n" + L.map((x, n) => n + ": " + x + ";").join("\n\n") + "\n" + BIB + "\\end{document}\n", { cold: true }).chunks.join("\n");
+        const got = [...h.replace(/<a [^>]*>/g, "[").replace(/<\/a>/g, "]").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").matchAll(/^\s*\d+: (.*);\s*$/gm)].map((m) => m[1].trim()).join("|");
+        check("natbib-links-and-empty-parts-" + (opt || "author-year"), got === want, got);
+      }
+      // (a label's own \\href gives way to the citation's link: none inside another)
+      const nest = new Engine().update("\\documentclass{article}\n\\usepackage{natbib,hyperref}\n\\begin{document}\nA: \\citet{h}, \\citeauthor{h}.\n\\begin{thebibliography}{1}\n\\bibitem[{\\href{http://y.org}{Web}(2015)}]{h} X.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("").split("<h2")[0];
+      check("natbib-links-not-nested", (nest.match(/<a /g) || []).length === 3 && !/<a [^>]*>(?:(?!<\/a>).)*<a /.test(nest) && /A: Web \(2015\), Web\./.test(nest.replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ")), nest);
+      // (natbib loaded again defines nothing: the document's own \citeauthor stays, as in LaTeX)
+      const again = ["\\usepackage{natbib}", "\\RequirePackage{natbib}"].map((x) => new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\renewcommand{\\citeauthor}[1]{Local-#1}\n" + x + "\n\\begin{document}\nA: \\citeauthor{a}, \\citeyear{a}.\n" + BIB + "\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, ""));
+      check("natbib-loaded-again-keeps-the-documents", again.every((x) => x.includes("A: Local-a, 2000.")), again.map((x) => x.slice(0, 80)));
+    }
+    // (without natbib they are undefined, as in LaTeX: left as they were, not drawn as citations)
+    const noNat = new Engine().update("\\documentclass{article}\n\\begin{document}\nA: \\citealt{jon90}.\n" + ALTBIB + "\\end{document}\n", { cold: true });
+    check("natbib-citealt-family-only-under-natbib", /class="unk"[^>]*>\\citealt/.test(noNat.chunks.join("")) && !/Jones et al\. 1990/.test(noNat.chunks.join("")), noNat.chunks.join("").slice(0, 300));
   }
   // (a .bbl's own \url and \href (apsrev's, natbib-style), \providecommand'ed over the renderer's: their \endgroup closed
   //  more than they opened, ending the bibliography's group and every \providecommand in it, so each \bibinfo,
@@ -2549,7 +2654,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const rows = [["", "\\citep{a}", LONG, "hidden"], ["", "\\citep*{a}", LONG, "shown"], ["", "\\citep{a} \\citet*{a}", LONG, "shown"], ["[longnamesfirst]", "\\citep{a}", LONG, "shown"], ["", "\\citet{a}", SHORT, "shown"], ["", "x", SHORT, "hidden"],
     ["", "\\citep{a}", YEAR, "shown"], ["", "$\\citep{a}$", SHORT, "shown"], ["", "\\title{\\citet{a}}x", SHORT, "hidden"], ["", "\\title{\\citet{a}}\\maketitle x", SHORT, "shown"],
     ["[numbers]", "\\citep{a}", SHORT, "hidden"], ["[numbers]", "\\citet{a}", SHORT, "shown"], ["[numbers]", "\\citet{a}", LONG, "hidden"], ["[numbers]", "\\citet*{a}", LONG, "shown"], ["[numbers]", "\\citet{a}", YEAR, "hidden"], ["[numbers]", "\\cite{a}", "A\\sage{1}", "shown"],
-    ["[super]", "\\citep{a}", SHORT, "hidden"], ["[super]", "\\citet{a}", SHORT, "shown"]];
+    ["[super]", "\\citep{a}", SHORT, "hidden"], ["[super]", "\\citet{a}", SHORT, "shown"],
+    ...["", "[numbers]", "[super]"].flatMap((o) => [["\\citeauthor{a}", SHORT, "shown"], ["\\citeauthor{a}", LONG, "hidden"], ["\\citeauthor{a}", YEAR, "hidden"], ["\\citeauthor*{a}", LONG, "shown"], ["\\citeyear{a}", YEAR, "shown"], ["\\citeyear{a}", SHORT, "hidden"], ["\\citeyearpar{a}", YEAR, "shown"], ["\\citeyear*{a}", YEAR, "hidden"]].map((r) => [o, ...r])),
+    ["", "\\citealt{a}", SHORT, "shown"], ["", "\\citealp{a}", YEAR, "shown"], ["[numbers]", "\\citealp{a}", SHORT, "hidden"]];
   const bad = rows.filter(([o, b, l, want]) => seen(o, b, l) !== want);
   check("natbib-label-code-shown-or-hidden", bad.length === 0, bad.map((r) => [...r, seen(...r)]));
 }
