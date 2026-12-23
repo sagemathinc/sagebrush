@@ -261,3 +261,27 @@ True (0.0, 10.0) #440154 #482374
 == bar_boundaries_to_plain_and_back
 lim 0 8  range 0 8  scale linear  ticks 0 1 2 3 4 5 6 7 8
 0 8 0 2 8 neither
+== contour_bands_given_colors_under_a_log_norm
+#ff0000 #0000ff
+#ff0000 #ff0000 #0000ff #0000ff
+#ff0000 #ff0000 #0000ff
+#00ff00 #00ff00 #000000
+#ff0000 #0000ff
+== image_colors_of_every_type
+bool #ff00ff #00ff00 #ff00ff #00ff00
+int8 uint8 #010001 #641403
+int16 uint8 #010001 #641403
+uint8 uint8 #010001 #641403
+uint16 uint8 #010001 #641403
+int64 uint8 #010001 #641403
+[[[0, 0, 1], [100, 20, 3]]] #000001 #641403
+== image_colors_not_finite
+#ff0000 #000000 #00ff00
+#ff0000 #00ff00 #7f7fff
+#ff0000 #ffffff #000000
+== image_alpha_written_in_place
+[[0.0, 1.0]] #ffffff #0000ff
+#ff0000 #0000ff
+#ff0000 #ffffff
+#ff0000 #0000ff
+#ffffff #0000ff

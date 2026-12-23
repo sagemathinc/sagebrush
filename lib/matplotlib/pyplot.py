@@ -3500,19 +3500,17 @@ def _axes_style():
     css("axes.labelcolor", "label_color")
     css("xtick.color", "xtick_color")
     css("ytick.color", "ytick_color")
-    css("grid.color", "grid_color")
     tc = g("axes.titlecolor")
     if tc is None or tc == "auto":
         css("text.color", "title_color")  # (auto: the text's color)
     else:
         st["title_color"] = to_color(tc)
-    for key, opt in (("axes.linewidth", "frame_width"), ("grid.linewidth", "grid_width"), ("grid.alpha", "grid_alpha")):
+    for key, opt in (("axes.linewidth", "frame_width"),):
         if g(key) is not None:
-            st[opt] = float(g(key)) * (1 if opt == "grid_alpha" else PT)  # (points, drawn in pixels)
-    ls = g("grid.linestyle")
-    if ls is not None:
-        from matplotlib.patches import _dash_pattern
-        st["_grid_dash"] = "off" if ls in ("None", "none", " ", "") else _dash_pattern(ls)
+            st[opt] = float(g(key)) * PT  # (points, drawn in pixels)
+    if any(g(k) is not None for k in ("grid.color", "grid.linewidth", "grid.alpha", "grid.linestyle")):
+        from matplotlib._grid import rc_style
+        st.update(rc_style())
     if rcParams["axes.grid"]:
         st["grid"] = True
         if (rcParams["axes.grid.axis"], rcParams["axes.grid.which"]) != ("both", "major"):

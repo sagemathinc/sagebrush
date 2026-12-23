@@ -96,3 +96,31 @@ bad {'c': 'r', 'color': 'b'} TypeError Got both 'c' and 'color', which ar
 bad grid_{'c': 'r', 'color': 'b'} TypeError Got both 'c' and 'color', which ar
 log 15 0 11 4 2
 log limits [7, 0, 30, 0, 5, 6, 15, 4, 18]
+visible [[(150, 4.0, '#0000ff'), (250, 4.0, '#0000ff')], []]
+visible, drawn [[(150, 4.0, '#0000ff'), (250, 4.0, '#0000ff')], []]
+visible, then grid [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+visible, then off [[], []]
+hidden, then grid [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+visible minor [[(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')], [(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')]]
+reset, other rc [[(150, 4.0, '#0000ff'), (250, 4.0, '#0000ff')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+reset, rc left [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], []]
+reset, rc alpha [[(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')], [(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')]]
+both, no decade 7 ['#ff7f7f']
+both, decades 16 ['#ff7f7f']
+label size 20 False
+label size 8 True
+label size 10 True
+other axis's size True
+dash, scaled False 39
+dash, then width, scaled False 39
+rc dash, scaled False 39
+dash, scaled True 14
+dash, then width, scaled True 14
+rc dash, scaled True 14
+alpha 0.5 over rc [[(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')], [(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')]]
+alpha 0.5 over rc pair [[(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')], []]
+alpha 1 over rc [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+alpha 1 over rc pair [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], []]
+rc color's alpha [[(150, 1.0, '#ffbfbf'), (250, 1.0, '#ffbfbf')], [(150, 1.0, '#ffbfbf'), (250, 1.0, '#ffbfbf')]]
+rc color's alpha, color [[(150, 1.0, '#bfbfff'), (250, 1.0, '#bfbfff')], [(150, 1.0, '#bfbfff'), (250, 1.0, '#bfbfff')]]
+alpha None after [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
