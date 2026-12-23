@@ -658,7 +658,7 @@ def _admit(B, o):
                 # (a field embedded in CC meets a real one in the complex
                 # field, its rational numbers too: _pushout)
                 return None
-        if k is not None and not k[0] and _complex_kind(o) is not None:
+        if k is not None and not k[0] and (_complex_kind(o) is not None or _in_qqbar(o)):
             # (a complex number meets a real numerical matrix in the complex
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
             # converted into the real field, which dropped a zero imaginary part)
@@ -686,6 +686,9 @@ def _admit(B, o):
             # (an element of one of the field's orders)
             return B(o)
         if _nf_ring(B) and _nf_ring(P) and _nf()._nf_pushout(B, P) is B:
+            return B(o)
+        if _algebraic(B) and _nf_base(P) and _vector_pushout(B, P) is B:
+            # (by its embedding: vector(AA, [1, 2])*a)
             return B(o)
     return None
 
@@ -723,6 +726,8 @@ def _pushout(B, o):
                 return None
             return _vector_pushout(B, P)
         k, c = _num_kind(B), _complex_kind(o)
+        if k is not None and not k[0] and _in_qqbar(o):
+            return _complexified(B)
         if k is None or k[0] or c is None:
             return None
         import _sage_rdf
@@ -824,6 +829,12 @@ def _algebraic(R):
     """Whether R is AA or QQbar."""
     q = _sys.modules.get("_sage_qqbar")
     return q is not None and (R is q.AA or R is q.QQbar)
+
+
+def _in_qqbar(o):
+    """Whether o is an element of QQbar."""
+    q = _sys.modules.get("_sage_qqbar")
+    return q is not None and _scalar_parent(o) is q.QQbar
 
 
 def _ring_class(R):
@@ -2033,10 +2044,14 @@ class FFVector:
 
             sage: v = vector([AA(2).sqrt()]); (v*QQbar(I)).base_ring(), QQbar(I)*v, v/QQbar(I)
             (Algebraic Field, (1.414213562373095?*I), (-1.414213562373095?*I))
+            sage: a = QuadraticField(2).gen(); vector(AA, [1, 2])*a, a*vector(QQbar, [1])
+            ((1.414213562373095?, 2.828427124746190?), (1.414213562373095?))
+            sage: QQbar(I)*vector(RDF, [1, 2]), matrix(RDF, [[2]])/QQbar(I)
+            ((1.0*I, 2.0*I), [-2.0*I])
         """
         B = self._base
         nf = _nf_ring(B) or _nf_base(_scalar_parent(o))
-        if not (nf or _mod_ring(B) or _algebraic(B)) or _vec_base(o) is not None:
+        if not (nf or _mod_ring(B) or _algebraic(B) or _in_qqbar(o)) or _vec_base(o) is not None:
             return None
         if nf:
             return _nf()._scalar_meet(self, o)
@@ -3735,6 +3750,9 @@ class FFMatrix:
             (1, 0, 0)
         """
         from _sage_matrix import Matrix
+        p = _nf()._solve_meeting(self, b)
+        if p is not None:
+            return p[0].solve_right(p[1])
         if isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _num_kind(self._base) \
                 and _num_kind(b._base):
             # (two numerical fields: solved over their pushout, as Sage's
@@ -3875,6 +3893,9 @@ class FFMatrix:
             (1, 0)
         """
         from _sage_matrix import Matrix
+        p = _nf()._solve_meeting(self, b, True)
+        if p is not None:
+            return p[0].solve_left(p[1])
         if isinstance(b, Matrix) and not isinstance(b, FFMatrix):
             # (over ZZ or QQ: as solve_right's, its columns checked, then
             # converted; a 0 x 1 one is RDF's [[1]]'s 0 x 1 solution, where

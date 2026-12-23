@@ -3023,12 +3023,15 @@ class Matrix:
             sage: A.solve_right(vector([5, 6]))
             (-4, 9/2)
         """
-        if _is_ffvector(B):
+        if _is_ffvector(B) or isinstance(B, _ffmat().FFMatrix):
             return _ffmat()._nf()._solve_right(self, B)
         if not isinstance(B, (Matrix, Vector)):
             # (as Sage: a list, tuple or generator is refused, not read)
             raise TypeError("the second argument must be a vector or a matrix")
         if self._base is _sa().SR:
+            M = _ffmat()._nf()._nf_view(self)
+            if M is not self:
+                return M.solve_right(B)
             import _sage_matrix_sr
             return _sage_matrix_sr.solve_right(self, B)
         is_vec = not isinstance(B, Matrix)
@@ -3068,7 +3071,7 @@ class Matrix:
             sage: A.solve_left(vector([5, 6]))
             (-1, 2)
         """
-        if isinstance(B, Matrix):
+        if isinstance(B, (Matrix, _ffmat().FFMatrix)):
             if B.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
             return self.transpose().solve_right(B.transpose()).transpose()
