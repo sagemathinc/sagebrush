@@ -5,6 +5,7 @@
 //! - `nmod_poly_mul(p, a, b)` -> [a b];
 //! - `nmod_poly_divrem(p, a, b)` -> [q, r], a = q b + r, deg r < deg b;
 //! - `nmod_poly_gcd(p, a, b)` -> [the monic gcd];
+//! - `nmod_poly_resultant(p, a, b)` -> [one word, the resultant];
 //! - `nmod_echelon(p, M, flags)` -> [pivots, det] or [pivots, det, rows]:
 //!   the JSON op's echelon (nmod_ops.rs) on a `MAT1` of words, without its
 //!   per-dimension cap (below);
@@ -15,7 +16,8 @@
 //! polynomial is a `U641` of its coefficients,
 //! constant term first, each in [0, p), at least one, the last nonzero
 //! (one encoding per polynomial: the caller answers the zero polynomial),
-//! at most the op's length cap (the JSON ops' caps, nmod_ops.rs).
+//! at most the op's length cap (the frame for resultants, otherwise
+//! the JSON ops' caps, nmod_ops.rs).
 //!
 //! Admission follows the wire format's order (S1, S2): the frame and its
 //! cap (sagebrush_wire::admit, no allocation), then every argument's
@@ -44,7 +46,7 @@
 use sagebrush_arith::cost::{tally, Family};
 use sagebrush_arith::nmod::{is_prime, Modulus};
 use sagebrush_arith::nmod_mat::{product_peak, with_fast_product, Mat};
-use sagebrush_arith::{nmod_poly, ntt};
+use sagebrush_arith::{gf2_mat, nmod_poly, ntt};
 use sagebrush_wire::{self as wire, Code, OpSpec, U64s, WireError};
 
 use crate::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN};
@@ -70,6 +72,7 @@ enum Kind {
     Mul,
     Divrem,
     Gcd,
+    Resultant,
 }
 
 struct BinOp {
@@ -82,9 +85,15 @@ struct BinOp {
 /// p is below 2^63 for every op.
 const MAX_P: u64 = 1 << 63;
 
-static BIN_OPS: [BinOp; 3] = [
+// The resultant has a one-word reply and an actual-length reservation.
+// Split the available SBW1 bytes equally between its U641 vectors after
+// allowing for the framing, scalar and longest op name.
+const RESULTANT_MAX_LEN: usize = (wire::FRAME_CAP - request_cap(2, 0).unwrap()) / 16;
+
+static BIN_OPS: [BinOp; 4] = [
     BinOp { name: "nmod_poly_mul", kind: Kind::Mul, polys: 2, max_len: MUL_MAX_LEN },
     BinOp { name: "nmod_poly_divrem", kind: Kind::Divrem, polys: 2, max_len: DIV_MAX_LEN },
+    BinOp { name: "nmod_poly_resultant", kind: Kind::Resultant, polys: 2, max_len: RESULTANT_MAX_LEN },
     BinOp { name: "nmod_poly_gcd", kind: Kind::Gcd, polys: 2, max_len: GCD_MAX_LEN },
 ];
 
@@ -186,10 +195,11 @@ fn bound(kind: Kind, la: usize, lb: usize) -> Option<u64> {
         }
         // the half-gcd's polynomials (or Euclid's monic result) and the
         // tables, plus 4 KiB (nmod_ops.rs GCD_PEAK); the gcd is at most
-        // min(la, lb) words
-        Kind::Gcd => {
+        // min(la, lb) words, the resultant just one
+        Kind::Gcd | Kind::Resultant => {
             let frames = nmod_poly::gcd_frame_bytes(la, lb)?;
-            (frames.checked_add(tables(nmod_poly::gcd_table_len(la, lb))?)?.checked_add(4096)?, wire::ok_u641_len(&[la.min(lb)])?)
+            let out = if kind == Kind::Resultant { 1 } else { la.min(lb) };
+            (frames.checked_add(tables(nmod_poly::gcd_table_len(la, lb))?)?.checked_add(4096)?, wire::ok_u641_len(&[out])?)
         }
     };
     inputs.checked_add(compute)?.checked_add(u64::try_from(reply).ok()?)
@@ -289,6 +299,7 @@ fn run_with(req: &[u8], frame_cap: usize) -> Result<Vec<u8>, WireError> {
             drop((a, b));
             (nmod_poly::trim(q), Some(nmod_poly::trim(r)))
         }
+        Kind::Resultant => (vec![crate::nmod_ops::resultant(&m, a, b)], None),
         Kind::Gcd => {
             let len = nmod_poly::gcd_table_len(a.len(), b.len());
             let g = if len == 0 {
@@ -486,8 +497,15 @@ pub fn mat_mul_reply_len(r: usize, c: usize) -> Option<usize> {
 /// decoded factors (8 (r k + k c)), the product's peak under
 /// [`MAT_MUL_FAST_ALLOWANCE`] (its result included:
 /// sagebrush_arith::nmod_mat::product_peak, the decision `Mat::mul` makes),
-/// the reply and [`ECH_SLACK`].  None on an overflow.
+/// the reply and [`ECH_SLACK`]. For p = 2 the inputs and product are
+/// bit-packed, with tables and an unpacked result for the wire writer.
+/// None on an overflow.
 pub fn mat_mul_reservation(r: usize, k: usize, c: usize, p: u64) -> Option<u64> {
+    if p == 2 {
+        let packed = gf2_mat::product_words(r, k, c, MAT_MUL_FAST_ALLOWANCE)?;
+        let work = words(packed.checked_add(r.checked_mul(c)?)?)?;
+        return work.checked_add(u64::try_from(mat_mul_reply_len(r, c)?).ok()?)?.checked_add(ECH_SLACK);
+    }
     let inputs = words(r.checked_mul(k)?.checked_add(k.checked_mul(c)?)?)?;
     let (peak, _) = product_peak(r, k, c, &Modulus::new(p), MAT_MUL_FAST_ALLOWANCE)?;
     let reply = u64::try_from(mat_mul_reply_len(r, c)?).ok()?;
@@ -525,19 +543,27 @@ fn mat_mul(f: &wire::Frame) -> Result<Vec<u8>, WireError> {
         sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, "the call's memory reservation was refused"),
         sagebrush_ledger::EngineError::Internal(_) => fail(Code::Internal, 0, "the ledger failed an invariant"),
     })?;
-    let m = Modulus::new(p);
-    let a = Mat { rows: r, cols: k, m, d: echelon_decode(&va) };
-    let b = Mat { rows: k, cols: c, m, d: echelon_decode(&vb) };
-    let prod = with_fast_product(MAT_MUL_FAST_ALLOWANCE, || {
+    let entries = if p == 2 {
+        let (a, b) = {
+            let _phase = sagebrush_interrupt::enter("decode");
+            (gf2_mat::Mat::pack(r, k, |i| va.get(i)), gf2_mat::Mat::pack(k, c, |i| vb.get(i)))
+        };
         let _phase = sagebrush_interrupt::enter("product");
-        a.mul(&b)
-    });
-    drop((a, b));
+        a.mul(&b, MAT_MUL_FAST_ALLOWANCE).unpack()
+    } else {
+        let m = Modulus::new(p);
+        let a = Mat { rows: r, cols: k, m, d: echelon_decode(&va) };
+        let b = Mat { rows: k, cols: c, m, d: echelon_decode(&vb) };
+        with_fast_product(MAT_MUL_FAST_ALLOWANCE, || {
+            let _phase = sagebrush_interrupt::enter("product");
+            a.mul(&b).d
+        })
+    };
     // S3: the reply at its exact length, within the reservation's bound
     let len = mat_mul_reply_len(r, c).ok_or(fail(Code::Internal, 0, "a result too large to frame"))?;
     let _phase = sagebrush_interrupt::enter("reply");
     let mut out = Vec::with_capacity(len);
-    let results: [&[u64]; 1] = [&prod.d];
+    let results: [&[u64]; 1] = [&entries];
     wire::write_ok_u641_with(&mut out, &results, ECH_CHUNK, |n| {
         tally(Family::Move, n as u64);
         sagebrush_interrupt::check_coarse();

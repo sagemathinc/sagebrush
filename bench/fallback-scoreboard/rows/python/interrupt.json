@@ -1,0 +1,3 @@
+[
+  {"id": "busy-stop", "code": ["print('running', flush=True)\nwhile True:\n    pass"], "compare": "error-class", "stop": true, "budget_ms": 2000}
+]

@@ -79,6 +79,11 @@
   "owner": "engine binary transport (sagebrush-wire)",
   "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
  },
+ "engine/web/src/bin_ops/tests.rs :: resultant_beyond_the_json_envelope :: assert_eq!(run_with(&frame, frame.len() - 1).unwrap_err().code, Code::Cap); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The binary resultant test checks a one-byte frame overflow."
+ },
  "engine/web/src/bin_ops/tests.rs :: the_echelon_frame_cap_is_exact :: assert!(run_with(&r, r.len()).is_ok(), \"exactly at the cap\"); #0": {
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",
