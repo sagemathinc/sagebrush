@@ -39,7 +39,7 @@ function errors(rows: [string, string][]) {
 }
 
 // (a script's local functions: the second output of a call; x after a write into its 0th difference; whether mustBeMember accepts v)
-const SECOND = "\nfunction r = second(f)\n[~, r] = f();\nend\nfunction x = zeroth(x)\ny = diff(x, 0); y(1) = 9;\nend\nfunction r = member(v, s)\ntry, mustBeMember(v, s); r = true; catch e, r = ~strcmp(e.identifier, 'MATLAB:validators:mustBeMember'); end\nend\n";
+const SECOND = "\nfunction r = second(f)\n[~, r] = f();\nend\nfunction x = zeroth(x)\ny = diff(x, 0); y(1) = 9;\nend\nfunction r = elem(a, k)\nr = a(k);\nend\nfunction s = gap()\ns = \"b\"; s(3) = \"a\";\nend\nfunction [i, c, a] = last(a, varargin)\n[c, i] = unique(a, 'last', varargin{:});\nend\nfunction r = member(v, s)\ntry, mustBeMember(v, s); r = true; catch e, if ~strcmp(e.identifier, 'MATLAB:validators:mustBeMember'), rethrow(e), end, r = false; end\nend\n";
 
 test("max and min: linear order of ties, complex values with a NaN part, dimensions past the array's", () => {
   checks([
@@ -92,6 +92,9 @@ test("sort: text in UTF-16 order, missing strings, dimensions, and arguments", (
     "isequal(sort([\"\ue000\" \"\u{10000}\"]), [\"\u{10000}\" \"\ue000\"]) && isequal(sort([\"z\" \"\u{1f600}\"]), [\"z\" \"\u{1f600}\"])",
     "isequal(sort([\"b\" \"a\" \"B\"]), [\"B\" \"a\" \"b\"]) && isequal(sort([\"z\" \"a\"], 3), [\"z\" \"a\"])",
     "isequal(isnan(sort([complex(Inf, NaN) 2 Inf])), logical([0 0 1]))",
+    // (gap() is "b", a missing string, "a")
+    "isequaln(sort(gap()), [elem(gap(), 3) elem(gap(), 1:2)]) && isequal(second(@() sort(gap())), [3 1 2]) && isequal(second(@() sort(gap(), 'descend')), [2 1 3])",
+    "isequaln(unique([gap() gap()]), [elem(gap(), 3) elem(gap(), [1 2 2])]) && numel(sort(gap())) == 3 && ~isequal(sort(gap()), sort(gap()))",
   ]);
   errors([
     ["sort({'a', 'b'}, 'descend')", "ascending order"],
@@ -163,4 +166,45 @@ test("mustBeMember checks numbers and text against a set", () => {
     "member(2, [1 2])", "member('b', {'a', 'b'})", "member([\"a\" \"b\"], [\"b\" \"a\"])", "member([], [1 2])",
     "~member(3, [1 2])", "~member({'a', 'z'}, {'a', 'b'})",
   ]);
+});
+
+test("setdiff keeps its first input's class, values and order", () => {
+  checks([
+    "isa(setdiff([1.25 1.49 300], int8(0)), 'double') && isequal(setdiff([1.25 1.49 300], int8(0)), [1.25 1.49 300])",
+    "isa(setdiff([1.5 -2.5 NaN 3], int8([100 3])), 'double') && isequaln(setdiff([1.5 -2.5 NaN 3], int8([100 3])), [-2.5 1.5 NaN])",
+    "isa(setdiff([1 pi], single(1)), 'double') && setdiff([1 pi], single(1)) == pi && isa(setdiff(single([1 2]), 1), 'single')",
+    "isa(setdiff([72 101], char(104)), 'double') && isequal(setdiff([72 101], char(104)), [72 101]) && strcmp(setdiff('abc', 97), 'bc')",
+    "islogical(setdiff([true false], 1)) && setdiff([true false], 1) == false && isa(setdiff(int8([1 2 3]), 2.5), 'int8')",
+    "isequal(setdiff([1.5 -2.5 0 3], [2i 1]), [-2.5 0 1.5 3]) && isequal(setdiff([1.5 -2.5; 0 3; -1 0], [2i 1; 0 3], 'rows'), [-1 0; 1.5 -2.5])",
+    "isequal(setdiff([2i 1 -3], [1 2]), [2i -3])",
+  ]);
+});
+
+test("sets of complex numbers: 0 and -0 are one element, and a modulus past realmax is ordered", () => {
+  checks([
+    "isequal(ismember(complex([0 -0 1], [0 0 1]), 0), [true true false]) && numel(unique(complex([0 -0 1], [0 0 1]))) == 2",
+    "numel(unique([1i 0 -[1i 0]])) == 3 && ismember(0, -[1i 0]) && numel(union([1i 0], -[1i 0])) == 3",
+    "numel(intersect([1i 0], -[1i 0])) == 1 && numel(setdiff([1i 0], -[1i 0])) == 1",
+    "ismember(complex(realmax, realmax), complex(realmax, realmax))",
+    "isequal(cummax([complex(realmax, realmax) 1i]), [complex(realmax, realmax) complex(realmax, realmax)])",
+    "isequal(cummin([complex(realmax, realmax) 1i]), [complex(realmax, realmax) 1i])",
+    "isequal(unique([complex(0, Inf) complex(realmax, realmax) 1]), [1 complex(realmax, realmax) complex(0, Inf)])",
+  ]);
+});
+
+test("sets: the ends of int64, the last of equal elements, and rows of different widths", () => {
+  checks([
+    "isa(unique(intmin('int64')), 'int64') && unique(intmin('int64')) == intmin('int64') && isequal(union(intmin('int64'), int64(5)), [intmin('int64') 5])",
+    "last([0 -0]) == 2 && isequal(1./second(@() last([0 -0])), -Inf)",
+    "last(complex(NaN, [1 2]), 'TreatMissingAsDistinct', false) == 2 && imag(second(@() last(complex(NaN, [1 2]), 'TreatMissingAsDistinct', false))) == 2",
+    "isequal(union([], [1 2 3], 'rows'), [1 2 3]) && isequal(union(zeros(0, 3), [1 2 3], 'rows'), [1 2 3])",
+  ]);
+  errors([
+    ["union(zeros(0, 2), [1 2 3], 'rows')", "same number of columns"],
+    ["ismember(zeros(0, 2), [1 2 3], 'rows')", "same number of columns"],
+  ]);
+});
+
+test("the Frobenius norm of a sparse matrix is NaN with a NaN in either part, Inf with an Inf", () => {
+  checks(["isnan(norm(sparse([complex(Inf, NaN) 1; 0 1]), 'fro'))", "norm(sparse([Inf 1; 0 1]), 'fro') == Inf"]);
 });

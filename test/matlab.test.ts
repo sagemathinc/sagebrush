@@ -2665,13 +2665,13 @@ test("trapz in single admits its steps' work before making them: refused in word
   // (the bound itself, and its two sides with the budget lowered, on small arrays: an 11-by-10
   // single array is (11 - 1) * 10 = 100 steps, a 12-by-10 one 110; stored transposed)
   const unit = execFileSync(process.execPath, [cli, "-c", [
-    "import numpy as np, _matlab as m",
-    "print(m._SINGLE_STEPS_WORK)",
-    "m._SINGLE_STEPS_WORK = 100",
-    "q = m.trapz_n(m._finish(np.ones((10, 11)), 'single'))",
+    "import numpy as np, _matlab as m, _matlab_poly as p",
+    "print(p._SINGLE_STEPS_WORK)",
+    "p._SINGLE_STEPS_WORK = 100",
+    "q = p.trapz_n(m._finish(np.ones((10, 11)), 'single'))",
     "print(m.class_(q), m._dims(q), float(m._farr(q).reshape(-1)[0]))",
     "try:",
-    "    m.trapz_n(m._finish(np.ones((10, 12)), 'single'))",
+    "    p.trapz_n(m._finish(np.ones((10, 12)), 'single'))",
     "except m.MatlabError as e:",
     "    print(e)",
   ].join("\n")], { encoding: "utf8" });

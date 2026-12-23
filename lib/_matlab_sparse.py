@@ -934,7 +934,7 @@ acoth gamma mod rem atan2 double logical single""".split())
 
 
 def _elementwise_fn(name):
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if not _has_sparse(args):
@@ -1241,7 +1241,7 @@ def _chol_partial_rows(R11, S, q, lower):
 
 
 def _sparse_out(name):
-    f = _FULL[name]
+    f = _full_fn(name)
     which = _SPARSE_OUT[name]
 
     def g(nargout, *args):
@@ -1292,7 +1292,7 @@ def _fft_sizes_first(name):
     """fft2, ifft2, fftn and ifftn of a sparse X: the full transform, every argument after X
     checked as sizes before X is made full (only the inverses' text flags, such as
     'symmetric', are left to the full function), so a bad size of any class is refused at once"""
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if _has_sparse(args):
@@ -2009,8 +2009,8 @@ def _norm_b(nargout, x, p=None):
             v = np.abs(_fvals(x))
             sc = float(np.max(v)) if v.size else 0.0
             if not _math.isfinite(sc):
-                # (Inf for an Inf, NaN with a NaN, not Inf/Inf's NaN)
-                return sc
+                # (Inf for an Inf, NaN with a NaN in either part, not Inf/Inf's NaN)
+                return _math.nan if np.any(np.isnan(_fvals(x))) else sc
             return 0.0 if sc == 0 else float(sc * np.sqrt(np.sum((v / sc) ** 2)))
     args = [full(x)] + ([] if p is None else [full(p)])
     return _FULL["norm"](nargout, *args)
@@ -2094,11 +2094,13 @@ def _condest_b(nargout, A, *args):
     n = d[0]
     if n == 0:
         return [0.0, np.zeros((0, 0))] if nargout > 1 else 0.0
-    At = _m.ctranspose(A)
     if type(A) is Sparse:
         norm1 = float(np.max(_group_sum(_cols(A), np.abs(_fvals(A)), A.n))) if A.pr.size else 0.0
     else:
         norm1 = float(np.max(np.sum(np.abs(_m._mat(A)), axis=0)))
+    if norm1 == 0:
+        return [_math.inf, _m._unmat(np.full((n, 1), 1.0 / n))] if nargout > 1 else _math.inf
+    At = _m.ctranspose(A)
 
     if type(A) is Sparse and n > MAX_DENSE_SOLVE:
         # (one factorization, for the solves with A and with A')
@@ -2120,9 +2122,15 @@ def _condest_b(nargout, A, *args):
         _m.warning_ = warn
     if nargout <= 1:
         return norm1 * est
-    if not np.isfinite(est) or norm1 == 0:
+    if not np.isfinite(est):
         # (singular: the direction of the smallest singular value)
-        w = np.conj(np.linalg.svd(_m._mat(full(A) if type(A) is Sparse else A))[2][-1])
+        M = _m._mat(full(A) if type(A) is Sparse else A)
+        M = _m._scale2(M, _m._extreme(M, -459, 459))
+        if M.dtype.kind == "c":
+            w = np.linalg.svd(_m._realified(M))[2][-1]
+            w = w[:n] + 1j * w[n:]
+        else:
+            w = np.linalg.svd(M)[2][-1]
     return [norm1 * est, _m._unmat((w / np.sum(np.abs(w))).reshape((-1, 1)))]
 
 
@@ -2413,7 +2421,7 @@ def _like_proto(args):
 
 
 def _like_fn(name, ok):
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         proto = _like_proto(args)
@@ -2736,12 +2744,13 @@ def find_(nargout, x, k=None, direction=None):
     out = [shaped(key % S.m + 1 if S.m else key), shaped(key // S.m + 1 if S.m else key)]
     if nargout >= 3:
         v = vals
-        out.append(_m._box(np.array(v.reshape((v.size, 1)) if row else v.reshape((1, v.size)))))
+        none = v.size == 0 and (S.m, S.n) in ((0, 0), (1, 1))
+        out.append(_m._box(np.array(v.reshape((0, 0) if none else (v.size, 1) if row else (1, v.size)))))
     return out
 
 
 def _operator_fn(name):
-    f = _FULL[name]
+    f = _full_fn(name)
     op = getattr(_m, name)
 
     def g(nargout, *args):
@@ -2759,7 +2768,7 @@ def _xor(nargout, a, b):
 
 def _refusing(name, msg, ident):
     """a built-in MATLAB does not take sparse arguments to"""
-    f = _FULL[name]
+    f = _full_fn(name)
 
     def g(nargout, *args):
         if _has_sparse(args):
@@ -2798,6 +2807,15 @@ def _has_sparse(args):
     return False
 
 
+def _full_fn(name):
+    """the built-in for full arguments; a lazy family's stub is looked up at each call, since late() puts the real one
+    in its place"""
+    f = _FULL[name]
+    if getattr(f, "_lazy_family", False):
+        return lambda nargout, *args: _FULL[name](nargout, *args)
+    return f
+
+
 def _expanding(b):
     """a built-in that sees sparse arguments as the full matrices they stand for"""
     f = b.f
@@ -2832,6 +2850,12 @@ def late(names):
     """a lazily loaded family's built-ins, registered after activate(): wrapped as activate() wraps the start's,
     so that a family moved out of the start (_matlab._lazy_family) sees sparse arguments as it did there, on its
     first call and after (Codex on #17162: eigs's sparse B meant one thing through the stub, another after)"""
+    for name in names:
+        # (one that this file computes for sparse arguments: the family's file registered the full matrices' over it)
+        b = _m._B.get(name)
+        if b is not None and name in _NATIVE and b.f is not _NATIVE[name]:
+            _FULL[name] = b.f
+            b.f = _NATIVE[name]
     if not _active[0]:
         return
     for name in names:
@@ -2843,12 +2867,14 @@ def late(names):
 
 
 def _register():
+    # (as in MATLAB mode's start, whenever this module is imported: over the built-ins of that point)
+    start = _m._SPARSE_START
     _m._B["blkdiag"] = _m.Builtin(blkdiag_b, "blkdiag")
     for name, f in (("spfun", _spfun_b), ("spdiags", _spdiags_b), ("sprand", _sprand_b), ("sprandn", _sprandn_b),
                     ("sprandsym", _sprandsym_b), ("normest", _normest_b), ("condest", _condest_b), ("cast", _cast_b),
                     ("issymmetric", _issymmetric_b), ("ishermitian", _ishermitian_b), ("bandwidth", _bandwidth_b),
                     ("isbanded", _isbanded_b), ("istril", _istril_b), ("istriu", _istriu_b), ("isdiag", _isdiag_b)):
-        if name not in _m._B:
+        if name not in start:
             _m._B[name] = _m.Builtin(f, name)
             _PASS.add(name)
     for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("cond", _cond_b), ("accumarray", _accumarray_b)):
@@ -2859,11 +2885,11 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _like_fn(name, ok)
     for name in sorted(_ZERO_KEEPING | _SPARSE_FULL):
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _NATIVE[name] = _elementwise_fn(name)
     for name in _SPARSE_OUT:
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _SPARSE_OUT_FN[name] = _sparse_out(name)
             _NATIVE[name] = _SPARSE_OUT_FN[name]
@@ -2871,7 +2897,7 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _fft_sizes_first(name)
     for name, f in _SPECIAL.items():
-        if name in _m._B:
+        if name in start:
             _FULL.setdefault(name, _m._B[name].f)
             _NATIVE[name] = f
     for name in ("plus", "minus", "times", "rdivide", "power"):
@@ -2888,7 +2914,7 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _refusing(name, "Function is not defined for sparse inputs.", "MATLAB:printf:invalidInputAttribute")
     for name, f in _NATIVE.items():
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _m._B[name].f = f
         else:
