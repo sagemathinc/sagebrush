@@ -918,7 +918,7 @@ section("plot", () => {
 
 // ---- styles, colours and tips as pdflatex (TikZ 3.1.11a) draws them, each box and colour read off its PDF
 {
-  const page = (pre, b) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}` + pre + String.raw`\begin{document}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
+  const page = (pre, b) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\usetikzlibrary{arrows.meta}` + pre + String.raw`\begin{document}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
   const size = (h) => { const m = /data-box="([^"]*)" style="[^"]*vertical-align:(-?[\d.]*)/.exec(h); if (!m) return ""; const [x0, y0, x1, y1] = m[1].split(" ").map(Number); return (x1 - x0).toFixed(2) + "x" + (y1 - y0).toFixed(2) + (m[2] ? "@" + m[2] : ""); };
   const paints = (h) => [...h.matchAll(/<path d="[^"]*" fill="([^"]*)" stroke="([^"]*)"/g)].map((m) => [m[1], m[2]].map((c) => ({ "rgb(255,0,0)": "red", "rgb(0,0,255)": "blue", "rgb(255,255,0)": "yellow", "rgb(128,128,128)": "gray", "rgb(0,0,0)": "black", none: "-" })[c] ?? c).join("/")).join(" ");
   const S = (x) => String.raw`\tikzset{${x}}`, line = String.raw`\draw (0,0) -- (1,0);`, box = String.raw`\draw (0,0) rectangle (1,2);`;
@@ -1057,6 +1057,119 @@ section("plot", () => {
     ["anchor-not-pos", String.raw`\path[pos=.25] (0,0)--(4,0) node{A};`, [0.0, -6.75, 120.89, 6.75]],
     ["every-path-bounding-coordinate", String.raw`[every path/.style={use as bounding box}]\coordinate (p) at (1,0);\draw (0,0)--(p);`, [0, 0, 0, 0]],
   ]) { const got = /data-box="([^"]*)" style/.exec(page("", b))?.[1].split(" ").map(Number); check("box-" + n, got?.every((x, k) => Math.abs(x - want[k]) < 0.021), got); }
+  // ---- labels (a coordinate's too, every label/.style, their own anchors and shifts), an inherited pos and right of,
+  // a tip turned round and tripled: the box again as pdflatex has it, arrows.meta and positioning loaded
+  const boxOf = (h) => /data-box="([^"]*)" style/.exec(h)?.[1].split(" ").map(Number), same = (got, want) => got?.every((x, k) => Math.abs(x - want[k]) < 0.021);
+  for (const [n, b, want] of [
+    ["label-coordinate", String.raw`\coordinate[label=above:L] (a) at (0,0);`, [-6.46, 0.2, 6.46, 13.7]],
+    ["label-coordinate-bounding", String.raw`[every path/.style={use as bounding box}]\coordinate[label=above:L](a) at (1,1);\draw(0,0)--(2,2);`, [21.99, 28.65, 34.91, 42.15]],
+    ["label-coordinate-on-a-path", String.raw`\draw (0,0)--(1,0) coordinate[label=right:L] (a);`, [-0.2, -6.75, 41.57, 6.75]],
+    ["label-node-coordinate", String.raw`\path (0,0) node[coordinate,label=below:L]{};`, [-6.46, -13.7, 6.46, 0.0]],
+    ["label-coordinate-angle", String.raw`\coordinate[label={[red]30:L},label=left:M](a) at (0,0);`, [-16.03, -6.75, 13.12, 13.7]],
+    ["label-angle-node-30", String.raw`\node[label=30:L,draw]{A};`, [-7.28, -6.95, 20.4, 17.9]],
+    ["label-angle-3", String.raw`\coordinate[label=3:L](a) at (0,0);`, [0.2, -6.75, 13.12, 6.75]],
+    ["label-angle-4", String.raw`\coordinate[label=4:L](a) at (0,0);`, [0.2, 0.2, 13.12, 13.7]],
+    ["label-angle-87", String.raw`\coordinate[label=87:L](a) at (0,0);`, [-6.46, 0.2, 6.46, 13.7]],
+    ["label-angle-135", String.raw`\coordinate[label=135:L](a) at (0,0);`, [-13.12, 0.2, -0.2, 13.7]],
+    ["label-angle-182", String.raw`\coordinate[label=182:L](a) at (0,0);`, [-13.12, -6.75, -0.2, 6.75]],
+    ["label-angle-267", String.raw`\coordinate[label=267:L](a) at (0,0);`, [-6.46, -13.7, 6.46, -0.2]],
+    ["label-angle--30", String.raw`\coordinate[label=-30:L](a) at (0,0);`, [0.2, -13.7, 13.12, -0.2]],
+    ["label-coordinate-scaled", String.raw`\begin{scope}[scale=2]\coordinate[label=right:L](a) at (1,0);\end{scope}`, [57.11, -6.75, 70.02, 6.75]],
+    ["label-coordinate-center", String.raw`\coordinate[label=center:L](a) at (0,0);`, [-6.46, -6.75, 6.46, 6.75]],
+    ["coordinate-every-node", String.raw`[every node/.style={xshift=1cm}]\coordinate (a) at (0,0);\draw (0,0)--(a);`, [-0.2, -0.2, 28.65, 0.2]],
+    ["coordinate-alone", String.raw`\coordinate (a);\draw (1,0)--(a);`, [-0.2, -0.2, 28.65, 0.2]],
+    ["coordinate-above", String.raw`\coordinate[above=1cm] (p) at (0,0);\draw (0,0)--(p);`, [-0.2, -0.2, 0.2, 28.65]],
+    ["label-center", String.raw`\node[label=center:L]{A};`, [-7.08, -6.75, 7.08, 6.75]],
+    ["label-north-east", String.raw`\node[label=north east:L]{A};`, [-7.08, -6.75, 20.4, 20.65]],
+    ["label-south", String.raw`\node[label=south:L]{A};`, [-7.08, -20.65, 7.08, 6.75]],
+    ["pos-path", String.raw`\draw[pos=1] (0,0)--node{A}(4,0);`, [-0.2, -6.75, 120.89, 6.75]],
+    ["pos-at-start", String.raw`\draw[at start] (0,0)--node{A}(4,0);`, [-7.08, -6.75, 114.01, 6.75]],
+    ["pos-near-start", String.raw`\draw[near start] (0,0)--node{A}(1,0);`, [-0.2, -6.75, 28.65, 6.75]],
+    ["pos-scope", String.raw`\begin{scope}[pos=1]\draw (0,0)--node{A}(4,0);\end{scope}`, [-0.2, -6.75, 120.89, 6.75]],
+    ["pos-picture", String.raw`[pos=1]\draw (0,0)--node{A}(4,0);`, [-0.2, -6.75, 120.89, 6.75]],
+    ["pos-own", String.raw`\draw[pos=1] (0,0)--node[midway]{A}(4,0);`, [-0.2, -6.75, 114.01, 6.75]],
+    ["pos-after-the-point", String.raw`\draw[pos=.25] (0,0)--(4,0) node{A};`, [-0.2, -6.75, 120.89, 6.75]],
+    ["pos-both", String.raw`\draw[pos=0] (0,0) -- (4,0) node{A} -- node{B}(4,2);`, [-0.2, -6.75, 120.89, 57.11]],
+    ["pos-to", String.raw`\draw[pos=1] (0,0) to[out=0,in=180] node{A} (4,0);`, [-0.2, -6.75, 120.89, 6.75]],
+    ["pos-corner", String.raw`\draw[pos=1] (0,0) |- node{A}(4,1);`, [-0.2, -0.2, 120.89, 35.2]],
+    ["right-of-scope", String.raw`\node (B) at (2,1){B};\begin{scope}[right of=B]\node{A};\end{scope}`, [21.37, -6.75, 63.78, 35.2]],
+    ["below-of-path", String.raw`\node (B) at (2,1){B};\path[below of=B] (0,0) node{A};`, [-7.08, -35.2, 63.78, 35.2]],
+    ["right-of-line", String.raw`\node (B) at (2,1){B};\draw[right of=B] (0,0)--(1,0);`, [28.25, -0.2, 63.78, 35.2]],
+    ["right-of-then-anchor", String.raw`\node (B) at (2,1){B};\path[right of=B,anchor=west] (0,0) node{A};`, [28.45, -6.75, 63.78, 35.2]],
+    ["right-of-after-anchor", String.raw`\node (B) at (2,1){B};\path[anchor=west,right of=B] (0,0) node{A};`, [21.37, -6.75, 63.78, 35.2]],
+    ["right-of-distance", String.raw`\node (B) at (2,1){B};\path[node distance=2cm,right of=B] (0,0) node{A};`, [49.82, -6.75, 63.99, 35.2]],
+    ["right-of-distance-after", String.raw`\node (B) at (2,1){B};\path[right of=B,node distance=2cm] (0,0) node{A};`, [21.37, -6.75, 63.78, 35.2]],
+    ["right-of-scaled", String.raw`\node (B) at (2,1){B};\path[scale=2,right of=B] (0,0) node{A};`, [49.82, -6.75, 63.99, 35.2]],
+    ["right-of-in-right-of", String.raw`\node (B) at (2,1){B};\begin{scope}[right of=B]\node[below of=B]{A};\end{scope}`, [49.82, -6.75, 63.99, 35.2]],
+    ["own-shift", String.raw`\node (B) at (2,1){B};\node[right of=B,xshift=1cm]{A};`, [50.03, 21.7, 120.89, 35.2]],
+    ["own-shift-right-of", String.raw`\node (B) at (2,1){B};\node[right=1cm of B,yshift=-1cm,anchor=north west]{A};`, [50.03, -13.7, 106.8, 35.2]],
+    ["own-shift-scaled", String.raw`\begin{scope}[scale=2]\node[xshift=1cm] at (0,1){A};\end{scope}`, [21.37, 50.16, 35.54, 63.66]],
+    ["every-label", String.raw`[every label/.style={draw}]\node[label=above:L]{A};`, [-7.08, -6.75, 7.08, 20.85]],
+    ["every-label-scope", String.raw`\begin{scope}[every label/.style={draw}]\node[label=above:L]{A};\end{scope}\node[label=above:L] at(2,0){A};`, [-7.08, -6.75, 63.99, 20.85]],
+    ["every-label-not-its-own-node", String.raw`\node[every label/.style={draw},label=above:L]{A};`, [-7.08, -6.75, 7.08, 20.65]],
+    ["every-node-not-its-own-node", String.raw`\node[every node/.style={draw},label=above:L]{A};`, [-7.08, -6.75, 7.08, 20.65]],
+    ["every-label-after-every-node", String.raw`[every node/.style={inner sep=0pt},every label/.style={inner sep=10pt}]\node[label=above:L]{A};`, [-13.12, -3.42, 13.12, 30.65]],
+    ["every-label-in-every-node", String.raw`[every node/.style={every label/.style={draw}}]\node[label=above:L]{A};`, [-7.08, -6.75, 7.08, 20.85]],
+    ["every-label-anchor", String.raw`[every label/.style={anchor=west}]\node[label=above:L]{A};`, [-7.08, -6.75, 13.12, 13.7]],
+    ["every-label-scale", String.raw`[every label/.append style={scale=2}]\node[label=above:L]{A};`, [-12.92, -6.75, 12.92, 34.35]],
+    ["every-label-coordinate", String.raw`[every label/.style={draw}]\coordinate[label=above:L] (a) at (0,0);`, [-6.66, 0.0, 6.66, 13.9]],
+    ["label-anchor-above", String.raw`\node[label={[above]right:R}]{A};`, [-7.08, -6.75, 14.3, 13.7]],
+    ["label-anchor-west", String.raw`\node[label={[anchor=west]above:Q}]{A};`, [-7.08, -6.75, 14.64, 14.67]],
+    ["label-anchor-left", String.raw`\node[label={[left]above:R}]{A};`, [-14.23, -6.75, 7.08, 13.7]],
+    ["label-anchor-distance", String.raw`\node[label={[above=1cm]right:R}]{A};`, [-7.08, -6.75, 14.3, 42.15]],
+    ["label-anchor-every-node", String.raw`[every node/.style={anchor=west}]\node[label=above:R]{A};`, [0.2, -6.75, 14.37, 20.65]],
+    ["label-anchor-every-label", String.raw`[every node/.style={anchor=west},every label/.style={anchor=east}]\node[label=above:R]{A};`, [-6.94, -6.75, 14.37, 13.7]],
+    ["label-shift", String.raw`\node[label={[xshift=1cm]above:R}]{A};`, [-7.08, -6.75, 35.47, 20.65]],
+    ["label-shift-every-node", String.raw`[every node/.style={xshift=1cm}]\node[label=above:R]{A};`, [21.37, -6.75, 63.92, 20.65]],
+    ["reversed-0.4", String.raw`\draw[line width=0.4pt,>-<<] (0,0)--(30:3);`, [-1.3, -2.25, 75.22, 44.93]],
+    ["tripled-0.4", String.raw`\draw[line width=0.4pt,->>>] (0,0)--(8pt,1pt);`, [-0.2, -2.5, 8.2, 3.32]],
+    ["reversed-1.6", String.raw`\draw[line width=1.6pt,>-<<] (0,0)--(30:3);`, [-2.68, -4.65, 76.61, 47.33]],
+    ["tripled-1.6", String.raw`\draw[line width=1.6pt,->>>] (0,0)--(8pt,1pt);`, [-7.91, -6.23, 8.8, 5.89]],
+    ["reversed-Stealth-0.4", String.raw`\draw[line width=0.4pt,>=Stealth,>-<<] (0,0)--(30:3);`, [-0.9, -1.56, 74.82, 44.24]],
+    ["tripled-Stealth-0.4", String.raw`\draw[line width=0.4pt,>=Stealth,->>>] (0,0)--(8pt,1pt);`, [-6.51, -2.57, 8.2, 2.19]],
+    ["reversed-Stealth-1.6", String.raw`\draw[line width=1.6pt,>=Stealth,>-<<] (0,0)--(30:3);`, [-1.91, -3.31, 75.83, 45.99]],
+    ["tripled-Stealth-1.6", String.raw`\draw[line width=1.6pt,>=Stealth,->>>] (0,0)--(8pt,1pt);`, [-22.84, -6.59, 8.8, 3.53]],
+    ["reversed-Latex-0.4", String.raw`\draw[line width=0.4pt,>=Latex,>-<<] (0,0)--(30:3);`, [-0.9, -1.56, 74.82, 44.24]],
+    ["tripled-Latex-0.4", String.raw`\draw[line width=0.4pt,>=Latex,->>>] (0,0)--(8pt,1pt);`, [-6.51, -2.57, 8.2, 2.19]],
+    ["reversed-Latex-1.6", String.raw`\draw[line width=1.6pt,>=Latex,>-<<] (0,0)--(30:3);`, [-1.91, -3.31, 75.83, 45.99]],
+    ["tripled-Latex-1.6", String.raw`\draw[line width=1.6pt,>=Latex,->>>] (0,0)--(8pt,1pt);`, [-22.84, -6.59, 8.8, 3.53]],
+    ["reversed-Triangle-0.4", String.raw`\draw[line width=0.4pt,>=Triangle,>-<<] (0,0)--(30:3);`, [-1.03, -1.79, 74.96, 44.47]],
+    ["tripled-Triangle-0.4", String.raw`\draw[line width=0.4pt,>=Triangle,->>>] (0,0)--(8pt,1pt);`, [-2.93, -2.39, 8.2, 2.61]],
+    ["reversed-Triangle-1.6", String.raw`\draw[line width=1.6pt,>=Triangle,>-<<] (0,0)--(30:3);`, [-2.11, -3.66, 76.04, 46.34]],
+    ["tripled-Triangle-1.6", String.raw`\draw[line width=1.6pt,>=Triangle,->>>] (0,0)--(8pt,1pt);`, [-14.33, -5.92, 8.8, 4.29]],
+    ["reversed-stealth-0.4", String.raw`\draw[line width=0.4pt,>=stealth,>-<<] (0,0)--(30:3);`, [-0.2, -0.2, 74.12, 42.88]],
+    ["tripled-stealth-0.4", String.raw`\draw[line width=0.4pt,>=stealth,->>>] (0,0)--(8pt,1pt);`, [-0.2, -0.2, 8.2, 1.2]],
+    ["reversed-stealth-1.6", String.raw`\draw[line width=1.6pt,>=stealth,>-<<] (0,0)--(30:3);`, [-0.8, -0.8, 74.72, 43.48]],
+    ["tripled-stealth-1.6", String.raw`\draw[line width=1.6pt,>=stealth,->>>] (0,0)--(8pt,1pt);`, [-0.8, -0.8, 8.8, 1.8]],
+    ["reversed-bar-0.4", String.raw`\draw[line width=0.4pt,>=|,>-<<] (0,0)--(30:3);`, [-1.15, -1.99, 75.07, 44.67]],
+    ["tripled-bar-0.4", String.raw`\draw[line width=0.4pt,>=|,->>>] (0,0)--(8pt,1pt);`, [-0.2, -1.43, 8.29, 3.28]],
+    ["reversed-bar-1.6", String.raw`\draw[line width=1.6pt,>=|,>-<<] (0,0)--(30:3);`, [-2.35, -4.07, 76.27, 46.75]],
+    ["tripled-bar-1.6", String.raw`\draw[line width=1.6pt,>=|,->>>] (0,0)--(8pt,1pt);`, [-0.8, -4.26, 8.8, 5.66]],
+  ]) { let got; try { got = boxOf(draw(b)); } catch (e) { got = e.why; } check("box-" + n, Array.isArray(got) && same(got, want), got); }
+  // (without arrows.meta the default tip and | add nothing to the box, and ->>'s heads are 1.82 pt apart: the document says)
+  {
+    const doc = (lib, b) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}` + lib + String.raw`\begin{document}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
+    const gap = (h) => +(/translate\(-([\d.]+) 0\)/.exec(h)?.[1] ?? 0), two = String.raw`\draw[->>] (0,0)--(1,0);`;
+    for (const [n, b, want] of [
+      ["default", String.raw`\draw[->>] (0,0)--(1,0);`, [-0.2, -0.2, 28.65, 0.2]],
+      ["bar", String.raw`\draw[|->] (0,0)--(1,0);`, [-0.2, -0.2, 28.65, 0.2]],
+      ["thick", String.raw`\draw[line width=1.6pt,<->] (0,0)--(1,0);`, [-0.8, -0.8, 29.25, 0.8]],
+    ]) { const got = boxOf(doc(String.raw`\usetikzlibrary{calc,positioning}`, b)); check("no-arrows-meta-" + n, same(got, want), got); }
+    const gaps = ["", String.raw`\usetikzlibrary{calc, arrows.meta}`, String.raw`\usetikzlibrary{cd}`, String.raw`\usepackage{tikz-cd}`].map((l) => gap(doc(l, two)));
+    check("arrows-meta-of-the-document", gaps.join() === "1.82,2.48,2.48,2.48", gaps);
+  }
+  // (a tip turned round: its wide end at the line's end, the line stopping at its point; bars as they are)
+  {
+    const h = draw(String.raw`\draw[>->] (0,0)--(3,0);`), line = /<path d="M(\S+),\S+L(\S+),/.exec(h)?.slice(1).map(Number), turned = (b) => { try { return (draw(b).match(/matrix\(-1 0 0 1 -[\d.]+ 0\)/g) || []).length; } catch (e) { return e.why; } };
+    check("reversed-line-stops", Math.abs(line[0] - 2.28) < 0.02 && Math.abs(line[1] - 85.56) < 0.02, line);
+    const got = [">-", "-<", ">->", ">>-", "<-", "->", "->>>", ">=Stealth,>-<", ">=|,>-<"].map((a) => turned(String.raw`\draw[` + a + "] (0,0)--(3,0);"));
+    check("reversed-turned", got.join() === "1,1,1,2,0,0,0,1,0", got);
+    const why = [String.raw`\draw[>-] (0,0) to[bend left] (3,0);`, String.raw`\draw[-<] (0,0)--(1pt,0);`, String.raw`\draw[-<] (0,0);`].map(named);
+    check("reversed-named", why.every((w) => /reversed arrow tip/.test(w ?? "")), why);
+    const src = String.raw`\draw[->>>] (0,0)--(3,0);`, three = [...(named(src) ? "" : draw(src)).matchAll(/translate\(-([\d.]+) 0\)/g)].map((m) => m[1]);
+    check("tripled-gaps", three.join() === "4.96,2.48", three);
+  }
+  check("label-base-named", /can't place/.test(named(String.raw`\node[label=base:L]{A};`) ?? ""), named(String.raw`\node[label=base:L]{A};`));
   // (the tips' own lines: up at a last segment of no length, down at its start when both ends have one)
   {
     const tips = (b) => [...page("", b).matchAll(/<path d="M\S+,(\S+)L\S+,(\S+)" fill="none" stroke="none" marker-end/g)].map((m) => (+m[1] > +m[2] ? "up" : "down")).join(" ");

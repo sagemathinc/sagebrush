@@ -257,8 +257,8 @@ function parseCss(css) {
   return null;
 }
 
-// arrow tips TikZ names: ">" (to), "<", "|", ">>", "Stealth", "Latex", "to", "latex", "stealth"
-const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to", "<<": "to", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "tri" };
+// arrow tips TikZ names: ">" (to), "<", "|", ">>", ">>>", "Stealth", "Latex", "to", "latex", "stealth"
+const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to", "<<": "to", ">>>": "to", "<<<": "to", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "tri" };
 // (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: arrows.meta's (Stealth, Latex, Triangle,
 //  and |, the default > and >> once arrows.meta is loaded, which the preview takes it to be), never the legacy ones (to,
 //  stealth, latex). > and >> are the default tip (>=), single or doubled, read when the path is drawn, as TikZ reads it)
@@ -404,7 +404,12 @@ class Picture {
     if (key === "domain" || key === "samples" || key === "samples at" || key === "tension") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
     if (key === "variable") { const v = /^\\([A-Za-z]+)$/.exec(val.trim()); if (!v) fail("a plot variable the preview can't read: " + val); st.plotVar = v[1]; return; }
     if (Object.hasOwn(PLACES, key)) { this.place(st, key, val); return; }
-    if ((m = /^(above|below|left|right) of$/.exec(key))) { st.anchor = "center"; st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return; }
+    if ((m = /^(above|below|left|right) of$/.exec(key))) {
+      st.anchor = "center";
+      // (outside a node, only the node distance that way, a shift)
+      if (!st.inNode) { const [x, y] = PLACES[m[1]]; st.m = mul(st.m, [1, 0, 0, 1, x * st.ndist[1], y * st.ndist[0]]); return; }
+      st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return;
+    }
     if (st.inNode && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
     if (st.inNode && key === "scale") { const k = num(); if (!(k > 0)) fail("a node scaled to nothing"); st.nscale *= k; return; }
     switch (key) {
@@ -544,14 +549,10 @@ class Picture {
         const end = toEnd(toks, i, hi);
         this.path("path", [{ t: "o", v: "use as bounding box" }, ...toks.slice(i, end)], st);
         i = end + 1;
-      } else if (name === "coordinate") {
+      } else if (name === "node" || name === "coordinate") {
         const end = toEnd(toks, i, hi);
-        this.coordinate(toks.slice(i, end), st);
-        i = end + 1;
-      } else if (name === "node") {
-        const end = toEnd(toks, i, hi);
-        const [spec, j] = this.nodeSpec(toks, i, end, "node");
-        if (j < end) fail("a \\node followed by more than its text isn't drawn by the preview yet");
+        const [spec, j] = this.nodeSpec(toks, i, end, name);
+        if (j < end) fail("a \\" + name + " followed by more than its " + (name === "node" ? "text" : "point") + " isn't drawn by the preview yet");
         // (every path's style is run in the node's group: what it defines ends with the node)
         this.styleGroup(() => { const ps = this.pathState("path", st); this.node(spec, ps, { at: spec.at ?? "0,0" }); this.fixBox(ps); });
         i = end + 1;
@@ -592,23 +593,6 @@ class Picture {
         fail("\\pgfmathsetmacro outside \\foreach isn't drawn by the preview yet");
       } else fail("\\" + name + " isn't drawn by the preview yet");
     }
-  }
-
-  coordinate(toks, st) { return this.styleGroup(() => this.coordinate1(toks, st)); }
-  coordinate1(toks, st0) {
-    let i = 0;
-    const st = this.pathState("path", st0); let inner = st;
-    if (toks[i]?.t === "o") { inner = this.options(toks[i].v, { ...st }); i++; }
-    if (toks[i]?.t !== "c") fail("\\coordinate without its (name)");
-    const name = toks[i].v.trim(); i++;
-    if (!/^[A-Za-z][\w ]*$/.test(name)) fail("a coordinate name the preview can't use: " + name);
-    if (!(toks[i]?.t === "ch" && toks[i].v === "a" && toks[i + 1]?.v === "t")) fail("\\coordinate (" + name + ") without at (...)");
-    i += 2;
-    if (toks[i]?.t !== "c") fail("\\coordinate (" + name + ") at without its (...)");
-    const c = apply(inner.m, this.pointOf(toks[i].v, inner));
-    this.named.set(name, c);
-    this.nodes.set(name, { shape: "coordinate", c, os: 0, edges: [] });
-    this.fixBox(st);
   }
 
   // \foreach \x in {list} body, or \foreach \x/\y in {a/b, ...}; the body a {group} or one command up to its ;
@@ -1041,15 +1025,19 @@ class Picture {
     return [spec, i];
   }
   // where: {at: text of a point}, {canvas: point}, or {path: {spec, cur, seg}} (a node on a path)
-  // (the styles a node's options define are the node's; an anchor, above and the like too, is its path's or its scope's
-  //  until it has its own, but not their name, label or distance, nor yet their pos, which TeX does take over between two points)
+  // (the styles a node's options define are the node's, not its labels'; an anchor, above and the like too, is its path's or
+  //  its scope's until it has its own, and so is the pos of a node between two points, but not their name, label or distance)
   node(spec, st0, where) { return this.styleGroup(() => this.node1(spec, st0, where)); }
   node1(spec, st0, where) {
     if (++this.nodeCount > TIKZ_LIMITS.NODES) fail("more than " + TIKZ_LIMITS.NODES + " nodes in a picture");
-    const st = { ...st0, arrows: { start: null, end: null }, doDraw: false, doFill: false, labels: [], placeShift: null,
-      placeOf: null, pos: null, name: null, nscale: 1, inNode: true };
+    // (its own shifts, collected in m, move it on the page, whatever its scope's scale)
+    const styles = this.styles, st = { ...st0, m: ID, arrows: { start: null, end: null }, doDraw: false, doFill: false, labels: [], placeShift: null,
+      placeOf: null, pos: where.path?.mid ? st0.pos : null, name: null, nscale: 1, inNode: true };
     if (this.styles.has("every node")) this.options(this.styles.get("every node"), st);
+    // (a label: its anchor facing its node, then every label, then its own options)
+    if (spec.facing) { st.anchor = spec.facing; this.every("label", st); }
     for (const o of spec.opts) this.options(o, st);
+    const shift = st.m; st.m = st0.m;
     // (the node's own scale; its picture's transform moves it, but scales it only with transform shape, a uniform one)
     let sc = st.nscale;
     const [a, b, c, d] = st.m;
@@ -1062,7 +1050,7 @@ class Picture {
     const f = st.fsize, skip = 12 * f * sc;
     // (a label's own node with labels of its own, from every node/.style: each label a node with a label, without end,
     //  as in TeX)
-    if (spec.isLabel && st.labels.length) fail("labels of labels (a label= that every node/.style gives a label's own node too)");
+    if (spec.facing && st.labels.length) fail("labels of labels (a label= that every node/.style gives a label's own node too)");
     const lines = coord ? [] : textLines(spec.text ?? "").filter((ln) => ln).map((ln) => {
       const nb = utf8Len(ln);
       if (nb > TIKZ_LIMITS.LABEL_TEXT) fail("a line of a node's text over " + TIKZ_LIMITS.LABEL_TEXT / 1024 + " KiB");
@@ -1102,6 +1090,7 @@ class Picture {
       else fail("a node on a path before its first point");
       p = apply(st.m, u);
     }
+    p = apply(shift, p);
     if (st.placeShift) p = [p[0] + st.placeShift[0], p[1] + st.placeShift[1]];
     const av = anchorVec(nd, st.anchor || "center");
     nd.c = checkPt([p[0] - av[0], p[1] - av[1]]);
@@ -1109,7 +1098,26 @@ class Picture {
     const bb = borderBox(nd); checkPt([bb[0], bb[1]]); checkPt([bb[2], bb[3]]);
     const name = spec.name || st.name;
     if (name) { this.nodes.set(name, nd); this.named.set(name, nd.c); }
-    if (coord) return nd;
+    if (!coord) this.drawNode(nd, st, name, lines, tw, th, td, f * sc);
+    // its labels: label=[options]where:text, a node of its own at this node's border, its anchor facing this one, as
+    //  see-through as this one is
+    this.styles = styles; this.ownStyles = false;
+    for (const lab of st.labels) {
+      let src = lab.trim();
+      const lo = [];
+      if (src.startsWith("[")) { const k = src.indexOf("]"); if (k < 0) fail("a label the preview can't read: " + lab); lo.push(src.slice(1, k)); src = src.slice(k + 1); }
+      const lm = /^\s*(above left|above right|below left|below right|above|below|left|right|center|north(?: east| west)?|south(?: east| west)?|east|west|-?\d+(?:\.\d+)?)\s*:(.*)$/s.exec(src);
+      if (!lm && /^\s*(base|mid)( east| west)?\s*:/.test(src)) fail("a label the preview can't place: " + lab);
+      const d0 = lm ? lm[1] : "above", dir = Object.keys(AWAY).find((k) => AWAY[k] === d0) ?? d0, text = lm ? lm[2] : src;
+      const at = Object.hasOwn(AWAY, dir) ? AWAY[dir] : dir;
+      // (at an angle: a side of the label within some 3 degrees of an axis, else a corner)
+      const t = (+dir * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t);
+      const facing = OPPOSITE[dir] ?? (dir === "center" ? dir : ((sn > 0.06 ? "south " : sn < -0.06 ? "north " : "") + (c > 0.06 ? "west" : c < -0.06 ? "east" : "")).trim());
+      this.node({ opts: lo, facing, name: null, at: null, text: unbrace(text) }, { ...st0, dop: st.dop, fop: st.fop, labels: [] }, { canvas: this.anchorPt(nd, at) });
+    }
+    return nd;
+  }
+  drawNode(nd, st, name, lines, tw, th, td, size) {
     // its shape: drawn or filled as a path of its own (the box then padded as a path's), or its border only in the box
     const [cx, cy] = nd.c;
     if (st.doDraw || st.doFill) {
@@ -1126,7 +1134,7 @@ class Picture {
     const top = cy + (th + td) / 2, left = cx - tw / 2;
     let y = top - (lines[0]?.h ?? 0);
     for (const l of lines) {
-      l.x = left + (st.align === "left" ? 0 : st.align === "right" ? tw - l.w : (tw - l.w) / 2); l.base = y; y -= skip;
+      l.x = left + (st.align === "left" ? 0 : st.align === "right" ? tw - l.w : (tw - l.w) / 2); l.base = y; y -= 12 * size;
       checkPt([l.x, l.base]); checkPt([l.x + l.w, l.base + l.h]);
     }
     // (its text is HTML over the SVG, not clipped by it: drawn only when it lies inside every clip, all rectangles on the
@@ -1134,20 +1142,7 @@ class Picture {
     const clip = st.cf?.clip;
     if (clip && lines.length && !(clip.rect && left >= clip.rect[0] - 0.01 && top - (th + td) >= clip.rect[1] - 0.01 && left + tw <= clip.rect[2] + 0.01 && top <= clip.rect[3] + 0.01))
       fail("a node's text across a clip isn't drawn by the preview yet");
-    this.nodeList.push({ nd, name, lines, color: st.text ?? st.color, op: st.top ?? st.fop, size: f * sc });
-    // its labels: label=[options]where:text, a node of its own at this node's border, its anchor facing this one, as
-    //  see-through as this one is
-    for (const lab of st.labels) {
-      let t = lab.trim();
-      const lo = [];
-      if (t.startsWith("[")) { const k = t.indexOf("]"); if (k < 0) fail("a label the preview can't read: " + lab); lo.push(t.slice(1, k)); t = t.slice(k + 1); }
-      const lm = /^\s*(above left|above right|below left|below right|above|below|left|right|-?\d+(?:\.\d+)?)\s*:(.*)$/s.exec(t);
-      const dir = lm ? lm[1] : "above", text = lm ? lm[2] : t;
-      const at = Object.hasOwn(AWAY, dir) ? AWAY[dir] : dir;
-      const facing = Object.hasOwn(PLACES, dir) ? OPPOSITE[dir] : String(+dir + 180);
-      this.node({ opts: [...lo, "anchor=" + facing], name: null, at: null, text: unbrace(text), isLabel: true }, { ...st0, dop: st.dop, fop: st.fop, labels: [] }, { canvas: this.anchorPt(nd, at) });
-    }
-    return nd;
+    this.nodeList.push({ nd, name, lines, color: st.text ?? st.color, op: st.top ?? st.fop, size });
   }
   place(st, dir, val) {
     st.anchor = OPPOSITE[dir]; st.placeShift = null; st.placeOf = null;
@@ -1167,26 +1162,34 @@ class Picture {
     const dOf = (ss) => (st.rounded > 0 ? roundCorners(ss, st.rounded) : ss).map((s) => s[0] + s.slice(1).map(xy).join(" ")).join("");
     // (rounded on the page, whatever the picture's scale; the box is the path's before its corners are rounded: as pgf's)
     const page = segs.map((s) => Object.assign([s[0], ...s.slice(1).map(P)], { smooth: s.smooth }));
-    const d = dOf(page);
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
     // (tips only on an open path, at its last part's two ends: none on one with a closed part. One with no direction, of a
     //  last part that is only a move, or where its first or last segment has no length, points up the page, as pgf's; but
     //  down at the start of a last part of one such segment that has a tip at its end too)
-    const last = segs.findLastIndex((s) => s[0] === "M"), tail = page.slice(Math.max(0, last)), tips = [];
+    const last = segs.findLastIndex((s) => s[0] === "M"), tail = page.slice(Math.max(0, last)), tips = [], ends = page.slice();
     if (st.doDraw && !segs.some((s) => s[0] === "Z")) for (const start of [false, true]) {
-      const name = start ? st.arrows.start : st.arrows.end, [tip, meta, n] = this.tipOf(name, st);
+      const name = start ? st.arrows.start : st.arrows.end, [tip, meta, n, rev] = this.tipOf(name, st);
       if (!tip) continue;
       const E = start ? tail[0][1] : tail.at(-1).at(-1), at = tail[1] && tangent(tail, start), up = at ? 0 : start && tail.length === 2 && st.arrows.end ? -1 : 1;
       tips.push({ name, start, E, up });
+      // (the line stops at a turned tip's point, inside it: a straight one long enough, or the picture isn't drawn)
+      if (rev) {
+        const { back } = tipSize(tip, st.lw), b = isLine(tip) ? back : back / 2, seg = start ? tail[1] : tail.at(-1), S = start ? seg?.[1] : tail.at(-2)?.at(-1);
+        if (!at || seg[0] !== "L" || Math.hypot(E[0] - S[0], E[1] - S[1]) < 2 * back) fail("a reversed arrow tip (>- or -<) on a curved or very short end isn't drawn by the preview yet");
+        ends[start ? Math.max(0, last) : page.length - 1] = [start ? "M" : "L", [E[0] - at[0] * b, E[1] - at[1] * b]];
+      }
       if (!meta) continue;
       const [ux, uy] = at || [0, up], len = tipGap(tip, meta, st.lw), h = tipSize(tip, st.lw).hw + st.lw / 2;
-      // (its box: across at its back, or for a tip of lines a line width before that, and at a doubled one's end)
-      for (const back of [n * len, isLine(tip) ? len - st.lw : len]) for (const k of [h, -h]) { const x = E[0] - ux * back + uy * k, y = E[1] - uy * back - ux * k; bx = [Math.min(bx[0], x), Math.min(bx[1], y), Math.max(bx[2], x), Math.max(bx[3], y)]; }
+      // (its box: across at its back, or for a tip of lines a line width before that, and at a doubled one's
+      //  end; a turned one's is at its front)
+      const w = isLine(tip) ? st.lw : 0;
+      for (const back of rev ? [0, (n - 1) * len + w] : [n * len, len - w]) for (const k of [h, -h]) { const x = E[0] - ux * back + uy * k, y = E[1] - uy * back - ux * k; bx = [Math.min(bx[0], x), Math.min(bx[1], y), Math.max(bx[2], x), Math.max(bx[3], y)]; }
     }
+    const d = dOf(ends);
     // (a fixed box takes nothing more; the path is painted only if drawn or filled)
     if (!st.bb?.frozen) this.addBox(bx);
-    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip, tips, tail: last > 0 && tips.length ? dOf(tail) : d });
+    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip, tips, tail: tips.length ? dOf(tail) : d });
     if (st.clipPath) this.addClip(d, st);
   }
   // a clipping path: what follows it in its pgf scope is painted inside it and inside the clips before it (an SVG clipPath,
@@ -1200,22 +1203,23 @@ class Picture {
     this.clips.push(st.cf.clip);
   }
   // an arrow spec's tips, kept by name until the path is drawn (the default tip, >=, is the path's last one, Codex on
-  //  #18630): its {start, end}, each a name or ""
-  arrows(a) { return { start: a.start || null, end: a.end || null }; }
-  // a tip's name at draw time: [the shape painted, whether it is arrows.meta's (those widen the box), how many of it]. > and
-  //  < are the default tip (>=, "to" unless set); >> and << it doubled
+  //  #18630): its {start, end}, each a name or "" (r before one of > at the start or < at the end: turned round)
+  arrows(a) { return { start: a.start.replace(/^>/, "r>") || null, end: a.end.replace(/^</, "r<") || null }; }
+  // a tip's name at draw time: [the shape painted, whether it is arrows.meta's (those widen the box), how many of it, whether
+  //  it is turned round]. > and < are the default tip (>=, "to" unless set); >> and <<, >>> and <<< it doubled and tripled
   tipOf(name, st) {
     if (!name) return [];
-    // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded)
-    const def = st.defaultName;
-    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true, 1] : this.tipOf(def, { ...st, defaultName: null });
-    if (name === ">>" || name === "<<") { const [tip, meta] = this.tipOf(">", st); return [tip, meta, 2]; }
-    return [TIPS[name], !LEGACY_TIPS.has(name), 1];
+    // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded, as
+    //  it is taken to be unless opts.meta is false; so for |)
+    const def = st.defaultName, m = /^(r?)([<>]+)$/.exec(name), meta = this.opts.meta !== false;
+    if (!m) return [TIPS[name], !LEGACY_TIPS.has(name) && (meta || name !== "|"), 1];
+    const [tip, wide, n] = !def || def === ">" || def === "<" ? ["to", meta, 1] : this.tipOf(def, { ...st, defaultName: null });
+    return [tip, wide, m[2].length > 1 ? m[2].length : n, !!m[1] && tip !== "bar"];
   }
   // (a filled tip is as see-through as a filling, its rim, arrows.meta's, as the line; the others as the line)
   marker(name, color, st) {
-    const [tip, meta, n] = this.tipOf(name, st), { lw, dop, fop } = st;
-    const line = isLine(tip), key = [tip, color, fmtNum(lw), n > 1 ? fmtNum(tipGap(tip, meta, lw)) : 0, line ? dop : fop, !line && meta && (tip === "tri" || dop !== fop) ? dop : ""].join("|");
+    const [tip, meta, n, rev] = this.tipOf(name, st), { lw, dop, fop } = st;
+    const line = isLine(tip), key = [tip, color, fmtNum(lw), n, tipGap(tip, meta, lw), line ? dop : fop, !line && meta && (tip === "tri" || dop !== fop) ? dop : "", rev ? 1 : ""].join("|");
     if (!this.markers.has(key)) this.markers.set(key, "tk" + ++this.R.idn);
     return "url(#" + this.markers.get(key) + ')"';
   }
@@ -1619,9 +1623,9 @@ function roundCorners(segs, r) {
 // an arrow tip as an SVG marker, its size following the line width (markerUnits strokeWidth), its colour the stroke's
 // (in the picture's units, pt, not the stroke's: TeX's tips grow as a + b·lw, not in proportion to the line, so each is
 //  drawn from tipSize, the numbers the box uses: half width hw, the wide end `back` behind the end point)
-// (gap: a doubled tip's, the second head that far behind, or 0; op: the line's or the filling's opacity, rim: the
-//  opacity of a filled tip's outline when that is painted apart, or "")
-function markerSvg(id, tip, color, w, gap, op, rim) {
+// (n heads, each gap behind the one before; op: the line's or the filling's opacity, rim: the opacity of a filled tip's
+//  outline when that is painted apart, or ""; rev: turned round, its wide end in front)
+function markerSvg(id, tip, color, w, n, gap, op, rim, rev) {
   const lw = +w, { hw, back } = tipSize(tip, lw), f = fmtNum, ink = (k, o) => " " + k + '="' + color + '"' + (o < 1 ? " " + k + '-opacity="' + f(+o) + '"' : "");
   const pen = ' stroke-width="' + w + '"', join = ' stroke-linejoin="round"', line = ' fill="none"' + ink("stroke", op) + pen + ' stroke-linecap="round"' + join + "/>";
   const fill = ink("fill", op) + (rim && ink("stroke", rim) + pen + (tip === "tri" ? "" : join)) + "/>";
@@ -1636,7 +1640,12 @@ function markerSvg(id, tip, color, w, gap, op, rim) {
     tri: '<path d="M' + f(lw - back) + " " + f(0.25 * lw - hw) + "L" + f(-lw / 2) + " 0L" + f(lw - back) + " " + f(hw - 0.25 * lw) + 'Z"' + fill,
     bar: '<path d="M0 ' + f(-hw) + "L0 " + f(hw) + '"' + ink("stroke", op) + pen + ' stroke-linecap="square"/>',
   };
-  return '<marker id="' + id + '" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible">' + (+gap ? shapes[tip].replace("<path ", '<path transform="translate(-' + gap + ' 0)" ') : "") + shapes[tip] + "</marker>";
+  let heads = "";
+  for (let k = n - 1; k >= 0; k--) {
+    const t = [k ? "translate(-" + f(k * gap) + " 0)" : "", rev && "matrix(-1 0 0 1 " + f((tip === "tri" ? lw : 0) - back) + " 0)"].filter(Boolean).join(" ");
+    heads += t ? shapes[tip].replace("<path ", '<path transform="' + t + '" ') : shapes[tip];
+  }
+  return '<marker id="' + id + '" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible">' + heads + "</marker>";
 }
 
 /** The picture's SVG (in a span.tikz), or throws TikzError naming what the preview doesn't draw. `styles`: the
