@@ -193,3 +193,26 @@ r2 = sqrt(2)
 for u, v in ((I^(1/2+I), (1+I)/r2*e^(-pi/2)), ((-1)^(1/3+I), (1+I*sqrt(3))/2*e^(-pi)), (I^(1/3+I), (sqrt(3)+I)/2*e^(-pi/2)), ((-I)^(1/2+I), (1-I)/r2*e^(pi/2)), ((-1)^(3/4+I), (I-1)/r2*e^(-pi)), (I^(1/2+I)+1, (1+I)/r2*e^(-pi/2)+1), (I^(1/2+I)*x, x*(1+I)/r2*e^(-pi/2)), (sqrt(I), (1+I)/r2), (I^(1/2+I), (1-I)/r2*e^(-pi/2)), ((-1)^(1/12+I), ((sqrt(6)+r2)/4+I*(sqrt(6)-r2)/4)*e^(-pi))):
     check(lambda: (bool(u == v), bool(u != v), bool(v == u), (u-v).is_zero()))
 check(lambda: (bool(abs(I^I)^I == -I), bool(abs(I^I)^I != -I), bool(abs(I^(1+I))^(2*I) == -1), bool(abs(I^I)^(1+I) == -I*e^(-pi/2)), bool((2*I^I)^I == -I*2^I), bool(sqrt(I^I)^(2*I) == -I)))
+
+# 19. A coarse real minus a complex number: a part that cancels is +0.
+for p in (2, 10, 40):
+    for rnd in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+        R = RealField(p, rnd=rnd)
+        check(lambda: (R(1)-CC(1), log(R(1)-CC(2)), (R(1)-CC(2)).argument(), (R(1)-CC(2))^(1/3), R(1)-CC(1,1), R(0)-CC(0), -R(0)-CC(0), R(0)-CC(1)))
+
+# 20. Substitution: a value that forms another power of 0, a rule on an
+# exponent, and a variable named like the placeholders.
+g = x^(1+I); v = var('_held0_')
+for t in (lambda: g^(1+I), lambda: g^(1+I) + 5*y, lambda: 1/(1+g^(1+I)), lambda: g^(-1+I), lambda: g^I + 1, lambda: f(g^(1+I))):
+    check(lambda: t().subs(x=0))
+check(lambda: ((x*y)^I).subs({x: h}))
+check(lambda: ((v+x+f(h)).subs(x=1), (v*x+f(h)).subs(x=2)))
+check(lambda: (f(h).subs({SR(1+I): 2}), f(0^I).subs({SR(0): 1}), f(1^I).subs({SR(1): 2}), (x+f(1^I)).subs({SR(1): 2})))
+
+# 21. Units to rational powers inside other powers; the zero test beside
+# high powers of sums.
+w = (-1)^(1/3); q = var('q')
+check(lambda: (bool(w^I == e^(-pi/3)), (w^I - e^(-pi/3)).is_zero(), bool(w*w^I == w*e^(-pi/3)), bool(sqrt(I)^I == e^(-pi/4))))
+check(lambda: (N(w^I), N(sqrt(I)^I), (abs(w)-1).is_zero(), bool((-I)^(1/5) == (-1)^(-1/10)), bool((-I)^(1/5) == (-1)^(1/10))))
+check(lambda: ((w/(x+y+q+1)^14 - 1).is_zero(), bool((-1)^I*w/(x+y+q+1)^14 == 1)))
+check(lambda: (bool((x+y+1)^60*w*(-1)^I == (x+y+1)^60*w*(-1)^I + 1), bool((x+y+1)^60*w*(-1)^I == (x+y+1)^60*w*(-1)^I)))

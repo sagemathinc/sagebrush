@@ -572,7 +572,7 @@ _HELD_RE = _re.compile(r"P\{(n[01]/1;)\}\{(z[^{}]*)\}")
 _UNITS = {"n-1/1;": 2, "z0/1;1/1;": 1, "z0/1;-1/1;": -1}     # log u = q I pi/2
 _UNIT = r"P\{(n-1/1;|z0/1;-?1/1;)\}\{"
 _UNIT_RE = _re.compile(_UNIT)
-_UNIT_POWER_RE = _re.compile(_UNIT + r"(z[^{}]*)\}")
+_UNIT_POWER_RE = _re.compile(_UNIT + r"([nz][^{}]*)\}")
 _UNIT_ROOT_RE = _re.compile(r"P\{(n-1/1;|z0/1;-?1/1;)\}\{(n[^{}]*)\}")
 
 
@@ -665,7 +665,8 @@ def _unit_roots(e):
         if "F" in v._s:
             v = _one("pow", "n-1/1;", _to_s(t))
         rules.extend((m[0], v._s))
-    return _one("subs", e._s, *rules).expand() if rules else e
+    # (not expanded: a power of a sum can have millions of terms)
+    return _one("subs", e._s, *rules) if rules else e
 
 
 def _polar(s):
@@ -759,12 +760,16 @@ def _subs_held(s, pairs):
     """The substitution of pairs in s, where s or a pair has a held power of
     0 or 1: what was there stays, and what the substitution forms is
     evaluated (x^(1+I) + f(0^(1+I)) at x = 0 is f(0^(I + 1)))."""
-    held, names = {}, {}
+    held, names, keys = {}, {}, pairs[0::2]
     text = [s] + pairs
+    prefix = "_held"
+    while any(prefix in t for t in text):
+        prefix += "_"
     for t in text:
         for m in _HELD_RE.finditer(t):
-            if m[0] not in names:
-                names[m[0]] = _sym_s("_held%d_" % len(names))
+            # (0^(1+I) with 1+I = 2 is 0^2)
+            if m[0] not in names and m[2] not in keys:
+                names[m[0]] = _sym_s("%s%d_" % (prefix, len(names)))
                 held[names[m[0]]] = m[0]
     if names:
         back = [t for k, v in names.items() for t in (k, v)]
@@ -772,11 +777,14 @@ def _subs_held(s, pairs):
     r = _one("subs", *text)
     if r._s == text[0]:
         return Expression(s)
-    r = _settled(r)
-    if held:
-        r = _free_held(r, held)
-        r = _one("subs", r._s, *[t for pair in held.items() for t in pair])
-    return r
+    before = None
+    while r._s != before:
+        # (a value can form another such power: (x^(1+I))^(1+I) at x = 0)
+        before = r._s
+        r = _settled(r)
+        if held:
+            r = _free_held(r, held)
+    return _one("subs", r._s, *[t for pair in held.items() for t in pair]) if held else r
 
 
 def _settled(e, constants=False):
@@ -1710,9 +1718,15 @@ class Expression:
                         raise err from None
                     raise TypeError("undefined power of 0: %s" % err) from None
                 return bool(_one("rel", kind, d._s, "n0/1;"))
-            if (u._s, v._s) != (a._s, b._s):
-                u, v = _unit_roots(u), _unit_roots(v)
-                return bool(_one("rel", kind, u._s, v._s))
+            changed = (u._s, v._s) != (a._s, b._s)
+            if kind in ("==", "!=") and (changed or _UNIT_ROOT_RE.search(self._s)) and \
+                    not any(t._s in ("c+", "c-", "cu") or t._s[:1] == "R" for t in (u, v)):
+                # (the difference first: what cancels need not be compared)
+                d = _unit_roots(_one("sub", u._s, v._s))
+                if changed or d._s == "n0/1;":
+                    return bool(_one("rel", kind, d._s, "n0/1;"))
+            elif changed:
+                return bool(_one("rel", kind, _unit_roots(u)._s, _unit_roots(v)._s))
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf

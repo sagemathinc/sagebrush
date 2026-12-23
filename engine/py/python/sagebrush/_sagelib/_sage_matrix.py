@@ -6178,8 +6178,16 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            # (as Sage: self - o rounded in the field's direction, then negated)
-            return self._coarse_op(o, lambda x, y: -(x - y))
+            # (as Sage: self - o rounded in the field's direction, then
+            # negated; a part that cancels is +0, on log's upper side of the
+            # cut, and -0.0 - 0 is -0.0)
+            r = self._coarse_op(o, lambda x, y: -(x - y))
+            if r is NotImplemented or r.real() and r.imag():
+                return r
+            re, im = [abs(t) if t == 0 else t for t in (r.real(), r.imag())]
+            if o == 0 and (1 / o) < 0 and re == 0 and _math.copysign(1, complex(self).real) > 0:
+                re = -re
+            return r.parent()(re, im)
         return _cc_sum(c - complex(self), c, complex(self), "-")
 
     def n(self, prec=None, digits=None):
