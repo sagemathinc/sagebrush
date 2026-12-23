@@ -3505,12 +3505,13 @@ def _axes_style():
             st[opt] = float(g(key)) * (1 if opt == "grid_alpha" else PT)  # (points, drawn in pixels)
     ls = g("grid.linestyle")
     if ls is not None:
-        st["grid_dash"] = _dash(ls, st.get("grid_width", 0.8 * PT))
+        from matplotlib.patches import _dash_pattern
+        st["_grid_dash"] = "off" if ls in ("None", "none", " ", "") else _dash_pattern(ls)
     if rcParams["axes.grid"]:
         st["grid"] = True
         if (rcParams["axes.grid.axis"], rcParams["axes.grid.which"]) != ("both", "major"):
-            st["gridlines"] = {(a, k): {} for a in "xy" for k in ("major", "minor")
-                               if rcParams["axes.grid.axis"] in (a, "both") and rcParams["axes.grid.which"] in (k, "both")}
+            from matplotlib._grid import rc_state
+            st["_grid_on"] = rc_state()
     if rcParams["axes.axisbelow"] is False:
         st["grid_above"] = True
     cyc = g("axes.prop_cycle")
@@ -7000,6 +7001,11 @@ class Axes:
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
+        # (grid_color, grid_alpha, grid_linewidth, grid_linestyle...: the grid lines' style)
+        gs = {k[5:]: v for k, v in kw.items() if k.startswith("grid_")}
+        if gs or kw.get("reset"):
+            from matplotlib import _grid
+            _grid.tick_params(self, axis, which, _grid.changes(gs), kw.get("reset"))
         if labelsize is not None:
             # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
@@ -7024,15 +7030,6 @@ class Axes:
                         self._opts[key] = self._opts[kept]
                 if rot is not None and which in (kind, "both"):
                     self._opts[key] = self._opts[kept] = rot
-        # (grid_color, grid_alpha, grid_linewidth, grid_linestyle: the grid lines' style)
-        gs = {k[5:]: v for k, v in kw.items() if k.startswith("grid_")}
-        if gs:
-            on, styles = self._grid_state()
-            new = self._grid_style(gs)
-            for (a, k), st in styles.items():
-                if axis in (a, "both") and which in (k, "both"):
-                    st.update(new)
-            self._grid_keep(on, styles)
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
@@ -7390,8 +7387,10 @@ class Axes:
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
         for ax in self._group("x"):
-            for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
+            for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos", "_xsubs"):
                 ax._opts.pop(k, None)
+            if s == "log" and kw.get("subs") is not None:
+                ax._opts["_xsubs"] = kw["subs"]  # (the minor ticks of each decade)
         old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
         self._opts.pop("xwarp", None)  # (a boundary colorbar's own scale, replaced)
@@ -7416,8 +7415,10 @@ class Axes:
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
         for ax in self._group("y"):
-            for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
+            for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos", "_ysubs"):
                 ax._opts.pop(k, None)
+            if s == "log" and kw.get("subs") is not None:
+                ax._opts["_ysubs"] = kw["subs"]  # (the minor ticks of each decade)
         old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s
         self._opts.pop("ywarp", None)  # (a boundary colorbar's own scale, replaced)
@@ -7635,86 +7636,8 @@ class Axes:
         """Grid lines at the ticks: visible (switched when neither it nor a style is given), which= "major", "minor" or
         "both" ticks, axis= "x", "y" or "both", and the lines' style (color, linestyle, linewidth, alpha), kept for
         the next call, as matplotlib's."""
-        if axis not in ("x", "y", "both"):
-            raise ValueError("%r is not a valid value for axis. Supported values are 'x', 'y', 'both'" % (axis,))
-        which = which.lower()
-        if which not in ("major", "minor", "both"):
-            raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
-        on, styles = self._grid_state()
-        new = self._grid_style(kw)
-        for a in "xy":
-            if axis not in (a, "both"):
-                continue
-            want = visible
-            if kw and want is None:
-                want = True
-            elif kw and not want:
-                import warnings
-                warnings.warn("First parameter to grid() is false, but line properties are supplied. The grid will be "
-                              "enabled.", UserWarning, stacklevel=2)
-                want = True
-            for k in ("major", "minor"):
-                if which in (k, "both"):
-                    styles[a, k].update(new)
-                    if want is None:
-                        on[a, k] = not on[a, k]
-                    else:
-                        on[a, k] = bool(want)
-        self._grid_keep(on, styles)
-
-    def _grid_state(self):
-        # (which grid lines are on, by axis and kind of tick, and their styles: the ones set, else the panel's defaults)
-        kinds = [(a, k) for a in "xy" for k in ("major", "minor")]
-        kept = self._opts.get("_grid_state")
-        if kept is not None:
-            return dict(kept[0]), {k: dict(v) for k, v in kept[1].items()}
-        shown = self._opts.get("grid", self._style.get("grid", False))
-        lines = self._opts.get("gridlines", self._style.get("gridlines"))
-        return {q: bool(shown) and (q in lines if lines else q[1] == "major") for q in kinds}, {q: {} for q in kinds}
-
-    def _grid_keep(self, on, styles):
-        self._opts["_grid_state"] = (on, styles)
-        self._opts["grid"] = any(on.values())
-        # (the plain grid, both axes' major lines in the panel's style, is drawn as one path)
-        plain = all(on[a, "major"] and not on[a, "minor"] and not styles[a, "major"] for a in "xy")
-        self._opts["gridlines"] = None if plain else {q: styles[q] for q in on if on[q]}
-
-    def _grid_style(self, kw):
-        """the style of grid lines of Line2D's keywords, in the drawing's terms; one matplotlib draws and this doesn't
-        warns, an unknown one is its ValueError"""
-        alias = {"c": "color", "lw": "linewidth", "ls": "linestyle", "aa": "antialiased", "z": "zorder"}
-        out = {}
-        for k, v in kw.items():
-            n = alias.get(k, k)
-            if n == "color":
-                out["color"] = None if v is None else to_color(v)
-            elif n == "alpha":
-                out["alpha"] = None if v is None else float(v)
-            elif n == "linewidth":
-                out["width"] = None if v is None else float(v) * PT
-            elif n == "linestyle":
-                out["_ls"] = v
-            elif n == "zorder":
-                # (drawn under the data unless rcParams['axes.axisbelow'] is False)
-                if v is not None and v > 2:
-                    _not_drawn("grid", k)
-            elif n in ("dashes", "marker", "drawstyle", "path_effects", "sketch_params", "gapcolor"):
-                if v is not None and v not in ("None", "none", "", " ", "default"):
-                    _not_drawn("grid", k)
-            elif n not in ("antialiased", "animated", "clip_on", "dash_capstyle", "dash_joinstyle", "gid", "label", "picker",
-                           "rasterized", "snap", "solid_capstyle", "solid_joinstyle", "url", "visible", "in_layout"):
-                raise ValueError("keyword grid_%s is not recognized; valid keywords are grid_color, grid_alpha, "
-                                 "grid_linewidth, grid_linestyle and the other properties of a line" % k)
-        if "alpha" in out and out.get("color") is None and self._style.get("grid_color") is None:
-            # (an alpha over matplotlib's own default color, not over the page's faint one)
-            out["color"] = to_color(rcParams["grid.color"])
-        if "_ls" in out:
-            ls = out.pop("_ls")
-            lw = float(rcParams["grid.linewidth"]) if out.get("width") is None else out["width"] / PT
-            out["dash"] = _patches_mod()._patch_dashes(ls, lw) if ls not in ("None", "none", " ", "") else None
-            if ls in ("None", "none", " ", ""):
-                out["width"] = 0.0
-        return out
+        from matplotlib import _grid
+        _grid.grid(self, visible, which, axis, kw)
 
     def _legend_handles(self):
         """The artists a legend can show, in matplotlib's order: the axes'
@@ -8335,6 +8258,9 @@ class Axes:
             # (none when the Axes' use_sticky_edges is off, as matplotlib's autoscale_view)
             if self._opts.get("_" + a + "sticky") and getattr(self, "use_sticky_edges", True):
                 o[a + "sticky"] = list(self._opts["_" + a + "sticky"])
+        if o.get("grid") and ("_grid_state" in self._opts or "_grid_on" in self._style or "_grid_dash" in self._style):
+            from matplotlib import _grid
+            o["gridlines"] = _grid.drawn(self)
         # (set_axis_off, axis('off'): no grid or background patch either, as matplotlib's)
         if self._opts.get("_axis_off"):
             o["grid"] = False

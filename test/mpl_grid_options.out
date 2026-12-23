@@ -28,3 +28,71 @@ dashes [12, 8, 8]
 tick_params [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]
 cla [[(100, 4.0, '#ff0000'), (150, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (250, 4.0, '#ff0000'), (300, 4.0, '#ff0000')], []]
 log [(94, 4.0, '#ff0000'), (122, 4.0, '#ff0000'), (140, 4.0, '#ff0000'), (154, 4.0, '#ff0000'), (166, 4.0, '#ff0000'), (176, 4.0, '#ff0000'), (184, 4.0, '#ff0000'), (192, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (244, 4.0, '#ff0000'), (272, 4.0, '#ff0000'), (290, 4.0, '#ff0000'), (304, 4.0, '#ff0000'), (316, 4.0, '#ff0000'), (326, 4.0, '#ff0000'), (334, 4.0, '#ff0000')]
+marker None [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+clip_path [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+names [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+ms [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+grid_markersize [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+alpha after [[(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')], [(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')]]
+grid_alpha after [[(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')], [(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')]]
+alpha then color [[(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')], [(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')]]
+own alpha [[(150, 1.0, '#ffbfbf'), (250, 1.0, '#ffbfbf')], [(150, 1.0, '#ffbfbf'), (250, 1.0, '#ffbfbf')]]
+alpha 1 [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+hex, alpha [[(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')], [(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')]]
+pair [[(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')], [(150, 2.0, '#ff7f7f'), (250, 2.0, '#ff7f7f')]]
+alpha None [[(150, 1.0, '#ffbfbf'), (250, 1.0, '#ffbfbf')], [(150, 1.0, '#ffbfbf'), (250, 1.0, '#ffbfbf')]]
+no color [[], []]
+width 0 [[], []]
+dash after -- 14
+dash before -- 14
+dash after : 26
+dash before : 26
+dash after -. 13
+dash before -. 13
+dash after (0, (2, 1)) 23
+dash before (0, (2, 1)) 23
+dash after (3, (4, 2)) 12
+dash before (3, (4, 2)) 12
+dashes= 9
+no dashes [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+offset 0 #ffffff
+offset 5 #ff0000
+none then line [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+none then width [[], []]
+not visible [[], []]
+reset [[], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+reset both [[], []]
+reset, rc [[], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+rc major x [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], []]
+rc major y [[], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+rc major both [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+rc minor x [[(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')], [(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')]]
+rc minor y [[(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')], [(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')]]
+rc minor both [[(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')], [(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')]]
+rc both x [[(100, 4.0, '#ff0000'), (150, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (250, 4.0, '#ff0000'), (300, 4.0, '#ff0000')], [(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')]]
+rc both y [[(100, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (300, 4.0, '#ff0000')], [(100, 4.0, '#ff0000'), (150, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (250, 4.0, '#ff0000'), (300, 4.0, '#ff0000')]]
+rc both both [[(100, 4.0, '#ff0000'), (150, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (250, 4.0, '#ff0000'), (300, 4.0, '#ff0000')], [(100, 4.0, '#ff0000'), (150, 4.0, '#ff0000'), (200, 4.0, '#ff0000'), (250, 4.0, '#ff0000'), (300, 4.0, '#ff0000')]]
+edge ('#ffffff', '#ff0000')
+edge, clip_on #ffffff
+bad {'alpha': 2} ValueError alpha (2) is outside 0-1 range
+bad grid_{'alpha': 2} ValueError alpha (2) is outside 0-1 range
+bad {'linestyle': 'bogus'} ValueError 'bogus' is not a valid value for l
+bad grid_{'linestyle': 'bogus'} ValueError 'bogus' is not a valid value for l
+bad {'z': 1} ValueError keyword grid_z is not recognized; 
+bad grid_{'z': 1} ValueError keyword grid_z is not recognized; 
+bad {'alpha': '0.5'} TypeError alpha must be numeric or None, not
+bad grid_{'alpha': '0.5'} TypeError alpha must be numeric or None, not
+bad {'lw': 1, 'linewidth': 3} TypeError Got both 'lw' and 'linewidth', whi
+bad grid_{'lw': 1, 'linewidth': 3} TypeError Got both 'lw' and 'linewidth', whi
+bad {'ls': None} ValueError Unrecognized linestyle: None
+bad grid_{'ls': None} ValueError Unrecognized linestyle: None
+bad {'lw': 'x'} ValueError could not convert string to float:
+bad grid_{'lw': 'x'} ValueError could not convert string to float:
+bad {'marker': 'zz'} ValueError Unrecognized marker style 'zz'
+bad grid_{'marker': 'zz'} ValueError Unrecognized marker style 'zz'
+bad {'color': 'nope'} ValueError 'nope' is not a valid value for co
+bad grid_{'color': 'nope'} ValueError 'nope' is not a valid value for co
+bad {'c': 'r', 'color': 'b'} TypeError Got both 'c' and 'color', which ar
+bad grid_{'c': 'r', 'color': 'b'} TypeError Got both 'c' and 'color', which ar
+log 15 0 11 4 2
+log limits [7, 0, 30, 0, 5, 6, 15, 4, 18]

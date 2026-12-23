@@ -55,3 +55,53 @@ print("dashes", [ink(ls) for ls in ("-", "--", "-.")])
 f, a = axes(); a.tick_params(axis="x", grid_color="red", grid_linewidth=3); a.grid(True, axis="x"); print("tick_params", lines(f)[0])
 f, a = axes(); a.grid(axis="y", **S); a.cla(); a.set_xlim(0, 3); a.set_ylim(0, 3); a.grid(axis="x", **S); print("cla", lines(f))
 f, a = axes(); a.set_xticks([]); a.set_yticks([]); a.set_xscale("log"); a.set_xlim(1, 100); a.grid(which="both", axis="x", **S); print("log", lines(f)[0])
+# (one line for each axis and kind of tick, changed by each call in turn)
+def cuts(f, x=None, y=None):
+    # how many runs of ink a row or a column of the picture crosses inside the axes, and the color there
+    im = np.round(draw(f) * 255).astype(int); cut = im[x, 62:338] if x else im[62:338, y]; on = (cut < 250).any(axis=1)
+    return int(on[0]) + int((on[1:] & ~on[:-1]).sum())
+def pixel(f, r, c):
+    return "#%02x%02x%02x" % tuple(int(v) for v in np.round(draw(f)[r, c] * 255))
+def do(name, *steps, get=lines, rc={}, minor=False):
+    f, a = axes(rc, minor)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            for s in steps:
+                s(a)
+            print(name, get(f))
+        except Exception as e:
+            print(name, type(e).__name__, str(e)[:34])
+    plt.close("all")
+g = lambda *k, **kw: lambda a: a.grid(*k, **kw)
+tp = lambda **kw: lambda a: a.tick_params(**kw)
+for name, kw in (("marker None", dict(marker="None", markersize=5)), ("clip_path", dict(clip_path=None)), ("names", dict(aa=True, zorder=9, label="x", snap=True, solid_capstyle="round"))):
+    do(name, g(**S, **kw))
+do("ms", g(**S), g(ms=3)); do("grid_markersize", g(**S), tp(grid_markersize=5))
+do("alpha after", g(**S), g(alpha=.5)); do("grid_alpha after", g(**S), tp(grid_alpha=.5)); do("alpha then color", g(alpha=.5, lw=3), g(color="red"))
+for name, kw in (("own alpha", dict(color=(1, 0, 0, .25))), ("alpha 1", dict(color=(1, 0, 0, .25), alpha=1)), ("hex, alpha", dict(color="#ff000040", alpha=.5)), ("pair", dict(color=("red", .5))), ("alpha None", dict(color=(1, 0, 0, .25), alpha=None)), ("no color", dict(color="none")), ("width 0", dict(lw=0, color="red"))):
+    do(name, g(**{"lw": 3, **kw}))
+for ls in ("--", ":", "-.", (0, (2, 1)), (3, (4, 2))):
+    n = lambda f: (cuts(f, y=150), pixel(f, 230, 150))
+    only = lambda a: a.set_yticks([])
+    do("dash after %s" % (ls,), only, g(**S), g(linestyle=ls), get=lambda f: cuts(f, y=150)); do("dash before %s" % (ls,), only, g(linestyle=ls), g(**S), get=lambda f: cuts(f, y=150))
+do("dashes=", lambda a: a.set_yticks([]), g(**S, dashes=(4, 4)), get=lambda f: cuts(f, y=150)); do("no dashes", g(**S, ls="--"), g(dashes=(None, None)))
+for off in (0, 5): do("offset %d" % off, lambda a: a.set_yticks([]), g(**S, linestyle=(off, (5, 5))), get=lambda f: pixel(f, 230, 150))
+do("none then line", g(**S, ls="none"), g(ls="-")); do("none then width", g(**S, ls="none"), g(lw=2)); do("not visible", g(**S), draw_first := lambda a: a.figure.canvas.draw(), tp(grid_visible=False))
+do("reset", g(**S), tp(axis="x", reset=True, grid_color="blue")); do("reset both", g(**S), tp(reset=True))
+do("reset, rc", tp(axis="x", reset=True, grid_color="blue"), rc={"axes.grid": True, "grid.color": "red", "grid.linewidth": 3})
+for k in ("major", "minor", "both"):
+    for x in ("x", "y", "both"):
+        do("rc %s %s" % (k, x), rc={"axes.grid": True, "axes.grid.axis": x, "axes.grid.which": k, "grid.color": "red", "grid.linewidth": 3}, minor=True)
+do("edge", lambda a: a.set_xticks([0, 1, 2, 3]), g(axis="x", color="red", linewidth=12), get=lambda f: (pixel(f, 230, 45), pixel(f, 230, 53)))
+do("edge, clip_on", lambda a: a.set_xticks([0, 1, 2, 3]), g(axis="x", color="red", linewidth=12, clip_on=True), get=lambda f: pixel(f, 230, 45))
+for kw in (dict(alpha=2), dict(linestyle="bogus"), dict(z=1), dict(alpha="0.5"), dict(lw=1, linewidth=3), dict(ls=None), dict(lw="x"), dict(marker="zz"), dict(color="nope"), dict(c="r", color="b")):
+    do("bad %s" % kw, g(**kw)); do("bad grid_%s" % kw, tp(**{"grid_" + k: v for k, v in kw.items()}))
+# (a log axis's own minor ticks, by its limits, its subs and the ticks set)
+def log(*steps, lim=(1, 100), **kw):
+    f = plt.figure(figsize=(4, 4)); a = f.add_axes([.125, .125, .75, .75]); a.set_ylim(0, 3); a.set_yticks([]); a.set_xscale("log", **kw); a.set_xlim(*lim)
+    a.grid(True, "minor", "x", color="red", lw=1)
+    for s in steps: s(a)
+    n = cuts(f, x=230); plt.close("all"); return n
+print("log", log(), log(lambda a: a.set_xticks([], minor=True)), log(lambda a: a.set_xticks([2, 5, 20, 50])), log(subs=[2, 5]), log(lambda a: a.set_xticks([3, 30], minor=True)))
+print("log limits", [log(lim=v) for v in ((1.1, 1.9), (1, 1e8), (1, 1e4), (1, 1e12), (.5, 3), (2, 9), (100, 1), (1.5, 1.6), (20, 5e3))])
