@@ -1,5 +1,4 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
-import { hooks } from "./hooks";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
@@ -389,7 +388,7 @@ export function renderArtifacts() {
         //  replaces it; every tab dragged into another order)
         const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
         const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
-        return `<span class="tab-wrap${on}${pv}"${drag}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
+        return `<span class="tab-wrap${on}${pv}"${drag}${x.location?.startsWith("machine:") ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
       })
       .join("");
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)

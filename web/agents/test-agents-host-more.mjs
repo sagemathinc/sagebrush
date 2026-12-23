@@ -326,9 +326,9 @@ try {
 
   // ---- a file of this browser beside a chat there: this browser's, also after another message, another chat, a reload
   await go(`${origin}/agents/?speed=20&chat=${A}`);
-  await until(`!!document.querySelector("#threads .thost .conn.on") && !!document.querySelector("#side-files .ftree")`, 15000);
-  await ev(`(() => { const d = new DataTransfer(); d.items.add(new File(["LOCAL CONTENT"], "example.txt")); if (!document.querySelector("#side-files.open")) document.querySelector("#side-files .sec-h").click(); document.querySelector("#side-files .ftree").dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true })); return true; })()`);
-  const mine = `document.querySelector('#side-files .frow[data-path="/example.txt"]')`, pane = text("#artifacts");
+  await until(`!!document.querySelector("#threads .thost .conn.on") && !!document.querySelector("#side-files-body .ft-row.ft-place[data-place=browser]")`, 15000);
+  await ev(`(() => { const d = new DataTransfer(); d.items.add(new File(["LOCAL CONTENT"], "example.txt")); if (!document.querySelector("#side-files.open")) document.querySelector("#side-files .sec-h").click(); document.querySelector("#side-files-body .ft-row.ft-place[data-place=browser]").dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true })); return true; })()`);
+  const mine = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/example.txt"]')`, pane = text("#artifacts");
   await until(`!!${mine}`, 15000); await ev(`(${mine}.click(), true)`);
   const local = `/LOCAL CONTENT/.test(${pane}) && !/outside the files/.test(${pane})`;
   const opened = await seen(local, 8000);
@@ -364,7 +364,7 @@ try {
   writeFileSync(join(home, "notes.txt"), "first line\n");
   await go(`${origin}/agents/?speed=20&chat=${A}`);
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
-  const row = `[...document.querySelectorAll('#side-files-body .lrow[data-location="machine:${ID}"]')].find((r) => r.querySelector(".n")?.textContent === "notes.txt")`;
+  const row = `[...document.querySelectorAll('#side-files-body .ft-row[data-place="machine:${ID}"]')].find((r) => r.dataset.path.endsWith("/notes.txt"))`;
   await until(`!!${row}`, 15000); await ev(`(${row}.click(), true)`);
   await until(`/first line/.test(${text("#artifacts")})`, 8000);
   await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.getClientRects().length).click(), true)`);

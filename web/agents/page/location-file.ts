@@ -265,6 +265,7 @@ const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
   const path = a.path!;
+  h.el.toggleAttribute("data-at-host", !!a.location?.startsWith("machine:"));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
   if (!uiNext()) {
     h.el.innerHTML = `<div class="file-path">${esc(path)}</div><div class="file-body"><p class="muted" style="padding:12px">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`;

@@ -14,7 +14,7 @@ type Row = { host: string; chat: string; at: number; last: number; turnSeq: numb
 export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; put(r: Row): Promise<void>; del(host: string, chat: string): Promise<void> };
 
 /** Keep only these hosts' chats of what this browser has: with none, the database goes (and isn't made for looking). */
-export const keepOnlyHosts = (hosts: Set<string>, cache = chatCache()): Promise<void> => (hosts.size ? cache.keepOnly(hosts) : deleteDb(HOST_CHATS_DB));
+export const keepOnlyHosts = (hosts: Set<string>, cache = chatCache()): Promise<unknown> => (hosts.size ? cache.keepOnly(hosts) : deleteDb(HOST_CHATS_DB));
 
 /** The rows in IndexedDB: the chats, and beside them when each was last seen (so listing them reads no chat). */
 export function idbChatRows(name = HOST_CHATS_DB): ChatRows {

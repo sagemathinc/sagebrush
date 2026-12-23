@@ -11,6 +11,7 @@
 // here; its Cloud History, host terminals and "Move to Cloud" parts are left for their own slices).
 import { byTree, sortTree } from "./name-order";
 import { copyPath, extAt } from "./copy-name";
+import { FILES_BIG_KEY as BIGS, FILES_KEEP_KEY as KEEP, FILES_OPEN_KEY as OPEN, FILES_RECENT_KEY as RECENT, FILES_SEEN_KEY as SEEN } from "./hostlink/sign-out";
 
 export type HostState = "connected" | "connecting" | "offline";
 export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number; mtime?: number; target?: string };
@@ -60,7 +61,7 @@ const badName = (n: string) => !n || n === "." || n === ".." || /[/\x00-\x1f]/.t
 const WRITE_MAX = 9_000_000;
 // ---- what this browser keeps (small): the listings last seen of each place's open folders (for when it's offline), the
 //      places seen (each opens the first time it's seen)
-const KEEP = "sb-files-v1", OPEN = "sb-files-open-v1", HIDDEN = "sb-files-hidden", RECENT = "sb-files-recent-v1", SEEN = "sb-files-seen-v1";
+const HIDDEN = "sb-files-hidden";
 type Kept = { lists: Record<string, { at: number; entries: Entry[] }> };
 const readJSON = <T>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v ?? d; } catch { return d; } };
 const kept: Kept = (() => { const k = readJSON<Kept>(KEEP, { lists: {} }); return { lists: k.lists && typeof k.lists === "object" ? k.lists : {} }; })();
@@ -77,6 +78,10 @@ function keep() {
     try { localStorage.setItem(KEEP, text); } catch {}
   }, 300);
 }
+/** Places that are gone for good (a host forgotten): what this page knows of them goes, so it's not written again (their
+ *  records are hostlink/sign-out.ts's to clear). */
+export function forgetPlaces(gone: (place: string) => boolean) { for (const f of forgetters) f((key) => gone(key.split("\u0000")[0])); }
+const forgetters = new Set<(gone: (key: string) => boolean) => void>([(gone) => { for (const x of Object.keys(kept.lists)) if (gone(x)) { delete kept.lists[x]; keep(); } }]);
 /** The files opened last (addresses, newest first): the @ picker shows them first. */
 export function recentFiles(): string[] { const v = readJSON<string[]>(RECENT, []); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; }
 /** The recent files' addresses, each made `f` of it (null: dropped): a file renamed, or gone. */
@@ -368,7 +373,7 @@ export function createFiles(hooks: TreeHooks) {
   const countOf = (key: string) => { const l = lists.get(key); return l && typeof l === "object" && "entries" in l ? (l.paged ? l.paged.total : l.entries.length) : undefined; };
   // (the large folders seen (1,000 entries or more), with their counts, kept in this browser: "Loading 100,000 entries…"
   //  while one is listed again, and its count on its row before)
-  const BIG = 1000, BIGS = "sb-files-big-v1";
+  const BIG = 1000;
   const bigSeen: Record<string, number> = (() => { const v = readJSON<Record<string, number>>(BIGS, {}); return v && typeof v === "object" ? v : {}; })();
   const noteCount = (key: string, n: number) => {
     if ((n >= BIG ? bigSeen[key] === n : !(key in bigSeen))) return;
@@ -1582,6 +1587,12 @@ export function createFiles(hooks: TreeHooks) {
    *  place back online has its open folders listed again. */
   const seenPlaces = new Set<string>(readJSON<string[]>(SEEN, []));
   const wasLive = new Map<string, boolean>();
+  forgetters.add((gone) => {
+    for (const s of [open, seenPlaces]) for (const x of [...s]) if (gone(x)) s.delete(x);
+    for (const m of [lists, wasLive]) for (const x of [...m.keys()]) if (gone(x)) (m as Map<string, unknown>).delete(x);
+    for (const x of Object.keys(bigSeen)) if (gone(x)) delete bigSeen[x];
+    for (const x of [...indexOf.keys()]) if (gone(x)) unindex(x);
+  });
   function refresh() {
     syncHosts();
     for (const { place, io } of hooks.places()) {

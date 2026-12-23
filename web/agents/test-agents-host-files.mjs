@@ -37,7 +37,7 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 //  home)
 const home = mkdtempSync(join(tmpdir(), "sb-agents-hosthome-"));
 mkdirSync(join(home, "proj", "sub"), { recursive: true });
-writeFileSync(join(home, "proj", "notes.md"), "# Notes\n\nfirst");
+writeFileSync(join(home, "proj", "notes.txt"), "# Notes\n\nfirst");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
@@ -76,8 +76,11 @@ try {
     await sleep(300);
   };
 
-  const row = (name, loc = LOC) => `[...document.querySelectorAll('#side-files-body .lrow[data-location="${loc}"]')].find((r) => r.querySelector('.n')?.textContent === ${JSON.stringify(name)})`;
-  const names = (loc = LOC) => ev(`[...document.querySelectorAll('#side-files-body .lrow[data-location="${loc}"]:not([data-trash])')].map((r) => r.querySelector('.n').textContent)`);
+  const ROWS = "#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)";
+  const row = (name, loc = LOC) => `[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === ${JSON.stringify(loc)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name.replace(/\/$/, ""))})`;
+  const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
+  const says = (word) => `/${word}/.test(${place}?.textContent ?? "")`;
+  const names = (loc = LOC) => ev(`[...document.querySelectorAll(${JSON.stringify(ROWS)})].filter((r) => r.dataset.place === ${JSON.stringify(loc)}).map((r) => r.dataset.path.split("/").pop())`);
   const press = (sel) => ev(`(${sel}.click(), true)`);
 
   // ---- the next UI and the hosts preview on, then the host's link opened: paired
@@ -94,13 +97,13 @@ try {
   // ---- the host's home folder in the Files tree
   ok("HF-node", await seen(`!!${row("proj/")}`, 15000), "the paired host's home folder is a node of the Files tree beside the chat, without a reload", await names());
   const top = await names();
-  ok("HF-top", top.includes("proj/") && top.includes("work/") && !top.some((x) => /sagebrush-host/.test(x)), "its entries: the home folder's, never the host's own folder", top);
+  ok("HF-top", top.includes("proj") && top.includes("work") && !top.some((x) => /sagebrush-host/.test(x)), "its entries: the home folder's, never the host's own folder", top);
   ok("HF-label", await ev(`[...document.querySelectorAll('#side-files-body *')].some((el) => el.children.length === 0 && el.textContent === "lab box")`), "the node is named for the host");
   await press(row("proj/"));
-  ok("HF-deep", await seen(`!!${row("notes.md")} && !!${row("sub/")}`), "a host folder opens in place", await names());
+  ok("HF-deep", await seen(`!!${row("notes.txt")} && !!${row("sub/")}`), "a host folder opens in place", await names());
 
   // ---- a file opens beside the chat; edited, saved only over the version it came from
-  await press(row("notes.md"));
+  await press(row("notes.txt"));
   ok("HF-open", await seen(`/first/.test(document.querySelector('#artifacts')?.textContent ?? "") && /lab box/.test(document.querySelector('#artifacts .file-path')?.textContent ?? "")`), "a host file opens beside the chat, named with its host");
   const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null)`;
   ok("HF-edit-offered", await ev(`!!${toggle}`), "a connected host's file: ✎ Edit offered");
@@ -108,7 +111,7 @@ try {
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
   await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
   await send("Input.insertText", { text: " plus mine" });
-  const file = join(home, "proj", "notes.md");
+  const file = join(home, "proj", "notes.txt");
   const savedOnHost = async (want, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (readFileSync(file, "utf8") === want) return true; await sleep(100); } return false; };
   ok("HF-saved", await savedOnHost("# Notes\n\nfirst plus mine"), "the edit is saved to the host's file", readFileSync(file, "utf8"));
 
@@ -124,21 +127,21 @@ try {
   // ---- the host stopped: said; started again: shown again by itself
   const hostPort = H.transport.loopbackPort;
   H.stop();
-  ok("HF-offline", await seen(`/lab box can't be reached/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000), "the host stopped: its node says it can't be reached (not its last entries)");
+  ok("HF-offline", await seen(says("offline"), 10000), "the host stopped: its node says it's offline");
   H = startHost({ ...hostOpts, port: hostPort });
-  ok("HF-back", await seen(`!!${row("proj/")}`, 20000), "started again: shown again by itself, without a reload");
+  ok("HF-back", await seen(says("connected"), 20000) && await seen(`!!${row("proj/")}`), "started again: shown again by itself, without a reload");
 
   // ---- a host folder's change made on the host is shown
   writeFileSync(join(home, "proj", "made-on-host.txt"), "x");
   ok("HF-watch", await seen(`!!${row("made-on-host.txt")}`, 10000), "a file made on the host appears in its open folder");
   // ---- typed while the host is away: kept and said, saved when it's back
-  await press(row("notes.md"));
+  await press(row("notes.txt"));
   await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
   if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
   const port2 = H.transport.loopbackPort;
   H.stop();
-  await until(`/lab box can't be reached/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000);
+  await until(says("offline"), 10000);
   await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
   await send("Input.insertText", { text: " offline" });
   ok("HF-offline-kept", await seen(`/not connected/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 5000), "typed while the host is away: kept, and said (not connected)", await ev(`document.querySelector('#artifacts .saved')?.textContent`));
@@ -175,7 +178,7 @@ try {
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
   const port3 = H.transport.loopbackPort;
   H.stop();
-  await until(`/lab box can't be reached/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000);
+  await until(says("offline"), 10000);
   await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
   await send("Input.insertText", { text: " draft" });
   await until(`/not connected/.test(${savedWord})`, 5000);
@@ -201,9 +204,9 @@ try {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   await until(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.port === ${H.transport.loopbackPort})`, 15000);
   ok("HF-repair-tab", await seen(`/second/.test(${artText})`, 20000), "paired again on another port: the open tab shows the file as it is now", await ev(artText));
-  if (!(await ev(`!!${row("notes.md")}`))) { await until(`!!${row("proj/")}`, 15000); await press(row("proj/")); }
-  await until(`!!${row("notes.md")}`, 10000);
-  await press(row("notes.md"));
+  if (!(await ev(`!!${row("notes.txt")}`))) { await until(`!!${row("proj/")}`, 15000); await press(row("proj/")); }
+  await until(`!!${row("notes.txt")}`, 10000);
+  await press(row("notes.txt"));
   await until(`!!document.querySelector('#artifacts textarea.lf-edit') || !!${toggle}`, 5000);
   if (await ev(`!document.querySelector('#artifacts textarea.lf-edit')`)) await press(toggle);
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);
@@ -225,27 +228,26 @@ try {
   ok("HF-first-made", await (async () => { for (let i = 0; i < 100 && !made(); i++) await sleep(100); return !!made(); })() && await seen(`new URLSearchParams(location.search).get("chat") === ${JSON.stringify(made()?.id ?? "")}`, 10000), "the first message makes the chat on the host", await ev("location.href"));
   ok("HF-first-file", await seen(`/second third/.test(${artText})`, 10000), "…the file open beside it still is", await ev(artText));
 
-  // ---- the host's Trash: an item restored from the tree (its Restore button, or Enter on its row), beside a newer
+  // ---- the host's Trash: an item restored from the tree (its Restore button, by the mouse or the keyboard), beside a newer
   //      file of the same name
   const onHost = new Place({ home, dir: hostOpts.dir });
   for (const n of ["old.txt", "old2.txt"]) { writeFileSync(join(home, "proj", n), "older"); await onHost.trash(join(home, "proj", n)); writeFileSync(join(home, "proj", n), "newer"); }
-  await until(`!!document.querySelector('#side-files-body .ltrash[data-location="${LOC}"]')`, 10000);
-  await press(`document.querySelector('#side-files-body .ltrash[data-location="${LOC}"]')`);
-  const trashRow = (n) => `[...document.querySelectorAll('#side-files-body .lrow[data-location="${LOC}"][data-trash]')].find((r) => r.querySelector('.n')?.textContent === ${JSON.stringify(n)})`;
-  await until(`!!${trashRow("old.txt")}?.querySelector('.lrestore') && !!${trashRow("old2.txt")}`, 10000);
-  await press(`${trashRow("old.txt")}.querySelector('.lrestore')`);
+  await press(`[...document.querySelectorAll("#side-files-body .ft-trashrow")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`);
+  const back = (n) => `[...document.querySelectorAll(".ft-trash .ft-trash-item")].find((r) => r.querySelector(".ft-trash-name")?.textContent === ${JSON.stringify(n)})?.querySelector("button.primary")`;
+  await until(`!!${back("old.txt")} && !!${back("old2.txt")}`, 10000);
+  await press(back("old.txt"));
   const restoredAs = async (n, want) => { const t = Date.now(); while (Date.now() - t < 10000) { try { if (readFileSync(join(home, "proj", n), "utf8") === want) return true; } catch {} await sleep(100); } return false; };
   ok("HF-restore", await restoredAs("old (restored).txt", "older") && readFileSync(join(home, "proj", "old.txt"), "utf8") === "newer", "a Trash item's Restore: back beside the newer file of its name, as \"old (restored).txt\"");
-  await until(`!!${trashRow("old2.txt")}`, 5000);
-  await ev(`(() => { const r = ${trashRow("old2.txt")}; r.focus(); r.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
-  ok("HF-restore-key", await restoredAs("old2 (restored).txt", "older") && readFileSync(join(home, "proj", "old2.txt"), "utf8") === "newer", "…Enter on a Trash item's row restores it too");
+  await ev(`(${back("old2.txt")}.focus(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  ok("HF-restore-key", await restoredAs("old2 (restored).txt", "older") && readFileSync(join(home, "proj", "old2.txt"), "utf8") === "newer", "…Enter on another's Restore does too");
 
   // ---- the classic UI, with the host still paired: no host node; the next UI without the preview switch: the node
   exceptions = [];
   await go(`${origin}/agents/?speed=20&ui=classic`);
   await sleep(1500);
   const stillPaired = `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.id === ${JSON.stringify(H.transport.keys.id)})`;
-  ok("HF-classic", (await ev(stillPaired)) && (await ev(`document.querySelectorAll('#side-files-body .lrow[data-location^="machine:"]').length`)) === 0, "the classic UI, with a host paired: no host node in its Files");
+  ok("HF-classic", (await ev(stillPaired)) && (await ev(`[...document.querySelectorAll('#side-files-body *')].filter((x) => /^machine:/.test(x.dataset.place ?? x.dataset.location ?? "")).length`)) === 0, "the classic UI, with a host paired: no host node in its Files");
   await ev(`(localStorage.setItem("sb-ui", "next"), localStorage.removeItem("sb-hosts-preview"), true)`);
   await go(`${origin}/agents/?speed=20`);
   ok("HF-no-switch", (await ev(stillPaired)) && await seen(`!!${row("proj/")}`, 15000), "the next UI without the hosts preview, with a host paired: its node is there (a paired host is shown; the switch only offers the way to add a first one)");
@@ -258,7 +260,7 @@ try {
   await press(`document.getElementById("sb-hosts-btn")`);
   await until(`!!document.querySelector('.sb-hosts-list .sb-forget')`, 5000);
   await press(`document.querySelector('.sb-hosts-list .sb-forget')`);
-  ok("HF-forgotten", await seen(`!document.querySelector('#side-files-body .lrow[data-location="${LOC}"]') && !/lab box/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000), "Forget: the host's node leaves the Files tree");
+  ok("HF-forgotten", await seen(`!${place} && !/lab box/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000), "Forget: the host's node leaves the Files tree");
   await ev(`(document.querySelector("dialog[open]")?.close(), true)`);
   ok("HF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

@@ -2,12 +2,13 @@
 // one location per host (workspace/hostlink/host-location.ts, over the host's one link, host-live.ts), its home folder
 // at the top. Kept in step with this browser's host records: a host paired is added, one forgotten is removed (and its
 // link closed); a record changed in another tab is picked up too.
+import { forgetPlaces } from "../../workspace/files-tree";
 import { registerLocation } from "../../workspace/locations";
-import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
+import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { hostLocation } from "../../workspace/hostlink/host-location";
 import { placeOf } from "../../../host/src/address";
-import { dropLink, hostConn } from "./host-live";
+import { dropLink, hostConn, onOurs, ourHosts } from "./host-live";
 import { uiNext } from "./ui-flag";
 import { dropFilesBeside, dropTabsOf } from "./home";
 
@@ -17,12 +18,12 @@ const mounted = new Map<string, Mounted>();
 const keyOf = (r: HostRecord) => JSON.stringify([r.name, r.key, r.relay ?? "", r.port ?? 0]);
 
 export function syncHostFiles() {
-  const now = new Map(hostRecords().map((r) => [r.id, r]));
+  const now = new Map((ourHosts() ?? []).map((r) => [r.id, r]));
   for (const [id, m] of mounted) {
     const r = now.get(id);
     if (r && keyOf(r) === m.key) continue;
     m.off(); m.close(); mounted.delete(id);
-    if (!r) { dropLink(id); dropTabsOf((p) => p === `machine:${id}`, false); }
+    if (!r) { dropLink(id); dropTabsOf((p) => p === `machine:${id}`, false); forgetPlaces((p) => p === `machine:${id}`); }
   }
   for (const [id, r] of now) {
     if (mounted.has(id)) continue;
@@ -35,8 +36,9 @@ export function syncHostFiles() {
 
 if (typeof window !== "undefined" && uiNext()) {
   syncHostFiles();
+  onOurs.add(syncHostFiles);
   window.addEventListener(HOSTS_CHANGED, syncHostFiles);
-  window.addEventListener(HOSTS_FORGOTTEN, () => { syncHostFiles(); const of = (p: string) => p.startsWith("machine:"); dropTabsOf(of, true); dropFilesBeside(of); });
+  window.addEventListener(HOSTS_FORGOTTEN, () => { syncHostFiles(); const of = (p: string) => p.startsWith("machine:"); dropTabsOf(of, true); dropFilesBeside(of); forgetPlaces(of); });
   // (another tab paired or forgot a host)
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") syncHostFiles(); });
 }

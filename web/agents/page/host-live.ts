@@ -3,7 +3,8 @@
 // it is told the host's notifications and when the connection opens or closes; `gen` counts the openings, so a user
 // that missed one (it was opened by another) knows to catch up.
 import { HOSTS_CHANGED, hostRecords, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
+import { knowOwner } from "../../workspace/account";
+import { HOSTS_FORGOTTEN, HOSTS_KEY, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { hostLinkAuth, relaysFor } from "./hosts";
@@ -26,6 +27,31 @@ export type HostLink = {
 const links = new Map<string, HostLink>();
 
 const each = <A extends unknown[]>(fs: Set<(...a: A) => void>, ...a: A) => { for (const f of [...fs]) { try { f(...a); } catch {} } };
+
+// (whose this browser's hosts are comes first (hostlink/sign-out.ts): the last person here may have been somebody else.
+//  Till the site has said who is signed in, or hasn't answered, no host is listed on the page, nothing kept of one is
+//  shown, and none is dialed)
+/** Told once that is known. */
+export const onOurs = new Set<() => void>();
+let asking = false;
+/** This browser's hosts; null while it isn't known whose they are (asked by this). With none, nobody is asked. */
+export function ourHosts(): HostRecord[] | null {
+  const l = hostRecords();
+  if (!l.length || ownerSettled()) { waiting(false); return l; }
+  waiting(true);
+  // (a moment later: the page's account control asks the same as it starts)
+  if (!asking) { asking = true; setTimeout(() => void askOurs()); }
+  return null;
+}
+async function askOurs() {
+  let w = await knowOwner(true);
+  while (ownerAsked()) w = await knowOwner();
+  asking = false;
+  if (ownerSettled()) { waiting(false); each(onOurs); }
+  else setTimeout(ourHosts, w === "unsure" ? 15_000 : 0);
+}
+// (what the page has of the hosts' files meanwhile, their tabs, isn't shown either: index.html)
+const waiting = (on: boolean) => document.body.classList.toggle("hosts-ask", on);
 
 /** The host's link (not opened by this). */
 export function linkOf(record: HostRecord): HostLink {

@@ -100,6 +100,9 @@
 
   /* the chat: primary, full height */
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* (till it's known whose this browser's hosts are, page/host-live.ts: no name of a file of theirs; and of the chat there
+     the page opened at only the box to write in) */
+  body.hosts-ask [data-at-host], body.host-opening #log, body.host-opening main > .top { visibility: hidden; }
   /* (46 px tall, the files' header (web/index.html), its wordmark where theirs is: #1808) */
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 9px 16px 5px; border-bottom: 1px solid var(--line); flex: none; min-width: 0; }
   .top #who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

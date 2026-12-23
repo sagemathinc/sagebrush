@@ -94,7 +94,19 @@ export function flushDrafts() {
     for (const [id, t] of draftsPending) if (!t.trim() || JSON.stringify(t).length <= DRAFT_MAX) draftsPending.delete(id); else tooLong.add(id);
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
 }
+/** What's typed in a host's chat the page opened at, before it's known whose the hosts are: the draft kept for it is
+ *  neither shown nor written over meanwhile. */
+let early = "";
+const waits = (id: string) => !!hostAgents?.opening(id);
+/** Now it is known: the words follow the ones kept. */
+export function openedDraft(id: string, words: string) {
+  early = "";
+  const kept = draftsPending.get(id) ?? readDrafts()[id] ?? "", all = !words.trim() ? kept : kept.trim() ? `${kept}\n\n${words}` : words;
+  if (draftOf === id && editor.value !== all) editor.value = all;
+  if (words.trim()) putDraft(id, all, true);
+}
 export function putDraft(id: string, text: string, now = false) {
+  if (waits(id)) { early = text; return; }
   draftsPending.set(id, text);
   tooLong.delete(id);
   if (now) return flushDrafts();
@@ -102,7 +114,7 @@ export function putDraft(id: string, text: string, now = false) {
   draftTimer = window.setTimeout(flushDrafts, 300);
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
-export const unsentIn = (id: string): string => (draftOf === id ? editor.value : draftsPending.get(id) ?? readDrafts()[id] ?? "");
+export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
 /** Another text there, kept at once. */
 export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** The chat shown's draft in the composer, when another chat's was there. */
@@ -111,5 +123,5 @@ export function showDraft() {
   if (draftOf === null || draftOf === id) return;
   dictation.finish(); // (dictating belongs to the chat it started in: it stops, its words in that chat's draft)
   setDraftOf(id);
-  editor.value = draftsPending.get(id) ?? readDrafts()[id] ?? "";
+  editor.value = waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "";
 }

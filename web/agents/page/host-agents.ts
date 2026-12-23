@@ -15,18 +15,18 @@ import type { RemoteChat } from "../../workspace/agent-chat/session";
 import { AGENT_NAMES, HostChats, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_SENT, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
 import { hooks } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
-import { linkOf, openLink, type HostLink } from "./host-live";
+import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { draftsPending, flushDrafts, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
+import { draftsPending, flushDrafts, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
 import { renderSidebar } from "./sidebar";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
@@ -59,6 +59,7 @@ const attaching = new Map<string, number>();
  *  open beside them (what the person typed in the box is the composer's to keep, and in a file the pane's). `all`: those
  *  being made too, as the page goes. */
 function keepDrafts(all = false) {
+  if (!begun) return; // (not put back yet)
   const l = [...drafts.values()].filter((d) => all || (!d.making && !d.thread.entries.length));
   try {
     if (!l.length) sessionStorage.removeItem(DRAFT);
@@ -85,7 +86,8 @@ const hostOf = (id: string): Live | undefined => { for (const l of live.values()
 const summaryOf = (id: string): ChatSummary | undefined => hostOf(id)?.chats.chats.find((c) => c.id === id);
 
 function sync() {
-  const now = new Map(hostRecords().map((r) => [r.id, r]));
+  // (not known yet whose they are: none is here, and what's kept of them stays as it is)
+  const known = ourHosts(), now = new Map((known ?? []).map((r) => [r.id, r]));
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {});
   let changed = false;
   for (const [id, l] of live) {
@@ -98,7 +100,7 @@ function sync() {
     // (its host forgotten: its chats' words go, those of a new chat not made there yet too, and what waited to be kept)
     for (const [k, d] of drafts) if (d.host === id) { gone(k, d.thread); drafts.delete(k); its.add(k); }
     for (const k of its) draftsPending.delete(k);
-    forgetKept(id, false, (k) => its.has(k) || (!now.size && isNewHostChat(k)));
+    if (known) forgetKept(id, false, (k) => its.has(k) || (!now.size && isNewHostChat(k)));
   }
   for (const [id, r] of now) {
     if (live.has(id)) continue;
@@ -113,6 +115,7 @@ function sync() {
     live.set(id, l);
     void openLink(r, link).then(() => { void catchUp(l); redraw(); });
   }
+  if (!known) { if (changed) redraw(); return; }
   // (a host forgotten: what's kept of it here goes, its chats' drafts and pins too)
   for (const k of new Set([...Object.keys(lists), ...Object.keys(readJson(LAST, {}))])) if (!now.has(k)) forgetKept(k);
   // (at the page's start too: a host forgotten while no page showed its chats)
@@ -249,6 +252,30 @@ function goWanted() {
   wanted = null;
   if (state.current === w.from && !fileMode && delegateUi.showing() === null && Date.now() < w.till && unsentIn(w.from) === w.text && current().entries.length === w.said) void show(w.id);
 }
+/** The page opened at a chat of a host, and it isn't known yet whose the hosts are: that chat, blank, stays the one shown
+ *  (never another's place, for what's typed is its), nothing is sent from it, and the words wait in its box. */
+let opening: Thread | null = null;
+function setOpening(t: Thread | null) { opening = t; document.body.classList.toggle("host-opening", !!t); }
+/** Then it's shown as it is, the words typed after those kept for it. */
+function opened() {
+  const id = opening!.id, words = unsentIn(id);
+  setOpening(null);
+  if (!ownerSettled()) { settle(); return; }
+  begin();
+  if (session.chat(id)) {
+    openedDraft(id, words);
+    if (id === state.current && !fileMode) { setOpenArtifact(lastOpen(current())); renderAll(); scrollToEnd(true); }
+    return;
+  }
+  // (this browser hasn't heard of it, or it's gone)
+  if (id !== state.current) return;
+  if (live.size && isHostChat(id) && !words.trim()) { leave(); want(id); } else settle();
+}
+/** Shown once its host has listed it. */
+const want = (id: string) => { wanted = { id, from: state.current, text: unsentIn(state.current), said: current().entries.length, till: Date.now() + 60_000 }; };
+/** This page's hosts, new chats and unanswered messages as this browser kept them: once it's known whose they are. */
+let begun = false;
+function begin() { begun = true; sync(); restoreDrafts(); restoreSent(); }
 function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
 const titleOf = (c: ChatSummary) => c.title || "New chat";
 function leave() { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
@@ -668,6 +695,7 @@ async function forget(l: Live, d: HTMLDialogElement) {
 
 const hostAgents: import("./state").HostAgents = {
   thread(id) {
+    if (opening?.id === id) return opening;
     const d = drafts.get(id);
     if (d) return d.thread;
     const l = hostOf(id), s = l?.chats.chats.find((c) => c.id === id);
@@ -680,6 +708,7 @@ const hostAgents: import("./state").HostAgents = {
     return t;
   },
   has: (id) => drafts.has(id) || !!hostOf(id),
+  opening: (id) => opening?.id === id,
   nowId,
   remote: (t) => remote(t.id),
   label(id) {
@@ -819,20 +848,28 @@ if (typeof window !== "undefined" && uiNext()) {
   // (a file opened beside a host's chat is a tab of it, kept with it here)
   hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
   hooks.start.push(() => {
-    sync();
-    restoreDrafts();
-    restoreSent();
+    const ready = ourHosts() !== null, asked = new URLSearchParams(location.search).get("chat");
+    if (ready) begin();
+    else {
+      const id = asked ?? state.current;
+      if (isHostChat(id) || isNewHostChat(id)) setOpening(newThread(id, "New chat"));
+    }
     if (!session.chat(state.current)) leave();
-    const want = new URLSearchParams(location.search).get("chat");
-    if (want && isHostChat(want) && live.size && !session.chat(want)) wanted = { id: want, from: state.current, text: unsentIn(state.current), said: current().entries.length, till: Date.now() + 60_000 };
+    if (asked && isHostChat(asked) && live.size && !session.chat(asked)) want(asked);
     // (whatever the person does in the page meanwhile is where they are)
-    if (wanted) for (const e of ["pointerdown", "keydown", "popstate"]) window.addEventListener(e, (x) => { if (!(x instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(x.key))) wanted = null; }, { capture: true, once: false });
+    for (const e of ["pointerdown", "keydown", "popstate"]) window.addEventListener(e, (x) => { if (!(x instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(x.key))) wanted = null; }, { capture: true, once: false });
+  });
+  onOurs.add(() => {
+    if (begun) changed();
+    else if (opening) opened();
+    else if (ownerSettled()) begin();
   });
   const changed = () => { sync(); settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
   window.addEventListener(HOSTS_FORGOTTEN, () => {
     signedOut = sends;
+    wanted = null; setOpening(null);
     out = true;
     try { sync(); } finally { out = false; }
     settle(false);

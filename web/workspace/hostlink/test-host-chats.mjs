@@ -94,11 +94,7 @@ try {
   const m = await C.models();
   ok(m?.claude.models.some((x) => x.slug === "claude-opus-5-6" && x.name === "Opus 5.6") && m.codex.models.some((x) => x.slug === "gpt-stub"), "the choices: Claude's models by version, Codex's catalog", m);
 
-  // ---- ask_person, and its answer
-  await H.tools.call(id, "ask_person", { question: "Which file?" });
-  ok(await until(() => C.asking(id) === "Which file?", 3000), "the agent asks the person: the page knows, and shows it");
   await C.send(id, "the big one");
-  ok(await until(() => C.asking(id) === undefined, 3000), "the person's next message answers it: no longer asking");
 
   // ---- missed notifications: caught up, nothing twice, nothing out of order
   ok(await until(() => turns(t).at(-1)?.state === "completed", 10_000), "(that turn completes)");

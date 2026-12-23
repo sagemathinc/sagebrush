@@ -35,6 +35,9 @@ export const HOST_SENT = "sb-host-sent-v1";
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). */
 export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:";
+/** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
+ *  and the addresses of the files opened last. */
+export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1", FILES_SEEN_KEY = "sb-files-seen-v1", FILES_BIG_KEY = "sb-files-big-v1", FILES_RECENT_KEY = "sb-files-recent-v1";
 /** A new chat for a host, not made there yet: its id. */
 export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 export const isNewHostChat = (id: string) => id.startsWith("host-");
@@ -70,10 +73,19 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   // (a file's tab with text typed and not saved stays, as the text does)
   const unsaved = (place: string, path: unknown) => { try { return sessionStorage.getItem(UNSAVED_PREFIX + JSON.stringify([place, path])) !== null; } catch { return false; } };
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
-  edit(HOME_TABS_KEY, (v) => ({ ...v, tabs: Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location) || (host !== undefined && unsaved(t.location, t.path))) : [] }));
+  edit(HOME_TABS_KEY, (v) => {
+    const tabs = Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location) || (host !== undefined && unsaved(t.location, t.path))) : [];
+    return { ...v, tabs, ...(tabs.some((t: any) => t?.id === v.open) ? {} : { open: null }) };
+  });
+  const its = (k: unknown) => typeof k === "string" && at(k.split("\u0000")[0]);
+  edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
+  edit(FILES_BIG_KEY, (v) => without(v, its));
+  for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
+  // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)
+  if (host === undefined) edit(FILES_RECENT_KEY, (v) => (Array.isArray(v) ? v.filter((x) => /^(browser|cloud):/.test(String(x))) : v));
   if (host === undefined) try {
     for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; } catch {} if (at(p)) sessionStorage.removeItem(k); }
   } catch {}
@@ -94,8 +106,8 @@ export type Whose = "in" | "out" | "none" | "unsure";
 /** The site's answer about who is signed in (../account.ts). */
 export type Answer = { state: "none" | "out" } | { state: "in"; id: string };
 type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
-  /** whose hosts these are, asked or known; still being asked; the account this tab knows itself to be; the storage's owner as the page loaded */
-  owner?: Promise<Whose>; asking?: boolean; me?: string; loaded?: string;
+  /** whose hosts these are, asked or known; still being asked; the last answer, till hosts are forgotten; the account this tab knows itself to be; the storage's owner as the page loaded */
+  owner?: Promise<Whose>; asking?: boolean; whose?: Whose; me?: string; loaded?: string;
   /** the last word of another tab's that was heard (it comes twice, by the channel and by the storage) */
   word?: string };
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
@@ -122,6 +134,7 @@ export const linkEpoch = (): number => links.epoch;
  *  writes are taken back too. */
 function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
   links.epoch++;
+  links.whose = undefined;
   // (what this tab knew of who is signed in may be over: asked again at the next use)
   if (why === "signed out") { links.me = undefined; if (!links.asking) links.owner = undefined; }
   // (the latest write first: a key goes only once the record made with it has. A moment later, for this tab may hear of
@@ -250,11 +263,12 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
 /** Nobody is signed in, and a host is about to be paired: with none kept, the last account's id goes first (and its key),
  *  so the new host is the next account's to sign in here. With some kept it joins them. False: not confirmed. */
 export const ownerLeft = (): Promise<boolean> => inTurn(async () => {
-  const was = ownerNow();
+  const was = ownerNow(), whose = links.whose;
   try { if (was === null || JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length) return true; } catch {}
   forgetNow("");
   if (!(await deleteAll(true)) || ownerNow() !== was) return false;
   try { localStorage.removeItem(OWNER_KEY); } catch {}
+  links.whose = whose;
   return true;
 });
 
@@ -284,12 +298,15 @@ async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Pro
 export function askOwner(read: () => Promise<Answer>, first?: Promise<Answer>): Promise<Whose> {
   links.asking = true;
   const p: Promise<Whose> = settle(read, first).catch((): Whose => "unsure").then((w) => {
-    if (links.owner === p) { links.asking = false; if (w === "unsure") links.owner = undefined; }
+    if (links.owner === p) { links.asking = false; links.whose = w; if (w === "unsure") links.owner = undefined; }
     return w;
   });
   return (links.owner = p);
 }
 /** Whose hosts these are, asked or known in this page; nothing when nobody has asked (knowOwner in ../account.ts asks). */
 export const ownerKnown = (): Promise<Whose> | undefined => links.owner;
+/** Whether whose they are is known, and none has been forgotten since: only then are they shown, or dialed (a new
+ *  question on its way changes nothing till its answer has). */
+export const ownerSettled = (): boolean => links.whose !== undefined && links.whose !== "unsure";
 /** Whether the answer is still on its way. */
 export const ownerAsked = (): boolean => !!links.asking;
