@@ -5,7 +5,7 @@
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
 import { parseNotebook, putNumbers, unmark } from "../../src/exact-json.ts";
-import { joinText, cellId, modeOf, cellOf, sourceOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, sourceOf, isObject, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
@@ -40,13 +40,13 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const spec = KERNELSPEC[doc.mode] ?? KERNELSPEC.python;
   // (a fallback runtime's notebook: the standard kernelspec, which Jupyter opens, and Sagebrush's own note of the
   //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
-  const { mode: _was, ...sbRest } = md.sagebrush ?? {};
+  const { mode: _was, ...sbRest } = isObject(md.sagebrush) ? md.sagebrush : {};
   const sb = Object.hasOwn(FALLBACK_BASE, doc.mode) ? { ...sbRest, mode: doc.mode } : sbRest;
   const { sagebrush: _sb, ...rest } = md;
   const metadata = {
     ...rest,
-    // (nothing of Sagebrush's left: no note at all, never the old one)
-    ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
+    // (nothing of Sagebrush's left: no note at all, never the old one; a file's own that never held one, as it was)
+    ...(Object.keys(sb).length ? { sagebrush: sb } : Object.hasOwn(md, "sagebrush") && !_was ? { sagebrush: md.sagebrush } : {}),
     ...(same && !md.kernelspec ? {} : { kernelspec: same ? md.kernelspec : spec }),
     language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
@@ -57,7 +57,9 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
       return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
     }
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
-    if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
+    // (not in place of a file's own that isn't an object)
+    const own = base.metadata.sagebrush ?? {};
+    if (c.ms != null && isObject(own)) base.metadata = { ...base.metadata, sagebrush: { ...own, ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
     // documents can have different counts on the cell and each result, which round-trip independently.
     return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o = putNumbers(o), o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };

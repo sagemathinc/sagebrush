@@ -75,6 +75,29 @@ const toMimeKeys = (d) => {
   for (const [alias, mime] of Object.entries(V3_MIME)) if (Object.hasOwn(r, alias)) { const v = r[alias]; delete r[alias]; r[mime] = v; }
   return r;
 };
+/** `text`, the compact JSON of an object (exact numbers in it, which JSON.parse refuses), with toMimeKeys's keys. */
+function mimeKeysText(text) {
+  const items = [];
+  let depth = 0, start = 1;
+  for (const { 0: c, index } of text.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\],]/g)) {
+    if (c === "{" || c === "[") depth++;
+    else if (c === "}" || c === "]") depth--;
+    if (c === "," ? depth === 1 : !depth) { items.push(text.slice(start, index)); start = index + 1; }
+  }
+  const parts = items.map((t) => { const k = /^"[^"\\]*(?:\\.[^"\\]*)*"/.exec(t)[0]; return [JSON.parse(k), t.slice(k.length)]; });
+  return `{${Object.entries(toMimeKeys(Object.fromEntries(parts))).map(([k, t]) => JSON.stringify(k) + t).join()}}`;
+}
+/** The notes of a metadata's numbers (src/exact-json.ts: by path, or a part's whole text) as toMimeKeys has it: by the new
+ * keys, without those of a key that a short one replaced. */
+function mimeNotes(notes, metadata) {
+  const out = {};
+  for (const [path, t] of Object.entries(notes)) try {
+    const [part, k, ...more] = JSON.parse(path);
+    if (part !== "metadata" || Object.entries(V3_MIME).some(([alias, mime]) => mime === k && Object.hasOwn(metadata, alias))) continue;
+    out[k === undefined ? path : JSON.stringify([part, Object.hasOwn(V3_MIME, k) ? V3_MIME[k] : k, ...more])] = k === undefined ? mimeKeysText(t) : t;
+  } catch { /* (not a note of ours) */ }
+  return out;
+}
 // (Python's json.loads also takes NaN, Infinity and -Infinity, as Python's json.dumps writes them: those as null, to test)
 const pyJson = (t) => JSON.parse(t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : "null")));
 /** A v3 output's JSON (its `json` text) as nbformat 4's: the value parsed, or (with NaN or an Infinity, which JSON has no
@@ -108,10 +131,7 @@ export function upgradeV3Output(o, v = 3) {
     for (const k of ["image/png", "image/jpeg"]) if (data[k] instanceof Uint8Array) data[k] = new TextDecoder().decode(data[k]);
     const md = toMimeKeys(metadata && typeof metadata === "object" ? metadata : {}), notes = md.sagebrush?.numbers;
     // (the notes of its numbers (src/exact-json.ts), by the new keys)
-    if (notes && typeof notes === "object") {
-      const numbers = Object.fromEntries(Object.entries(notes).map(([p, t]) => [p.replace(/^\["metadata","(\w+)"/, (m, k) => (Object.hasOwn(V3_MIME, k) ? `["metadata","${V3_MIME[k]}"` : m)), t]));
-      md.sagebrush = { ...md.sagebrush, numbers };
-    }
+    if (notes && typeof notes === "object") md.sagebrush = { ...md.sagebrush, numbers: mimeNotes(notes, metadata) };
     return pyout
       ? { output_type: "execute_result", metadata: md, execution_count: count, data }
       : { output_type: "display_data", metadata: md, ...("execution_count" in o ? { execution_count: count } : {}), data };
@@ -131,7 +151,7 @@ export function upgradeV3Output(o, v = 3) {
 // text than the cell's is an old text of it, which the person may have meant to be gone: fitSource drops it, at the edit
 // (notebook.js) and in whatever is stored (stores.js, workspace/api.ts nbDoc).
 const LF = (t) => t.replace(/\r\n?/g, "\n");
-const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+export const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 function noteSource(md, src) {
   let sb = md?.sagebrush;
   if (isObject(sb) && Object.hasOwn(sb, "source")) {

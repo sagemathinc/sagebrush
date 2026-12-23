@@ -105,6 +105,22 @@ window.run = async () => {
     row("CoCalc: opened again", IP.toIpynb(p.nb.snapshot()), ALL, p.nb.cells()[1].ta.value === "x = 9");
     p.close();
   }
+  // (a notebook whose own `sagebrush` isn't an object: kept through an edit; a Figures choice takes its place, and
+  // the file's own is there again without one if it was noted, beside a number)
+  for (const [sb, n] of [["9007199254740993", 1], ['"x"', "NaN"], ["{}", "NaN"], ['"x"', 1], ["{}", 1]]) {
+    const m = IP.fromFile("own.ipynb", FILE.replace('"w": NaN', `"w": ${n}, "sagebrush": ${sb}`)), root = document.body.appendChild(document.createElement("div"));
+    const nb = createNotebook(root, { kernel: k, reactive: false });
+    const st = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), m, H);
+    await nb.attach(st);
+    const its = () => { const t = IP.toIpynb(nb.snapshot()), i = t.indexOf('"metadata"', t.lastIndexOf('"outputs"')); return /"sagebrush": (\{[^}]*\}|[^,\n]*)/.exec(t.slice(i))?.[1].replace(/\s+/g, "") ?? null; };
+    const got = [its()], c = nb.cells()[1];
+    c.ta.value = "x = 5"; c.ta.dispatchEvent(new Event("input")); await sleep(20); await nb.saved();
+    got.push(its());
+    nb.setFigures("svg"); got.push(its());
+    nb.setFigures("auto"); got.push(its());
+    out[`its own sagebrush ${sb}, beside ${n}`] = { ok: J(got) === J([sb, sb, '{"figures":"svg"}', n === 1 && !/^9/.test(sb) ? null : sb]), got };
+    await nb.saved(); nb.destroy(); await st.release(); root.remove();
+  }
   // (a document's own copy through the workspace's record, exported there)
   {
     const f = await w.create("/copy.ipynb", { content: IP.fromFile("nan.ipynb", FILE) });

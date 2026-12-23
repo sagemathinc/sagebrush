@@ -27,7 +27,7 @@ import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
-import { FALLBACK_BASE, fitCells, fitSource, withCellIds } from "./nbformat.js";
+import { FALLBACK_BASE, fitCells, fitSource, isObject, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
@@ -3170,7 +3170,8 @@ export function createNotebook(root, opts = {}) {
   // m with sagebrush.figures set to f in its metadata (undefined: removed), and no empty metadata left; m itself unchanged
   function withFigures(m, f) {
     const { metadata, ...r } = m;
-    const md = { ...(metadata ?? {}) }, sb = { ...(md.sagebrush ?? {}) };
+    const md = { ...(metadata ?? {}) }, sb = isObject(md.sagebrush) ? { ...md.sagebrush } : {};
+    if (f === undefined && !("figures" in sb)) return m;
     if (f === undefined) delete sb.figures;
     else sb.figures = f;
     if (Object.keys(sb).length) md.sagebrush = sb;
