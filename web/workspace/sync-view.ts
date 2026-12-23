@@ -22,6 +22,7 @@ import type { OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
 import { GONE } from "./sync-pins";
+import { keptIn, madeName } from "./sync-kept";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const nkeyOf = (p: string) => parentOf(p) + "\u0000" + nameOf(p).normalize("NFC");
@@ -173,7 +174,7 @@ export async function viewer(c: ViewContext) {
   const journalNs = c.journalNs ?? ns;
   const now = c.now ?? Date.now();
   const ops: Op[] = [], gone: Entry[] = [], listed: [string, ListedWhy][] = [];
-  let synthSeq = 2 ** 52;
+  let synthSeq = 2 ** 52, kept: Set<string> | undefined;
   const pre = c.range ? await prefetch(tx, ns, c.range.prefix, journalNs, c.range.lo, c.range.hi, ev) : c.prefetch ? await prefetchIds(tx, ns, c.prefetch.prefix, journalNs, c.prefetch.ids, ev, c.prefetch.rows) : undefined;
   // (an identity's intents read once a page: a folder's are asked for by each of its entries' reductions)
   const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>();
@@ -249,8 +250,16 @@ export async function viewer(c: ViewContext) {
 
   /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top. */
   const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean }> => {
-    const mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
-    if (!mine.any) return { v: await confirmedOf(id), intent: false };
+    let mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
+    if (!mine.any) {
+      const v = await confirmedOf(id);
+      // (a first visit's notebook kept off sync (sync-kept.ts): placed as if its create were waiting, so a confirmed
+      // entry of its name makes it `name (2)` here, and it is never taken for one the server lost)
+      if (v.kind !== "none" || local?.kind !== "notebook" || local.trashed || !(kept ??= new Set(await keptIn(meta))).has(id)) return { v, intent: false };
+      mine = { ...mine, any: true, journal: { ns: journalNs, id, parent: "", name: madeName(local.path) + ".ipynb", kind: local.kind, trashed: false } };
+      // (moved aside: marked renamed and retitled, as this device's own create is)
+      (c.ownPlaced ??= new Map()).set(id, local.path);
+    }
     // (its folders' intents first, top-down, then its own: a folder made or moved here and not yet confirmed is
     // where its entries go; each by key, at most the workspace's depth)
     const base = new PartialIndex();

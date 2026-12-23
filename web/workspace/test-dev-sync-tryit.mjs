@@ -218,6 +218,7 @@ try {
   // histories are started by A's own walk (notebook/start-all.js), and B opens each with A's cells.  Their names are A's
   // own and unique, so this asserts nothing of how same-path collisions are named)
   const PRE = [["/PreSyncA1.ipynb", "pre_a1 = 11"], ["/PreSyncA2.ipynb", "pre_a2 = 22"]];
+  for (const b of [A, B]) obs(`${b.name} makes /Both.ipynb before sync`, await b.ev(`${W}.create("/Both.ipynb", { content: { mode: "python", cells: [{ id: "c1", code: ${J("both = " + J(b.name))} }] } }).then((e) => e.path, (e) => "refused: " + (e?.message ?? e))`));
   for (const [p, code] of PRE) obs(`A makes ${p} before sync`, await A.ev(`${W}.create(${J(p)}, { content: { mode: "python", cells: [{ id: "c1", code: ${J(code)} }] } }).then((e) => e.path, (e) => "refused: " + (e?.message ?? e))`));
   // ---- 2. sync turned on in each: Storage…, Turn on sync…, the confirm accepted; more than 20 s after the pages loaded
   // (a page's notebook sync, decided at its load, would wait only that long for its sync client to start; turned on
@@ -239,7 +240,7 @@ try {
   // isn't decided only at the page's load), so a notebook made and typed in A reaches B
   const nbsA = () => A.ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => e.kind === "notebook").map((e) => ({ path: e.path, ref: e.ref })))`);
   // (the notebook File, New just made: a new one named Untitled, as File, New names it, not just the first new one:
-  // the other browser's own Welcome may reach this list through sync during the wait)
+  // the other browser's own notebooks may reach this list through sync during the wait)
   const madeNew = (l, before) => l.find((x) => /^\/Untitled( \(\d+\))?\.ipynb$/.test(x.path) && !before.some((y) => y.ref === x.ref))?.ref ?? null;
   const nbPre = await nbsA();
   await A.ev(`document.querySelector('[data-f="new"]').click()`);
@@ -256,26 +257,28 @@ try {
     check(await b.go(), `${b.name}: reloaded after turning sync on`);
     check(await b.until(`/^Synced/.test(document.querySelector("#wssidebar .fsync")?.textContent ?? "")`, 30_000), `${b.name}: the sidebar says Synced (${J(await b.syncLine())})`);
   }
-  // ---- 2b (P0 #1): each had its own /Welcome.ipynb before sync, and A turned sync on first: B's own is placed at
-  // "Welcome (2).ipynb" by the server's index (its shared reducer gives the later one the next free name, on every
+  // ---- 2b (P0 #1): each had a /Both.ipynb of its own before sync, and A turned sync on first: B's own is placed at
+  // "Both (2).ipynb" by the server's index (its shared reducer gives the later one the next free name, on every
   // device), and says "(renamed)"; A's, at the name, has no content in B yet: "on another device", never "missing"
-  // (and B's in A the same)
+  // (and B's in A the same).  Each also had its first visit's Welcome, which nobody changed: neither is uploaded
+  // (#22823; test-sync-first-visit.mjs), so each lists its own alone
   const metaAt = (b, p) => b.ev(`[...document.querySelectorAll("#wssidebar .frow")].filter((r) => r.dataset.path === ${J(p)}).map((r) => r.querySelector(".m")?.textContent ?? "")`);
   const rowSays = (p, t) => `[...document.querySelectorAll("#wssidebar .frow")].some((r) => r.dataset.path === ${J(p)} && r.querySelector(".m")?.textContent === ${J(t)})`;
-  check(await B.until(rowSays("/Welcome (2).ipynb", "(renamed)"), 30_000), `B: its own Welcome, placed at "Welcome (2).ipynb" by the server's index, says "(renamed)" (${J(await metaAt(B, "/Welcome (2).ipynb"))})`);
-  // (A's Welcome is listed in B; its content may reach B before this looks (notebook sync is on), so its row says "on
+  check(await B.until(rowSays("/Both (2).ipynb", "(renamed)"), 30_000), `B: its own Both, placed at "Both (2).ipynb" by the server's index, says "(renamed)" (${J(await metaAt(B, "/Both (2).ipynb"))})`);
+  // (A's Both is listed in B; its content may reach B before this looks (notebook sync is on), so its row says "on
   // another device" until then and nothing after: it is never "missing", as for B's in A below)
   const rowOf = (p) => `[...document.querySelectorAll("#wssidebar .frow")].some((r) => r.dataset.path === ${J(p)})`;
-  check(await B.until(rowOf("/Welcome.ipynb"), 30_000), `B: A's Welcome is listed (${J(await metaAt(B, "/Welcome.ipynb"))})`);
+  check(await B.until(rowOf("/Both.ipynb"), 30_000), `B: A's Both is listed (${J(await metaAt(B, "/Both.ipynb"))})`);
   await sleep(2000);
   // (the folder's own row (data-sel), not a copy of it elsewhere in the sidebar: exactly one, there at this last look)
   const folderMeta = (b, p) => b.ev(`(() => { const r = [...document.querySelectorAll("#wssidebar .frow[data-sel]")].filter((x) => x.dataset.path === ${J(p)}); return r.length === 1 ? { m: r[0].querySelector(".m")?.textContent ?? null } : { rows: r.length }; })()`);
-  const bWelcome = await folderMeta(B, "/Welcome.ipynb");
-  check(typeof bWelcome?.m === "string" && (bWelcome.m === "on another device" || bWelcome.m === ""), `B: A's Welcome is never "missing": its row says "on another device" while its content isn't here, nothing once it is (${J(bWelcome)}; all its rows: ${J(await metaAt(B, "/Welcome.ipynb"))})`);
-  // (B's own Welcome was opened by its reload, so its synced history started and it reaches A: whether A's row says
+  const bBoth = await folderMeta(B, "/Both.ipynb");
+  check(typeof bBoth?.m === "string" && (bBoth.m === "on another device" || bBoth.m === ""), `B: A's Both is never "missing": its row says "on another device" while its content isn't here, nothing once it is (${J(bBoth)}; all its rows: ${J(await metaAt(B, "/Both.ipynb"))})`);
+  // (B's walk of its notebooks starts its own Both's synced history, so it reaches A: whether A's row says
   // "on another device" depends on that timing; it is never "missing")
   await sleep(2000);
-  check(!(await metaAt(A, "/Welcome (2).ipynb")).includes("missing"), `A: B's Welcome is never "missing" (${J(await metaAt(A, "/Welcome (2).ipynb"))})`);
+  check(!(await metaAt(A, "/Both (2).ipynb")).includes("missing"), `A: B's Both is never "missing" (${J(await metaAt(A, "/Both (2).ipynb"))})`);
+  for (const b of [A, B]) check(J(await b.ev(`${W}.list("/").then((l) => l.map((e) => e.path).filter((p) => p.startsWith("/Welcome")))`)) === J(["/Welcome.ipynb"]), `${b.name}: one Welcome, its own: the other browser's, unchanged, wasn't uploaded`);
   // (#1 (a): A's pre-sync notebooks, never opened since sync was turned on, arrive in B with their cells)
   {
     obs("A's walk of its notebooks", await A.until(`!!window.sagebrush?.startAll`, 30_000).then(() => A.ev(`window.sagebrush.startAll`)));

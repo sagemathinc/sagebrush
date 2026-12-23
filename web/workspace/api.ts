@@ -38,6 +38,7 @@ import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep
 import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
 import { lowestWatermark } from "./sync-outbox";
+import { keptIn, putKept } from "./sync-kept";
 import { syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
@@ -4279,6 +4280,8 @@ export class Workspace {
   private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null) {
     // (Trash's own folder is the workspace's, not something synced: no identity, as the root has none)
     const e = (now ?? gone)?.path === TRASH ? undefined : now ?? gone, id: Partial<Op> = {};
+    // (a first visit's notebook kept off sync, and now something is done to it: from here it syncs, its create first)
+    if (e?.kind === "notebook" && (op as Op).origin !== "server") await this.unkeep(tx, ops, { ...e, path: op.path });
     if (e) {
       if (e.kind === "file" || e.kind === "folder") { if (e.fid) id.fid = e.fid; }
       else if (e.ref !== null) id.ref = e.ref;
@@ -4312,6 +4315,29 @@ export class Workspace {
     }
     // (sync's pending note, and a pin on new bytes, in this transaction: design/sync-client.md C2)
     await noteChange(tx, rec, pin);
+  }
+
+  /** A notebook kept off sync (sync-kept.ts) taken off that list, its `create` logged as it is at `e`: the scan then
+   * sends it as it does any new notebook.  Nothing if it isn't on it. */
+  private async unkeep(tx: IDBTransaction, ops: Op[], e: Entry) {
+    const meta = tx.objectStore("meta"), kept = await keptIn(meta);
+    if (!e.ref || !kept.includes(e.ref)) return;
+    putKept(meta, kept.filter((r) => r !== e.ref));
+    const { trashed: _t, ...was } = e;
+    await this.log(tx, ops, { op: "create", path: e.path, kind: e.kind }, was);
+  }
+  /** (sync-kept.ts) The same, for one whose contents changed. */
+  async releaseKept(ref: string): Promise<void> {
+    await this.locked(async () => {
+      const ops: Op[] = [];
+      await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
+        const e = await (await entriesOf(tx)).byIdent(ref);
+        if (e) return this.unkeep(tx, ops, e);
+        const meta = tx.objectStore("meta");
+        putKept(meta, (await keptIn(meta)).filter((r) => r !== ref));
+      });
+      this.tell({ ops });
+    });
   }
 
   /** For sync's view (sync-view.ts, design/sync-client.md C3), in the caller's transaction (its stores include

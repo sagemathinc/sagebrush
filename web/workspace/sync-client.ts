@@ -37,6 +37,7 @@ import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
 import { bytesFor } from "./sync-pins";
 import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey } from "./sync-confirmed";
 import { capture as captureAdoption } from "./sync-adopt";
+import { keptNow, watchKept } from "./sync-kept";
 import { SENDER_HOLD, ReplayHalted, runReplay } from "./sync-replay";
 import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
@@ -334,6 +335,7 @@ export class SyncClient {
   private pullState: unknown = undefined;
   private subs = new Set<(s: SyncStatus) => void>();
   private unwatch: (() => void) | null = null;
+  private unkept: (() => void) | null = null;
   status: SyncStatus = { state: "off" };
   /** (syncReady) the index pulls asked so far (each numbered), the tokens waiting (each with the count when it was
    * given: a pull numbered above it answers it), and those answered */
@@ -440,6 +442,8 @@ export class SyncClient {
       unnet();
       this.unwatch?.();
       this.unwatch = null;
+      this.unkept?.();
+      this.unkept = null;
     }
   }
 
@@ -715,6 +719,11 @@ export class SyncClient {
     // (task #14: the namespace's ledger seeded once, after the adoption (its boundary then W1) and before anything
     // is scanned or sent; then this holder announced, with the ledger's revision, before any scan or ack of its own)
     await seedLedger(this.w, ns, (o, dseq) => wireOf(o, dseq));
+    // (a first visit's notebook the adoption left out: watched, so its first change makes it sync, its contents too)
+    if (this.opts.onIndex) {
+      this.unkept?.();
+      this.unkept = await watchKept(this.w, (ref) => this.opts.docs?.kick(ref));
+    }
     const epoch = (await this.metaGet<number>("sync:epoch")) ?? 0;
     // (it answers waits' hellos from now on, even before it sends: a wait on an unknown generation is confirmed by
     // that answer alone, CORR-PR128-6-R5)
@@ -884,6 +893,7 @@ export class SyncClient {
     } else if (this.opts.docs && c.writable && !c.halted) void this.opts.docs.connected({
       owner: c.account,
       reserve: () => ++c.req,
+      kept: async (id) => (await keptNow(this.w)).includes(id),
       ask: (req, msg) => new Promise((answer) => {
         if (this.conn !== c || !c.writable || (c.halted && !DOCS_UNDER_HALT.has(c.halted))) return answer({ t: "error", code: "busy", detail: { message: "not connected" } });
         c.pending.set(req, { kind: "doc", answer });

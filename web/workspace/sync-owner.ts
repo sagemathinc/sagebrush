@@ -30,6 +30,7 @@ import type { Workspace } from "./api";
 import { req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
+import { keptNow } from "./sync-kept";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
@@ -297,6 +298,8 @@ export class SyncOwner {
     const s = (this.opts.docs as { stopped?: ReadonlyMap<string, unknown> } | undefined)?.stopped;
     return s instanceof Map ? [...s.keys()] : [];
   }
+  /** The notebooks kept off sync here (sync-kept.ts): nothing of theirs waits to be sent. */
+  keptDocs(): Promise<string[]> { return keptNow(this.w); }
   /** Whether this page's sync client runs, waiting up to `ms` for one to start (the switch's third condition). */
   clientRunning(ms = 20_000): Promise<boolean> {
     if (this.client) return Promise.resolve(true);

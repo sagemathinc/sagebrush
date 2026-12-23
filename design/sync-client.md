@@ -357,6 +357,9 @@ Every local op records `after`: its identity's resulting state, in the same form
    - Ops after `W1` are left to the scanner.
    - The work is fixed when `W1` is chosen: at most the ops made during the walk. Continuous edits can't extend it, and no quiet interval is needed.
    - The last replay page, in the same transaction, sets the scan watermark to `W1` and marks the journal `captured`. The journal is then exactly the tree as of `W1`.
+   - **Left out: a first visit's notebook nobody has changed** (`sync-kept.ts`, #22823). Every new browser makes its own Welcome (or Sage), so adopting it untouched would give the account one more for each browser. `start` lists it in `meta` if its stored record and history are exactly what Sagebrush made and no op of this browser's but its making names it; any doubt, and it is adopted.
+     - It has no record in the journal or the outbox. In the view it is placed as if its `create` were still waiting, so an entry of its name in the account makes it `name (2)`, on this device only. DocSync doesn't pull or send its contents.
+     - The first save that changes it, or the first local op on it, takes it off the list and logs its `create` in one transaction. The scanner then sends it as any new notebook. Its content is compared again after every save and at every connection.
 4. **Connect.** The account socket is opened only now. So the `index` the server sends right after `welcome` (it doesn't wait to be asked) is applied to the confirmed index as usual, and the journal stays in the view (layer 2).
 5. **Drain**, top-down from the root through the journal's `byParent` index: parents before their children; a record under a trashed or forgotten ancestor is not adopted. Each page is one transaction, as the outbox has room:
    - it marks its journal records sent;

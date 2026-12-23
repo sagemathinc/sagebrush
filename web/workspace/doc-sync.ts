@@ -26,6 +26,8 @@ export interface DocLink {
   reserve(): number;
   /** send `m` as request `req`; resolves its answer (`ack`, `batches` or `error`) */
   ask(req: number, m: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** whether `id` is kept off sync (sync-kept.ts): nothing asked or sent for it; kicked again once it isn't */
+  kept?(id: string): Promise<boolean>;
 }
 /** Why a notebook stopped syncing on this device (DEV: until 2c-4), and when. */
 export type Stopped = { code: string; detail?: string; at: number };
@@ -122,6 +124,7 @@ export class DocSync {
         const link = this.link, conn = this.conn;
         if (!link) return;
         try {
+          if (await link.kept?.(id)) continue;
           // (each request admitted by live(): a pull that held or stopped the notebook, or a dropped connection, ends
           // the flight before anything more is asked (the correctness review's CORR-2C3-1))
           if (await this.pull(id, startHere, link, conn)) await this.send(id, link, conn);
