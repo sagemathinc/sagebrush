@@ -5,9 +5,10 @@ black-box output shows it (rill-tests/df/test_12.R, test_76.R, test_84.R) and as
   as.character() texts joined by a carriage return.  Where that text would match rows whose values differ (0.1 + 0.2
   and 0.3, NA and "NA", a return inside a string) merge() is refused.
 - Rows.  Matched rows go by their key's first appearance in x, for each row of x its rows of y; then x's unmatched
-  rows (all.x), then y's (all.y).  Rows of one key keep their own order: ?merge promises none, and R 4.5.3's differs
-  from 9 rows on (design/rill.md section 14).  sort = TRUE then sorts stably: by the result's key columns when
-  unmatched rows were added, else by what was matched (a factor's labels, several keys' joined text).
+  rows (all.x), then y's (all.y).  Rows of one key, and the unmatched rows, keep their own order: ?merge promises
+  none, and R 4.5.3's differs from 9 rows on (design/rill.md section 14).  sort = TRUE then sorts stably: by the
+  result's key columns when unmatched rows were added, else by what was matched (a factor's labels, several keys'
+  joined text).
 - Columns.  The keys from x (y's unmatched ones added as rbind() adds rows), the rest of x, the rest of y.
 
 Refused: other classes than data.frame, no key columns with no rows (R gives a matrix), a key column given twice."""
@@ -108,10 +109,12 @@ def _names(keys, rest_x, rest_y, suffixes, no_dups):
 
 
 def _warn_repeated(sess, names):
-    seen, twice = set(), {}
+    """R's warning about names given again: each one after its first is listed, v, v for a name given three times
+    (repeated-names-warning-*)."""
+    seen, twice = set(), []
     for s in names:
         if s in seen:
-            twice[s] = None
+            twice.append(s)
         seen.add(s)
     if twice:
         quoted = ", ".join("\u2018%s\u2019" % s for s in twice)
@@ -153,7 +156,7 @@ def _texts(a, b):
     """Two key columns, among several, as (texts, values) each: as.character() of the type they have together (TRUE
     beside 1 is "1", test_12.R merge-composite-logical-number), NA as "NA", and the values those texts stand for."""
     if _is_date_column(a) and _is_date_column(b):
-        # (two Dates match by their day alone, with one key too: test_84.R hold2-78)
+        # (two Dates match by their day alone, with one key too: test_84.R hold2-78, several-keys-dates-by-day)
         both = [text_of(c) for c in (a, b)]
         return [(["NA" if s is None else s for s in v], v) for v in both]
     if _is_time_column(a) or _is_time_column(b):
@@ -171,7 +174,8 @@ def _several_keys(xs, ys):
     parts = [_texts(a, b) for a, b in zip(xs, ys)]
     keys, values = [], []
     for side in (0, 1):
-        # (the return: test_12.R merge-composite-cr, where "a\rb", "c" matches "a", "b\rc")
+        # (the return: test_12.R merge-composite-cr, where "a\rb", "c" matches "a", "b\rc"; no space: a "a", "b c" isn't
+        # an "a b", "c", several-keys-separator)
         keys.append(["\r".join(row) for row in zip(*(p[side][0] for p in parts))])
         values.append(zip(*(p[side][1] for p in parts)))
     shared, first = set(keys[0]) & set(keys[1]), {}
@@ -230,7 +234,7 @@ def _bound_rows(sess, a, b):
 
 def _reservation(rows, x, y, keys):
     """The result's cells in their widest storage, twice for the keys (put together, then sorted), its row names, and
-    three positions a row (the rows of x and of y, the order)."""
+    4 integers a row (its row of x and of y, its place in the order, its row name) and one a key (_ranks)."""
     columns = len(x.data) + len(y.data)
     levels = sum(len(levels_of(c)) for c in (*x.data, *y.data) if is_factor(c))
     return mem.reserve(rows * columns, "character", (rows * 2 * keys, "character"), (rows * (4 + keys), "integer"),
@@ -261,6 +265,7 @@ def merge(sess, call, args):
     if by is None:
         common = set(ny)
         by = RVector("character", [s for s in dict.fromkeys(nx) if s in common])
+    # (by.x first, as its error shows: by-x-checked-first-*)
     bx, by_ = _by(given.get("by.x", by), nx), _by(given.get("by.y", by), ny)
     if len(bx) != len(by_):
         err = RError("'by.x' and 'by.y' specify different numbers of columns", method_call(call, "merge.data.frame"))
@@ -274,13 +279,15 @@ def merge(sess, call, args):
     if not bx:
         return _cross(x, y, suffixes)
     inc = given.get("incomparables", NULL)
-    if isinstance(inc, RVector) and inc.type == "logical" and list(inc.data) == [False]:
-        inc = NULL
     if inc is not NULL and len(bx) > 1:
+        # (FALSE too: incomparables-false-several-keys)
         err = RError("'incomparables' is supported only for merging on a single column",
                      method_call(call, "merge.data.frame"))
         err.frames = ["merge", "merge.data.frame"]
         raise err
+    if isinstance(inc, RVector) and inc.type == "logical" and list(inc.data) == [False]:
+        # ("For historical reasons, FALSE is equivalent to NULL", ?match)
+        inc = NULL
 
     keys = [_ROW_NAMES if j == _ROWS else nx[j] for j in bx]
     left, right = ([j for j in range(len(names)) if j not in at] for names, at in ((nx, set(bx)), (ny, set(by_))))

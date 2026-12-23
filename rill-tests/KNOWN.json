@@ -193,7 +193,7 @@
   "rill-tests/df/test_84.R#merge-tied-rows-unsorted": {
    "class": "layout-undocumented",
    "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14)",
-   "sha256": "5f32725bbbdbd054be880bdd74061f8306a1695efb3891a7a51687e31888f83a"
+   "sha256": "629b39d3b5b9d2f439f4afe02210fa933c891b0a8b3546473a60ddf973cedf23"
   },
   "rill-tests/distributions/test_3.R#dist3-42": {
    "class": "r-inexact",
@@ -1474,6 +1474,31 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/df/test_89.R#repeated-names-warning-one": {
+   "class": "not-implemented",
+   "reason": "tryCatch() with a warning handler (B)",
+   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
+  },
+  "rill-tests/df/test_89.R#repeated-names-warning-two": {
+   "class": "not-implemented",
+   "reason": "tryCatch() with a warning handler (B)",
+   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
+  },
+  "rill-tests/df/test_89.R#repeated-names-warning-one-name-three-times": {
+   "class": "not-implemented",
+   "reason": "tryCatch() with a warning handler (B)",
+   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
+  },
+  "rill-tests/df/test_89.R#repeated-names-warning-mixed": {
+   "class": "not-implemented",
+   "reason": "tryCatch() with a warning handler (B)",
+   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
+  },
+  "rill-tests/df/test_89.R#repeated-names-warning-not-without-keys": {
+   "class": "not-implemented",
+   "reason": "tryCatch() with a warning handler (B)",
+   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
   }
  },
  "format": 1

@@ -71,6 +71,90 @@
    "status": 1,
    "stderr": "Error: 'by' must specify one or more columns as numbers, names or logical\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "incomparables-false-several-keys",
+   "status": 1,
+   "stderr": "Error in merge.data.frame(x, x, incomparables = FALSE) : \n  'incomparables' is supported only for merging on a single column\nCalls: merge -> merge.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "incomparables-false-one-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a i.x i.y\n1 FALSE   2   2\n2  TRUE   1   1\n3    NA   3   3\n      a i.x i.y\n1 FALSE   2   2\n2  TRUE   1   1\n3    NA   3   3\n"
+  },
+  {
+   "id": "incomparables-without-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a.x b.x a.y b.y\n1   1   1   1   1\n"
+  },
+  {
+   "id": "repeated-names-warning-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "column name ‘id’ is duplicated in the result \n[1] \"id\" \"v\"  \"id\"\n"
+  },
+  {
+   "id": "repeated-names-warning-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "column names ‘v’, ‘w’ are duplicated in the result \n[1] \"k\" \"v\" \"w\" \"v\" \"w\"\n"
+  },
+  {
+   "id": "repeated-names-warning-one-name-three-times",
+   "status": 0,
+   "stderr": "",
+   "stdout": "column names ‘v’, ‘v’ are duplicated in the result \n[1] \"k\" \"v\" \"v\" \"v\"\n"
+  },
+  {
+   "id": "repeated-names-warning-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "column names ‘v’, ‘w’, ‘v’ are duplicated in the result \n[1] \"k\" \"v\" \"w\" \"v\" \"w\" \"v\"\n"
+  },
+  {
+   "id": "repeated-names-warning-not-without-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"k\" \"v\" \"v\" \"z\"\n"
+  },
+  {
+   "id": "several-keys-dates-by-day",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           k j v w\n1 2020-01-01 1 1 1\n2 2020-01-01 1 2 1\n"
+  },
+  {
+   "id": "several-keys-separator",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a   b i.x i.y\n1   a b c   1   1\n2 a b   c   2   2\n"
+  },
+  {
+   "id": "by-logical-one-na",
+   "status": 1,
+   "stderr": "Error: 'by' must specify a uniquely valid column\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-logical-two-na",
+   "status": 1,
+   "stderr": "Error: 'by' must specify uniquely valid columns\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-x-checked-first-name",
+   "status": 1,
+   "stderr": "Error: 'by' must specify a uniquely valid column\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-x-checked-first-number",
+   "status": 1,
+   "stderr": "Error: 'by' must match numbers of columns\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/df/test_89.R",
