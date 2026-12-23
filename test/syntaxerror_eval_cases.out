@@ -1,0 +1,287 @@
+compile '1 +' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '1 +', 1, 0)"
+ast '1 +' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '1 +', 1, 0)"
+compile 'x.' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x.', 1, 0)"
+ast 'x.' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x.', 1, 0)"
+compile '1 +  # c' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '1 +  # c', 1, 0)"
+ast '1 +  # c' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '1 +  # c', 1, 0)"
+compile '(1' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1', 1, 0)"
+ast '(1' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1', 1, 0)"
+compile '' -> "SyntaxError invalid syntax (<no file>, line 0) | (0, 0, '', 0, 0)"
+ast '' -> "SyntaxError invalid syntax (<no file>, line 0) | (0, 0, '', 0, 0)"
+compile '  ' -> "IndentationError unexpected indent (<no file>, line 1) | (1, 2, '  ', 1, -1)"
+ast '  ' -> "IndentationError unexpected indent (<no file>, line 1) | (1, 2, '  ', 1, -1)"
+compile '# c' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '# c', 1, 0)"
+ast '# c' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '# c', 1, 0)"
+compile '\n' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '\\n', 1, 0)"
+ast '\n' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '\\n', 1, 0)"
+compile '1 +\n' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+ast '1 +\n' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+compile '1 + \\' -> "SyntaxError unexpected character after line continuation character (<no file>, line 1) | (1, 5, '1 + \\\\', 1, 0)"
+ast '1 + \\' -> "SyntaxError unexpected character after line continuation character (<no file>, line 1) | (1, 5, '1 + \\\\', 1, 0)"
+compile '1 + \\\n' -> "SyntaxError unexpected EOF while parsing (<no file>, line 1) | (1, 6, '1 + \\\\\\n', 1, -1)"
+ast '1 + \\\n' -> "SyntaxError unexpected EOF while parsing (<no file>, line 1) | (1, 6, '1 + \\\\\\n', 1, -1)"
+compile 'x y' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'x y', 1, 4)"
+ast 'x y' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'x y', 1, 4)"
+compile 'x +\n\n' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, 'x +\\n', 1, 5)"
+ast 'x +\n\n' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, 'x +\\n', 1, 5)"
+compile '[1,' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 1, '[1,', 1, 0)"
+ast '[1,' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 1, '[1,', 1, 0)"
+compile 'f(' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(', 1, 0)"
+ast 'f(' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(', 1, 0)"
+compile "'abc" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "\'abc", 1, 1)'
+ast "'abc" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "\'abc", 1, 1)'
+compile "'''abc" -> 'SyntaxError unterminated triple-quoted string literal (detected at line 1) (<no file>, line 1) | (1, 1, "\'\'\'abc", 1, 1)'
+ast "'''abc" -> 'SyntaxError unterminated triple-quoted string literal (detected at line 1) (<no file>, line 1) | (1, 1, "\'\'\'abc", 1, 1)'
+compile "'''a\nb" -> 'SyntaxError unterminated triple-quoted string literal (detected at line 2) (<no file>, line 1) | (1, 1, "\'\'\'a", 1, 1)'
+ast "'''a\nb" -> 'SyntaxError unterminated triple-quoted string literal (detected at line 2) (<no file>, line 1) | (1, 1, "\'\'\'a", 1, 1)'
+compile "f'{" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "f\'{", 1, 0)'
+ast "f'{" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "f\'{", 1, 0)'
+compile "f'{x" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "f\'{x", 1, 0)'
+ast "f'{x" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "f\'{x", 1, 0)'
+compile "f'{x!" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "f\'{x!", 1, 0)'
+ast "f'{x!" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "f\'{x!", 1, 0)'
+compile "f'abc" -> 'SyntaxError unterminated f-string literal (detected at line 1) (<no file>, line 1) | (1, 1, "f\'abc", 1, 1)'
+ast "f'abc" -> 'SyntaxError unterminated f-string literal (detected at line 1) (<no file>, line 1) | (1, 1, "f\'abc", 1, 1)'
+compile "f'''a" -> 'SyntaxError unterminated triple-quoted f-string literal (detected at line 1) (<no file>, line 1) | (1, 1, "f\'\'\'a", 1, 1)'
+ast "f'''a" -> 'SyntaxError unterminated triple-quoted f-string literal (detected at line 1) (<no file>, line 1) | (1, 1, "f\'\'\'a", 1, 1)'
+compile '1 if x' -> "SyntaxError expected 'else' after 'if' expression (<no file>, line 1) | (1, 1, '1 if x', 1, 7)"
+ast '1 if x' -> "SyntaxError expected 'else' after 'if' expression (<no file>, line 1) | (1, 1, '1 if x', 1, 7)"
+compile 'lambda' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'lambda', 1, 0)"
+ast 'lambda' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'lambda', 1, 0)"
+compile 'lambda x' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'lambda x', 1, 0)"
+ast 'lambda x' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'lambda x', 1, 0)"
+compile 'not' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'not', 1, 0)"
+ast 'not' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'not', 1, 0)"
+compile 'a b' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'a b', 1, 4)"
+ast 'a b' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'a b', 1, 4)"
+compile 'x = 1' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'x = 1', 1, 4)"
+ast 'x = 1' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'x = 1', 1, 4)"
+compile 'x\ny' -> "SyntaxError invalid syntax (<no file>, line 2) | (2, 1, 'y', 2, 2)"
+ast 'x\ny' -> "SyntaxError invalid syntax (<no file>, line 2) | (2, 1, 'y', 2, 2)"
+compile 'x;' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 2, 'x;', 1, 3)"
+ast 'x;' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 2, 'x;', 1, 3)"
+compile '\xe9 +' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '\xe9 +', 1, 0)"
+ast '\xe9 +' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '\xe9 +', 1, 0)"
+compile '\xe9.' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '\xe9.', 1, 0)"
+ast '\xe9.' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '\xe9.', 1, 0)"
+compile '(\xe9' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(\xe9', 1, 0)"
+ast '(\xe9' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(\xe9', 1, 0)"
+compile '\t1 +' -> "IndentationError unexpected indent (<no file>, line 1) | (1, 1, '\\t1 +', 1, -1)"
+ast '\t1 +' -> "IndentationError unexpected indent (<no file>, line 1) | (1, 1, '\\t1 +', 1, -1)"
+compile ' 1 +' -> "IndentationError unexpected indent (<no file>, line 1) | (1, 1, ' 1 +', 1, -1)"
+ast ' 1 +' -> "IndentationError unexpected indent (<no file>, line 1) | (1, 1, ' 1 +', 1, -1)"
+compile '  1' -> "IndentationError unexpected indent (<no file>, line 1) | (1, 2, '  1', 1, -1)"
+ast '  1' -> "IndentationError unexpected indent (<no file>, line 1) | (1, 2, '  1', 1, -1)"
+compile '1 +\r' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+ast '1 +\r' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+compile '1 +\r\n' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+ast '1 +\r\n' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+compile '1 +\n# c' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+ast '1 +\n# c' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+compile '(1 +\n' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1 +\\n', 1, 0)"
+ast '(1 +\n' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1 +\\n', 1, 0)"
+compile '(1 +\n2' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1 +', 1, 0)"
+ast '(1 +\n2' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1 +', 1, 0)"
+compile '{1:' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{1:', 1, 0)"
+ast '{1:' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{1:', 1, 0)"
+compile '{1' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{1', 1, 0)"
+ast '{1' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{1', 1, 0)"
+compile '{' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{', 1, 0)"
+ast '{' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{', 1, 0)"
+compile 'a.b.' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'a.b.', 1, 0)"
+ast 'a.b.' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'a.b.', 1, 0)"
+compile 'x[' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 2, 'x[', 1, 0)"
+ast 'x[' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 2, 'x[', 1, 0)"
+compile 'x[1' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 2, 'x[1', 1, 0)"
+ast 'x[1' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 2, 'x[1', 1, 0)"
+compile 'x[1:' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 2, 'x[1:', 1, 0)"
+ast 'x[1:' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 2, 'x[1:', 1, 0)"
+compile 'yield' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'yield', 1, 6)"
+ast 'yield' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'yield', 1, 6)"
+compile 'await' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'await', 1, 0)"
+ast 'await' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'await', 1, 0)"
+compile '*' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '*', 1, 2)"
+ast '*' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '*', 1, 2)"
+compile '*a' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '*a', 1, 2)"
+ast '*a' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '*a', 1, 2)"
+compile '**a' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '**a', 1, 3)"
+ast '**a' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '**a', 1, 3)"
+compile 'x :=' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'x :=', 1, 5)"
+ast 'x :=' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'x :=', 1, 5)"
+compile '(x :=' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(x :=', 1, 0)"
+ast '(x :=' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(x :=', 1, 0)"
+compile '1_' -> "SyntaxError invalid decimal literal (<no file>, line 1) | (1, 2, '1_', 1, 2)"
+ast '1_' -> "SyntaxError invalid decimal literal (<no file>, line 1) | (1, 2, '1_', 1, 2)"
+compile '0x' -> "SyntaxError invalid hexadecimal literal (<no file>, line 1) | (1, 2, '0x', 1, 2)"
+ast '0x' -> "SyntaxError invalid hexadecimal literal (<no file>, line 1) | (1, 2, '0x', 1, 2)"
+compile '1e' -> "SyntaxError invalid decimal literal (<no file>, line 1) | (1, 1, '1e', 1, 1)"
+ast '1e' -> "SyntaxError invalid decimal literal (<no file>, line 1) | (1, 1, '1e', 1, 1)"
+compile '1..' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '1..', 1, 0)"
+ast '1..' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '1..', 1, 0)"
+compile "'a' 'b" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 5, "\'a\' \'b", 1, 5)'
+ast "'a' 'b" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 5, "\'a\' \'b", 1, 5)'
+compile '@' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '@', 1, 2)"
+ast '@' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '@', 1, 2)"
+compile '$' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '$', 1, 2)"
+ast '$' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '$', 1, 2)"
+compile '?' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '?', 1, 2)"
+ast '?' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '?', 1, 2)"
+compile 'x!' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 2, 'x!', 1, 3)"
+ast 'x!' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 2, 'x!', 1, 3)"
+compile '!' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '!', 1, 2)"
+ast '!' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, '!', 1, 2)"
+compile 'x if y else' -> "SyntaxError expected expression after 'else', but statement is given (<no file>, line 1) | (1, 11, 'x if y else', 1, -1)"
+ast 'x if y else' -> "SyntaxError expected expression after 'else', but statement is given (<no file>, line 1) | (1, 11, 'x if y else', 1, -1)"
+compile 'x for' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'x for', 1, 6)"
+ast 'x for' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 3, 'x for', 1, 6)"
+compile '[x for' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 1, '[x for', 1, 0)"
+ast '[x for' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 1, '[x for', 1, 0)"
+compile '[x for x in' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 1, '[x for x in', 1, 0)"
+ast '[x for x in' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 1, '[x for x in', 1, 0)"
+compile 'x in' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x in', 1, 0)"
+ast 'x in' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x in', 1, 0)"
+compile 'x not' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x not', 1, 0)"
+ast 'x not' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x not', 1, 0)"
+compile 'x is' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x is', 1, 0)"
+ast 'x is' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x is', 1, 0)"
+compile '-' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '-', 1, 0)"
+ast '-' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '-', 1, 0)"
+compile '~' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '~', 1, 0)"
+ast '~' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '~', 1, 0)"
+compile '...' -> 'ok'
+ast '...' -> 'ok'
+compile '1,' -> 'ok'
+ast '1,' -> 'ok'
+compile ',' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, ',', 1, 2)"
+ast ',' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, ',', 1, 2)"
+compile 'if' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'if', 1, 3)"
+ast 'if' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'if', 1, 3)"
+compile 'if x:' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'if x:', 1, 3)"
+ast 'if x:' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'if x:', 1, 3)"
+compile 'pass' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'pass', 1, 5)"
+ast 'pass' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'pass', 1, 5)"
+compile 'import a' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'import a', 1, 7)"
+ast 'import a' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 1, 'import a', 1, 7)"
+compile ')' -> "SyntaxError unmatched ')' (<no file>, line 1) | (1, 1, ')', 1, 1)"
+ast ')' -> "SyntaxError unmatched ')' (<no file>, line 1) | (1, 1, ')', 1, 1)"
+compile '(1]' -> "SyntaxError closing parenthesis ']' does not match opening parenthesis '(' (<no file>, line 1) | (1, 3, '(1]', 1, 3)"
+ast '(1]' -> "SyntaxError closing parenthesis ']' does not match opening parenthesis '(' (<no file>, line 1) | (1, 3, '(1]', 1, 3)"
+compile '\\' -> "SyntaxError unexpected character after line continuation character (<no file>, line 1) | (1, 1, '\\\\', 1, 0)"
+ast '\\' -> "SyntaxError unexpected character after line continuation character (<no file>, line 1) | (1, 1, '\\\\', 1, 0)"
+compile '\\\n' -> "SyntaxError unexpected EOF while parsing (<no file>, line 1) | (1, 2, '\\\\\\n', 1, -1)"
+ast '\\\n' -> "SyntaxError unexpected EOF while parsing (<no file>, line 1) | (1, 2, '\\\\\\n', 1, -1)"
+compile '\x0c1 +' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '\\x0c1 +', 1, 0)"
+ast '\x0c1 +' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '\\x0c1 +', 1, 0)"
+compile '1 +;' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +;', 1, 5)"
+ast '1 +;' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +;', 1, 5)"
+compile 'print 1' -> "SyntaxError Missing parentheses in call to 'print'. Did you mean print(...)? (<no file>, line 1) | (1, 1, 'print 1', 1, 8)"
+ast 'print 1' -> "SyntaxError Missing parentheses in call to 'print'. Did you mean print(...)? (<no file>, line 1) | (1, 1, 'print 1', 1, 8)"
+compile 'None = 1' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 6, 'None = 1', 1, 7)"
+ast 'None = 1' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 6, 'None = 1', 1, 7)"
+compile 'f() = 1' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 5, 'f() = 1', 1, 6)"
+ast 'f() = 1' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 5, 'f() = 1', 1, 6)"
+compile 'x ==' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x ==', 1, 0)"
+ast 'x ==' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x ==', 1, 0)"
+compile 'x <' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x <', 1, 0)"
+ast 'x <' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x <', 1, 0)"
+compile 'x and' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x and', 1, 0)"
+ast 'x and' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x and', 1, 0)"
+compile "b'\xe9" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "b\'\xe9", 1, 1)'
+ast "b'\xe9" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "b\'\xe9", 1, 1)'
+compile "b'\xe9'" -> 'SyntaxError bytes can only contain ASCII literal characters (<no file>, line 1) | (1, 1, "b\'\xe9\'", 1, 5)'
+ast "b'\xe9'" -> 'SyntaxError bytes can only contain ASCII literal characters (<no file>, line 1) | (1, 1, "b\'\xe9\'", 1, 5)'
+compile "u'" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "u\'", 1, 1)'
+ast "u'" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "u\'", 1, 1)'
+compile "'\\" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "\'\\\\", 1, 1)'
+ast "'\\" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "\'\\\\", 1, 1)'
+compile "'a\\" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "\'a\\\\", 1, 1)'
+ast "'a\\" -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, "\'a\\\\", 1, 1)'
+compile '"' -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, \'"\', 1, 1)'
+ast '"' -> 'SyntaxError unterminated string literal (detected at line 1) (<no file>, line 1) | (1, 1, \'"\', 1, 1)'
+compile '0777' -> "SyntaxError leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers (<no file>, line 1) | (1, 1, '0777', 1, 2)"
+ast '0777' -> "SyntaxError leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers (<no file>, line 1) | (1, 1, '0777', 1, 2)"
+compile '1__0' -> "SyntaxError invalid decimal literal (<no file>, line 1) | (1, 2, '1__0', 1, 2)"
+ast '1__0' -> "SyntaxError invalid decimal literal (<no file>, line 1) | (1, 2, '1__0', 1, 2)"
+compile 'a?' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 2, 'a?', 1, 3)"
+ast 'a?' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 2, 'a?', 1, 3)"
+compile '\u20ac' -> "SyntaxError invalid character '\u20ac' (U+20AC) (<no file>, line 1) | (1, 1, '\u20ac', 1, 1)"
+ast '\u20ac' -> "SyntaxError invalid character '\u20ac' (U+20AC) (<no file>, line 1) | (1, 1, '\u20ac', 1, 1)"
+compile 'x \u20ac y' -> "SyntaxError invalid character '\u20ac' (U+20AC) (<no file>, line 1) | (1, 3, 'x \u20ac y', 1, 3)"
+ast 'x \u20ac y' -> "SyntaxError invalid character '\u20ac' (U+20AC) (<no file>, line 1) | (1, 3, 'x \u20ac y', 1, 3)"
+compile '1 +\\\n  # c' -> "SyntaxError invalid syntax (<no file>, line 2) | (2, 0, '  # c', 2, 0)"
+ast '1 +\\\n  # c' -> "SyntaxError invalid syntax (<no file>, line 2) | (2, 0, '  # c', 2, 0)"
+compile '1 +\n  ' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+ast '1 +\n  ' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+compile '1 +    ' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '1 +    ', 1, 0)"
+ast '1 +    ' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, '1 +    ', 1, 0)"
+compile 'x.   ' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x.   ', 1, 0)"
+ast 'x.   ' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 0, 'x.   ', 1, 0)"
+compile '(  ' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(  ', 1, 0)"
+ast '(  ' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(  ', 1, 0)"
+compile "f'{a b}'" -> 'SyntaxError invalid syntax. Perhaps you forgot a comma? (<no file>, line 1) | (1, 4, "f\'{a b}\'", 1, 7)'
+ast "f'{a b}'" -> 'SyntaxError invalid syntax. Perhaps you forgot a comma? (<no file>, line 1) | (1, 4, "f\'{a b}\'", 1, 7)'
+compile "f'{a" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "f\'{a", 1, 0)'
+ast "f'{a" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "f\'{a", 1, 0)'
+compile "f'{a:" -> 'SyntaxError unterminated f-string literal (detected at line 1) (<no file>, line 1) | (1, 1, "f\'{a:", 1, 1)'
+ast "f'{a:" -> 'SyntaxError unterminated f-string literal (detected at line 1) (<no file>, line 1) | (1, 1, "f\'{a:", 1, 1)'
+compile "f'{a:{" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 6, "f\'{a:{", 1, 0)'
+ast "f'{a:{" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 6, "f\'{a:{", 1, 0)'
+compile "f'{}'" -> 'SyntaxError f-string: valid expression required before \'}\' (<no file>, line 1) | (1, 4, "f\'{}\'", 1, 5)'
+ast "f'{}'" -> 'SyntaxError f-string: valid expression required before \'}\' (<no file>, line 1) | (1, 4, "f\'{}\'", 1, 5)'
+compile "f'{a +}'" -> 'SyntaxError f-string: expecting \'=\', or \'!\', or \':\', or \'}\' (<no file>, line 1) | (1, 6, "f\'{a +}\'", 1, 7)'
+ast "f'{a +}'" -> 'SyntaxError f-string: expecting \'=\', or \'!\', or \':\', or \'}\' (<no file>, line 1) | (1, 6, "f\'{a +}\'", 1, 7)'
+compile "t'{" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "t\'{", 1, 0)'
+ast "t'{" -> 'SyntaxError \'{\' was never closed (<no file>, line 1) | (1, 3, "t\'{", 1, 0)'
+compile '(a, b' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a, b', 1, 0)"
+ast '(a, b' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a, b', 1, 0)"
+compile '(a b' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a b', 1, 0)"
+ast '(a b' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a b', 1, 0)"
+compile '[a b' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 1, '[a b', 1, 0)"
+ast '[a b' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 1, '[a b', 1, 0)"
+compile '{a b' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{a b', 1, 0)"
+ast '{a b' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{a b', 1, 0)"
+compile '{a: b c' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{a: b c', 1, 0)"
+ast '{a: b c' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{a: b c', 1, 0)"
+compile 'f(a b' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a b', 1, 0)"
+ast 'f(a b' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a b', 1, 0)"
+compile 'f(a, b' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a, b', 1, 0)"
+ast 'f(a, b' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a, b', 1, 0)"
+compile 'f(a=' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a=', 1, 0)"
+ast 'f(a=' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a=', 1, 0)"
+compile 'f(**' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(**', 1, 0)"
+ast 'f(**' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(**', 1, 0)"
+compile 'f(a for a in b, c' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a for a in b, c', 1, 0)"
+ast 'f(a for a in b, c' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a for a in b, c', 1, 0)"
+== exec: the text of an earlier line
+'(1 +\n2' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1 +', 1, 0)"
+'(1 +\n2\n' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1 +', 1, 0)"
+'x = [\n1,\n2' -> "SyntaxError '[' was never closed (<no file>, line 1) | (1, 5, 'x = [', 1, 0)"
+'f(a,\n  b c\n' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a,', 1, 0)"
+'x = {1:\n2\n' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 5, 'x = {1:', 1, 0)"
+== eval and literal_eval
+eval '1 +' -> "SyntaxError invalid syntax (<string>, line 1) | (1, 0, '1 +', 1, 0)"
+literal_eval '1 +' -> "SyntaxError invalid syntax (<unknown>, line 1) | (1, 0, '1 +', 1, 0)"
+eval ' 1 +' -> "SyntaxError invalid syntax (<string>, line 1) | (1, 0, '1 +', 1, 0)"
+literal_eval ' 1 +' -> "SyntaxError invalid syntax (<unknown>, line 1) | (1, 0, '1 +', 1, 0)"
+eval 'x.' -> "SyntaxError invalid syntax (<string>, line 1) | (1, 0, 'x.', 1, 0)"
+literal_eval 'x.' -> "SyntaxError invalid syntax (<unknown>, line 1) | (1, 0, 'x.', 1, 0)"
+eval '(1' -> "SyntaxError '(' was never closed (<string>, line 1) | (1, 1, '(1', 1, 0)"
+literal_eval '(1' -> "SyntaxError '(' was never closed (<unknown>, line 1) | (1, 1, '(1', 1, 0)"
+eval 'x y' -> "SyntaxError invalid syntax (<string>, line 1) | (1, 3, 'x y', 1, 4)"
+literal_eval 'x y' -> "SyntaxError invalid syntax (<unknown>, line 1) | (1, 3, 'x y', 1, 4)"
+eval '' -> "SyntaxError invalid syntax (<string>, line 0) | (0, 0, '', 0, 0)"
+literal_eval '' -> "SyntaxError invalid syntax (<unknown>, line 0) | (0, 0, '', 0, 0)"
+eval "'a" -> 'SyntaxError unterminated string literal (detected at line 1) (<string>, line 1) | (1, 1, "\'a", 1, 1)'
+literal_eval "'a" -> 'SyntaxError unterminated string literal (detected at line 1) (<unknown>, line 1) | (1, 1, "\'a", 1, 1)'
+eval '1 +\n' -> "SyntaxError invalid syntax (<string>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+literal_eval '1 +\n' -> "SyntaxError invalid syntax (<unknown>, line 1) | (1, 4, '1 +\\n', 1, 5)"
+eval "'\\d' +" -> 'SyntaxError invalid syntax (<string>, line 1) | (1, 0, "\'\\\\d\' +", 1, 0)' ('"\\d" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\\\d"? A raw string is also an option.', 1)
+literal_eval "'\\d' +" -> 'SyntaxError invalid syntax (<unknown>, line 1) | (1, 0, "\'\\\\d\' +", 1, 0)' ('"\\d" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\\\d"? A raw string is also an option.', 1)
+eval "'\\d'" -> 'ok' ('"\\d" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\\\d"? A raw string is also an option.', 1)
+literal_eval "'\\d'" -> 'ok' ('"\\d" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\\\d"? A raw string is also an option.', 1)
+== a str subclass as the filename
+'m (f.py, line 1)'
+'m (f.py)'
+'m (, line 2)'
+'m (, line 3)'
+'m (line 1)'

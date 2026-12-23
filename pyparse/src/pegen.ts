@@ -91,7 +91,7 @@ export abstract class BaseParser {
   /** sys.get_int_max_str_digits() (0: no limit), which CPython's parser applies to a decimal int literal. */
   int_max_str_digits: number;
 
-  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; bareEnd?: boolean } = {}) {
     this.tok = new TokState(source, opts);
     this.warn = opts.warn ?? null;
     this.interactive = !!opts.interactive;
@@ -397,14 +397,15 @@ export abstract class BaseParser {
     const lines = (this.lines ??= this.tok.source.split("\n"));
     const l = lines[lineno - 1];
     if (l === undefined) return "";
-    return l + (this.ownLineEnds && lineno === lines.length - 1 && this.tok.addedNewline ? "" : "\n");
+    // (the last line of a source left without a final newline, or whose newline the tokenizer added)
+    const bare = lineno === lines.length || (lineno === lines.length - 1 && this.tok.addedNewline);
+    return l + (this.ownLineEnds && bare ? "" : "\n");
   }
 
-  /** The text of line `lineno` (1-based) of the source, with its newline. */
+  /** The text of line `lineno` (1-based) of the source, without its newline, as CPython's
+   *  get_error_line_from_tokenizer_buffers gives it. */
   sourceLine(lineno: number): string {
-    const lines = this.tok.source.split("\n");
-    const l = lines[lineno - 1];
-    return l === undefined ? "" : l + (lineno < lines.length ? "\n" : "");
+    return this.tok.source.split("\n")[lineno - 1] ?? "";
   }
 }
 
