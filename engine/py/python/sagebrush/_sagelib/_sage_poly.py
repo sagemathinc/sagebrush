@@ -1566,7 +1566,8 @@ class Polynomial:
             TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Rational Field' and 'Finite Field of size 5'
         """
         ff = _sys.modules.get("_sage_ff")
-        if ff is None or not isinstance(other, (ff.IntegerMod, ff.FiniteFieldElement)):
+        # (by its type: isinstance would read an untrusted value's own __class__)
+        if ff is None or not issubclass(type(other), (ff.IntegerMod, ff.FiniteFieldElement)):
             return None
         F = other.parent()
         if self._ring._base is ZZ:
