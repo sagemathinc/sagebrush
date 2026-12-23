@@ -3260,7 +3260,8 @@ class _ObjectExpression(Expression):
         import operator
         a = self._value
         b = other._value if isinstance(other, _ObjectExpression) else other
-        if not isinstance(a, float) and (isinstance(b, int) or type(b) is type(a)):
+        # (an infinite float too: inf*2 is inf, as Sage's matrix entry)
+        if (not isinstance(a, float) or a - a != 0) and (isinstance(b, int) or type(b) is type(a)):
             f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
                  "div": operator.truediv, "pow": operator.pow}[op]
             return _ObjectExpression(f(b, a) if rev else f(a, b))
