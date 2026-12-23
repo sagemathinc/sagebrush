@@ -1662,6 +1662,7 @@ function roundCorners(segs, r) {
 //  behind; then a stealth's notch, or how a latex curves. arrows.meta's have an outline of the line's width as well)
 const HEADS = { latex: [3, 4, 2.06, 1.125, 0.817, 0.5, 0.123, 0.078, 0.663, 0.52], latex0: [2.8, 3, 0, 1.05, 1.125, 0, 0.267, 0.133, 0.7, 0.533],
   stealth: [3, 2.885, 1.42, 1.125, 0.5645, 1.615, 2.024, 2.376], stealth0: [2.24, 2.4, 0, 1.12, 1.2, 0, 1.4, 1.5], tri: [2.338, 2.618, 1, 1.35, 1.05, 0.5] };
+const SHARP = ' stroke-miterlimit="10"';   // (TeX's corners, sharper than SVG's own)
 function headPath(tip, legacy, lw, rev) {
   const [a, b, c, d, e, g, ...k] = HEADS[tip + legacy], B = a + b * lw, C = c * lw, H = d + e * lw;
   const P = (x, y) => fmtNum(rev ? x - B - g * lw : -x) + " " + fmtNum(y), Q = (x, y) => P(C + x * (B - C), y * H);
@@ -1687,7 +1688,7 @@ function markerSvg(id, tip, color, w, n, gap, op, rim, rev, seen) {
     bar: '<path d="M0 ' + f(-hw) + "L0 " + f(hw) + '"' + ink("stroke", op) + pen + ' stroke-linecap="square"/>',
   };
   // (its outline and its inside as see-through as each other: painted as one)
-  if (seen !== "-") shapes[tip] = '<path d="' + headPath(tip, seen, lw, rev) + '"' + (seen ? ink("fill", op) : (rim && rim !== op ? ink("fill", op) + ink("stroke", rim) : ink("fill", 1) + ink("stroke", 1) + ' opacity="' + f(+op) + '"') + pen + ' stroke-miterlimit="10"') + "/>";
+  if (seen !== "-") shapes[tip] = '<path d="' + headPath(tip, seen, lw, rev) + '"' + (seen ? ink("fill", op) : (rim && rim !== op ? ink("fill", op) + ink("stroke", rim) : ink("fill", 1) + ink("stroke", 1) + ' opacity="' + f(+op) + '"') + pen + SHARP) + "/>";
   let heads = "";
   for (let k = n - 1; k >= 0; k--) {
     const t = [k ? "translate(-" + f(k * gap) + " 0)" : "", rev && seen === "-" && "matrix(-1 0 0 1 " + f((tip === "tri" ? lw : 0) - back) + " 0)"].filter(Boolean).join(" ");
