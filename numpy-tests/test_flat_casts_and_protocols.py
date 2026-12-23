@@ -171,3 +171,84 @@ for name, f in {
     except Exception as e: r = type(e).__name__
     print(name, r)
     for x in log: print("   ", x)
+
+# ---- one item through .flat: bytes with NULs, a bytearray; ragged lists of NumPy scalars
+for dt in ("i8", "u1", "f8", "c16", "?", "U3"):
+    for v in (b"1\0", b"\0", b"", b" 1\0", bytearray(b"12"), bytearray(b"x"), bytearray(b"1.5"), bytearray(b"")):
+        show(f"flat item {dt} {v!r}", lambda: put(dt, 0, v))
+for v in ([[np.int64(-1)], 1], [1, [np.int64(-1)]], [np.complex128(1 + 2j), [1]], [[np.int64(1)], [2]],
+          [np.array([1, 2]), [3]], [[], []], [[[1], [2]], [[np.int64(3)], [4]]]):
+    for dt in ("u8", "i8", "f8"):
+        show(f"flat nested {dt} {v!r}", lambda: put(dt, "attr", v))
+
+
+# ---- an object whose __array__ gives strings, asked for a string dtype
+class Gives:
+    def __init__(s, v): s.v = v
+    def __array__(s, dtype=None, copy=None):
+        s.asked = (str(dtype) if dtype is not None else None, copy)
+        return s.v
+class Plain:
+    def __init__(s, v): s.v = v
+    def __array__(s): return s.v
+class Made:
+    def __array__(s, dtype=None, copy=None): return np.array([10, 2], dtype=dtype)
+text = np.array(["ab", "c"])
+for name, f in {"asarray": np.asarray, "asanyarray": np.asanyarray, "copy=None": lambda x, d: np.array(x, d, copy=None),
+                "copy=False": lambda x, d: np.array(x, d, copy=False), "array": np.array}.items():
+    for v in (text, text[::-1], np.array("ab"), np.array([1, 20])):
+        for d in ("U2", "U1", "U5", str, "U", None):
+            def run():
+                o = Gives(v)
+                r = f(o, d)
+                return r is v, r.dtype, r.tolist(), o.asked
+            show(f"{name} {v.dtype} {v.shape} {d}", run)
+            show(f"{name} {v.dtype} {v.shape} {d} plain", lambda: f(Plain(v), d).tolist())
+for d in (str, "U", "U3", np.str_, None):
+    show(f"made {d}", lambda: np.asarray(Made(), d))
+a = np.array(["0", "1", "2", "3"], "U2")
+a.flat = Gives(a[::-1])
+print(a)
+
+
+# ---- text += an object: nothing Python's + gives can be stored as text
+class Radd:
+    def __radd__(s, o): return "radd"
+for a in (np.array("x", "U4"), np.array(["x", "y"], "U4"), np.zeros((2, 2), "U2")):
+    for name, o in {"radd": Radd(), "None": None, "dict": {}, "bytes": b"a", "int": 1, "text": "q", "list": ["a", "b"][:a.ndim * 2],
+                    "with None": [None, "a"], "objects": [Radd(), Radd()], "object": object()}.items():
+        if a.ndim == 0 and name == "list":
+            continue
+        def run():
+            b = a.copy()
+            b += o
+            return b
+        show(f"{a.shape} += {name}", run)
+
+# ---- bounds broader than size are checked as they are drawn: a 64-bit dtype's whole parts, the others as given
+for low, high, size in (([1, 2], 2.7, ()), ([[2.7]], 2, (1,)), ([1, 2], 2.7, 1), ([1, 2], [3.5, 9.9], ()), ([1.9, 0], 2, ()),
+                        ([-1.5, 0], [5, 5], ()), ([-0.5, 0], [5, 5], ()), ([0, 0], [0, 1], ()), ([0, 0], [0, 0], ()),
+                        ([1, 300], [5, 500], ()), (0, [0, 6], ()), ([[1, 2]], 5, (2,)), ([[1], [2]], [5, 6, 7], 3)):
+    for dt in ("i8", "u8", "i4", "u1", "?"):
+        for end in (False, True):
+            def run():
+                g = np.random.default_rng(3)
+                return g.integers(low, high, size=size, dtype=dt, endpoint=end).tolist(), int(g.integers(10**9))
+            show(f"integers {low} {high} {size} {dt} {end}", run)
+        def run():
+            g = np.random.RandomState(3)
+            return g.randint(low, high, size=size, dtype=dt).tolist(), int(g.randint(10**9))
+        show(f"randint {low} {high} {size} {dt}", run)
+
+# ---- a function of numpy replaced while einsum, block or load is first used is not kept by them
+real = np.asarray
+np.asarray = lambda *a, **k: real([[9.0, 9.0]])
+try:
+    np.einsum("ij->i", [[1.0, 2.0]])
+    np.block([[np.ones(2)]])
+finally:
+    np.asarray = real
+print(np.einsum("ij->i", [[1.0, 2.0]]), np.block([[np.ones(2)]]))
+np.load
+del np.load
+print(hasattr(np, "load"), hasattr(np, "save"), "load" in dir(np), "save" in dir(np))

@@ -715,7 +715,7 @@ newBuiltinModule("_nprandom", (m) => {
     if (shape(size) === null) return binomial(g, N, pp, leg);
     return fill(size, "int64", () => binomial(g, N, pp, leg) as number);
   });
-  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean) => {
+  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean, only = false) => {
     if (size === null && name === "int64" && typeof low === "number" && typeof high === "number") {
       // (one draw in a range of 32 bits, at once)
       const rng = high - (endpoint ? 0 : 1) - low;
@@ -772,6 +772,8 @@ newBuiltinModule("_nprandom", (m) => {
       });
     each(check);
     checkOrder();
+    // (only: the bounds of a shape broader than the draws', checked and nothing drawn)
+    if (only) return null;
     each((lo, hi, k) => {
       if (bits === 64) out.data[k] = admitWide(exact(BigInt(lo), BigInt(hi) - adjust - BigInt(lo)), dt);
       else {

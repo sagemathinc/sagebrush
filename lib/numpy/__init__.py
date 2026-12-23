@@ -144,7 +144,7 @@ class generic:
         if dtype is ...:
             raise TypeError("astype() missing required argument 'dtype' (pos 1)")
         # (the casting rule checked as NumPy's scalar astype checks it, in its words)
-        if casting not in ("unsafe", "same_value", b"same_value") and not can_cast(self.dtype, _dtype_of(dtype), casting):
+        if casting != "unsafe" and casting not in ("same_value", b"same_value") and not can_cast(self.dtype, _dtype_of(dtype), casting):
             raise TypeError("Cannot cast scalar from %r to %r according to the rule %r" % (self.dtype, _dtype_of(dtype), casting))
         r = array(self).astype(dtype, order=order, casting=casting, subok=subok, copy=copy)
         r = r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
@@ -3061,15 +3061,15 @@ class ufunc:
         return _reduction_result(a, r, out)
 
     def _no_str_fold(self, a, out, method):
-        # (add of strings gives a longer string, so it has no reduction: NumPy's TypeError)
-        if self._op == "add" and a.dtype.kind == "U":
-            first = _one_out(out).dtype if out is not None else a.dtype
-            if first.kind == "U":
-                raise TypeError("the resolved dtypes are not compatible with add.%s. Resolved (%r, %r, dtype('<U%d'))"
-                                % (method, first, a.dtype, (first.itemsize + a.dtype.itemsize) // 4))
+        # (add of strings, a, gives a longer string, so it has no reduction: NumPy's TypeError)
+        first = _one_out(out).dtype if out is not None else a.dtype
+        if first.kind == "U":
+            raise TypeError("the resolved dtypes are not compatible with add.%s. Resolved (%r, %r, dtype('<U%d'))"
+                            % (method, first, a.dtype, (first.itemsize + a.dtype.itemsize) // 4))
 
     def _reduce(self, a, axis, dtype, out, keepdims, initial, where):
-        self._no_str_fold(a, out, "reduce")
+        if self._op == "add" and _np.is_text(a):
+            self._no_str_fold(a, out, "reduce")
         dtype_given = dtype is not None
         first = initial is None
         if first and out is None:
@@ -3444,7 +3444,8 @@ class ufunc:
     def _accumulate(self, a, axis, dtype, out):
         if a.ndim == 0:
             raise TypeError("cannot accumulate on a scalar")
-        self._no_str_fold(a, out, "accumulate")
+        if self._op == "add" and _np.is_text(a):
+            self._no_str_fold(a, out, "accumulate")
         if out is not None:
             # (computed in dtype if given, else in the loop both the input's and out's dtypes convert to, as NumPy's: a
             # float array into an int out accumulates in float, each result cast into out; an invalid conversion
@@ -9267,12 +9268,14 @@ def _same_value(a, dt):
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
     dtype = _array_dtype(dtype)
-    if casting in ("same_value", b"same_value"):
+    if casting == "unsafe":
+        pass
+    elif casting in ("same_value", b"same_value"):
         dtype = _np_dtype(dtype)
         _same_value(self, dtype)
         if self.dtype.kind == "c" and dtype.kind in "iuf":
             self = self.real  # (the warning given, the imaginary parts all 0)
-    elif casting != "unsafe":
+    else:
         dtype = _np_dtype(dtype)
         if not can_cast(self.dtype, dtype, casting=casting):
             raise TypeError(f"Cannot cast {'array data' if self.ndim else 'scalar'} from {self.dtype!r} to {dtype!r} according to the rule {casting!r}")
@@ -10257,6 +10260,7 @@ class poly1d:
 
 # (functions few programs call, in numpy._on_demand: imported at the first use of one)
 _ON_DEMAND = ("block", "einsum", "genfromtxt", "load", "loadtxt", "save", "savetxt")
+_unbound = _ON_DEMAND  # (until the first use of one)
 
 
 def __getattr__(name):
@@ -10268,18 +10272,21 @@ def __getattr__(name):
     if name == "dtypes":
         import numpy.dtypes
         return numpy.dtypes
-    if name in _ON_DEMAND:
+    global _unbound
+    if name in _unbound:
         import numpy._on_demand as m
-        # (all of them bound, so that this runs once)
+        # (all of them bound, once: one deleted afterwards stays deleted, as in NumPy)
+        g = globals()
         for n in _ON_DEMAND:
-            globals().setdefault(n, getattr(m, n))
-        return globals()[name]
+            g.setdefault(n, getattr(m, n))
+        _unbound = ()
+        return g[name]
     msg = f"module 'numpy' has no attribute {name!r}"
     raise _missing(msg, name, __name__)
 
 
 def __dir__():
-    return list(set(globals()) | {"polynomial", "dtypes", *_ON_DEMAND})
+    return list(set(globals()) | {"polynomial", "dtypes", *_unbound})
 
 
 # (so that `from numpy import *` gives polynomial and dtypes too, as NumPy's does: the public names, and the lazy ones)

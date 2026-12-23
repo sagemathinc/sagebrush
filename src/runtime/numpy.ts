@@ -1929,8 +1929,10 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   if (strOK && !isSeq(x) && !strLike(x) && !anyArray(x) && !(given && objSpec(dtype))) {
     const method = arrayMethod(x);
     if (method !== undefined) {
-      const spec = given ? anySpec(dtype) : null, y = viaArrayProtocol(x, spec, copyKw, true, method, false, [], true);
-      if (y instanceof StrArray) return (spec === null ? y : strAstype(y, spec)) as any;
+      // (str without a width: the method is asked for no dtype, as NumPy asks it, and its strings are the result)
+      const spec = given ? anySpec(dtype) : null, bare = spec instanceof StrDType && !spec.n;
+      const y = viaArrayProtocol(x, bare ? null : spec, copyKw, true, method, false, [], true);
+      if (y instanceof StrArray) return (spec === null || bare || (spec instanceof StrDType && spec.n === y.dt.n) ? y : strAstype(y, spec)) as any;
       if (y instanceof ObjArray) return (spec === null ? y : objAstype(y, spec)) as any;
       return (spec instanceof StrDType ? numToStr(y, spec) : asarray(y, spec)) as any;
     }
@@ -8541,13 +8543,15 @@ function directStrAdd(a: StrArray, b: StrArray, out: StrArray, order: string): b
 // Unicode add broadcasts the operands and reserves both field widths.
 // (a string array and one of another kind: numbers and bytes have no loop, NumPy's UFuncTypeErrors; Python objects are
 // added one pair at a time by Python's +, whose TypeError names the two types)
-function strAddOther(a: any, b: any): any {
+// (into: the text array an in-place + writes to, which no object result can be cast into)
+function strAddOther(a: any, b: any, into?: StrArray): any {
   const objs = [a, b].filter(isO), name = (x: any) => `dtype('${isS(x) ? x.dt.str.replace("=", "<") : x.dt.name}')`;
   if (!objs.length) ufuncTypeError(`ufunc 'add' did not contain a loop with signature matching types (${name(a)}, ${name(b)}) -> None`);
   if (objs.every((x) => x.size > 0 && x.data.every((v: any) => v instanceof Obj.PyBytes))) {
     const kind = (x: any) => (isO(x) ? `dtype('S${Math.max(1, ...x.data.map((v: Obj.PyBytes) => v.n))}')` : name(x));
     ufuncTypeError(`ufunc 'add' cannot use operands with types ${kind(a)} and ${kind(b)}`);
   }
+  if (into) ufuncTypeError(`Cannot cast ufunc 'add' output from dtype('O') to ${name(into)} with casting rule 'same_kind'`);
   const shape = broadcastShapes(a.shape, b.shape), out = objEmpty(shape);
   loop2(shape, bstrides(N(a), shape), a.offset, bstrides(N(b), shape), b.offset, (p, q, k) => {
     out.data[k] = O.add(elemObj(a, p), elemObj(b, q));
@@ -9874,9 +9878,31 @@ newBuiltinModule("_numpy", (m) => {
   // (a value stored through .flat into an integer array, as NumPy makes an array of it. Alone, a NumPy scalar is its
   // own 0-d array, cast; in a list it is one element: cast into an unsigned dtype, taken by int() into a signed one, a
   // complex one's real part either way, with the ComplexWarning. Anything else as it is)
+  // (a ragged list is left as it is, for the shape's error, before any element is cast)
+  const evenShape = (v: any): number[] | null => {
+    if (anyArray(v)) return v.shape;
+    if (!isSeq(v) || protocolSeq(v)) return [];
+    const items = seqItems(v);
+    let first: number[] | null = null;
+    for (const x of items) {
+      const s = evenShape(x);
+      if (s === null || (first !== null && (s.length !== first.length || s.some((n, i) => n !== first![i])))) return null;
+      first ??= s;
+    }
+    return [items.length, ...(first ?? [])];
+  };
+  const holdsNp = (v: any): boolean => {
+    if (!isSeq(v)) return npNumber(v);
+    if (protocolSeq(v)) return false;
+    for (const x of seqItems(v)) if (typeof x === "object" && x !== null && holdsNp(x)) return true;
+    return false;
+  };
   const flatItems = (dt: DType, v: any): any => {
-    if (isSeq(v)) return protocolSeq(v) ? v : seqItems(v).map((x: any) => (isSeq(x) ? flatItems(dt, x) : flatItem(dt, x)));
-    return npNumber(v) ? copy(operand(v).arr, dt) : v;
+    if (!holdsNp(v)) return v;
+    if (!isSeq(v)) return copy(operand(v).arr, dt);
+    if (evenShape(v) === null) return v;
+    const each = (l: any): any => (!isSeq(l) ? flatItem(dt, l) : protocolSeq(l) ? l : seqItems(l).map(each));
+    return each(v);
   };
   const npNumber = (v: any): boolean => v !== null && typeof v === "object" && !anyArray(v) && (pyScalar(v, true)?.dt ?? null) !== null;
   const flatItem = (dt: DType, v: any): any => {
@@ -9910,14 +9936,19 @@ newBuiltinModule("_numpy", (m) => {
         const fail = () => raise(T.ValueError, "Error setting single item of array.");
         if (isSeq(value) || (anyArray(value) && value.ndim)) fail();
         try {
-          if (isS(a)) strSetitem(new StrArray(a.dt, a.data, [1], [1], p), 0, value);
+          if (isS(a)) value instanceof Obj.PyByteArray ? fail() : strSetitem(new StrArray(a.dt, a.data, [1], [1], p), 0, value);
           else {
             if (value instanceof PyComplex && !a.dt.cplx && !isNpComplex(value)) fail();
+            // (a bytearray is one value here, int()'s or float()'s, never its buffer's items)
+            if (value instanceof Obj.PyByteArray) {
+              if (a.dt.cplx) fail();
+              value = Obj.callObj(a.dt.isInt ? T.int : T.float, [value]);
+            }
             value = a.dt.isInt ? flatItem(a.dt, value) : value;
             // (text of any type, bytes too: parsed, as np.array parses it into the dtype)
-            if (strLike(value) || (value instanceof Obj.PyBytes && !(value instanceof Obj.PyByteArray))) {
+            if (strLike(value) || value instanceof Obj.PyBytes) {
               const parsed = empty([], a.dt);
-              fill(parsed, text(value));
+              fill(parsed, value);
               value = parsed;
             }
             setitem(new NDArray(a.dt, a.data, [1], [1], p), 0, value);
@@ -10188,7 +10219,8 @@ newBuiltinModule("_numpy", (m) => {
       if (op === "add" && isS(o) && !isS(a)) return strAdd(a, o);
       if (op === "add" && isS(a)) {
         outWritable(a);
-        const r = strAdd(a, o);
+        const b: any = isS(o) ? o : fromPy(o, null, undefined, true);
+        const r = isS(b) ? strAdd(a, b) : strAddOther(a, b, a as any);
         if (isS(r) && r.ndim > a.ndim) raise(T.ValueError, "non-broadcastable output operand");
         strSetitem(a, Obj.Ellipsis, r);
         return a;
@@ -10454,7 +10486,10 @@ newBuiltinModule("_numpy", (m) => {
         raise(T.ValueError, NO_COPY_ERROR);
       }
       if (dtype !== null) dtype = anySpec(dtype);
-      obj = viaArrayProtocol(obj, dtype, false, true, method);
+      // (str without a width, and the strings' own width: as fromPy has them, the method's array itself)
+      const bare = dtype instanceof StrDType && !dtype.n;
+      obj = viaArrayProtocol(obj, bare ? null : dtype, false, true, method);
+      if (isS(obj) && dtype instanceof StrDType && (bare || dtype.n === obj.dt.n)) dtype = null;
     }
     if (anyArray(obj)) return arrayFromArray(obj, dtype, mode, order);
     const a = fromPy(obj, dtype, mode ?? undefined, true);
@@ -10954,6 +10989,7 @@ newBuiltinModule("_numpy", (m) => {
     return finish(r, axis, !!keepdims);
   });
   // (whether two arrays are views of one buffer: a reduction's out= over its operand, B74)
+  fn("is_text", (a: any) => isS(a));
   fn("same_data", (a: any, b: any) => a instanceof NDArray && b instanceof NDArray && a.data === b.data);
   // (whether out, of a reduction of a over the axes red, is laid out as NumPy allocates its result: its kept axes in
   // a's memory order, C-contiguous so, as the reduction models assume (lib/numpy's _out_like, B74))

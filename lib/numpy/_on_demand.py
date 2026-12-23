@@ -1,11 +1,8 @@
 """numpy's functions few programs call: np.einsum, np.block and the readers and writers of files. numpy.__getattr__
 imports this module at the first use of one of them, so that a start of numpy loads none of their code. They are numpy's
-own (their __module__ is "numpy"), written against its namespace."""
-from numpy import (
-    _ConversionWarning, _ConverterError, _builtins, _index_join, _np, _sum0, array, asarray, atleast_1d, atleast_2d,
-    bool, broadcast_to, complex128, concatenate, empty, float64, frombuffer, int64, multiply, reshape, result_type,
-    squeeze, transpose,
-)
+own (their __module__ is "numpy"), and read its names at each call, as they would there: a name replaced in numpy for a
+while (a test's patch) is not kept."""
+import numpy as np
 
 
 # NumPy 2.5.1, _core/shape_base.py (BSD-3-Clause, see NOTICE.md).
@@ -16,7 +13,7 @@ def _block_depth(arrays, path=()):
         raise TypeError(f"{_block_path(path)} is a tuple. Only lists can be used to arrange blocks, "
                         "and np.block does not allow implicit conversion from tuple to ndarray.")
     if not isinstance(arrays, list):
-        a = asarray(arrays)
+        a = np.asarray(arrays)
         return path, a.ndim, a.size
     if not arrays:
         return path + (None,), 0, 0
@@ -29,7 +26,7 @@ def _block_depth(arrays, path=()):
                              f"but there is an element at depth {len(leaf)} ({_block_path(leaf)})")
         if leaf[-1] is None:
             first = leaf
-        rank = _builtins.max(rank, dim)
+        rank = np._builtins.max(rank, dim)
     return first, rank, total
 
 
@@ -39,13 +36,13 @@ def _block_path(path):
 
 def _block_join(arrays, depth, rank):
     if not depth:
-        return array(asarray(arrays), ndmin=rank, copy=False)
-    return _index_join([_block_join(a, depth - 1, rank) for a in arrays], -depth)
+        return np.array(np.asarray(arrays), ndmin=rank, copy=False)
+    return np._index_join([_block_join(a, depth - 1, rank) for a in arrays], -depth)
 
 
 def _block_layout(arrays, depth, rank):
     if not depth:
-        a = array(asarray(arrays), ndmin=rank, copy=False)
+        a = np.array(np.asarray(arrays), ndmin=rank, copy=False)
         return a.shape, [((), a)]
     axis = rank - depth
     shape, pieces, offset = None, [], 0
@@ -65,32 +62,32 @@ def block(arrays):
     """Assemble nested lists of blocks, joining innermost lists on the last axis."""
     leaf, rank, total = _block_depth(arrays)
     if not leaf:
-        return array(arrays, copy=True)
+        return np.array(arrays, copy=True)
     if leaf[-1] is None:
         raise ValueError(f"List at {_block_path(leaf)} cannot be empty")
     depth = len(leaf)
-    rank = _builtins.max(rank, depth)
+    rank = np._builtins.max(rank, depth)
     # NumPy's crossover changes observable promotion: the slicing path
     # combines all leaf dtypes at once and casts each leaf directly.
     if depth * total <= 2 * 512 * 512:
         return _block_join(arrays, depth, rank)
     shape, pieces = _block_layout(arrays, depth, rank)
     dtypes = [a.dtype for _, a in pieces]
-    if _builtins.any(dt.kind in "OU" for dt in dtypes):
+    if np._builtins.any(dt.kind in "OU" for dt in dtypes):
         # The runtime implements string promotion in concatenate.
-        dt = concatenate([empty(0, t) for t in dtypes]).dtype
+        dt = np.concatenate([np.empty(0, t) for t in dtypes]).dtype
     else:
-        dt = result_type(*dtypes)
-    f = _builtins.all(a.flags.f_contiguous for _, a in pieces)
-    c = _builtins.all(a.flags.c_contiguous for _, a in pieces)
-    out = empty(shape, dtype=dt, order="F" if f and not c else "C")
+        dt = np.result_type(*dtypes)
+    f = np._builtins.all(a.flags.f_contiguous for _, a in pieces)
+    c = np._builtins.all(a.flags.c_contiguous for _, a in pieces)
+    out = np.empty(shape, dtype=dt, order="F" if f and not c else "C")
     for key, a in pieces:
         out[(Ellipsis,) + key] = a
     return out
 
 
 def einsum(subscripts, *operands, optimize=False):
-    ops = [asarray(o) for o in operands]
+    ops = [np.asarray(o) for o in operands]
     subscripts = subscripts.replace(" ", "")
     if "->" in subscripts:
         ins, out = subscripts.split("->")
@@ -124,14 +121,14 @@ def einsum(subscripts, *operands, optimize=False):
         # takes them; one, or every letter kept: its plain einsum. Not complex operands: NumPy's matmul runs
         # OpenBLAS's zgemv/cgemv for them, which Sagebrush's complex matmul does not follow; they keep the products
         # and sums below, as before)
-        if len(ops) == 2 and _builtins.all(op.dtype.kind in "biuf" for op in ops):
+        if len(ops) == 2 and np._builtins.all(op.dtype.kind in "biuf" for op in ops):
             a_term, b_term = ins.split(",")
             return _bmm_einsum(b_term + "," + a_term + "->" + out, ops[1], ops[0])
         # (three or more operands, a letter summed: NumPy's path of contractions (einsum_path's greedy or optimal,
         # its memory limit the largest operand or output), each pair by bmm_einsum and any other step by its plain
         # einsum, so each intermediate, and the result, are laid out as NumPy's. Not complex operands, as above)
         path = _einsum_opt_path(ins, out, sizes, ops, optimize)
-        if path is not None and _builtins.all(op.dtype.kind in "biuf" for op in ops):
+        if path is not None and np._builtins.all(op.dtype.kind in "biuf" for op in ops):
             terms, pending = ins.split(","), list(ops)
             for num, inds in enumerate(path):
                 inds = tuple(sorted(inds, reverse=True))
@@ -163,7 +160,7 @@ def einsum(subscripts, *operands, optimize=False):
     for i, c in enumerate(out):
         if c in out[i + 1:]:
             raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
-        if not _builtins.any(c in spec for spec in ins):
+        if not np._builtins.any(c in spec for spec in ins):
             raise ValueError("einstein sum subscripts string included output subscript '%s' which never appeared in "
                              "an input" % c)
     # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
@@ -187,7 +184,7 @@ def einsum(subscripts, *operands, optimize=False):
             # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
             # going through, read-only where it is; where letters are summed or operands multiplied, the sums run
             # over the view's strides, as NumPy's)
-            op = _np.diagonal_view(op, i, j)
+            op = np._np.diagonal_view(op, i, j)
             spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
         ins[k], ops[k] = spec, op
     # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
@@ -204,15 +201,15 @@ def einsum(subscripts, *operands, optimize=False):
     letters = sorted(dims)
     # (the products and sums in the operands' common dtype, as NumPy's: a bool or narrow integer is not widened; an
     # operand already of it is used as it is, so a lone operand's result stays a view of it; strings are not numbers)
-    numeric = _builtins.all(op.dtype.kind in "biufc" for op in ops)
-    common = result_type(*ops) if numeric else None
+    numeric = np._builtins.all(op.dtype.kind in "biufc" for op in ops)
+    common = np.result_type(*ops) if numeric else None
     # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
     # size; nothing is cast or multiplied)
     # (not for a lone operand only viewed, no letter summed: that stays a view, read-only where it is, as NumPy's)
     viewed = len(ops) == 1 and set(out) == set(ins[0]) and (common is None or ops[0].dtype == common)
-    if numeric and not viewed and _builtins.any(op.size == 0 for op in ops):
+    if numeric and not viewed and np._builtins.any(op.size == 0 for op in ops):
         # (laid out as NumPy's einsum allocates its output: its axes in the iterator's order)
-        return _np.einsum_zeros(ops, ",".join(ins) + "->" + out, common)
+        return np._np.einsum_zeros(ops, ",".join(ins) + "->" + out, common)
     # (float and complex: NumPy's sums of products, in its iterator's order and its kernels' (einsum_sop); the result
     # laid out as NumPy allocates it. Not an optimized einsum of three or more operands, whose path of pairwise
     # contractions is not followed here, nor an optimized complex one of two, whose matmul is zgemv's or cgemv's:
@@ -222,27 +219,27 @@ def einsum(subscripts, *operands, optimize=False):
     summed_before = optimize and ((len(ops) > 2 and set(out) != set(letters)) or (len(ops) == 2 and common is not None
                                                                                    and common.kind == "c"))
     if numeric and not viewed and common.kind in "fc" and not summed_before:
-        return _np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
+        return np._np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
     acc = None
     for spec, op in zip(ins, ops):
         if numeric and op.dtype != common:
             op = op.astype(common)
-        o = transpose(op, [spec.index(c) for c in letters if c in spec])
+        o = np.transpose(op, [spec.index(c) for c in letters if c in spec])
         o = o.reshape([o.shape[[c for c in letters if c in spec].index(c)] if c in spec else 1 for c in letters])
         acc = o if acc is None else acc * o
     summed = tuple(i for i, c in enumerate(letters) if c not in out)
     if summed:
-        acc = broadcast_to(acc, tuple(dims[c] for c in letters))
-    r = asarray((_sum0(acc, axis=summed, dtype=common) if common is not None else _sum0(acc, axis=summed)) if summed else acc)
+        acc = np.broadcast_to(acc, tuple(dims[c] for c in letters))
+    r = np.asarray((np._sum0(acc, axis=summed, dtype=common) if common is not None else np._sum0(acc, axis=summed)) if summed else acc)
     remaining = [c for c in letters if c in out]
     if remaining:
-        r = transpose(r, [remaining.index(c) for c in out])
+        r = np.transpose(r, [remaining.index(c) for c in out])
     # (a result computed, not a lone operand's view: a fresh array owning its data, laid out as NumPy's einsum
     # allocates it)
     if not viewed and numeric and not summed_before:
-        r = _np.einsum_laid(r, ops, ",".join(ins) + "->" + out)
+        r = np._np.einsum_laid(r, ops, ",".join(ins) + "->" + out)
     if not viewed and r.base is not None and not summed_before:
-        r = _np.copy_k(r)
+        r = np._np.copy_k(r)
     return r if r.ndim else r[()]
 
 
@@ -260,7 +257,7 @@ def _einsum_opt_path(ins, out, sizes, ops, optimize):
     if isinstance(kind, (list, tuple)) and len(kind) and kind[0] == "einsum_path":
         return [tuple(p) for p in kind[1:]]
     if isinstance(kind, (list, tuple)) and len(kind) == 2 and isinstance(kind[0], str) \
-            and isinstance(kind[1], (int, float)) and not isinstance(kind[1], bool):
+            and isinstance(kind[1], (int, float)) and not isinstance(kind[1], np.bool):
         kind, limit = kind[0], int(kind[1])
     if kind not in ("greedy", "optimal"):
         return None
@@ -273,9 +270,9 @@ def _einsum_opt_path(ins, out, sizes, ops, optimize):
             n *= sizes[c]
         return n
     if limit is None:
-        limit = _builtins.max(size(t) for t in terms + [out])
+        limit = np._builtins.max(size(t) for t in terms + [out])
     def flops(contract, inner, nterms):
-        f = _builtins.max(1, nterms - 1)
+        f = np._builtins.max(1, nterms - 1)
         return size(contract) * (f + 1 if inner else f)
     def find(pos, isets):
         contract, remain, rest = set(), set(oset), []
@@ -302,8 +299,8 @@ def _einsum_opt_path(ins, out, sizes, ops, optimize):
             if results:
                 full = results
             else:
-                return _builtins.min(full, key=lambda x: x[0])[1] + [tuple(range(n - it))]
-        return _builtins.min(full, key=lambda x: x[0])[1]
+                return np._builtins.min(full, key=lambda x: x[0])[1] + [tuple(range(n - it))]
+        return np._builtins.min(full, key=lambda x: x[0])[1]
     _, _, removed, contract = find(range(n), sets)
     naive = flops(contract, removed, n)
     def parse(pos, isets, path_cost):
@@ -314,7 +311,7 @@ def _einsum_opt_path(ins, out, sizes, ops, optimize):
         cost = flops(contract, removed, len(pos))
         if path_cost + cost > naive:
             return None
-        return [(-(_builtins.sum(size(isets[p]) for p in pos) - nsize), cost), pos, nsets]
+        return [(-(np._builtins.sum(size(isets[p]) for p in pos) - nsize), cost), pos, nsets]
     combos = _it.combinations(range(n), 2)
     known, path, path_cost = [], [], 0
     for it in range(n - 1):
@@ -332,7 +329,7 @@ def _einsum_opt_path(ins, out, sizes, ops, optimize):
             if not known:
                 path.append(tuple(range(len(sets))))
                 break
-        best = _builtins.min(known, key=lambda x: x[0])
+        best = np._builtins.min(known, key=lambda x: x[0])
         bx, by = best[1]
         moved = []
         for cost, (x, y), csets in known:
@@ -394,16 +391,16 @@ def _bmm_einsum(eq, a, b):
         shape_b = [b.shape[b_term.index(ix)] if ix in b_term else 1 for ix in out]
         if desired_a != a_term:
             a = einsum(a_term + "->" + desired_a, a)
-        a = reshape(a, shape_a)
+        a = np.reshape(a, shape_a)
         if desired_b != b_term:
             b = einsum(b_term + "->" + desired_b, b)
-        b = reshape(b, shape_b)
+        b = np.reshape(b, shape_b)
         # (a ufunc's 0-d result is a scalar; the product laid out as NumPy's multiply allocates it, order 'K': its axes
         # in the iterator's order over the two operands' strides)
-        r = multiply(a, b)
+        r = np.multiply(a, b)
         if r.ndim < 2:
             return r if r.ndim else r[()]
-        return _np.einsum_laid(r, [a, b], out + "," + out + "->" + out)
+        return np._np.einsum_laid(r, [a, b], out + "," + out + "->" + out)
     singletons = [ix for ix in out if ix in singletons]
     desired_a = "".join(bat + a_keep + con)
     desired_b = "".join(bat + con + b_keep)
@@ -413,16 +410,16 @@ def _bmm_einsum(eq, a, b):
         b = einsum(b_term + "->" + desired_b, b)
     lgroups, rgroups, ogroups = ((bat, a_keep, con), (bat, con, b_keep), (bat, a_keep, b_keep)) if bat else \
         ((a_keep, con), (con, b_keep), (a_keep, b_keep))
-    if _builtins.any(len(g) != 1 for g in lgroups):
-        a = reshape(a, tuple(size(g) for g in lgroups))
-    if _builtins.any(len(g) != 1 for g in rgroups):
-        b = reshape(b, tuple(size(g) for g in rgroups))
-    ab = _np.matmul(a, b)
-    if _builtins.any(len(g) != 1 for g in ogroups) or singletons:
-        ab = reshape(ab, (1,) * len(singletons) + tuple(sizes[ix] for g in ogroups for ix in g))
+    if np._builtins.any(len(g) != 1 for g in lgroups):
+        a = np.reshape(a, tuple(size(g) for g in lgroups))
+    if np._builtins.any(len(g) != 1 for g in rgroups):
+        b = np.reshape(b, tuple(size(g) for g in rgroups))
+    ab = np._np.matmul(a, b)
+    if np._builtins.any(len(g) != 1 for g in ogroups) or singletons:
+        ab = np.reshape(ab, (1,) * len(singletons) + tuple(sizes[ix] for g in ogroups for ix in g))
     produced = "".join(singletons + bat + a_keep + b_keep)
     if produced != out:
-        ab = asarray(ab).transpose(tuple(produced.index(ix) for ix in out))
+        ab = np.asarray(ab).transpose(tuple(produced.index(ix) for ix in out))
     return ab
 
 
@@ -491,7 +488,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
         return _StrArray(items, shape, n)
     if kind not in _NPY_TYPES:
         raise ValueError("np.load: dtype %r is not supported" % descr)
-    a = frombuffer(body, dtype=(">" if order == ">" else "<") + kind if kind != "b1" else "bool", count=count)
+    a = np.frombuffer(body, dtype=(">" if order == ">" else "<") + kind if kind != "b1" else "bool", count=count)
     # (a writeable array of its own, as NumPy's load reads into one:
     # frombuffer's of bytes is read-only)
     a = a.copy()
@@ -502,7 +499,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
 
 def save(file, arr, allow_pickle=True, fix_imports=True):
     """Write an array in the .npy format (version 1.0, little-endian, C order)."""
-    a = asarray(arr)
+    a = np.asarray(arr)
     kinds = {v: k for k, v in _NPY_TYPES.items()}
     kind = kinds.get(str(a.dtype))
     if kind is None:
@@ -554,7 +551,7 @@ def _read_text(fname):
 
 
 def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", footer="", comments="# ", encoding=None):
-    X = asarray(X)
+    X = np.asarray(X)
     X = X.reshape(-1, 1) if X.ndim == 1 else X
     lines = []
     # every line of a multiline header/footer is a comment (never data)
@@ -611,12 +608,12 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
     if not rows:
         import warnings
         warnings.warn(f'loadtxt: input contained no data: "{fname}"', UserWarning, stacklevel=2)
-    a = array(rows, dtype=dtype)
+    a = np.array(rows, dtype=dtype)
     # NumPy: squeeze extra dimensions, then at least ndmin of them
     if a.ndim > ndmin:
-        a = squeeze(a)
+        a = np.squeeze(a)
     if a.ndim < ndmin:
-        a = atleast_1d(a) if ndmin == 1 else atleast_2d(a).T
+        a = np.atleast_1d(a) if ndmin == 1 else np.atleast_2d(a).T
     return a.T if unpack else a
 
 
@@ -727,7 +724,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if not fields:
             continue
         rows.append((k + 1, [f.strip() for f in fields]))
-    found = _builtins.bool(rows)
+    found = np._builtins.bool(rows)
     if skip_footer > 0:
         rows = rows[:-skip_footer] if skip_footer < len(rows) else []
     if not rows:
@@ -735,7 +732,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if not found:
             import warnings
             warnings.warn('genfromtxt: Empty input file: "%s"' % (fname,), UserWarning, stacklevel=2)
-        a = array([], dtype=float if dtype is None else dtype)
+        a = np.array([], dtype=float if dtype is None else dtype)
         if ndmin == 2:
             a = a.reshape((0, 1))
         return a.T if unpack else a
@@ -761,7 +758,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if invalid_raise:
             raise ValueError(msg)
         import warnings
-        warnings.warn(_ConversionWarning(msg), stacklevel=2)
+        warnings.warn(np._ConversionWarning(msg), stacklevel=2)
     # (usecols as NumPy normalizes it: a negative column counted from the end of the first row)
     cols = [c + ncols if c < 0 else c for c in usecols] if usecols is not None else list(range(ncols))
     width = len(cols)
@@ -825,7 +822,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             except (TypeError, ValueError):
                 return None
         try:
-            d = asarray(v).dtype
+            d = np.asarray(v).dtype
         except Exception:
             return None
         return d if d.kind in "biufc" else None
@@ -842,7 +839,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                     f(t)
                 except ValueError:
                     if t.strip() not in missings[j]:
-                        raise _ConverterError("Converter #%i is locked and cannot be upgraded: (occurred line #%i for value '%s')" % (j, i + 1 + skip_header, t)) from None
+                        raise np._ConverterError("Converter #%i is locked and cannot be upgraded: (occurred line #%i for value '%s')" % (j, i + 1 + skip_header, t)) from None
 
         def col_type(j):
             if j in locked:
@@ -851,7 +848,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                 d = conv_dtype(j)
                 if d is None:
                     raise NotImplementedError("genfromtxt with dtype=None and a converter whose values aren't numbers: object arrays from genfromtxt are not supported by sagebrush's numpy yet")
-                if _builtins.any(r[j].strip() in missings[j] for r in kept):
+                if np._builtins.any(r[j].strip() in missings[j] for r in kept):
                     raise NotImplementedError("genfromtxt with dtype=None and a missing value in a converter's column: structured arrays are not supported by sagebrush's numpy yet")
                 return d
             vals = [r[j] for r in kept if r[j] not in missings[j]]
@@ -862,7 +859,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                     return True
                 except ValueError:
                     return False
-            return int64 if ok(int) else float64 if ok(float) else complex128 if ok(lambda t: complex(t.replace("i", "j"))) else "U"
+            return np.int64 if ok(int) else np.float64 if ok(float) else np.complex128 if ok(lambda t: complex(t.replace("i", "j"))) else "U"
         types = [col_type(j) for j in range(width)]
         if "U" in types:
             raise NotImplementedError("genfromtxt with dtype=None and text fields: string arrays are not supported by sagebrush's numpy yet")
@@ -916,9 +913,9 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                     raise ValueError("Cannot convert string '%s'" % t)
                 row.append(fills[j])
         out.append(row)
-    a = squeeze(array(out, dtype=dtype))
+    a = np.squeeze(np.array(out, dtype=dtype))
     if a.ndim < ndmin:
-        a = atleast_1d(a) if ndmin == 1 else atleast_2d(a)
+        a = np.atleast_1d(a) if ndmin == 1 else np.atleast_2d(a)
     return a.T if unpack else a
 
 

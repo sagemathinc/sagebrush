@@ -71,17 +71,6 @@ def _bsize(size, *params):
     return size
 
 
-def _check_bounds(low, high, dt, endpoint):
-    lo, hi = (0, 1) if dt.kind == "b" else (_np.iinfo(dt).min, _np.iinfo(dt).max)
-    if _np.any(_np.asarray(low) < lo):
-        raise ValueError("low is out of bounds for " + dt.name)
-    if _np.any(_np.asarray(high) > (hi if endpoint else hi + 1)):
-        raise ValueError("high is out of bounds for " + dt.name)
-    if _np.any(_np.asarray(low) > high if endpoint else _np.asarray(low) >= high):
-        zero = isinstance(low, int) and low == 0
-        raise ValueError(("high < 0" if endpoint else "high <= 0") if zero else "low > high" if endpoint else "low >= high")
-
-
 def _integers(g, low, high, size, dtype, lemire, endpoint):
     if (dtype is int or dtype is _np.int64) and type(low) is int and (high is None or type(high) is int) \
             and (size is None or type(size) is int and size > 0):
@@ -109,7 +98,8 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
         # shape, the draws use its first places in order, and every bound is still checked)
         full = _np.broadcast_shapes(tuple(shape), *shapes)
         if full != tuple(shape):
-            _check_bounds(low, high, dt, endpoint)
+            _r.bounded(g, *(x if isinstance(x, int) else _np.broadcast_to(x, full) for x in (low, high)), list(full), lemire,
+                       dt.name, bool(endpoint), True)
         def bound(x):
             if isinstance(x, int):
                 return x
