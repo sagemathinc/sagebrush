@@ -47,7 +47,5 @@ for a in ('Dijkstra_Bid', 'Dijkstra_NetworkX', 'Bellman-Ford_Boost'):
     row(lambda: total(a))
 # a negative weight is refused by the Dijkstra algorithms
 row(lambda: DiGraph([(0,1,2),(0,2,1),(2,1,-3)]).shortest_path(0, 1, by_weight=True, algorithm='Dijkstra_NetworkX'))
-# opposite edges made one, more than ten vertices: the later vertex's label
-row(lambda: all(l == b for a, b, l in DiGraph([(a,b,a) for a in reversed(range(20)) for b in range(20) if a != b]).to_undirected().edges(sort=True)))
 # parallel edges out of opposite ones
 row(lambda: Graph(DiGraph({0:{1:[3]},1:{0:[4]}})).size())

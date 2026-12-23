@@ -58,6 +58,55 @@ _NO_DEFAULT_WEIGHT = object()
 _IGNORED_OPTIONS = {"data_structure", "vertex_labels", "sparse"}
 
 
+class _Order:
+    """The order in which Sage goes through a graph's vertices, found from its
+    answers: it decides relabel()'s numbers and which of two opposite edges
+    gives an undirected edge its label.
+
+    Every vertex has a place 0, 1, ...: an integer that is smaller than the
+    room there is has its own number, if that is free; any other vertex has the
+    first free place, and a name. The room is doubled when it is full. The
+    vertices with a name come first, as they were added, then the others by
+    number. After a relabeling every vertex has a name."""
+
+    def __init__(self, vertices=(), room=10):
+        self.room, self.place, self.vertex, self.named, self.free = room, {}, {}, {}, 0
+        self.whole = (int, type(_sa().Integer(0)))
+        for v in vertices:
+            self.add(v)
+
+    def add(self, v):
+        if v in self.place:
+            return
+        if len(self.vertex) >= self.room:
+            self.room *= 2
+        if isinstance(v, self.whole) and 0 <= v < self.room and v not in self.vertex:
+            k = int(v)
+        else:
+            while self.free in self.vertex:
+                self.free += 1
+            k = self.free
+            self.named[v] = True
+        self.place[v], self.vertex[k] = k, v
+
+    def remove(self, v):
+        k = self.place.pop(v)
+        del self.vertex[k]
+        self.named.pop(v, None)
+        self.free = min(self.free, k)
+
+    def relabel(self, perm):
+        self.named = {perm[v]: True for v in self.vertices()}
+        self.vertex = {k: perm[v] for k, v in self.vertex.items()}
+        self.place = {v: k for k, v in self.vertex.items()}
+
+    def vertices(self):
+        return [*self.named, *(v for v in self.by_place() if v not in self.named)]
+
+    def by_place(self):
+        return [self.vertex[k] for k in sorted(self.vertex)]
+
+
 class GenericGraph:
     """Common code of Graph and DiGraph.
 
@@ -69,6 +118,7 @@ class GenericGraph:
 
     _directed = False
     _multi = False       # input as of a multigraph (lists of labels): edge_label() is a list, a parallel edge is refused
+    _places = None       # the vertices' _Order, once it is needed
     _hash_labels = None  # whether the labels count in the hash (None: in a weighted graph)
 
     def __init__(self, data=None, name=None, loops=None, multiedges=None, weighted=None, format=None, **kwds):
@@ -98,12 +148,18 @@ class GenericGraph:
             if self._hash_labels is None:
                 self._hash_labels = data._hash_labels
             self._multi = data._multi and multiedges is None
+            order, room = data._own_order(), max(10, len(data._adj))
+            if data._directed and not self._directed:
+                # (Sage makes a digraph of the undirected edges in between)
+                self._places = _Order(_Order(order).vertices(), room)
+            else:
+                self._places = _Order(order, room if self._directed == data._directed else 10)
             # (_put, not add_edge: a vertex None stays the vertex None)
             for v in data._adj:
                 self._put_vertex(v)
             if data._directed and not self._directed:
-                # (of two opposite edges, the one from the later vertex gives the label)
-                for u in data._own_order():
+                # (of two opposite edges, the one from the vertex later in the order gives the label)
+                for u in order:
                     for v, l in data._adj[u].items():
                         self._put(u, v, l)
             else:
@@ -131,16 +187,25 @@ class GenericGraph:
         G._multi, G._hash_labels = self._multi, self._hash_labels
         return G
 
-    def _own_order(self):
-        """The vertices in the order that relabel() numbers them, as Sage's:
-        integers >= 0 in increasing order, after any others in the order they
-        were added."""
-        whole = (int, type(_sa().Integer(0)))
-        ints = [v for v in self._adj if isinstance(v, whole) and v >= 0]
-        if len(ints) == len(self._adj):
-            return sorted(ints)
-        of = set(ints)
-        return [v for v in self._adj if v not in of] + sorted(ints)
+    def _own_order(self, by_place=False):
+        """The vertices in Sage's order (_Order), or by their places in it."""
+        order = self._ordered()
+        vs = order.vertices()
+        if self._immutable:
+            # (an immutable graph is stored anew, sorted if its vertices can be)
+            try:
+                return sorted(vs)
+            except TypeError:
+                return vs
+        return order.by_place() if by_place else vs
+
+    def _ordered(self):
+        if self._places is None:
+            self._places = _Order()
+        if len(self._places.place) < len(self._adj):
+            for v in self._adj:
+                self._places.add(v)
+        return self._places
 
     def is_immutable(self):
         """Whether the graph is immutable (and so hashable).
@@ -431,6 +496,7 @@ class GenericGraph:
             self._drop(v, w, None)
         for u in list(self._in.get(v, {})):
             self._drop(u, v, None)
+        self._ordered().remove(v)
         del self._adj[v]
         self._in.pop(v, None)
 
@@ -548,7 +614,7 @@ class GenericGraph:
         as_met = not sort_vertices and not self._directed
         if as_met:
             among = set(at)
-            at = [v for v in self._own_order() if v in among]
+            at = [v for v in self._own_order(by_place=True) if v in among]
         for u in at:
             for v, l in self._adj[u].items():
                 if not self._directed:
@@ -1182,6 +1248,7 @@ class GenericGraph:
 
         def renamed(adj):
             return {perm[v]: {perm[w]: l for w, l in adj[v].items()} for v in order}
+        self._places.relabel(perm)
         self._adj, self._in = renamed(self._adj), renamed(self._in)
         if self._pos is not None:
             self._pos = {perm[v]: p for v, p in self._pos.items() if v in perm}
@@ -1803,6 +1870,7 @@ class DiGraph(GenericGraph):
             D._put_vertex(v)
         for u, v, l in self.edges(sort=False):
             D._put(v, u, l)
+        D._places = _Order(self._own_order())
         D._immutable = self._immutable
         return D
 
