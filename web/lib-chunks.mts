@@ -24,6 +24,7 @@
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.spatial and scipy.signal are mod-scipy-special,
 // mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
+// matplotlib._colorbar is mod-matplotlib-colorbar;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
@@ -144,6 +145,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
   // neither's users fetch the other)
   if (path === "numpy/_ufunc_loops.py") return "mod-numpy-ufunc-loops";
+  // (matplotlib._colorbar, imported by a figure's first colorbar: a group of its own, mod-matplotlib-colorbar, so that a
+  // plot without one doesn't fetch it with matplotlib's other lazy files (mod-matplotlib))
+  if (path === "matplotlib/_colorbar.py") return "mod-matplotlib-colorbar";
   return modGroup(top);
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
