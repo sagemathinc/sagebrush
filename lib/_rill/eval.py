@@ -60,18 +60,21 @@ for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
 # not one: R has no function of that name, ??x is ? of ?x)
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
 # (array(, 2) is array(NA, 2), setNames(, x) is setNames(x, x), and subset(d, , b) leaves the condition out: R 4.5.3)
-EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
+EMPTY_ARGS = {"[", "[[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py; pretty and
 # .pretty force x first, and with no finite value nothing else: .pretty(NA, n = stop("x")) is NULL, pretty.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
-                 "pretty", ".pretty"}
+                 "pretty", ".pretty",
+                 # (grouping, group.py)
+                 "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
 LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
-LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
+# (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
@@ -84,6 +87,9 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
+# (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)
+SUBSCRIPTS = ("[", "[[")
+_FORCES_SUBSCRIPT = frozenset(("Date", "factor", "difftime"))
 # (a context that is a call inside R's own code: the message is given without a call)
 INSIDE_R = object()
 
@@ -383,6 +389,8 @@ class RError(Exception):
         self.call = call
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
+        # (True: shown with no call inside a function too, where R names a call in its own code: dates.py)
+        self.bare = False
         self.contextualized = self.outside = False
         # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
         self.scipen = None
@@ -788,6 +796,8 @@ class Session:
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
                             expr, mode = self._arg(e, order[i]), "eval"
+                            if type(expr) is Sym and e.fn.name in SUBSCRIPTS and self._no_subscript(expr, done[0][1]):
+                                expr = MISSING
                             continue
                         if order != list(range(len(e.args))):
                             done = _in_call_order(e, order, done)
@@ -885,6 +895,27 @@ class Session:
             self.depth = depth0
             self._eval_level -= 1
             self.stacks.pop()
+
+    def _no_subscript(self, symbol, x):
+        """Whether x[symbol] is x[]: symbol is a formal of the function running that got no argument, or got one that
+        is such a formal of its caller (R 4.5.3: f <- function(x, i) x[i]; f(1:3) is 1 2 3).  Where x's class has a
+        method, a data frame's apart, the method forces it, an error."""
+        if getattr(x, "attrs", None) and "class" in x.attrs and _FORCES_SUBSCRIPT.intersection(x.attrs["class"].data):
+            return False
+        name, frame, seen = symbol.name, self.frame, set()
+        while frame is not None and (frame, name) not in seen:
+            seen.add((frame, name))
+            value, k = frame.bindings.get(name), _dot_index(name)
+            if k:
+                # (..2 past the last argument is missing too)
+                dots = self._dots(frame)
+                value = None if dots is None else dots[k - 1][1] if k <= len(dots) else MISSING
+            if value is MISSING:
+                return True
+            if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
+                return False
+            name, frame = value.expr.name, value.env
+        return False
 
     def _arg(self, e, i):
         return e.args[i][1]
@@ -1230,7 +1261,7 @@ class Session:
         err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and not err.callless and self.frame is not None and not self.frame.left and self._running(self.frame):
+        if err.call is None and not err.callless and not err.bare and self.frame is not None and not self.frame.left and self._running(self.frame):
             err.call = self.frame.call
         masked = self._masked(konts)
         frames = []
@@ -1542,7 +1573,8 @@ class Session:
                 # ($'s name is taken as written, never evaluated: x$y <- v names the column y)
                 st["args"].append((None, chr_([_dollar_name(a)])))
                 continue
-            if a is MISSING:
+            if a is MISSING or st["levels"][k].fn.name in SUBSCRIPTS and (
+                    a is EMPTY_DOT or type(a) is Sym and self._no_subscript(a, st["objs"][k])):
                 st["args"].append((st["levels"][k].args[j][0], MISSING))
                 continue
             st["at"] = (k, j)
@@ -1670,7 +1702,7 @@ class Session:
         if name in ("with", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
-        args = self._expand_dots(e.args, builtin=True)
+        args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN";
             # and the expanded call keeps the call as written, which an error raised while its arguments run names:
@@ -1709,7 +1741,10 @@ class Session:
                         break
             check = self.preflight.get(name)
             if check is not None:
-                check(e, plan)
+                if getattr(check, "with_session", False):
+                    check(e, plan, self)
+                else:
+                    check(e, plan)
             if sig is not None:
                 from .args import check_required
                 check_required(e, sig, plan)
@@ -1917,7 +1952,17 @@ class Session:
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
-                _array_checked(self, f, e)
+                if _array_checked(self, f, e, v):
+                    from .group import one_extent_call
+                    f, args = one_extent_call(self, f, e, args)
+                    break
+            elif (type(v) is RVector or type(v) is RList) and v.attrs and (
+                    "dim" in v.attrs and ("call" in v.attrs or type(v) is RList and len(v.attrs["dim"].data) == 1) or
+                    "levels" in v.attrs and v.attrs["levels"].data[-1:] == [None]):
+                # (by()'s value, a list of one dimension, a factor with an NA level: group.py)
+                from .group import one_extent_call
+                f, args = one_extent_call(self, f, e, args)
+                break
         before = len(self.warnings)
         # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN among them:
         # while its body runs, _context_call leaves them call-less for it)
@@ -1936,6 +1981,12 @@ class Session:
                 shown = getattr(e, "alias", None) or getattr((getattr(e, "shown", None) or e).fn, "name", None)
                 err.frames = [shown] if shown is not None else None
             raise
+        except NotSupported as refusal:
+            # (a builtin that takes vectors, given a list: R's result or error for one, listops.py)
+            if not any(isinstance(v, RList) for _, v in args):
+                raise
+            from .listops import operand
+            return operand(self, name, f, e, args, before, refusal)
         finally:
             if body:
                 self._bodies.pop()
@@ -2169,6 +2220,10 @@ def _argument_order(name, sig, plan, count):
             if name == "stop" and plan.count(None) > 1:
                 fs = ("call.", "...", "domain")
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
+        if name == "cat":
+            # (R 4.5.3's cat forces file, then append, before what it writes: cat({cat("T"); "a"}, file = {cat("F");
+            # "x"}) prints F, then T)
+            order.sort(key=lambda j: ("file", "append").index(plan[j]) if plan[j] in ("file", "append") else 2)
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:
@@ -2247,13 +2302,15 @@ def _is_plain_array(v):
             and "class" not in v.attrs)
 
 
-def _array_checked(sess, f, e):
+def _array_checked(sess, f, e, v):
     """An array of one dimension or of three and more reaches only the builtins whose results on one have been
     checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
     from .base import ARRAY_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
+        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
+            return True
         raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 
 

@@ -163,8 +163,8 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:cat": {
-   "decision": "internal",
-   "why": "writes to the session's output only; its file = argument is refused (gate:cat(file =))"
+   "decision": "gated",
+   "why": "session output or a single gated write to a regular file, rechecking retained destinations"
   },
   "builtin:character": {
    "decision": "internal",
@@ -199,6 +199,46 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:double": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:split": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unsplit": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:by": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:ave": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:rowsum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:interaction": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:relevel": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:addNA": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:levels<-": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -506,10 +546,6 @@
    "decision": "internal",
    "why": "reads the memory guard's own r_bytes field, and a package module's optional OBJECTS, FORMALS, CHECKS and METHODS tables, each by a constant name, never a name from R code"
   },
-  "gate:cat(file =)": {
-   "decision": "refused",
-   "why": "a file route: an R error before any effect until Rill's files go through the page's and the CLI's file gates (test/rill.test.ts)"
-  },
   "gate:raw vectors": {
    "decision": "refused",
    "why": "raw() and as.raw() refused with Rill's one-line message until a later PR implements raw vectors"
@@ -575,8 +611,8 @@
    "why": "as.raw() refused before any argument is evaluated (gate:raw vectors)"
   },
   "preflight:cat": {
-   "decision": "refused",
-   "why": "cat's file = and any argument name but sep, refused before any argument is evaluated (gate:cat(file =))"
+   "decision": "gated",
+   "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
   },
   "preflight:options": {
    "decision": "refused",
@@ -1206,6 +1242,10 @@
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },
+  "builtin:as.difftime": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
   "builtin:difftime": {
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
@@ -1227,6 +1267,10 @@
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },
   "builtin:units": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:units<-": {
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },
@@ -1699,12 +1743,12 @@
    "why": "reads session text or buffered lines. Implicit opens use the Python read gate on each call"
   },
   "builtin:writeLines": {
-   "decision": "internal",
-   "why": "writes to the session's own output, stdout() or stderr() (conns.py); any other connection is refused (gate:writeLines() to a file or text connection)"
+   "decision": "gated",
+   "why": "session output or a single gated write to a regular file, rechecking retained destinations"
   },
   "builtin:close": {
-   "decision": "internal",
-   "why": "drops the session entry and any buffered lines. There is no host descriptor or flush"
+   "decision": "gated",
+   "why": "reopen output destinations through the write gate and verify identity before closing"
   },
   "builtin:stdout": {
    "decision": "internal",
@@ -1722,25 +1766,21 @@
    "decision": "internal",
    "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
   },
-  "gate:writeLines() to a file or text connection": {
-   "decision": "refused",
-   "why": "a file route: an R error before any effect until the file slices go through the file gates (design §9)"
-  },
   "gate:write-mode text connections": {
    "decision": "refused",
    "why": "textConnection(open = \"w\"/\"a\") binds a variable as output: refused until a later slice"
   },
   "builtin:file": {
    "decision": "gated",
-   "why": "records a path in the session. An explicit read mode opens it immediately through the Python file layer"
+   "why": "explicit modes open through the Python file layer. No descriptor survives the call"
   },
   "preflight:file": {
-   "decision": "internal",
-   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+   "decision": "gated",
+   "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
   },
   "preflight:writeLines": {
-   "decision": "internal",
-   "why": "rejects literal file destinations before evaluating the text"
+   "decision": "gated",
+   "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
   },
   "preflight:readLines": {
    "decision": "internal",
@@ -1760,7 +1800,7 @@
   },
   "import:os": {
    "decision": "gated",
-   "why": "conns.py uses only the listed read-only operations through the Python file layer"
+   "why": "conns.py uses the listed Python file operations only"
   },
   "import:stat": {
    "decision": "internal",
@@ -1772,11 +1812,11 @@
   },
   "host:os.open": {
    "decision": "gated",
-   "why": "read-only nonblocking open after reservation"
+   "why": "nonblocking reads or no-follow writes. Creation and truncation only at initial open"
   },
   "host:os.fstat": {
    "decision": "gated",
-   "why": "verify that the opened object is a regular file"
+   "why": "regular file and identity checks on the opened descriptor"
   },
   "host:os.read": {
    "decision": "gated",
@@ -1784,7 +1824,7 @@
   },
   "host:os.close": {
    "decision": "gated",
-   "why": "release the read-only descriptor in finally"
+   "why": "release each descriptor within the call"
   },
   "host:os.O_RDONLY": {
    "decision": "internal",
@@ -1793,10 +1833,6 @@
   "host:os.O_NONBLOCK": {
    "decision": "internal",
    "why": "avoid blocking on a substituted FIFO"
-  },
-  "gate:file write and non-text modes": {
-   "decision": "refused",
-   "why": "only ordinary UTF-8 text files can be read"
   },
   "gate:non-default file encodings": {
    "decision": "refused",
@@ -2005,6 +2041,126 @@
   "gate:regular expressions": {
    "decision": "refused",
    "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py); none in regexpr and gregexpr yet"
+  },
+  "builtin:sink": {
+   "decision": "refused",
+   "why": "unsupported file operation, refused before arguments run"
+  },
+  "preflight:sink": {
+   "decision": "refused",
+   "why": "unsupported file operation, refused before arguments run"
+  },
+  "builtin:dir.create": {
+   "decision": "refused",
+   "why": "unsupported file operation, refused before arguments run"
+  },
+  "preflight:dir.create": {
+   "decision": "refused",
+   "why": "unsupported file operation, refused before arguments run"
+  },
+  "builtin:file.rename": {
+   "decision": "refused",
+   "why": "unsupported file operation, refused before arguments run"
+  },
+  "preflight:file.rename": {
+   "decision": "refused",
+   "why": "unsupported file operation, refused before arguments run"
+  },
+  "builtin:setwd": {
+   "decision": "refused",
+   "why": "unsupported file operation, refused before arguments run"
+  },
+  "preflight:setwd": {
+   "decision": "refused",
+   "why": "unsupported file operation, refused before arguments run"
+  },
+  "builtin:file.remove": {
+   "decision": "gated",
+   "why": "plain files only, through the Python removal gate"
+  },
+  "builtin:unlink": {
+   "decision": "gated",
+   "why": "plain files only, through the Python removal gate"
+  },
+  "preflight:file.remove": {
+   "decision": "gated",
+   "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
+  },
+  "preflight:unlink": {
+   "decision": "gated",
+   "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
+  },
+  "host:os.lstat": {
+   "decision": "gated",
+   "why": "check destination types and refuse links"
+  },
+  "host:os.write": {
+   "decision": "gated",
+   "why": "flush the reserved UTF-8 buffer through the current permission gate"
+  },
+  "host:os.lseek": {
+   "decision": "gated",
+   "why": "resume a checked write connection at its byte position"
+  },
+  "host:os.unlink": {
+   "decision": "gated",
+   "why": "remove a plain file through the current permission gate; the session's own temporary files at exit"
+  },
+  "host:os.O_WRONLY": {
+   "decision": "internal",
+   "why": "write-only descriptor"
+  },
+  "host:os.O_NOFOLLOW": {
+   "decision": "internal",
+   "why": "refuse a final symbolic link"
+  },
+  "host:os.O_CREAT": {
+   "decision": "internal",
+   "why": "create only at first open"
+  },
+  "host:os.O_TRUNC": {
+   "decision": "internal",
+   "why": "truncate only at first open in write mode"
+  },
+  "host:os.O_APPEND": {
+   "decision": "internal",
+   "why": "append at the current end of the file"
+  },
+  "gate:recursive unlink": {
+   "decision": "refused",
+   "why": "only ordinary text output and plain file removal are supported"
+  },
+  "gate:globs, links and non-regular destinations": {
+   "decision": "refused",
+   "why": "only ordinary text output and plain file removal are supported"
+  },
+  "gate:non-text and update modes": {
+   "decision": "refused",
+   "why": "only ordinary text output and plain file removal are supported"
+  },
+  "gate:regular file writes": {
+   "decision": "gated",
+   "why": "one open, identity check, write and close per operation; closing a connection writes nothing"
+  },
+  "gate:plain file removal": {
+   "decision": "gated",
+   "why": "validate every destination before unlinking through Python"
+  },
+  "import:atexit": {
+   "decision": "internal",
+   "why": "paths.py: one function per session that made its temporary directory, removing it at exit"
+  },
+  "host:os.mkdir": {
+   "decision": "gated",
+   "why": "the session's own temporary directory (private, a random name under /tmp), at the first write into it; R code can't name another"
+  },
+  "host:os.listdir": {
+   "decision": "gated",
+   "why": "the session's own temporary directory, at exit, to remove its files"
+  },
+  "host:os.rmdir": {
+   "decision": "gated",
+   "why": "the session's own temporary directory, at exit, only if it is still the one the session made"
   }
  }
 }

@@ -355,7 +355,7 @@ def _run_statements(sess, src, write_err, error):
         try:
             expr = parser.statement()
         except ParseError as e:
-            return fail(e.message, _error_text(e.message, e.call, scipen=sess.options["scipen"]) + "\n")
+            return fail(e.message, _error_text(e.message.removesuffix("\n"), e.call, scipen=sess.options["scipen"]) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:

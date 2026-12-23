@@ -1,0 +1,229 @@
+{
+ "cases": [
+  {
+   "id": "dates-22751-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 days\n"
+  },
+  {
+   "id": "dates-22751-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 hours\nTime differences in mins\n[1] 1 2\n"
+  },
+  {
+   "id": "dates-22751-3",
+   "status": 1,
+   "stderr": "Error in as.difftime(1, format = stop(\"x\")) : \n  need explicit units for numeric conversion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 days\n"
+  },
+  {
+   "id": "dates-22751-5",
+   "status": 1,
+   "stderr": "Error in as.difftime(factor(\"a\"), format = stop(\"x\"), units = \"days\") : \n  'tim' is not character or numeric\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-6",
+   "status": 1,
+   "stderr": "Error in as.difftime(TRUE, format = stop(\"x\"), units = \"days\") : \n  'tim' is not character or numeric\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 days\n"
+  },
+  {
+   "id": "dates-22751-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 'difftime' num [1:2] 10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104 10000000000| __truncated__\n - attr(*, \"units\")= chr \"days\"\n"
+  },
+  {
+   "id": "dates-22751-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 'difftime' num 10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num  9999999999999999697331222125103616594745032754550236264824175095034684843555407553419633840470625186802751241597| __truncated__\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:2] 10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104 1\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:5] 1 2 3 4 ...\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:5] 1 2 3 10000000000000000597830782460516151851749290252338090708736359498322008205751130936310560341066601403445681| __truncated__ ...\n - attr(*, \"units\")= chr \"days\"\nList of 1\n $ a: 'difftime' num [1:2] 10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104 10000000000| __truncated__\n  ..- attr(*, \"units\")= chr \"days\"\n'data.frame':\t2 obs. of  1 variable:\n $ a: 'difftime' num  10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104 10000000000| __truncated__\n  ..- attr(*, \"units\")= chr \"days\"\n"
+  },
+  {
+   "id": "dates-22751-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 'difftime' num [1:2]  999999999999999949387135297074018866963645011013410073083904  999999999999999949387135297074018866963645011013410073083904\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:2]  9999999999999999493871352970740188669636450110134100730839040  9999999999999999493871352970740188669636450110134100730839040\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:2] 100000000000000003502199685943161173046080317798311825604870144 100000000000000003502199685943161173046080317798311825604870144\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:2] 1000000000000000057857959942726969827393378689175040438172647424 100000000000000005785795994272696982739337868917| __truncated__\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:2] 10000000000000000213204190094543968723012578712679649467743338496 10000000000000000213204190094543968723012578712| __truncated__\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:2]  99999999999999999209038626283633850822756121694230455365568299008  999999999999999992090386262836338508227561216| __truncated__\n - attr(*, \"units\")= chr \"days\"\n"
+  },
+  {
+   "id": "dates-22751-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104 10000000000| __truncated__\nList of 1\n $ : num [1:2] 10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104 10000000000| __truncated__\n Named num [1:2] 10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104 10000000000| __truncated__\n - attr(*, \"names\")= chr [1:2] \"a\" \"b\"\n num 99999999999999996973312221251036165947450327545502362648241750950346848435554075534196338404706251868027512415973| __truncated__\n"
+  },
+  {
+   "id": "dates-22751-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 'difftime' num [1:3] 10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104 NA 10000000| __truncated__\n - attr(*, \"units\")= chr \"days\"\n 'difftime' num [1:5] 10000000000000000303786028427003666890752 10000000000000000303786028427003666890752 10000000000000000303786028427| __truncated__ ...\n - attr(*, \"units\")= chr \"days\"\n"
+  },
+  {
+   "id": "dates-22751-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 'difftime' num [1:5] 1.23456789012345 0.333333333333333 0.666666666666667 1e-20 ...\n - attr(*, \"units\")= chr \"days\"\n"
+  },
+  {
+   "id": "dates-22751-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named character(0)\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "dates-22751-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n\n"
+  },
+  {
+   "id": "dates-22751-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]][[1]]\n[1] 1\n\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n\n[[2]]\n[1] 2\n\n$a\n$a$b\n$a$b[[1]]\n[1] 1\n\n [ reached 'max' / getOption(\"max.print\") -- omitted 3 entries ]\n\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "dates-22751-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a            b \n\"1970-01-03\" \"1970-01-03\" \n [ reached 'max' / getOption(\"max.print\") -- omitted 1 entries ]\n"
+  },
+  {
+   "id": "dates-22751-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"1970-01-02\" \"2024-10-04\"\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 entries ]\n\n[[2]]\n[1] 2\n\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\ncharacter(0)\n [ reached 'max' / getOption(\"max.print\") -- omitted 3 entries ]\n[1] \"1970-01-02\" \"1970-01-03\"\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 entries ]\n[1] \"1970-01-02\" \"1970-01-03\"\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 entries ]\n[[1]]\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n\n"
+  },
+  {
+   "id": "dates-22751-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\na b c d \n1 2 3 4 \n[[1]]\nTime differences in days\na \n1 \n [ reached 'max' / getOption(\"max.print\") -- omitted 3 entries ]\n\n"
+  },
+  {
+   "id": "dates-22751-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\"\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n[1] \"1970-01-02\"\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n[1] 3\n[1] \"1970-01-02\"\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "dates-22751-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2\n\n[[2]]\n[[2]][[1]]\n[1] 3\n\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n\n"
+  },
+  {
+   "id": "dates-22751-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a\n1 1970-01-02\n2 1970-01-03\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows ]\n[1] \"1970-01-02\" \"1970-01-03\"\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "dates-22751-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1] 0 1 2\n$a\n[1] 1\n\n[[2]]\n[1] 2\n\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "dates-22751-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 days\n"
+  },
+  {
+   "id": "dates-22751-25",
+   "status": 1,
+   "stderr": "Error in as.difftime(TRUE, units = { : 'tim' is not character or numeric\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "U\nTime difference of 1 mins\n"
+  },
+  {
+   "id": "dates-22751-27",
+   "status": 1,
+   "stderr": "Error in as.difftime(1, units = stop(\"u\")) : u\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 mins\nTime difference of 2 mins\n"
+  },
+  {
+   "id": "dates-22751-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 days\n"
+  },
+  {
+   "id": "dates-22751-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 hours\nTime difference of 1 hours\n"
+  },
+  {
+   "id": "dates-22751-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "T\nU\nTime difference of 3 mins\n"
+  },
+  {
+   "id": "dates-22751-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "dates-22751-33",
+   "status": 1,
+   "stderr": "Error in as.difftime(format = \"%X\", units = \"mins\") : \n  argument \"tim\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-34",
+   "status": 1,
+   "stderr": "Error in f() : argument \"z\" is missing, with no default\nCalls: f -> as.difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-35",
+   "status": 1,
+   "stderr": "Error in as.difftime(1, units = z) : q\nCalls: f -> as.difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-36",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dates-22751-37",
+   "status": 1,
+   "stderr": "Error: u\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/dates/test_22751.R",
+ "format": "rill-out",
+ "v": 1
+}

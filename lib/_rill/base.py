@@ -9,6 +9,7 @@ Each builtin is called as f(session, call, args) with args a list of
 (name or None, value).
 """
 
+import itertools
 import math
 
 from . import collate, factors, fmt, frames, lists, mem
@@ -27,7 +28,7 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, MATCH_ATTRS, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
+from .values import GLOBAL_ENV, MATCH_ATTRS, MISSING, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -497,12 +498,15 @@ def arith(sess, call, args):
         from .dates import arithmetic
         return arithmetic(sess, call, args)
     if any(has_class(v, "difftime") for _, v in args):
-        raise NotSupported("arithmetic on difftime values")
+        from .dates import duration_arithmetic
+        return duration_arithmetic(sess, call, args)
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
     if any(_is_dim_table(v) for _, v in args):
         return _table_arith(sess, call, args)
     if len(args) == 1:
+        if args[0][1] is NULL:
+            raise RError("invalid argument to unary operator", call)
         return unary(sess, call, op, _vec(args[0][1]))
     x, y = _vec(args[0][1]), _vec(args[1][1])
     if _check_attrs(x, y):
@@ -594,6 +598,9 @@ def unary(sess, call, op, x):
         return _match_op(sess, call, [(None, x)], arith)
     if x.type == "character":
         raise RError("invalid argument to unary operator", call)
+    if x.type == "logical" and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+        # (R 4.5.3 gives it names beside its dimnames, a value Rill has no form for)
+        raise NotSupported("the sign of a logical array of one dimension")
     rtype = "complex" if x.type == "complex" else ("integer" if x.type in ("logical", "integer") else "double")
     with mem.reserve(len(x.data), rtype, (len(x.data), rtype)):
         data = coerce(x, rtype)
@@ -610,6 +617,9 @@ def absolute(sess, call, args):
         raise RError("non-numeric argument to mathematical function", call)
     if _factor_kind(x):
         raise RError("‘abs’ not meaningful for factors", Lang(sym("Math.factor"), call.args))
+    if x.attrs and has_class(x, "Date"):
+        from .dates import math_error
+        raise math_error("abs", call, x)
     kind = "integer" if x.type in ("logical", "integer") else "double"
     with mem.reserve(len(x.data), kind):
         if x.type == "complex":
@@ -629,7 +639,9 @@ _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a,
 
 def compare(sess, call, args, op=None):
     """A comparison; op is the operator when call names a method (Ops.Date's `<.default`(d, m))."""
-    if any(has_class(v, "Date") for _, v in args):
+    if any(_factor_kind(v) for _, v in args):
+        return _lazy("group", "compare")(sess, call, args)
+    if any(v.attrs and (has_class(v, "Date") or has_class(v, "difftime")) for _, v in args if isinstance(v, RVector)):
         from .dates import comparison
         return comparison(sess, call, args)
     op = op or call.fn.name
@@ -680,10 +692,18 @@ def _logical_data(v):
 def logic(sess, call, args):
     op = call.fn.name
     if op == "!":
+        if args[0][1] is NULL:
+            raise RError("invalid argument type", call)
         x = _vec(args[0][1])
+        if x.attrs and has_class(x, "difftime"):
+            from .dates import logic_error
+            raise logic_error(call, x)
         if _check_attrs(x):
             return _match_op(sess, call, args, logic)
         if x.type not in ("logical", "integer", "double", "complex"):
+            if not x.data:
+                # (R 4.5.3: !character(0) is logical(0), with no names or dim)
+                return RVector("logical", [])
             raise RError("invalid argument type", call)
         attrs = _result_attrs(len(x.data), x)
         if x.type != "logical" and attrs and "dimnames" in attrs and len(attrs["dim"].data) == 1:
@@ -699,6 +719,9 @@ def logic(sess, call, args):
         with mem.reserve(len(x.data), "logical", (len(x.data), "logical")):
             return RVector("logical", [None if e is None else not e for e in _logical_data(x)], attrs)
     x, y = _vec(args[0][1]), _vec(args[1][1])
+    if x.attrs and has_class(x, "difftime") or y.attrs and has_class(y, "difftime"):
+        from .dates import logic_error
+        raise logic_error(call, x, y)
     if _check_attrs(x, y):
         return _match_op(sess, call, args, logic)
     for v in (x, y):
@@ -821,6 +844,8 @@ def _c_use_names(v):
 
 
 def combine(sess, call, args):
+    if any(_factor_kind(v) for _, v in args):
+        return _lazy("group", "c")(sess, call, args)
     if any(has_class(v, "Date") for _, v in args):
         from .dates import combine_dates
         return combine_dates(sess, call, args)
@@ -846,6 +871,9 @@ def combine(sess, call, args):
             raise NotSupported("c() of this type")
         v = unmatched(v)
         if v.attrs and set(v.attrs) != {"names"}:
+            if any(has_class(d, "difftime") for _, d in args):
+                from .dates import combine_durations
+                return combine_durations(sess, call, args)
             raise NotSupported("c() of values with attributes other than names")
         named = named or name is not None or bool(v.attrs)
         vals.append((name, v))
@@ -912,7 +940,8 @@ def _c_names(tag, v):
     """The names c() gives v's elements under argument name `tag` (R 4.5.3: rill-tests/access/): its own names,
     prefixed "tag." where it has a tag (an empty one by position, tag2); a tag alone on one element; tag1, tag2, ...
     on several."""
-    inner = v.attrs.get("names").data if v.attrs else None
+    inner = lists.names_of(v)
+    inner = None if inner is None else inner.data
     k = len(v.data)
     if inner is not None:
         if tag is None:
@@ -955,18 +984,14 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
         args = frame_print_args(call, args)
-    # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
+    if date:
+        from .dates import print_args
+        args = print_args(call, args)
     factor = any(name == "x" and factors.is_factor(a) for name, a in args)
     for name, a in _print_control_order(args):
         if name == "x":
             v = a
-        elif date and name == "quote":
-            if not (isinstance(a, RVector) and a.type == "logical" and len(a.data) == 1 and a.data[0] is not None):
-                raise NotSupported("print.Date(quote =) other than TRUE or FALSE")
-            quote = a.data[0]
-        elif date and name != "digits":
-            raise NotSupported("print.Date() with additional arguments")
         elif name == "digits" and a is not NULL:
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
@@ -1105,9 +1130,11 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
             return found
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
-            # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
+            # (a matrix or a list without a class, as options(max.print =) shortens it, or an array max doesn't: R 4.5.3)
             isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames", "names"}
-            and len(v.data) <= max_print):
+            and (len(v.data) <= max_print or len(v.attrs["dim"].data) == 2)
+            or isinstance(v, RList) and (not v.attrs or set(v.attrs) == {"names"})
+            or has_class(v, "Date") or has_class(v, "difftime")):
         raise NotSupported("print(max =) of this kind of value")
     if isinstance(v, Lang) and v.attrs is not None:
         from .formula import print_formula
@@ -1141,33 +1168,41 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
+    limit = sess.options["max.print"] if max_print is None else max_print
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
-        limit = sess.options["max.print"] if max_print is None else max_print
-        # (R 4.5.3 prints the first max.print and a line counting the rest: Dates and matrices beyond max.print, a
-        # vector of differences or Julian days beyond one more, as numbers are)
-        if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
-            raise NotSupported("printing dates or time differences longer than max.print")
-        from . import dates
-        dates.print_value(v, sess.write_out, opts, quote is not False)
+        from .dates import print_time
+        print_time(sess, v, opts, limit, digits, quote is not False)
         return
     if factors.is_factor(v):
+        if len(v.data) > limit + (0 if "dim" in v.attrs else 1):
+            raise NotSupported("printing a factor longer than max.print")
         _print_factor(sess, v, opts, bool(right))
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
         from .stats import print_summary_default
-        print_summary_default(sess, v, digits)
+        print_summary_default(sess, v, digits, limit)
         return
     if isinstance(v, RVector) and v.type == "character" and v.attrs and "class" in v.attrs and \
             "table" in v.attrs["class"].data and "dim" in v.attrs and \
             ("dimnames" in v.attrs or not all(v.attrs["dim"].data)):
         # (summary.data.frame's character table)
+        if len(v.data) > limit:
+            raise NotSupported("printing a summary table longer than max.print")
         from .stats import print_table
         print_table(sess, v)
         return
     if _is_table_class(v):
         from .tables import print_table
-        print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap, right is False)
+        print_table(sess, v, opts, limit, gap, right is False)
         return
+    if type(v) is not RList and isinstance(v, RList):
+        from .framecol import shown
+        v = shown(sess, v)
+    if isinstance(v, (RVector, RList)) and v.attrs and "dim" in v.attrs and (isinstance(v, RList) or "call" in v.attrs):
+        # (by()'s value, and a list of one dimension: group.py)
+        from .group import print_grouped
+        if print_grouped(sess, v, digits):
+            return
     if frames.is_df(v):
         # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
         v, omitted = frames.print_head(v, sess.options["max.print"])
@@ -1193,9 +1228,9 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        if _print_list(sess, v, opts, bool(right)) is not None:
-            if right:
-                raise NotSupported("print(right = TRUE) of this kind of value")
+        if _print_list(sess, v, opts, limit, bool(right)) is not None:
+            if right or max_print is not None:
+                raise NotSupported("print() of a list holding this value with these arguments")
             from .printing import list_steps
             return list_steps(sess, v, opts, digits, width, args)
         return
@@ -1205,6 +1240,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         # reservation, the larger part's, is admitted before anything is written and held through both parts, which
         # print one after the other: a refusal prints nothing, and memory that shrinks between the parts can't stop
         # the print half way)
+        if len(v.data) > limit:
+            raise NotSupported("printing a matrix with element names longer than max.print")
         names = v.attrs["names"]
         m = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"})
         parts = [_print_reservation(m), _print_reservation(names)]
@@ -1226,9 +1263,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
         _print_with_attributes(sess, v, digits)
         return
-    limit = sess.options["max.print"] if max_print is None else max_print
     if atomic and len(v.data) > limit + 1:
-        _print_prefix(sess, v, opts, limit)
+        _print_prefix(sess, v, opts, limit, bool(right))
         return
     if isinstance(v, RVector) and v.attrs and "match.length" in v.attrs and len(v.data) > limit:
         raise NotSupported("printing match data longer than max.print")
@@ -1244,6 +1280,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
             return
         if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
             raise NotSupported("printing an array longer than max.print")
+    if _cut(sess, v, opts, limit, bool(right)):
+        return
     if right and isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames"} and \
             "dim" in v.attrs and len(v.attrs["dim"].data) == 1 and ("dimnames" not in v.attrs or v.attrs["dimnames"].data[0] is NULL):
         # (an array of one extent without names is justified as its vector is)
@@ -1253,13 +1291,22 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
             raise NotSupported("printing this value")
 
 
+def _cut(sess, v, opts, limit, right=False):
+    """Whether v is a matrix max.print shortens, printed so (mat.print_cut)."""
+    if not (isinstance(v, RVector) and v.attrs and "dim" in v.attrs) or \
+            len(v.data) <= limit and v.attrs["dim"].data[-1] <= limit:
+        return False
+    from .mat import print_cut
+    return print_cut(sess, v, opts, limit, right)
+
+
 def _is_table_class(v):
     # (any value of class "table", dim or not: print dispatches print.table on the class)
     return (isinstance(v, RVector) and v.attrs and "class" in v.attrs
             and "table" in v.attrs["class"].data)
 
 
-def _print_prefix(sess, v, opts, limit):
+def _print_prefix(sess, v, opts, limit, right=False):
     names = fmt.names_of(v)
     if limit:
         slices = ((limit, v.type),) if names is None else ((limit, v.type), (limit, "character"))
@@ -1267,10 +1314,13 @@ def _print_prefix(sess, v, opts, limit):
             attrs = None if names is None else {"names": RVector("character", names.data[:limit])}
             prefix = RVector(v.type, v.data[:limit], attrs)
             with _print_reservation(prefix):
-                fmt.print_value(prefix, sess.write_out, opts)
+                fmt.print_value(prefix, sess.write_out, opts, right=right)
     else:
         sess.write_out(" [1]\n" if names is None else "\n")
-    sess.write_out(" [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n" % (len(v.data) - limit))
+    sess.write_out(OMITTED % (len(v.data) - limit))
+
+
+OMITTED = " [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n"
 
 
 # (classes Rill makes whose vectors R prints with print.default, showing the class as an attribute; "AsIs", whose
@@ -1349,7 +1399,7 @@ def _print_factor(sess, v, opts, right=False):
         fmt.print_factor(labels, line, ordered, names.data if names is not None else None, sess.write_out, opts, right)
 
 
-def _print_list(sess, v, opts, right=False):
+def _print_list(sess, v, opts, limit, right=False):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
@@ -1361,7 +1411,7 @@ def _print_list(sess, v, opts, right=False):
     cls = v.attrs.get("class") if v.attrs else None
     if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) == ["histogram"]:
         # (hist()'s value: print.default's plain list, then its class attribute, R 4.5.3)
-        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts)
+        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts, limit, right)
         write('attr(,"class")\n[1] "histogram"\n')
         return
     strings = extra = tag_chars = 0
@@ -1370,7 +1420,7 @@ def _print_list(sess, v, opts, right=False):
         x, prefix = stack.pop()
         lists._only_names(x, "printing")
         names = lists.names_of(x)
-        for i, e in enumerate(x.data):
+        for i, e in enumerate(itertools.islice(x.data, _shown_elements(x, limit))):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
             if getattr(e, "attrs", None) and user_marked(e):
@@ -1382,6 +1432,8 @@ def _print_list(sess, v, opts, right=False):
             elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
             elif e is not NULL:
+                if not limit and e.attrs and "dim" in e.attrs:
+                    raise NotSupported("printing a matrix with max = 0")
                 k, b = _print_need(e)
                 strings, extra = max(strings, k), max(extra, b)
     if not v.data:
@@ -1389,7 +1441,13 @@ def _print_list(sess, v, opts, right=False):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(v, write, opts, right)
+        _write_list(sess, v, opts, limit, right)
+
+
+def _shown_elements(x, limit):
+    """How many elements print() shows of a list: max.print, where it has more than one element more (R 4.5.3)."""
+    n = len(x.data)
+    return limit if n > limit + 1 else n
 
 
 def _printable_list_leaf(v):
@@ -1399,7 +1457,13 @@ def _printable_list_leaf(v):
         return True
     if "match.length" in v.attrs:
         return set(v.attrs) <= MATCH_ATTRS
+    if "class" in v.attrs and "dim" not in v.attrs:
+        from .dates import is_time
+        return is_time(v)
     from .mat import dims
+    if set(v.attrs) == {"dim", "dimnames"} and len(v.attrs["dim"]) == 1:
+        from .group import printable_extent
+        return printable_extent(v)
     return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
 
@@ -1425,11 +1489,15 @@ def _list_tag(nm, i):
     return "$" + (nm if fmt.syntactic(nm) else "`" + fmt.escape_string(nm, "") + "`")
 
 
-def _write_list(v, write, opts, right=False):
+def _write_list(sess, v, opts, limit, right=False):
+    write = sess.write_out
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
-        if i >= len(x.data):
+        shown = _shown_elements(x, limit)
+        if i >= shown:
+            if shown < len(x.data):
+                write(("" if shown else "\n") + OMITTED % (len(x.data) - shown))
             if frames:
                 write("\n")
             continue
@@ -1443,7 +1511,12 @@ def _write_list(v, write, opts, right=False):
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
-        else:
+        elif isinstance(e, RVector) and e.attrs and "class" in e.attrs:
+            _print(sess, e, opts.digits, max_print=limit)
+        elif isinstance(e, RVector) and not (e.attrs and "dim" in e.attrs) and len(e.data) > limit + 1:
+            # (each element cut at max.print on its own, R 4.5.3)
+            _print_prefix(sess, e, opts, limit, right)
+        elif not _cut(sess, e, opts, limit, right):
             fmt.print_value(e, write, opts, right=right)
         write("\n")
 
@@ -1521,8 +1594,8 @@ def _cat_reservation(args, sep, scipen=0):
     the string's own header, reserved before any is built (§8.5)."""
     count, chars, seps, width, made = 0, 0, 0, _char_bytes(sep), 0
     for name, v in args:
-        # (every argument but sep is printed: a named one went to `...`, e.g. cat(1, se = "-"))
-        if name != "sep" and isinstance(v, RVector):
+        # (only the arguments in ... are printed: a named one went to `...`, e.g. cat(1, se = "-"))
+        if name not in ("sep", "file", "append") and isinstance(v, RVector):
             count += len(v.data)
             # (a separator per element, and one more for a zero-length argument, which writes only its separator)
             seps += len(v.data) or 1
@@ -1559,29 +1632,38 @@ def _char_bytes(s):
 
 def cat(sess, call, args):
     sep = " "
+    target = MISSING
+    append = False
     for name, v in args:
-        if name == "sep" and isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
+        if name == "sep":
+            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
+                raise NotSupported("cat(sep =) other than one string")
             sep = v.data[0]
+        elif name == "file":
+            target = v
+        elif name == "append":
+            from .conns import _option
+            _option("cat", name, v)
+            append = v.data[0]
     with _cat_reservation(args, sep, sess.options["scipen"]):
-        _cat(sess, args)
+        out = _cat(sess, args, sep)
+        if target is MISSING:
+            sess.write_out(out)
+        else:
+            from .conns import output
+            output(sess, call, target, out, append)
     sess.visible = False
     return NULL
 
 
-def _cat(sess, args):
-    sep = " "
-    for name, v in args:
-        if name == "sep":
-            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1):
-                raise NotSupported("cat(sep =) other than one string")
-            sep = v.data[0]
+def _cat(sess, args, sep):
     # (a separator goes before every argument but NULL and the first, which is first even when it is NULL:
     # cat(NULL, "b") is " b", and a zero-length vector is its separator alone, cat("a", character(0), "b") "a  b";
     # the pieces are the element strings and sep themselves, joined once, so the output is the only new text)
     out = []
     k = 0
     for name, v in args:
-        if name == "sep":
+        if name in ("sep", "file", "append"):
             continue
         if v is not NULL:
             if not isinstance(v, RVector) or v.type == "complex":
@@ -1604,18 +1686,17 @@ def _cat(sess, args):
         k += 1
     if "\n" in sep:
         out.append("\n")
-    sess.write_out("".join(out))
+    return "".join(out)
 
 
 # the shapes of calls Rill refuses, checked after R's matching (args.match: `plan`, the formal each actual
 # matched, None for `...`) and before any argument is evaluated (Session._enter): a refusal never follows an
 # argument's effect (astra's R1)
-def _preflight_cat(call, plan):
+def _preflight_cat(call, plan, sess):
+    if "file" in plan or "append" in plan:
+        _preflight_connection(call, plan, sess)
     for formal in plan:
-        if formal == "file":
-            # gate: cat(file =) refused (a file route, until Rill's files go through the file gate: design §9)
-            raise NotSupported("cat(file =)")
-        if formal in ("fill", "labels", "append"):
+        if formal in ("fill", "labels"):
             raise NotSupported("cat(%s =)" % formal)
 
 
@@ -1663,10 +1744,13 @@ def _preflight_plot(call, plan):
     match(call, PLOT_GENERIC, "plot")
 
 
-def _preflight_connection(call, plan):
+def _preflight_connection(call, plan, sess):
     # Refuse unsupported options before evaluating the path or any other argument.
     from .conns import preflight
-    preflight(call, plan)
+    preflight(call, plan, sess)
+
+
+_preflight_cat.with_session = _preflight_connection.with_session = True
 
 
 def _refuse_connection(call, plan):
@@ -1680,6 +1764,8 @@ def _unsupported_connection(sess, call, args):
 
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_connection}
 PREFLIGHT["file"] = _preflight_connection
+PREFLIGHT["file.remove"] = _preflight_connection
+PREFLIGHT["unlink"] = _preflight_connection
 PREFLIGHT["readLines"] = _preflight_connection
 PREFLIGHT["writeLines"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
@@ -1844,6 +1930,8 @@ def _lazy(module, name):
             from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
+        elif module == "group":
+            from .group import ENTRIES
         elif module == "textfns":
             from .textfns import ENTRIES
         else:
@@ -1968,6 +2056,8 @@ months_ = _lazy("dates", "months")
 julian_ = _lazy("dates", "julian")
 difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
+units_assign_ = _lazy("dates", "units<-")
+as_difftime_ = _lazy("dates", "as.difftime")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
@@ -1976,6 +2066,8 @@ conns_file = _lazy("conns", "file")
 conns_file_exists = _lazy("conns", "file.exists")
 conns_textConnection = _lazy("conns", "textConnection")
 conns_readLines = _lazy("conns", "readLines")
+conns_file_remove = _lazy("conns", "file.remove")
+conns_unlink = _lazy("conns", "unlink")
 conns_writeLines = _lazy("conns", "writeLines")
 conns_close = _lazy("conns", "close")
 conns_stdout = _lazy("conns", "stdout")
@@ -2107,6 +2199,16 @@ parent_frame_ = _lazy("envs", "parent.frame")
 nargs_ = _lazy("envs", "nargs")
 as_list_ = _lazy("envs", "as.list")
 eapply_ = _lazy("envs", "eapply")
+split_ = _lazy("group", "split")
+unsplit_ = _lazy("group", "unsplit")
+tapply_ = _lazy("group", "tapply")
+by_ = _lazy("group", "by")
+ave_ = _lazy("group", "ave")
+rowsum_ = _lazy("group", "rowsum")
+interaction_ = _lazy("group", "interaction")
+relevel_ = _lazy("group", "relevel")
+add_na_ = _lazy("group", "addNA")
+levels_assign_ = _lazy("group", "levels<-")
 # (function-call frames: sysframes.py)
 sys_nframe_ = _lazy("sysframes", "sys.nframe")
 Tailcall_ = _lazy("sysframes", "Tailcall")
@@ -2177,6 +2279,8 @@ FORMALS = {
     "julian": Closure("x", "origin", DOTS, required=("x",)),
     "difftime": Closure("time1", "time2", "tz", "units", required=("time1", "time2")),
     "units": Closure("x", required=("x",)),
+    "units<-": Closure("x", "value", required=("x", "value")),
+    "as.difftime": Closure("tim", "format", "units", "tz", required=("tim",)),
     "Sys.Date": Closure(),
     "Sys.getenv": Closure("x", "unset", "names"),
     "Sys.setenv": Closure(DOTS),
@@ -2247,6 +2351,16 @@ FORMALS = {
     "is.factor": Closure("x", required=("x",)),
     "is.ordered": Closure("x", required=("x",)),
     "droplevels": Closure("x", DOTS, required=("x",)),
+    # (grouping, group.py: no argument is required here, as each method's own error names it)
+    "split": Closure("x", "f", "drop", "sep", "lex.order", DOTS),
+    "unsplit": Closure("value", "f", "drop"),
+    "tapply": Closure("X", "INDEX", "FUN", DOTS, "default", "simplify"),
+    "by": Closure("data", "INDICES", "FUN", DOTS, "simplify"),
+    "ave": Closure("x", DOTS, "FUN"),
+    "rowsum": Closure("x", "group", "reorder", "na.rm", DOTS),
+    "interaction": Closure(DOTS, "drop", "sep", "lex.order"),
+    "relevel": Closure("x", "ref", DOTS),
+    "addNA": Closure("x", "ifany"),
     "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
@@ -2666,6 +2780,17 @@ BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
 BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
+# grouping (group.py)
+BUILTINS["split"] = split_
+BUILTINS["unsplit"] = unsplit_
+BUILTINS["tapply"] = tapply_
+BUILTINS["by"] = by_
+BUILTINS["ave"] = ave_
+BUILTINS["rowsum"] = rowsum_
+BUILTINS["interaction"] = interaction_
+BUILTINS["relevel"] = relevel_
+BUILTINS["addNA"] = add_na_
+BUILTINS["levels<-"] = levels_assign_
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
 BUILTINS["gl"] = gl_
@@ -2774,6 +2899,8 @@ BUILTINS["months"] = months_
 BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
+BUILTINS["units<-"] = units_assign_
+BUILTINS["as.difftime"] = as_difftime_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
@@ -2781,6 +2908,18 @@ BUILTINS["file"] = conns_file
 BUILTINS["file.exists"] = conns_file_exists
 FORMALS["file"] = Closure("description", "open", "blocking", "encoding", "raw", "method", "headers")
 FORMALS["file.exists"] = Closure(DOTS)
+BUILTINS["file.remove"] = conns_file_remove
+BUILTINS["unlink"] = conns_unlink
+FORMALS["file.remove"] = Closure(DOTS)
+FORMALS["unlink"] = Closure("x", "recursive", "force", "expand", required=("x",))
+BUILTINS["sink"] = _unsupported_connection
+BUILTINS["setwd"] = _unsupported_connection
+BUILTINS["dir.create"] = _unsupported_connection
+BUILTINS["file.rename"] = _unsupported_connection
+PREFLIGHT["sink"] = _refuse_connection
+PREFLIGHT["setwd"] = _refuse_connection
+PREFLIGHT["dir.create"] = _refuse_connection
+PREFLIGHT["file.rename"] = _refuse_connection
 BUILTINS["url"] = _unsupported_connection
 BUILTINS["pipe"] = _unsupported_connection
 BUILTINS["fifo"] = _unsupported_connection
