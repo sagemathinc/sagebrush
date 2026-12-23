@@ -266,7 +266,7 @@ export const LATEX_LAZY_CAPS = {
   // (14,158 / 5,765: Dec 15 2026, 14,094 / 5,701 measured on the shipped build of #5734 merged with master after #5733
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   // (15,008 / 6,108: Dec 23 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
-  //  14,944 / 6,044 measured (bun 1.4.5, Node v26's zlib), + 64)
+  //  14,944 / 6,044 measured (bun 1.4.4, Node v24's zlib), + 64)
   BIB: { label: "the LaTeX .bib chunk", raw: 15008, gzip: 6108 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
