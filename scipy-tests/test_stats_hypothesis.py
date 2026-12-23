@@ -70,6 +70,15 @@ for dist, values in [(stats.kstwo(10), [.04, .05, .07, .1, .2, .3, .5, .75, .95,
     check("density", dist.pdf(values), 1e-8)
     check("ppf", dist.ppf([.001, .5, .999]), 2e-11)
     check("isf", dist.isf([.001, .5, .999]), 2e-11)
+for n in ([3, 10], (3, 10), [[3], [10]]):
+    for d in (stats.kstwo(n), stats.kstwo(n=n)):
+        check("frozen with a list or tuple", d.cdf(.3), 1e-13)
+        check("frozen support", np.asarray(np.broadcast_arrays(*d.support())), 0)
+try:
+    stats.kstwo(0).support()
+except ZeroDivisionError as e:
+    print("kstwo(0).support()", type(e).__name__)
+print("kstwo.a, kstwo.b", stats.kstwo.a, stats.kstwo.b)
 check("finite upper quantiles", stats.kstwo.isf([.0001, .001], [150, 501]), 2e-11)
 check("finite", stats.kstwo.sf([.018, .15, .12, .17, .011, .03, .07, .1, .3],
                               [80, 90, 141, 141, 500, 1000, 1000, 1000, 0]), 3e-11)

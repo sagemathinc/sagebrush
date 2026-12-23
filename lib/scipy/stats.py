@@ -2202,7 +2202,8 @@ class _KSTwo(rv_continuous):
         return np.isfinite(n) & (n >= 1) & (n == np.floor(n))
 
     def _support(self, n):
-        return 0.5/n, 1.
+        # (a frozen distribution gives its shapes as they were given)
+        return 0.5/(np.asanyarray(n) if isinstance(n, (list, tuple)) else n), 1.
 
     def _cdf(self, z, *args):
         return _py("_ks_dist")("cdf", z, *args)
@@ -2234,7 +2235,7 @@ class _KSTwoBigN(_KSTwo):
         return 0., _INF
 
 
-kstwo = _KSTwo(a=0.)
+kstwo = _KSTwo(a=0., b=1.)
 kstwobign = _KSTwoBigN(a=0.)
 
 
