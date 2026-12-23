@@ -219,6 +219,7 @@ ASSIGNMENTS = {"<-", "<<-", "=", "->", "->>"}
 NOTATION = ("attr", "Pr", "getOption", "factor", "num", "chr", "cplx", "int", "logi")
 MESSAGE_CALLS = ("is.numeric(x)", "is.logical(x)", "length(n)")
 VECTORS = ("raw", "logical", "integer", "numeric", "character", "complex", "c")
+HELP_PAGE = re.compile(r"(?m)^(\S+) +package:([\w.]+) +R Documentation$")
 LOOPS = ("for", "if", "while", "repeat")
 OPERATORS = {"+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!"}
 CLOSING = {")": "(", "]": "["}
@@ -438,6 +439,19 @@ def _plain_warnings(code, text):
     return "".join(out) + text[at:]
 
 
+def plain_pages(output):
+    """output with each help page it shows as one line, its topic and package.  The end of a page can't be told from
+    what the program prints next, so a page runs to the next one or to the end: help() comes last in a case."""
+    heads = list(HELP_PAGE.finditer(output))
+    return output[:heads[0].start()] + "".join("[help page: %s, package %s]\n" % m.groups() for m in heads) if heads else output
+
+
+def shows_page(output):
+    """Whether output still shows R's documentation: overstruck headings, a page's title line, or a list of pages,
+    vignettes or demos."""
+    return "_\b" in output or re.search(r"R Documentation *$|^(?:Vignettes|Demos|Data sets) in package ", output, re.M) is not None
+
+
 def shown_calls(output):
     """The calls that stand in output: name(...), with its brackets closed."""
     output = output.replace("\\n", "\n").replace('\\"', '"')
@@ -500,7 +514,7 @@ def record_results(prov, paths, cases, results, everything):
         raise SystemExit("the oracle's environment changed (an oracle bump): re-record everything with --regen --all")
     by_file, codes = {}, {rel(p): dict(parse_cases(p)) for p in paths}
     for r in results:
-        by_file.setdefault(r["file"], []).append({"id": r["id"], "stdout": r["stdout"], "stderr": plain_headers(
+        by_file.setdefault(r["file"], []).append({"id": r["id"], "stdout": plain_pages(r["stdout"]), "stderr": plain_headers(
             codes[r["file"]].get(r["id"], ""), r["stderr"], r["status"] != 0), "status": r["status"]})
     # (every selected file is checked before any output is written: a rejected regeneration leaves every output and
     # PROVENANCE.json as they were, #16065)
@@ -517,9 +531,9 @@ def record_results(prov, paths, cases, results, everything):
             if need:
                 raise SystemExit("%s needs %s installed in the oracle" % (f, ", ".join(need)))
             packaged[f] = {"packages": more["packages"], "glibc": more["glibc"], "locale": more["locale"]}
-    # (the message names the cases only, never the text; the introduction's cases show help pages)
+    # (the message names the cases only, never the text)
     shown = ["%s#%s" % (f, c["id"]) for f, cs in by_file.items() for c in cs
-             if not f.startswith("rill-tests/intro/") and shows_r_source(codes[f].get(c["id"], ""), c["stdout"], c["stderr"])]
+             if shows_page(c["stdout"]) or shows_r_source(codes[f].get(c["id"], ""), c["stdout"], c["stderr"])]
     if shown:
         raise SystemExit("nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: %s" % ", ".join(shown))
     if everything:

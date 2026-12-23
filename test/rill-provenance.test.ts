@@ -292,7 +292,7 @@ for out, err in json.loads(sys.argv[2]):
     try:
         run.record_results(prov, [p], [0, 0], results, False)
         a, b = json.load(open(run.out_path(p)))["cases"]
-        print(json.dumps([a["stderr"], b["stderr"]]))
+        print(json.dumps([a["stderr"] or a["stdout"], b["stderr"]]))
     except SystemExit as e:
         print(json.dumps(["refused: %s" % e, os.path.exists(run.out_path(p))]))
 `;
@@ -315,9 +315,11 @@ for out, err in json.loads(sys.argv[2]):
     ["", 'Error in foo("x", 1 + 3) : bad\n', 'Error in foo("x", 1 + 3) : bad\n'],
     ["", "Error in foo(inner) : bad\n", "Error: bad\n"], ["", "Error in x + 2i : bad\n", "Error: bad\n"],
     ["", "Error in `names<-`(`*tmp*`, value = zz) : bad\nCalls: foo\n", "Error: bad\n"],
-    ["In data : missing\n", "", ""],
+    ["In data : missing\n", "", "In data : missing\n"],
+    // (a help page: its topic and package)
+    ["[1] 1\nsolve     package:base     R Documentation\n\n_\bA\n\n     text\n", "", "[1] 1\n[help page: solve, package base]\n"],
   ];
-  const refused: [string, string][] = [["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
+  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
   const b = copyCorpus();
   const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify([...cases.map(([o, e]) => [o, e]), ...refused])], { encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, r.stderr);
