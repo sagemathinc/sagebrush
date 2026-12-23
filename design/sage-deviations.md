@@ -375,7 +375,7 @@ variables. An identity in the variables holds at the logarithms, so each True is
 `explicit_solutions=True` leaves out what stays unsolved; where Sagebrush solves more than Sage, those solutions stay,
 and so does the condition a solution holds under. In relations a number is compared by its exact value: 0.1 is not 1/10 there. A power and its reciprocal are one
 expression here however they are written, so a rule for `x^(1 - y)` also applies to `x^(y - 1)`. `sigma(n, -k)` is exact;
-one whose fraction would be larger than 16 MB is refused by the memory guard before it is formed.
+one whose fraction would take more than 1/256 of the memory figure (16 MB of 4 GB) is refused before it is formed.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
@@ -391,7 +391,7 @@ one whose fraction would be larger than 16 MB is refused by the memory guard bef
 | `SR(oo)^(1 - sqrt(2))` | ValueError | 0 |
 | `power_mod(1/2, 2, polygen(ZZ)^2 + 1)` | TypeError | 1/4 |
 | `euler_phi(7/2)` | PariError | TypeError |
-| `sigma(6, -10^9)` | AttributeError | MemoryError, before any work |
+| `sigma(6, -10^12)` | AttributeError | MemoryError, before any work |
 
 Pinned by the doctests of `is_zero`, `subs`, `solve` and `_side_key` in `lib/_sage_expr.py`, by the Rust
 test `powers_of_infinities` in `engine/sym/src/expr.rs` and by the doctests of `sigma`, `power_mod` and

@@ -3263,17 +3263,14 @@ def _int_arg(n):
     return n if type(n) is int else int(ZZ(n))
 
 
-# The largest sigma(n, -k) formed, in bytes of its numerator and denominator: some seconds of arithmetic
-_SIGMA_BYTES = 1 << 24
-
-
 def _sigma_reciprocal(m, k):
     """The sum of d^(-k) over the divisors d of m, m and k > 0: sigma_k(m)/m^k.
     The fraction is reduced by m's primes alone (a gcd of two numbers of a
     million digits is slow), and its size is admitted first."""
     import _capacity
     bits = 2 * k * m.bit_length()
-    limit = min(_capacity.heap_figure() // 4, _SIGMA_BYTES)
+    # (a small share: 16 MB of 4 GB is some seconds of arithmetic)
+    limit = _capacity.heap_figure() // 256
     if bits // 8 > limit:
         import _memguard
         raise _memguard.memory_guard("sigma(%d, -%d)" % (m, k), bits // 8, limit, "one number")
@@ -3304,10 +3301,11 @@ def sigma(n, k=1):
         (13891399238731734720, 41040, 210)
         sage: sigma(6, -1)  # sagebrush only (Sage: AttributeError)
         2
-        sage: sigma(6, -10^9)  # sagebrush only (Sage: AttributeError)
-        Traceback (most recent call last):
-        ...
-        MemoryError: ...
+        sage: try:  # sagebrush only (Sage: AttributeError)
+        ....:     sigma(6, -10^12)
+        ....: except MemoryError:
+        ....:     print("refused")
+        refused
         sage: sigma(2.5)
         Traceback (most recent call last):
         ...

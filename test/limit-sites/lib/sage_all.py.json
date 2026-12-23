@@ -421,9 +421,9 @@
    }
   },
   "owner": "number theory",
-  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed: a quarter of the heap figure, and 16 MB, which is some seconds of arithmetic."
+  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed against 1/256 of the memory figure: 16 MB of 4 GB is some seconds of arithmetic."
  },
- "lib/sage_all.py :: _sigma_reciprocal :: limit = min(_capacity.heap_figure() // 4, _SIGMA_BYTES) #0": {
+ "lib/sage_all.py :: _sigma_reciprocal :: limit = _capacity.heap_figure() // 256 #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -431,7 +431,7 @@
    }
   },
   "owner": "number theory",
-  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed: a quarter of the heap figure, and 16 MB, which is some seconds of arithmetic."
+  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed against 1/256 of the memory figure: 16 MB of 4 GB is some seconds of arithmetic."
  },
  "lib/sage_all.py :: _sigma_reciprocal :: raise _memguard.memory_guard(\"sigma(%d, -%d)\" % (m, k), bits // 8, limit, \"one number\") #0": {
   "class": "2",
@@ -441,7 +441,7 @@
    }
   },
   "owner": "number theory",
-  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed: a quarter of the heap figure, and 16 MB, which is some seconds of arithmetic."
+  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed against 1/256 of the memory figure: 16 MB of 4 GB is some seconds of arithmetic."
  },
  "lib/sage_all.py :: _simplest_rational :: if p > _SIMPLEST_MAX_PREC: #0": {
   "class": "3",
