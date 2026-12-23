@@ -219,3 +219,11 @@ True True False False True
 [[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
 [True, False, False, False, False, False, False, False, False]
 [True, True, True, True, True, True]
+True | True | 
+TypeError | TypeError | 
+True | True | 
+NotImplementedError | NotImplementedError | 
+NotImplementedError | NotImplementedError | 
+NotImplementedError | NotImplementedError | 
+NotImplementedError | NotImplementedError | 
+NotImplementedError | NotImplementedError | 

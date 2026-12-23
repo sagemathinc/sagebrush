@@ -11,7 +11,7 @@
   "class": "coverage",
   "owner": "sage"
  },
- "lib/_sage_dirichlet.py :: DirichletCharacter.gauss_sum_numerical :: raise NotImplementedError(\"complex Gauss sums of finite-field-valued Dirichlet characters\") #0": {
+ "lib/_sage_dirichlet.py :: DirichletCharacter.gauss_sum_numerical :: raise NotImplementedError(\"complex Gauss sums of Dirichlet characters with values in %r\" % self._G._base) #0": {
   "class": "coverage",
   "owner": "sage"
  },

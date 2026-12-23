@@ -50,3 +50,6 @@ for N in (5, 7):
 K = QuadraticField(-3, 'w')
 print([CuspForms(c, 4) == CuspForms(d, 4) for c in DirichletGroup(7, K) if c(-1) == 1 for d in DirichletGroup(7) if d(-1) == 1])
 print([hash(c) == hash(d) for c in DirichletGroup(7, K) for d in DirichletGroup(7) if c == d])
+for R in Rs[1:]:
+    c = DirichletGroup(7, R).gen()
+    show(lambda: abs(c.gauss_sum_numerical(30)^2 - DirichletGroup(7)(c).gauss_sum_numerical(30)^2) < 0.001, lambda: c.gauss_sum() == DirichletGroup(7)(c).gauss_sum())

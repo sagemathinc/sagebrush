@@ -419,7 +419,7 @@ class DirichletCharacter:
         """The exact sum of chi(r) times zeta_N^(a*r) over residues r modulo N."""
         from sage_all import ZZ, _refuse_decimal
         _refuse_decimal(a)
-        if self._G._finite or self._G._base is ZZ:
+        if self._G._finite or self._G._base is ZZ or self._G._custom_field():
             raise NotImplementedError("Gauss sums only currently implemented when the base ring is a cyclotomic field, QQ, QQbar, or a complex field")
         a, n, lam = _qfrac(a), self.modulus(), self._G._lam
         if a.denominator != 1 and n > 1:
@@ -452,8 +452,8 @@ class DirichletCharacter:
         from sage_all import ComplexField, QQ, _refuse_decimal
         from _sage_real import ComplexField_
         _refuse_decimal(a)
-        if self._G._finite:
-            raise NotImplementedError("complex Gauss sums of finite-field-valued Dirichlet characters")
+        if self._G._finite or self._G._custom_field():
+            raise NotImplementedError("complex Gauss sums of Dirichlet characters with values in %r" % self._G._base)
         C = ComplexField(prec)
         a, n, lam = _qfrac(a), self.modulus(), self._G._lam
         if not a:
