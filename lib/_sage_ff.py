@@ -5545,6 +5545,49 @@ class Polynomial_ff:
             raise ArithmeticError("element is non-invertible")
         return s if len(s._c) < len(m._c) else s % m
 
+    def _constant_modulus(self, m):
+        """The moduli that Sage takes through the ring of coefficients: None is 0; a list or tuple, and a
+        polynomial in another variable over ZZ, QQ or the prime field, are elements of an extension field,
+        by their value at its generator; a constant polynomial is its constant, an exact series the
+        polynomial it is. None for any other modulus.
+
+        EXAMPLES::
+
+            sage: t = GF(49, 'a')['t'].gen(); t.inverse_mod([1, 1]), t.inverse_mod(ZZ['x'].gen() + 1)
+            (0, 0)
+            sage: (t + 1).inverse_mod(ZZ[['t']].gen()), GF(7)['t'].gen().inverse_mod(QQ['x'](1/3))
+            (1, 0)
+        """
+        import _sage_poly
+        R, B = self._ring, self._ring._base
+        ext = isinstance(B, FiniteField_ext)
+        if m is None:
+            return R(0)
+        if type(m).__name__ == "Series":
+            if m._prec is not None or m._v < 0 or m._R._name != R._name and m._v + len(m._c) > 1:
+                return None
+            return R([B(c) for c in [0] * m._v + list(m._c)]) if m._c else R(0)
+        if isinstance(m, (list, tuple)):
+            if len(m) > 1 and not ext:
+                return None
+            cs = m
+        elif isinstance(m, Polynomial_ff) or _sage_poly._is_polynomial(m):
+            P = m.parent()
+            S, cs = P.base_ring(), m.list()
+            p = 0 if S is _sage_poly.ZZ or S is _sage_poly.QQ else int(S.characteristic())
+            if P.variable_name() == R._name or p and p != int(B.characteristic()) or len(cs) > 1 and (
+                    not ext or isinstance(S, FiniteField_ext)):
+                return None
+        else:
+            return None
+        v = B(0)
+        try:
+            for c in reversed(cs):
+                v = v * B.gen() + B(c) if ext else B(c)
+        except (TypeError, ValueError):
+            return None
+        return R(v)
+
     def _modulus(self, m):
         """m converted into this ring, for inverse_mod. Sage converts here,
         and doesn't coerce: a polynomial over another ring too, if it has an
@@ -5553,6 +5596,9 @@ class Polynomial_ff:
         if isinstance(m, Polynomial_ff) and m._ring is R:
             return m
         import _sage_poly
+        c = self._constant_modulus(m)
+        if c is not None:
+            return c
         try:
             if isinstance(m, str):
                 return R(m)

@@ -2321,6 +2321,9 @@ class Polynomial:
         if _is_polynomial(other) or not hasattr(other, "parent"):
             return None
         P = other.parent()
+        if type(other).__name__ == "Series":
+            # (its list is not the whole of a truncated one)
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._ring, P))
         if not hasattr(P, "variable_name") or not hasattr(P, "base_ring") or not hasattr(other, "list"):
             return None
         B = P.base_ring()
