@@ -14,12 +14,16 @@ const python = (lines: string[]) => {
 };
 const NAMES = ["import sys", "def loaded(): return [m for m in ('_sage_ff', '_sage_ffsub', '_sage_ffmat', '_sage_modular', '_sage_nf', '_magma_nf') if m in sys.modules]"];
 
-test("Magma's start imports no finite field, number field, elliptic curve or modular form module, nor do integers, rationals and polynomials", () => {
+test("Magma's start imports no finite field, number field, elliptic curve or modular form module, nor do integers, rationals and polynomials and their display", () => {
   assert.deepEqual(python([...NAMES, "import _magma as m", "print(loaded())",
     // (checks on values of other types import nothing either)
-    "Z = m.IntegerRing(); P = m.PolynomialRing(m.RationalField())",
-    "print(m.Type(3), m.Type(Z), m.Type(P), m.Type(m._seq([1, 2])))", "print(loaded())",
-  ]), ["[]", "RngIntElt RngInt RngUPol SeqEnum", "[]"]);
+    "Z = m.IntegerRing(); P = m.PolynomialRing(m.RationalField()); x = P.gen()",
+    "print(m.Type(3), m.Type(Z), m.Type(P), m.Type(m._seq([1, 2])))", "print(x**2 + m._div(1, 2))", "print(loaded())",
+  ]), ["[]", "RngIntElt RngInt RngUPol SeqEnum", "P.1^2 + 1/2", "[]"]);
+  // (and a session that shows one, as a program does)
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { encoding: "utf8", timeout: WALL(60000),
+    input: "P<x> := PolynomialRing(Rationals()); x^2 + 1/2; f := x^3 - 2*x; f; Degree(f); [f, x];\n" });
+  assert.equal(r.stdout, "x^2 + 1/2\nx^3 - 2*x\n3\n[\n    x^3 - 2*x,\n    x\n]\n");
 });
 
 test("each such module is imported at the first use of its own objects", () => {
@@ -28,7 +32,7 @@ test("each such module is imported at the first use of its own objects", () => {
   const [nf, nfModules] = first("m.QuadraticField(5)");
   assert.equal(nf, "FldQuad");
   assert.match(nfModules, /_sage_nf _magma_nf$/);
-  assert.doesNotMatch(nfModules, /_sage_ffmat|_sage_modular/);
+  assert.doesNotMatch(nfModules, /_sage_ff|_sage_modular/);
   const [ec, ecModules] = first("m.EllipticCurve([0, 0, 1, -1, 0])");
   assert.equal(ec, "CrvEll");
   assert.match(ecModules, /_sage_modular/);

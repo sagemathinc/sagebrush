@@ -6,7 +6,7 @@ import _magma as _m
 from _magma import (MRange, MSeq, MagmaError, Parent, PolynomialRing, _MFFPoly, _MFFPolyRing,
                     _MFinField, _MPolyRingZQ, _MPolyVariable, _NOCOERCE,
                     _QQ, _ZZ, _admit_poly_ranges, _arg_error, _coefficient_ring, _coerce,
-                    _coerce_struct, _global_name, _int, _smod, _sp)
+                    _coerce_struct, _global_name, _int, _sp)
 
 
 def polynomial_seq(Q):
@@ -111,7 +111,7 @@ class _MCoeffPoly:
         return len(self.cs) - 1
 
     def __repr__(self):
-        return _smod._poly_repr([repr(c) for c in self.cs], self.R._var(), atomic=False)
+        return _sp._poly_repr([repr(c) for c in self.cs], self.R._var(), atomic=False)
 
     def __eq__(self, other):
         return isinstance(other, _MCoeffPoly) and self.R is other.R and self.cs == other.cs
