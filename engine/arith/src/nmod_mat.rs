@@ -143,7 +143,7 @@ impl Poll {
     }
     /// `n` units of family `f` (not a poll).
     #[inline]
-    fn count(&mut self, f: Family, n: u64) {
+    pub(crate) fn count(&mut self, f: Family, n: u64) {
         self.acc[f as usize] += n;
     }
     fn flush(&mut self) {

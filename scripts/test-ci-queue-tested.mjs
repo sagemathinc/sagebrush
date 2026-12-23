@@ -11,7 +11,7 @@
 //    push repeats nothing the queue didn't already run.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -196,7 +196,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
   const pr = (files, env = {}) => paths("pull_request", files, { GITHUB_REF: "refs/pull/1/merge", ...env });
   const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
   // (records: source scans only, the generated records gate; every pull request has it, Dec 1 2026)
-  const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate"];
+  const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate", "size-totals"];
   // (each sample's affected jobs, pinned on their own (#5730): the light set below is derived from the run without light,
   // so a job a pull request never runs at all, light or not, would otherwise pass unnoticed)
   const AFFECTED = ["examples", "examples-census", "web-browser", "engine-cpython"];
@@ -211,8 +211,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
       assert.deepEqual(AFFECTED.filter((j) => run.has(j)), pinned, `${files.join()}: ${mode}, a pull request runs its affected examples, web-browser and engine-cpython jobs`);
     }
     assert.equal(on.pr_light, "true", files.join());
-    // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't: its
-    // engine suites are left to the merge_group run, like every other suite)
+    // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
     // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026; and the
     // census job, in seconds with no build, the same way: the coordinator, Dec 3 2026)
@@ -220,7 +219,10 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     // pull request selects without light, and engine-cpython on its own paths; never engine-clippy; and web-runner,
     // web-export and web-lookalike the same way, the only jobs of their suites, #6039)
     const offRun = runSet(off, PR);
-    const affected = [...["examples", "examples-census", "web-browser", "web-runner", "web-export", "web-lookalike"].filter((j) => offRun.has(j)), ...(on.engine_cpython === "true" ? ["engine-cpython"] : [])];
+    // (and, since Dec 21 2026, the engine's Rust jobs where a Rust source, a crate manifest or a lock file changed: light
+    // must not leave a Rust change uncompiled until its train; the same jobs a pull request selects without light)
+    const rust = on.engine_smoke === "true" ? ["engine-rust", "engine-wasm", "engine-nd-neon", "interrupt-matrix"].filter((j) => offRun.has(j)) : [];
+    const affected = [...["examples", "examples-census", "web-browser", "web-runner", "web-export", "web-lookalike"].filter((j) => offRun.has(j)), ...(on.engine_cpython === "true" ? ["engine-cpython"] : []), ...rust];
     const want = [...(checks ? LIGHT : ["changes", "ci", "records", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
       "node-tests", "census", ...affected].sort();
     assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs checks, the size gate, the modules' build, the node suites and the affected examples, web-browser, web-runner, web-export, web-lookalike and engine-cpython jobs`);
@@ -233,6 +235,26 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     assert.equal(label.pr_light, "false");
     assert.deepEqual(label, pr(files, { CI_PR_LABELS: "full-ci" }));
     n += 7;
+  }
+  // (a Rust change compiles on its own pull request, test-only ones included, whichever switches are on: the jobs named here,
+  // not derived from another run, so one missing from every mode fails too.  Light and fast together, the switch files as
+  // checked in, is what an ordinary pull request into master runs)
+  const RUST = ["engine-nd-neon", "engine-rust", "engine-wasm", "interrupt-matrix"];
+  const on = join(dir, "pr-ci-fast");
+  writeFileSync(on, "true\n");
+  const checkedIn = (f) => (existsSync(join(root, ".github", f)) ? readFileSync(join(root, ".github", f), "utf8").split("\n")[0].trim() : "");
+  const modes = { off: {}, light: { CI_PR_LIGHT: "true" }, fast: { CI_PR_FAST_FILE: on, GITHUB_BASE_REF: "master" },
+    both: { CI_PR_LIGHT: "true", CI_PR_FAST_FILE: on, GITHUB_BASE_REF: "master" },
+    "checked in": { CI_PR_LIGHT: checkedIn("pr-ci-light"), CI_PR_FAST_FILE: join(root, ".github", "pr-ci-fast"), GITHUB_BASE_REF: "master" } };
+  for (const [mode, env] of Object.entries(modes)) {
+    for (const f of ["engine/ap/tests/stop.rs", "engine/poly/src/lib.rs", "engine/ap/Cargo.toml", "engine/Cargo.lock"]) {
+      const run = runSet(pr([f], env), PR);
+      assert.deepEqual(RUST.filter((j) => run.has(j)), RUST, `${f}: ${mode}, a pull request runs the engine's Rust jobs`);
+      n += 1;
+    }
+    const prose = runSet(pr(["design/x.md"], env), PR);
+    assert.deepEqual(RUST.filter((j) => prose.has(j)), [], `design/x.md: ${mode}, no Rust job`);
+    n += 1;
   }
   // (a change to the CPython package's own Python only: engine-cpython runs, light or not, whether wasm-modules builds
   // (the pins pending) or is skipped (the pins current, no module to rebuild); #10121)
@@ -256,7 +278,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     // (beyond it, only the affected examples, web-browser, web-runner, web-export, web-lookalike and engine-cpython jobs
     // light keeps since batch merging, the ones the change selects without light)
     const kept = (j) => ["examples", "examples-census", "web-browser", "web-runner", "web-export", "web-lookalike", "engine-cpython"].includes(j) && runSet(off, PR).has(j);
-    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j) && !kept(j)), [], `${files.join()}: nothing else beyond the light set`);
+    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-totals", "size-base", "size-gate"].includes(j) && !kept(j)), [], `${files.join()}: nothing else beyond the light set`);
     n += 4;
   }
   // (and a change outside them doesn't: the light set as before)
@@ -330,7 +352,7 @@ n += 3;
     const calls = join(dir, "calls"), summary = join(dir, "summary");
     writeFileSync(calls, ""); writeFileSync(summary, "");
     const r = spawnSync("bash", ["-e", "-c", step.run], { encoding: "utf8", env: { PATH: `${stub}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: summary, NODE_CALLS: calls,
-      CHANGES: "success", CHECKS: "skipped", BASE: "skipped", SIZE_GATE_NODE: "false", SIZE_GATE_WEB: "false", SIZE_INPUTS: "false", TRACK_PULL: "false", ...env } });
+      CHANGES: "success", TOTALS: "skipped", BASE: "skipped", SIZE_GATE_NODE: "false", SIZE_GATE_WEB: "false", SIZE_INPUTS: "false", TRACK_PULL: "false", ...env } });
     return { status: r.status, calls: readFileSync(calls, "utf8"), summary: readFileSync(summary, "utf8") };
   };
   const tested = gate({ QUEUE_TESTED: "true", NODE_EXIT: "1" });
@@ -344,7 +366,7 @@ n += 3;
   }
   // (changes didn't succeed: never excused, whatever queue_tested says)
   assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "failure" }).status, 1);
-  assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "skipped", CHECKS: "success", BASE: "failure" }).status, 1);
+  assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "skipped", TOTALS: "success", BASE: "failure" }).status, 1);
   n += 9;
 }
 rmSync(dir, { recursive: true, force: true });

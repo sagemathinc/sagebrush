@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 // without the inspect module.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("scipy.optimize: methods, bounds and constraints not ported raise NotImplementedError", () => {
+test("scipy.optimize: methods and constraints not ported raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
 from scipy.optimize import minimize
@@ -26,7 +26,8 @@ cases = [
     lambda: minimize(f, np.zeros(2), method="Newton-CG", jac=lambda x: (x - 1).astype(np.float32)),
     lambda: minimize(f, np.zeros(2), method="trust-exact", jac=lambda x: x - 1 + 0j, hess=lambda x: np.eye(2)),
     lambda: minimize(f, np.zeros(2), method="trust-ncg", jac=lambda x: x - 1, hess=lambda x: np.eye(2) + 0j),
-    lambda: minimize(f, [0.0, 0.0], method="Nelder-Mead", bounds=[(0, 1), (0, 1)]),
+    lambda: minimize(f, np.zeros(2), method="trust-ncg", jac=lambda x: x - 1, hessp=lambda x, p: p + 0j),
+    lambda: minimize(f, np.zeros(2), method="Newton-CG", jac=lambda x: x - 1, hessp=lambda x, p: p + 0j),
 ]
 for c in cases:
     try:
@@ -48,7 +49,8 @@ for c in cases:
     "NotImplementedError scipy.optimize: Newton-CG with jac dtype float32",
     "NotImplementedError scipy.optimize: trust-exact with jac dtype complex128",
     "NotImplementedError scipy.optimize: trust-ncg with hess dtype complex128",
-    "NotImplementedError scipy.optimize: Nelder-Mead with bounds",
+    "NotImplementedError scipy.optimize: trust-ncg with hessp dtype complex128",
+    "NotImplementedError scipy.optimize: Newton-CG with hessp dtype complex128",
     "",
   ].join("\n"));
 });
@@ -190,9 +192,9 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     ["3-point", 8 * 32 * 32 + 16 * (16 * 32 + 8 * 32), "approx_derivative"],
     ["cs", 8 * 32 * 32 + 16 * (16 * 32 + 8 * 32), "approx_derivative"],
     ["3-point one-sided 128 x 1", 8 * 128 * 1 + 16 * (16 * 128 + 8 * 1), "approx_derivative"],
-    ["Newton-CG", 8 * (32 * 16 + 2 * 16 * 16), "Newton-CG's working memory"],
-    ["trust-ncg", 8 * 32 * 16, "trust-ncg's working memory"],
-    ["trust-exact", 8 * (32 * 16 + 12 * 16 * 16), "trust-exact's working memory"],
+    ["Newton-CG", 16384 + 8 * (32 * 16 + 2 * 16 * 16), "Newton-CG's working memory"],
+    ["trust-ncg", 16384 + 8 * 32 * 16, "trust-ncg's working memory"],
+    ["trust-exact", 16384 + 8 * (32 * 16 + 12 * 16 * 16), "trust-exact's working memory"],
     ["BFGS", 8 * 8 * 16 * 16, "BFGS's inverse Hessian"],
     ["Nelder-Mead", 8 * 5 * 17 * 16, "Nelder-Mead's simplex"],
     // (L-BFGS-B's whole working memory, n = 16 and m = 10: the work lists and steps' temporaries at 32 bytes an
