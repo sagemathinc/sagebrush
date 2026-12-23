@@ -67,6 +67,7 @@ try {
   // a lock while an input method is at work: what it has so far stays
   const compose = (text) => pg.cdp("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
   await three("abc"); await write(); await made(); await ev(() => sagebrush.notebook.cells()[1].blocks.focus("end")); await compose("か"); await ev(() => { sagebrush.notebook.lockEdits(true); sagebrush.notebook.lockEdits(false); }); eq("locked while composing", (await cell(1)).text, "abcか");
+  await three("abc"); await write(); await made(); await press("Control+Shift+m"); await compose("か"); await ev(() => { sagebrush.notebook.lockEdits(true); sagebrush.notebook.lockEdits(false); }); eq("...in its source", (await cell(1)).text.includes("か"), true);
   // a cell dragged over an open editor is moved, its text not put in
   await three("notes"); await write(); await made();
   await ev(() => { const [a, m] = sagebrush.notebook.cells(), d = new DataTransfer(), r = m.el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, dataTransfer: d, clientX: r.left + 80, clientY: r.bottom - 2 }; a.el.querySelector(".gutter").dispatchEvent(new DragEvent("dragstart", at)); const c = m.el.querySelector(".me-c"); c.dispatchEvent(new DragEvent("dragover", at)); c.dispatchEvent(new DragEvent("drop", at)); });

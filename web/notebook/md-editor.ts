@@ -50,7 +50,7 @@ export function open(o: Parts) {
   }
   const box = document.createElement("div");
   // (the event now under way in the editor: what a change came from. Cleared after it: a change by the page has none)
-  let now: Event | null = null, text = o.value, at = -1, setting = false, page = false, composed = false;
+  let now: Event | null = null, text = o.value, at = -1, setting = false, page = false;
   const how = (to: string): Typed => {
     const e = now as InputEvent & ClipboardEvent & CompositionEvent | null, k = e?.type === "keydown" ? (e as any as KeyboardEvent) : null;
     if (page) return { e, type: "", chars: 0 };
@@ -61,8 +61,6 @@ export function open(o: Parts) {
     const out = x - s, d = y - s || out;
     // (a button of the bar under a paste, which isn't in the editor's element)
     if (!e) return { e, type: "insertReplacementText", chars: d };
-    // (the source while an input method is at work: once, when it is done, below)
-    if (ed.ta && (e.isComposing || (composed && /Composition/.test(e.inputType ?? "")))) return { e, type: "", chars: 0 };
     if (e.type === "paste" || e.type === "drop") return { e, type: e.type === "drop" ? "insertFromDrop" : "insertFromPaste", chars: ((e.clipboardData ?? (e as any as DragEvent).dataTransfer)?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n").length };
     if (e.type === "cut") return { e, type: "deleteByCut", chars: out };
     if (e.type === "compositionend") return { e, type: "insertCompositionText", chars: e.data?.length ?? 0 };
@@ -112,8 +110,6 @@ export function open(o: Parts) {
   tools.refresh();
   for (const t of ["beforeinput", "keydown", "paste", "cut", "drop", "compositionend", "input", "pointerdown", "click", "keyup", "mouseup"]) el.addEventListener(t, (e) => { now = e; setTimeout(() => setTimeout(() => { if (now === e) now = null; }, 0), 0); }, true); // (a checkbox is ticked a moment after its click)
   for (const t of ["keyup", "mouseup"]) el.addEventListener(t, () => { if (ed.ta) moved(); });
-  el.addEventListener("compositionstart", () => { composed = false; });
-  el.addEventListener("compositionend", (e) => { if (ed.ta && e.data) { composed = true; setTimeout(() => { composed = false; }, 0); o.onChange(ed.value, { e, type: "insertCompositionText", chars: e.data.length }); } });
   return {
     el, editor: ed, field: null as HTMLTextAreaElement | null, fieldOffset: 0,
     get value() { return ed.value; },
@@ -128,7 +124,7 @@ export function open(o: Parts) {
     },
     insert(md: string) { page = true; try { ed.insert(md); } finally { page = false; } },
     /** what an input method has so far goes into the text now */
-    settle() { if (ed.comp) ed.c.blur(); },
+    settle() { if (ed.comp) (ed.ta ?? ed.c).blur(); },
     /** the text as it is, after a change that isn't taken (read-only): nothing to undo */
     refuse(v: string) { const p = ed.m.f; text = v; setting = true; try { ed.load(v); ed.m.set(Math.min(p, v.length)); ed.draw(); } finally { setting = false; } at = ed.m.f; },
     destroy() { this.settle(); feet.delete(show); ed.destroy(); },
