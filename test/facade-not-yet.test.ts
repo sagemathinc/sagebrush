@@ -412,11 +412,11 @@ except AttributeError as e:
 test("the error shown: a traceback reads AttributeError, with the hint", () => {
   let err = "";
   try {
-    run("import numpy as np\nnp.fill_diagonal");
+    run("import numpy as np\nnp.asmatrix");
   } catch (e: any) {
     err = String(e.stderr);
   }
-  assert.match(err, /\nAttributeError: module 'numpy' has no attribute 'fill_diagonal': numpy\.fill_diagonal is not in Sagebrush yet \(to find what is: sagebrush --search fill_diagonal --mode python, or the search box\)\n$/);
+  assert.match(err, /\nAttributeError: module 'numpy' has no attribute 'asmatrix': numpy\.asmatrix is not in Sagebrush yet \(to find what is: sagebrush --search asmatrix --mode python, or the search box\)\n$/);
 });
 
 test("every name the modules had still resolves: a private helper (scipy.optimize._admit), a module's own __getattr__, a lazy submodule", () => {
