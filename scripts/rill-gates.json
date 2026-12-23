@@ -782,6 +782,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:as.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:proportions": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -2041,6 +2049,86 @@
   "gate:regular expressions": {
    "decision": "refused",
    "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py); none in regexpr and gregexpr yet"
+  },
+  "builtin:within": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cbind.data.frame": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rbind.data.frame": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:row.names": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:identity": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:row.names<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dimnames<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:data.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:anyNA": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:complete.cases": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:na.omit": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:anyDuplicated": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.data.frame": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:expand.grid": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:stack": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unstack": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.data.frame": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:NROW": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:NCOL": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   },
   "builtin:sink": {
    "decision": "refused",

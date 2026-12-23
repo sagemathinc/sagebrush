@@ -841,6 +841,31 @@ test("§8.5: a vector past the allowance is refused with R's message and Sagebru
     const big = rill("x <- 1:1e10", dir);
     assert.equal(big.status, 1);
     assert.match(big.stderr, /^Error: cannot allocate vector of size 74\.5 Gb\n(Not enough memory for this computation\.|This computation is larger than Sagebrush allows\.)\nA vector of 10000000000 numbers needs about /);
+    // (rows far past a data frame's last: R 4.5.3's message for d[2e9, "a"] <- 1L, recorded under ulimit -v 8000000)
+    for (const at of ['2e9, "a"', "2e9, "]) {
+      const far = rill(`d <- data.frame(a = 1:2); d[${at}] <- 1L`, dir);
+      assert.equal(far.status, 1);
+      assert.match(far.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
+      assert.doesNotMatch(far.stderr, /Traceback/);
+    }
+    const billion = rill("d <- data.frame(a = 1:2); d[1e9, 1] <- 0", dir);
+    assert.equal(billion.status, 1);
+    assert.match(billion.stderr, /^Error: cannot allocate vector of size 3\.7 Gb\n/);
+    // (new columns count too: a million rows of a thousand of them, refused before any is made)
+    for (const at of ['paste0("n", 1:1000)', ', paste0("n", 1:1000)', ", 2:1001"]) {
+      const wide = rill(`d <- data.frame(a = 1:1000000); d[${at}] <- 0`, dir);
+      assert.equal(wide.status, 1);
+      assert.match(wide.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
+      assert.doesNotMatch(wide.stderr, /Traceback/);
+    }
+    // (a mask of the cells names no new column: 100,000 rows of 3 columns are ordinary)
+    const mask = rill("d <- data.frame(x = c(NA, 1:99999), y = 2.5, z = 'a'); d[is.na(d)] <- 0; d[d == 2.5] <- 1; sum(is.na(d)); sum(d$y); dim(d)", dir);
+    assert.equal(mask.stderr, "");
+    assert.equal(mask.stdout, "[1] 0\n[1] 1e+05\n[1] 100000      3\n");
+    // (rows past the engine's largest slice assignment)
+    const bound = rill('x <- data.frame(x = 1:150000, row.names = paste0("r", 1:150000)); dim(rbind(x, x))', dir);
+    assert.equal(bound.status, 0);
+    assert.equal(bound.stdout, "[1] 300000      1\n");
     // (a size past any host's limits is computed in Python integers, never an overflow or a host error)
     const huge = rill("1:4e15", dir);
     assert.equal(huge.status, 1);
@@ -1291,6 +1316,78 @@ print(json.dumps(out))
     assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
     assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// data frames and matrices (lib/_rill/dfassign.py): new columns and the cells negative subscripts choose are reserved
+// before they are made (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: assigning new columns or past negative subscripts stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for c in ['d <- data.frame(x = 1:1000)', 'm <- matrix(TRUE, 400, 400)', 'k <- matrix(1:160000, 400)',
+          'l <- data.frame(x = c(NA, 1:39999), y = 2)',
+          # (the modules imported before measuring: their code isn't sized by the data)
+          'invisible({e <- data.frame(a = 1); e["b"] <- 0; e[, 2:3] <- 0; w <- matrix(1:4, 2); w[-1, -1] <- 0.5})']:
+    s.evaluate(parse(c)[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['d[, 2:1001] <- 0L', 'd[paste0("n", 1:1000)] <- 0', 'm[-1, -1] <- FALSE', 'k[-1, ] <- 0.5',
+             'l[is.na(l)] <- 0', 'l[l == 2] <- 5']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// data frames and matrices: refused in words, never another answer than R 4.5.3's
+test("data frames, cor(), cov() and var() refuse what they don't follow R in", () => {
+  for (const [src, what] of [
+    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3))", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
+    ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
+    ["cov(matrix(1:6, 3), use = 'pairwise.complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
+    ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
+    ["var(matrix(1:6, 3))", "var\\(\\) of a matrix or a value with attributes \\(A3's matrices\\)"],
+    ["expand.grid(x = c(a = 1, b = 2), y = 1:2)", "expand.grid\\(\\) of a vector with element names"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- matrix(5:6, 2)', "\\[<- of a data frame's column with a matrix"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- integer()', "\\[<- of a data frame with no values"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[1, ] <- 4:6', "\\[<- of several columns of a data frame with more values than cells"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, c(0, 1)] <- 7', "\\[<- of a data frame with column 0"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[2.5, ] <- 7', "\\[<- of a data frame with a fractional subscript past its last row"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[matrix(c(Inf, 1), 1, 2)]', "selecting from a data frame with a matrix past the integer range"],
+    ['d <- data.frame(a = 1:2, b = 3:4); row.names(d) <- c(p = 1L, q = 2L)', "integer row names that have names of their own"],
+    ['!data.frame(g = factor("a"), n = 1)', "! of a data frame with a column of this kind"],
+    ['which(array(1:3, 3, dimnames = list(c("a", "b", "c"))) == 2, arr.ind = TRUE)', "which\\(\\) of an array"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`Sagebrush's R doesn't support ${what} yet\n$`), src);
   }
 });
 
@@ -7283,18 +7380,18 @@ print(json.dumps(r))
 // cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
 // compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
 // with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
-test("cor() and cov() of a data frame alone are refused, not R's error for a vector, after R's errors for missing observations", () => {
+test("cor() and cov() of a data frame alone are its matrix's, a vector alone R's error, and missing observations R's errors", () => {
   const got = py(`
 import json
 from _rill.eval import Session, NotSupported, RError
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 out = []
-# (a data frame with no rows is R's matrix of NAs, whatever its columns' types: refused too)
+# (a data frame with no rows is R's matrix of NAs, whatever its columns' types; the values: rill-tests/df/test_79.R)
 for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
             "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
             "cor(data.frame(x = numeric(0), y = character(0)))",
-            # (R's errors for missing observations come first and stay catchable; some complete rows are refused)
+            # (R's errors for missing observations come first and stay catchable; some complete rows are used)
             "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
             "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
     try:
@@ -7306,13 +7403,13 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
         out.append(str(e.message) if hasattr(e, "message") else "error")
 print(json.dumps(out))
 `);
-  assert.deepEqual(got, ["refused", "refused", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
+  assert.deepEqual(got, ["ran", "ran", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
+    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
 });
 
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
-// 70,000-column input, all NA or all complete, allocates nothing per row or per column; measured with tracemalloc
-// around cor's and cov's check alone)
+// 70,000-column input, all NA or all complete, allocates nothing per row or per column, and 70,000 complete columns'
+// matrix is refused before it is made; measured with tracemalloc around cor's and cov's check alone)
 test("cor() and cov() of a large matrix or data frame check for missing observations without copying rows or columns", () => {
   const src = `
 import json, sys, tracemalloc
@@ -7324,7 +7421,7 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 N = 70000
 # (a complete numeric matrix is computed by _matrix, under its own reservation: only the error cases are matrices here)
-for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 4)):
+for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d))" % (N, N)):
     s.evaluate(e)
 # (and the wide shapes: one row of N columns, as a matrix and as a data frame, all NA or all complete; and no rows)
 from _rill.values import RList, RVector
@@ -7355,7 +7452,6 @@ def measuring(real):
 S._two, S._matrix = measuring(S._two), measuring(S._matrix)
 out = []
 for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, use = "all.obs")', 'cov(d, use = "complete.obs")',
-             'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")',
              'cor(w, use = "all.obs")', 'cov(w, use = "complete.obs")', 'cor(wd, use = "all.obs")', 'cov(wd, use = "complete.obs")',
              'cor(wd2, use = "all.obs")', 'cov(wd2, use = "complete.obs")',
              'cor(z, use = "all.obs")', 'cov(z, use = "complete.obs")'):
@@ -7368,6 +7464,8 @@ for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, 
         got = "refused"
     except RError as e:
         got = e.message
+    except MemoryError:
+        got = "too large"
     out.append([code, got, peak[0]])
 print(json.dumps(out))
 `;
@@ -7375,11 +7473,13 @@ print(json.dumps(out))
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.deepEqual(got.map((g: any) => g[1]), ["missing observations in cov/cor", "no complete element pairs",
-    "missing observations in cov/cor", "no complete element pairs", "refused", "refused",
+    "missing observations in cov/cor", "no complete element pairs",
     "missing observations in cov/cor", "no complete element pairs", "missing observations in cov/cor", "no complete element pairs",
-    "refused", "refused", "'x' is empty", "no complete element pairs"]);
-  for (const [code, , peak] of got) {
-    assert.ok(peak > 0 && peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
+    "too large", "too large", "'x' is empty", "no complete element pairs"]);
+  for (const [code, result, peak] of got) {
+    // (raising "too large" takes some 140 to 370 kB whatever the size; one copy of 70,000 doubles is 560,000 bytes)
+    const limit = result === "too large" ? 512 * 1024 : 64 * 1024;
+    assert.ok(peak > 0 && peak < limit, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
   }
 });
 
