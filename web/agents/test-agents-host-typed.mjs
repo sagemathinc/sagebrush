@@ -85,8 +85,9 @@ try {
   const say = async (t) => { await box(); await send("Input.insertText", { text: t }); await sleep(60); await enter(); };
   const turns = (k) => `document.querySelectorAll("#log .turn").length === ${k} && !/Working|Thinking…/.test(${log})`;
 
-  // (the page's messages to the host held back `__slow` ms, in order: what a slow line does)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const s = WebSocket.prototype.send, q = []; let t = 0; const pump = () => { t = 0; while (q.length && q[0].at <= Date.now()) { const { w, x } = q.shift(); if (w.readyState === 1) s.call(w, x); } if (q.length) t = setTimeout(pump, q[0].at - Date.now()); }; WebSocket.prototype.send = function (x) { q.push({ at: Date.now() + (window.__slow ?? 0), w: this, x }); if (!t) pump(); }; })()` });
+  // (the page's messages to the host held back `__slow` ms, in order: what a slow line does; nothing heard from it while
+  //  `__deaf`)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const s = WebSocket.prototype.send, q = []; let t = 0; window.__slow = +(sessionStorage.getItem('__slow0') ?? 0); const add = WebSocket.prototype.addEventListener, on = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage"), hear = (f) => f && function (e) { if (!window.__deaf) return f.call(this, e); }; WebSocket.prototype.addEventListener = function (k, f, ...r) { return add.call(this, k, k === "message" && typeof f === "function" ? hear(f) : f, ...r); }; Object.defineProperty(WebSocket.prototype, "onmessage", { ...on, set(f) { on.set.call(this, hear(f)); } }); const pump = () => { t = 0; while (q.length && q[0].at <= Date.now()) { const { w, x } = q.shift(); if (w.readyState === 1) s.call(w, x); } if (q.length) t = setTimeout(pump, q[0].at - Date.now()); }; WebSocket.prototype.send = function (x) { q.push({ at: Date.now() + (window.__slow ?? 0), w: this, x }); if (!t) pump(); }; })()` });
   // (and the page's opening held back while the session says so: its files wait for a lock)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { if (!sessionStorage.getItem("__late")) return; const r = LockManager.prototype.request; window.__opening = true; setTimeout(() => (window.__opening = false), 3000); LockManager.prototype.request = async function (...a) { while (window.__opening) await new Promise((f) => setTimeout(f, 50)); return r.apply(this, a); }; })()` });
   const slow = (ms) => ev(`(window.__slow = ${ms}, true)`);
@@ -234,16 +235,34 @@ try {
 
   // ---- the host took a message, but the page left before it heard: known when the page is back, run once
   {
-    const notify = H.transport.notify.bind(H.transport), n1 = said(A).filter((x) => x === "taken unheard").length;
-    H.transport.notify = () => {};
-    H.chats.send = (...a) => { H.chats.send = realSend; realSend(...a); return new Promise(() => {}); };
+    const n1 = said(A).filter((x) => x === "taken unheard").length;
+    await ev(`(window.__deaf = true)`);
     await say("taken unheard");
     for (let i = 0; i < 50 && said(A).filter((x) => x === "taken unheard").length === n1; i++) await sleep(100);
     await go(`${origin}/agents/?speed=20&chat=${A}`);
-    H.transport.notify = notify; H.chats.send = realSend;
     await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
     await until(turns(6), 15000);
     ok("HT-taken", await seen(`!/taken unheard/.test(${inBox})`, 5000) && said(A).filter((x) => x === "taken unheard").length === 1, "a message the host took as the page went, unheard: in the chat, not in the box to be sent again", { box: await ev(inBox), said: said(A) });
+  }
+
+  // ---- the same, with words added to it before the page has read what the host has: only the added words go
+  {
+    await ev(`(window.__deaf = true)`);
+    await say("unheard again");
+    for (let i = 0; i < 50 && !said(A).includes("unheard again"); i++) await sleep(100);
+    // (the page's asking held up from its start, so Enter comes before it's answered)
+    await ev(`(sessionStorage.setItem("__slow0", "1200"), true)`);
+    await go(`${origin}/agents/?speed=20&chat=${A}`);
+    await ev(`(sessionStorage.removeItem("__slow0"), true)`);
+    ok("HT-taken-setup", await seen(`/unheard again/.test(${inBox})`, 3000), "(back in the box while the page asks)", await ev(inBox));
+    await box(); await ev(`(() => { const t = document.querySelector("#editor textarea"); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+    await send("Input.insertText", { text: " and more" });
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+    await enter();
+    await sleep(300); await slow(0); await sleep(4000);
+    ok("HT-taken-joined", said(A).filter((x) => /unheard again/.test(x)).length === 1 && /and more/.test(await ev(inBox)), "Enter before the page has read what the host has: a message the host took isn't sent again with the words added to it; they stay in the box", { said: said(A).slice(-3), box: await ev(inBox) });
+    if (/and more/.test(await ev(inBox))) { await box(); await enter(); }
+    await until(turns(8), 15000);
   }
 
   // ---- the page loaded again on a host's chat: what's typed while it still opens is that chat's
@@ -259,7 +278,18 @@ try {
   const early = await drafts();
   ok("HT-early", /typed early/.test(await ev(inBox)) && /typed early/.test(early[A] ?? "") && !Object.entries(early).some(([k, t]) => k !== A && /typed early/.test(t)), "words typed while the page opens on a host's chat: in that chat's box, no other's", early);
   await box(); await enter();
-  await until(turns(7), 15000);
+  await until(turns(9), 15000);
+
+  // ---- a message on its way as its chat is deleted on the host, another chat shown: its words are shown
+  await newThere(); await say("short lived"); const G = await made();
+  await slow(1500);
+  await say("words on their way");
+  await pick(mine);
+  H.chats.remove(G); H.transport.notify("chat.list", { chats: H.chats.list() });
+  ok("HT-gone-in-flight", await seen(`/words on their way/.test(document.querySelector("dialog.host-gone-dlg textarea")?.value ?? "")`, 8000), "a message on its way as its chat goes, another chat shown: its words are shown, to copy", await ev(`document.body.innerText.slice(-300)`));
+  await slow(0);
+  await ev(`(document.querySelector("dialog.host-gone-dlg")?.close(), true)`);
+  ok("HT-gone-not-here", !/words on their way/.test(await ev(inBox)), "…and not in the box of the chat shown", await ev(inBox));
 
   // ---- drafts of chats this tab doesn't have, another tab's: written by it, never dropped by this one's next write
   const other = `host-${Date.now().toString(36)}-otherx`, old = `host-${(Date.now() - 9 * 86_400_000).toString(36)}-oldonex`;

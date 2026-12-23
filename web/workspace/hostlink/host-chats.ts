@@ -218,6 +218,8 @@ export class HostChats {
     if (l.some((x) => x.id === id)) return;
     this.pending.set(conversation, [...l, { text, id }].slice(-PENDING_MAX));
   }
+  /** Whether a send in it got no answer: what the host says next may be that it has it. */
+  waitsForAnswer(conversation: string): boolean { return this.pending.has(conversation); }
   /** The sends that got no answer, for the page to keep as it goes. */
   unansweredAll(): { conversation: string; id: string; text: string }[] { return [...this.pending].flatMap(([conversation, l]) => l.map((x) => ({ conversation, ...x }))); }
   private answered(conversation: string, id: string): { text: string } | undefined {

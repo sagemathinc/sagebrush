@@ -188,6 +188,7 @@ if (uiNext()) {
   const want = new URLSearchParams(location.search).get("chat");
   if (want && want !== state.current && session.chat(want)) { state.current = want; save(); showDraft(); }
 }
+const startedOn = state.current;
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
 setDelegateTasks(delegateTasks);
@@ -422,7 +423,8 @@ renderHeader();
 // (from the Files page's Agents section: ?chat=<id> shows that chat, ?new a new one; the address then made plain)
 {
   const q = new URLSearchParams(location.search), want = q.get("chat");
-  if (want && session.chat(want) && want !== state.current) {
+  // (the next UI: not once the person has gone to another chat while the page opened)
+  if (want && session.chat(want) && want !== state.current && (!uiNext() || state.current === startedOn)) {
     state.current = want;
     setOpenArtifact(lastOpen(current()));
     save();

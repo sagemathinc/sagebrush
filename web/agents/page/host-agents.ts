@@ -26,7 +26,7 @@ import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { draftsPending, putDraft, setUnsent, unsentIn } from "./drafts";
+import { draftsPending, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
 import { renderSidebar } from "./sidebar";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
@@ -122,17 +122,29 @@ function settle(words = true) {
   const was = state.current;
   if (session.chat(was)) return;
   if (was === removing) { leave(); return; }
-  const left = draftOf === was ? editor.value.trim() : "", typing = !!document.activeElement?.closest("#editor");
+  // (what was on its way to it too: whether it went isn't known)
+  const left = [...[...held].filter((x) => nowId(x.id) === was).map((x) => x.text), draftOf === was ? editor.value.trim() : ""].filter(Boolean).join("\n\n"), typing = !!document.activeElement?.closest("#editor");
   leave();
   if (typing) (document.activeElement as HTMLElement | null)?.blur();
+  for (const x of held) if (nowId(x.id) === was) told.add(x.at);
   if (fileMode && !left) return;
-  if (!left || !words) { toast("That chat is no longer in this browser.", 5000); return; }
+  if (left && words) unsentWords(left);
+  else toast("That chat is no longer in this browser.", 5000);
+}
+/** messages on their way as their chat went, whose words were shown already; and those from before a sign-out: said
+ *  nothing more of */
+const told = new Set<number>();
+let signedOut = 0;
+/** Words that can't go back to their chat, for it's gone: shown, to copy; with those already shown, if any are. */
+function unsentWords(text: string) {
+  const open = document.querySelector<HTMLTextAreaElement>("dialog.host-gone-dlg[open] textarea");
+  if (open) { open.value += `\n\n${text}`; return; }
   const d = dialog("host-gone-dlg", "That chat is no longer in this browser");
-  const box = el("textarea", { readOnly: true, value: left, rows: 8 });
+  const box = el("textarea", { readOnly: true, value: text, rows: 8 });
   box.setAttribute("aria-label", "Your unsent message");
   box.style.cssText = "width:100%;box-sizing:border-box;font:inherit;resize:vertical";
-  d.append(el("p", { className: "muted", textContent: "It was removed, or its computer was forgotten here. Your message hadn't been sent:" }), box,
-    el("div", { className: "row" }, el("button", { type: "button", className: "primary", textContent: "Copy", onclick: () => void copyText(() => left, "Copied your message") }), el("button", { type: "button", textContent: "Close", onclick: () => d.close() })));
+  d.append(el("p", { className: "muted", textContent: "It was removed, or its computer was forgotten here. What you wrote may not have been sent:" }), box,
+    el("div", { className: "row" }, el("button", { type: "button", className: "primary", textContent: "Copy", onclick: () => void copyText(() => box.value, "Copied your message") }), el("button", { type: "button", textContent: "Close", onclick: () => d.close() })));
   d.showModal();
   // (in the words, not on a button: a person still typing closes nothing)
   box.focus();
@@ -149,6 +161,7 @@ function catchUp(l: Live): Promise<void> {
 }
 /** The host's connection, opened again if it dropped; false (and said) when it can't be. */
 async function ensure(l: Live): Promise<boolean> {
+  if (live.get(l.record.id) !== l) return false; // (forgotten, or paired anew: never reached by what was before)
   if (!l.link.client) await openLink(l.record, l.link);
   if (!l.link.client) { toast(`Can't reach ${l.record.name}: ${l.link.down ?? "not connected"}`, 5000); redraw(); return false; }
   await catchUp(l);
@@ -170,7 +183,7 @@ function listed(l: Live) {
   redraw();
 }
 const titleOf = (c: ChatSummary) => c.title || "New chat";
-function leave() { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); }
+function leave() { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
 
 const keeping = new Map<string, ReturnType<typeof setTimeout>>();
 function keep(l: Live, id: string) {
@@ -193,7 +206,9 @@ function drawn(l: Live, id: string) {
 }
 
 /** A chat's thread: what this browser kept of it at once, then the host's. */
-async function load(l: Live, id: string) {
+function load(l: Live, id: string): Promise<void> { const p = loadIt(l, id).finally(() => { if (loads.get(id) === p) loads.delete(id); }); loads.set(id, p); return p; }
+const loads = new Map<string, Promise<void>>();
+async function loadIt(l: Live, id: string) {
   if (!looked.has(id)) {
     looked.add(id);
     const k = l.chats.kept(id)?.last ? null : await cache.get(l.record.id, id);
@@ -251,7 +266,8 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
   if (!l) return false;
   if (d?.making) { toast(`The chat is still being made on ${l.record.name}: send this once it is.`, 4000); return false; }
-  if (!l.link.client) { void once(l, id, text, mode); return false; }
+  // (nor while it's still read what the host has since the last message without an answer: that one may be in the box)
+  if (!l.link.client || (!d && l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))) { void once(l, id, text, mode); return false; }
   if (d) { void first(d, text); return true; }
   // (the id it goes with, known here: after a reload it's how the message is recognised if the host has it)
   const mid = l.chats.idFor(id, text), at = ++sends;
@@ -261,7 +277,9 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
     const failed = (why: string) => { back(id, text, at); toast(`Not sent: ${why}`, 6000); };
     if (!(await ensure(l))) { back(id, text, at); return; }
     // (Send now, while a turn runs: that turn is stopped first; the host then runs this one)
-    if (mode === "sent" && remote(id)!.running()) { const e = await l.chats.interrupt(id); if (e) return failed(e); }
+    const r0 = remote(id);
+    if (!r0) { back(id, text, at); return; }
+    if (mode === "sent" && r0.running()) { const e = await l.chats.interrupt(id); if (e) return failed(e); }
     const r = await l.chats.send(id, text, { steer: mode === "steer", id: mid });
     if ("failed" in r) failed(r.failed);
   })().finally(free);
@@ -274,9 +292,13 @@ const waits = new Set<string>();
 async function once(l: Live, id: string, text: string, mode: UserEntry["mode"]) {
   if (waits.has(id)) return;
   waits.add(id);
-  toast(`Connecting to ${l.record.name}: your message goes once it's reached.`, 4000);
-  const ok = await ensure(l).finally(() => waits.delete(id));
+  arrived.delete(id);
+  if (!l.link.client) toast(`Connecting to ${l.record.name}: your message goes once it's reached.`, 4000);
+  const ok = await ensure(l).then(async (o) => { if (o) await loads.get(id); return o; }).finally(() => waits.delete(id));
   if (!ok) return;
+  // (one in the box is there after all, and was added to on its own line: the person decides, for it has run already)
+  const had = arrived.get(id);
+  if (had !== undefined && unsentIn(id).includes(had)) { toast("The message before this one had arrived after all, so this wasn't sent yet: it still has those words in it.", 8000); return; }
   if (state.current === id && !fileMode && editor.value.trim() === text) sendNow(mode);
   else toast(`${l.record.name} is connected. Your message to it hasn't been sent: it's in its chat's box.`, 6000);
 }
@@ -289,6 +311,8 @@ const joined = (l: { text: string }[]) => l.map((x) => x.text).join("\n\n");
 function back(chat: string, text: string, at: number) {
   const id = nowId(chat), have = unsentIn(id), l = came.get(id) ?? [], start = joined(l);
   if (l.some((x) => x.at === at)) return;
+  // (a chat gone meanwhile, its host forgotten say: no word of it is kept in this browser; they're shown)
+  if (!hostAgents.thread(id)) { if (at > signedOut && !told.has(at)) { told.add(at); unsentWords(text); } return; }
   // (those before it still at the box's start, as they were; else it's words of the person's own now)
   const as = l.length && (have.trim() === start.trim() || have.startsWith(`${start}\n\n`)), rest = as ? have.trim() === start.trim() ? "" : have.slice(start.length + 2) : have;
   if (!as && have.trim() === text.trim()) { came.set(id, [{ at, text }]); return; }
@@ -297,8 +321,11 @@ function back(chat: string, text: string, at: number) {
   setUnsent(id, rest.trim() ? `${joined(now)}\n\n${rest}` : joined(now));
   if (id === state.current) renderComposer();
 }
+/** the last such message of each chat */
+const arrived = new Map<string, string>();
 /** A message said not to have gone is in the chat after all: no longer in its box to be sent again. */
 function landed(id: string, text: string) {
+  arrived.set(id, text);
   const have = unsentIn(id), l = came.get(id) ?? [], start = joined(l), i = l.findIndex((x) => x.text === text);
   if (have.trim() === text.trim()) { came.delete(id); setUnsent(id, ""); return; }
   if (i >= 0 && (have.trim() === start.trim() || have.startsWith(`${start}\n\n`))) {
@@ -314,11 +341,14 @@ function landed(id: string, text: string) {
 /** messages on their way: until the host has said it has one, it's kept if the page goes */
 const held = new Set<{ id: string; text: string; mid: string; at: number }>();
 function hold(id: string, text: string, mid: string) { const x = { id, text, mid, at: sends }; held.add(x); return () => void held.delete(x); }
-type Sent = { host: string; chat: string; id: string; text: string; at: number };
+/** `alone`: its chat's draft was too long to keep it */
+type Sent = { host: string; chat: string; id: string; text: string; at: number; alone?: true };
 /** The page goes: what's on its way is in its chat's box after, for whether the host has it isn't known; with its id, as
  *  are the ones that got no answer, so one the host has is recognised then, and one sent again runs once. Bounded: the
- *  latest 50, of the last week. */
+ *  latest 50, of the last week, 512 KiB in all. */
 function keepSent() {
+  // (signed out, or every host forgotten, in another tab: nothing of them is written again)
+  if (!hostRecords().length) { try { localStorage.removeItem(HOST_SENT); } catch {} return; }
   const mine: Sent[] = [], at = Date.now();
   for (const x of [...held].sort((a, b) => a.at - b.at)) back(x.id, x.text, x.at);
   for (const [host, l] of live) {
@@ -326,7 +356,10 @@ function keepSent() {
     for (const x of l.chats.unansweredAll()) mine.push({ host, chat: x.conversation, id: x.id, text: x.text, at });
   }
   const others = (() => { const v = readJson<Sent[]>(HOST_SENT, []); return Array.isArray(v) ? v : []; })().filter((x) => x && at - x.at < 7 * 86_400_000 && !known.has(x.id) && !mine.some((m) => m.id === x.id));
-  const all = [...others, ...mine.filter((x) => x.text.length <= 32 * 1024)].slice(-50);
+  const drafted = readDrafts();
+  for (const x of mine) if (unsentIn(x.chat).includes(x.text) && !(drafted[x.chat] ?? "").includes(x.text)) x.alone = true;
+  let room = 512 * 1024;
+  const all = [...others, ...mine].slice(-50).reverse().filter((x) => (room -= JSON.stringify(x).length) > 0).reverse();
   if (all.length) writeJson(HOST_SENT, all); else try { localStorage.removeItem(HOST_SENT); } catch {}
 }
 /** the kept ones this page knows of: its hosts' chats have them, each until it's answered */
@@ -338,6 +371,7 @@ function restoreSent() {
     if (!l || typeof x.chat !== "string" || typeof x.id !== "string" || typeof x.text !== "string" || known.has(x.id)) continue;
     known.add(x.id);
     l.chats.unanswered(x.chat, x.text, x.id);
+    if (x.alone) { const have = unsentIn(x.chat); if (!have.includes(x.text)) setUnsent(x.chat, have.trim() ? `${have}\n\n${x.text}` : x.text); }
   }
 }
 
@@ -352,16 +386,17 @@ async function first(d: Draft, text: string) {
   came.delete(was);
   const undo = (why: string | null) => { d.making = false; t.entries = []; if (!d.named) t.title = "New chat"; if (state.current === was) renderAll(); back(was, text, at); keepDrafts(); if (why) toast(`Not sent: ${why}`, 6000); };
   try {
-    if (!(await ensure(l))) { if (drafts.get(was) === d) undo(null); return; }
+    const lost = () => back(was, text, at);
+    if (!(await ensure(l))) { if (drafts.get(was) === d) undo(null); else lost(); return; }
     const made = await l.chats.create(d.choice.agent, t.title, d.key);
     // (its host forgotten meanwhile: the chat went with it)
-    if (drafts.get(was) !== d) return;
+    if (drafts.get(was) !== d) return lost();
     if ("failed" in made) return undo(made.failed);
     const { agent, model, effort } = d.choice, change = { ...(made.agent !== agent ? { agent } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(made.title !== t.title ? { title: t.title } : {}) };
     if (Object.keys(change).length) { const e = await l.chats.set(made.id, change); if (e) toast(`${l.record.name}: ${e}`, 5000); }
     looked.add(made.id);
     await l.chats.open(made.id);
-    if (drafts.get(was) !== d) return;
+    if (drafts.get(was) !== d) return lost();
     const sent = l.chats.send(made.id, text, { id: d.sent.id });
     // (what was typed for the next message while it was made is the chat's)
     const typed = unsentIn(was);
@@ -662,7 +697,13 @@ if (typeof window !== "undefined" && uiNext()) {
   const changed = () => { sync(); settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
-  window.addEventListener(HOSTS_FORGOTTEN, () => { sync(); settle(false); });
+  window.addEventListener(HOSTS_FORGOTTEN, () => {
+    signedOut = sends;
+    sync();
+    settle(false);
+    // (words shown a moment before, as the records went: not left on the screen either)
+    document.querySelector("dialog.host-gone-dlg")?.remove();
+  });
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") changed(); });
   // (the page goes while a message is on its way: whether the host has it isn't known, so it's in its chat's box after)
   window.addEventListener("pagehide", () => { keepDrafts(true); keepSent(); });

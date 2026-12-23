@@ -24,6 +24,8 @@ export function readDrafts(): Record<string, string> {
 }
 // (drafts not written yet: a refused write keeps them here, so a chat shows its own again and the next write retries)
 export const draftsPending = new Map<string, string>();
+/** the ones too long to be written, waiting there though their chat's other changes have been */
+const tooLong = new Set<string>();
 let draftTimer = 0;
 /** Whether a chat that isn't this browser's is on a host: this tab's hosts have it, or the lists kept of them say so (a
  *  page that shows no hosts, or hasn't heard from them yet), or it's a new chat for one, in this tab or another, begun
@@ -53,7 +55,7 @@ export function flushDrafts() {
     // (a chat with a draft that isn't stored yet (a first visit's chat, until something happens in it): written, so the
     //  draft comes back to its chat after a reload)
     const known = chatStore.storedIds();
-    if (state.threads.some((t) => draftsPending.has(t.id) && draftsPending.get(t.id)!.trim() && !known.has(t.id))) chatStore.save(state);
+    if (state.threads.some((t) => draftsPending.has(t.id) && !tooLong.has(t.id) && draftsPending.get(t.id)!.trim() && !known.has(t.id))) chatStore.save(state);
   } else try {
     const v = JSON.parse(localStorage.getItem(STORE) ?? "null");
     if (v && Array.isArray(v.threads)) record = v;
@@ -68,7 +70,7 @@ export function flushDrafts() {
   // (a chat with a draft is stored too: a first visit's chat isn't until something happens in it, and its draft would
   //  come back to no chat. Added to the record as stored, not this tab's chats written over it, which would undo
   //  another tab's newer)
-  const missing = stored && !chatStore ? state.threads.filter((t) => draftsPending.has(t.id) && !stored!.has(t.id)) : [];
+  const missing = stored && !chatStore ? state.threads.filter((t) => draftsPending.has(t.id) && !tooLong.has(t.id) && !stored!.has(t.id)) : [];
   if (missing.length) {
     try {
       // (and the chat shown here as the one shown: the person is in this tab; the record's own would undo a switch
@@ -87,11 +89,12 @@ export function flushDrafts() {
   while (others.length && JSON.stringify(d).length > DRAFTS_MAX) delete d[others.shift()!];
   try {
     localStorage.setItem(DRAFTS, JSON.stringify(d));
-    for (const [id, t] of draftsPending) if (!t.trim() || JSON.stringify(t).length <= DRAFT_MAX) draftsPending.delete(id);
+    for (const [id, t] of draftsPending) if (!t.trim() || JSON.stringify(t).length <= DRAFT_MAX) draftsPending.delete(id); else tooLong.add(id);
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
 }
 export function putDraft(id: string, text: string, now = false) {
   draftsPending.set(id, text);
+  tooLong.delete(id);
   if (now) return flushDrafts();
   clearTimeout(draftTimer);
   draftTimer = window.setTimeout(flushDrafts, 300);
