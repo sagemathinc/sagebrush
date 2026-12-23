@@ -610,46 +610,6 @@ def _periods(a):
     return w1, w2, (e1,)
 
 
-# The 20-point Gauss-Legendre rule: each positive node with its weight; the
-# negative ones have the same weights (scripts/gen-gauss-legendre.py computes
-# them from the definition).
-_GAUSS20 = (
-    (0.9931285991850949, 0.017614007139152118),
-    (0.9639719272779138, 0.04060142980038694),
-    (0.912234428251326, 0.06267204833410907),
-    (0.8391169718222188, 0.08327674157670475),
-    (0.7463319064601508, 0.10193011981724044),
-    (0.636053680726515, 0.11819453196151841),
-    (0.5108670019508271, 0.13168863844917664),
-    (0.37370608871541955, 0.14209610931838204),
-    (0.22778585114164507, 0.14917298647260374),
-    (0.07652652113349734, 0.15275338713072584),
-)
-
-
-def _gauss_legendre(f, lo, hi):
-    """The integral of f from lo to hi by the 20-point Gauss-Legendre rule."""
-    m, h = (lo + hi) / 2, (hi - lo) / 2
-    return h * (sum(w * f(m + h * x) for x, w in _GAUSS20) + sum(w * f(m - h * x) for x, w in reversed(_GAUSS20)))
-
-
-def _integrate(f, lo, hi, tol=None, depth=0, whole=None):
-    """Adaptive Gauss-Legendre: an absolute tolerance shared by the halves,
-    never below what double precision can reach on a piece (else rounding
-    noise would split forever)."""
-    if whole is None:
-        whole = _gauss_legendre(f, lo, hi)
-    mid = (lo + hi) / 2
-    left, right = _gauss_legendre(f, lo, mid), _gauss_legendre(f, mid, hi)
-    halves = left + right
-    if tol is None:
-        tol = 1e-15 * max(1.0, abs(halves))
-    if abs(whole - halves) <= max(tol, 8e-16 * abs(halves)) or depth > 30:
-        return halves
-    return (_integrate(f, lo, mid, tol / 2, depth + 1, left) +
-            _integrate(f, mid, hi, tol / 2, depth + 1, right))
-
-
 def _carlson_rf(x, y, z):
     """Carlson's R_F(x, y, z) = 1/2 int_0^oo dt / sqrt((t+x)(t+y)(t+z)), by
     duplication (x, y, z real >= 0 or complex off the negative axis)."""
