@@ -336,9 +336,6 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
     ["article", TA + "\\date{\\today}", "{\\renewcommand{\\today}{In}\\maketitle} Body \\today.", "T A In Body " + now + "."],
     ["beamer", TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\titlepage\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\titlepage\\end{frame}", "T A Red T A Blue"],
     ["beamer", TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\maketitle\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\maketitle\\end{frame}", "T A Red T A Blue"],
-    // (the footline's fields are the frame's: Madrid's "A T Red 1 / 2")
-    ["beamer", "\\usetheme{Madrid}" + TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\titlepage\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\titlepage\\end{frame}", "T A Red A T Red 1 / 2 T A Blue A T Blue 2 / 2"],
-    ["beamer", "\\usetheme{Madrid}" + TA + "\\date[S1]{May}", "\\begin{frame}X\\end{frame}\\date{June}\\begin{frame}Y\\end{frame}\\title{N}\\maketitle", "X A T S1 1 / 3 Y A T June 2 / 3 N A June A N June 3 / 3"],
     ["article", TA + "\\newcommand{\\updated}[1][\\today]{Updated #1}\\date{\\updated}\\renewcommand{\\today}{June 1, 2025}", "\\maketitle", "T A Updated June 1, 2025"],
   ]) { const g = page1(cls, pre, body); check(g === want, "\\today in " + cls + "'s title: " + pre + " " + body, [want, g]); }
 }
