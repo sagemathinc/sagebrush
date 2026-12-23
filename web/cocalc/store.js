@@ -17,7 +17,7 @@
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { parseExact, stringifyExact } from "../../src/exact-json.ts";
-import { accountOf, HistoryRecorder, saving } from "./history-recorder.js";
+import { accountOf, historyId, HistoryRecorder, historyUnsaved, saving } from "./history-recorder.js";
 import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
 
@@ -154,11 +154,17 @@ export class CocalcProjectStore {
     this.recorder = null;
     this.historyStatus?.(false);
   }
+  /** The notebook's id in this browser's history; undefined: the page's own, for a view. */
+  get historyId() { return this.writes ? historyId(this.session, this.path) : undefined; }
+  /** Whose a version made now is until it is in the project (web/notebook/stores.js UNSAVED); null: one never saved
+   *  there, a read-only view's or the placeholder's. */
+  historyOwner() {
+    if (!this.writes || this.runOnly || this.placeholderShown) return null;
+    return { project: this.session.projectId, account: this.session.account?.account_id ?? null };
+  }
   async sealHistory({ strict = false } = {}) {
     if (!this.historyReady) return;
-    const unsaved = () => {
-      if (strict) throw Object.assign(new Error("edit history hasn't been saved to the project yet"), { code: "HISTORY_UNSAVED" });
-    };
+    const unsaved = () => { if (strict) throw historyUnsaved(); };
     if (this.session.lapsed || this.session.caps?.write === false) {
       if (this.recorder?.hasUnsealed()) unsaved();
       return;
@@ -567,7 +573,7 @@ export class CocalcProjectStore {
     if (this.inflight.accessLost) this.inflight.accessLost = false;
     let reply;
     try {
-      reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
+      reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha, { wanted: () => answers === this.answers });
     } catch (e) {
       if (answers === this.answers && e?.code === "OFFLINE") this.lostWrite = text;
       return this.writeFailed(e, text, gen, answers, epoch);
@@ -859,13 +865,16 @@ export class CocalcProjectStore {
    *  ending (a running cell's outputs are about to change the document, so it counts as unsaved). */
   markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
   runStarted() { this.running++; }
-  runEnded() { this.running = Math.max(0, this.running - 1); }
+  runEnded() { this.running = Math.max(0, this.running - 1); this.settleDirty(); }
   /** This file isn't writable here: the page then locks the notebook's edits (its cells, title and language) while its
    *  cells still run as ever, so nothing is offered as an edit only to be refused as a save (#6276). */
   get runOnly() { return this.session?.caps?.write === false; }
   /** Typing not yet handed to a save (the notebook saves 500 ms after the last change): counted as unsaved, so a
    *  change from elsewhere seen meanwhile asks instead of merging over it.  On until the page says otherwise. */
-  markTyping(on) { this.typing = !!on; }
+  markTyping(on) { this.typing = !!on; this.settleDirty(); }
+  // (typing or a run that ended with nothing to save may be all that kept the state "dirty", as when access returned
+  //  after a Reload while either was under way: nothing else would say "clean" then, #17692)
+  settleDirty() { if (!this.closed && this.state === "dirty" && !this.hasUnsaved()) this.restoreState(); }
   /** Whether anything here isn't in the project's file. */
   // (this file's own edits not in the project yet, as the store records them; no typing flag, no run under way)
   ownUnsaved() { return !!this.asking || this.queuedDoc != null || this.pending !== null || this.inflight !== null || this.editGen > this.savedGen || this.refusedDoc != null; }
