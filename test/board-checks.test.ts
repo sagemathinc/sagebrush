@@ -177,7 +177,11 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "[True, True, True, True, True, True, True, True, True, True, True]",
     "[False, False, False, False, False, False, False]",
     "[True, True, True, True, True, False, False]",
-    "False True",
+    "True True",
+    // (what only rounds to the expected value isn't in its set; a text is no number; polynomials over two rings)
+    "[False, False, False, False, False, False, False, False, False]",
+    "[False, False, False, False, False, False, False, False, False]",
+    "True False True True False True False True",
   ]);
 });
 

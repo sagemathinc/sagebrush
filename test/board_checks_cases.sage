@@ -184,3 +184,11 @@ print([same_set([a], [b]).ok and same_set([b, a], [a]).ok and same_multiset([a, 
 print([same_set([a], [b]).ok or same_multiset([a, 7], [7, b]).ok for a, b in [(AA['x1'].gen() + 1, x1 + 2), (m1, m3), (Set([0.5]), Set([1/2, 2])), (Decimal("0.1"), 0.1), (Pt(0.5, 2), (2, 1/2)), (AA['u2,v2'].gen(0), v2), ("1", 1)]])
 print([same_sequence([a], [b]).ok for a, b in [({0.5}, {1/2}), ({0.5: 1}, {1/2: 1}), ({AA(1)}, {1}), ([{0.5}], [{1/2}]), (Set([0.5]), Set([1/2])), ({0.5}, {1/3}), ({0.5: 1}, {1/2: 2})]])
 print(same_multiset([QuadraticField(-1)(1/2), 7], [7, R2(1/2)]).ok, same_set([RR['u2,v2'].gen(0)], [AA['u2,v2'].gen(0)]).ok)
+# (a value that only rounds to the other isn't in its set, alone or inside a tuple, a polynomial or a matrix, and a text
+# is never a number; equal polynomials over two rings count together, inside a Set too; a dict with two values for equal
+# keys equals none with one)
+q1, a1 = x1 + 1, AA['x1'].gen() + 1
+m4, m5 = matrix(RDF, [[1/3, 0]]), matrix(QQ, [[1/3, 0]]); m4.set_immutable(); m5.set_immutable()
+for f in (same_set, same_multiset):
+    print([f([a], [b]).ok for a, b in [(RR(1/3), 1/3), ((RR(1/3), 0.0), (1/3, 0)), (RealField(10)(1), 10001/10000), ("1", RealField(100)(1)), (("1", 2), (RealField(100)(1), 2)), (RR(1/3)*RR['x1'].gen(), x1/3), (m4, m5), (QQ(2^60 + 1), RR(2^60)), (GF(5)(1), CC(1))]])
+print(same_multiset([q1, q1, a1], [q1, a1, a1]).ok, same_multiset([q1, a1], [q1]).ok, same_set([Set([q1])], [Set([a1])]).ok, same_sequence([Set([q1])], [Set([a1])]).ok, same_sequence([{1/2: 2, 0.5: 3}], [{1/2: 3}]).ok, same_sequence([{1/2: 2, 0.5: 2}], [{1/2: 2}]).ok, same_sequence(["1", RR(1/3)], [RealField(100)(1), 1/3]).ok, same_sequence([RR(1/3)], [1/3]).ok)

@@ -5532,16 +5532,22 @@ class _VarietyPoint(dict):
     between QQ[x] and AA[x]."""
     _latex_container = True
 
+    def __init__(self, *args):
+        dict.__init__(self, *args)
+        self._ring = next(iter(self)).parent() if self else None
+
     def _key(self, key):
-        for g in self:
+        R = self._ring
+        if R is None:
+            return key
+        if not isinstance(key, str):
+            try:
+                return R(key)
+            except (TypeError, ValueError, AttributeError, RuntimeError):
+                pass
+        for g in R.gens():
             if str(g) == key if isinstance(key, str) else g == key:
                 return g
-        if not isinstance(key, str):
-            for g in self:
-                try:
-                    return g.parent()(key)
-                except (TypeError, ValueError, AttributeError):
-                    break
         return key
 
     def __getitem__(self, key):
@@ -5551,6 +5557,8 @@ class _VarietyPoint(dict):
         return dict.__contains__(self, self._key(key))
 
     def __setitem__(self, key, value):
+        if self._ring is None and not isinstance(key, str):
+            self._ring = key.parent()
         dict.__setitem__(self, self._key(key), value)
 
     def __delitem__(self, key):
