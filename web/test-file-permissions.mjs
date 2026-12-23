@@ -85,6 +85,12 @@ const check = (ok, what) => { checks++; console.log((ok ? "ok   " : "FAIL ") + w
   const rec = () => JSON.parse(store.get("sagebrush-grants") ?? "null");
   // (off for every document: the person's own, the bundled examples', one from elsewhere, one unknown)
   const p = createPermissions();
+  // (#22896: a document opened again as it was is no change; a provenance that differs is told, each time)
+  const o = createPermissions(), told = [];
+  o.onChange((d) => told.push(d));
+  for (const how of ["person", "person", "elsewhere", "no such", "elsewhere", "host", "person"]) o.provenance("again", how);
+  o.provenance("other", "person");
+  check(told.join() === "again,again,again,again,other" && o.record("again").provenance === "person", "provenance: told when it differs from the one held, and only then", told);
   p.provenance("own", "person"); p.provenance("ex", "host"); p.provenance("far", "elsewhere");
   check(["own", "ex", "far", "unknown"].every((d) => p.may(d, "files") === false), "file changes are off for every notebook until the person allows them: their own, a bundled example, one from elsewhere, one unknown");
   // (the switch: a stored write grant of "/", or a stored write denial of it; a reload keeps both)

@@ -504,6 +504,29 @@ try {
   const staleShown = await until("!document.querySelector('#runstale').hidden", 15000);
   if (staleShown) await trusted("#runstale");
   check(staleShown && (await outN(1, "7")), "Run stale, the person's click as the first Run after a widening, starts a new interpreter that may change files: the writer and its reader run (" + JSON.stringify({ shown: staleShown, out0: (await out(0)).trim().slice(0, 120), out1: (await out(1)).trim().slice(0, 120) }) + ")");
+  // ---- 22896: opened again while its cell runs: nothing changed, the cell's write is made; a permission taken away in
+  // that time, the write is refused
+  const again = async (path, meanwhile) => {
+    await setCode(`import time\nprint('begun')\ntime.sleep(4)\n${TRY(path, "AGAIN")}`, 0);
+    await setCode("pass", 1);
+    const id = await ev("sagebrush.permissions().doc");
+    await ev("(document.querySelector('#cells .cell .out').textContent = '', void sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
+    const begun = await outHas("/begun/");
+    await ev("(document.querySelector('[data-f=new]').click(), 1)");
+    const left = await until(`![${JSON.stringify(id)}, undefined, null].includes(sagebrush.permissions()?.doc)`, 10000);
+    if (meanwhile) await meanwhile(id);
+    await ev(`(void sagebrush.open(${JSON.stringify(id)}), 1)`);
+    const back = await until(`sagebrush.permissions()?.doc === ${JSON.stringify(id)}`, 10000);
+    const running = !/AGAIN/.test(await out());
+    await outHas("/AGAIN/", 20000);
+    await settle();
+    return { begun, left, back, running, out: (await out()).replace("begun", "").trim(), kept: await stat(path) };
+  };
+  const same = await again("/again.txt");
+  check(same.begun && same.left && same.back && same.running && /AGAIN:ok/.test(same.out) && same.kept, "a notebook opened again while its cell runs: the cell still makes the change it may make (" + JSON.stringify(same) + ")");
+  // (taken away: every write grant of it, as another tab does)
+  const taken = await again("/taken.txt", (id) => ev(`(() => { const k = "sagebrush-grants", r = JSON.parse(localStorage.getItem(k)); r.docs[${JSON.stringify(id)}].write = []; r.docs[${JSON.stringify(id)}].t = ++r.seq; localStorage.setItem(k, JSON.stringify(r)); window.dispatchEvent(new StorageEvent("storage", { key: k })); return 1; })()`));
+  check(taken.begun && taken.left && taken.back && !/AGAIN:ok/.test(taken.out) && !taken.kept, "its permission taken away in that time: the change is refused, nothing kept (" + JSON.stringify(taken) + ")");
 } catch (e) {
   check(false, "threw: " + (e?.stack ?? e));
 } finally {
