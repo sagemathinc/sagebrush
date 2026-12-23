@@ -16,7 +16,7 @@ Memory (design §8.5): each reserves its result before it builds it.
 from . import mem
 from .eval import NotSupported, RError
 from .frames import _repair_names, is_df, make_name, unique_bytes
-from .onneed import flag, on_need, value
+from .onneed import flag, needed, on_need, value
 from .strings import CHAR_BYTES, _as_chars, _trim_value
 from .values import NULL, RList, RVector, Sym, chr_
 
@@ -41,7 +41,7 @@ def _count(v):
 
 def _make_names(sess, call, args):
     given = dict(args)
-    x = yield from value(given["names"], "make.names")
+    x = yield from needed(given, "names", "make.names", call)
     n = _count(x)
     with mem.reserve(n, "character", (n, "character"),
                      extra_bytes=mem.text_extra(x) if isinstance(x, RVector) and x.type != "character" else 0):
@@ -164,7 +164,7 @@ def _elements(v, most):
 def _modify_list(sess, call, args):
     given, lists = dict(args), []
     for name in ("x", "val"):
-        v = yield from value(given[name], "modifyList")
+        v = yield from needed(given, name, "modifyList", call)
         if not isinstance(v, RList):
             raise RError("is.list(%s) is not TRUE" % name, call)
         lists.append(_checked(v))

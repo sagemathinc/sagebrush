@@ -1,0 +1,1339 @@
+{
+ "cases": [
+  {
+   "id": "days-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "days-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5\n"
+  },
+  {
+   "id": "days-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5\n"
+  },
+  {
+   "id": "days-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "days-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 3.0\n"
+  },
+  {
+   "id": "days-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5\n"
+  },
+  {
+   "id": "days-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5\n"
+  },
+  {
+   "id": "days-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.0 1.0 1.5\n"
+  },
+  {
+   "id": "days-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   NA  Inf  NaN -Inf\n"
+  },
+  {
+   "id": "days-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "days-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "days-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "days-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "days-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "days-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "days-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5\n"
+  },
+  {
+   "id": "days-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"          \"1970-01-02\"\n"
+  },
+  {
+   "id": "days-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "days-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "days-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "days-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "days-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "days-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "days-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "days-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3\n"
+  },
+  {
+   "id": "days-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3 0.3 5.0\n"
+  },
+  {
+   "id": "days-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.0 0.3 0.3\n"
+  },
+  {
+   "id": "days-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "days-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3 0.3\n"
+  },
+  {
+   "id": "days-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "days-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3 0.3\n"
+  },
+  {
+   "id": "days-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "days-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "days-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'tim' is not character or numeric \n"
+  },
+  {
+   "id": "days-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'tim' is not character or numeric \n"
+  },
+  {
+   "id": "days-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3\" \"0.3\"\n"
+  },
+  {
+   "id": "days-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3\" \"0.3\"\n"
+  },
+  {
+   "id": "days-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3\"\n"
+  },
+  {
+   "id": "days-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3\"\n"
+  },
+  {
+   "id": "days-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3\"\n"
+  },
+  {
+   "id": "days-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "days-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3\" \"a\"  \n"
+  },
+  {
+   "id": "days-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 2\n"
+  },
+  {
+   "id": "days-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TRUE\"\n"
+  },
+  {
+   "id": "days-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"    \"TRUE\"\n"
+  },
+  {
+   "id": "days-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TRUE\" NA     \"NA\"  \n"
+  },
+  {
+   "id": "days-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA   \"1\"  \"NA\"\n"
+  },
+  {
+   "id": "days-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0+1i\"\n"
+  },
+  {
+   "id": "days-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1+0i 1+0i\n"
+  },
+  {
+   "id": "days-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3+0i 0.3+0i\n"
+  },
+  {
+   "id": "days-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NaN\"\n"
+  },
+  {
+   "id": "days-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  NA NaN\n"
+  },
+  {
+   "id": "days-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NaN\" NA    \"NA\" \n"
+  },
+  {
+   "id": "days-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NaN\"\n"
+  },
+  {
+   "id": "days-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e+05\"\n"
+  },
+  {
+   "id": "days-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"100000\" \"1e+05\" \n"
+  },
+  {
+   "id": "days-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e+05\"  \"100000\"\n"
+  },
+  {
+   "id": "days-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"100000\"\n"
+  },
+  {
+   "id": "days-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e+15\"\n"
+  },
+  {
+   "id": "days-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y x y x y el set \n"
+  },
+  {
+   "id": "days-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y x y x y el set \n"
+  },
+  {
+   "id": "days-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y [1] 1\nset logical(0)\nNULL\nNULL\n"
+  },
+  {
+   "id": "days-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "days-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "days-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "days-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "days-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"set\" is missing, with no default \n"
+  },
+  {
+   "id": "days-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"set\" is missing, with no default \n"
+  },
+  {
+   "id": "days-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "days-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"el\" is missing, with no default \n"
+  },
+  {
+   "id": "days-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "days-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "days-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "days-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"el\" is missing, with no default \n"
+  },
+  {
+   "id": "days-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "days-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "days-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "days-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "days-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "days-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "days-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "calls-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "calls-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "calls-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "calls-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (3) \n"
+  },
+  {
+   "id": "calls-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (z = 1) \n"
+  },
+  {
+   "id": "calls-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | logical | logical \n[1] TRUE\n"
+  },
+  {
+   "id": "calls-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"argument \\\"y\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "calls-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"argument \\\"x\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "calls-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"argument \\\"set\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "kinds-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE  TRUE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] NA           \"1970-01-02\" \"NaN\"       \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3\"        \"a\"          \"1970-01-02\" \"TRUE\"       NA          \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100000     -1      0      1\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] \"1e+05\" \"TRUE\"  \"a\"    \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA  2\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"     \"b\"     \"1e+05\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] FALSE FALSE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"c\"  NA   \"a\"  \" a\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.000000e+05 1.234567e+05 1.500000e+00 1.000000e+15\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"123456.7\" \"1e+05\"    \"1e-20\"    \"1\"        \" a\"      \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] NaN 0.3 1.0\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    2 -Inf\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL NULL / \n"
+  },
+  {
+   "id": "kinds-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y complex(0)\ncomplex complex / \n"
+  },
+  {
+   "id": "kinds-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3+0i\ncomplex complex / \n"
+  },
+  {
+   "id": "kinds-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"1\" \"c\" \"a\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] 0.0000000 1.0000000        NA 0.3333333 0.3000000 2.0000000       NaN\n[8] 0.3333333\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"q\" is missing, with no default \n"
+  },
+  {
+   "id": "kinds-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"19000\"   \"-1\"      \"19000.7\" \"\"        \"B\"      \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"    \"TRUE\" \"\"    \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]     1.0 19000.7     1.5\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"q\" is missing, with no default \n"
+  },
+  {
+   "id": "kinds-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] 3.000000e-01 3.333333e-01 3.333333e-01 1.000000e+15         -Inf\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100000.0     -1.0       NA 123456.7\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL NULL / \n"
+  },
+  {
+   "id": "kinds-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2e+00 1e+05\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"   \"Inf\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"c\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3333333       Inf\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL NULL / \n"
+  },
+  {
+   "id": "kinds-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+0i\ncomplex complex / \n"
+  },
+  {
+   "id": "kinds-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"     \"0\"     \"b\"     \"1e+05\" \"Inf\"  \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] NaN+1i 0.3+0i 2.0+0i\ncomplex complex / \n"
+  },
+  {
+   "id": "kinds-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]     NA 100000\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] -1.0e+00  1.2e+00      Inf -5.0e-01  1.0e+15      NaN\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"q\" is missing, with no default \n"
+  },
+  {
+   "id": "kinds-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL NULL / \n"
+  },
+  {
+   "id": "kinds-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  0  3 -1\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "kinds-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.5 3.0 0.0 0.3\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"0.3\" \"NA\"  NA    \"b\"  \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3333333\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "kinds-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE FALSE  TRUE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y \n"
+  },
+  {
+   "id": "kinds-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] FALSE  TRUE FALSE  TRUE FALSE\n\n[[2]]\n[1] FALSE FALSE  TRUE\n\nlist list / \n"
+  },
+  {
+   "id": "kinds-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e+00 1e+05\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] FALSE FALSE\n\n[[2]]\nlogical(0)\n\nlist list / \n"
+  },
+  {
+   "id": "kinds-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.333333e-01 2.500000e+00 1.000000e-20          NaN\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"a\" \"b\" \"3\" \"2\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" a\"  \"0.3\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1]  NA 1.5 NaN\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL NULL / \n"
+  },
+  {
+   "id": "kinds-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE FALSE\n[2,] FALSE FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "kinds-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e-20\" \"-Inf\"  \"NaN\"   \"b\"     \"1e+05\" \"Inf\"  \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] 19000.0     1.2\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL NULL / \n"
+  },
+  {
+   "id": "kinds-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] \"0.3\"   \"1e+05\" \"1.5\"   \"Inf\"   \"3\"     \"0\"    \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] \"TRUE\" \"NA\"  \ncharacter character / \n"
+  },
+  {
+   "id": "kinds-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 0.3 1.5\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"     \"2\"     \"NA\"    \" a\"    \"1e+05\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NaN\"   \"1e+05\"\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "kinds-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] FALSE FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y [1] FALSE FALSE FALSE  TRUE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE  TRUE FALSE  TRUE\nlogical logical / \n"
+  },
+  {
+   "id": "kinds-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\ninteger integer / \n"
+  },
+  {
+   "id": "kinds-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3000000 0.3333333\ndouble numeric / \n"
+  },
+  {
+   "id": "kinds-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] NA\n\n[[2]]\nNULL\n\nlist list / \n"
+  },
+  {
+   "id": "kinds-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.333333333333333\" \"1\"                 \"1e+05\"            \n[4] NA                  \"\"                  \" a\"               \ncharacter character / \n"
+  }
+ ],
+ "file": "rill-tests/sets/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

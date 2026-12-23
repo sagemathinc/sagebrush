@@ -988,6 +988,9 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
         args = frame_print_args(call, args)
+    if len(args) > 1 and any(name == "x" and has_class(a, "noquote") for name, a in args):
+        from .noquote import print_args
+        args = print_args(call, args)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     if date:
         from .dates import print_args
@@ -2437,21 +2440,22 @@ FORMALS = {
     "transform": Closure("_data", DOTS, required=("_data",)),
     "lengths": Closure("x", "use.names", required=("x",)),
     "setNames": Closure("object", "nm", required=("nm",)),
-    "noquote": Closure("obj", "right", required=("obj",)),
-    "row": Closure("x", "as.factor", required=("x",)),
-    "col": Closure("x", "as.factor", required=("x",)),
-    "upper.tri": Closure("x", "diag", required=("x",)),
-    "lower.tri": Closure("x", "diag", required=("x",)),
-    "combn": Closure("x", "m", "FUN", "simplify", DOTS, required=("m", "x")),
-    "make.names": Closure("names", "unique", "allow_", required=("names",)),
     "file.path": Closure(DOTS, "fsep"),
-    "modifyList": Closure("x", "val", "keep.null", required=("x", "val")),
     "rle": Closure("x", required=("x",)),
     "inverse.rle": Closure("x", DOTS, required=("x",)),
-    "union": Closure("x", "y", required=("x", "y")),
-    "setdiff": Closure("x", "y", required=("x", "y")),
-    "intersect": Closure("x", "y", required=("x", "y")),
-    "is.element": Closure("el", "set", required=("el", "set")),
+    # (a missing one is an error only where it is read, after those before it: onneed.py)
+    "row": Closure("x", "as.factor"),
+    "col": Closure("x", "as.factor"),
+    "upper.tri": Closure("x", "diag"),
+    "lower.tri": Closure("x", "diag"),
+    "combn": Closure("x", "m", "FUN", "simplify", DOTS),
+    "make.names": Closure("names", "unique", "allow_"),
+    "modifyList": Closure("x", "val", "keep.null"),
+    "noquote": Closure("obj", "right"),
+    "union": Closure("x", "y"),
+    "setdiff": Closure("x", "y"),
+    "intersect": Closure("x", "y"),
+    "is.element": Closure("el", "set"),
     "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),

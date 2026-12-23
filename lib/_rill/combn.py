@@ -21,7 +21,7 @@ from . import mem
 from .apply import _invoke
 from .eval import NotSupported, RError
 from .factors import is_factor
-from .onneed import flag, on_need, value
+from .onneed import flag, needed, on_need
 from .values import NULL, RBuiltin, RClosure, RList, RVector, chr_, has_class, int_
 from .vecops import ORDER
 
@@ -135,8 +135,8 @@ def _joined(results, count, call):
 def _steps(sess, call, args):
     given = {k: v for k, v in args if k in ("x", "m", "FUN", "simplify")}
     extra = [(k, v) for k, v in args if k not in given]
-    k = _size((yield from value(given["m"], "combn")), call)
-    x = _source((yield from value(given["x"], "combn")), call)
+    k = _size((yield from needed(given, "m", "combn", call)), call)
+    x = _source((yield from needed(given, "x", "combn", call)), call)
     n = 0 if x is NULL else len(x)
     if n < k:
         raise RError("n < m", call)

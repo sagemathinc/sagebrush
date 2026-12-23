@@ -1,0 +1,1411 @@
+{
+ "cases": [
+  {
+   "id": "missing-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "missing-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "missing-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x argument \"val\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "missing-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "missing-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v \n"
+  },
+  {
+   "id": "missing-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x v k [1] 2\n"
+  },
+  {
+   "id": "missing-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x v k list()\n"
+  },
+  {
+   "id": "missing-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"m\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m \n"
+  },
+  {
+   "id": "missing-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"m\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"m\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"m\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m x      [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "missing-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "missing-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m m < 0 \n"
+  },
+  {
+   "id": "missing-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m \n"
+  },
+  {
+   "id": "missing-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x d       [,1] [,2]\n[1,]  TRUE TRUE\n[2,] FALSE TRUE\n"
+  },
+  {
+   "id": "missing-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x d missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "missing-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f \n"
+  },
+  {
+   "id": "missing-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f x a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "missing-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"names\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"names\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n u [1] \"a\"   \"a.1\"\n"
+  },
+  {
+   "id": "missing-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"names\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n a u [1] \"a.b\"\n"
+  },
+  {
+   "id": "missing-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "missing-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f \n"
+  },
+  {
+   "id": "missing-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b f [1] \"a:b\"\n"
+  },
+  {
+   "id": "missing-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b f [1] \"a:b\"\n"
+  },
+  {
+   "id": "missing-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n"
+  },
+  {
+   "id": "missing-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "missing-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "missing-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x $ operator is invalid for atomic vectors \n"
+  },
+  {
+   "id": "missing-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "kinds-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "kinds-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "kinds-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "kinds-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \n"
+  },
+  {
+   "id": "kinds-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 1    1   \n[2,] 2    2   \nLevels: 1 2\n"
+  },
+  {
+   "id": "kinds-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 1    1   \n[2,] 2    2   \nLevels: 1 2\n"
+  },
+  {
+   "id": "kinds-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "kinds-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "kinds-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n"
+  },
+  {
+   "id": "kinds-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n"
+  },
+  {
+   "id": "kinds-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n"
+  },
+  {
+   "id": "kinds-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] a    a   \n[2,] b    b   \nLevels: a b\n"
+  },
+  {
+   "id": "kinds-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 1    2   \n[2,] 1    2   \nLevels: 1 2\n"
+  },
+  {
+   "id": "kinds-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n"
+  },
+  {
+   "id": "kinds-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 1    2   \n[2,] 1    2   \nLevels: 1 2\n"
+  },
+  {
+   "id": "kinds-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n"
+  },
+  {
+   "id": "kinds-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "kinds-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "kinds-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"y\" is missing, with no default \n"
+  },
+  {
+   "id": "kinds-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "kinds-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "kinds-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "kinds-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "mixed-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $  : num 1\n $ b:List of 1\n  ..$ c: NULL\n"
+  },
+  {
+   "id": "mixed-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X3\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a the condition has length > 1 \n"
+  },
+  {
+   "id": "mixed-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m the condition has length > 1 \n"
+  },
+  {
+   "id": "mixed-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a/b\"  \"a/b\"  \"b/b\"  \"NA/b\" \"NA/b\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "mixed-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "mixed-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d       [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n[4,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ b:List of 2\n  ..$ c: num 5\n  ..$ e: num 6\n $ z: int [1:3] 1 2 3\n $ a: num 1\n"
+  },
+  {
+   "id": "mixed-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m      [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    2    2    2    2    2   NA\n[2,]    2   NA    1   NA    1    1\ndouble matrix array / dim \n"
+  },
+  {
+   "id": "mixed-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"a\" \"b\" NA  NA \ncharacter character / \n"
+  },
+  {
+   "id": "mixed-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "mixed-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i 0+1i 2+0i\ncomplex complex / \n"
+  },
+  {
+   "id": "mixed-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a      [,1] [,2]\n[1,] u    v   \n[2,] u    v   \nLevels: u v\ninteger factor / levels class dim \n"
+  },
+  {
+   "id": "mixed-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v is.list(val) is not TRUE \n"
+  },
+  {
+   "id": "mixed-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x       [,1]\n[1,] FALSE\n[2,]  TRUE\n[3,]  TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x argument is not interpretable as logical \n"
+  },
+  {
+   "id": "mixed-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "mixed-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "mixed-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x F missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "mixed-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\ninteger matrix array / dim \n"
+  },
+  {
+   "id": "mixed-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Inf.\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "mixed-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v List of 2\n $ b:List of 1\n  ..$ c: NULL\n $ a: num 1\n"
+  },
+  {
+   "id": "mixed-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n u argument is not interpretable as logical \n"
+  },
+  {
+   "id": "mixed-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n[2,] TRUE\n[3,] TRUE\n[4,] TRUE\n[5,] TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a      [,1] [,2]\ninteger matrix array / dim \n"
+  },
+  {
+   "id": "mixed-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "mixed-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "mixed-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "mixed-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m F missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "mixed-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "mixed-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a argument is not interpretable as logical \n"
+  },
+  {
+   "id": "mixed-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "mixed-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x 'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "mixed-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "mixed-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "mixed-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x       [,1] [,2]\n[1,]  TRUE TRUE\n[2,] FALSE TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\nlogical logical / \n"
+  },
+  {
+   "id": "mixed-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "mixed-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "mixed-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x v List of 1\n $ a: Named num 1\n  ..- attr(*, \"names\")= chr \"x\"\n"
+  },
+  {
+   "id": "mixed-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "mixed-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "mixed-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m < 0 \n"
+  },
+  {
+   "id": "mixed-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "mixed-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x      [,1] [,2]\n[1,]    1    2\n[2,]    1    2\ninteger matrix array / dim \n"
+  },
+  {
+   "id": "mixed-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x       [,1]  [,2]\n[1,] FALSE  TRUE\n[2,] FALSE FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "mixed-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m      [,1] [,2] [,3]\n[1,] 0+1i 0+1i 2+0i\ncomplex matrix array / dim \n"
+  },
+  {
+   "id": "mixed-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $  : num 1\n $ b:List of 2\n  ..$ c: num 5\n  ..$ e: num 6\n $ z: int [1:3] 1 2 3\n"
+  },
+  {
+   "id": "mixed-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "mixed-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "mixed-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x       [,1]  [,2]\n[1,] FALSE FALSE\n[2,]  TRUE FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "mixed-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "mixed-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n [1] \"X1\" \"X2\" \"X3\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a [1] \"Inf.\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x      [,1] [,2]\ninteger matrix array / dim \n"
+  },
+  {
+   "id": "mixed-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "mixed-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a x a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "mixed-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a:a\"  \"a:a\"  \"a:b\"  \"a:NA\" \"a:NA\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x y\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m x F      [,1]\n[1,]   NA\n[2,]    2\ndouble matrix array / dim \n"
+  },
+  {
+   "id": "mixed-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x List of 2\n $  : num 1\n $ a: num 1\n"
+  },
+  {
+   "id": "mixed-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "mixed-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x List of 3\n $  : num 1\n $  : num 2\n $ a: num 1\n"
+  },
+  {
+   "id": "mixed-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x       [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "mixed-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "mixed-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "mixed-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid separator \n"
+  },
+  {
+   "id": "mixed-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "mixed-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x [[1]]\n[1] 0\n\nlist list / \n"
+  },
+  {
+   "id": "mixed-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "mixed-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x       [,1]\n[1,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1:b\" \"2:b\" \"3:b\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a:0\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "mixed-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE FALSE\n[2,]  TRUE FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "mixed-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "mixed-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "mixed-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "mixed-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,]  TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "mixed-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "mixed-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n [1] \"if.\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m x      [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\ninteger matrix array / dim \n"
+  },
+  {
+   "id": "mixed-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x      [,1] [,2]\n[1,]    1    1\n[2,]    2    2\ninteger matrix array / dim \n"
+  },
+  {
+   "id": "mixed-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x is.list(val) is not TRUE \n"
+  },
+  {
+   "id": "mixed-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] a    b   \n[2,] a    b   \nLevels: a b\ninteger factor / levels class dim \n"
+  },
+  {
+   "id": "mixed-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m < 0 \n"
+  },
+  {
+   "id": "mixed-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x List of 2\n $ b: num 3\n $ a: num 1\n"
+  },
+  {
+   "id": "mixed-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TRUE.\" \"TRUE.\" \"NA.\"  \ncharacter character / \n"
+  },
+  {
+   "id": "mixed-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "mixed-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \n"
+  },
+  {
+   "id": "mixed-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "mixed-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ b: num 3\n $ a: chr \"q\"\n $  : num 1\n"
+  },
+  {
+   "id": "mixed-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F [[1]]\n[1] \"1\" \"2\"\n\n[[2]]\n[1] \"1\" \"3\"\n\n[[3]]\n[1] \"1\" \"4\"\n\n[[4]]\n[1] \"2\" \"3\"\n\n[[5]]\n[1] \"2\" \"4\"\n\n[[6]]\n[1] \"3\" \"4\"\n\nlist list / \n"
+  },
+  {
+   "id": "mixed-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,]  TRUE\n[3,]  TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m      [,1]\ndouble matrix array / dim \n"
+  },
+  {
+   "id": "mixed-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "mixed-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $  : num 1\n $  : num 2\n $ a: int [1:2] 1 2\n"
+  },
+  {
+   "id": "mixed-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x      [,1] [,2] [,3] [,4]\n[1,]    1    1    1    2\n[2,]    2    2    3    3\n[3,]    3    4    4    4\ninteger matrix array / dim \n"
+  },
+  {
+   "id": "mixed-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"m\" is missing, with no default \n"
+  },
+  {
+   "id": "mixed-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "mixed-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "length(m) == 1L is not TRUE \n"
+  },
+  {
+   "id": "mixed-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x m n < m \n"
+  },
+  {
+   "id": "mixed-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d       [,1] [,2]\n[1,]  TRUE TRUE\n[2,] FALSE TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "is.numeric(m) is not TRUE \n"
+  },
+  {
+   "id": "mixed-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x      [,1] [,2] [,3]\n[1,] u    u    u   \n[2,] u    v    v   \nLevels: u v\ninteger factor / dim levels class \n"
+  },
+  {
+   "id": "mixed-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x s argument is of length zero \n"
+  },
+  {
+   "id": "mixed-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x      [,1] [,2]\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-122",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "mixed-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x List of 4\n $ a: Named num 1\n  ..- attr(*, \"names\")= chr \"x\"\n $  : num 7\n $ b:List of 2\n  ..$ c: num 5\n  ..$ e: num 6\n $ z: int [1:3] 1 2 3\n"
+  },
+  {
+   "id": "mixed-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n < m \n"
+  },
+  {
+   "id": "mixed-125",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n [1] \"X.1\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-126",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] TRUE TRUE TRUE\n[2,] TRUE   NA   NA\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "mixed-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "mixed-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02/b\" \"1970-01-02/b\" \"1970-01-02/b\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x      [,1]\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'rle' structure \n"
+  },
+  {
+   "id": "mixed-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n[2,] TRUE\n[3,] TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-133",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v k argument is not interpretable as logical \n"
+  },
+  {
+   "id": "mixed-134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m s [[1]]\n[1] \"x y\"\n\nlist list / \n"
+  },
+  {
+   "id": "mixed-135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2] [,3]\n[1,]  TRUE TRUE TRUE\n[2,] FALSE TRUE TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-136",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2] [,3]\n[1,] FALSE  TRUE TRUE\n[2,] FALSE FALSE TRUE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-137",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a/u\" \"a/u\" \"a/v\"\ncharacter character / \n"
+  },
+  {
+   "id": "mixed-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] \n[1,] \"x y\"\ncharacter matrix array / dim \n"
+  },
+  {
+   "id": "mixed-139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid separator \n"
+  },
+  {
+   "id": "mixed-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ a: NULL\n"
+  },
+  {
+   "id": "mixed-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "mixed-142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ b:List of 2\n  ..$ c: num 5\n  ..$ e: num 6\n $ z: int [1:3] 1 2 3\n"
+  },
+  {
+   "id": "mixed-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x       [,1]\n[1,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v List of 2\n $ b:List of 1\n  ..$ c: NULL\n $ a: num 1\n"
+  },
+  {
+   "id": "mixed-145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x List of 2\n $ a: Named num 1\n  ..- attr(*, \"names\")= chr \"x\"\n $  : num 7\n"
+  },
+  {
+   "id": "mixed-146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v List of 1\n $ a: num 1\n"
+  },
+  {
+   "id": "mixed-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\nlogical matrix array / dim \n"
+  },
+  {
+   "id": "mixed-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 1\n $  : num 7\n"
+  },
+  {
+   "id": "mixed-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\ndouble numeric / \n"
+  },
+  {
+   "id": "mixed-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x      [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\ninteger matrix array / dim \n"
+  },
+  {
+   "id": "mixed-151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "mixed-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE FALSE\n[2,]  TRUE FALSE\nlogical matrix array / dim \n"
+  }
+ ],
+ "file": "rill-tests/everyday/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

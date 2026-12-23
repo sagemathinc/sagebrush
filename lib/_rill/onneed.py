@@ -1,9 +1,9 @@
 """Builtins that are closures in R and evaluate each argument where their body first reads it (eval.PROMISED_ARGS gives
-them their arguments as promises): upper.tri(NULL, stop("d")) is the error about NULL, combn(4, 5, stop("f")) is "n < m",
-R 4.5.3."""
+them their arguments as promises): setdiff(NULL, stop("y")) is NULL, combn(4, 5, stop("f"))
+is "n < m", R 4.5.3."""
 
-from .eval import Callback, NotSupported, _condition
-from .values import user_marked
+from .eval import Callback, NotSupported, RError, _condition
+from .values import MISSING, user_marked
 
 
 def on_need(name, body):
@@ -25,6 +25,14 @@ def value(promise, name, own=False):
         # (these arguments don't pass Session._apply's own check: s3.checked)
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     return v
+
+
+def needed(given, formal, name, call, own=False):
+    """given[formal]'s value, or the error of a missing argument."""
+    p = given.get(formal, MISSING)
+    if p is MISSING:
+        raise RError('argument "%s" is missing, with no default' % formal, call)
+    return (yield from value(p, name, own))
 
 
 def flag(call, given, formal, name, default):

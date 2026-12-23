@@ -12,9 +12,9 @@ Memory (design §8.5): each reserves its result before it builds it.
 """
 
 from . import mem
-from .eval import NotSupported, RError, _condition
+from .eval import NotSupported, RError
 from .frames import is_df, nrow_of
-from .onneed import flag, on_need, value
+from .onneed import flag, needed, on_need
 from .values import NULL, RList, RVector, chr_, int_, lgl
 
 
@@ -39,14 +39,18 @@ def _labels(x, which):
 
 
 def _numbering(name, which):
-    def run(sess, call, args):
+    def steps(sess, call, args):
         given = dict(args)
-        x = given["x"]
+        factor = yield from flag(call, given, "as.factor", name, False)
+        x = yield from needed(given, "x", name, call)
         shape = _extents(x)
         if shape is None:
+            if factor and which and isinstance(x, (RVector, RList)) and "dimnames" in (x.attrs or ()) and len(
+                    x.attrs["dimnames"].data) < 2:
+                # (R stops at the dimnames it lacks first, with another error)
+                raise NotSupported("%s(as.factor = TRUE) of an array of one dimension" % name)
             raise RError("a matrix-like object is required as argument to '%s'" % name, call)
         nr, nc = shape
-        factor = "as.factor" in given and _condition(given["as.factor"], call)
         labels = _labels(x, which) if factor else None
         k = shape[which]
         if factor and k and not nr * nc:
@@ -68,13 +72,13 @@ def _numbering(name, which):
             data = [] if not nr * nc else [i for i in codes for _ in range(nr)] if which else list(codes) * nc
             dim = int_([nr, nc])
             return int_(data, {"levels": chr_(levels), "class": chr_(["factor"]), "dim": dim} if factor else {"dim": dim})
-    return run
+    return on_need(name, steps)
 
 
 def _triangle(name, upper):
     def steps(sess, call, args):
         given = dict(args)
-        x = yield from value(given["x"], name)
+        x = yield from needed(given, "x", name, call)
         shape = _extents(x)
         if shape is None:
             if x is NULL:
