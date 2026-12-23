@@ -204,6 +204,13 @@ class sps:
         return False
 
 
+def _floating(x):
+    # (SciPy's xp_promote(..., force_floating=True): the Rosenbrock derivatives of integers are float64, with no
+    # integer overflow and nothing truncated)
+    x = np.asarray(x)
+    return x if x.dtype.kind in "fc" else x.astype(float)
+
+
 def rosen(x):
     x = np.asarray(x)
     r = np.sum(100.0 * (x[1:] - x[:-1] ** 2.0) ** 2.0 + (1 - x[:-1]) ** 2.0, axis=0)
@@ -211,7 +218,7 @@ def rosen(x):
 
 
 def rosen_der(x):
-    x = np.asarray(x)
+    x = _floating(x)
     xm = x[1:-1]
     xm_m1 = x[:-2]
     xm_p1 = x[2:]
@@ -223,7 +230,7 @@ def rosen_der(x):
 
 
 def rosen_hess(x):
-    x = np.atleast_1d(x)
+    x = np.atleast_1d(_floating(x))
     _admit(max(8, x.dtype.itemsize) * 4 * len(x) * len(x), "rosen_hess")
     H = np.diag(-400 * x[:-1], 1) - np.diag(400 * x[:-1], -1)
     diagonal = np.zeros(len(x), dtype=x.dtype)
@@ -235,7 +242,8 @@ def rosen_hess(x):
 
 
 def rosen_hess_prod(x, p):
-    x = np.atleast_1d(x)
+    x = np.atleast_1d(_floating(x))
+    p = np.asarray(p, dtype=x.dtype)
     Hp = np.zeros(len(x), dtype=x.dtype)
     Hp[0] = (1200 * x[0] ** 2 - 400 * x[1] + 2) * p[0] - 400 * x[0] * p[1]
     Hp[1:-1] = (-400 * x[:-2] * p[:-2] + (202 + 1200 * x[1:-1] ** 2 - 400 * x[2:]) * p[1:-1] - 400 * x[1:-1] * p[2:])

@@ -1623,8 +1623,14 @@ def _event_sign(v):
 
 def _brentq(f, a, b, xtol, rtol, maxiter=100):
     """A root of f in [a, b], where f changes sign: Brent's method (Brent,
-    "Algorithms for Minimization without Derivatives", 1973, ch. 4)."""
-    fpre, fcur = f(a), f(b)
+    "Algorithms for Minimization without Derivatives", 1973, ch. 4).  A NaN
+    value is SciPy's ValueError, not a root."""
+    def value(x):
+        v = f(x)
+        if v != v and not isinstance(v, complex):
+            raise ValueError("The function value at x=%s is NaN; solver cannot continue." % x)
+        return v
+    fpre, fcur = value(a), value(b)
     # Brent needs real signs. NumPy's lexicographic complex ordering
     # would let an imaginary component create a spurious event.
     product = fpre * fcur
@@ -1664,7 +1670,7 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
             spre = scur = sbis
         xpre, fpre = xcur, fcur
         xcur += scur if abs(scur) > delta else (delta if sbis > 0 else -delta)
-        fcur = f(xcur)
+        fcur = value(xcur)
     raise RuntimeError("solve_ivp: locating an event did not converge in %d iterations" % maxiter)
 
 
@@ -3060,7 +3066,9 @@ def tplquad(func, a, b, gfun, hfun, qfun, rfun, args=(), epsabs=1.49e-08, epsrel
 def _along(y, axis):
     """slices of y along axis as a function of a slice."""
     nd = y.ndim
-    axis = axis % nd if nd else 0
+    if not -nd <= axis < nd:
+        raise IndexError("tuple index out of range")
+    axis %= nd
 
     def sl(s):
         idx = [slice(None)] * nd
@@ -3088,7 +3096,10 @@ def trapezoid(y, x=None, dx=1.0, axis=-1):
         else:
             x = np.broadcast_to(x, y.shape)
             d = x[sl(slice(1, None))] - x[sl(slice(None, -1))]
-    return (d * (y[sl(slice(1, None))] + y[sl(slice(None, -1))]) / 2.0).sum(axis)
+    r = d * (y[sl(slice(1, None))] + y[sl(slice(None, -1))]) / 2.0
+    # (y's own type whatever x and dx are, as SciPy's; but real samples along complex points keep the imaginary part,
+    # which SciPy drops: design/python-deviations.md)
+    return r.sum(axis) if r.dtype.kind == "c" and y.dtype.kind != "c" else r.sum(axis, dtype=y.dtype)
 
 
 def cumulative_trapezoid(y, x=None, dx=1.0, axis=-1, initial=None):
@@ -3150,16 +3161,19 @@ def simpson(y, x=None, *, dx=1.0, axis=-1):
     uses Cartwright's correction, as in SciPy 1.11 and later."""
     # (complex samples and points stay complex, as in SciPy)
     y = np.asarray(y)
-    if y.dtype.kind in "biu":
-        y = y.astype(float)
+    # (y, x and dx in their common floating type before any difference is taken, as SciPy's xp_promote: float32
+    # points of int64 or float64 samples lose nothing)
+    dt = np.result_type(y, dx) if x is None else np.result_type(y, np.asarray(x), dx)
+    if dt.kind not in "fc":
+        dt = np.dtype(float)
+    y = y.astype(dt)
+    dx = np.asarray(dx, dtype=dt)[()]
     sl, axis = _along(y, axis)
     nd = y.ndim
     N = y.shape[axis]
     last_dx = dx
     if x is not None:
-        x = np.asarray(x)
-        if x.dtype.kind in "biu":
-            x = x.astype(float)
+        x = np.asarray(x).astype(dt)
         if x.ndim == 1:
             shapex = [1] * nd
             shapex[axis] = x.shape[0]
