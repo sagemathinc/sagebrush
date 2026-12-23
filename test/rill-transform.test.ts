@@ -40,24 +40,31 @@ const MORE: [string, string, string, number][] = [
   "  x y z\n1 1 1 k\n2 2 2 k\n3 3 1 k\n4 4 2 k\n",
   "",
   0
+ ],
+ [
+  "print(rownames(transform(data.frame(x=1:2),y=c(a=1,b=2))))\n",
+  "[1] \"a\" \"b\"\n",
+  "",
+  0
+ ],
+ [
+  "d <- data.frame(id=1:2); m <- data.frame(A=1:3, B=4:6); print(rownames(transform(d, avg=colMeans(m))))\n",
+  "[1] \"A\" \"B\"\n",
+  "",
+  0
+ ],
+ // (R's message; its header names a call of its own code, so Rill gives the message alone)
+ [
+  "print(transform(data.frame(x=integer(0)),y=1:3))\n",
+  "",
+  "Error: arguments imply differing number of rows: 0, 3\n",
+  1
  ]
 ];
 const REFUSED: [string, string][] = [
  [
   "x <- 10; f <- function(y) transform(data.frame(x=1:2),z=y); print(f(x+1)$z)\n",
   "transform() called inside a user closure"
- ],
- [
-  "print(rownames(transform(data.frame(x=1:2),y=c(a=1,b=2))))\n",
-  "transform() with a value that has element names"
- ],
- [
-  "d <- data.frame(id=1:2); m <- data.frame(A=1:3, B=4:6); print(rownames(transform(d, avg=colMeans(m))))\n",
-  "transform() with a value that has element names"
- ],
- [
-  "print(transform(data.frame(x=integer(0)),y=1:3))\n",
-  "transform() with a value whose length doesn't fit the rows"
  ],
  [
   "print(rownames(transform(data.frame(x=1:2),row.names=c(\"a\",\"b\"))))\n",
