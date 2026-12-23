@@ -535,6 +535,8 @@ class FractionFieldElement:
         # until an explicit reduce(). Never cancel near-equal factors.
         if (type(num).__name__ == "PolynomialInexact" or
                 type(num).__name__ == "_TowerPolynomial" and num.parent()._symbolic):
+            if reduce and not num and type(den).__name__ == "PolynomialInexact":
+                den = den.parent()(1)
             reduce = False
         tower = (type(num).__name__ == "_TowerPolynomial"
                  and not (num.parent()._field or num.parent()._symbolic))
@@ -551,16 +553,19 @@ class FractionFieldElement:
                 if k != 1:
                     num, den = num * (1 / k), den.parent()(1)
         elif reduce:
-            if type(den).__name__ == "PolynomialInexact":
-                # (over RR, CC, ... nothing is cancelled, as Sage: (x + 1.0)/(x + 1.0))
-                if not num:
-                    den = den.parent()(1)
-                lc = den.leading_coefficient()
-                if lc != 1:
-                    num, den = num * (1 / lc), den * (1 / lc)
-            else:
-                num, den = self._monic_pair(num, den)
+            num, den = self._monic_pair(num, den)
         self._num, self._den = num, den
+
+    @staticmethod
+    def _made(num, den):
+        """num/den, the result of an operation: over RR, CC, ... with a monic
+        denominator, and 0 as 0/1, but nothing is cancelled, as Sage
+        ((x + 1.0)/(x + 1.0), and 1/x/3.0 is 0.333333333333333/x)."""
+        if type(den).__name__ == "PolynomialInexact" and num and den:
+            lc = den.leading_coefficient()
+            if lc != 1:
+                num, den = num * (1 / lc), den * (1 / lc)
+        return FractionFieldElement(num, den)
 
     @staticmethod
     def _monic_pair(num, den):
@@ -684,7 +689,7 @@ class FractionFieldElement:
             return NotImplemented
         if type(self._den).__name__ == "PolynomialInexact" and not (self._num and o._num):
             return self if self._num else o  # (0 + f is f as it is, its denominator not made monic, as Sage)
-        return FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den)
+        return self._made(self._num * o._den + o._num * self._den, self._den * o._den)
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
@@ -709,7 +714,7 @@ class FractionFieldElement:
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._num, self._den * o._den)
+        return self._made(self._num * o._num, self._den * o._den)
 
     def __rmul__(self, o):
         if type(o).__name__ in ("FFVector", "Vector"):
@@ -721,7 +726,7 @@ class FractionFieldElement:
         self, o = _pair(self, o, "/")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._den, self._den * o._num)
+        return self._made(self._num * o._den, self._den * o._num)
 
     def __rtruediv__(self, o):
         self, o = _pair(self, o, "/", True)
