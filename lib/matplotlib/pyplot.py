@@ -6790,6 +6790,10 @@ class Axes:
         t = self._opts.get("_title_texts", {}).get(self._opts.get("_title_drawn"))
         return t is not None and t._bold()
 
+    def _set_tick_weight(self, a, minor, weight):
+        # (this Axes' own, as matplotlib's tick labels; one weight for the axis's labels, one for its minor ones)
+        self._opts["_%s%s_weight" % (a, "minor" if minor else "tick")] = weight
+
     def _tick_weight(self, a, which="tick"):
         """'bold' or None: axis a's tick labels' weight (which 'minor': its minor ones'), as set_xticks(..., fontweight=)
         or set_xticklabels gives it, else rcParams['font.weight'] when the Axes was made or cleared; None (a): that one,
@@ -7348,8 +7352,7 @@ class Axes:
                           "or using a FixedLocator. Otherwise, ticks may be mislabeled.", UserWarning, stacklevel=4)
             fmt = ("pos", labels)
         if given:
-            # (this Axes' own, as matplotlib's tick labels; one weight for the axis's labels, one for its minor ones)
-            self._opts["_%s%s_weight" % (a, "minor" if minor else "tick")] = weight
+            self._set_tick_weight(a, minor, weight)
         if minor:
             for ax in self._group(a):
                 ax._opts["_" + a + "minorfmt"] = fmt
@@ -10119,35 +10122,36 @@ def ylim(*args, **kw):
 
 
 def xticks(ticks=None, labels=None, **kw):
-    if ticks is not None:
-        gca().set_xticks(ticks, labels, minor=bool(kw.get("minor", False)))
-    from matplotlib.text import _weight_arg
-    given, weight = _weight_arg(None, kw, update=False)
-    if given:
-        gca()._opts["_x%s_weight" % ("minor" if kw.get("minor") else "tick")] = weight
-    if kw.get("rotation") is not None:
-        gca()._opts["xtick_rotation"] = _rotation(kw["rotation"])
-    if ticks is None and labels is None and not kw:
-        from matplotlib._axes_geometry import ticks_now
-        return ticks_now(gca(), "x")
-    if kw.get("fontsize", kw.get("size")) is not None:
-        gca()._opts["tick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
+    return _pyplot_ticks("x", ticks, labels, kw)
 
 
 def yticks(ticks=None, labels=None, **kw):
+    return _pyplot_ticks("y", ticks, labels, kw)
+
+
+def _pyplot_ticks(a, ticks, labels, kw):
+    # (matplotlib's: the ticks set, then their labels with the keywords, by set_xticklabels; without labels, the
+    # keywords for the labels there are; minor: of the minor ticks, whose weight and rotation are their own)
+    ax, kw = gca(), dict(kw)
+    minor = bool(kw.pop("minor", False))
+    if ticks is None and labels is not None:
+        raise TypeError("%sticks(): Parameter 'labels' can't be set without setting 'ticks'" % a)
     if ticks is not None:
-        gca().set_yticks(ticks, labels, minor=bool(kw.get("minor", False)))
-    from matplotlib.text import _weight_arg
-    given, weight = _weight_arg(None, kw, update=False)
-    if given:
-        gca()._opts["_y%s_weight" % ("minor" if kw.get("minor") else "tick")] = weight
-    if kw.get("rotation") is not None:
-        gca()._opts["ytick_rotation"] = _rotation(kw["rotation"])
-    if ticks is None and labels is None and not kw:
+        getattr(ax, "set_%sticks" % a)(ticks, labels, minor=minor, **({} if labels is None else kw))
+    elif not kw:
         from matplotlib._axes_geometry import ticks_now
-        return ticks_now(gca(), "y")
+        return None if minor else ticks_now(ax, a)
+    if labels is None:
+        from matplotlib.text import _weight_arg
+        given, weight = _weight_arg(None, kw, update=False)
+        if given:
+            ax._set_tick_weight(a, minor, weight)
+        if kw.get("rotation") is not None:
+            ax._opts["_" + a + "minor_rotation" if minor else a + "tick_rotation"] = _rotation(kw["rotation"])
+    elif kw.get("fontdict") is not None:
+        kw.update(kw["fontdict"])
     if kw.get("fontsize", kw.get("size")) is not None:
-        gca()._opts["tick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
+        ax._opts["tick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
 
 
 def colorbar(mappable=None, cax=None, ax=None, **kw):
