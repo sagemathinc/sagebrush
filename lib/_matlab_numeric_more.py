@@ -206,7 +206,9 @@ def vecnorm_(A, p=2.0, dim=None):
     p = float(_scalar(p))
     if _m._dims(A) == (0, 0) and dim is None:
         raise _err("vecnorm of a 0-by-0 array needs the dimension in Sagebrush.")
-    M = np.abs(np.transpose(_m._farr(A)))
+    M = np.transpose(_m._farr(A))
+    # (a complex value with a NaN part is NaN, though its magnitude may be Inf)
+    nan, M = np.isnan(M), np.abs(M)
     ax = _first_axis(M.shape) if dim is None else _axis_arg(dim)
     if ax >= M.ndim or M.shape[ax] == 1:
         return _m._finish(_m._contig(np.transpose(M)), cls)
@@ -227,9 +229,15 @@ def vecnorm_(A, p=2.0, dim=None):
                 s = np.where(fin, big, 1.0)
             Q = M / np.where(fin, s, 1.0)
             t = np.sum(Q * Q if p == 2 else np.power(Q, p), axis=ax, keepdims=True)
-            t = np.sqrt(t) if p == 2 else np.power(t, 1.0 / p)
-            r = np.where(fin, t * np.where(fin, s, 1.0), big)
-        r = np.where(np.any(np.isnan(M), axis=ax, keepdims=True), _math.nan, r)
+            r = np.sqrt(t) if p == 2 else np.power(t, 1.0 / p)
+            r = np.where(fin, r * np.where(fin, s, 1.0), big)
+            over = fin & np.isinf(r)
+            if p < 1 and np.any(over):
+                # (the root of the sum overflowed, not its product with the largest value perhaps: by its logarithm)
+                e = np.minimum(np.log2(np.where(over, t, 1.0)) / p, 5000.0)
+                k = np.floor(e)
+                r = np.where(over, _times2(np.where(over, s, 1.0) * np.exp2(e - k), k), r)
+        r = np.where(np.any(nan, axis=ax, keepdims=True), _math.nan, r)
     return _back(r, cls)
 
 
@@ -313,9 +321,9 @@ def _pole_groups(p):
 
 
 def _coef_vector(v, name, what):
-    if not _m._isnumlike(v) or _m.class_(v) != "double" or type(v) is _m.Sparse or \
+    if not _m._isnumlike(v) or _m.class_(v) not in ("double", "single") or type(v) is _m.Sparse or \
             sum(1 for d in _m._dims(v) if d != 1) > 1 and _m._numel(v):
-        raise _err("%s: %s must be a vector of doubles." % (name, what))
+        raise _err("%s: %s must be a vector of doubles or singles." % (name, what))
     a = [complex(x) for x in _m._farr(v).reshape(-1).tolist()]
     if not all(_math.isfinite(x.real) and _math.isfinite(x.imag) for x in a):
         raise _err("%s: %s must be finite." % (name, what))
@@ -342,13 +350,20 @@ def _pdiv(b, a):
     return q, b
 
 
-def _col_or_row(v, row):
+def _group_mean(p, g):
+    """the mean of the poles p at the positions g, each part's sum rounded once: a conjugate group's is the conjugate"""
+    if all(p[t] == p[g[0]] for t in g):
+        return p[g[0]]
+    return complex(_math.fsum(p[t].real for t in g) / len(g), _math.fsum(p[t].imag for t in g) / len(g))
+
+
+def _col_or_row(v, row, cls):
     z = np.array(v, dtype=complex)
     if not np.any(z.imag):
         z = np.array(z.real)
     if z.size == 0:
-        return np.zeros((0, 0))
-    return _box(_m._contig(z.reshape((-1, 1)) if row else z.reshape((1, -1))))
+        return np.zeros((0, 0), dtype=np.float32 if cls == "single" else np.float64)
+    return _m._finish(_m._contig(z.reshape((-1, 1)) if row else z.reshape((1, -1))), cls)
 
 
 def _taylor(c, x, m):
@@ -369,6 +384,7 @@ def residue_(nargout, *args):
     """[r, p, k] = residue(b, a): the residues, poles and direct polynomial of b(s)/a(s)'s partial fractions;
     [b, a] = residue(r, p, k): the polynomials back from them. A pole of multiplicity m has m consecutive residues, of
     the powers 1 to m of 1/(s - p); poles within 0.1% are one pole, of their mean value."""
+    cls = "single" if any(_m.class_(v) == "single" for v in args) else "double"
     if len(args) == 2:
         b = _coef_vector(args[0], "residue", "b")
         a = _coef_vector(args[1], "residue", "a")
@@ -381,11 +397,11 @@ def residue_(nargout, *args):
             b.pop(0)
         k, rem = _pdiv(b, a) if b else ([], [0j])
         n = len(a) - 1
-        ps = [complex(x) for x in _m._farr(_call("roots", args[1])).reshape(-1).tolist()] if n else []
+        ps = [complex(x) for x in _m._farr(_call("roots", _box(_m._farr(args[1])))).reshape(-1).tolist()] if n else []
         r, p = [], []
         groups = _pole_groups(ps)
         # (each group's mean; a real polynomial's groups are real or in conjugate pairs)
-        cs = [sum(ps[t] for t in g) / len(g) for g in groups]
+        cs = [_group_mean(ps, g) for g in groups]
         for gi, g in enumerate(groups):
             c, m = cs[gi], len(g)
             if real and m > 1 and abs(c.imag) <= 1e-12 * abs(c):
@@ -406,7 +422,7 @@ def residue_(nargout, *args):
                 t = [complex(x.real, 0.0) for x in t]
             r += t[::-1]
             p += [c] * m
-        return _outputs([_col_or_row(r, False), _col_or_row(p, False), _col_or_row(k, True)], nargout)
+        return _outputs([_col_or_row(r, False, cls), _col_or_row(p, False, cls), _col_or_row(k, True, cls)], nargout)
     if len(args) != 3:
         raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.")
     r = _coef_vector(args[0], "residue", "r")
@@ -416,8 +432,9 @@ def residue_(nargout, *args):
         raise _err("residue: r and p must have the same length.")
     group = {}
     for g in _pole_groups(p):
+        c = _group_mean(p, g)
         for t in g:
-            group[t] = g
+            group[t], p[t] = g, c
     a = [1 + 0j]
     for x in p:
         a = _pmul(a, [1, -x])
@@ -447,7 +464,7 @@ def residue_(nargout, *args):
     if closed():
         a = [complex(x.real, 0) for x in a]
         out = [complex(x.real, 0) for x in out]
-    return _outputs([_col_or_row(out, True), _col_or_row(a, True)], nargout)
+    return _outputs([_col_or_row(out, True, cls), _col_or_row(a, True, cls)], nargout)
 
 
 # ------------------------------------------------------------------ validatestring
@@ -457,10 +474,12 @@ def validatestring_(s, valid, *rest):
     """validatestring(str, validStrings), with (…, argIdx), (…, funcName), (…, funcName, varName) and (…, funcName,
     varName, argIdx): the valid string that str begins, letters of either case; of several, the shortest if each
     begins the next, else an error"""
-    if type(s) not in (Char, _m.Str) or type(s) is _m.Str and s.s is None:
+    if type(s) not in (Char, _m.Str) or type(s) is _m.Str and s.s is None or \
+            type(s) is Char and _m._numel(s) and _m._dims(s) != (1, _m._numel(s)):
         raise _err("validatestring: the text to check must be a character vector or string scalar.")
     strings = type(valid) in (_m.Str, _m.StrArr)
-    if not strings and not (type(valid) is _m.Cell and valid.a and all(type(e) is Char for e in valid.a)):
+    if not strings and not (type(valid) is _m.Cell and valid.a and all(
+            type(e) is Char and _m._dims(e) in ((1, _m._numel(e)), (0, 0)) for e in valid.a)):
         raise _err("validatestring: the valid strings must be a cell array of character vectors or a string array.")
     texts = _m._strings_of(valid) if strings else [e.text() for e in valid.a]
     if any(t is None for t in texts):
@@ -496,6 +515,145 @@ def validatestring_(s, valid, *rest):
         "MATLAB:%s%s" % (func + ":" if func else "", "ambiguousStringChoice" if hit else "unrecognizedStringChoice"))
 
 
+# ------------------------------------------------------------------ var and std: weights, and extreme values
+
+_POWERS = []
+
+
+def _times2(M, k):
+    """M times 2^k, k a whole number or an array of them, in three factors, exact unless the result is out of range"""
+    if not _POWERS:
+        _POWERS.append(np.array([_math.ldexp(1.0, i) for i in range(-1074, 1024)]))
+    k = np.clip(np.asarray(k, dtype=np.int64), -3000, 3000)
+    a = k // 3
+    b = (k - a) // 2
+    P = _POWERS[0]
+    return M * P[a + 1074] * P[b + 1074] * P[k - a - b + 1074]
+
+
+def _in_range(A, ax, only_extreme):
+    """(A over 2^k, k), k for each vector along ax bringing its largest finite magnitude near 1; with only_extreme, k is
+    0 where the squares of the values are safe anyway"""
+    M = np.maximum(np.abs(A.real), np.abs(A.imag)) if A.dtype.kind == "c" else np.abs(A)
+    big = np.max(np.where(M < _math.inf, M, 0.0), axis=ax, keepdims=True)
+    k = np.array([_math.frexp(x)[1] for x in big.reshape(-1).tolist()], dtype=np.int64).reshape(big.shape)
+    if only_extreme:
+        k = np.where((k > 480) | (k < -480), k, 0)
+    return _times2(A, -k), k
+
+
+def _var_rescaled(v, r, A, ax, sq):
+    """r = v(A, ax), var or std along ax, computed again for the vectors whose squares overflow or underflow"""
+    with np.errstate(all="ignore"):
+        B, k = _in_range(A, ax, True)
+        if not np.any(k):
+            return r
+        k = np.squeeze(k, axis=ax)
+        return np.where(k == 0, r, _times2(v(B, ax), k if sq else 2 * k))
+
+
+def _ratio(num, den, k, root):
+    """num/den 2^k for whole numbers num and den > 0, or with root its square root (k even), rounded, without
+    overflow on the way"""
+    if num == 0:
+        return 0.0
+    s = abs(num).bit_length() - den.bit_length()
+    s -= s % 2
+    x = (num << -s) / den if s < 0 else num / (den << s)
+    with np.errstate(over="ignore", under="ignore"):
+        return float(_times2(_math.sqrt(x), (s + k) // 2) if root else _times2(x, s + k))
+
+
+def _exact_spread(a, u, want):
+    """the mean of the finite values a with the weights u, or their "var" or "std", from exact sums"""
+    def whole(x):
+        q = [t.as_integer_ratio() for t in x.tolist()]
+        e = max(d.bit_length() for _, d in q) - 1
+        return [n << (e + 1 - d.bit_length()) for n, d in q], e
+    keep = u > 0
+    U, _ = whole(u[keep])
+    parts = [whole(p[keep]) for p in ((a.real, a.imag) if a.dtype.kind == "c" else (a,))]
+    T = sum(U)
+    S = [(sum(w * x for w, x in zip(U, X)), e) for X, e in parts]
+    if want == "mean":
+        m = [_ratio(s, T, -e, False) for s, e in S]
+        return complex(*m) if len(m) == 2 else m[0]
+    top = max(e for _, e in S)
+    # (T sum(w x^2) - sum(w x)^2 over T^2, the parts brought to one unit, 2^-top)
+    n = sum((T * sum(w * x * x for w, x in zip(U, X)) - s * s) << 2 * (top - e) for (X, e), (s, _) in zip(parts, S))
+    return _ratio(n, T * T, -2 * top, want == "std")
+
+
+def _weighted_spread(A, U, ax, want):
+    """along ax, the weighted mean sum(U A)/sum(U), or for "var" and "std" the weighted mean of abs(A - mean)^2 and its
+    square root. A finite value of weight 0 counts for nothing"""
+    with np.errstate(all="ignore"):
+        A = np.where((U == 0) & np.isfinite(A), 0, A)
+        B, ka = _in_range(A, ax, False)
+        W, _ = _in_range(U, ax, False)
+        t = np.sum(W, axis=ax, keepdims=True)
+        m = np.sum(W * B, axis=ax, keepdims=True) / t
+
+        def between(m, B):
+            # (rounded, still between the least and greatest value: equal values don't vary)
+            return np.minimum(np.maximum(m, np.min(np.where(W > 0, B, _math.inf), axis=ax, keepdims=True)),
+                              np.max(np.where(W > 0, B, -_math.inf), axis=ax, keepdims=True))
+        if m.dtype.kind == "c":
+            m = np.array(m)
+            m.real, m.imag = between(m.real, B.real), between(m.imag, B.imag)
+        else:
+            m = between(m, B)
+        if want == "mean":
+            r = _times2(m, ka)
+        else:
+            dev = np.where((W == 0) & np.isfinite(B) & np.isfinite(m), 0.0, np.abs(B - m))
+            r = np.sum(W * dev ** 2, axis=ax, keepdims=True) / t
+            r = _times2(np.sqrt(r), ka) if want == "std" else _times2(r, 2 * ka)
+        # (weights so far apart that their products leave the range even so: those vectors from exact sums)
+        far = np.any((U > 0) & (W < 2.0 ** -200), axis=ax, keepdims=True) & \
+            np.all(np.isfinite(A) & np.isfinite(U), axis=ax, keepdims=True)
+    r = np.squeeze(r, axis=ax)
+    if np.any(far):
+        Af, Uf = np.moveaxis(A, ax, -1), np.moveaxis(U, ax, -1)
+        r = np.array(r)
+        for i in np.ndindex(*r.shape):
+            if np.squeeze(far, axis=ax)[i]:
+                r[i] = _exact_spread(Af[i], Uf[i], want)
+    return r
+
+
+def _var_weighted(x, w, args, sq):
+    """[V, M] of var(A, w, ...) for a vector w of weights, one for each element along the dimension: M the weighted mean
+    sum(w A)/sum(w) and V the sum of w abs(A - M)^2 over sum(w), as var's page defines them; with "omitnan" the
+    elements where A or w is NaN left out"""
+    name = "std" if sq else "var"
+    if not _m._isnumlike(w) or _m.class_(w) not in ("double", "single") or _arr(w).dtype.kind == "c" or not _m._isvec(w) or \
+            type(w) is _m.Sparse:
+        raise _err("%s: the weights must be a real vector of doubles or singles." % name)
+    W = _m._farr(w).reshape(-1).astype(np.float64)
+    if np.any(W < 0) or np.any(np.isinf(W)):
+        raise _err("%s: the weights must be nonnegative and finite." % name)
+    dim, _ = _m._dim_arg(args, _m._dims(x), name)
+    if type(dim) is list or dim == "all":
+        raise _err("%s: a vector of weights goes with one dimension." % name)
+    d = _m._dims(x)
+    if W.size != (d[dim - 1] if dim <= len(d) else 1):
+        raise _err("%s: the weights must be as many as A's elements along the dimension, %d." % (
+            name, d[dim - 1] if dim <= len(d) else 1))
+    omit = _m._nan_flags(args)
+
+    def v(want):
+        def f(A, ax):
+            U = W.reshape([-1 if k == ax else 1 for k in range(A.ndim)]) * np.ones(A.shape)
+            if omit:
+                bad = np.isnan(A) | np.isnan(U)
+                A, U = np.where(bad, 0, A), np.where(bad, 0.0, U)
+            return _weighted_spread(A, U, ax, want)
+        return f
+    cls = "single" if "single" in (_m.class_(x), _m.class_(w)) else "double"
+    return [_m._reduce(x, args, v(k), "var", empty_value=_math.nan, out_cls=cls) for k in (name, "mean")]
+
+
 # ------------------------------------------------------------------ isoutlier, rmoutliers
 
 # (c = -1/(sqrt(2) erfcinv(3/2)), which makes the median absolute deviation of normal data its standard deviation)
@@ -520,14 +678,28 @@ def _mean_std(v):
     if lo == hi:
         return lo, 0.0 if _math.isfinite(lo) else _math.nan
     with np.errstate(all="ignore"):
-        m = float(np.sum(v)) / v.size
-        if _math.isfinite(m):
-            m = min(max(m, lo), hi)
-        return m, _math.sqrt(float(np.sum((v - m) ** 2)) / (v.size - 1)) if _math.isfinite(m) else _math.nan
+        m = float(np.sum(v))
+        if not (_math.isfinite(lo) and _math.isfinite(hi)):
+            return m, _math.nan
+        # (over a power of two near the largest magnitude: no square overflows or underflows)
+        k = _math.frexp(max(-lo, hi))[1]
+        v, lo, hi = _times2(v, -k), _math.ldexp(lo, -k), _math.ldexp(hi, -k)
+        m = min(max(float(np.sum(v)) / v.size, lo), hi)
+        s = _math.sqrt(float(np.sum((v - m) ** 2)) / (v.size - 1))
+        return float(_times2(m, k)), float(_times2(s, k))
 
 
 def _limits(v, method, factor, pct):
-    """(lower, upper, center) of one vector v without NaN"""
+    """(lower, upper, center) of one vector v without NaN; again from smaller values when a difference overflowed"""
+    r = _limits_of(v, method, factor, pct)
+    if v.size and not all(t is None or _math.isfinite(t) for t in r) and np.all(np.isfinite(v)):
+        r = _limits_of(_times2(v, -40), method, factor, pct)
+        with np.errstate(over="ignore"):
+            r = [None if t is None else float(_times2(t, 40)) for t in r]
+    return r
+
+
+def _limits_of(v, method, factor, pct):
     from _matlab_data import _quantiles
     if method in ("median", "movmedian"):
         c = _median_col(v)
@@ -688,31 +860,31 @@ def _pad_index(n, m, side, pattern):
     extra = abs(m - n)
     before = {"trailing": 0, "leading": extra, "both": extra // 2}[side]
     if m <= n:
-        return list(range(before, before + m))
+        return np.arange(before, before + m)
     j = np.arange(m) - before
     inside = (j >= 0) & (j < n)
     if pattern == "constant" or pattern is None:
-        return np.where(inside, j, -1).tolist()
+        return np.where(inside, j, -1)
     if n == 0:
         raise _err("Sagebrush can't pad an empty dimension by a pattern of its elements.")
     if pattern == "edge":
-        return np.clip(j, 0, n - 1).tolist()
+        return np.clip(j, 0, n - 1)
     if pattern == "circular":
-        return (j % n).tolist()
+        return j % n
     if pattern == "flip":
         k = j % (2 * n)
-        return np.where(k >= n, 2 * n - 1 - k, k).tolist()
+        return np.where(k >= n, 2 * n - 1 - k, k)
     if n == 1:
-        return [0] * m
+        return np.zeros(m, dtype=np.int64)
     k = j % (2 * n - 2)
-    return np.where(k >= n, 2 * n - 2 - k, k).tolist()
+    return np.where(k >= n, 2 * n - 2 - k, k)
 
 
 def _resized(name, A, m, args, pads, trims):
     t = type(A)
-    boxes = t in (_m.Cell, _m.Str, _m.StrArr)
+    boxes = t in (_m.Cell, _m.Str, _m.StrArr, _m.Struct)
     if not boxes and (not _m._isnumlike(A) or t is _m.Sparse):
-        raise _err("%s: the data must be a numeric, logical, char, string or cell array in Sagebrush." % name)
+        raise _err("%s: the data must be a numeric, logical, char, string, cell or struct array in Sagebrush." % name)
     V = _m._farr(m).reshape(-1) if _m._isnumlike(m) and not _istext(m) else np.zeros(0)
     if V.size == 0 or V.dtype.kind == "c" or sum(1 for d in _m._dims(m) if d != 1) > 1 or \
             not all(x >= 0 and x == _math.floor(x) and x <= 2 ** 48 for x in V.tolist()):
@@ -724,6 +896,9 @@ def _resized(name, A, m, args, pads, trims):
         key, v = _text(args[i]).lower() if _istext(args[i]) else "", args[i + 1]
         if key == "dimension":
             if not (_istext(v) and _text(v).lower() == "auto"):
+                if _istext(v) or not _m._isnumlike(v) or not _m._numel(v) or sum(1 for k in _m._dims(v) if k != 1) > 1 or \
+                        type(v) is _m.Sparse or _arr(v).dtype.kind == "c":
+                    raise _err("%s: Dimension must be 'auto' or a vector of positive integers." % name)
                 dimension = [_axis_arg(float(x)) for x in _m._farr(v).reshape(-1).tolist()]
         elif key == "side" and _istext(v) and _text(v).lower() in ("trailing", "leading", "both"):
             side = _text(v).lower()
@@ -742,6 +917,8 @@ def _resized(name, A, m, args, pads, trims):
         dimension = [_first_axis(d)] if V.size == 1 else list(range(V.size))
     if len(set(dimension)) != len(dimension) or V.size not in (1, len(dimension)):
         raise _err("%s: give one size for each of the different operating dimensions." % name)
+    if max(dimension) >= 64:
+        raise _err("%s: an array of more than 64 dimensions is not supported in Sagebrush." % name)
     d += [1] * (max(dimension) + 1 - len(d))
     new, index = list(d), {}
     for i, ax in enumerate(dimension):
@@ -761,8 +938,8 @@ def _resized(name, A, m, args, pads, trims):
     S = np.transpose(S)
     # (the elements, then the places that no element comes to)
     hole = np.zeros(new, dtype=bool)
-    for ax, ix in index.items():
-        ix = np.array(ix, dtype=np.int64)
+    # (the dimensions that are cut first: no array on the way is larger than A or the result)
+    for ax, ix in sorted(index.items(), key=lambda e: new[e[0]] > d[e[0]]):
         if S.shape[ax] == 0:
             S = np.zeros([len(ix) if k == ax else s for k, s in enumerate(S.shape)], dtype=S.dtype)
         else:
@@ -774,13 +951,19 @@ def _resized(name, A, m, args, pads, trims):
             f = np.zeros((0, 0)) if fill is None else fill.a[0] if type(fill) is _m.Cell and len(fill.a) == 1 else fill
             if fill is not None and type(fill) is not _m.Cell:
                 raise _err("%s: the fill value of a cell array must be a cell in Sagebrush." % name)
+        elif t is _m.Struct:
+            if fill is not None and not (type(fill) is _m.Struct and len(fill.a) == 1 and set(fill.fields) == set(A.fields)):
+                raise _err("%s: the fill value of a struct array must be one struct with the same fields." % name)
+            f = {k: np.zeros((0, 0)) if fill is None else fill.a[0][k] for k in A.fields}
         else:
             f = None if fill is None else _text(fill) if type(fill) in (_m.Str, Char) else 0
             if f == 0:
                 raise _err("%s: the fill value of a string array must be text." % name)
         I, H = np.transpose(S).reshape(-1).tolist(), np.transpose(hole).reshape(-1).tolist()
-        cells = [_m.cp(f) if h else _m.cp(data[i]) for i, h in zip(I, H)] if t is _m.Cell else \
+        cells = [_m.cp(f) if h else _m.cp(data[i]) for i, h in zip(I, H)] if t in (_m.Cell, _m.Struct) else \
             [f if h else data[i] for i, h in zip(I, H)]
+        if t is _m.Struct:
+            return A._like(cells, tuple(new))
         return _m.Cell(cells, tuple(new)) if t is _m.Cell else _m._strarr(cells, _m._canon_dims(new))
     S = _m._contig(S)
     if np.any(hole):
@@ -825,7 +1008,9 @@ def resize_(A, m, *args):
 @_bs("allfinite")
 def allfinite_(A):
     """allfinite(A): whether every element of A is finite, true for an empty A"""
+    if isinstance(A, _m.ValueObj) and A.mclass in ("datetime", "duration", "calendarDuration"):
+        return bool(np.all(np.isfinite(A.a)))
     if not _m._isnumlike(A):
-        raise _err("allfinite: the input must be numeric, logical or char.")
-    a = A.data if type(A) is _m.Sparse and hasattr(A, "data") else _arr(A)
+        raise _err("allfinite: the input must be numeric, logical, char, datetime or duration.")
+    a = A.pr if type(A) is _m.Sparse else _arr(A)
     return bool(np.all(np.isfinite(a))) if a.dtype.kind in "fc" else True

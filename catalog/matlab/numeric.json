@@ -409,15 +409,17 @@
     "kind": "function",
     "signature": "yq = makima(x, y, xq)\npp = makima(x, y)",
     "summary": "Modified Akima piecewise cubic interpolation.",
-    "doc": "It undulates less than spline and is less flat than pchip. pp is a piecewise polynomial for ppval.",
+    "doc": "It undulates less than spline and is less flat than pchip. The last dimension of an array y goes with x, and samples whose value is NaN are left out. pp is a piecewise polynomial for ppval.",
     "examples": [
       {
         "code": "makima(-3:3, [-1 -1 -1 0 1 1 1], [-0.5 0.5 1.5])",
         "expected": "\nans =\n\n   -0.6250    0.6250    1.0000\n\n"
       }
     ],
-    "differs": [],
-    "status": "full",
+    "differs": [
+      "Single values are interpolated in double, and the result rounded to single."
+    ],
+    "status": "partial",
     "see_also": [
       "pchip",
       "spline",

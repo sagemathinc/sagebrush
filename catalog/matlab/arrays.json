@@ -319,7 +319,7 @@
       }
     ],
     "differs": [
-      "Tables and datetime arrays are not supported."
+      "Tables, sparse matrices, and datetime, duration and object arrays are not supported."
     ],
     "status": "partial",
     "see_also": [
@@ -344,7 +344,7 @@
       }
     ],
     "differs": [
-      "Tables and datetime arrays are not supported."
+      "Tables, sparse matrices, and datetime, duration and object arrays are not supported."
     ],
     "status": "partial",
     "see_also": [
@@ -368,7 +368,7 @@
       }
     ],
     "differs": [
-      "Tables and datetime arrays are not supported."
+      "Tables, sparse matrices, and datetime, duration and object arrays are not supported."
     ],
     "status": "partial",
     "see_also": [

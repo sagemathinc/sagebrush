@@ -7336,7 +7336,7 @@ _OUTTYPE = ("double", "native", "default")
 _NANFLAG = ("omitnan", "includenan")
 _REDUCE_FLAGS = {
     "sum": _OUTTYPE + _NANFLAG, "prod": _OUTTYPE + _NANFLAG, "mean": _OUTTYPE + _NANFLAG,
-    "median": _NANFLAG, "var": _NANFLAG, "mode": (), "any": (), "all": (),
+    "median": _NANFLAG, "var": _NANFLAG, "std": _NANFLAG, "mode": (), "any": (), "all": (),
     "cumsum": _NANFLAG + ("reverse", "forward"), "cumprod": _NANFLAG + ("reverse", "forward"),
     "cummax": _NANFLAG + ("reverse", "forward"), "cummin": _NANFLAG + ("reverse", "forward"),
 }
@@ -7754,45 +7754,21 @@ def _var_impl(x, args, sq):
         den = n - 1 if (w == 0 and n > 1) else n
         r = np.sum(dev, axis=ax) / den
         return np.sqrt(r) if sq else r
-    return _reduce(x, rest, v, "var", empty_value=_math.nan, out_cls="double")
+
+    def f(A, ax):
+        with np.errstate(over="ignore", invalid="ignore"):
+            r = v(A, ax)
+        if A.size and not np.all((r > 1e-100) & (r < 1e300)):
+            # (perhaps the squares overflowed or underflowed)
+            from _matlab_numeric_more import _var_rescaled
+            return _var_rescaled(v, r, A, ax, sq)
+        return r
+    return _reduce(x, rest, f, "var", empty_value=_math.nan, out_cls="double")
 
 
-def _var_weighted(x, w, args, sq):
-    """[V, M] of var(A, w, ...) for a vector w of weights, one for each element along the dimension: M the weighted mean
-    sum(w A)/sum(w) and V the sum of w abs(A - M)^2 over sum(w), as var's page defines them; with "omitnan" the
-    elements where A or w is NaN left out"""
-    name = "std" if sq else "var"
-    if not _isnumlike(w) or class_(w) not in ("double", "single") or _arr(w).dtype.kind == "c" or not _isvec(w) or \
-            type(w) is Sparse:
-        raise _err("%s: the weights must be a real vector of doubles or singles." % name)
-    W = _farr(w).reshape(-1).astype(np.float64)
-    if np.any(W < 0) or np.any(np.isinf(W)):
-        raise _err("%s: the weights must be nonnegative and finite." % name)
-    dim, _ = _dim_arg(args, _dims(x), name)
-    if type(dim) is list or dim == "all":
-        raise _err("%s: a vector of weights goes with one dimension." % name)
-    d = _dims(x)
-    if W.size != (d[dim - 1] if dim <= len(d) else 1):
-        raise _err("%s: the weights must be as many as A's elements along the dimension, %d." % (
-            name, d[dim - 1] if dim <= len(d) else 1))
-    omit = _nan_flags(args)
-
-    def v(want):
-        def f(A, ax):
-            U = W.reshape([-1 if k == ax else 1 for k in range(A.ndim)]) * np.ones(A.shape)
-            with np.errstate(all="ignore"):
-                if omit:
-                    bad = np.isnan(A) | np.isnan(U)
-                    A, U = np.where(bad, 0, A), np.where(bad, 0.0, U)
-                t = np.sum(U, axis=ax, keepdims=True)
-                m = np.sum(U * A, axis=ax, keepdims=True) / t
-                if want == "mean":
-                    return m
-                r = np.sum(U * np.abs(A - m) ** 2, axis=ax) / np.squeeze(t, axis=ax)
-            return np.sqrt(r) if sq else r
-        return f
-    cls = "single" if "single" in (class_(x), class_(w)) else "double"
-    return [_reduce(x, args, v(k), "var", empty_value=_math.nan, out_cls=cls) for k in ("var", "mean")]
+def _var_weighted(*args):
+    from _matlab_numeric_more import _var_weighted as f  # (loaded here: it isn't in MATLAB's start)
+    return f(*args)
 
 
 def _var_mean(x, args):

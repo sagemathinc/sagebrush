@@ -474,7 +474,7 @@
     "kind": "function",
     "signature": "S = std(A)\nS = std(A, w)\nS = std(A, w, dim)\nS = std(A, w, vecdim)\nS = std(A, w, 'all')\nS = std(___, nanflag)",
     "summary": "The standard deviation of an array's elements, normalized by n - 1 by default or by n.",
-    "doc": "`w` is 0 (normalize by n - 1, the default) or 1 (by n). `std` of a scalar is 0. With `'omitnan'`, NaN elements are left out.",
+    "doc": "`w` is 0 (normalize by n - 1, the default), 1 (by n) or a vector of weights, one for each element along the dimension: the deviations are then from the weighted mean, their squares averaged by the weights. `std` of a scalar is 0. With `'omitnan'`, NaN elements are left out.",
     "examples": [
       {
         "code": "std([2 4 4 4 5 5 7 9])",
