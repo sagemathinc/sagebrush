@@ -36,7 +36,8 @@ export type OpenModel = {
   /** OpenRouter's web search (the openrouter:web_search server tool): unset, the browser's last choice (on at first);
    *  false off (to save money, for privacy, or to benchmark) */
   web?: boolean;
-  /** the first message's preamble (a clone's summary of the chat it came from): given once, then gone */
+  /** a clone's summary of the chat it came from: before the words of a message its model hasn't been told it with; gone
+   *  when the context is cleared */
   preamble?: string;
   /** whether the model takes native tool calls (OpenRouter's catalogue: supported_parameters "tools"); false: its turns
    *  get no server tools (web search) */
