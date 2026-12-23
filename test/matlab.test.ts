@@ -2164,6 +2164,18 @@ test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dyn
     "refused", "refused", "axa", "refused", "[2 3 5 7]", "logical", "[false true true false]", "double", "5"]);
 });
 
+test("regexp: a token name in several alternatives takes the one that matched; two tokens of one match with one name are refused", () => {
+  const { execFileSync } = require("node:child_process");
+  const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
+    { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
+  const tryIt = (e: string) => `try, ${e}; disp('ran'), catch, disp('refused'), end`;
+  assert.deepEqual(run([
+    "n = regexp('a1b2c3', 'a(?<d>\\d)|b(?<d>\\d)|c(?<d>\\d)', 'names'); disp([n.d])",
+    "t = regexp('a1b2', 'a(?<d>\\d)|b(?<d>\\d)', 'match'); disp([t{:}])",
+    tryIt("regexp('12', '(?<x>\\d)(?<x>\\d)', 'names')"),
+  ].join("\n")), ["123", "a1b2", "refused"]);
+});
+
 test("abs of an integer class's minimum saturates, as MATLAB's; int64's is refused (CORR-D265-ABS-1)", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],

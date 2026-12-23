@@ -10162,10 +10162,11 @@ def _regex(p, freespacing=False):
     """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
     character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
     [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253); and the escapes the two spell
-    differently (_regex_escape)"""
+    differently (_regex_escape).  A name given again, in another alternative, is a plain group, as Python's re takes a
+    name once: tokens are found by number (_group_names)"""
     if "(?<" not in p and not any(e in p for e in _RX_ESCAPES):
         return p
-    out, i, n = [], 0, len(p)
+    out, i, n, seen = [], 0, len(p), set()
     # (free-spacing mode, from a (?x) or (?x:...) flag group outside a character class on: # starts a comment to the
     # end of the line, Codex final round on #9253; a [(?x] class is three characters, TESTS on #9253; or from the start
     # with regexp's 'freespacing' option, Codex train review on #12160)
@@ -10212,8 +10213,15 @@ def _regex(p, freespacing=False):
             i = j + 1
             continue
         if p.startswith("(?<", i) and not p.startswith("(?<=", i) and not p.startswith("(?<!", i):
-            out.append("(?P<")
-            i += 3
+            j = p.find(">", i)
+            name = p[i + 3:j]
+            if j >= 0 and name in seen:
+                out.append("(")
+                i = j + 1
+            else:
+                seen.add(name)
+                out.append("(?P<")
+                i += 3
             continue
         out.append(c)
         i += 1
@@ -10532,11 +10540,11 @@ def _regexp(nargout, s, pat, opts, flags):
                 if fields > _CS_MAX:
                     raise _err("regexp 'names' would build %d fields (%d matches, %d names), beyond Sagebrush's limit of %d." % (fields, len(ms), len(names), _CS_MAX))
                 def value(m, nm):
-                    for g in cands.get(nm, ()):
-                        v = m.group(g)
-                        if v is not None:
-                            return v
-                    return ""
+                    vs = [v for v in [m.group(g) for g in cands.get(nm, ())] if v is not None]
+                    if len(vs) > 1:
+                        # (the page has a name repeated in different alternatives only)
+                        raise _err("regexp: the token name '%s' is used by more than one token of the same match, which is not supported in Sagebrush." % nm)
+                    return vs[0] if vs else ""
                 items = [{k: Char(value(m, k)) for k in names} for m in (ms[:1] if once else ms)]
                 out.append(_struct1(items[0]) if once or len(items) == 1 else Struct(items, (1, len(items)), names))
             elif not ms:
