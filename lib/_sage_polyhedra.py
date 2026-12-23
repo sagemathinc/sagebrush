@@ -2171,7 +2171,7 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
         allv = [x for v in vs + rs + ls for x in v]
         if len({len(v) for v in vs + rs + ls}) > 1:
             raise ValueError("Argument lengths differ!")
-        if ambient_dim is not None and (vs + rs + ls) and int(ambient_dim) != len((vs + rs + ls)[0]):
+        if ambient_dim is not None and (vs + rs + ls) and ambient_dim != len((vs + rs + ls)[0]):
             raise ValueError('ambient space dimension mismatch. Try removing the "ambient_dim" parameter.')
         n = len((vs + rs + ls)[0]) if (vs + rs + ls) else (int(ambient_dim) if ambient_dim is not None else 0)
         conv = []
@@ -2187,8 +2187,8 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
             _integral(conv)
         cv = lambda v: [_coerce_number(x) for x in v]
         for what, gens in (("ray", rs), ("line", ls)):
-            if any(all(x == 0 for x in cv(g)) for g in gens):
-                # (the zero vector gives no direction; it was dropped)
+            # (cdd, the backend over RDF, leaves out a zero vector; the others refuse it, as Sage)
+            if ring != "RDF" and backend != "cdd" and any(all(x == 0 for x in cv(g)) for g in gens):
                 raise ValueError("PPL::%s(e): e == 0, but the origin cannot be a %s." % (what, what))
         if ring == "ZZ" and rname is None and any(_F(x).denominator != 1 for x in conv if not isinstance(x, float)):
             ring = "QQ"
@@ -2206,7 +2206,7 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
         n = int(ambient_dim)
     else:
         n = len((ie + eq)[0]) - 1
-        if ambient_dim is not None and int(ambient_dim) != n:
+        if ambient_dim is not None and ambient_dim != n:
             raise ValueError("the inequalities do not have ambient dimension %d" % int(ambient_dim))
     allv = [x for r in ie + eq for x in r]
     _finite(allv)

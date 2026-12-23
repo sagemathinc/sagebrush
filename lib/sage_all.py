@@ -3124,7 +3124,8 @@ def factor(n, proof=None, **kwds):
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
         for k in kwds:
-            if k not in ("algorithm", "int_", "verbose", "limit"):
+            if k not in ("algorithm", "int_", "verbose", "limit") or k == "limit" and not isinstance(n, int) and (
+                    getattr(n, "denominator", 1) != 1 or hasattr(n, "factor")):
                 raise TypeError("factor() got an unexpected keyword argument %r" % (k,))
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()

@@ -813,7 +813,8 @@ class PolynomialRing_(_ParentMethods):
                 import _memguard
                 raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % max(cs),
                                              (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
-            return Polynomial(self, [cs.get(i, 0) for i in range(max(cs) + 1)] if cs else [])
+            cs = [cs.get(i, 0) for i in range(max(cs) + 1)] if cs else []
+            return Polynomial(self, [_integer_coeff(c) for c in cs] if self._base is ZZ else cs)
         if type(x).__name__ == "FractionFieldElement" and isinstance(x._den, Polynomial):
             # a quotient with denominator 1 (its normal form), as Sage:
             # R((x^2 - 1)/(x - 1)) is x + 1; else Sage's TypeError, worded by

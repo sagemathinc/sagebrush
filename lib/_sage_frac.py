@@ -226,10 +226,101 @@ def _times_vector(f, v):
     return sage_all.vector([f*a for a in v])
 
 
+def _lifted(a, b, op):
+    """The fraction a and b, a number, polynomial or fraction over another ring than a's, as
+    fractions over the common ring of their coefficients (1/x over ZZ and RR(2) over RR,
+    QQbar(2) over QQbar), as Sage; None when the rules below (_coerce) decide."""
+    from _sage_series import _common_base, _embedded, _kind, _names, _poly_parent
+    if isinstance(b, int) or type(b).__name__ in ("Series", "Rational") or isinstance(b, _F):
+        return None
+    sa, R = _sa(), a._num.parent()
+    k = R.base_ring()
+    fraction = isinstance(b, FractionFieldElement)
+    if type(b) in (float, complex):
+        S = sa.RDF if type(b) is float else sa.CDF
+    else:
+        try:
+            S = b._num.parent() if fraction else b.parent()
+        except Exception:
+            return None
+        if fraction or _poly_parent(S):
+            if _names(S) != (R.variable_name(),):
+                return None
+            b = b if fraction else FractionFieldElement(b, S(1), False)
+            fraction, S = True, S.base_ring()
+    kinds = (_kind(k), _kind(S))
+    if kinds[1] == "nf" and not fraction and kinds[0] in ("Z", "Q"):
+        # (Sage: a number field element meets a fraction over ZZ or QQ only as a rational number)
+        try:
+            return a, a._coerce(sa.QQ(b))
+        except (TypeError, ValueError):
+            if op == "==":
+                return a, None
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, a.parent(), S)) from None
+    if S is k or None in kinds or "poly" in kinds or (kinds[1] in ("Z", "Q") and kinds[0] in ("Z", "Q", "alg")):
+        return None
+    if fraction and kinds[0] in ("Z", "Q", "mod", "gf") and kinds[1] in ("Z", "Q", "mod", "gf"):
+        return None
+    T = _common_base(k, S)
+    if T is None or not _base_is_domain(T):
+        return None
+    P = sa.PolynomialRing(T, R.variable_name())
+
+    def over(p):
+        return p if p.parent() is P else P([_embedded(c, T) for c in p.list()])
+    try:
+        u = over(a._num), over(a._den)
+        v = (over(b._num), over(b._den)) if fraction else (P(_embedded(b, T)), P(1))
+    except NotImplementedError:
+        # (irrational numbers of a number field and floating-point ones: 0 is a factor in any
+        # ring, and == is decided where the two sides are clearly apart)
+        if op in ("*", "/") and not (b._num if fraction else b):
+            return FractionFieldElement(P(1), P(1), False), FractionFieldElement(P(0), P(1), False)
+        if op == "==" and _clearly_apart(a, b if fraction else FractionFieldElement(sa.PolynomialRing(S, R.variable_name())(b), 1, False), T):
+            return a, None
+        raise
+    if op != "==" and _kind(T) == "padic":
+        raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (P,))
+    if op == "==":
+        # (compared by the cross products, whether or not a fraction field over T is available)
+        return FractionFieldElement(u[0] * v[1], P(1), False), FractionFieldElement(v[0] * u[1], P(1), False)
+    exact = _kind(T) != "float"
+    return FractionFieldElement(*u, exact), FractionFieldElement(*v, exact)
+
+
+def _clearly_apart(a, b, F):
+    """Whether the cross products of two fractions, over a number field and the floating-point
+    field F, differ by more than any rounding on the way."""
+    from _sage_series import _algebraic
+    p = 53 if "Double" in type(F).__name__ else F.precision()
+    C = _sa().ComplexField(p + 64)
+
+    def values(f):
+        f = f if hasattr(f, "list") else [f]
+        return [C(_algebraic(c) if type(c).__name__ == "NumberFieldElement" else c) for c in (f if type(f) is list else f.list())]
+
+    def times(f, g):
+        out = [C(0)] * (len(f) + len(g))
+        for i, s in enumerate(f):
+            for j, t in enumerate(g):
+                out[i + j] += s * t
+        return out
+    an, ad, bn, bd = map(values, (a._num, a._den, b._num, b._den))
+    u, v = times(an, bd), times(bn, ad)
+    m = max(len(u), len(v))
+    u, v = u + [C(0)] * (m - len(u)), v + [C(0)] * (m - len(v))
+    size = (1 + max(map(abs, an + ad))) * (1 + max(map(abs, bn + bd))) * m
+    return any(abs(s - t) > size / 2 ** (p - 8) for s, t in zip(u, v))
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
     R = a._num.parent() if fraction else a._S._R
+    if fraction and not (reverse and op != "/"):
+        t = _lifted(a, b, op)
+        if t is not None:
+            return t
     if not _finite_polynomial(R, b):
         # Reflected sums, differences and products delegate to the
         # forward operation, which does its own coercion.
@@ -350,9 +441,13 @@ class FractionFieldElement:
             if den == -1:
                 num, den = -num, -den
         elif reduce:
-            g = num.gcd(den)
-            if g.degree() > 0:
-                num, den = num // g, den // g
+            if type(den).__name__ != "PolynomialInexact":
+                # (over RR, CC, ... nothing is cancelled, as Sage: (x + 1.0)/(x + 1.0))
+                g = num.gcd(den)
+                if g.degree() > 0:
+                    num, den = num // g, den // g
+            elif not num:
+                den = den.parent()(1)
             lc = den.leading_coefficient()
             if lc != 1:
                 inv = 1 / _F(lc) if isinstance(lc, (int, _F)) or type(lc).__name__ in ("Integer", "Rational") else 1 / lc
@@ -393,7 +488,7 @@ class FractionFieldElement:
         if self._den == 1:
             return _plain_repr(self._num)
         n, d = _plain_repr(self._num), _plain_repr(self._den)
-        if not _atomic_num(n):
+        if not _atomic_num(n) or (n[:1] == "-" and getattr(self._num.parent(), "_complex", False)):
             n = "(" + n + ")"
         if not _atomic_den(d):
             d = "(" + d + ")"
@@ -426,10 +521,10 @@ class FractionFieldElement:
         if (_foreign_nf_operand(o, R) or isinstance(o, (list, tuple, dict, str))
                 or type(o).__name__ in ("FFVector", "Matrix") or getattr(o, "_is_ffmatrix", False)
                 or (type(o).__name__ == "IntegerMod_int" and R.characteristic() == 0)
-                or (_over_zz(R) and not isinstance(o, (int, Polynomial)))):
+                or (_over_zz(R) and not isinstance(o, (int, Polynomial)) and type(o).__name__ != "MPolynomial")):
             # (nor a sequence or a vector, whose entries R(o) takes for coefficients,
-            # nor a residue, which R(o) lifts to an integer; R(o) converts QQbar(2)
-            # into ZZ[x], but ZZ(x) and QQbar meet in QQbar(x))
+            # nor a residue, which R(o) lifts to an integer; ZZ(x) and a number of
+            # another ring, QQbar(2), meet elsewhere: _lifted)
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -440,6 +535,8 @@ class FractionFieldElement:
         self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
+        if type(self._den).__name__ == "PolynomialInexact" and not (self._num and o._num):
+            return self if self._num else o  # (0 + f is f as it is, its denominator not made monic, as Sage)
         return FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den)
 
     def __radd__(self, o):
@@ -490,6 +587,8 @@ class FractionFieldElement:
         return FractionFieldElement(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares)
         self, o = _pair(self, o, "==")
         if o is None:
             return False

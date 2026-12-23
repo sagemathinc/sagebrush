@@ -44,6 +44,21 @@
   "owner": "finite fields + configuration",
   "reason": "Charge composite-modulus polynomial membership to the finite field work allowance."
  },
+ "lib/_sage_frac.py :: _lifted :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "fraction fields",
+  "reason": "a number that does not go into the common ring: 0 and a clear inequality are answered, the rest raised again"
+ },
+ "lib/_sage_frac.py :: _lifted :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "fraction fields",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
+ "lib/_sage_frac.py :: _lifted :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, a.parent(), S)) from None #0": {
+  "class": "none",
+  "owner": "fraction fields",
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
+ },
  "lib/_sage_frac.py :: _quotient :: raise NotImplementedError(\"quotients by several generators over a nonfield are not available in sagebrush\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

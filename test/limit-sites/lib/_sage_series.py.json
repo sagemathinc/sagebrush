@@ -49,11 +49,6 @@
   "owner": "power series",
   "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
  },
- "lib/_sage_series.py :: Series._over :: raise NotImplementedError(\"the coefficients of a series over %r in %r are not available in sagebrush yet\" % (R._base, base)) from None #0": {
-  "class": "coverage",
-  "owner": "power series",
-  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
- },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -109,10 +104,20 @@
   "owner": "power series",
   "reason": "the memory guard of a series' dense coefficient list (a dict of exponents): its slots against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
+ "lib/_sage_series.py :: _algebraic :: raise NotImplementedError(\"%r has no embedding\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "power series",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
  "lib/_sage_series.py :: _common_base :: are double fields), Z/m and Z/n in Z/gcd(m, n), two p-adic rings at the larger cap, QQ and Zp #0": {
   "class": "none",
   "owner": "power series",
   "reason": "documentation: the precision cap of a p-adic ring"
+ },
+ "lib/_sage_series.py :: _embedded :: raise NotImplementedError(\"the coefficients of a series over %r in %r are not available in sagebrush yet\" % (K, F)) #0": {
+  "class": "coverage",
+  "owner": "power series",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
  },
  "lib/_sage_series.py :: _eq_embedded :: raise NotImplementedError(\"comparing a series over %r with one over %r is not available in sagebrush yet\" % (K, F)) #0": {
   "class": "coverage",

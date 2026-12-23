@@ -1,0 +1,1098 @@
+# composition: the precision and the valuation come before the common ring
+Z([1,7])(F([0,1],3)) => 1 + O(x^3) in Power Series Ring in x over Finite Field of size 7
+Z([1,7],4)(F([0,1],3)) => 1 + O(x^3) in Power Series Ring in x over Finite Field of size 7
+Z([1,0,7])(F([0,1],3)) => 1 + O(x^4) in Power Series Ring in x over Finite Field of size 7
+Z([7,1])(F([0,1],3)) => x + O(x^3) in Power Series Ring in x over Finite Field of size 7
+F([1,1],4)(Z([7,1])) => ValueError 
+F([1,1])(Z([7,1])) => 1 + x in Power Series Ring in x over Finite Field of size 7
+F([1,1],4)(Z([0,7])) => 1 + O(x^4) in Power Series Ring in x over Finite Field of size 7
+F([1,1],4)(Z([0,1,7],5)) => 1 + x + O(x^4) in Power Series Ring in x over Finite Field of size 7
+Z([1,1],4)(F([0,2,1],3)) => 1 + 2*x + x^2 + O(x^3) in Power Series Ring in x over Finite Field of size 7
+Q([1,1],4)(F([0,1],3)) => ValueError 
+Q(1)(F(0)) => TypeError 
+F([1,1],4)(Z(0)) => 1 in Finite Field of size 7
+LZ([7,1])(F([0,1],3)) => x + O(x^3) in Power Series Ring in x over Finite Field of size 7
+F([1,1],4)(Z.gen()) => 1 + x + O(x^4) in Power Series Ring in x over Finite Field of size 7
+# real and complex series with algebraic numbers
+Power Series Ring in x over Real Field with 53 bits of precision add Algebraic Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Algebraic Field add Power Series Ring in x over Real Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Real Field with 53 bits of precision mul Algebraic Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Algebraic Field mul Power Series Ring in x over Real Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Real Field with 53 bits of precision eq Algebraic Field => True
+Algebraic Field eq Power Series Ring in x over Real Field with 53 bits of precision => True
+Power Series Ring in x over Real Field with 53 bits of precision ne Algebraic Field => False
+Algebraic Field ne Power Series Ring in x over Real Field with 53 bits of precision => False
+Power Series Ring in x over Real Field with 53 bits of precision add Algebraic Real Field => Power Series Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field add Power Series Ring in x over Real Field with 53 bits of precision => Power Series Ring in x over Real Field with 53 bits of precision
+Power Series Ring in x over Real Field with 53 bits of precision mul Algebraic Real Field => Power Series Ring in x over Real Field with 53 bits of precision
+Algebraic Real Field mul Power Series Ring in x over Real Field with 53 bits of precision => Power Series Ring in x over Real Field with 53 bits of precision
+Power Series Ring in x over Real Field with 53 bits of precision eq Algebraic Real Field => True
+Algebraic Real Field eq Power Series Ring in x over Real Field with 53 bits of precision => True
+Power Series Ring in x over Real Field with 53 bits of precision ne Algebraic Real Field => False
+Algebraic Real Field ne Power Series Ring in x over Real Field with 53 bits of precision => False
+Power Series Ring in x over Real Field with 53 bits of precision add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Real Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Real Field with 53 bits of precision mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Real Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Real Field with 53 bits of precision eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Real Field with 53 bits of precision => True
+Power Series Ring in x over Real Field with 53 bits of precision ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Real Field with 53 bits of precision => False
+Power Series Ring in x over Real Field with 53 bits of precision add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Real Field with 53 bits of precision
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Real Field with 53 bits of precision => Power Series Ring in x over Real Field with 53 bits of precision
+Power Series Ring in x over Real Field with 53 bits of precision mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Real Field with 53 bits of precision
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Real Field with 53 bits of precision => Power Series Ring in x over Real Field with 53 bits of precision
+Power Series Ring in x over Real Field with 53 bits of precision eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Real Field with 53 bits of precision => True
+Power Series Ring in x over Real Field with 53 bits of precision ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Real Field with 53 bits of precision => False
+Power Series Ring in x over Complex Field with 53 bits of precision add Algebraic Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Algebraic Field add Power Series Ring in x over Complex Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Complex Field with 53 bits of precision mul Algebraic Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Algebraic Field mul Power Series Ring in x over Complex Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Complex Field with 53 bits of precision eq Algebraic Field => True
+Algebraic Field eq Power Series Ring in x over Complex Field with 53 bits of precision => True
+Power Series Ring in x over Complex Field with 53 bits of precision ne Algebraic Field => False
+Algebraic Field ne Power Series Ring in x over Complex Field with 53 bits of precision => False
+Power Series Ring in x over Complex Field with 53 bits of precision add Algebraic Real Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Algebraic Real Field add Power Series Ring in x over Complex Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Complex Field with 53 bits of precision mul Algebraic Real Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Algebraic Real Field mul Power Series Ring in x over Complex Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Complex Field with 53 bits of precision eq Algebraic Real Field => True
+Algebraic Real Field eq Power Series Ring in x over Complex Field with 53 bits of precision => True
+Power Series Ring in x over Complex Field with 53 bits of precision ne Algebraic Real Field => False
+Algebraic Real Field ne Power Series Ring in x over Complex Field with 53 bits of precision => False
+Power Series Ring in x over Complex Field with 53 bits of precision add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Complex Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Complex Field with 53 bits of precision mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Complex Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Complex Field with 53 bits of precision eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Complex Field with 53 bits of precision => True
+Power Series Ring in x over Complex Field with 53 bits of precision ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Complex Field with 53 bits of precision => False
+Power Series Ring in x over Complex Field with 53 bits of precision add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Complex Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Complex Field with 53 bits of precision mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Complex Field with 53 bits of precision => Power Series Ring in x over Complex Field with 53 bits of precision
+Power Series Ring in x over Complex Field with 53 bits of precision eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Complex Field with 53 bits of precision => True
+Power Series Ring in x over Complex Field with 53 bits of precision ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Complex Field with 53 bits of precision => False
+Power Series Ring in x over Real Double Field add Algebraic Field => Power Series Ring in x over Complex Double Field
+Algebraic Field add Power Series Ring in x over Real Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Real Double Field mul Algebraic Field => Power Series Ring in x over Complex Double Field
+Algebraic Field mul Power Series Ring in x over Real Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Real Double Field eq Algebraic Field => True
+Algebraic Field eq Power Series Ring in x over Real Double Field => True
+Power Series Ring in x over Real Double Field ne Algebraic Field => False
+Algebraic Field ne Power Series Ring in x over Real Double Field => False
+Power Series Ring in x over Real Double Field add Algebraic Real Field => Power Series Ring in x over Real Double Field
+Algebraic Real Field add Power Series Ring in x over Real Double Field => Power Series Ring in x over Real Double Field
+Power Series Ring in x over Real Double Field mul Algebraic Real Field => Power Series Ring in x over Real Double Field
+Algebraic Real Field mul Power Series Ring in x over Real Double Field => Power Series Ring in x over Real Double Field
+Power Series Ring in x over Real Double Field eq Algebraic Real Field => True
+Algebraic Real Field eq Power Series Ring in x over Real Double Field => True
+Power Series Ring in x over Real Double Field ne Algebraic Real Field => False
+Algebraic Real Field ne Power Series Ring in x over Real Double Field => False
+Power Series Ring in x over Real Double Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Real Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Real Double Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Real Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Real Double Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Real Double Field => True
+Power Series Ring in x over Real Double Field ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Real Double Field => False
+Power Series Ring in x over Real Double Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Real Double Field
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Real Double Field => Power Series Ring in x over Real Double Field
+Power Series Ring in x over Real Double Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Real Double Field
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Real Double Field => Power Series Ring in x over Real Double Field
+Power Series Ring in x over Real Double Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Real Double Field => True
+Power Series Ring in x over Real Double Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Real Double Field => False
+Power Series Ring in x over Complex Double Field add Algebraic Field => Power Series Ring in x over Complex Double Field
+Algebraic Field add Power Series Ring in x over Complex Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Complex Double Field mul Algebraic Field => Power Series Ring in x over Complex Double Field
+Algebraic Field mul Power Series Ring in x over Complex Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Complex Double Field eq Algebraic Field => True
+Algebraic Field eq Power Series Ring in x over Complex Double Field => True
+Power Series Ring in x over Complex Double Field ne Algebraic Field => False
+Algebraic Field ne Power Series Ring in x over Complex Double Field => False
+Power Series Ring in x over Complex Double Field add Algebraic Real Field => Power Series Ring in x over Complex Double Field
+Algebraic Real Field add Power Series Ring in x over Complex Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Complex Double Field mul Algebraic Real Field => Power Series Ring in x over Complex Double Field
+Algebraic Real Field mul Power Series Ring in x over Complex Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Complex Double Field eq Algebraic Real Field => True
+Algebraic Real Field eq Power Series Ring in x over Complex Double Field => True
+Power Series Ring in x over Complex Double Field ne Algebraic Real Field => False
+Algebraic Real Field ne Power Series Ring in x over Complex Double Field => False
+Power Series Ring in x over Complex Double Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Complex Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Complex Double Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Complex Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Complex Double Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Complex Double Field => True
+Power Series Ring in x over Complex Double Field ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Complex Double Field => False
+Power Series Ring in x over Complex Double Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Complex Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Complex Double Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Complex Double Field => Power Series Ring in x over Complex Double Field
+Power Series Ring in x over Complex Double Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Complex Double Field => True
+Power Series Ring in x over Complex Double Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Complex Double Field => False
+Power Series Ring in x over Real Field with 20 bits of precision add Algebraic Field => Power Series Ring in x over Complex Field with 20 bits of precision
+Algebraic Field add Power Series Ring in x over Real Field with 20 bits of precision => Power Series Ring in x over Complex Field with 20 bits of precision
+Power Series Ring in x over Real Field with 20 bits of precision mul Algebraic Field => Power Series Ring in x over Complex Field with 20 bits of precision
+Algebraic Field mul Power Series Ring in x over Real Field with 20 bits of precision => Power Series Ring in x over Complex Field with 20 bits of precision
+Power Series Ring in x over Real Field with 20 bits of precision eq Algebraic Field => True
+Algebraic Field eq Power Series Ring in x over Real Field with 20 bits of precision => True
+Power Series Ring in x over Real Field with 20 bits of precision ne Algebraic Field => False
+Algebraic Field ne Power Series Ring in x over Real Field with 20 bits of precision => False
+Power Series Ring in x over Real Field with 20 bits of precision add Algebraic Real Field => Power Series Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field add Power Series Ring in x over Real Field with 20 bits of precision => Power Series Ring in x over Real Field with 20 bits of precision
+Power Series Ring in x over Real Field with 20 bits of precision mul Algebraic Real Field => Power Series Ring in x over Real Field with 20 bits of precision
+Algebraic Real Field mul Power Series Ring in x over Real Field with 20 bits of precision => Power Series Ring in x over Real Field with 20 bits of precision
+Power Series Ring in x over Real Field with 20 bits of precision eq Algebraic Real Field => True
+Algebraic Real Field eq Power Series Ring in x over Real Field with 20 bits of precision => True
+Power Series Ring in x over Real Field with 20 bits of precision ne Algebraic Real Field => False
+Algebraic Real Field ne Power Series Ring in x over Real Field with 20 bits of precision => False
+Power Series Ring in x over Real Field with 20 bits of precision add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Field with 20 bits of precision
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Real Field with 20 bits of precision => Power Series Ring in x over Complex Field with 20 bits of precision
+Power Series Ring in x over Real Field with 20 bits of precision mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Complex Field with 20 bits of precision
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Real Field with 20 bits of precision => Power Series Ring in x over Complex Field with 20 bits of precision
+Power Series Ring in x over Real Field with 20 bits of precision eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Real Field with 20 bits of precision => True
+Power Series Ring in x over Real Field with 20 bits of precision ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Real Field with 20 bits of precision => False
+Power Series Ring in x over Real Field with 20 bits of precision add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Real Field with 20 bits of precision
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Real Field with 20 bits of precision => Power Series Ring in x over Real Field with 20 bits of precision
+Power Series Ring in x over Real Field with 20 bits of precision mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Real Field with 20 bits of precision
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Real Field with 20 bits of precision => Power Series Ring in x over Real Field with 20 bits of precision
+Power Series Ring in x over Real Field with 20 bits of precision eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Real Field with 20 bits of precision => True
+Power Series Ring in x over Real Field with 20 bits of precision ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Real Field with 20 bits of precision => False
+Power Series Ring in x over Rational Field add Algebraic Field => Power Series Ring in x over Algebraic Field
+Algebraic Field add Power Series Ring in x over Rational Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Rational Field mul Algebraic Field => Power Series Ring in x over Algebraic Field
+Algebraic Field mul Power Series Ring in x over Rational Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Rational Field eq Algebraic Field => True
+Algebraic Field eq Power Series Ring in x over Rational Field => True
+Power Series Ring in x over Rational Field ne Algebraic Field => False
+Algebraic Field ne Power Series Ring in x over Rational Field => False
+Power Series Ring in x over Rational Field add Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Algebraic Real Field add Power Series Ring in x over Rational Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Rational Field mul Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Algebraic Real Field mul Power Series Ring in x over Rational Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Rational Field eq Algebraic Real Field => True
+Algebraic Real Field eq Power Series Ring in x over Rational Field => True
+Power Series Ring in x over Rational Field ne Algebraic Real Field => False
+Algebraic Real Field ne Power Series Ring in x over Rational Field => False
+Power Series Ring in x over Rational Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Rational Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Rational Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Rational Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Rational Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Rational Field => True
+Power Series Ring in x over Rational Field ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Rational Field => False
+Power Series Ring in x over Rational Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Rational Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Rational Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Rational Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Rational Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Rational Field => True
+Power Series Ring in x over Rational Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Rational Field => False
+Power Series Ring in x over Algebraic Real Field add Algebraic Field => Power Series Ring in x over Algebraic Field
+Algebraic Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Real Field mul Algebraic Field => Power Series Ring in x over Algebraic Field
+Algebraic Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Real Field eq Algebraic Field => True
+Algebraic Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field ne Algebraic Field => False
+Algebraic Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field add Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Algebraic Real Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Algebraic Real Field mul Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Algebraic Real Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Algebraic Real Field eq Algebraic Real Field => True
+Algebraic Real Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field ne Algebraic Real Field => False
+Algebraic Real Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Real Field
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Field add Algebraic Field => Power Series Ring in x over Algebraic Field
+Algebraic Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field mul Algebraic Field => Power Series Ring in x over Algebraic Field
+Algebraic Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field eq Algebraic Field => True
+Algebraic Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field ne Algebraic Field => False
+Algebraic Field ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field add Algebraic Real Field => Power Series Ring in x over Algebraic Field
+Algebraic Real Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field mul Algebraic Real Field => Power Series Ring in x over Algebraic Field
+Algebraic Real Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field eq Algebraic Real Field => True
+Algebraic Real Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field ne Algebraic Real Field => False
+Algebraic Real Field ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Algebraic Field => False
+Power Series Ring in x over Algebraic Field add Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Real Field add Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field mul Power Series Ring in x over Algebraic Real Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Real Field mul Power Series Ring in x over Algebraic Field => Power Series Ring in x over Algebraic Field
+Power Series Ring in x over Algebraic Field eq Power Series Ring in x over Algebraic Real Field => True
+Power Series Ring in x over Algebraic Real Field eq Power Series Ring in x over Algebraic Field => True
+Power Series Ring in x over Algebraic Field ne Power Series Ring in x over Algebraic Real Field => False
+Power Series Ring in x over Algebraic Real Field ne Power Series Ring in x over Algebraic Field => False
+# square roots stay in the ring where the root is
+sqrt Z([1],4) => 1 + O(x^4) in Power Series Ring in x over Integer Ring
+sqrt Z([4],4) => 2 + O(x^4) in Power Series Ring in x over Integer Ring
+sqrt Z(9) => 3 in Power Series Ring in x over Integer Ring
+sqrt LZ.gen()^2 => x in Laurent Series Ring in x over Integer Ring
+sqrt 4*LZ.gen()^2 => 2*x in Laurent Series Ring in x over Integer Ring
+sqrt LZ([1,2,1]) => 1 + x in Laurent Series Ring in x over Integer Ring
+sqrt LQ.gen()^2 => x in Laurent Series Ring in x over Rational Field
+sqrt F([1],4) => 1 + O(x^4) in Power Series Ring in x over Finite Field of size 7
+sqrt Q([1,2,1],4) => 1 + x + O(x^4) in Power Series Ring in x over Rational Field
+sqrt PowerSeriesRing(Zp(3,4),'x')([1],4) => 1 + O(3^4) + O(x^4) in Power Series Ring in x over 3-adic Ring with capped relative precision 4
+sqrt PowerSeriesRing(Zp(3,4),'x')([4],4) => 1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4) + O(x^4) in Power Series Ring in x over 3-adic Ring with capped relative precision 4
+# == with a polynomial in several variables
+x in Power Series Ring in x over Rational Field ? x in Multivariate Polynomial Ring in x, y over Rational Field => (True, True, False, False)
+x in Power Series Ring in x over Rational Field ? y in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+x in Power Series Ring in x over Rational Field ? 1 in Multivariate Polynomial Ring in x, y over Integer Ring => (False, False, True, True)
+x in Power Series Ring in x over Rational Field ? x in Multivariate Polynomial Ring in x, y over Finite Field of size 7 => (False, False, True, True)
+x in Power Series Ring in x over Rational Field ? u in Multivariate Polynomial Ring in u, v over Rational Field => (False, False, True, True)
+x in Power Series Ring in x over Rational Field ? 0 in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+x in Power Series Ring in x over Finite Field of size 7 ? x in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+x in Power Series Ring in x over Finite Field of size 7 ? y in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+x in Power Series Ring in x over Finite Field of size 7 ? 1 in Multivariate Polynomial Ring in x, y over Integer Ring => (False, False, True, True)
+x in Power Series Ring in x over Finite Field of size 7 ? x in Multivariate Polynomial Ring in x, y over Finite Field of size 7 => (True, True, False, False)
+x in Power Series Ring in x over Finite Field of size 7 ? u in Multivariate Polynomial Ring in u, v over Rational Field => (False, False, True, True)
+x in Power Series Ring in x over Finite Field of size 7 ? 0 in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+1 in Power Series Ring in x over Integer Ring ? x in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+1 in Power Series Ring in x over Integer Ring ? y in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+1 in Power Series Ring in x over Integer Ring ? 1 in Multivariate Polynomial Ring in x, y over Integer Ring => (True, True, False, False)
+1 in Power Series Ring in x over Integer Ring ? x in Multivariate Polynomial Ring in x, y over Finite Field of size 7 => (False, False, True, True)
+1 in Power Series Ring in x over Integer Ring ? u in Multivariate Polynomial Ring in u, v over Rational Field => (False, False, True, True)
+1 in Power Series Ring in x over Integer Ring ? 0 in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+x in Laurent Series Ring in x over Rational Field ? x in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+x in Laurent Series Ring in x over Rational Field ? y in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+x in Laurent Series Ring in x over Rational Field ? 1 in Multivariate Polynomial Ring in x, y over Integer Ring => (False, False, True, True)
+x in Laurent Series Ring in x over Rational Field ? x in Multivariate Polynomial Ring in x, y over Finite Field of size 7 => (False, False, True, True)
+x in Laurent Series Ring in x over Rational Field ? u in Multivariate Polynomial Ring in u, v over Rational Field => (False, False, True, True)
+x in Laurent Series Ring in x over Rational Field ? 0 in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+0 in Power Series Ring in x over Rational Field ? x in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+0 in Power Series Ring in x over Rational Field ? y in Multivariate Polynomial Ring in x, y over Rational Field => (False, False, True, True)
+0 in Power Series Ring in x over Rational Field ? 1 in Multivariate Polynomial Ring in x, y over Integer Ring => (False, False, True, True)
+0 in Power Series Ring in x over Rational Field ? x in Multivariate Polynomial Ring in x, y over Finite Field of size 7 => (False, False, True, True)
+0 in Power Series Ring in x over Rational Field ? u in Multivariate Polynomial Ring in u, v over Rational Field => (False, False, True, True)
+0 in Power Series Ring in x over Rational Field ? 0 in Multivariate Polynomial Ring in x, y over Rational Field => (True, True, False, False)
+# Python numbers with a series over GF(7)
+add F(1) 0.5 => TypeError 
+add 0.5 F(1) => TypeError 
+sub F(1) 0.5 => TypeError 
+sub 0.5 F(1) => TypeError 
+mul F(1) 0.5 => TypeError 
+mul 0.5 F(1) => TypeError 
+truediv F(1) 0.5 => TypeError 
+truediv 0.5 F(1) => TypeError 
+eq F(1) 0.5 => False
+eq 0.5 F(1) => False
+add F(1) 1.0 => TypeError 
+add 1.0 F(1) => TypeError 
+sub F(1) 1.0 => TypeError 
+sub 1.0 F(1) => TypeError 
+mul F(1) 1.0 => TypeError 
+mul 1.0 F(1) => TypeError 
+truediv F(1) 1.0 => TypeError 
+truediv 1.0 F(1) => TypeError 
+eq F(1) 1.0 => False
+eq 1.0 F(1) => False
+add F(1) (1+1j) => TypeError 
+add (1+1j) F(1) => TypeError 
+sub F(1) (1+1j) => TypeError 
+sub (1+1j) F(1) => TypeError 
+mul F(1) (1+1j) => TypeError 
+mul (1+1j) F(1) => TypeError 
+truediv F(1) (1+1j) => TypeError 
+truediv (1+1j) F(1) => TypeError 
+eq F(1) (1+1j) => False
+eq (1+1j) F(1) => False
+add F(1) None => TypeError 
+add None F(1) => TypeError 
+sub F(1) None => TypeError 
+sub None F(1) => TypeError 
+mul F(1) None => TypeError 
+mul None F(1) => TypeError 
+truediv F(1) None => TypeError 
+truediv None F(1) => TypeError 
+eq F(1) None => False
+eq None F(1) => False
+add F(1) 'a' => TypeError 
+add 'a' F(1) => TypeError 
+sub F(1) 'a' => TypeError 
+sub 'a' F(1) => TypeError 
+truediv F(1) 'a' => TypeError 
+truediv 'a' F(1) => TypeError 
+eq F(1) 'a' => False
+eq 'a' F(1) => False
+add F(1) [1] => TypeError 
+add [1] F(1) => TypeError 
+sub F(1) [1] => TypeError 
+sub [1] F(1) => TypeError 
+mul F(1) [1] => TypeError 
+mul [1] F(1) => TypeError 
+truediv F(1) [1] => TypeError 
+truediv [1] F(1) => TypeError 
+eq F(1) [1] => False
+eq [1] F(1) => False
+# fractions with numbers
+K(2) and 2.00000000000000 in Real Field with 53 bits of precision => (True, True, False, False)
+1/x + 2.00000000000000 in Real Field with 53 bits of precision => Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+K(2) and 2.0 in Real Double Field => (True, True, False, False)
+1/x + 2.0 in Real Double Field => Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+K(2) and 2.00000000000000 in Complex Field with 53 bits of precision => (True, True, False, False)
+1/x + 2.00000000000000 in Complex Field with 53 bits of precision => Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+K(2) and 2 in Algebraic Field => (True, True, False, False)
+1/x + 2 in Algebraic Field => Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+K(2) and 2 in Algebraic Real Field => (True, True, False, False)
+1/x + 2 in Algebraic Real Field => Fraction Field of Univariate Polynomial Ring in x over Algebraic Real Field
+K(2) and 2 in Integer Ring => (True, True, False, False)
+1/x + 2 in Integer Ring => Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+K(2) and 1/2 in Rational Field => (False, False, True, False)
+1/x + 1/2 in Rational Field => Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+K(2) and 2 in Finite Field of size 7 => (True, True, False, False)
+1/x + 2 in Finite Field of size 7 => Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+(1/x + RR(2))(1) => 3.00000000000000
+(1/x - RR(2))(1) => -1.00000000000000
+(RR(2)*(1/x))(4) => 0.500000000000000
+f == RR(2) => False
+RR(2) == f => False
+f != RR['x'].gen() => True
+f == float(0) => False
+f - f == RR(0) => True
+f*RR(0) => 0
+f/RR(0) => ZeroDivisionError 
+f*Kn['x'].gen() == RR(2) => False
+f == QQbar(2).sqrt()/QQbar['x'].gen() => True
+1/Kn['x'].gen() + 1/x => 2/x
+1/x + Kn['x'].gen() => (x^2 + 1)/x
+Kn(2) + 1/x => (2*x + 1)/x
+Kn(1) - 1/(x + 1) => x/(x + 1)
+n + 1/x => TypeError 
+1/x*n => TypeError 
+n/(x + 1) => a/(x + 1)
+# series over unrelated number fields
+a a 0 => (True, False, True, True)
+a a 1 => (True, False, True, True)
+a b 0 => (False, True, False, False)
+a b 1 => (False, True, False, False)
+a i 0 => (False, True, False, False)
+a i 1 => (False, True, False, False)
+a w 0 => (False, True, False, False)
+a w 1 => (False, True, False, False)
+b a 0 => (False, True, False, False)
+b a 1 => (False, True, False, False)
+b b 0 => (True, False, True, True)
+b b 1 => (True, False, True, True)
+b i 0 => (False, True, False, False)
+b i 1 => (False, True, False, False)
+b w 0 => (False, True, False, False)
+b w 1 => (False, True, False, False)
+i a 0 => (False, True, False, False)
+i a 1 => (False, True, False, False)
+i b 0 => (False, True, False, False)
+i b 1 => (False, True, False, False)
+i i 0 => (True, False, True, True)
+i i 1 => (True, False, True, True)
+i w 0 => (False, True, False, False)
+i w 1 => (False, True, False, False)
+w a 0 => (False, True, False, False)
+w a 1 => (False, True, False, False)
+w b 0 => (False, True, False, False)
+w b 1 => (False, True, False, False)
+w i 0 => (False, True, False, False)
+w i 1 => (False, True, False, False)
+w w 0 => (True, False, True, True)
+w w 1 => (True, False, True, True)
+# HiGHS: a binary variable is an integer variable
+HiGHS => (True, True, False)
+HiGHS => (True, False, True)
+HiGHS => (True, False)
+GLPK => (False, True, False)
+GLPK => (False, False, False)
+GLPK => (False, False)
+# zero rays and lines
+Real Double Field rays 1 => A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
+Real Double Field rays 1 with a vertex => A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
+Real Double Field lines 1 => A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
+Real Double Field lines 1 with a vertex => A 0-dimensional polyhedron in RDF^1 defined as the convex hull of 1 vertex
+Real Double Field rays 2 => A 0-dimensional polyhedron in RDF^2 defined as the convex hull of 1 vertex
+Real Double Field rays 2 with a vertex => A 0-dimensional polyhedron in RDF^2 defined as the convex hull of 1 vertex
+Real Double Field lines 2 => A 0-dimensional polyhedron in RDF^2 defined as the convex hull of 1 vertex
+Real Double Field lines 2 with a vertex => A 0-dimensional polyhedron in RDF^2 defined as the convex hull of 1 vertex
+Rational Field rays 1 => ValueError 
+Rational Field rays 1 with a vertex => ValueError 
+Rational Field lines 1 => ValueError 
+Rational Field lines 1 with a vertex => ValueError 
+Rational Field rays 2 => ValueError 
+Rational Field rays 2 with a vertex => ValueError 
+Rational Field lines 2 => ValueError 
+Rational Field lines 2 with a vertex => ValueError 
+Integer Ring rays 1 => ValueError 
+Integer Ring rays 1 with a vertex => ValueError 
+Integer Ring lines 1 => ValueError 
+Integer Ring lines 1 with a vertex => ValueError 
+Integer Ring rays 2 => ValueError 
+Integer Ring rays 2 with a vertex => ValueError 
+Integer Ring lines 2 => ValueError 
+Integer Ring lines 2 with a vertex => ValueError 
+ambient_dim => ValueError 
+# what enters the arithmetic of a quotient ring
+Rational Field add 1 => TypeError 
+1 add Rational Field => TypeError 
+Rational Field mul 1 => TypeError 
+1 mul Rational Field => TypeError 
+Rational Field == 1 => (False, True, False)
+Rational Field add x => TypeError 
+x add Rational Field => TypeError 
+Rational Field mul x => TypeError 
+x mul Rational Field => TypeError 
+Rational Field == x => (False, True, False)
+Rational Field add 1 => TypeError 
+1 add Rational Field => TypeError 
+Rational Field mul 1 => TypeError 
+1 mul Rational Field => TypeError 
+Rational Field == 1 => (False, True, False)
+Rational Field add 1 => TypeError 
+1 add Rational Field => TypeError 
+Rational Field mul 1 => TypeError 
+1 mul Rational Field => TypeError 
+Rational Field == 1 => (False, True, False)
+Rational Field add {(0, 0): 1} => TypeError 
+{(0, 0): 1} add Rational Field => TypeError 
+Rational Field mul {(0, 0): 1} => TypeError 
+{(0, 0): 1} mul Rational Field => TypeError 
+Rational Field == {(0, 0): 1} => (False, True, False)
+Rational Field add {} => TypeError 
+{} add Rational Field => TypeError 
+Rational Field mul {} => TypeError 
+{} mul Rational Field => TypeError 
+Rational Field == {} => (False, True, False)
+Rational Field add [1] => TypeError 
+[1] add Rational Field => TypeError 
+Rational Field mul [1] => TypeError 
+[1] mul Rational Field => TypeError 
+Rational Field == [1] => (False, True, False)
+Rational Field add (1,) => TypeError 
+(1,) add Rational Field => TypeError 
+Rational Field mul (1,) => TypeError 
+(1,) mul Rational Field => TypeError 
+Rational Field == (1,) => (False, True, False)
+Rational Field add x => TypeError 
+x add Rational Field => TypeError 
+Rational Field mul x => TypeError 
+x mul Rational Field => None
+Rational Field == x => (False, True, False)
+Rational Field add None => TypeError 
+None add Rational Field => TypeError 
+Rational Field mul None => TypeError 
+None mul Rational Field => TypeError 
+Rational Field == None => (False, True, False)
+Rational Field add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+1 add Rational Field => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+Rational Field mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+1 mul Rational Field => xbar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+Rational Field == 1 => (False, True, True)
+Rational Field add 1 => TypeError 
+1 add Rational Field => TypeError 
+Rational Field mul 1 => TypeError 
+1 mul Rational Field => TypeError 
+Rational Field == 1 => (False, True, False)
+Rational Field add 1 => TypeError 
+1 add Rational Field => TypeError 
+Rational Field mul 1 => TypeError 
+1 mul Rational Field => TypeError 
+Rational Field == 1 => (False, True, False)
+Rational Field add 1 => TypeError 
+1 add Rational Field => TypeError 
+Rational Field mul 1 => TypeError 
+1 mul Rational Field => TypeError 
+Rational Field == 1 => (False, True, False)
+Rational Field add a => xbar + a in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+a add Rational Field => xbar + a in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Rational Field mul a => a*xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+a mul Rational Field => a*xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Rational Field == a => (False, True, False)
+Rational Field add y => xbar + ybar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+y add Rational Field => xbar + ybar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+Rational Field mul y => xbar*ybar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+y mul Rational Field => xbar*ybar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+Rational Field == y => (False, True, False)
+Rational Field add z => TypeError 
+z add Rational Field => TypeError 
+Rational Field mul z => TypeError 
+z mul Rational Field => TypeError 
+Rational Field == z => (False, True, False)
+Rational Field add x => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+x add Rational Field => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+Rational Field mul x => 0 in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+x mul Rational Field => 0 in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+Rational Field == x => (True, False, False)
+Rational Field add x => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+x add Rational Field => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+Rational Field mul x => 0 in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+x mul Rational Field => 0 in Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+Rational Field == x => (True, False, False)
+Rational Field add 1 => TypeError 
+1 add Rational Field => TypeError 
+Rational Field mul 1 => TypeError 
+1 mul Rational Field => TypeError 
+Rational Field == 1 => (False, True, False)
+Finite Field of size 2 add 1 => TypeError 
+1 add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul 1 => TypeError 
+1 mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == 1 => (False, True, False)
+Finite Field of size 2 add x => TypeError 
+x add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul x => TypeError 
+x mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == x => (False, True, False)
+Finite Field of size 2 add 1 => TypeError 
+1 add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul 1 => TypeError 
+1 mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == 1 => (False, True, False)
+Finite Field of size 2 add 1 => TypeError 
+1 add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul 1 => TypeError 
+1 mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == 1 => (False, True, False)
+Finite Field of size 2 add {(0, 0): 1} => TypeError 
+{(0, 0): 1} add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul {(0, 0): 1} => TypeError 
+{(0, 0): 1} mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == {(0, 0): 1} => (False, True, False)
+Finite Field of size 2 add {} => TypeError 
+{} add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul {} => TypeError 
+{} mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == {} => (False, True, False)
+Finite Field of size 2 add [1] => TypeError 
+[1] add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul [1] => TypeError 
+[1] mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == [1] => (False, True, False)
+Finite Field of size 2 add (1,) => TypeError 
+(1,) add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul (1,) => TypeError 
+(1,) mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == (1,) => (False, True, False)
+Finite Field of size 2 add x => TypeError 
+x add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul x => TypeError 
+x mul Finite Field of size 2 => None
+Finite Field of size 2 == x => (False, True, False)
+Finite Field of size 2 add None => TypeError 
+None add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul None => TypeError 
+None mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == None => (False, True, False)
+Finite Field of size 2 add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+1 add Finite Field of size 2 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+1 mul Finite Field of size 2 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 == 1 => (False, True, True)
+Finite Field of size 2 add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+1 add Finite Field of size 2 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+1 mul Finite Field of size 2 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 == 1 => (False, True, True)
+Finite Field of size 2 add 1 => TypeError 
+1 add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul 1 => TypeError 
+1 mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == 1 => (False, True, False)
+Finite Field of size 2 add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+1 add Finite Field of size 2 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+1 mul Finite Field of size 2 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 == 1 => (False, True, True)
+Finite Field of size 2 add a => TypeError 
+a add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul a => TypeError 
+a mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == a => (False, True, False)
+Finite Field of size 2 add y => xbar + ybar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+y add Finite Field of size 2 => xbar + ybar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 mul y => xbar*ybar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+y mul Finite Field of size 2 => xbar*ybar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 == y => (False, True, False)
+Finite Field of size 2 add z => TypeError 
+z add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul z => TypeError 
+z mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == z => (False, True, False)
+Finite Field of size 2 add x => 0 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+x add Finite Field of size 2 => 0 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 mul x => 0 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+x mul Finite Field of size 2 => 0 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Finite Field of size 2 == x => (True, False, False)
+Finite Field of size 2 add x => TypeError 
+x add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul x => TypeError 
+x mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == x => (False, True, False)
+Finite Field of size 2 add 1 => TypeError 
+1 add Finite Field of size 2 => TypeError 
+Finite Field of size 2 mul 1 => TypeError 
+1 mul Finite Field of size 2 => TypeError 
+Finite Field of size 2 == 1 => (False, True, False)
+Ring of integers modulo 6 add 1 => TypeError 
+1 add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul 1 => TypeError 
+1 mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == 1 => (False, True, False)
+Ring of integers modulo 6 add x => TypeError 
+x add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul x => TypeError 
+x mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == x => (False, True, False)
+Ring of integers modulo 6 add 1 => TypeError 
+1 add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul 1 => TypeError 
+1 mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == 1 => (False, True, False)
+Ring of integers modulo 6 add 1 => TypeError 
+1 add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul 1 => TypeError 
+1 mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == 1 => (False, True, False)
+Ring of integers modulo 6 add {(0, 0): 1} => TypeError 
+{(0, 0): 1} add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul {(0, 0): 1} => TypeError 
+{(0, 0): 1} mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == {(0, 0): 1} => (False, True, False)
+Ring of integers modulo 6 add {} => TypeError 
+{} add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul {} => TypeError 
+{} mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == {} => (False, True, False)
+Ring of integers modulo 6 add [1] => TypeError 
+[1] add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul [1] => TypeError 
+[1] mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == [1] => (False, True, False)
+Ring of integers modulo 6 add (1,) => TypeError 
+(1,) add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul (1,) => TypeError 
+(1,) mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == (1,) => (False, True, False)
+Ring of integers modulo 6 add x => TypeError 
+x add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul x => TypeError 
+x mul Ring of integers modulo 6 => None
+Ring of integers modulo 6 == x => (False, True, False)
+Ring of integers modulo 6 add None => TypeError 
+None add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul None => TypeError 
+None mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == None => (False, True, False)
+Ring of integers modulo 6 add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+1 add Ring of integers modulo 6 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+Ring of integers modulo 6 mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+1 mul Ring of integers modulo 6 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+Ring of integers modulo 6 == 1 => (False, True, True)
+Ring of integers modulo 6 add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+1 add Ring of integers modulo 6 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Ring of integers modulo 6 mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+1 mul Ring of integers modulo 6 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 2 by the ideal (x^2)
+Ring of integers modulo 6 == 1 => (False, True, True)
+Ring of integers modulo 6 add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 3 by the ideal (x^2)
+1 add Ring of integers modulo 6 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 3 by the ideal (x^2)
+Ring of integers modulo 6 mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 3 by the ideal (x^2)
+1 mul Ring of integers modulo 6 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field of size 3 by the ideal (x^2)
+Ring of integers modulo 6 == 1 => (False, True, True)
+Ring of integers modulo 6 add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 by the ideal (x^2)
+1 add Ring of integers modulo 6 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 by the ideal (x^2)
+Ring of integers modulo 6 mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 by the ideal (x^2)
+1 mul Ring of integers modulo 6 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 by the ideal (x^2)
+Ring of integers modulo 6 == 1 => (False, True, True)
+Ring of integers modulo 6 add a => TypeError 
+a add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul a => TypeError 
+a mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == a => (False, True, False)
+Ring of integers modulo 6 add y => xbar + ybar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+y add Ring of integers modulo 6 => xbar + ybar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+Ring of integers modulo 6 mul y => xbar*ybar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+y mul Ring of integers modulo 6 => xbar*ybar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+Ring of integers modulo 6 == y => (False, True, False)
+Ring of integers modulo 6 add z => TypeError 
+z add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul z => TypeError 
+z mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == z => (False, True, False)
+Ring of integers modulo 6 add x => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+x add Ring of integers modulo 6 => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+Ring of integers modulo 6 mul x => 0 in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+x mul Ring of integers modulo 6 => 0 in Quotient of Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 by the ideal (x^2)
+Ring of integers modulo 6 == x => (True, False, False)
+Ring of integers modulo 6 add x => TypeError 
+x add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul x => TypeError 
+x mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == x => (False, True, False)
+Ring of integers modulo 6 add 1 => TypeError 
+1 add Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 mul 1 => TypeError 
+1 mul Ring of integers modulo 6 => TypeError 
+Ring of integers modulo 6 == 1 => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add 1 => TypeError 
+1 add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul 1 => TypeError 
+1 mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == 1 => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add x => TypeError 
+x add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul x => TypeError 
+x mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == x => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add 1 => TypeError 
+1 add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul 1 => TypeError 
+1 mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == 1 => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add 1 => TypeError 
+1 add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul 1 => TypeError 
+1 mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == 1 => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add {(0, 0): 1} => TypeError 
+{(0, 0): 1} add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul {(0, 0): 1} => TypeError 
+{(0, 0): 1} mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == {(0, 0): 1} => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add {} => TypeError 
+{} add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul {} => TypeError 
+{} mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == {} => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add [1] => TypeError 
+[1] add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul [1] => TypeError 
+[1] mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == [1] => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add (1,) => TypeError 
+(1,) add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul (1,) => TypeError 
+(1,) mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == (1,) => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add x => TypeError 
+x add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul x => TypeError 
+x mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => None
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == x => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add None => TypeError 
+None add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul None => TypeError 
+None mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == None => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add 1 => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+1 add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => xbar + 1 in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul 1 => xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+1 mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == 1 => (False, True, True)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add 1 => TypeError 
+1 add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul 1 => TypeError 
+1 mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == 1 => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add 1 => TypeError 
+1 add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul 1 => TypeError 
+1 mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == 1 => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add 1 => TypeError 
+1 add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul 1 => TypeError 
+1 mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == 1 => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add a => xbar + a in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+a add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => xbar + a in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul a => a*xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+a mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => a*xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == a => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add y => xbar + ybar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+y add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => xbar + ybar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul y => xbar*ybar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+y mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => xbar*ybar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == y => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add z => TypeError 
+z add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul z => TypeError 
+z mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == z => (False, True, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add x => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+x add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul x => 0 in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+x mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => 0 in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == x => (True, False, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add x => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+x add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => 2*xbar in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul x => 0 in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+x mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => 0 in Quotient of Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? by the ideal (x^2)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == x => (True, False, False)
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? add 1 => TypeError 
+1 add Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? mul 1 => TypeError 
+1 mul Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? => TypeError 
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? == 1 => (False, True, False)
+quotients over GF(2) and GF(4) => ('0 in Quotient of Multivariate Polynomial Ring in x, y over Finite Field in g of size 2^2 by the ideal (x^2)', 'xbar in Quotient of Multivariate Polynomial Ring in x, y over Finite Field in g of size 2^2 by the ideal (x^2)', True, False)
+# conversions of polynomials between rings
+ZZ['x'](half) => TypeError 
+ZZ['x'](2*half) => x in Univariate Polynomial Ring in x over Integer Ring
+ZZ['x'](QQ['x,y'](1/2)) => TypeError 
+ZZ['x'](QQ['x'].gen()/2) => TypeError 
+ZZ['x,y'](half) => TypeError 
+ZZ['x,y'](QQ['x'].gen()/2) => TypeError 
+ZZ['x,y']('x/2') => TypeError 
+GF(7)['x,y'](RR['x'].gen() + RR('1.5')) => TypeError 
+GF(7)['x,y'](RR['x'].gen() + 1) => TypeError 
+GF(7)['x,y'](RR['x'](2)) => 2 in Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)['x,y'](RDF['x'].gen()) => x in Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)['x,y'](RR['x,y'].gen(0)*RR('1.5')) => TypeError 
+GF(7)['x,y'](RR['x,y'].gen(0)*2) => 2*x in Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)['x,y'](QQ['x'].gen()/2) => TypeError 
+GF(7)['x,y'](QQ['x'](1/2)) => -3 in Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)['x,y'](half) => -3*x in Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)['x,y'](AA(3/2)) => -2 in Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)['x,y'](QQbar(3/2)) => -2 in Multivariate Polynomial Ring in x, y over Finite Field of size 7
+GF(7)['x,y'](AA['x,y'].gen(0)*AA(3/2)) => -2*x in Multivariate Polynomial Ring in x, y over Finite Field of size 7
+Zmod(6)['x,y'](RR['x'].gen()) => x in Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+Zmod(49)['x,y'](QQ['x'].gen()/2) => TypeError 
+QQ['x,y'](RR['x'].gen()) => x in Multivariate Polynomial Ring in x, y over Rational Field
+QQ['x,y'](CC['x'].gen()^2 - CC['x'].gen()) => x^2 - x in Multivariate Polynomial Ring in x, y over Rational Field
+QQ['x,y'](2*RR['x'].gen()) => TypeError 
+QQ['x,y'](AA['x'].gen()*AA(2).sqrt()) => TypeError 
+ZZ['x,y'](AA['x'].gen()/2) => TypeError 
+QQ['x,y'](RR['x'](1)) => 1 in Multivariate Polynomial Ring in x, y over Rational Field
+QQ['x,y'](AA['x'].gen()/2) => 1/2*x in Multivariate Polynomial Ring in x, y over Rational Field
+ZZ['x,y'](RR['y'].gen()) => y in Multivariate Polynomial Ring in x, y over Integer Ring
+GF(7)['x,y'](RR('1.5')) => TypeError 
+QQ['x,y'].monomial(2) => TypeError 
+QQ['x,y'].monomial(2, 1) => x^2*y in Multivariate Polynomial Ring in x, y over Rational Field
+QQ['x,y'].monomial((2, 1)) => x^2*y in Multivariate Polynomial Ring in x, y over Rational Field
+RR['x,y'].monomial(2) => x^2 in Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+factor(ZZ['x'].gen(), limit=1) => TypeError 
+factor(12, limit=3) => 2^2 * 3
+# names of Groebner basis algorithms
+'' => [x^2 - y]
+'bogus' => NameError Algorithm 'bogus' unknown.
+'libsingular' => [x^2 - y]
+'libsingular:' => NameError Algorithm '' unknown
+'libsingular:bogus' => NameError Algorithm 'bogus' unknown
+'libsingular:std' => [x^2 - y]
+'libsingular:slimgb' => [x^2 - y]
+'libsingular:groebner' => [x^2 - y]
+'libsingular:stdhilb' => [x^2 - y]
+'libsingular:Std' => NameError Algorithm 'Std' unknown
+'libsingular:std:x' => NameError Algorithm 'std:x' unknown
+'singular' => [x^2 - y]
+'singular:std' => [x^2 - y]
+'singular:bogus' => TypeError 
+'singular:' => TypeError 
+'Singular' => [x^2 - y]
+'Singular:std' => NameError Algorithm 'Singular:std' unknown.
+'toy' => [x^2 - y]
+'toy:' => NameError Algorithm 'toy:' unknown.
+'toy:buchberger' => [x^2 - y]
+'toy:buchberger2' => [x^2 - y]
+'toy:d_basis' => [x^2 - y]
+'toy:bogus' => NameError Algorithm 'toy:bogus' unknown.
+'magma:bogus' => NameError Algorithm 'magma:bogus' unknown.
+'msolve:bogus' => NameError Algorithm 'msolve:bogus' unknown.
+'giac:bogus' => NameError Algorithm 'giac:bogus' unknown.
+'macaulay' => NameError Algorithm 'macaulay' unknown.
+'polybori' => NameError Algorithm 'polybori' unknown.
+# LLL options
+fp=None fpLLL:wrapper => 3
+fp=None fpLLL:heuristic => 3
+fp=None fpLLL:fast => 3
+fp=None pari => 3
+fp=None NTL:LLL => 3
+fp='fp' fpLLL:wrapper => ValueError 
+fp='fp' fpLLL:heuristic => 3
+fp='fp' fpLLL:fast => 3
+fp='fp' pari => 3
+fp='fp' NTL:LLL => 3
+fp='ld' fpLLL:wrapper => ValueError 
+fp='ld' fpLLL:heuristic => 3
+fp='ld' fpLLL:fast => 3
+fp='ld' pari => 3
+fp='ld' NTL:LLL => 3
+fp='xd' fpLLL:wrapper => ValueError 
+fp='xd' fpLLL:heuristic => 3
+fp='xd' fpLLL:fast => ValueError 
+fp='xd' pari => 3
+fp='xd' NTL:LLL => 3
+fp='rr' fpLLL:wrapper => ValueError 
+fp='rr' fpLLL:heuristic => 3
+fp='rr' fpLLL:fast => ValueError 
+fp='rr' pari => 3
+fp='rr' NTL:LLL => 3
+fp='qd' fpLLL:wrapper => KeyError 'qd'
+fp='qd' fpLLL:heuristic => KeyError 'qd'
+fp='qd' fpLLL:fast => KeyError 'qd'
+fp='qd' pari => KeyError 'qd'
+fp='qd' NTL:LLL => TypeError 
+fp='bogus' fpLLL:wrapper => KeyError 'bogus'
+fp='bogus' fpLLL:heuristic => KeyError 'bogus'
+fp='bogus' fpLLL:fast => KeyError 'bogus'
+fp='bogus' pari => KeyError 'bogus'
+fp='bogus' NTL:LLL => 3
+fp='' fpLLL:wrapper => KeyError ''
+fp='' fpLLL:heuristic => KeyError ''
+fp='' fpLLL:fast => KeyError ''
+fp='' pari => KeyError ''
+fp='' NTL:LLL => 3
+fp=0 fpLLL:wrapper => KeyError 0
+fp=0 fpLLL:heuristic => KeyError 0
+fp=0 fpLLL:fast => KeyError 0
+fp=0 pari => KeyError 0
+fp=0 NTL:LLL => 3
+fp=1 fpLLL:wrapper => KeyError 1
+fp=1 fpLLL:heuristic => KeyError 1
+fp=1 fpLLL:fast => KeyError 1
+fp=1 pari => KeyError 1
+fp=1 NTL:LLL => 3
+prec=-2 fpLLL:wrapper => TypeError 
+prec=-2 fpLLL:proved => TypeError 
+prec=-2 pari => TypeError 
+prec=-2 NTL:LLL => TypeError 
+prec=-1 fpLLL:wrapper => TypeError 
+prec=-1 fpLLL:proved => TypeError 
+prec=-1 pari => TypeError 
+prec=-1 NTL:LLL => TypeError 
+prec=0 fpLLL:wrapper => 3
+prec=0 fpLLL:proved => 3
+prec=0 pari => 3
+prec=0 NTL:LLL => 3
+prec=1 fpLLL:wrapper => TypeError 
+prec=1 fpLLL:proved => TypeError 
+prec=1 pari => 3
+prec=1 NTL:LLL => 3
+prec=52 fpLLL:wrapper => TypeError 
+prec=52 fpLLL:proved => TypeError 
+prec=52 pari => 3
+prec=52 NTL:LLL => 3
+prec='a' fpLLL:wrapper => TypeError 
+prec='a' fpLLL:proved => TypeError 
+prec='a' pari => TypeError 
+prec='a' NTL:LLL => TypeError 
+prec=None fpLLL:wrapper => TypeError 
+prec=None fpLLL:proved => TypeError 
+prec=None pari => TypeError 
+prec=None NTL:LLL => TypeError 
+delta=None eta=0.490000000000000 fpLLL:wrapper => TypeError 
+delta=None eta=0.490000000000000 pari => TypeError 
+delta=None eta=0.490000000000000 NTL:LLL => 3
+delta=None eta=0.500000000000000 fpLLL:wrapper => 3
+delta=None eta=0.500000000000000 pari => 3
+delta=None eta=0.500000000000000 NTL:LLL => 3
+delta=None eta=0.990000000000000 fpLLL:wrapper => 3
+delta=None eta=0.990000000000000 pari => 3
+delta=None eta=0.990000000000000 NTL:LLL => 3
+delta=None eta=0.995000000000000 fpLLL:wrapper => RuntimeError Aborted
+delta=None eta=0.995000000000000 pari => 3
+delta=None eta=0.995000000000000 NTL:LLL => 3
+delta=None eta=1 fpLLL:wrapper => RuntimeError Aborted
+delta=None eta=1 pari => 3
+delta=None eta=1 NTL:LLL => 3
+delta=None eta=1.10000000000000 fpLLL:wrapper => RuntimeError Aborted
+delta=None eta=1.10000000000000 pari => 3
+delta=None eta=1.10000000000000 NTL:LLL => 3
+delta=0.250000000000000 eta=None fpLLL:wrapper => TypeError 
+delta=0.250000000000000 eta=None pari => TypeError 
+delta=0.250000000000000 eta=None NTL:LLL => TypeError 
+delta=0.251000000000000 eta=None fpLLL:wrapper => RuntimeError Aborted
+delta=0.251000000000000 eta=None pari => 3
+delta=0.251000000000000 eta=None NTL:LLL => 3
+delta=0.260000000000000 eta=None fpLLL:wrapper => 3
+delta=0.260000000000000 eta=None pari => 3
+delta=0.260000000000000 eta=None NTL:LLL => 3
+delta=0.360000000000000 eta=0.599000000000000 fpLLL:wrapper => 3
+delta=0.360000000000000 eta=0.599000000000000 pari => 3
+delta=0.360000000000000 eta=0.599000000000000 NTL:LLL => 3
+delta=0.360000000000000 eta=0.600000000000000 fpLLL:wrapper => RuntimeError Aborted
+delta=0.360000000000000 eta=0.600000000000000 pari => 3
+delta=0.360000000000000 eta=0.600000000000000 NTL:LLL => 3
+delta=0.750000000000000 eta=0.850000000000000 fpLLL:wrapper => 3
+delta=0.750000000000000 eta=0.850000000000000 pari => 3
+delta=0.750000000000000 eta=0.850000000000000 NTL:LLL => 3
+delta=0.750000000000000 eta=0.900000000000000 fpLLL:wrapper => RuntimeError Aborted
+delta=0.750000000000000 eta=0.900000000000000 pari => 3
+delta=0.750000000000000 eta=0.900000000000000 NTL:LLL => 3
+delta=1.01000000000000 eta=None fpLLL:wrapper => TypeError 
+delta=1.01000000000000 eta=None pari => TypeError 
+delta=1.01000000000000 eta=None NTL:LLL => TypeError 
+several => TypeError 
+several => KeyError 'bogus'
+several => TypeError 
+no rows => 0
+# p-adic bars with signed digits, and the print options of a sum
+2 {} ['0', '...0|0|1', '...1|1|1', '...0|0|1|0', '...0|0|1|0', '...1|1|1|0', '...0|0|1|0|0', '...0|0|.|1', '...1|1|.|1', '...1|.|1|1', '...0|1|1']
+2 {'show_prec': False} ['0', '1', '1|1|1', '1|0', '1|0', '1|1|1|0', '1|0|0', '|.|1', '1|1|.|1', '1|.|1|1', '1|1']
+2 {'print_sep': ':'} ['0', '...0:0:1', '...1:1:1', '...0:0:1:0', '...0:0:1:0', '...1:1:1:0', '...0:0:1:0:0', '...0:0:.:1', '...1:1:.:1', '...1:.:1:1', '...0:1:1']
+2 {'show_prec': 'bigoh'} ['0', '1 + O(2^3)', '1|1|1 + O(2^3)', '1|0 + O(2^4)', '1|0 + O(2^4)', '1|1|1|0 + O(2^4)', '1|0|0 + O(2^5)', '|.|1 + O(2^2)', '1|1|.|1 + O(2^2)', '1|.|1|1 + O(2)', '1|1 + O(2^3)']
+3 {} ['0', '...0|0|1', '...0|0|-1', '...0|1|-1', '...0|0|1|0', '...0|0|-1|0', '...1|-1|-1', '...0|0|.|1', '...0|0|.|-1', '...0|.|0|-1', '...1|-1|1']
+3 {'show_prec': False} ['0', '1', '-1', '1|-1', '1|0', '-1|0', '1|-1|-1', '|.|1', '|.|-1', '|.|0|-1', '1|-1|1']
+3 {'print_sep': ':'} ['0', '...0:0:1', '...0:0:-1', '...0:1:-1', '...0:0:1:0', '...0:0:-1:0', '...1:-1:-1', '...0:0:.:1', '...0:0:.:-1', '...0:.:0:-1', '...1:-1:1']
+3 {'show_prec': 'bigoh'} ['0', '1 + O(3^3)', '-1 + O(3^3)', '1|-1 + O(3^3)', '1|0 + O(3^4)', '-1|0 + O(3^4)', '1|-1|-1 + O(3^3)', '|.|1 + O(3^2)', '|.|-1 + O(3^2)', '|.|0|-1 + O(3)', '1|-1|1 + O(3^3)']
+5 {} ['0', '...0|0|1', '...0|0|-1', '...0|0|2', '...0|0|1|0', '...0|0|-1|0', '...0|1|2', '...0|0|.|1', '...0|0|.|-1', '...0|.|0|-1', '...1|-1|1']
+5 {'show_prec': False} ['0', '1', '-1', '2', '1|0', '-1|0', '1|2', '|.|1', '|.|-1', '|.|0|-1', '1|-1|1']
+5 {'print_sep': ':'} ['0', '...0:0:1', '...0:0:-1', '...0:0:2', '...0:0:1:0', '...0:0:-1:0', '...0:1:2', '...0:0:.:1', '...0:0:.:-1', '...0:.:0:-1', '...1:-1:1']
+5 {'show_prec': 'bigoh'} ['0', '1 + O(5^3)', '-1 + O(5^3)', '2 + O(5^3)', '1|0 + O(5^4)', '-1|0 + O(5^4)', '1|2 + O(5^3)', '|.|1 + O(5^2)', '|.|-1 + O(5^2)', '|.|0|-1 + O(5)', '1|-1|1 + O(5^3)']
+{} ['2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + 2*3^2 + O(3^3)']
+{'print_mode': 'bars'} ['2 + 2*3 + 2*3^2 + O(3^3)', '...2|2|2', '...2:2:2', '...0|0|-1', '...2|2|2', '...0+0+-1', '...222', '...ccc', '222', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_mode': 'bars', 'print_sep': ':'} ['2 + 2*3 + 2*3^2 + O(3^3)', '...2:2:2', '...2:2:2', '...0|0|-1', '...2:2:2', '...0+0+-1', '...222', '...ccc', '222', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_mode': 'bars', 'print_pos': False} ['2 + 2*3 + 2*3^2 + O(3^3)', '...0|0|-1', '...0|0|-1', '...0|0|-1', '...0|0|-1', '...0+0+-1', '...222', '...ccc', '222', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_mode': 'bars', 'show_prec': False} ['2 + 2*3 + 2*3^2 + O(3^3)', '2|2|2', '...2:2:2', '...0|0|-1', '2|2|2', '...0+0+-1', '...222', '...ccc', '222', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_mode': 'bars', 'print_sep': '+', 'print_pos': False} ['2 + 2*3 + 2*3^2 + O(3^3)', '...0+0+-1', '...0+0+-1', '...0+0+-1', '...0+0+-1', '...0+0+-1', '...222', '...ccc', '222', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_mode': 'digits'} ['2 + 2*3 + 2*3^2 + O(3^3)', '...222', '...222', '...222', '...222', '...222', '...222', '...222', '...222', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_mode': 'digits', 'print_alphabet': 'abc'} ['2 + 2*3 + 2*3^2 + O(3^3)', '...ccc', '...ccc', '...ccc', '...ccc', '...ccc', '...222', '...ccc', '222', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_mode': 'digits', 'show_prec': False} ['2 + 2*3 + 2*3^2 + O(3^3)', '222', '222', '222', '222', '222', '222', '222', '222', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_mode': 'terse'} ['26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)']
+{'print_mode': 'terse', 'print_pos': False} ['-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)']
+{'print_mode': 'val-unit'} ['2 + 2*3 + 2*3^2 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']
+{'print_pos': False} ['-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)', '-1 + O(3^3)']
+{'show_prec': False} ['2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2', '2 + 2*3 + 2*3^2']
+{'print_max_terms': 1} ['2 + 2*3 + 2*3^2 + O(3^3)', '2 + ... + O(3^3)', '2 + ... + O(3^3)', '2 + ... + O(3^3)', '2 + ... + O(3^3)', '2 + ... + O(3^3)', '2 + ... + O(3^3)', '2 + ... + O(3^3)', '2 + ... + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + ... + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + ... + O(3^3)']
+{'print_max_terms': 2} ['2 + 2*3 + 2*3^2 + O(3^3)', '2 + 2*3 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)', '26 + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + ... + O(3^3)', '-1 + O(3^3)', '2 + 2*3 + 2*3^2', '2 + ... + O(3^3)', '2 + 2*3 + ... + O(3^3)']

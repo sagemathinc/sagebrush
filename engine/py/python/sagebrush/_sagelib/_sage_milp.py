@@ -294,14 +294,16 @@ class MIPVariable:
 
     def __init__(self, p, vtype, nonnegative, name):
         self._p, self._type, self._name = p, vtype, name
-        # (the bounds of the components to come, as set_binary, set_integer and set_real leave them)
+        # (the bounds of the components to come, unless the family is binary then: set_binary
+        # followed by set_real gives these again)
         self._lo = 0 if (nonnegative or vtype == "binary") else None
         self._hi = 1 if vtype == "binary" else None
         self._dict = {}
 
     def __getitem__(self, key):
         if key not in self._dict:
-            i = self._p._new_var(self._type, self._lo, self._hi,
+            lo, hi = (0, 1) if self._type == "binary" else (self._lo, self._hi)
+            i = self._p._new_var(self._type, lo, hi,
                                  ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
             self._dict[key] = LinearFunction({i: 1})
         return self._dict[key]
@@ -646,7 +648,7 @@ class MixedIntegerLinearProgram:
             (True, MIPVariable with 1 binary component)
         """
         if isinstance(v, MIPVariable):
-            v._type, v._lo, v._hi = "binary", 0, 1
+            v._type = "binary"
         for i in self._indices_of(v):
             self._types[i], self._lo[i], self._hi[i] = "binary", 0, 1
 
@@ -700,14 +702,15 @@ class MixedIntegerLinearProgram:
         return "binary" if lo is not None and hi is not None and lo == 0 and hi == 1 else "integer"
 
     def is_integer(self, v):
-        """Whether the variable is integer (and not binary).
+        """Whether the variable is integer.  GLPK doesn't count a binary one; HiGHS, the default
+        solver, does (as Sage).
 
         EXAMPLES::
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.is_integer(x[0])
             True
         """
-        return self._kind(self._index(v)) == "integer"
+        return self._kind(self._index(v)) in (("integer", "binary") if self._highs else ("integer",))
 
     def is_real(self, v):
         """Whether the variable is real (continuous).
@@ -780,6 +783,8 @@ class MixedIntegerLinearProgram:
         lines.append("Variables:")
         for i in range(len(self._types)):
             t = self._kind(i)
+            if t == "binary" and self._highs:
+                t = "integer"  # (as Sage's HiGHS lists it)
             what = {"real": "a continuous", "integer": "an integer", "binary": "a boolean"}[t]
             lo = "-oo" if self._lo[i] is None else repr(float(self._lo[i]))
             hi = "+oo" if self._hi[i] is None else repr(float(self._hi[i]))

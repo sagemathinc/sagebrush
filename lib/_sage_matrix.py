@@ -2912,8 +2912,17 @@ class Matrix:
         sa = _sa()
         if self._base is not sa.ZZ and self._base is not sa.QQ:
             raise AttributeError("a matrix over %r has no attribute 'LLL'" % (self._base,))
-        if algorithm not in _LLL_ALGORITHMS:
-            raise TypeError("algorithm %s not supported" % (algorithm,))
+        if self.nrows() and self.ncols():
+            # (fp and prec choose nothing here, but only values that exist pass)
+            if prec < 0:
+                raise TypeError("precision prec must be >= 0")
+            ntl = str(algorithm).startswith("NTL:")
+            if not ntl and algorithm != "flatter" and fp not in (None, "fp", "ld", "xd", "rr"):
+                raise KeyError(fp)
+            if algorithm not in _LLL_ALGORITHMS or ntl and fp == "qd":
+                raise TypeError("algorithm %s not supported" % (algorithm + "_QD" if ntl and fp == "qd" else algorithm,))
+        else:
+            ntl, algorithm, delta, eta = True, None, None, None
 
         def bound(v, default):
             if v is None:
@@ -2922,13 +2931,23 @@ class Matrix:
                 raise TypeError("a reduction parameter must be a number, not %r" % (v,))
             # (a decimal literal is the decimal it shows, 0.99 and not the double below it)
             return Fraction(v) if isinstance(v, (int, Fraction)) else Fraction(repr(float(v)))
-        d, e = bound(delta, Fraction(99, 100)), bound(eta, Fraction(51, 100))
+        d, e = bound(delta, Fraction(99, 100)), bound(None if ntl else eta, Fraction(51, 100))
         if d <= Fraction(1, 4):
-            raise TypeError("delta must be > 0.25")
+            raise TypeError("delta must be > %s" % ("1/4" if ntl else "0.25"))
         if d > 1:
             raise TypeError("delta must be <= 1")
         if e < Fraction(1, 2):
             raise TypeError("eta must be >= 0.5")
+        if str(algorithm).startswith("fpLLL:"):
+            if 0 < int(prec) < 53:
+                raise TypeError("precision must be >= 53 or equal to 0")
+            if algorithm == "fpLLL:wrapper" and fp is not None:
+                raise ValueError("LLL wrapper function requires float_type==None")
+            if algorithm == "fpLLL:fast" and fp in ("xd", "rr"):
+                raise ValueError("LLL fast function requires float_type == 'double', 'long double', 'dd' or 'qd'")
+            if (Fraction(501, 1000) if eta is None else e) ** 2 >= d:
+                # (fpLLL's own eta is 0.501; no termination is proved for them, and fpLLL refuses such a pair)
+                raise RuntimeError("Aborted")
         A, den = self, 1
         if self._base is sa.QQ:
             from math import lcm
@@ -3461,7 +3480,8 @@ class Matrix:
         return [[int(x) for x in r] for r in self._rows]
 
 
-_LLL_ALGORITHMS = ("fpLLL:wrapper", "fpLLL:proved", "fpLLL:heuristic", "fpLLL:fast", "NTL:LLL", "pari", "flatter")
+_LLL_ALGORITHMS = ("fpLLL:wrapper", "fpLLL:proved", "fpLLL:heuristic", "fpLLL:fast", "NTL:LLL", "NTL:LLL_FP", "NTL:LLL_XD",
+                   "NTL:LLL_RR", "pari", "flatter")
 
 
 def _lll_refine(rows, delta, eta):

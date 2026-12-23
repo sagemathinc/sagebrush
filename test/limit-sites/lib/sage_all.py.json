@@ -423,7 +423,7 @@
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
  },
- "lib/sage_all.py :: factor :: if k not in (\"algorithm\", \"int_\", \"verbose\", \"limit\"): #0": {
+ "lib/sage_all.py :: factor :: if k not in (\"algorithm\", \"int_\", \"verbose\", \"limit\") or k == \"limit\" and not isinstance(n, int) and ( #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "the names of the options factor() takes"

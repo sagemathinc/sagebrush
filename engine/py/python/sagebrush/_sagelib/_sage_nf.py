@@ -1388,6 +1388,8 @@ class NumberFieldElement:
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Matrix":
             return NotImplemented  # (the matrix compares: a == A as A == a)
+        if type(other).__name__ == "Series":
+            return NotImplemented  # (the series compares: a == s as s == a)
         rel = _sys.modules.get("_sage_nf_relative")
         if rel is not None and isinstance(other, rel.QuotientElement) and isinstance(other.parent(), rel.NumberField_relative):
             return NotImplemented  # compare in the extension

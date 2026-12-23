@@ -1069,6 +1069,8 @@ class ComplexDoubleElement:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares: c == s as s == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
         if isinstance(o, (str, bytes)):

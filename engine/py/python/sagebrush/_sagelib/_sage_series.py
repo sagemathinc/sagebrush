@@ -580,12 +580,12 @@ def _foreign_field(K, B):
 
 
 def _embedding_missing(f, g):
-    """Whether f and g, one a series over a number field and the other over RR or CC (or
+    """Whether f and g, one a series over a number field and the other over RR, CC, AA or QQbar (or
     a number or polynomial there), meet only through the field's embedding."""
     P = g._R if isinstance(g, Series) else g.parent() if hasattr(g, "parent") else type(g)
     ks = {_kind(f._R._base), "float" if P in (float, complex) or type(P).__name__ in _MODEL_FLOATS else
-          _kind(P._base if isinstance(g, Series) else P.base_ring() if hasattr(P, "base_ring") else P)}
-    return ks == {"nf", "float"}
+          _kind(P._base if isinstance(g, Series) else P.base_ring() if _poly_parent(P) else P)}
+    return ks in ({"nf", "float"}, {"nf", "alg"})
 
 
 def _number_field(K):
@@ -671,9 +671,9 @@ def _common_base(k, S):
         return k
     if _maps(k, S):
         return S
-    if (a, b) in (("nf", "float"), ("float", "nf")):
-        # (a nonreal embedding: QuadraticField(-1) and RR in CC, as Sage)
-        K, F = (k, S) if a == "nf" else (S, k)
+    if (a, b) in (("nf", "float"), ("float", "nf"), ("alg", "float"), ("float", "alg")):
+        # (nonreal numbers: QuadraticField(-1) or QQbar, and RR, in CC, as Sage)
+        K, F = (S, k) if a == "float" else (k, S)
         C = _sa().CDF if type(F).__name__ == "RealDoubleField_" else _sa().ComplexField(F.precision())
         return C if _maps(K, C) else None
     if a == b == "mod":
@@ -734,7 +734,8 @@ def _coef_pushout(k, S):
 def _variable_of(x):
     """The variable name of x's parent (a polynomial ring's, or its fraction field's), else None."""
     try:
-        W = _names(x.parent())
+        P = x.parent()
+        W = _names(P.ring() if type(x).__name__ == "FractionFieldElement" else P)
     except Exception:
         return None
     return W[0] if len(W) == 1 else None
@@ -1504,11 +1505,15 @@ class Series:
             # (a series over another number field: its coefficients convert
             # when rational, but don't coerce: u + S(3), S over L, as Sage)
             # (raised, as master's failed conversion did: Q(3) == S(3) is not
-            # silently False; a zero series converts, so u / S(0) is still a
-            # ZeroDivisionError)
+            # silently False; a zero series converts)
             if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
                 raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
+            if _kind(o._R._base) == "nf" and _kind(self._R._base) in ("float", "alg"):
+                return o._over(self._R._base, laurent=self._R._laurent)
             return self._R(o)
+        f = self._nf_series(o)
+        if f is not None:
+            return f._over(self._R._base, laurent=self._R._laurent)
         if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or self._unrelated(o):
             return None
         try:
@@ -1663,7 +1668,9 @@ class Series:
             if ks is None:
                 return None
             if kind == ks == "nf":
-                return S if _maps(B, S) and not _maps(S, B) else B
+                if not _maps(S, B) and not _maps(B, S):
+                    _refuse(op, R, o._R)
+                return B if _maps(S, B) else S
             if o._R._laurent != R._laurent:
                 T = _into_base(B, S) if o._R._laurent else _into_base(S, B)
             else:
@@ -1686,17 +1693,19 @@ class Series:
                 return None
         if type(o).__name__ == "Expression":
             _refuse(op, R, S)
-        if kind == "poly":
+        fraction = type(o).__name__ == "FractionFieldElement"
+        if kind == "poly" and not (fraction and _variable_of(o) == R._name and R._name not in _names(B)):
             if _poly_parent(S) or S is B:
                 return None
-        elif type(o).__name__ == "FractionFieldElement":
-            if _variable_of(o) != R._name:
+        elif fraction:
+            if _variable_of(o) != R._name or (op == "==" and not _is_domain(B)):
+                # (ZZ(x) has no map to Zmod(6)((x)))
                 _refuse(op, R, S)
             S = S.base_ring()
         elif _poly_parent(S):
             W = _names(S)
             if W != (R._name,):
-                if R._name in W:
+                if R._name in W and not R._laurent:
                     raise NotImplementedError("a power series in %s with a polynomial in %s is not available in sagebrush yet" % (R._name, ", ".join(W)))
                 _refuse(op, R, S)
             S = S.base_ring()
@@ -1708,7 +1717,7 @@ class Series:
             from _sage_padic import _series_pushout
             return _series_pushout(B, S)
         T = B if _maps(S, B) else _common_base(B, S)
-        if T is None and op in ("*", "/") and not _poly_parent(o.parent()) and (ks == "gf" or (ks == "mod" and S.is_field())):
+        if T is None and op in ("*", "/") and hasattr(o, "parent") and not fraction and not _poly_parent(o.parent()) and (ks == "gf" or (ks == "mod" and S.is_field())):
             k = B.base_ring() if kind == "poly" else B
             if k is _sa().QQ:
                 T = B.change_ring(S) if kind == "poly" else S
@@ -1782,13 +1791,26 @@ class Series:
         R = self._R
         lau = R._laurent if laurent is None else laurent
         S = (LaurentSeriesRing if lau else PowerSeriesRing)(base, R._name, R._dp if dp is None else dp)
-        if _kind(R._base) == "nf" and _kind(base) == "float":
-            # (the embedding is not available for numbers here: rational coefficients only)
-            try:
-                return S(self._over(_sa().QQ, laurent, dp))
-            except (TypeError, ValueError):
-                raise NotImplementedError("the coefficients of a series over %r in %r are not available in sagebrush yet" % (R._base, base)) from None
+        if _kind(R._base) == "nf" and _kind(base) in ("float", "alg"):
+            if not S._laurent and self._v < 0:
+                raise TypeError("self is not a power series")
+            return Series(S, self._v, [_embedded(c, base) for c in self._c], self._prec)
         return S(self)
+
+    def _nf_series(self, o):
+        """o, a number of a number field or a polynomial over one in the series variable, as a
+        series over that field, when self's coefficients are in RR, CC, AA or QQbar and the field is
+        embedded there; else None."""
+        if _kind(self._R._base) not in ("float", "alg") or not hasattr(o, "parent"):
+            return None
+        K = P = o.parent()
+        if type(o).__name__ != "NumberFieldElement":
+            if not _poly_parent(P) or _names(P) != (self._R._name,):
+                return None
+            K = P.base_ring()
+        if not _number_field(K) or not _maps(K, self._R._base):
+            return None
+        return PowerSeriesRing(K, self._R._name, self._R._dp)(o)
 
     def _ring_for(self, o, v):
         R = self._R
@@ -1852,7 +1874,8 @@ class Series:
         lifted = self._lift_base(o, "*")
         if lifted is not self:
             return lifted.__mul__(o)
-        series = isinstance(o, Series)
+        # (a polynomial in the series variable is a series too: 0 of QQ['x'] is the exact zero)
+        series = isinstance(o, Series) or self._R._var_poly(o)
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1958,6 +1981,8 @@ class Series:
             return NotImplemented
         if not o2._c:
             raise ZeroDivisionError("Can't divide by something indistinguishable from 0")
+        if o2._v == 0 and not _is_unit(o2._c[0], o2._R._base) and not _is_domain(o2._R._base):
+            raise ValueError("must be an integral domain")  # (Sage: 0/2 over Zmod(6))
         if o2._R._laurent and not self._R._laurent:
             # by a Laurent series: the quotient is one too (Sage: z/L(1) in L)
             return self._over(self._R._base, laurent=True).__truediv__(o2)
@@ -2053,6 +2078,12 @@ class Series:
         if self._R._laurent and not isinstance(o, Series) and not _is_domain(self._R._base):
             raise ValueError("must be an integral domain")  # (Sage: 1/(1 + x) over Zmod(4))
         lifted = self._lift_base(o, "r/")
+        if type(o).__name__ == "FractionFieldElement" and not self._R._laurent and lifted._R._base is _sa().ZZ:
+            lifted = lifted._over(_sa().QQ)  # (a quotient in ZZ(x) by a power series over ZZ is over QQ, as Sage's)
+        if type(o).__name__ == "FractionFieldElement" and _poly_base(lifted._R._base):
+            # (and by a series over ZZ[a], over its fraction field)
+            n, d = lifted._coerce(o), lifted._over(_frac(lifted._R._base))
+            return NotImplemented if n is None else n._over(d._R._base) / d
         if lifted is not self:
             return lifted.__rtruediv__(o)
         o = self._coerce(o)
@@ -2251,10 +2282,13 @@ class Series:
         if isinstance(o, Series) and o._R._name != self._R._name:
             return False
         try:
+            s = self._as_series(o)
+            if s is not o:
+                return self._over(s._R._base) == s
             # in the common parent, as arithmetic; without one, unequal
             lifted = self if isinstance(o, Series) and o._R is self._R else self._lift_base(o, "==")
         except TypeError:
-            return isinstance(o, Series) and _eq_embedded(self, o)
+            return False
         except NotImplementedError:
             if not _embedding_missing(self, o):
                 raise
@@ -2264,8 +2298,7 @@ class Series:
         try:
             o = self._coerce(o)
         except TypeError:
-            # (series over unrelated number fields)
-            return isinstance(o, Series) and _eq_embedded(self, o)
+            return False
         except NotImplementedError:
             if not _embedding_missing(self, o):
                 raise
@@ -2292,6 +2325,32 @@ class Series:
             if not (a == b) and bool(a - b):
                 return False
         return True
+
+    def _as_series(self, o):
+        """o itself, or for a polynomial in several variables, one of them self's: QQ[[x]] and
+        QQ['x, y'] meet in QQ[[x]][y], where o equals self when it has no other variable
+        and its polynomial in x does.  A TypeError when it cannot equal self (a Laurent
+        series has no common parent with it)."""
+        if isinstance(o, (int, _F, Series)) or not hasattr(o, "parent"):
+            return o
+        P = o.parent()
+        if not _poly_parent(P) or len(_names(P)) < 2 or self._R._name not in _names(P) or _kind(self._R._base) is None:
+            return o
+        if _kind(self._R._base) == "poly" and set(_names(self._R._base)) & set(_names(P)):
+            return o
+        T = None if self._R._laurent or _kind(P.base_ring()) is None else _common_base(self._R._base, P.base_ring())
+        if T is None:
+            _refuse("==", self._R, P)
+        i, cs = _names(P).index(self._R._name), {}
+        for e, c in o.dict().items():
+            c = _embedded(c, T)
+            if _is_zero(c):
+                continue
+            e = tuple(e)
+            if any(k for j, k in enumerate(e) if j != i):
+                raise TypeError("a term in another variable")
+            cs[int(e[i])] = c
+        return PowerSeriesRing(T, self._R._name, self._R._dp)(cs)
 
     def __ne__(self, o):
         return not self == o
@@ -2643,13 +2702,20 @@ class Series:
         F = _frac(R._base)
         if F is not R._base and not _poly_base(R._base) and not (exact and self._v == 0 and len(self._c) == 1):
             # over ZZ or Zp: the root of the leading coefficient there, the root over the fraction field
-            # (1 - 3*x + O(x^2) over ZZ has 1 - 3/2*x + O(x^2) over QQ)
+            # (1 - 3*x + O(x^2) over ZZ has 1 - 3/2*x + O(x^2) over QQ).  A constant (4 + O(x^3)) and a
+            # Laurent series keep their ring when the root is in it, as Sage's
             c0 = c0.sqrt() if hasattr(c0, "sqrt") else _sa().sqrt(c0)
             try:
                 R._base(c0)
             except (TypeError, ValueError, ArithmeticError):
                 raise ValueError("unable to take the square root of %s" % self._c[0]) from None
-            return self._over(F).sqrt(prec)
+            r = self._over(F).sqrt(prec)
+            if R._laurent or (self._v == 0 and all(_is_zero(c) for c in self._c[1:])):
+                try:
+                    return R(r)
+                except (TypeError, ValueError, ArithmeticError):
+                    pass
+            return r
         try:
             s0 = R._base(_sa().sqrt(c0) if not hasattr(c0, "sqrt") else c0.sqrt())
         except (TypeError, ValueError):
@@ -2781,17 +2847,12 @@ class Series:
         """
         if isinstance(x, Series):
             zero = not x._c and x._prec is None
-            if not zero and x._R._base is not self._R._base and _kind(self._R._base) and _kind(x._R._base):
-                # over the common coefficient ring (x over RR at a series over QQ is over RR)
-                T = _into_base(self._R._base, x._R._base)
-                if T is None:
-                    raise TypeError("no common coefficient ring of '%r' and '%r'" % (self._R, x._R))
-                if T is not self._R._base:
-                    self = self._over(T)
-                if T is not x._R._base:
-                    x = x._over(T)
+            # (the precision, the valuations and the terms that count are those of f and y, self and x as
+            # given: over a common ring where a coefficient vanishes, 1 + 7*x over ZZ at x + O(x^3) over
+            # GF(7), they would be lost)
+            f, y, v = self, x, x._v
             if self._prec is not None:
-                if self._prec <= 0 and (zero or x._v >= 1):
+                if self._prec <= 0 and (zero or v >= 1):
                     # (no coefficient of self is known, not even the constant: Sage's IndexError)
                     raise IndexError("coefficient not known")
                 if zero:
@@ -2802,32 +2863,46 @@ class Series:
                         from _sage_poly import _qq_coeff
                         return _qq_coeff(c)
                     return c
-                if x._v < 1:
+                if v < 1:
                     raise ValueError("Can only substitute elements of positive valuation")
-            elif x._v < 1 and self._v < 0:
+            elif v < 1 and f._v < 0:
                 raise ValueError("Can only substitute elements of positive valuation")
+            if x._R._base is not self._R._base and _kind(self._R._base) and _kind(x._R._base):
+                # over the common coefficient ring (x over RR at a series over QQ is over RR)
+                T = _into_base(self._R._base, x._R._base)
+                if T is None and self._prec is not None:
+                    raise ValueError("Cannot substitute this value")
+                if T is None:
+                    raise TypeError("no common coefficient ring of '%r' and '%r'" % (self._R, x._R))
+                if T is not self._R._base:
+                    self = self._over(T)
+                if T is not x._R._base:
+                    x = x._over(T)
             p = None
-            w = x._v
+            w = v
             if self._prec is not None:
                 # (self's O(t^P) is O(x^(P w)))
                 p = self._prec * w
-            if x._prec is not None and w >= 1 and self._v >= 0:
+            if x._prec is not None and w >= 1 and f._v >= 0:
                 # (x's O(x^Q) reaches a_k x^k as O(x^(Q + (k - 1) w)), from the
                 # first k >= 1 with a_k != 0; the constant term owes x nothing)
-                ks = [self._v + i for i, c in enumerate(self._c) if self._v + i >= 1 and not _is_zero(c)]
+                ks = [f._v + i for i, c in enumerate(f._c) if f._v + i >= 1 and not _is_zero(c)]
                 if ks:
                     q = x._prec + (min(ks) - 1) * w
                     p = q if p is None else min(p, q)
             # (exact inputs give an exact result: no cutoff at the default
             # precision; negative powers use 1/x)
-            first = self._v if self._v < 0 else 0
-            pw = x.inverse() ** (-first) if first < 0 else Series(x._R, 0, [x._R._one()], None)
+            first = f._v if f._v < 0 else 0
+            if first < 0:
+                pw = y.inverse() ** (-first)
+                pw = pw if x is y else pw._over(x._R._base)
+            else:
+                pw = Series(x._R, 0, [x._R._one()], None)
             res = Series(pw._R, 0, [], p)
-            for k in range(first, self._v + len(self._c)):
-                c = self._coef(k)
-                if not _is_zero(c):
-                    res = res + pw * x._R._base(c)
-                if k + 1 < self._v + len(self._c):
+            for k in range(first, f._v + len(f._c)):
+                if not _is_zero(f._coef(k)):
+                    res = res + pw * x._R._base(self._coef(k))
+                if k + 1 < f._v + len(f._c):
                     pw = pw * x
                 if p is not None and pw._v >= p:
                     break
@@ -2857,21 +2932,63 @@ class Series:
         return s
 
 
+def _embedded(c, F):
+    """The number c in F.  A number field's elements go into AA and QQbar by its embedding
+    (QuadraticField(D): sqrt(D); CyclotomicField(n): exp(2*pi*I/n)); into RR, CC, RDF or CDF
+    only the rational ones, since Sage's rounding of the others is not reproduced."""
+    if type(c).__name__ != "NumberFieldElement" or _number_field(F):
+        return F(c)
+    sa = _sa()
+    try:
+        return F(sa.QQ(c))
+    except (TypeError, ValueError):
+        pass
+    K = c.parent()
+    if _kind(F) != "alg":
+        raise NotImplementedError("the coefficients of a series over %r in %r are not available in sagebrush yet" % (K, F))
+    return F(_algebraic(c))
+
+
+def _algebraic(c):
+    """The number field element c in QQbar by its field's embedding (_embedded)."""
+    K, sa = c.parent(), _sa()
+    if getattr(K, "_cyclotomic_order", None):
+        z = sa.QQbar.zeta(K._cyclotomic_order)
+    elif getattr(K, "_emb", None):
+        z = sa.QQbar(-K.polynomial()[0]).sqrt()
+    else:
+        raise NotImplementedError("%r has no embedding" % (K,))
+    s = sa.QQbar(0)
+    for t in reversed(list(c.list())):
+        s = s * z + sa.QQ(t)
+    return s
+
+
+def _apart(c, d, F):
+    """Whether the image of the number field element c in the floating-point field F differs from d
+    by more than any rounding on the way."""
+    C = _sa().ComplexField((53 if "Double" in type(F).__name__ else F.precision()) + 64)
+    size = 1 + sum(abs(C(_sa().QQ(t))) for t in c.list()) * (1 + abs(C(_algebraic(c.parent().gen())))) ** c.parent().degree()
+    return bool(abs(C(_algebraic(c)) - C(d)) > size / 2 ** (C.precision() - 72))
+
+
 def _eq_embedded(f, g):
-    """f == g without a common ring here: False, but for a series over a number
-    field embedded in the real or complex field of the other's coefficients,
-    which meet there (Sage). The embedding is not available, so only rational
-    coefficients are compared: one that differs, or an irrational one against
-    0, decides, and an irrational one against another number is refused."""
+    """f == g for a series over a number field embedded in the real or complex field of
+    the other's coefficients, where they meet (Sage).  Sage's rounding of an irrational
+    coefficient there is not reproduced, so one that agrees with the other series's to
+    about the working precision is refused; any difference beyond that decides."""
     if not isinstance(g, Series):
-        F = f._known_base(g, "==")
-        g = (LaurentSeriesRing if f._R._laurent else PowerSeriesRing)(F, f._R._name)(g)
+        h = f._nf_series(g)
+        if h is None:
+            F = f._known_base(g, "==")
+            h = (LaurentSeriesRing if f._R._laurent else PowerSeriesRing)(F, f._R._name)(g)
+        g = h
     if f._R._name != g._R._name:
         return False
-    if _kind(f._R._base) == "float":
+    if _kind(f._R._base) in ("float", "alg"):
         f, g = g, f
     K, F = f._R._base, g._R._base
-    if _kind(K) != "nf" or _kind(F) != "float" or _common_base(K, F) is None:
+    if _kind(K) != "nf" or _kind(F) not in ("float", "alg") or _common_base(K, F) is None:
         return False
     ends = [s._prec if s._prec is not None else s._v + len(s._c) for s in (f, g)]
     exact = [s._prec for s in (f, g) if s._prec is not None]
@@ -2881,7 +2998,7 @@ def _eq_embedded(f, g):
         try:
             c = _sa().QQ(c)
         except (TypeError, ValueError):
-            if not d:
+            if not d or _apart(c, d, F):
                 return False
             undecided = True
             continue

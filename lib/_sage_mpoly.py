@@ -259,6 +259,13 @@ class _Dom:
     def _conv(self, x):
         """A raw coefficient from a base ring element (or int/rational)."""
         if self.p is not None:
+            if type(x) is int:
+                return x % self.p
+            if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber", "NumberFieldElement"):
+                # (int() took its integer part)
+                x = _sa().QQ(x)
+            elif _nonintegral_real(x):
+                raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
             if isinstance(x, _F) or type(x).__name__ == "Rational":
                 x = _F(x)
                 return (x.numerator * pow(x.denominator, -1, self.p)) % self.p
@@ -267,6 +274,8 @@ class _Dom:
             return self.base(x)
         if isinstance(x, _F):
             return x
+        if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber", "NumberFieldElement"):
+            x = _sa().QQ(x)
         try:
             return _F(x)
         except (TypeError, ValueError):
@@ -627,6 +636,13 @@ class MPolynomialRing_(_ParentMethods):
             sage: R.<x,y> = QQ[]; R.monomial(2, 1)
             x^2*y
         """
+        if len(exponents) == 1 and isinstance(exponents[0], tuple):
+            exponents = exponents[0]
+        if len(exponents) != self._n:
+            from _sage_rpoly import is_inexact_field
+            if len(exponents) > self._n or not is_inexact_field(self._base):
+                raise TypeError("tuple key must have same length as ngens")
+            exponents = tuple(exponents) + (0,) * (self._n - len(exponents))
         e = tuple(int(e) for e in exponents)
         if any(k < 0 for k in e):
             raise OverflowError("can't convert negative value to unsigned long")
@@ -834,9 +850,10 @@ class MPolynomialRing_(_ParentMethods):
         if isinstance(x, _sage_poly.Polynomial):
             name = x._ring._name
             if name in self._names:
+                cs = _mapped_coefficients(self, x, x._c)
                 i = self._names.index(name)
                 d = {}
-                for k, c in enumerate(x._c):
+                for k, c in enumerate(cs):
                     if c:
                         e = [0] * self._n
                         e[i] = k
@@ -857,6 +874,7 @@ class MPolynomialRing_(_ParentMethods):
                     terms = (((k,), c) for k, c in enumerate(cs) if c)
                     return _lift_named(self, (name,), base, terms, False)
             if name in self._names:
+                cs = _mapped_coefficients(self, x, cs)
                 _admit_conversion(len(cs), self)
                 i = self._names.index(name)
                 d = {}
@@ -886,6 +904,37 @@ class MPolynomialRing_(_ParentMethods):
         if self._base is _sa().ZZ and _F(c).denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return MPolynomial(self, {(0,) * self._n: c})
+
+
+def _mapped_coefficients(R, f, cs):
+    """cs, refused where they have no map: a nonconstant univariate polynomial f with coefficients cs enters an exact ring R in several
+    variables by a map of its base ring: none from real or complex numbers, nor from fractions
+    modulo n."""
+    k = _ring_kind(R._base)
+    if k not in ("ZZ", "QQ", "mod") or len(cs) < 2:
+        return cs
+    if _ring_kind(f.base_ring()) in ("real", "complex", "float"):
+        # (monomials and their sums do enter: x^2 + x has no coefficient to map)
+        if cs[0] or any(c and c != 1 and c != -1 for c in cs):
+            raise TypeError(_NO_MAPPING)
+        return [int(c == 1) - int(c == -1) for c in cs]
+    elif k == "mod" and any(_fractional(c) for c in cs):
+        raise TypeError(_NO_MAPPING)
+    return cs
+
+
+def _fractional(c):
+    """Whether c is a rational number (an element of QQ, AA, QQbar or a number field) and not an integer."""
+    if type(c) is int:
+        return False
+    if isinstance(c, _F):
+        return c.denominator != 1
+    if type(c).__name__ not in ("AlgebraicReal", "AlgebraicNumber") and not (hasattr(c, "parent") and _ring_kind(c.parent()) == "nf"):
+        return False
+    try:
+        return _F(_sa().QQ(c)).denominator != 1
+    except (TypeError, ValueError):
+        return False
 
 
 def _nonintegral_real(x):
@@ -1123,7 +1172,7 @@ def _eval_string(R, s):
         v = eval(s, {"__builtins__": {}}, ns)
     except Exception as e:
         raise TypeError("unable to convert %r into %r" % (s, R))
-    return R(v) if not isinstance(v, MPolynomial) else v
+    return v if isinstance(v, MPolynomial) and v._ring is R else R(v)
 
 
 # ------------------------------------------------------------------ elements
@@ -1658,6 +1707,8 @@ class MPolynomial:
                 return _map_vars(o, R)
             except TypeError:
                 return None
+        if type(o).__name__ == "Series":
+            return None  # (the series decides: read as a number it lost its other terms)
         ff = _sys.modules.get("_sage_ff")
         if ff is not None and isinstance(o, ff.Polynomial_ff) and R._base in (_sa().ZZ, _sa().QQ):
             # (R(o) lifts the coefficients; GF(5)[t] has no canonical map to
@@ -1673,7 +1724,7 @@ class MPolynomial:
         and a rational scalar (x + 1/2 is in QQ[x, y], as in Sage) or a
         polynomial over a larger base; None otherwise."""
         R = self._ring
-        if R._base is not _sa().ZZ:
+        if R._base is not _sa().ZZ or type(o).__name__ == "Series":
             return None
         try:
             if isinstance(o, MPolynomial):
@@ -4395,7 +4446,21 @@ def _min_hitting_set(sets, bound):
 
 
 # the names (before a colon) of Sage's algorithm= for groebner_basis
-_GROEBNER_ALGORITHMS = ("singular", "libsingular", "toy", "macaulay2", "magma", "msolve", "giac", "ginv", "macaulay", "polybori")
+_SINGULAR_ALGORITHMS = ("std", "slimgb", "stdhilb", "groebner")
+_GROEBNER_ALGORITHMS = {"singular": _SINGULAR_ALGORITHMS + ("stdfglm",), "libsingular": _SINGULAR_ALGORITHMS + ("stdfglm",),
+                        "toy": ("buchberger", "buchberger2", "d_basis"), "macaulay2": None, "magma": ("GroebnerBasis",),
+                        "msolve": (), "giac": ("gbasis",), "ginv": None}
+
+
+def _known_groebner_algorithm(name):
+    """Refuse a name that groebner_basis(algorithm=...) does not know: a system, or a system and one
+    of its commands ('libsingular:slimgb')."""
+    system, colon, command = name.partition(":")
+    known = _GROEBNER_ALGORITHMS.get(system.lower() if not colon else system, ())
+    if system.lower() not in _GROEBNER_ALGORITHMS or colon and known is not None and command not in known:
+        if colon and system == "singular":
+            raise TypeError("algorithm %r unknown" % (command,))
+        raise NameError("Algorithm %r unknown" % (command,) if colon and system == "libsingular" else "Algorithm %r unknown." % (name,))
 
 
 def groebner_basis(F, R):
@@ -4687,9 +4752,9 @@ class MPolynomialIdeal:
             sage: len(B), B[-1].degree(), B[0].lm()
             (7, 64, x0)
         """
-        if algorithm and str(algorithm).split(":")[0] not in _GROEBNER_ALGORITHMS:
-            # (an accepted name chooses nothing: the reduced basis is unique)
-            raise NameError("Algorithm %r unknown." % (algorithm,))
+        # (an accepted name chooses nothing: the reduced basis is unique)
+        if algorithm:
+            _known_groebner_algorithm(str(algorithm))
         G = self._groebner()
         # (the zero ideal's basis is [0], as Sage's)
         return G if len(G) else PolynomialSequence(self._ring, [self._ring.zero()])
@@ -6037,6 +6102,41 @@ def FieldIdeal(R):
 _PUSHOUT_CACHE = 8
 
 
+def _exact_meet(k, S):
+    """The common ring of two exact base rings (numbers, residues, number fields), which a quotient
+    over k goes over to; None when there is none or a floating-point field takes part."""
+    from _sage_series import _common_base, _kind
+    if not {_kind(k), _kind(S)} <= {"Z", "Q", "mod", "gf", "nf"}:
+        return None
+    return _common_base(k, S)
+
+
+def _quotient_takes(S, R):
+    """Whether the elements of S coerce into the polynomial ring R under a quotient: numbers by
+    their ring, polynomials by their variables; no symbolic expression, fraction or series."""
+    from _sage_series import _kind, _maps, _names, _poly_parent
+    if S is R or S is R._base or S is float and _ring_kind(R._base) in ("real", "complex"):
+        return True
+    if _poly_parent(S):
+        return set(_names(S)) <= set(R._names) and _quotient_takes(S.base_ring(), R)
+    return _kind(S) is not None and _maps(S, R._base)
+
+
+def _into_quotient(f, R, op=None):
+    """f (a number or a polynomial) as something the polynomial ring R converts: from a number field
+    into a floating-point ring, only what is rational. Otherwise == is False: a float is rational."""
+    P = _sa().parent(f)
+    k = P.base_ring() if isinstance(f, MPolynomial) or hasattr(f, "variable_name") else P
+    if _ring_kind(k) != "nf" or _ring_kind(R._base) not in ("real", "complex"):
+        return f
+    try:
+        return P.change_ring(_sa().QQ)(f) if k is not P else _sa().QQ(f)
+    except (TypeError, ValueError):
+        if op in ("==", "!="):
+            raise TypeError("not equal") from None
+        raise NotImplementedError("numbers of %r in a quotient over %r are not available in sagebrush yet" % (k, R._base)) from None
+
+
 class QuotientRing_:
     """R/I for a multivariate polynomial ring R over a field and an ideal I:
     an element is its normal form modulo I. Division and inverses are not
@@ -6081,6 +6181,18 @@ class QuotientRing_:
                 raise NotImplementedError("quotients of polynomial rings with their variables in different orders do not mix in sagebrush yet")
             return False
         return True
+
+    def _over(self, k):
+        """The quotient by the same generators over the base ring k (this one, when k is its base)."""
+        if k is self._R._base:
+            return self
+        cache = self.__dict__.setdefault("_bases", {})
+        if id(k) not in cache:
+            R = self._R.change_ring(k)
+            while len(cache) >= _PUSHOUT_CACHE:
+                del cache[next(iter(cache))]
+            cache[id(k)] = (k, QuotientRing_(R, R.ideal([R(_into_quotient(g, R)) for g in self._I._gens]), list(self._show._names)))
+        return cache[id(k)][1]
 
     def _maps_to(self, Q):
         """Whether the canonical map R/I -> R/J exists: I inside J."""
@@ -6181,36 +6293,46 @@ class QuotientRingElement:
     def _latex_(self):
         return self._shown()._latex_()
 
-    def _other(self, o, op=None):
-        R = self._Q._R
-        if op != "==" and o is not self and not isinstance(o, int):
-            # arithmetic takes what coerces into the cover ring, not whatever converts (a string, an
-            # element of GF(3) in a quotient over GF(2))
-            if o is None or isinstance(o, str):
-                return None
-            P = _sa().parent(o)
-            try:
-                if not isinstance(o, QuotientRingElement) and not _coerces_into(P, R):
-                    raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._Q, P))
-            except NotImplementedError:
-                pass
-        try:
-            return self._Q(o)
-        except (TypeError, ValueError):
-            return None
-
     def _pair(self, o, op):
-        """(parent, a, b): self and o in a common parent.  An element of
-        another quotient meets self through the canonical quotient map
-        (astra's CORR-3E3-1: it was converted into self's parent, so
-        a + b and b + a differed); with no such map, Sage's TypeError."""
-        if isinstance(o, QuotientRingElement) and o._Q is not self._Q:
-            P = self._Q._common(o._Q)
-            if P is None:
-                raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._Q, o._Q))
-            return P, P._image(self), P._image(o)
-        o = self._other(o, op)
-        return None if o is None else (self._Q, self, o)
+        """(parent, a, b): self and o in a common parent, None when o's type is not one of a ring's
+        elements. An element of another quotient meets self through the canonical quotient map; a
+        number or polynomial over a larger exact ring, or modulo a divisor, takes the quotient to
+        that ring; with no such map, Sage's TypeError."""
+        from _sage_series import _common_base, _kind, _names, _poly_parent
+        Q = self._Q
+        if isinstance(o, int):
+            return Q, self, Q(o)
+        if isinstance(o, QuotientRingElement):
+            S = o._Q
+            P = Q._common(S)
+            if P is not None:
+                return P, P._image(self), P._image(o)
+            C = _common_base(Q._R._base, S._R._base)
+            if C is not None and (C is not Q._R._base or C is not S._R._base):
+                P, T = Q._over(C), S._over(C)
+                return P(_into_quotient(self._f, P._R, op))._pair(T(_into_quotient(o._f, T._R, op)), op)
+        else:
+            S = _sa().parent(o)
+            if op == "==" and (isinstance(o, float) or _ring_kind(S) == "real"):
+                # (an exact number and a float of the same value are equal here)
+                return Q, self, Q(o)
+            poly = _poly_parent(S)
+            if isinstance(S, type) and S is not float or not poly and (hasattr(o, "__len__") or hasattr(o, "nrows")):
+                return None  # (a dict or a list, a vector, a matrix)
+            if _quotient_takes(S, Q._R):
+                return Q, self, Q(_into_quotient(o, Q._R, op) if _kind(S.base_ring() if poly else S) == "nf" else o)
+            C = _exact_meet(Q._R._base, S.base_ring() if poly else S)
+            if op != "==" and C is not None and poly and not set(_names(S)) <= set(Q._R._names):
+                # (Sage's common ring, polynomials in z over the quotient, when S's variables carry
+                # on the quotient's: y, z after x, y)
+                R, V = tuple(Q._R._names), tuple(_names(S))
+                if not any(R[-i:] == V[:i] for i in range(1, len(R) + 1)):
+                    raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, Q, S))
+                raise NotImplementedError("polynomials over a quotient ring are not available in sagebrush yet")
+            if C is not None:
+                Q = Q._over(C)
+                return Q, Q(self._f), Q(o)
+        raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, Q, S))
 
     def __add__(self, o):
         t = self._pair(o, "+")

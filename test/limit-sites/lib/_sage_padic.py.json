@@ -209,6 +209,11 @@
   "owner": "p-adic printing",
   "reason": "the p-adic printing options (print_max_terms, the parent's constructor), as Sage's; not a cap"
  },
+ "lib/_sage_padic.py :: _print_order :: -1 if A._max_terms is None or A._mode != \"series\" else A._max_terms) #0": {
+  "class": "none",
+  "owner": "p-adic numbers",
+  "reason": "the print option print_max_terms as a rank; nothing is refused here"
+ },
  "lib/_sage_padic.py :: _remainder :: def _remainder(x, y, cap): #0": {
   "class": "none",
   "owner": "p-adics",

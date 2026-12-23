@@ -641,16 +641,21 @@ def _capped(x, cap):
 def _pushout(A, B):
     """The parent of a binary operation on elements of A and B (same p):
     a field if either is; between two rings or two fields the larger cap;
-    for parents differing only in printing, B's (as Sage)."""
+    for parents differing only in printing, the one Sage prefers (_print_order), A's in a tie."""
     if A is B:
         return A
     if A._field != B._field:
         return A if A._field else B
     if A._prec != B._prec:
         return A if A._prec > B._prec else B
-    if A._show != B._show and A._mode == B._mode:
-        return A  # (Sage: the left operand's, 1 + 1 is 2 with show_prec=False on the left)
-    return B
+    return B if _print_order(B) < _print_order(A) else A
+
+
+def _print_order(A):
+    """The rank of A's print options in an operation, the smallest first: the mode, signed digits, the
+    separator or alphabet, the number of terms shown (all of them first). show_prec has none."""
+    return (("terse", "series", "val-unit", "digits", "bars").index(A._mode), A._pos, A._sep, A._alphabet or (),
+            -1 if A._max_terms is None or A._mode != "series" else A._max_terms)
 
 
 def _coerces(Y, X):
@@ -743,7 +748,8 @@ class pAdicCappedRelativeElement:
         big = _bigoh_str(p, x.absprec(), latex)
         tail = " + " + big if show == "bigoh" else ""
         if mode in ("digits", "bars"):
-            s = _digits_str(x, mode, P._alphabet, P._sep, show == "dots")
+            ds = x.digits() if P._pos or mode == "digits" else x.balanced_digits()
+            s = _digits_str(x, ds, mode, P._alphabet, P._sep, show == "dots")
             if show == "bigoh" and not x.u:
                 return big
             return s + tail
@@ -1516,8 +1522,8 @@ def _term_str(d, p, e, latex=False):
     return pe if d == 1 else "%d*%s" % (d, pe)
 
 
-def _digits_str(x, mode, alphabet, sep="|", dots=True):
-    """Sage's 'digits' and 'bars' modes.  With dots (show_prec='dots', the default): '...' then the digits
+def _digits_str(x, digits, mode, alphabet, sep="|", dots=True):
+    """Sage's 'digits' and 'bars' modes, digits the pairs (k, d) of x.  With dots (show_prec='dots', the default): '...' then the digits
     of p^k from k = max(A - 1, 0) down to min(v, 0) (A the absolute precision), '?' where k >= A, a point
     before p^-1.  Without: the digits from the leading one that is not 0, and 0 for O(p^A).
 
@@ -1531,7 +1537,7 @@ def _digits_str(x, mode, alphabet, sep="|", dots=True):
     A = x.absprec()
     # (O(p^A) for A <= 0 shows the first known 0, at p^(A - 1): ...?.??0 is O(p^-2))
     v = (A if A > 0 else A - 1) if x.is_zero() else x.v
-    dig = dict(x.digits())
+    dig = dict(digits)
     if dots:
         top = max(A - 1, 0)
     elif x.is_zero():

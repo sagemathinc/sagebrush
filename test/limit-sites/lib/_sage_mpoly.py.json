@@ -124,12 +124,17 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
- "lib/_sage_mpoly.py :: QuotientRingElement._other :: except NotImplementedError: #0": {
+ "lib/_sage_mpoly.py :: QuotientRingElement._pair :: raise NotImplementedError(\"polynomials over a quotient ring are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
+ "lib/_sage_mpoly.py :: QuotientRingElement._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, Q, S)) #0": {
   "class": "none",
   "owner": "multivariate polynomials",
-  "reason": "a question of coercion that a ring does not answer; nothing is refused here"
+  "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
  },
- "lib/_sage_mpoly.py :: QuotientRingElement._other :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, self._Q, P)) #0": {
+ "lib/_sage_mpoly.py :: QuotientRingElement._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, Q, S)) #1": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Sage's own TypeError for operands with no common parent, or its documentation"
@@ -156,6 +161,11 @@
  "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
   "class": "none",
   "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _into_quotient :: raise NotImplementedError(\"numbers of %r in a quotient over %r are not available in sagebrush yet\" % (k, R._base)) from None #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
