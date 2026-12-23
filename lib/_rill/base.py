@@ -1958,6 +1958,8 @@ def _lazy(module, name):
             from .combn import ENTRIES
         elif module == "everyday":
             from .everyday import ENTRIES
+        elif module == "moretext":
+            from .moretext import ENTRIES
         elif module == "runs":
             from .runs import ENTRIES
         elif module == "setops":
@@ -2098,6 +2100,13 @@ combn_ = _lazy("combn", "combn")
 make_names_ = _lazy("everyday", "make.names")
 file_path_ = _lazy("everyday", "file.path")
 modify_list_ = _lazy("everyday", "modifyList")
+# (moretext.py, loaded at the first call)
+casefold_ = _lazy("moretext", "casefold")
+strtrim_ = _lazy("moretext", "strtrim")
+make_unique_ = _lazy("moretext", "make.unique")
+utf8_to_int_ = _lazy("moretext", "utf8ToInt")
+int_to_utf8_ = _lazy("moretext", "intToUtf8")
+capture_output_ = _lazy("moretext", "capture.output")
 # (runs.py, loaded at the first call)
 rle_ = _lazy("runs", "rle")
 inverse_rle_ = _lazy("runs", "inverse.rle")
@@ -2581,6 +2590,12 @@ FORMALS = {
     "combn": Closure("x", "m", "FUN", "simplify", DOTS),
     "make.names": Closure("names", "unique", "allow_"),
     "modifyList": Closure("x", "val", "keep.null"),
+    "casefold": Closure("x", "upper"),
+    "strtrim": Closure("x", "width", required=("x", "width")),
+    "make.unique": Closure("names", "sep", required=("names",)),
+    "utf8ToInt": Closure("x", required=("x",)),
+    "intToUtf8": Closure("x", "multiple", "allow_surrogate_pairs", required=("x",)),
+    "capture.output": Closure(DOTS, "file", "append", "type", "split"),
     "noquote": Closure("obj", "right"),
     "union": Closure("x", "y"),
     "setdiff": Closure("x", "y"),
@@ -2889,6 +2904,12 @@ BUILTINS["combn"] = combn_
 BUILTINS["make.names"] = make_names_
 BUILTINS["file.path"] = file_path_
 BUILTINS["modifyList"] = modify_list_
+BUILTINS["casefold"] = casefold_
+BUILTINS["strtrim"] = strtrim_
+BUILTINS["make.unique"] = make_unique_
+BUILTINS["utf8ToInt"] = utf8_to_int_
+BUILTINS["intToUtf8"] = int_to_utf8_
+BUILTINS["capture.output"] = capture_output_
 BUILTINS["rle"] = rle_
 BUILTINS["inverse.rle"] = inverse_rle_
 BUILTINS["union"] = union_

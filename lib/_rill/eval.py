@@ -48,7 +48,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl",
-                "lengths", "file.path"} | _T_F_DISTRIBUTIONS
+                "lengths", "file.path", "strtrim", "make.unique", "intToUtf8"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
@@ -89,13 +89,14 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
 # (the set functions and noquote read their second argument after the first, or never: onneed.py)
 PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
-                 "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote"}
+                 "make.names", "casefold", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
                "curve", "data", "local", "delayedAssign", "Tailcall", "Exec",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity",
+               "capture.output"} | HELP_FORMS
 # (the same for the plots that leave some arguments unread, plots.py: legend(plot = FALSE) never reads bg)
 DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()

@@ -1,0 +1,2467 @@
+{
+ "cases": [
+  {
+   "id": "to-points-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 97\n"
+  },
+  {
+   "id": "to-points-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]     97     98     99    233  20013 128512\n"
+  },
+  {
+   "id": "to-points-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n"
+  },
+  {
+   "id": "to-points-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-points-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be a character vector of length 1 \n"
+  },
+  {
+   "id": "to-points-6",
+   "status": 0,
+   "stderr": "Warning message:\nIn utf8ToInt(c(\"a\", \"b\")) :\n  argument should be a character vector of length 1\nall but the first element will be ignored\n",
+   "stdout": "[1] 97\n"
+  },
+  {
+   "id": "to-points-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be a character vector of length 1 \n"
+  },
+  {
+   "id": "to-points-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be a character vector of length 1 \n"
+  },
+  {
+   "id": "to-points-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be a character vector of length 1 \n"
+  },
+  {
+   "id": "to-points-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 97 98\n"
+  },
+  {
+   "id": "to-points-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be a character vector of length 1 \n"
+  },
+  {
+   "id": "to-points-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be a character vector of length 1 \n"
+  },
+  {
+   "id": "to-points-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "to-points-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (\"b\") \n"
+  },
+  {
+   "id": "to-points-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (y = \"a\") \n"
+  },
+  {
+   "id": "to-points-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "to-string-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Hi\"\n"
+  },
+  {
+   "id": "to-string-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\" \"i\"\n"
+  },
+  {
+   "id": "to-string-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\" \"i\"\n"
+  },
+  {
+   "id": "to-string-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\" NA  \"i\"\n"
+  },
+  {
+   "id": "to-string-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "to-string-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "to-string-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "to-string-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "to-string-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "to-string-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Hi\"\n"
+  },
+  {
+   "id": "to-string-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\" \"\"  \"i\"\n"
+  },
+  {
+   "id": "to-string-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\\U{10ffff}\"\n"
+  },
+  {
+   "id": "to-string-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"😀\"\n"
+  },
+  {
+   "id": "to-string-19",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(c(55357, 56832), multiple = TRUE, allow_surrogate_pairs = TRUE) :\n  allow_surrogate_pairs = TRUE is incompatible with multiple = TRUE and will be ignored\n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "to-string-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\" NA  NA \n"
+  },
+  {
+   "id": "to-string-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\"\n"
+  },
+  {
+   "id": "to-string-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\"\n"
+  },
+  {
+   "id": "to-string-24",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(\"a\") : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\\001\"\n"
+  },
+  {
+   "id": "to-string-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\" \"I\"\n"
+  },
+  {
+   "id": "to-string-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'x' must be an integer vector \n"
+  },
+  {
+   "id": "to-string-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"HI\"\n"
+  },
+  {
+   "id": "to-string-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'multiple' must be TRUE or FALSE \n"
+  },
+  {
+   "id": "to-string-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'multiple' must be TRUE or FALSE \n"
+  },
+  {
+   "id": "to-string-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\"\n"
+  },
+  {
+   "id": "to-string-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'multiple' must be TRUE or FALSE \n"
+  },
+  {
+   "id": "to-string-33",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(1e+10) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-34",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(Inf) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"H\" \"I\"\n"
+  },
+  {
+   "id": "to-string-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "to-string-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"€😀\"\n"
+  },
+  {
+   "id": "to-string-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"iê\"\n"
+  },
+  {
+   "id": "case-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abc\"\n"
+  },
+  {
+   "id": "case-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ABC\"\n"
+  },
+  {
+   "id": "case-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b \n\"ABC\"    NA \n"
+  },
+  {
+   "id": "case-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abc\"\n"
+  },
+  {
+   "id": "case-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"12\"\n"
+  },
+  {
+   "id": "case-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "case-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "case-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "case-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \n"
+  },
+  {
+   "id": "case-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "case-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "case-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] \"a\"  \"b\" \n"
+  },
+  {
+   "id": "case-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "case-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"1\"\n"
+  },
+  {
+   "id": "case-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "case-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"é\"\n"
+  },
+  {
+   "id": "unique-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\" \"a.2\"\n"
+  },
+  {
+   "id": "unique-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.2\" \"a.1\" \"a.3\"\n"
+  },
+  {
+   "id": "unique-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\" \"a.2\" \"a.3\"\n"
+  },
+  {
+   "id": "unique-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"b\"   \"a_1\"\n"
+  },
+  {
+   "id": "unique-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"a1\"\n"
+  },
+  {
+   "id": "unique-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"    NA     \"a.1\"  \"NA.1\"\n"
+  },
+  {
+   "id": "unique-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "unique-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"   \".1\" \".2\"\n"
+  },
+  {
+   "id": "unique-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n"
+  },
+  {
+   "id": "unique-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'names' must be a character vector \n"
+  },
+  {
+   "id": "unique-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'names' must be a character vector \n"
+  },
+  {
+   "id": "unique-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'names' must be a character vector \n"
+  },
+  {
+   "id": "unique-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'names' must be a character vector \n"
+  },
+  {
+   "id": "unique-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'sep' must be a character string \n"
+  },
+  {
+   "id": "unique-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'sep' must be a character string \n"
+  },
+  {
+   "id": "unique-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'sep' must be a character string \n"
+  },
+  {
+   "id": "unique-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"    \"aNA1\"\n"
+  },
+  {
+   "id": "unique-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'sep' must be a character string \n"
+  },
+  {
+   "id": "unique-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'sep' must be a character string \n"
+  },
+  {
+   "id": "unique-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"names\" is missing, with no default \n"
+  },
+  {
+   "id": "unique-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n"
+  },
+  {
+   "id": "unique-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a-1\"\n"
+  },
+  {
+   "id": "unique-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a-1\"\n"
+  },
+  {
+   "id": "unique-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA\"   NA     \"NA.1\"\n"
+  },
+  {
+   "id": "unique-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"     \"a.2\"   \"a.3\"   \"a.4\"   \"a.1\"   \"a.1.1\"\n"
+  },
+  {
+   "id": "unique-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n"
+  },
+  {
+   "id": "trim-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abc\"\n"
+  },
+  {
+   "id": "trim-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"cde\"\n"
+  },
+  {
+   "id": "trim-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "trim-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a    b \n\"ab\" \"de\" \n"
+  },
+  {
+   "id": "trim-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "trim-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\" NA  \n"
+  },
+  {
+   "id": "trim-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "trim-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "trim-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "trim-13",
+   "status": 0,
+   "stderr": "Warning message:\nIn strtrim(\"abc\", \"x\") : NAs introduced by coercion\n",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"123\"\n"
+  },
+  {
+   "id": "trim-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "trim-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"中\"\n"
+  },
+  {
+   "id": "trim-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"中文\"\n"
+  },
+  {
+   "id": "trim-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"é\"\n"
+  },
+  {
+   "id": "trim-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "trim-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "trim-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"😀\"\n"
+  },
+  {
+   "id": "trim-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] \"ab\" \"de\"\n"
+  },
+  {
+   "id": "trim-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"d\"\n"
+  },
+  {
+   "id": "trim-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"width\" is missing, with no default \n"
+  },
+  {
+   "id": "trim-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "trim-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\tb\"\n"
+  },
+  {
+   "id": "trim-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\nb\"\n"
+  },
+  {
+   "id": "trim-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "trim-33",
+   "status": 0,
+   "stderr": "Warning message:\nIn strtrim(\"abc\", Inf) : NAs introduced by coercion to integer range\n",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"d\"\n"
+  },
+  {
+   "id": "trim-36",
+   "status": 0,
+   "stderr": "Warning message:\nIn strtrim(\"abc\", 1e+10) : NAs introduced by coercion to integer range\n",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TR\"\n"
+  },
+  {
+   "id": "trim-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a​\"\n"
+  },
+  {
+   "id": "trim-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "capture-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] \\\"a\\\"\" \"[1] 2\"    \n"
+  },
+  {
+   "id": "capture-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] 3\n"
+  },
+  {
+   "id": "capture-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "capture-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "capture-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"\"  \"b\"\n"
+  },
+  {
+   "id": "capture-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "capture-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NULL\"\n"
+  },
+  {
+   "id": "capture-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"  a b\" \"1 1 x\" \"2 2 y\"\n"
+  },
+  {
+   "id": "capture-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-14",
+   "status": 0,
+   "stderr": "m\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\" \"[1] 2\" \"[1] 3\"\n"
+  },
+  {
+   "id": "capture-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab[1] 3\"\n"
+  },
+  {
+   "id": "capture-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no \n"
+  },
+  {
+   "id": "capture-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Eafter"
+  },
+  {
+   "id": "capture-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"side\"\n[1] 7\n"
+  },
+  {
+   "id": "capture-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] \\\"[1] 1\\\"\" \"[1] 2\"        \n"
+  },
+  {
+   "id": "capture-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\ncharacter(0)\n"
+  },
+  {
+   "id": "capture-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"     \"[1] \\\"a\\\"\"\n"
+  },
+  {
+   "id": "capture-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1 2 3\"\n"
+  },
+  {
+   "id": "capture-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1 2 3\"\n"
+  },
+  {
+   "id": "capture-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "capture-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "capture-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"List of 1\"   \" $ a: num 1\"\n"
+  },
+  {
+   "id": "capture-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "capture-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1 2 3\"\n"
+  },
+  {
+   "id": "capture-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok"
+  },
+  {
+   "id": "capture-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\" \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "capture-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "capture-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"é\"\n"
+  },
+  {
+   "id": "capture-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a + b\"\n"
+  },
+  {
+   "id": "capture-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] TRUE\" \"NULL\"     \"[1] NA\"  \n"
+  },
+  {
+   "id": "capture-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" [1] \\\"a\\\" \\\"b\\\" \\\"c\\\" \\\"d\\\" \\\"e\\\" \\\"f\\\" \\\"g\\\" \\\"h\\\" \\\"i\\\" \\\"j\\\" \\\"k\\\" \\\"l\\\" \\\"m\\\" \\\"n\\\" \\\"o\\\" \\\"p\\\" \\\"q\\\" \\\"r\\\" \\\"s\\\"\"\n[2] \"[20] \\\"t\\\" \\\"u\\\" \\\"v\\\" \\\"w\\\" \\\"x\\\" \\\"y\\\" \\\"z\\\"\"                                                                        \n"
+  },
+  {
+   "id": "capture-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 3\"\n"
+  },
+  {
+   "id": "capture-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"m\"\n"
+  },
+  {
+   "id": "capture-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "o\n[1] \"m\"\n"
+  },
+  {
+   "id": "capture-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "capture-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “output”, “message” \n"
+  },
+  {
+   "id": "capture-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"          \"[1] \\\"output\\\"\"\n"
+  },
+  {
+   "id": "capture-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'split' argument \n"
+  },
+  {
+   "id": "capture-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type\n[1] \"in\"\n"
+  },
+  {
+   "id": "capture-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\" \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"bc\" \"d\" \n"
+  },
+  {
+   "id": "capture-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\r\" \"b\"  \n"
+  },
+  {
+   "id": "capture-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\tb\\\\\"\n"
+  },
+  {
+   "id": "capture-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<foo>\"\n"
+  },
+  {
+   "id": "capture-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bad \n"
+  },
+  {
+   "id": "capture-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\" \"[1] 2\" \"[1] 3\"\n"
+  },
+  {
+   "id": "capture-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"     \"[1] 2\"     \"[1] 3\"     \"[1] 1 2 3\"\n"
+  },
+  {
+   "id": "capture-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] \\\"[1] 1\\\"\"\n"
+  },
+  {
+   "id": "capture-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"     \"[1] \\\"a\\\"\"\n"
+  },
+  {
+   "id": "capture-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'x' not found \n"
+  },
+  {
+   "id": "capture-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"[1] 1\"\n\n[[2]]\n[1] \"[1] 2\"\n\n"
+  },
+  {
+   "id": "capture-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' not found \n"
+  },
+  {
+   "id": "capture-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"character\"\nNULL\n"
+  },
+  {
+   "id": "capture-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "capture-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "capture-73",
+   "status": 0,
+   "stderr": "x\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NULL\"\n"
+  },
+  {
+   "id": "capture-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "capture-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bye\"   \"[1] 3\"\n"
+  },
+  {
+   "id": "capture-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 4\n"
+  },
+  {
+   "id": "case-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "case-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "case-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \n"
+  },
+  {
+   "id": "case-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "case-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (3) \n"
+  },
+  {
+   "id": "case-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] \"true\"\ncharacter(0)\n"
+  },
+  {
+   "id": "case-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "case-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\"\n"
+  },
+  {
+   "id": "unique-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "unique-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n"
+  },
+  {
+   "id": "unique-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (2) \n"
+  },
+  {
+   "id": "unique-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"   \"a\"   \"b.1\" \"a.1\" \"b.2\"\n"
+  },
+  {
+   "id": "unique-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"     \"a.2\"   \"a.1\"   \"a.1.2\" \"a.1.1\"\n"
+  },
+  {
+   "id": "trim-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n"
+  },
+  {
+   "id": "trim-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\" NA  \n"
+  },
+  {
+   "id": "trim-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] ab\n"
+  },
+  {
+   "id": "trim-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970\"\n"
+  },
+  {
+   "id": "trim-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.5\" \"22.\"\n"
+  },
+  {
+   "id": "trim-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"12\" \"45\"\n"
+  },
+  {
+   "id": "trim-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "trim-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (3) \n"
+  },
+  {
+   "id": "trim-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "to-points-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be a character vector of length 1 \n"
+  },
+  {
+   "id": "to-points-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 65534\n[1] 1114111\n"
+  },
+  {
+   "id": "to-points-19",
+   "status": 0,
+   "stderr": "Warning message:\nIn utf8ToInt(c(\"a\", NA)) :\n  argument should be a character vector of length 1\nall but the first element will be ignored\n",
+   "stdout": "[1] 97\n"
+  },
+  {
+   "id": "to-points-20",
+   "status": 0,
+   "stderr": "Warning message:\nIn utf8ToInt(c(NA, \"a\")) :\n  argument should be a character vector of length 1\nall but the first element will be ignored\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-points-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 33\n"
+  },
+  {
+   "id": "to-string-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\" NA \n"
+  },
+  {
+   "id": "to-string-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'allow_surrogate_pairs' must be TRUE or FALSE \n"
+  },
+  {
+   "id": "to-string-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'allow_surrogate_pairs' must be TRUE or FALSE \n"
+  },
+  {
+   "id": "to-string-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n[1] \"A\"\n[1] \"A\"\n[1] \"A\" \"B\"\n"
+  },
+  {
+   "id": "to-string-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (4) \n"
+  },
+  {
+   "id": "to-string-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"AB\\001\"\n"
+  },
+  {
+   "id": "to-string-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'list' object cannot be coerced to type 'integer' \n"
+  },
+  {
+   "id": "to-string-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "to-string-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot coerce type 'builtin' to vector of type 'integer' \n"
+  },
+  {
+   "id": "to-string-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"\" NA\n[1] 1\n"
+  },
+  {
+   "id": "to-string-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\\ufffe\"\n[1] 65535\n"
+  },
+  {
+   "id": "to-string-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n"
+  },
+  {
+   "id": "to-string-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'x' must be an integer vector \n"
+  },
+  {
+   "id": "to-string-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\\001\\002\\003\"\n[1] \"\\n\\t\\\"\\\\\"\n"
+  },
+  {
+   "id": "capture-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "s \n"
+  },
+  {
+   "id": "capture-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f \n"
+  },
+  {
+   "id": "capture-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "t \n"
+  },
+  {
+   "id": "capture-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “output”, “message” \n"
+  },
+  {
+   "id": "capture-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d \n"
+  },
+  {
+   "id": "capture-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'split' argument \n"
+  },
+  {
+   "id": "capture-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'split' argument \n"
+  },
+  {
+   "id": "capture-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "capture-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot split the message connection \n"
+  },
+  {
+   "id": "capture-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot split the message connection \n"
+  },
+  {
+   "id": "capture-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be of length 1 \n"
+  },
+  {
+   "id": "capture-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be NULL or a character vector \n"
+  },
+  {
+   "id": "capture-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be NULL or a character vector \n"
+  },
+  {
+   "id": "capture-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\ncharacter(0)\n"
+  },
+  {
+   "id": "capture-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “output”, “message” \n"
+  },
+  {
+   "id": "capture-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be of length 1 \n"
+  },
+  {
+   "id": "trim-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"de\"\n"
+  },
+  {
+   "id": "trim-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"de\"\n"
+  },
+  {
+   "id": "trim-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"de\" \"g\"  \"jk\"\n"
+  },
+  {
+   "id": "trim-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-60",
+   "status": 0,
+   "stderr": "Warning message:\nIn strtrim(\"abc\", c(2, 1e+10)) :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'list' object cannot be coerced to type 'integer' \n"
+  },
+  {
+   "id": "trim-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot coerce type 'builtin' to vector of type 'integer' \n"
+  },
+  {
+   "id": "trim-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "trim-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "trim-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'width' argument \n"
+  },
+  {
+   "id": "trim-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "trim-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\001\"\n[1] 2\n"
+  },
+  {
+   "id": "trim-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "trim-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "trim-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "trim-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "trim-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "trim-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "trim-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "trim-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "capture-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d \n"
+  },
+  {
+   "id": "capture-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"in\"\n"
+  },
+  {
+   "id": "capture-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\" \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "capture-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "..1 used in an incorrect context, no ... to look in \n"
+  },
+  {
+   "id": "capture-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 2\"\n"
+  },
+  {
+   "id": "capture-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 0\"\n"
+  },
+  {
+   "id": "capture-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "capture-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"3 \"\n"
+  },
+  {
+   "id": "capture-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f(a = 1)\"\n"
+  },
+  {
+   "id": "capture-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] TRUE\"\n"
+  },
+  {
+   "id": "capture-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "capture-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"aa\"\n"
+  },
+  {
+   "id": "capture-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b\nE\n[1] 1\n"
+  },
+  {
+   "id": "to-string-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-61",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(65, TRUE, TRUE) :\n  allow_surrogate_pairs = TRUE is incompatible with multiple = TRUE and will be ignored\n",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "to-string-62",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(integer(0), TRUE, TRUE) :\n  allow_surrogate_pairs = TRUE is incompatible with multiple = TRUE and will be ignored\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "to-string-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'multiple' must be TRUE or FALSE \n"
+  },
+  {
+   "id": "to-string-64",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(c(65, 1e+10)) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "to-string-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ABC\"\n"
+  },
+  {
+   "id": "to-string-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\" NA  NA \n"
+  },
+  {
+   "id": "to-string-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "to-string-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "to-string-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument 'allow_surrogate_pairs' must be TRUE or FALSE \n"
+  },
+  {
+   "id": "unique-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'names' must be a character vector \n"
+  },
+  {
+   "id": "unique-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA\"   NA     \"NA.1\" \"NA.2\"\n"
+  },
+  {
+   "id": "unique-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA     \"NA.1\" \"NA.2\"\n"
+  },
+  {
+   "id": "unique-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA     \"NA\"   \"NA.2\" \"NA.3\" \"NA.1\"\n"
+  },
+  {
+   "id": "unique-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"    \"a%d1\"\n"
+  },
+  {
+   "id": "unique-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'sep' must be a character string \n"
+  },
+  {
+   "id": "unique-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a_1\"\n"
+  },
+  {
+   "id": "trim-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "trim-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "trim-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "trim-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "trim-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot coerce type 'builtin' to vector of type 'character' \n"
+  },
+  {
+   "id": "trim-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "case-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] A\n"
+  },
+  {
+   "id": "case-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "case-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot coerce type 'builtin' to vector of type 'character' \n"
+  },
+  {
+   "id": "case-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "case-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \n"
+  },
+  {
+   "id": "case-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "case-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "case-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a \n\"q\" \n"
+  },
+  {
+   "id": "case-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  aB   Cd \n\"AB\" \"CD\" \n"
+  },
+  {
+   "id": "to-points-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     aB  Cd\n[1,] 97  67\n[2,] 66 100\n"
+  },
+  {
+   "id": "to-string-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"HIJ\" \"K\"  \n"
+  },
+  {
+   "id": "trim-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$abc\n[1] \"a\"\n\n$def\n[1] \"de\"\n\n"
+  },
+  {
+   "id": "trim-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "trim-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "to-string-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99 98 97\n[1] \"cba\"\n"
+  },
+  {
+   "id": "trim-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bb\"\n"
+  },
+  {
+   "id": "to-points-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "case-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a \nab \n"
+  },
+  {
+   "id": "trim-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a \nab \n"
+  },
+  {
+   "id": "case-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  X   Y  \nr \"a\" \"b\"\n"
+  },
+  {
+   "id": "trim-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  X    Y   \nr \"Ab\" \"Bc\"\n"
+  },
+  {
+   "id": "capture-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\" \"[1] 3\"\n"
+  },
+  {
+   "id": "case-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\" \"B\"\n"
+  },
+  {
+   "id": "capture-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<foo>\"\n"
+  },
+  {
+   "id": "capture-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n"
+  },
+  {
+   "id": "capture-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"FOO \" \"FOO \"\n"
+  },
+  {
+   "id": "capture-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\" \"<foo>\" \"\"     \n"
+  },
+  {
+   "id": "capture-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"     \"[1] \\\"a\\\"\"\n"
+  },
+  {
+   "id": "capture-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "capture-122",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "capture-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "capture-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"[1] 4\"\n"
+  },
+  {
+   "id": "capture-125",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "capture-126",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "capture-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "capture-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 2\"\n"
+  },
+  {
+   "id": "warns-1",
+   "status": 0,
+   "stderr": "Warning message:\nIn utf8ToInt(c(\"a\", \"b\")) :\n  argument should be a character vector of length 1\nall but the first element will be ignored\n",
+   "stdout": "[1] 97\n"
+  },
+  {
+   "id": "warns-2",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(c(55357, 56832), multiple = TRUE, allow_surrogate_pairs = TRUE) :\n  allow_surrogate_pairs = TRUE is incompatible with multiple = TRUE and will be ignored\n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "warns-3",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(\"a\") : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warns-4",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(1e+10) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warns-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn intToUtf8(Inf) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warns-6",
+   "status": 1,
+   "stderr": "Error in strtrim(\"abc\", \"x\") : invalid 'width' argument\nIn addition: Warning message:\nIn strtrim(\"abc\", \"x\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "warns-7",
+   "status": 1,
+   "stderr": "Error in strtrim(\"abc\", Inf) : invalid 'width' argument\nIn addition: Warning message:\nIn strtrim(\"abc\", Inf) : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "warns-8",
+   "status": 1,
+   "stderr": "Error in strtrim(\"abc\", 1e+10) : invalid 'width' argument\nIn addition: Warning message:\nIn strtrim(\"abc\", 1e+10) : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "warns-9",
+   "status": 0,
+   "stderr": "Warning message:\nIn utf8ToInt(c(\"a\", NA)) :\n  argument should be a character vector of length 1\nall but the first element will be ignored\n",
+   "stdout": "[1] 97\n"
+  },
+  {
+   "id": "warns-10",
+   "status": 0,
+   "stderr": "Warning message:\nIn utf8ToInt(c(NA, \"a\")) :\n  argument should be a character vector of length 1\nall but the first element will be ignored\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warns-11",
+   "status": 1,
+   "stderr": "Error in strtrim(\"abc\", c(2, 1e+10)) : invalid 'width' argument\nIn addition: Warning message:\nIn strtrim(\"abc\", c(2, 1e+10)) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "use-1",
+   "status": 0,
+   "stderr": "Warning message:\nw \n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "use-2",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(2) : low\n",
+   "stdout": "[1] \"[1] 2\"\n"
+  },
+  {
+   "id": "use-3",
+   "status": 1,
+   "stderr": "Error in f(2) : none\nCalls: capture.output -> withVisible -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "use-4",
+   "status": 1,
+   "stderr": "Error: no\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "use-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.50    1.75    2.00    4.50    6.00   10.00 \n"
+  },
+  {
+   "id": "use-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "#   id name\n# 1  1    x\n# 2  2   yy\n# 3  3  zzz\n"
+  },
+  {
+   "id": "use-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"step 1 \" \"step 2 \" \"step 3 \"\n"
+  },
+  {
+   "id": "use-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"KHOOR, ZRUOG\"\n[1] \"HELLO, WORLD\"\n"
+  },
+  {
+   "id": "use-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "use-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "appl  |\nfig   |\nbana  |\n"
+  },
+  {
+   "id": "use-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n kept \n"
+  },
+  {
+   "id": "use-12",
+   "status": 1,
+   "stderr": "Error in strtrim(x, -1) : invalid 'width' argument\nCalls: g -> capture.output -> withVisible -> f -> strtrim\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "use-13",
+   "status": 1,
+   "stderr": "Error: deep\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "use-14",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : late\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/everyday/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

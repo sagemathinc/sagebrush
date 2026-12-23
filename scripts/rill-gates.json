@@ -1970,6 +1970,30 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:casefold": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:strtrim": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:make.unique": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:utf8ToInt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:intToUtf8": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:capture.output": {
+   "decision": "internal",
+   "why": "holds what its arguments print and gives it as strings: no host effect of its own"
+  },
   "builtin:modifyList": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
