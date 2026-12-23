@@ -42,6 +42,8 @@ export type Answer = { state: "none" | "out" } | { state: "in"; id: string };
 type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
   /** whose hosts these are, asked or known; still being asked; the account this tab knows itself to be; the storage's owner as the page loaded */
   owner?: Promise<Whose>; asking?: boolean; me?: string; loaded?: string;
+  /** who the site last said is signed in, also while the hosts here can't be made theirs yet (the old key's deletion) */
+  said?: string;
   /** the last word of another tab's that was heard (it comes twice, by the channel and by the storage) */
   word?: string };
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
@@ -69,7 +71,7 @@ export const linkEpoch = (): number => links.epoch;
 function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
   links.epoch++;
   // (what this tab knew of who is signed in may be over: asked again at the next use)
-  if (why === "signed out") { links.me = undefined; if (!links.asking) links.owner = undefined; }
+  if (why === "signed out") { links.me = links.said = undefined; if (!links.asking) links.owner = undefined; }
   // (the latest write first: a key goes only once the record made with it has. A moment later, for this tab may hear of
   //  the sign-out before its own view of the storage has: a list written from the old view would bring records back)
   const undo = links.undo.splice(0).reverse();
@@ -86,9 +88,9 @@ function heard(word: unknown) {
   const id = /^other \S+ (.*)$/s.exec(String(word))?.[1];
   // (this tab's own account, and this tab already knows it: what's here is that person's)
   if (id && id === links.me) return;
-  // (nobody's in particular (ownerLeft), or still being asked: the answer says whose this tab is. Else it's somebody
-  //  else's, left open)
-  dropLinks(true, id === "" || (id !== undefined && links.asking) ? "other" : "signed out");
+  // (nobody's in particular (ownerLeft), or still being asked: the answer says whose this tab is; or it's who the site
+  //  told this tab too, so a link they're asked about here is their own. Else it's somebody else's, left open)
+  dropLinks(true, id === "" || (id !== undefined && (links.asking || id === links.said)) ? "other" : "signed out");
 }
 
 function listen() {
@@ -203,6 +205,7 @@ async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Pro
     // (this tab was somebody else's a moment ago: what they had open goes)
     if (me && id && id !== me) { const was = stamp(); dropLinks(false); if (at === was) at = stamp(); }
     me = id || me;
+    if (a.state !== "none") links.said = id || undefined;
     if (stamp() === at) {
       if (!id) { if (a.state === "out") links.me = undefined; return a.state === "out" ? "out" : "none"; }
       const r = await ownerSeen(id, at);

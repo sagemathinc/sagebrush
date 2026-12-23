@@ -355,10 +355,23 @@ try {
     {
       const K = await fresh("acct-1"); acct = "acct-1"; await K.ev(`h.publicKey()`); await K.ev(`h.hold()`);
       acct = "acct-2"; const P = await B.tab(); await go(P, pairingUrl(site, H.pairing().query)); await seen(P, `!!${YES}`, 5000); await P.ev(`${YES}.click()`);
-      ok(await seen(P, `/couldn't make sure whose/.test(document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")?.textContent ?? "")`, 8000) && (await owner(P)) === "acct-1", "E-10: the last person's key can't be deleted yet: nothing is paired, and the hosts aren't the new person's", await owner(P));
+      ok(await seen(P, `/couldn't make sure whose/.test(document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")?.textContent ?? "")`, 20_000) && (await owner(P)) === "acct-1", "E-10: the last person's key can't be deleted yet: nothing is paired, and the hosts aren't the new person's", await owner(P));
+      // (another tab says the same account is signed in now, as this one has stopped asking for the moment: no sign-out)
+      const tells = (word) => K.ev(`(new BroadcastChannel("sagebrush-hosts-forget").postMessage(${JSON.stringify(word)}), true)`);
+      await P.ev(`(document.getElementById("toast").textContent = "", true)`); await tells("other 1-0.1 acct-2");
+      ok(!(await until(() => P.ev(`!${YES}`), 1000)) && (await P.ev(`document.getElementById("toast").textContent`)) === "", "E-10: …another tab of the new person's says so too: their link stays", await P.ev(`document.getElementById("toast").textContent`));
       await K.ev(`h.release()`); await P.ev(`${YES}.click()`);
       ok(await seen(P, `h.records().length === 1 && localStorage.getItem("sb-hosts-owner") === "acct-2"`, 10_000), "E-10: …tried again once it can: they are, and it's paired", await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
       await P.ev(`h.forget()`);
+      // (…but a third person's name, or a sign-out, takes a link of the person's before)
+      await K.ev(`h.resetKey()`); await K.ev(`localStorage.setItem("sb-hosts-owner", "acct-1")`); await K.ev(`h.publicKey()`);
+      for (const [n, word, what] of [[2, "other 2-0.2 acct-3", "somebody else is signed in now"], [3, "forget 3-0.3", "a sign-out"]]) {
+        await K.ev(`h.hold()`); const T = await B.tab(); await go(T, pairingUrl(site, H.pairing().query)); await seen(T, `!!${YES}`, 5000); await T.ev(`${YES}.click()`);
+        const had = await seen(T, `/couldn't make sure whose/.test(document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")?.textContent ?? "")`, 20_000);
+        await tells(word);
+        ok(had && await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 3000), `E-10: …told there ${n === 2 ? "that " : "was "}${what}: the link goes`);
+        await K.ev(`h.release()`);
+      }
     }
     meAnswer = null; acct = "acct-1"; signedIn = false;
   }
