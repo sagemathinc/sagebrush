@@ -1824,6 +1824,21 @@
    "class": "r-inexact",
    "reason": "c(1e308, 5e-324, 1, 2): R's sd() is Inf and cor(x, x) NaN; Rill's are the doubles nearest to the exact values (design/rill.md section 14, cor)",
    "sha256": "03c684d9526a18573a0d3444fffdbf2433e16b785fde8eb094ac8cb13dbeb3ae"
+  },
+  "rill-tests/distributions/test_13.R#d13-tie-inexact": {
+   "class": "r-inexact",
+   "reason": "P(X <= 0) and P(X > 1) are exactly halfway between two doubles, so the even one (Rill's); R's own pbinom gives the odd one for both, and its quantile is one step up",
+   "sha256": "ccb2eca369c67de3e579c4c12606e40c8d153550da2221232ae748c25ad5a8b6"
+  },
+  "rill-tests/distributions/test_13.R#d13-subnormal-tie": {
+   "class": "r-inexact",
+   "reason": "every tail is exactly 2^-1075, halfway between 0 and 2^-1074, so 0 as a double and below p; R's own tail rounds up here, but down for sizes 25 and 43 (d7-subnormal-p)",
+   "sha256": "d3ae62c51f4ae827ebbffc937c51afbc292e54572dfdf953f9e7e65027be5230"
+  },
+  "rill-tests/distributions/test_13.R#d13-subnormal-pois": {
+   "class": "r-inexact",
+   "reason": "P(X > 1) is 60.5 (1 - 2^-533) times 2^-1074, so 60 as a double and below p; R's quantile is one step up",
+   "sha256": "1ca20bd3bb59a21aa24f379c6c77d4850fe626a7224f443d458a18ba1c9daa4b"
   }
  },
  "format": 1
