@@ -10,7 +10,8 @@ __all__ = ["b64encode", "b64decode", "standard_b64encode", "standard_b64decode",
 def _bytes(s):
     if isinstance(s, str):
         return s.encode("ascii")
-    return bytes(s)
+    # (its contents, not what a subclass's __bytes__ gives)
+    return bytes(memoryview(s))
 
 
 def b64encode(s, altchars=None):
