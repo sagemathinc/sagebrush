@@ -270,6 +270,7 @@
   "Coercion": "> f := Coercion(Integers(), Rationals());\n> f;\nMapping from: Integer Ring to Rational Field\n> f(3);\n3",
   "Coercion(Str, Str)": "> Coercion(Integers(), GF(7))(10);\n3",
   "Stabiliser": "> #Stabiliser(Sym(6), 2);\n120",
-  "Stabiliser(GrpPerm, RngIntElt)": "> #Stabiliser(Alt(5), 5);\n12"
+  "Stabiliser(GrpPerm, RngIntElt)": "> #Stabiliser(Alt(5), 5);\n12",
+  "Multiplicity": "> Multiplicity({* 1, 1, 2 *}, 1);\n2"
  }
 }
