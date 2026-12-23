@@ -689,27 +689,33 @@ def _plot_factor(sess, call, args):
 
 
 def _factor_boxes(sess, call, x, y, args, xname, yname, formula=False):
-    """The axes' names go with their variables: horizontal = TRUE swaps them. So do a formula's xlab and ylab; those
-    of plot(x, y) stay with their axes. NULL is no label (all R 4.5.3)."""
-    args = _box_dots(sess, call, args)
-    _refuse(args, "plot")
-    horiz = _yes(args, "horizontal", "plot", False)
-    names = {"xlab": xname, "ylab": yname}
-    given = {n: _string1(_arg(args, n), "plot(%s =)" % n) or "" for n in names if _arg(args, n) is not MISSING}
-    if formula:
-        names.update(given)
-    if horiz:
-        names = {"xlab": names["ylab"], "ylab": names["xlab"]}
-    if not formula:
-        names.update(given)
-    args = _without(args, "xlab", "ylab") + [(n, _cv(v)) for n, v in names.items()]
-    _only(args, ("xlab", "ylab", "ylim", "main", "col", "border", "horizontal", "range", "outline", "names",
-                 "subset"), "plot.factor")
-    if not isinstance(y, RVector) or y.type not in ("integer", "double") or (y.attrs and set(y.attrs) - {"names"}):
-        raise NotSupported("plot() of a factor with this response")
-    with mem.reserve(len(x.data), "double", (len(x.data), "integer"), (len(x.attrs["levels"].data) * 12, "double")):
-        return _under(["plot", "plot.factor", "boxplot", "boxplot.formula"], ["boxplot", "boxplot.default"],
-                      lambda: _boxplot(sess, call, args, _grouped_boxes(y, x, args)))
+    """plot(x, y) of a factor x and numbers y, and plot(y ~ x) (formula): boxplot()'s boxes of y for each level of x, and
+    its list of statistics (?plot.factor: "For numeric y a boxplot is used"). xname and yname label the axes."""
+    from .factors import is_factor
+    if not isinstance(y, RVector) or y.type not in ("integer", "double") or is_factor(y):
+        # (a factor y is a spineplot, ?plot.factor; logicals and strings are plot.default's points in R 4.5.3)
+        raise NotSupported("plot() of a factor and a response that isn't numeric")
+    for n, v in args:
+        if not n:
+            raise NotSupported("plot() of a factor with more unnamed arguments")
+        if n in ("data", "na.action", "drop", "sep", "lex.order"):
+            # (boxplot()'s formula method reads these: plot(f, y, drop = TRUE) has no box for an empty level, R 4.5.3)
+            raise NotSupported("plot(%s =) of a factor" % n)
+    if len(x.data) != len(y.data):
+        raise _error("variable lengths differ (found for '%s')" % xname)  # (R 4.5.3, also when one length divides the other)
+    groups = _grouped_boxes(y, x, args)
+    # (legend.text labels "the case of a factor y", ?plot.factor)
+    rest = _without(args, "subset", "legend.text", "xlab", "ylab")
+    flat = _arg(args, "horizontal")
+    flat = isinstance(flat, RVector) and len(flat.data) == 1 and flat.data[0] in (True, 1)
+    # horizontal = TRUE puts the groups on the vertical axis, and the names go with them. An xlab or ylab given stays with
+    # its axis in plot(f, y), but goes with the groups or the numbers in plot(y ~ f) (read from the text in R 4.5.3's
+    # pdf(); NULL is no label).
+    across, along = (("ylab", "xlab") if flat else ("xlab", "ylab"))
+    for own, page_axis, name in (("xlab", across, xname), ("ylab", along, yname)):
+        given = _arg(args, own if formula else page_axis)
+        rest.append((page_axis, _cv(name) if given is MISSING else given))
+    return _boxplot(sess, call, rest, groups)
 
 
 def _plot_formula(sess, call, args):
@@ -745,7 +751,8 @@ def _plot_formula(sess, call, args):
             if subset is not MISSING:
                 # (subset = NULL keeps no row, R 4.5.3)
                 rows = [] if subset is NULL else _formula_rows(len(x.data), args)
-                x, y = (RVector(v.type, [v.data[i] for i in rows]) for v in (x, y))
+                # (None: a row of missing values, which breaks a line and counts in plot(y ~ y)'s index, R 4.5.3)
+                x, y = (RVector(v.type, [None if i is None else v.data[i] for i in rows]) for v in (x, y))
             alone = predictor.name == lhs.name
             # (y ~ y is one variable: drawn against its index, R 4.5.3)
             if alone:

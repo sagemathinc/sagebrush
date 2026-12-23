@@ -3330,200 +3330,337 @@ def _bar_fills(args, call, shape):
     return _fills(args, "barplot", call, len(v.data) if isinstance(v, RVector) else 1)
 
 
-# (boxplot.default's formals other than x and ..., and the formula method's data and subset: every other named
-# argument goes to the drawing (?boxplot: "graphical parameters"), never a group of its own, R 4.5.3)
-_BOX_FORMALS = ("range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col", "log", "pars",
-                "ann", "horizontal", "add", "at", "data", "subset", "na.action", "drop", "sep", "lex.order")
+# (boxplot.default's own arguments, ?boxplot's usage. Any other named argument leaves the groups without names, _box_groups)
+_BOX_FORMALS = ("x", "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col", "log", "pars",
+                "ann", "horizontal", "add", "at")
 
-
-# (what boxplot() draws with; and the arguments whose default is accepted, though nothing else is)
-_BOX_DRAWN = ("x", "range", "outline", "names", "plot", "border", "col", "log", "horizontal", "data", "subset",
-              "main", "xlab", "ylab", "xlim", "ylim", "at", "add", "notch")
+# (what _boxplot and _draw_boxes read)
+_BOX_DRAWN = ("range", "notch", "outline", "names", "plot", "border", "col", "log", "horizontal", "add", "at",
+              "main", "xlab", "ylab", "xlim", "ylim")
+# (arguments that can only be given as what they are by default: ?boxplot's usage has varwidth = FALSE and ann = !add,
+# whose TRUE names the axes, and axes are drawn unless axes = FALSE; boxplot-option-defaults)
 _BOX_DEFAULTS = {"varwidth": False, "ann": True, "axes": True}
+# (the entries of pars that are drawn; R ignores others there that work as arguments: with pars = list(horizontal =
+# TRUE), at = 4 or outline = FALSE the window is the usual one, so they are refused by name, never drawn)
 _BOX_PARS = ("main", "xlab", "ylab", "xlim", "ylim")
 def _box_drawable(args, named=False):
-    """Refuse what boxplot() would draw without: every option it doesn't implement, rather than a plot that
-    silently ignores it (R 4.5.3: yaxs = "i" changes the limits). The arguments with pars' elements added, each
-    where the call doesn't give it itself (R 4.5.3: boxplot(1:3, ylim = c(0, 5), pars = list(ylim = c(0, 10)))
-    draws 0 to 5)."""
-    pars = _arg(args, "pars")
-    if pars not in (MISSING, NULL):
-        nm = pars.attrs.get("names") if pars.attrs else None
-        for n, v in zip(nm.data if nm is not None else [None] * len(pars.data), pars.data):
-            if n not in _BOX_PARS:
-                raise NotSupported("boxplot(pars =) with %s" % (n or "an unnamed element"))
-            # (the formula method gives xlab and ylab itself, so pars' aren't used, R 4.5.3)
-            if _arg(args, n) is MISSING and not (named and n in ("xlab", "ylab")):
-                args = args + [(n, v)]
-        args = [(n, v) for n, v in args if n != "pars"]
+    """The arguments a drawn boxplot() has, the entries of pars among them; NotSupported, by name, for one that Rill
+    doesn't draw. named: a formula's or a factor's boxes, whose axes have their names already."""
+    out, pars = [], NULL
     for n, v in args:
-        if n is None or n in _BOX_DRAWN or v is MISSING or v is NULL:
+        if v is MISSING:
             continue
-        if n in _BOX_DEFAULTS and isinstance(v, RVector) and v.type == "logical" and v.data == [_BOX_DEFAULTS[n]]:
-            continue
-        raise NotSupported("boxplot(%s =)" % n)
-    return args
-
-
-def _in_formula(sess, call, x, expr, fn, data=None, scope=None, here=False):
-    """expr, read as the formula x's model frame reads it (R 4.5.3): in the data frame's columns (scope), then where
-    the formula was made. That is here for a formula written in the call, else the global environment for one made
-    there; Rill doesn't keep any other, so a variable data hasn't is refused then. here: an argument that is read
-    where the call is, whatever the formula's environment."""
-    from .formula import GLOBAL_ENV
-    from .eval import _Promise
-    env = x.attrs.get(".Environment", GLOBAL_ENV)
-    names = data.attrs["names"].data if isinstance(data, RList) and data.attrs and "names" in data.attrs else []
-    here = here or any(isinstance(a, Lang) and ".Environment" not in (a.attrs or {}) and a.fn == x.fn
-                       and a.args == x.args for _, a in call.args)
-    todo = [expr]
-    while todo:
-        e = todo.pop()
-        if isinstance(e, Lang):
-            todo.extend(a for _, a in e.args)
-            if not isinstance(e.fn, Sym):
-                todo.append(e.fn)
-        elif isinstance(e, Sym) and e.name not in names:
-            if not here and env is not GLOBAL_ENV:
-                raise NotSupported("%s() of a formula made elsewhere, with variables data doesn't have" % fn)
-            if here and scope is not None and sess.frame is not None:
-                # (an argument of the function around: its own expression isn't read in the data)
-                v, _ = sess._binding(e.name, sess.frame)
-                if isinstance(v, _Promise):
-                    sess.evaluate(v)
-    saved = sess.frame, sess.scopes, sess.data_columns
-    if not here and env is GLOBAL_ENV:
-        sess.frame, sess.scopes, sess.data_columns = None, [], None
-    else:
-        sess.scopes = list(sess.scopes)
-    if scope is not None:
-        sess.scopes.append((scope, len(sess.stacks)))
-    try:
-        return sess.evaluate(expr)
-    finally:
-        sess.frame, sess.scopes, sess.data_columns = saved
-
-
-def _formula_var(sess, call, x, data, name, fn):
-    if isinstance(data, RList):
-        names = data.attrs["names"].data if data.attrs and "names" in data.attrs else []
-        if name in names:
-            return data.data[names.index(name)]
-    elif data not in (MISSING, NULL):
-        raise NotSupported("a formula with data other than a list or data frame")
-    return _in_formula(sess, call, x, Sym(name), fn)
-
-
-def _formula_rows(n, args):
-    rows = range(n)
-    subset = _arg(args, "subset")
-    if subset not in (MISSING, NULL):
-        if isinstance(subset, RVector) and subset.type == "logical" and subset.data and not subset.attrs:
-            keep = [subset.data[i % len(subset.data)] for i in rows]
-            if any(e is None for e in keep):
-                raise NotSupported("a formula subset with NA")
-            rows = [i for i in rows if keep[i]]
-        elif isinstance(subset, RVector) and subset.type in ("integer", "double") and not subset.attrs and all(
-                e is not None and e == e and float(e).is_integer() and 1 <= e <= n for e in subset.data):
-            rows = [int(e) - 1 for e in subset.data]
+        if n == "pars":
+            pars = v
+        elif n in _BOX_DEFAULTS:
+            if _yes(args, n, "boxplot", None) is not _BOX_DEFAULTS[n]:
+                raise NotSupported("boxplot(%s = %s)" % (n, "FALSE" if _BOX_DEFAULTS[n] else "TRUE"))
+        elif n == "width" and v is NULL:
+            pass  # (the default, ?boxplot)
+        elif n in _BOX_DRAWN:
+            out.append((n, v))
         else:
-            raise NotSupported("a formula subset of this kind of value")
-    return rows
-
-
-def _grouped_boxes(y, g, args):
-    ys, ynames = _numbers_named(y, "boxplot()")
-    from .factors import is_factor, levels_of, _sorted_unique
-    from .base import coerce_elt
-    if not (is_factor(g) or (isinstance(g, RVector) and g.type in ("character", "logical", "integer", "double")
-                              and not (g.attrs and set(g.attrs) - {"names"}))):
-        raise NotSupported("boxplot() grouped by this kind of value")
-    if len(g.data) != len(ys):
-        raise NotSupported("boxplot() of a formula whose variables differ in length")
-    rows = _formula_rows(len(ys), args)
-    if is_factor(g):
-        levels = list(levels_of(g))
-        codes = [None if e is None else e - 1 for e in g.data]
-    else:
-        # (factor(g)'s levels, of the rows kept that have a value: strings in R's collation, numbers and logicals by
-        # value; a group with missing values only has no box, where a factor's level keeps its place, R 4.5.3)
-        levels = _sorted_unique(RVector(g.type, [g.data[i] for i in rows if ys[i] is not None and ys[i] == ys[i]]))
-        index = {lev: k for k, lev in enumerate(levels)}
-        codes = [None if e is None or (g.type == "double" and e != e) else index.get(coerce_elt(e, g.type, "character"))
-                 for e in g.data]
-    groups = [(lev, [], None if ynames is None else []) for lev in levels]
-    for i in rows:
-        if codes[i] is not None:
-            _, values, names = groups[codes[i]]
-            values.append(ys[i])
-            if names is not None:
-                names.append(ynames[i])
-    return groups
-
-
-def _box_dots(sess, call, args, scoped=("subset",), fn="boxplot"):
-    """boxplot()'s `...` arrive unevaluated (eval.LAZY_DOTS): a formula's subset is evaluated with the data frame's
-    columns first, as the formula method's model frame does (R 4.5.3: y <- 1:4; d <- data.frame(y = y + 2, ...);
-    boxplot(y ~ g, data = d, subset = y > 2) keeps d's rows where d$y > 2); every other one in the call's order.
-    One that a wrapper's own `...` pass on is read where the wrapper was called, never in the data."""
-    from .eval import LazyArg, _Promise, force_arg
-    from .formula import is_formula
-    x = _arg(args, "x")
-    data = _arg(args, "data")
-    forced = None
-    if is_formula(x) and data in (MISSING, NULL):
-        # (the formula method's data, given by position: forced once, before subset needs it)
-        rest = [v for n, v in args if n is None and v is not MISSING]
-        if rest and isinstance(rest[0], LazyArg):
-            forced = rest[0]
-            data = force_arg(sess, forced)
-        elif rest:
-            data = rest[0]
-    out = []
-    for name, v in args:
-        if v is forced and forced is not None:
-            v = data
-        elif isinstance(v, LazyArg):
-            if name in scoped and is_formula(x) and not isinstance(v.expr, _Promise):
-                from .withdata import _scope
-                scope = _scope(data) if isinstance(data, RList) else None
-                if isinstance(scope, dict):
-                    sess.note_bindings(scope)
-                v = _in_formula(sess, call, x, v.expr, fn, data, scope, name != "subset")
-            else:
-                v = force_arg(sess, v)
-        out.append((name, v))
+            raise NotSupported("boxplot(%s =)" % n if n else "boxplot() with more unnamed arguments")
+    if pars is NULL:
+        return out  # (pars = NULL draws as without pars, R 4.5.3)
+    if not isinstance(pars, RList) or pars.attrs and set(pars.attrs) - {"names"}:
+        raise NotSupported("boxplot(pars =) other than a list")
+    names = list(pars.attrs["names"].data) if pars.attrs and "names" in pars.attrs else [None] * len(pars.data)
+    given = {n for n, _ in out}
+    for i, (n, v) in enumerate(zip(names, pars.data)):
+        if n not in _BOX_PARS:
+            raise NotSupported("boxplot(pars =) with %s" % (n or "an unnamed entry"))
+        if n in names[:i]:
+            raise NotSupported("boxplot(pars =) with %s twice" % n)
+        # (?boxplot: the arguments given "override those in pars": boxplot-pars-both, and ylim = NULL does too, R 4.5.3.
+        # A formula's axis names are arguments: read from the text in R's pdf(), boxplot-pars-label)
+        if n not in given and not (named and n in ("xlab", "ylab")):
+            out.append((n, v))
     return out
 
 
-def _formula_method_args(sess, call, args, fn="boxplot"):
-    """boxplot()'s arguments, with the formula method's formula and data (its formals before ..., so shortened names
-    match too, R 4.5.3: boxplot(form = y ~ g, dat = d)) under x and data, evaluated: they arrive unevaluated among
-    the `...`, and subset is to be found in the data. R dispatches on the first argument alone: after data =, or if
-    it isn't a formula, boxplot.default has no x."""
+def _own_formula(call, x):
+    """Whether the formula x is written in the call itself, boxplot(y ~ g), so that its environment is the one the call
+    runs in. (Evaluating `~` keeps the list of its operands, formula.tilde, which no other formula has.)"""
+    return any(isinstance(e, Lang) and e.attrs is None and isinstance(e.fn, Sym) and e.fn.name == "~"
+               and e.args is x.args for _, e in call.args)
+
+
+def _data_scope(data, fn):
+    """The variables of data = as a dict by name (the first of a repeated name), None without data."""
+    from .withdata import _scope
+    if data is MISSING or data is NULL:
+        return None
+    if isinstance(data, RVector) and "dim" not in (data.attrs or ()):
+        # (R 4.5.3, for 1:3, 3, "a" and FALSE)
+        raise _error("'data' must be a data.frame, environment, or list")
+    from .frames import is_df
+    if not isinstance(data, RList) or data.attrs and set(data.attrs) - {"names"} and not is_df(data):
+        raise NotSupported("%s() of a formula with data = of this kind" % fn)
+    if not is_df(data) and (any(not isinstance(v, RVector) or "dim" in (v.attrs or ()) for v in data.data)
+                            or len({len(v.data) for v in data.data}) > 1):
+        # (R makes a data frame of the list: elements of 3 and 2 values are an error, one value is recycled)
+        raise NotSupported("%s() of a formula with data = a list of other than vectors of one length" % fn)
+    return _scope(data)
+
+
+def _only_data(sess, expr, scope):
+    """Whether expr can be evaluated without its environment: every variable is in scope, and it calls Rill's own
+    functions only, none of them redefined where Rill can see it."""
+    todo = [expr]
+    while todo:
+        e = todo.pop()
+        if isinstance(e, Sym):
+            if scope is None or e.name not in scope:
+                return False
+        elif isinstance(e, Lang):
+            name = e.fn.name if isinstance(e.fn, Sym) else None
+            if name is None or name in ("function", "~", "<-", "=", "<<-", "quote", "{") or name not in sess.builtins \
+                    and name not in ("(", "&&", "||", "if") or sess._binding(name, sess.frame)[0] is not None:
+                return False
+            todo.extend(a for _, a in e.args)
+        elif not isinstance(e, RVector) and e is not NULL:
+            return False
+    return True
+
+
+def _in_formula(sess, call, x, expr, fn, data=None, scope=None, here=False):
+    """The value of expr, an expression in fn's call with the formula x: among the variables of data first (or in
+    scope, those of _data_scope(data)), then in the formula's own environment; here: in the calling function's instead,
+    where plot() looks (?plot.formula: "evaluated in data enclosed in parent.frame()"; R 4.5.3 has boxplot() take k in
+    subset = y > k from the formula's environment, plot() the calling function's, for one formula passed to both:
+    boxplot-formula-passed-subset)."""
+    from .eval import _LoopJump, _Promise, LazyArg
+    from .formula import GLOBAL_ENV
+    if isinstance(expr, LazyArg):
+        expr = expr.expr
+    if scope is None and data is not None:
+        scope = _data_scope(data, fn)
+    own = here or _own_formula(call, x)
+    held = sess.frame, sess.scopes, sess.data_columns, sess.visible
+    if isinstance(expr, _Promise):
+        # (an argument the calling function was given in its `...`: a constant, or else evaluated where it was written,
+        # without the data, boxplot-forwarded-subset, plot-forwarded-ylim. A formula from elsewhere can't see that
+        # `...`: R 4.5.3 stops with "..2 used in an incorrect context", boxplot(..., subset = 1:3) too)
+        if not own and not isinstance(expr.expr, RVector):
+            raise NotSupported("%s() of a formula from outside the function with subset = passed through ..." % fn)
+        scope = None
+    elif not own:
+        if x.attrs.get(".Environment") is GLOBAL_ENV:
+            sess.frame, sess.scopes, sess.data_columns = None, [], None
+        elif not _only_data(sess, expr, scope):
+            # (boxplot-formula-environment-values: Rill's formulas don't keep a function's environment)
+            raise NotSupported("%s() of a formula made in another function, with variables that aren't in data =" % fn)
+    try:
+        if scope is not None:
+            # (a copy: an assignment in one argument isn't seen in the next)
+            scope = dict(scope)
+            sess.note_bindings(scope)
+            sess.scopes = sess.scopes + [(scope, len(sess.stacks))]
+        value = sess.evaluate(expr)
+    except _LoopJump:
+        raise NotSupported("break or next in an argument of %s()" % fn)
+    except RError as err:
+        if err.call is None:
+            # (R's header names a call of its own code there: none is shown, plot-forwarded-missing-variable)
+            err.call = PLAIN
+        raise
+    finally:
+        sess.frame, sess.scopes, sess.data_columns, sess.visible = held
+    return value
+
+
+def _formula_var(sess, call, x, data, name, fn):
+    """The variable name of the formula x in fn's call: a column of data, else one of the formula's environment."""
+    from .values import RBuiltin, RClosure
+    from .withdata import PRIMITIVES
+    scope = _data_scope(data, fn)
+
+    def read(name):
+        v = _in_formula(sess, call, x, sym(name), fn, scope=scope)
+        kind = "NULL" if v is NULL else "list" if isinstance(v, RList) else "closure" if isinstance(v, RClosure) \
+            else ("builtin" if v.name in PRIMITIVES else "closure") if isinstance(v, RBuiltin) else None
+        if kind:
+            raise _error("invalid type (%s) for variable '%s'" % (kind, name))  # (R 4.5.3, for each of these)
+        if not isinstance(v, RVector):
+            raise NotSupported("%s() of a formula with this kind of variable" % fn)
+        return v
+    v = read(name)
+    first, last = x.args[0][1], x.args[-1][1]
+    if isinstance(first, Sym) and first.name != name and isinstance(last, Sym) and last.name == name \
+            and len(read(first.name).data) != len(v.data):
+        raise _error("variable lengths differ (found for '%s')" % name)  # (R 4.5.3, boxplot() and plot())
+    return v
+
+
+def _formula_rows(n, args):
+    """The rows, of n, that subset = keeps, in its order: their indices from 0, None for a row of missing values (an
+    NA, or a row there isn't: R 4.5.3's plot(y ~ y) counts both in its index). The rules are those of indexing a vector:
+    a short logical is recycled, 0 takes nothing, a negative number leaves its row out, 1.9 is 1, a factor its codes."""
+    from .access import _positions
+    v = _arg(args, "subset")
+    if v is MISSING or v is NULL:
+        return list(range(n))  # (NULL: every row of boxplot(), R 4.5.3; plot() of numbers doesn't ask then)
+    if isinstance(v, RList) or isinstance(v, RVector) and v.type == "complex":
+        raise _error("invalid subscript type '%s'" % v.type)
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
+        raise NotSupported("subset = of this kind of value")  # (a string is a row's name in R)
+    with mem.reserve(max(n, len(v.data)), "integer", (len(v.data), "integer")):
+        try:
+            rows = _positions(v, RVector("logical", range(n)), PLAIN)
+        except RError as err:
+            raise _error(err.message)
+        return [i if i is not None and i < n else None for i in rows]
+
+
+def _grouped_boxes(y, g, args):
+    """The boxes of y ~ g: (level, values, their names or None) for each level of g, in the levels' order (?boxplot).
+    The rows of subset = come first, then those with y or g missing are left out ("ignore missing values in either the
+    response or the group"), and only then is a g that isn't a factor made one: a group without values is no box, where
+    a factor's level without values keeps its place (boxplot-formula-missing-groups, formula-factor-empty-level)."""
+    from .factors import is_factor, levels_of
+    from .mkfactor import factor
+    values, names = _numbers_named(y, "boxplot()")
+    if not isinstance(g, RVector) or not is_factor(g) and g.attrs and set(g.attrs) - {"names"}:
+        raise NotSupported("boxplot() of groups of this kind")
+    if len(values) != len(g.data):
+        raise _error("variable lengths differ")
+    n, subset = len(values), _arg(args, "subset")
+    size = max(n, len(subset.data) if isinstance(subset, RVector) else 0)
+    # (the rows kept and the groups' codes; the groups' values and names, and a list for each: at most one a row and a level)
+    levels = levels_of(g) if is_factor(g) else ()
+    with mem.reserve(size, "double", (4 * size, "integer"), (3 * size + 16 * len(levels), "list")):
+        # (NA and NaN are missing in either: R 4.5.3 has one box for y = 1:3 and g = c(NaN, 1, NA))
+        there = lambda e: e is not None and e == e
+        rows = [i for i in _formula_rows(n, args) if i is not None and there(values[i]) and there(g.data[i])]
+        if is_factor(g):
+            codes = [g.data[i] for i in rows]
+        else:
+            f = factor(None, None, [("x", RVector(g.type, [g.data[i] for i in rows]))])
+            levels, codes = levels_of(f), f.data
+        groups = [(level, [], None if names is None else []) for level in levels]
+        for i, code in zip(rows, codes):
+            _, kept, labels = groups[code - 1]
+            kept.append(values[i])
+            if labels is not None:
+                labels.append(names[i])
+        return groups
+
+
+def _subset_too(sess, call, x, data, names, values):
+    """plot(y ~ x)'s evaluated arguments (names and values), with the rows of subset = taken from each value that has one
+    element for each row (?plot.formula: "those arguments in ... that are of the same length as data are subjected to the
+    subsetting"; the rows count, not the columns: ylim = c(0, 10) is subsetted with 2 rows and not with 3 rows of 2
+    columns, and without data the variables' length counts, R 4.5.3). Lists and ylab are left as they are, as there."""
+    from .frames import is_df, nrow_of
+    subset = values[names.index("subset")]
+    plain = [i for i, (n, v) in enumerate(zip(names, values))
+             if n not in ("x", "data", "subset", "ylab") and isinstance(v, RVector)]
+    if is_df(data):
+        n = nrow_of(data)
+    elif isinstance(data, RList) and data.data:
+        n = len(data.data[0].data)
+    else:
+        v = _in_formula(sess, call, x, x.args[0][1], "plot")
+        n = len(v.data) if isinstance(v, RVector) else 0
+    plain = [i for i in plain if len(values[i].data) == n]
+    if not plain or subset is MISSING:
+        return values
+    rows = [] if subset is NULL else _formula_rows(n, [("subset", subset)])
+    if rows == list(range(n)):
+        return values
+    if n == 1:
+        # (each argument of one element would be repeated or lost, main and type too: an error in some, R 4.5.3)
+        raise NotSupported("plot() of one row with subset = that doesn't keep it once")
+    values = list(values)
+    with mem.reserve(len(plain) * len(rows), "character"):
+        for i in plain:
+            v = values[i]
+            if v.attrs and set(v.attrs) - {"names", "levels", "class"}:
+                raise NotSupported("plot(%s =) of this kind of value with subset =" % names[i])
+            attrs = {a: w for a, w in v.attrs.items() if a != "names"} if v.attrs else None
+            values[i] = RVector(v.type, [None if k is None else v.data[k] for k in rows], attrs)
+    return values
+
+
+def _box_dots(sess, call, args, scoped=("subset",), fn="boxplot"):
+    """args, (name or None, value) pairs, each LazyArg evaluated once. Without a formula: in the call's order. With one
+    (as x), the arguments in scoped are evaluated with the data's variables in front, the others where the call is. R
+    4.5.3's order, seen from arguments that print: boxplot() has data, subset, xlab, ylab, then the others in the
+    call's order; plot() the others as they come here (ylab last), then subset."""
     from .eval import LazyArg, force_arg
     from .formula import is_formula
-    force = lambda v: force_arg(sess, v) if isinstance(v, LazyArg) else v
     x = _arg(args, "x")
-    if x is MISSING:
-        given = [(n, v) for n, v in args if v is not MISSING]
-        name, x = given[0] if given else (None, MISSING)
-        x = force(x)
-        if not is_formula(x):
-            err = RError('argument "x" is missing, with no default', _method_call(fn + ".default", call))
-            err.frames = [fn, fn + ".default"]
+    if not is_formula(x):
+        return [(n, force_arg(sess, v)) for n, v in args]
+    plotting = fn == "plot"
+    names, values = [n for n, _ in args], [v for _, v in args]
+    # (without data =, boxplot()'s first unnamed argument is data, _box_formula; plot()'s are named already, _plot_args)
+    at = names.index("data") if "data" in names else next((i for i, n in enumerate(names) if not n and not plotting), None)
+    data = MISSING if at is None else force_arg(sess, values[at])
+    if at is not None:
+        values[at] = data
+    first = () if plotting else ("subset", "na.action", "drop", "sep", "lex.order", "xlab", "ylab")
+    order = sorted(range(len(args)), key=lambda i: first.index(names[i]) if names[i] in first
+                   else len(first) + (plotting and names[i] == "subset"))
+    scope, wide = None, len(data.data) if isinstance(data, RList) else 0
+    # (a name and a binding for each of data's variables, and the copy an evaluation has)
+    with mem.reserve(2 * wide, "character"):
+        if any(n in scoped and isinstance(v, LazyArg) for n, v in args):
+            scope = _data_scope(data, fn)
+        for i in order:
+            n, v = names[i], values[i]
+            if isinstance(v, LazyArg):
+                values[i] = _in_formula(sess, call, x, v.expr, fn, scope=scope, here=plotting) if n in scoped \
+                    else force_arg(sess, v)
+        if plotting and "subset" in names:
+            values = _subset_too(sess, call, x, data, names, values)
+    return list(zip(names, values))
+
+
+def _formula_method_args(sess, call, args, fn="boxplot"):
+    """The arguments of boxplot(...), or of plot(...) without x, with a formula call's under the formula method's names:
+    the formula "x", then "data" and the others (?boxplot, ?plot.formula). Any other call's are returned as they are.
+    The method is chosen by x, or without one by the call's first argument, evaluated (R 4.5.3: boxplot(formula = y ~
+    g, 4:6) has x = 4:6 and is boxplot(4:6); boxplot-formula-by-name-second, -not-one)."""
+    from .args import Closure, DOTS, match
+    from .eval import force_arg
+    from .formula import is_formula
+    at = next((i for i, (n, _) in enumerate(args) if n == "x"), None)
+    named = at is None
+    if named:
+        if args:
+            at = 0
+            args = [(args[0][0], force_arg(sess, args[0][1]))] + list(args[1:])
+        if not args or not is_formula(args[0][1]):
+            if fn == "plot":
+                raise NotSupported("plot() without x")
+            err = RError('argument "x" is missing, with no default', _method_call("boxplot.default", call))
+            err.frames = ["boxplot", "boxplot.default"]
             raise err
-        if not name or not "formula".startswith(name):
-            raise NotSupported(fn + "() of a formula under this name")
-        args = [("x", x)] + [(n, v) for n, v in args if n not in ("x", name)]
-    if is_formula(x):
-        short = [n for n, v in args if n and n != "formula" and "formula".startswith(n)]
-        named = [n for n, v in args if n and "data".startswith(n) and v is not MISSING]
-        if short or "data" not in named and len(named) > 1:
-            raise NotSupported(fn + "() with these shortened argument names")
-        if named and "data" not in named:
-            args = [("data", force(v)) if n == named[0] else (n, v) for n, v in args if n != "data"]
-    return args
+    elif not is_formula(args[at][1]):
+        return args
+    if fn == "plot":
+        # (plot() matches the method's other arguments itself, _plot_args)
+        if not "formula".startswith(args[0][0] or "?"):
+            raise NotSupported("plot() of a formula given as %s =" % args[0][0])
+        return [("x", args[0][1])] + list(args[1:])
+    # (x, matched by the generic, is unnamed for the method unless the call has x = itself)
+    by_name = named or any(n == "x" for n, _ in call.args)
+    probe = Lang(sym("boxplot.formula"), [(None if i == at and not by_name else n, v) for i, (n, v) in enumerate(args)])
+    # (?boxplot's usage: subset and the rest stand after ..., so only formula and data can be shortened)
+    sig = Closure("formula", "data", DOTS, "subset", "na.action", "xlab", "ylab", "add", "ann", "horizontal", "drop",
+                  "sep", "lex.order")
+    try:
+        plan = match(probe, sig, "boxplot.formula")
+    except RError as err:
+        if err.call is probe:
+            err.call, err.frames = _method_call("boxplot.formula", call), ["boxplot"]
+        raise
+    if plan[at] != "formula":
+        # (boxplot(x = y ~ g), boxplot(y ~ g, f = 3) and boxplot(foo = y ~ g): R 4.5.3's words for each)
+        raise _error("'formula' missing or incorrect")
+    return [("x" if formal == "formula" else formal or n, v) for (n, v), formal in zip(args, plan)]
 
 
 def _numbers_named(v, what):
@@ -3533,8 +3670,9 @@ def _numbers_named(v, what):
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or is_factor(v) \
             or v.attrs and set(v.attrs) - {"names"}:
         raise NotSupported("%s of this kind of value" % what)
-    # (a hinge is half the sum of two values. R 4.5.3 adds integers as integers, NA with a warning past the largest,
-    # and doubles past half the largest are Inf: measured with 2000000000L and 1.2e308, refused here)
+    # (half the sum of two values is taken, a lone one's with itself: R 4.5.3 has statistics for 1073741823L and NA,
+    # with a warning, for 1073741824L (2^30); it has them for the double below 2^1023 and Inf for 2^1023; the same
+    # below 0. Rill's own limit: from there on the values are refused, box-largest-integer, box-largest-double)
     top = 2.0 ** 1023 if v.type == "double" else 2.0 ** 30
     values = [None if e is None else float(e) for e in v.data]
     if any(e is not None and top <= abs(e) < math.inf for e in values):
@@ -3556,7 +3694,8 @@ def _five_numbers(xs):
 
 
 def _box_coef(args):
-    """range, how many box lengths the whiskers reach at most (?boxplot: 1.5 by default)."""
+    """range, how many box lengths the whiskers reach at most: 1.5 by default (?boxplot's usage; box-default-range: with
+    hinges 2 and 4, 7 is inside and 7.0000001 an outlier)."""
     v = _arg(args, "range")
     if v is MISSING:
         return 1.5
@@ -3683,11 +3822,33 @@ def _box_names(names, at):
     elif names is NULL or not names.data:
         words = _tick_labels(at)  # (names = NULL at 1 and 4: "1" and "4" in R 4.5.3, though "1" and "2" by default)
     else:
-        words = _shown_names(names, at, "boxplot(names =)")
+        # (as.character()'s text, 15 digits of a number: names = c(1/3, 2) shows 0.333333333333333 and 2, 1e5 is 1e+05
+        # and 100000L 100000 in R 4.5.3's pdf(); nothing for NA)
+        from .base import coerce_elt
+        words = ["" if e is None else coerce_elt(e, names.type, "character") for e in names.data]
     if len(words) != len(at):
         raise NotSupported("boxplot(names =) of another length than the boxes")
     shown = [(a, w) for a, w in zip(at, words) if w]
     return [a for a, _ in shown], [w for _, w in shown]
+
+
+def _box_width(at, pars):
+    """The boxes' width at the positions at. ?boxplot's default pars has boxwex = 0.8: two or more boxes are 0.8 wide,
+    however close or far apart. A pars given, even list() or NULL, takes that list's place, and ?bxp's own default
+    "depends on at and typically is 0.8": it is 0.8 times the 10% quantile (quantile()'s default kind) of the gaps
+    between neighbouring positions, in order. A lone box is 0.4 wide both ways. (Read from R 4.5.3's pdf() for calls
+    with 1 to 14 boxes: at 1, 2, 4, 9 the gaps 1, 2, 5 give 0.96, at 1, 1, 5 0.32, at 1, 1 0; gaps of 1 to 11 give 1.6
+    and 1 to 12 1.68; limits, add, horizontal, notch and boxes without values change nothing.)"""
+    if len(at) == 1:
+        return 0.4
+    if not pars:
+        return 0.8
+    places = sorted(at)
+    gaps = sorted(b - a for a, b in zip(places, places[1:]))
+    h = 0.1 * (len(gaps) - 1)
+    k = int(h)
+    above = gaps[min(k + 1, len(gaps) - 1)]
+    return 0.8 * (gaps[k] + (h - k) * (above - gaps[k]))
 
 
 def _box_items(centre, wide, stats, conf, outliers, notch, flat, fill, ink):
@@ -3706,7 +3867,10 @@ def _box_items(centre, wide, stats, conf, outliers, notch, flat, fill, ink):
     left, right = centre - wide / 2, centre + wide / 2
     # (?bxp: a notch uses notch.frac = 0.5 of the width, a staple staplewex = 0.5 of it: a quarter to each side)
     inner = centre - wide / 4, centre + wide / 4
-    if finite(q1, q3) and not notch:
+    if finite(q1, q3) and wide == 0 and not notch:
+        # (boxes at one place with pars given: R's page has the box as an upright line)
+        line([(centre, q1), (centre, q3)])
+    elif finite(q1, q3) and not notch:
         (a, b), (c, d) = points([(left, q1), (right, q3)])
         items.append(("rect", [(a, b, c, d)], paint, ink))
     elif finite(q1, q3):
@@ -3777,8 +3941,9 @@ def _boxplot(sess, call, args, groups=None, formula=True):
     coef = _box_coef(args)
     size = max(len(values) for _, values, _ in groups)
     total = sum(len(values) for _, values, _ in groups)
-    # (each group's values sorted, the outliers and their names; and about 40 numbers of statistics and drawing a box)
-    with mem.reserve(total, "double", (total, "double"), (3 * size, "list"), (40 * m, "double")):
+    # (each group's values sorted, the outliers and their names; and a box's statistics, 900 bytes with their copy
+    # in the value, measured for 3000 boxes)
+    with mem.reserve(total, "double", (total, "double"), (3 * size, "list"), extra_bytes=900 * m):
         boxes = [_box_stats(sess, values, coef) for _, values, _ in groups]
         outliers = [[values[i] for i in box[3]] for box, (_, values, _) in zip(boxes, groups)]
         out = _dbl([v for one in outliers for v in one])
@@ -3798,12 +3963,16 @@ def _boxplot(sess, call, args, groups=None, formula=True):
         if plot_it is not MISSING and not _flag(plot_it):
             sess.visible = True
             return value
-        _draw_boxes(sess, _box_drawable(args, formula), boxes, outliers, names)
+        # (what drawing takes: 3070 bytes for a box, notched and with an outlier, measured for 3000 boxes, and 152
+        # for each outlier more, measured for 200000)
+        with mem.reserve(m, "double", extra_bytes=3200 * m + 160 * len(out.data)):
+            _draw_boxes(sess, _box_drawable(args, formula), boxes, outliers, names, _arg(args, "pars") is not MISSING)
     sess.visible = False
     return value
 
 
-def _draw_boxes(sess, args, boxes, outliers, names):
+def _draw_boxes(sess, args, boxes, outliers, names, pars):
+    """The boxes drawn, on a new page or the current one. pars: the call gave pars =, even an empty one."""
     fn, m = "boxplot", len(boxes)
     if _log_axes(args, fn):
         raise NotSupported("boxplot(log =)")
@@ -3844,8 +4013,9 @@ def _draw_boxes(sess, args, boxes, outliers, names):
             raise NotSupported("boxplot(add = TRUE) on logarithmic axes")
     else:
         def window():
-            # (horizontal = TRUE swaps the axes, "Graphical parameters xlim/ylim are reversed in this case", ?bxp: an
-            # error names the axis drawn on, the horizontal one first: boxplot-nothing, and both limits NA measured)
+            # (horizontal = TRUE swaps the axes, "Graphical parameters xlim/ylim and xaxs/yaxs are reversed in
+            # this case", ?bxp: an error names the axis drawn on, the horizontal one first: boxplot-nothing, and both
+            # limits NA measured)
             values, places = "ylim", "xlim"
             order = [(values, "x"), (places, "y")] if flat else [(places, "x"), (values, "y")]
             limits = {}
@@ -3863,9 +4033,7 @@ def _draw_boxes(sess, args, boxes, outliers, names):
     inks = _box_colours(args, "border", None, m)
     if not add:
         page.bare = False
-    # (boxwex = 0.8, ?boxplot. A lone box is half as wide, 0.4; two or more are 0.8 wide however close or far apart they
-    # stand: measured at 1 and 1.1, 1 and 100, 2 and 2, and for one box also with xlim or add)
-    wide = 0.4 if m == 1 else 0.8
+    wide = _box_width(at, pars)
     outside = unknown = False
     for k, (box, one) in enumerate(zip(boxes, outliers)):
         stats, n, conf, _ = box

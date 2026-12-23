@@ -282,6 +282,35 @@ print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns], [ro
   ]);
 });
 
+test("R graphics: boxplot()'s boxes with pars =, the names of numbers, and hist()'s count axis are R's", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def boxes(src):
+    figures(src)
+    return [[round(v, 3) for v in q] for i in pages[-1].items if i[0] == "rect" for q in i[1]]
+def words(src, side):
+    figures(src)
+    return list((pages[-1].xaxis if side == 1 else pages[-1].yaxis)[1])
+print(json.dumps([boxes(c) for c in (
+    'boxplot(rep(list(1:5), 3), at = c(1, 2, 4), pars = list())', 'boxplot(rep(list(1:5), 4), at = c(9, 6.2, 10, 2.5), pars = NULL)',
+    'boxplot(list(1:5, 2:9), at = c(1, 3), pars = list(main = "M"))', 'plot(1:10); boxplot(list(1:5, 2:9), at = c(2, 6), add = TRUE, pars = list())',
+    'boxplot(list(1:5, 2:9), at = c(1, 3))', 'boxplot(1:5, at = 3, pars = list())')]
+    + [[words('boxplot(list(1:3, 4:6), names = c(%s))' % n, 1) for n in ("1/3, 2", "1e5, 1e-5")]]))
+`);
+  // (left, bottom, right, top in R 4.5.3's pdf(compress = FALSE))
+  assert.deepEqual(got, [
+    [[0.56, 2, 1.44, 4], [1.56, 2, 2.44, 4], [3.56, 2, 4.44, 4]],
+    [[8.456, 2, 9.544, 4], [5.656, 2, 6.744, 4], [9.456, 2, 10.544, 4], [1.956, 2, 3.044, 4]],
+    [[0.2, 2, 1.8, 4], [2.2, 3.5, 3.8, 7.5]],
+    [[0.4, 2, 3.6, 4], [4.4, 3.5, 7.6, 7.5]],
+    [[0.6, 2, 1.4, 4], [2.6, 3.5, 3.4, 7.5]],
+    [[2.8, 2, 3.2, 4]],
+    [["0.333333333333333", "2"], ["1e+05", "1e-05"]],
+  ]);
+});
+
 test("R graphics: legend()'s boxes, lines and symbols are drawn at R's places and sizes", () => {
   const got = run(SHOW + `
 from _rill import graphics

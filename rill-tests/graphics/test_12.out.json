@@ -41,6 +41,24 @@
    "status": 1,
    "stderr": "Error in boxplot.default(a = 1:3, b = numeric(0), plot = FALSE) : \n  argument \"x\" is missing, with no default\nCalls: boxplot -> boxplot.default\nExecution halted\n",
    "stdout": "$stats\n     [,1]\n[1,]   NA\n[2,]   NA\n[3,]   NA\n[4,]   NA\n[5,]   NA\n\n$n\n[1] 0\n\n$conf\n     [,1]\n[1,]   NA\n[2,]   NA\n\n$out\nnumeric(0)\n\n$group\nnumeric(0)\n\n$names\n[1] \"1\"\n\n"
+  },
+  {
+   "id": "box-default-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n[1] 7.0000001\n"
+  },
+  {
+   "id": "box-largest-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1073741823\n"
+  },
+  {
+   "id": "box-largest-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8.98846567431158e+307\n"
   }
  ],
  "file": "rill-tests/graphics/test_12.R",
