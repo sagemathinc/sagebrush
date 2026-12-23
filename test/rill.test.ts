@@ -6942,10 +6942,10 @@ print(json.dumps(r))
   }
 });
 
-// (the TESTS HOLD on #10208) the order of an environment's names is built inside the reservation, never before
-// it: envs.order() runs with the result reserved, ls(pattern =) hands the names to the regex translator without
-// copying them, and new.env(size = Inf) is a refusal, not a host error
-test("environments: R's name order is built only after its reservation", () => {
+// (the TESTS HOLD on #10208) the list of an environment's names (in the order made) is built inside the reservation,
+// never before it: envs.order() runs with the result reserved, ls(pattern =) hands the names to the regex
+// translator without copying them, and new.env(size = Inf) is a refusal, not a host error
+test("environments: the names' order is built only after its reservation", () => {
   const got = py(`
 import json, io
 import _rill
@@ -6979,7 +6979,7 @@ except Exception as e:
 print(json.dumps(r))
 `);
   for (const src of ["names(e)", "names(as.list(e))", "names(eapply(e, length))", "ls(e, sorted = FALSE)"]) {
-    assert.deepEqual(got[src], [["a", "b"], [["order", true]]], src);
+    assert.deepEqual(got[src], [["b", "a"], [["order", true]]], src);
   }
   assert.deepEqual(got["names(u)"], [["y", "x"], [["order", true]]]);
   // (ls(pattern =) checks its pattern against the names it lists, its snapshot, built inside its reservation and

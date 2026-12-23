@@ -132,15 +132,14 @@ class _Frame:
 
 class EnvFrame:
     """An environment new.env(), local(), list2env() or as.environment() made (envs.py), in _Frame's shape: its
-    bindings and parent (a frame, None for the global environment, or a SpecialFrame).  size is R's hash table
-    size, None for an environment that isn't hashed; removed, whether rm() has taken a binding out (which the order
-    of a hashed one's names then depends on)."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed")
+    bindings and parent (a frame, None for the global environment, or a SpecialFrame).  hashed is new.env(hash =)'s
+    answer: it decides only the order of its names (envs.order)."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "hashed")
     left = False
     # (home()'s answer past an attached object's environment, envs._PastFrame)
     past = None
 
-    def __init__(self, parent, size):
+    def __init__(self, parent, hashed):
         self.parent = parent
         self.bindings = {}
         self.missing = set()
@@ -149,8 +148,7 @@ class EnvFrame:
         self.closure = None
         self.call = None
         self.via_recall = False
-        self.size = size
-        self.removed = False
+        self.hashed = hashed
 
 
 # (the search for a function, resumed past the global environment: packages and base are left)

@@ -210,18 +210,18 @@ through them here (the empty one has none), but no code is evaluated in an envir
 The order of an environment's names, which as.list(), eapply(), names() and ls(sorted = FALSE) give:
 - A function's frame and an environment that isn't hashed (new.env(hash = FALSE), and list2env() of 100 elements or
   fewer) list the newest binding first; a function's formals come last, in their order.
-- A hashed environment (new.env(), the global environment) lists its hash table's chains in order, each newest
-  first.  A name's chain is its PJW hash, over its bytes read as signed chars, modulo the table's size (29 unless
-  new.env(size =) says).  Each new binding counts one; when the count passes 0.85 of the size, the table grows to
-  floor(1.2 * size) + 1 and every chain, in order, is put again at the front of its new chain; the count is then
-  the number of chains in use.  rm() lowers the count when it empties a chain.  This was fitted from env.profile()
-  and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
-  after rm() has taken a binding out of a hashed environment the order is refused.
+- A hashed environment (new.env(), the global environment, an attached object's, list2env() of more than 100
+  elements) lists its names in the order they were made (a repeated name's values, in as.list() and eapply(), with the newest
+  first, as get() finds it).  This is Rill's own and differs from R's: "If sorted = FALSE
+  the order is arbitrary, depending if the environment is hashed, the order of insertion of objects, ...." (?ls), "the
+  list is in no particular order" (?as.list), "the order of the names is arbitrary" (?names), "Note that the order of
+  the components is arbitrary for hashed environments" (?eapply).  A program that needs R's results to match sorts them:
+  ls(e), as.list(e, sorted = TRUE).  env.profile() isn't there.
 
 The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
 environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
-package's, which has a name and a parent but whose bindings are refused.  An attached object's names are listed in
-R's order up to 24 of them.  A name an attached list repeats is kept as often as R keeps it: ls() lists each, and
+package's, which has a name and a parent but whose bindings are refused.  A name an
+attached list repeats is kept as often as R keeps it: ls() lists each, and
 rm() uncovers the value before.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
 refused with any other package attached.
 

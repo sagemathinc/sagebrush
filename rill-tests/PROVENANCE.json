@@ -689,6 +689,11 @@
    "out_sha256": "0efc87dc542ea90864bb7b606027e714e5c40ea60d2bcc348a1c5ef4e14c5e5a",
    "r_sha256": "5c03404d60b5d1e37356c2db06156fd68aaa4d11e0f49fc57d95ad87e112bafc"
   },
+  "rill-tests/env/test_10.R": {
+   "cases": 11,
+   "out_sha256": "d2398cbae99b997dfc43677d0c3bf0a04a3841d99af2235b3c32403fd0625705",
+   "r_sha256": "da72d5825b38db04419962d9278bf1d559a4be60a2cb0748da2ef870fc01e4b8"
+  },
   "rill-tests/env/test_2.R": {
    "cases": 41,
    "out_sha256": "365a177f0abe2a83af216223fe5a3b5b01b407922bb30dd814904ea9a712f794",
@@ -1967,7 +1972,7 @@
    "timezone": "UTC"
   },
   "rscript": "Rscript (local)",
-  "run_py_sha256": "ecb06985883e6c22e1ab98afcbb8e7d43994995875577e7a12b74a5c62e1e04f"
+  "run_py_sha256": "cc69df32c21450614f7f0469782dbf2e165caefd03ab41b0b96ffc3175aefa26"
  },
  "v": 1
 }

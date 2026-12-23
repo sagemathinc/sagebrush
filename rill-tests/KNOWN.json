@@ -1479,6 +1479,86 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/env/test_10.R#list2env-101": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "e2465a039aa000cd7354be0eb7bbf3b4ef73185af43f495808d694e96cf9604c"
+  },
+  "rill-tests/env/test_10.R#list2env-hash": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "b42b1f74b17007d6822370df6baf0c7116203e2c7d62f4700d493cdd42f41595"
+  },
+  "rill-tests/env/test_10.R#order-after-rm": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "d0c5c2dc901d35b1cbb592e9289d9624d3a95e8841c22d4cb6a319df31da5a1f"
+  },
+  "rill-tests/env/test_10.R#order-global-after-rm": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "87d5702e4b48939f7c00f08e4a884fcfb4d5c94d601c6be60f3a42c467ad709c"
+  },
+  "rill-tests/env/test_10.R#order-attached": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "4e744e99ffb41f1581ea5f7d44d76579d7d6eb6950ab62cfecccf570dfbc5106"
+  },
+  "rill-tests/env/test_3.R#env3-ls-envir": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "1baaf8b7d852a9de235a79e7f8922c4b2fbe703d1b6dc6ca3189a6ea88ad62c0"
+  },
+  "rill-tests/env/test_3.R#env3-names-length": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "ceed1fdd54f8390af6ed696b76ee67ff37f7796cf7c4fc2060732f099d7087f1"
+  },
+  "rill-tests/env/test_3.R#env3-as-list": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "661a7f444a0e3a1f108116c854ab256da163bb8a714b5ee3119a0746d0db1aee"
+  },
+  "rill-tests/env/test_3.R#env3-order-hashed": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "abcc39fde4187f42c8e82359a7e80b13468919cb350f363ce982aac1d8231aec"
+  },
+  "rill-tests/env/test_3.R#env3-order-grow": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "8ad9fabf63a803fb24e75f9fc640cfcb1d4707ec1333e9d7da51d1b902407241"
+  },
+  "rill-tests/env/test_3.R#env3-order-size": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "c107c832c487dba9ec465c5a8585d59ad93c52dcef1a8f8fce743e6223509577"
+  },
+  "rill-tests/env/test_3.R#env3-order-utf8": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "39b71efe4d8e3f3e74d6ca788af1aebf4a4902001d12b3e418fa5e2c03c34f74"
+  },
+  "rill-tests/env/test_3.R#env3-order-global": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "f070e08f6d8ec98490dfbdc8244d795d6c33f889c885d8bd5eca914c2305a137"
+  },
+  "rill-tests/env/test_7.R#attached-order": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "454b5d8d30ca2b46eb14772eac7b285975b3085e33dc708c3790f547b80a5742"
+  },
+  "rill-tests/env/test_9.R#attached-duplicate-names": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "c31feca09b0582c150d42e0de7592194add1f3f0fc443b20cb4ca6e3c0f1a2d3"
+  },
+  "rill-tests/env/test_10.R#order-attached-made-again": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "1209d7334e372923ff4aac79876a9a00042df7d6136a1f6dc94cc6c9e4891451"
   }
  },
  "format": 1
