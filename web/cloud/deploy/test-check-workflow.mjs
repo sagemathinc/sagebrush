@@ -250,6 +250,8 @@ test("dev-probe: exactly its text; another command, secret, permission, runner, 
   refuses(probe("    environment: dev\n", ""), /job dev-probe's environment is undefined/);
   refuses(probe("    runs-on: ubuntu-24.04\n", "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}\n"), /job dev-probe runs on /);
   refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version }}\n          P: ${{ inputs.probe_run }}\n"), /inputs probe and probe_run are used outside/);
+  for (const x of ["inputs['probe_run']", "toJSON(inputs)", "join(inputs.*)", "github.event.inputs['probe']"]) refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", `          ACK_VERSION: \${{ inputs.ack_version }}\n          P: \${{ ${x} }}\n`), /inputs are used other than each by its name/);
+  refuses(once("    if: (github.event_name == 'schedule' || inputs.mode == 'deploy') && needs.plan.outputs.deploy_action == 'deploy'\n", "    if: (github.event_name == 'schedule' || inputs.mode == 'deploy') && needs.plan.outputs.deploy_action == 'deploy' || inputs.mode == 'dev-probe'\n"), /mode dev-probe is named outside/);
   refuses(real.replace(jobOf(real, "dev-probe"), "\n"), RE);
   // (its comments are free)
   assert.deepEqual(check(probe("    environment: dev\n", "    # a note\n    environment: dev\n"), { enabled: ENABLED }), []);

@@ -3,11 +3,12 @@
 // and a listing, and that a purge leaves the volume beside it as it was.
 //
 // DEV only.  This module is imported by web/cloud/site/src/dev.ts (the dev entry) and web/cloud/sync/test-entry.ts, and
-// by no other entry (web/cloud/site/test-no-probe-in-prod.mjs); and each call checks the site's and the bucket's names
-// before it touches either.
+// by no other entry (web/cloud/site/test-no-probe-in-prod.mjs, which also holds DEV's binding to DEV's bucket); each call
+// checks the site's name first, and a run, before any delete, that its binding is the bucket its signed requests name.
 //
 // - The route, POST /api/cloud/dev/delete-probe, answers 404 with an empty body to anything but a well-formed request with
-//   DEV's token, as the size probe's does (dev-probe.ts): exactly {op, run, token}, the token compared in constant time.
+//   DEV's token, as the size probe's does (dev-probe.ts): exactly {op, run, token, version}, the token compared in constant time.
+//   version is the deployment the caller expects: run and check refuse any other before they touch anything.
 // - It works on two volumes of its own, A (deleted) and B (its neighbour), of an owner of its own.  Their ids are hashes
 //   of the run id under this probe's label, never taken from the request, so it can name no person's volume.  It
 //   deletes only what a run made: a delete it signs names keys listed after the run wrote them, and before a purge
@@ -15,13 +16,14 @@
 // - An answer has statuses, R2's error codes and counts: no key, no volume id, no credential.
 //
 //   run      makes A and B, and goes through the steps below; it stops at the first that fails, and then empties both.
-//            Refused if either exists.  One that passes leaves B, for check.
-//   check    70 minutes to 40 hours later: A's purge says "deleted", and B is still whole; then it empties B.  (Too
+//            Refused if either exists.  One that passes leaves B, for check, and beside it a note of the pass and the
+//            deployment it was on.
+//   check    70 minutes to 40 hours later: the run passed (its note), A's purge says "deleted", and B is still whole; then it empties B.  (Too
 //            early, it leaves B for the next check.  Not later: the bucket expires staging, B's too, at 2 days.)
 //   cleanup  empties both, whatever state a run left them in; to be repeated until it answers ok (again 70 minutes).
 //
-// A run killed on the way leaves at most its two volumes, 13 small objects of made-up data each (the staged ones expire
-// at 2 days), and the runner has written down the run id that cleanup needs.
+// A run killed on the way leaves at most its two volumes, 14 small objects of made-up data each (the staged ones expire
+// at 2 days); every run leaves two volume objects' few rows, which say "deleted".  And the runner has written down the run id that cleanup needs.
 //
 // It calls the volume's purge itself: the registry's alarm and an account's purge are not exercised.
 import { same } from "../../sync-protocol/protocol.ts";
@@ -35,6 +37,7 @@ export const DELETE_PROBE_PATH = "/api/cloud/dev/delete-probe";
 const LABEL = "cloud-delete-probe";
 /** The one site and the one bucket it works on (and a test's own machine). */
 const HOSTS = new Set(["dev.sagebrush.space", "127.0.0.1"]), BUCKET = "sagebrush-cloud-dev";
+const VERSION = /^[0-9A-Za-z-]{0,64}$/;
 const RUN = /^[0-9a-f]{16}$/;
 const OPS = new Set(["run", "check", "cleanup"]);
 /** B's objects were all uploaded before its commit's HEAD, by R2's own times, or this long after at most */
@@ -106,10 +109,16 @@ const refused = (a: Awaited<ReturnType<typeof answer>>, key: string) => (a.statu
 
 class Stop extends Error {}
 
+/** The note a run leaves when it passed, in B's staging: the deployment it was on (null: no such note). */
+const noteKey = (vid: string) => `up/${vid}/passed`;
+async function passedOn(b: CloudBucket, run: string): Promise<string | null> {
+  const r = await b.get(noteKey(await probeVid(run, "B"))), text = r ? await r.text() : "", head = label(run, "passed ");
+  return text.startsWith(head) && text.length > head.length && VERSION.test(text.slice(head.length)) ? text.slice(head.length) : null;
+}
 /** Whether everything in the run's volume `which` is what a run writes, by its bytes (HEAD's by the device it names). */
 async function onlyOurs(b: CloudBucket, run: string, which: "A" | "B"): Promise<boolean> {
   const vid = await probeVid(run, which), names = new Set([...Object.values(await contents(run, "A")), ...Object.values(await contents(run, "B"))].map((x) => x.name));
-  for (const x of await inventory(b, vid)) if (!names.has(x.sha) && !(x.key === keys.head(vid) && (await headOf(b, vid).catch(() => null))?.device === LABEL)) return false;
+  for (const x of await inventory(b, vid)) if (!names.has(x.sha) && !(which === "B" && x.key === noteKey(vid) && (await passedOn(b, run)) !== null) && !(x.key === keys.head(vid) && (await headOf(b, vid).catch(() => null))?.device === LABEL)) return false;
   return true;
 }
 /** The volume's own purge of `which`, called only if everything there is the run's; then what is still listed. */
@@ -163,10 +172,16 @@ async function runSteps(env: DeleteProbeEnv, run: string, steps: Step[], began: 
 
   // ---- both volumes, made and committed as a device's are; then one more push, staged and never committed
   const [inA, inB] = [await contents(run, "A"), await contents(run, "B")];
-  const pushes: Record<string, string> = {};
+  const pushes: Record<string, string> = {}, reader = await readCredential(c.ok, A);
+  const send = async (cr: typeof reader, q: Parameters<typeof signedSend>[2]) => answer(await signedSend(c.ok, cr, q));
   for (const [vid, o] of [[A, inA], [B, inB]] as const) {
     const made = await vol(vid).create({ ...who, vid, sealed_meta: LABEL, config: b64(o.config.bytes), key_commitment: LABEL, key: b64(o.key.bytes) });
     step("a volume is made", "ok" in made);
+    if (vid === A) {
+      // (the binding wrote it, a signed request naming DEV's bucket reads it: they are one bucket)
+      const r = await send(reader, { method: "GET", key: keys.config(A) });
+      step("the bucket is DEV's: A's read credential reads what was written", r.status === 200, { status: r.status, code: r.code });
+    }
     const push = async (staged: { bytes: Uint8Array; name: string }[]) => {
       const p = await vol(vid).push({ ...who, base_generation: 0 });
       if ("error" in p) return null;
@@ -192,7 +207,6 @@ async function runSteps(env: DeleteProbeEnv, run: string, steps: Step[], began: 
     if (!ks.length || !ks.every((k) => made.has(k))) throw new Error("a key the run didn't make");
     return answer(await sendDelete(c.ok, cred, ks));
   };
-  const send = async (cr: typeof cred, q: Parameters<typeof signedSend>[2]) => answer(await signedSend(c.ok, cr, q));
   const mine = { left: keys.staging(A, pushes[A]) + inA.left.name, spare: keys.staging(A, pushes[A]) + inA.spare.name, extra: keys.data(A, inA.extra.name) };
   const theirs = { stored: keys.data(B, inB.pack.name), staged: keys.staging(B, pushes[B]) + inB.left.name };
   let r = await del([mine.left]);
@@ -205,12 +219,10 @@ async function runSteps(env: DeleteProbeEnv, run: string, steps: Step[], began: 
   r = await del([mine.extra, theirs.stored]);
   step("and in one request with an object of A's", refused(r, theirs.stored) && (await there(theirs.stored)), { status: r.status, code: r.code ?? r.perKey.get(theirs.stored), count: (await there(mine.extra)) ? 0 : 1 });
 
-  // ---- deletes only: reading, writing and listing A itself are refused (the same reader's request works with a read credential)
-  const reader = await readCredential(c.ok, A), config = keys.config(A), put = keys.staging(A, pushes[A]) + inB.spare.name;
-  r = await send(reader, { method: "GET", key: config });
-  step("A's read credential reads A", r.status === 200, { status: r.status, code: r.code });
+  // ---- deletes only: reading, writing and listing A itself are refused (the read credential's own request worked, above)
+  const config = keys.config(A), put = keys.staging(A, pushes[A]) + inB.spare.name;
   r = await send(reader, { method: "GET", key: keys.config(B) });
-  step("and is refused B", r.status === 403 && r.code === "AccessDenied", { status: r.status, code: r.code });
+  step("A's read credential is refused B", r.status === 403 && r.code === "AccessDenied", { status: r.status, code: r.code });
   r = await send(cred, { method: "GET", key: config });
   step("the delete credential is refused a read", r.status === 403 && r.code === "AccessDenied", { status: r.status, code: r.code });
   r = await send(cred, { method: "PUT", key: put, body: inB.spare.bytes });
@@ -227,6 +239,8 @@ async function runSteps(env: DeleteProbeEnv, run: string, steps: Step[], began: 
   step("nothing of A is listed", p.left === 0, { count: p.left });
   const after = await inventory(b, B);
   step("B is as it was: every key, byte, etag and upload time", JSON.stringify(after) === JSON.stringify(before), { count: after.length });
+  await b.put(noteKey(B), label(run, `passed ${env.CF_VERSION_METADATA!.id}`));
+  step("the pass is noted, for check", (await passedOn(b, run)) === env.CF_VERSION_METADATA!.id);
 }
 
 const headOf = async (b: CloudBucket, vid: string) => {
@@ -236,6 +250,7 @@ const headOf = async (b: CloudBucket, vid: string) => {
 /** Whether a volume's inventory is exactly what a run put there, none of it written since its commit. */
 function whole(inv: Awaited<ReturnType<typeof inventory>>, o: Awaited<ReturnType<typeof contents>>, head: Awaited<ReturnType<typeof headOf>>): boolean {
   if (head?.generation !== 1 || head.device !== LABEL) return false;
+  inv = inv.filter((x) => !/^up\/[^/]+\/passed$/.test(x.key)); // (the run's note, read by passedOn)
   const written = inv.find((x) => /^v\/[^/]+\/HEAD$/.test(x.key))?.at;
   // (each object: its place without the volume's id and the push's, and its bytes; HEAD's are checked above)
   const got = inv.map((x) => { const [top, , ...rest] = x.key.split("/"); return top === "up" ? `up ${rest[1]} ${x.sha}` : rest[0] === "HEAD" ? "HEAD" : `${rest.join("/")} ${x.sha}`; }).sort();
@@ -244,12 +259,16 @@ function whole(inv: Awaited<ReturnType<typeof inventory>>, o: Awaited<ReturnType
   return JSON.stringify(got) === JSON.stringify(want) && written !== undefined && Math.abs(written - head.time_ms) <= CLOCK_MS && inv.every((x) => x.at <= written + HEAD_MS);
 }
 
-async function probeCheck(env: DeleteProbeEnv, run: string, steps: Step[]): Promise<void> {
+/** The deployment the run passed on, if it did; and whether B was left for another check. */
+type Checked = { ran?: string | null; again?: boolean };
+async function probeCheck(env: DeleteProbeEnv, run: string, steps: Step[], out: Checked): Promise<void> {
   const b = env.CLOUD_BUCKET!, ns = env.SYNC_VOLUME!, owner = await probeOwner(run), [A, B] = [await probeVid(run, "A"), await probeVid(run, "B")];
   const stub = ns.get(ns.idFromName("vol:" + A));
   // (only a volume whose purge has begun: check never starts one)
   const h = await stub.head({ owner });
   if (!("error" in h && h.error.code === "deleted")) return void steps.push({ what: "A's purge had begun", ok: false, ...("error" in h ? { status: h.error.status } : {}) });
+  out.ran = await passedOn(b, run);
+  steps.push({ what: "the run passed, by its own note", ok: out.ran !== null });
   // (listed before the purge is called again, which would delete what came back)
   const back = (await inventory(b, A)).length;
   steps.push({ what: "nothing of A has come back", ok: back === 0, count: back });
@@ -260,7 +279,7 @@ async function probeCheck(env: DeleteProbeEnv, run: string, steps: Step[]): Prom
   // (its bytes and upload times; run compared etags too, and the same bytes have the same etag)
   steps.push({ what: "B is whole, and nothing of it was written since its commit", ok: whole(inv, await contents(run, "B"), await headOf(b, B)), count: inv.length });
   // (only too early: B stays for the next check.  Otherwise this check was the last word, passed or not)
-  if (p.state === "deleting" && steps.filter((s) => !s.ok).length === 1) return;
+  if (p.state === "deleting" && steps.filter((s) => !s.ok).length === 1) return void (out.again = true);
   await empty(env, run, "B", "B is emptied, its check done", steps);
 }
 
@@ -288,20 +307,24 @@ export async function handleDeleteProbe(req: Request, env: DeleteProbeEnv): Prom
   try {
     x = JSON.parse(text ?? "");
   } catch {}
-  if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).sort().join(",") !== "op,run,token") return no();
-  const { op, run, token } = x;
-  if (typeof op !== "string" || !OPS.has(op) || typeof run !== "string" || !RUN.test(run) || typeof token !== "string" || !same(token, env.DEV_AUTH_TOKEN)) return no();
-  const steps: Step[] = [], c = r2Config(env);
-  // (the binding's own bucket name can't be read here: a run shows the two are one bucket, since what the signed
-  // requests delete is gone from the binding's)
+  if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).sort().join(",") !== "op,run,token,version") return no();
+  const { op, run, token, version } = x;
+  if (typeof op !== "string" || !OPS.has(op) || typeof run !== "string" || !RUN.test(run) || typeof version !== "string" || !VERSION.test(version) || typeof token !== "string" || !same(token, env.DEV_AUTH_TOKEN)) return no();
+  const steps: Step[] = [], c = r2Config(env), out: Checked = {}, live = env.CF_VERSION_METADATA?.id ?? null;
+  // (the binding's own bucket name can't be read here: a run compares the two before any delete)
   if ("missing" in c) steps.push({ what: `direct storage access is configured (${c.missing})`, ok: false });
-  else steps.push({ what: "this is DEV: its site and its bucket, by name", ok: HOSTS.has(new URL(req.url).hostname) && c.ok.bucket === BUCKET });
-  if (steps[0].ok)
+  else steps.push({ what: "this is DEV: its site, and the bucket its signed requests name", ok: HOSTS.has(new URL(req.url).hostname) && c.ok.bucket === BUCKET });
+  // (another deployment than the caller's: nothing is made, and a check leaves B for the next.  A cleanup works on any)
+  if (steps[0].ok && op !== "cleanup") {
+    steps.push({ what: "this is the deployment expected", ok: live !== null && version === live });
+    if (op === "check" && !steps[1].ok) out.again = true;
+  }
+  if (steps.every((s) => s.ok))
     try {
-      await (op === "run" ? probeRun : op === "check" ? probeCheck : probeCleanup)(env, run, steps);
+      await (op === "run" ? probeRun(env, run, steps) : op === "check" ? probeCheck(env, run, steps, out) : probeCleanup(env, run, steps));
     } catch {
       // (what was thrown isn't answered: it could name a key)
       steps.push({ what: "no step threw", ok: false });
     }
-  return Response.json({ op, run, version: env.CF_VERSION_METADATA?.id ?? null, pass: steps.length > 0 && steps.every((s) => s.ok), steps }, { headers: { "x-content-type-options": "nosniff" } });
+  return Response.json({ op, run, version: live, ...out, pass: steps.length > 0 && steps.every((s) => s.ok), steps }, { headers: { "x-content-type-options": "nosniff" } });
 }

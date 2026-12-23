@@ -76,11 +76,12 @@ export const DEV_PROBE_JOB = [
   "          node-version: \"24.21.0\"",
   "      - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)",
   "        id: dev",
+  "        if: inputs.probe != 'delete-cleanup'",
   "        env:",
   "          GITHUB_TOKEN: ${{ github.token }}",
   "          REPO: ${{ github.repository }}",
   "        run: node web/cloud/deploy/dev-version.mjs >> \"$GITHUB_OUTPUT\"",
-  "      - name: the probe, one request",
+  "      - name: the probe",
   "        env:",
   "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
   "          OP: ${{ inputs.probe }}",
@@ -221,7 +222,11 @@ export function check(text, { enabled = false } = {}) {
   for (const x of checkKeysJob(jobs)) fail(x);
   // (the probe of DEV: its whole job, to the letter; its two inputs in its one step's env only)
   if ((jobs["dev-probe"] ?? []).map(([, l]) => l).filter((l) => l.trim() && !/^ *#/.test(l)).join("\n") !== DEV_PROBE_JOB) fail("job dev-probe isn't exactly DEV_PROBE_JOB");
-  if (text.split("inputs.probe").length !== 3) fail("the inputs probe and probe_run are used outside dev-probe's one step");
+  const code = lines.filter((l) => !/^\s*#/.test(l)).join("\n");
+  if (code.split("inputs.probe").length !== 4) fail("the inputs probe and probe_run are used outside dev-probe's steps");
+  if (code.split("'dev-probe'").length !== 3) fail("the mode dev-probe is named outside plan's and dev-probe's if:");
+  // (an input by its own name only: inputs['probe_run'], inputs.* or toJSON(inputs) would pass the rules above)
+  if (/\binputs\s*\[|\binputs\s*\.\s*\*|\binputs\s*\)|\binputs\s*\}\}/.test(code)) fail("the inputs are used other than each by its name");
   for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);
   if (deployModes !== paired) fail(`${deployModes - paired} of ${deployModes} inputs.mode == 'deploy' tests don't also take a schedule event (github.event_name == 'schedule' || ...)`);
   return problems;

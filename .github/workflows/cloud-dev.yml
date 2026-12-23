@@ -545,7 +545,7 @@ jobs:
         run: node web/cloud/deploy/token-check.mjs
 
   dev-probe:
-    # (a probe of DEV, dispatched by a person: one request to one DEV-only route, with DEV's token, never a deploy.  It
+    # (a probe of DEV, dispatched by a person: one DEV-only route asked, with DEV's token, never a deploy.  It
     # shares the workflow's lock, so no deploy runs beside it, and its repository token only reads.
     # web/cloud/deploy/check-workflow.mjs (DEV_PROBE_JOB) holds this job to exactly this text, comments aside.  Its log
     # and record are public: the probe's runner prints statuses, error codes, counts and the run id only)
@@ -566,11 +566,12 @@ jobs:
           node-version: "24.21.0"
       - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)
         id: dev
+        if: inputs.probe != 'delete-cleanup'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: node web/cloud/deploy/dev-version.mjs >> "$GITHUB_OUTPUT"
-      - name: the probe, one request
+      - name: the probe
         env:
           DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
           OP: ${{ inputs.probe }}

@@ -90,6 +90,7 @@ async function s3(req) {
   if (mode === `signature-${action}` && cred.actions.includes("DeleteObjects")) return no("SignatureDoesNotMatch");
   if (mode === "refuses-and-writes" && action === "PutObject") await bucket.put(name, body);
   if (mode === "get-signature" && !may) return no("SignatureDoesNotMatch");
+  if (mode === "other-bucket" && action === "GetObject") return no("NoSuchKey", 404);
   if (mode === "read-refused" && action === "GetObject") return no("AccessDenied");
   if (!may && !wrong && !(mode === "reads-b" && action === "GetObject" && cred.actions.includes("GetObject"))) return no("AccessDenied");
   if (action === "PutObject") return await bucket.put(name, body), new Response("");
@@ -105,8 +106,8 @@ try {
   const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync"), at = (vid) => ns.get(ns.idFromName("vol:" + vid));
   const under = async (vid) => [...(await bucket.list({ prefix: `v/${vid}/` })).objects, ...(await bucket.list({ prefix: `up/${vid}/` })).objects];
   const post = (body, init = {}, on = h) => on.fetchAt(on.url, PATH, { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body), ...init });
-  const probe = async (op, run) => {
-    const r = await post({ op, run, token: TOKEN }), text = await r.text();
+  const probe = async (op, run, version = "v-1") => {
+    const r = await post({ op, run, token: TOKEN, version: op === "cleanup" ? "" : version }), text = await r.text();
     // (an answer names nothing: no volume, no owner, no object, no credential)
     ok(r.status === 200 && ![vidOf(run, "A"), vidOf(run, "B"), ownerOf(run), TOKEN, R2.R2_ACCOUNT_ID, R2.R2_PARENT_ACCESS_KEY_ID].some((s) => text.includes(s)) && !/[0-9a-f]{32}|\bv\/|\bup\//.test(text), `${op}: an answer with no names or credentials: ${r.status} ${text.slice(0, 300)}`);
     return JSON.parse(text);
@@ -121,8 +122,8 @@ try {
 
   // ---- the route: 404 and nothing else to anything but a well-formed request with the token
   {
-    const run = "0123456789abcdef", good = { op: "check", run, token: TOKEN };
-    const bad = [{ ...good, token: "x" }, { ...good, token: "" }, { ...good, token: null }, { ...good, op: "purge" }, { ...good, op: ["run"] }, { ...good, op: "constructor" }, { ...good, run: "0123456789ABCDEF" }, { ...good, run: run + "0" }, { ...good, run: [run] }, { ...good, run: vidOf(run, "A") }, { ...good, vid: vidOf(run, "A") }, { op: "check", run }, [], "null", "", "{", JSON.stringify(good) + " ".repeat(1024)];
+    const run = "0123456789abcdef", good = { op: "check", run, token: TOKEN, version: "v-1" };
+    const bad = [{ ...good, token: "x" }, { ...good, token: "" }, { ...good, token: null }, { ...good, op: "purge" }, { ...good, op: ["run"] }, { ...good, op: "constructor" }, { ...good, run: "0123456789ABCDEF" }, { ...good, run: run + "0" }, { ...good, run: [run] }, { ...good, run: vidOf(run, "A") }, { ...good, vid: vidOf(run, "A") }, { op: "check", run }, { op: "check", run, token: TOKEN }, { ...good, version: 1 }, { ...good, version: "v 1" }, { ...good, version: "x".repeat(65) }, [], "null", "", "{", JSON.stringify(good) + " ".repeat(1024)];
     for (const b of bad) {
       const r = await post(b);
       ok(r.status === 404 && (await r.text()) === "", `refused: ${JSON.stringify(b).slice(0, 120)}: ${r.status}`);
@@ -133,10 +134,10 @@ try {
     // (not DEV; and no signing configured)
     off = await startCloud({ accounts: ["c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101"], cloud: true, bindings: { SHARE_DEV: "0" } });
     ok((await post(good, {}, off)).status === 404, "SHARE_DEV not 1: 404");
-    const shut = await startCloud({ accounts: ["c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101"], cloud: true, bindings: { ...R2, CLOUD_VOLUMES: "0" } });
+    const shut = await startCloud({ accounts: ["c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101"], cloud: true, bindings: { ...R2, CLOUD_VOLUMES: "0", CF_VERSION_METADATA: { id: "v-1" } } });
     try {
       const j = await (await post({ ...good, op: "run" }, {}, shut)).json(), c = await (await post({ ...good, op: "cleanup" }, {}, shut)).json();
-      ok(!j.pass && failed(j) === "cloud volumes are on" && j.steps.length === 2 && c.steps.length === 3, "cloud volumes off: a run does nothing, a cleanup still tries both: " + JSON.stringify([j, c]));
+      ok(!j.pass && failed(j) === "cloud volumes are on" && j.steps.length === 3 && c.steps.length === 3, "cloud volumes off: a run does nothing, a cleanup still tries both: " + JSON.stringify([j, c]));
     } finally {
       await shut.stop();
     }
@@ -147,22 +148,24 @@ try {
   const sound = async (mode) => {
     const run = start(mode), A = vidOf(run, "A"), B = vidOf(run, "B");
     const j = await probe("run", run);
-    ok(j.pass && j.op === "run" && j.run === run && j.steps.length === 23, `${mode}: the run passes: ${failed(j)} (${j.steps.length} steps)`);
+    ok(j.pass && j.op === "run" && j.run === run && j.steps.length === 25, `${mode}: the run passes: ${failed(j)} (${j.steps.length} steps)`);
     const mixed = j.steps.find((s) => s.what.includes("in one request"));
     ok(mode === "keys" ? mixed?.status === 200 && mixed.code === "AccessDenied" && mixed.count === 1 : mixed?.status === 403 && mixed.code === "AccessDenied" && mixed.count === 0, `${mode}: the mixed request's answer is recorded: ` + JSON.stringify(mixed));
-    ok((await under(A)).length === 0 && (await under(B)).length === 13, `${mode}: A is gone and B whole: ${(await under(B)).length}`);
+    ok((await under(A)).length === 0 && (await under(B)).length === 14, `${mode}: A is gone and B whole, with the note: ${(await under(B)).length}`);
     ok((await at(A).head({ owner: ownerOf(run) })).error?.status === 410 && "ok" in (await at(B).head({ owner: ownerOf(run) })), `${mode}: A answers 410, B its HEAD`);
     // (nothing is tried until B's HEAD is old enough for check to tell a later write from the run's own)
-    const first = seen.find((s) => s.vid === A).at, head = JSON.parse(await (await bucket.get(`v/${B}/HEAD`)).text()).time_ms;
-    ok(first - head > 2000, `${mode}: the first request came after the wait: ${first - head} ms`);
+    const first = seen.find((s) => s.vid === A && s.method === "POST").at, head = JSON.parse(await (await bucket.get(`v/${B}/HEAD`)).text()).time_ms;
+    ok(first - head > 2000, `${mode}: the first delete came after the wait: ${first - head} ms`);
     // (the same id again: refused before anything is written)
     const again = await probe("run", run);
-    ok(!again.pass && again.steps.length === 3 && (await under(A)).length === 0 && (await under(B)).length === 13, `${mode}: a second run of the id is refused, and empties nothing: ` + failed(again));
+    ok(!again.pass && again.steps.length === 4 && (await under(A)).length === 0 && (await under(B)).length === 14, `${mode}: a second run of the id is refused, and empties nothing: ` + failed(again));
     const early = await probe("check", run);
-    ok(!early.pass && failed(early) === "A's purge says deleted" && (await under(B)).length === 13, `${mode}: a check too early fails on A's purge only, and leaves B for the next: ` + failed(early));
+    ok(!early.pass && early.again === true && failed(early) === "A's purge says deleted" && (await under(B)).length === 14, `${mode}: a check too early fails on A's purge only, and leaves B for the next: ` + failed(early));
     await at(A).testAhead({ ms: 71 * 60_000 });
+    const other = await probe("check", run, "v-2");
+    ok(!other.pass && other.again === true && failed(other) === "this is the deployment expected" && (await under(B)).length === 14, `${mode}: a check of another deployment does nothing: ` + failed(other));
     const check = await probe("check", run);
-    ok(check.pass && check.steps.length === 6 && (await under(B)).length === 0, `${mode}: the check passes 71 minutes on, and empties B: ` + failed(check));
+    ok(check.pass && check.ran === "v-1" && check.again === undefined && check.steps.length === 8 && (await under(B)).length === 0, `${mode}: the check passes 71 minutes on, and empties B: ` + failed(check));
     return { run, A, B };
   };
   // ---- every way of being wrong fails, at its own step
@@ -187,9 +190,10 @@ try {
     ["mixed-says-nothing", "and in one request with an object of A's"],
     ["last-does-nothing", "and it still deletes an object of A's"],
     ["deletes-nothing", "A's credential deletes an object of A's"],
-    ["read-refused", "A's read credential reads A"],
-    ["reads-b", "and is refused B"],
-    ["get-signature", "and is refused B"],
+    ["read-refused", "the bucket is DEV's: A's read credential reads what was written"],
+    ["other-bucket", "the bucket is DEV's: A's read credential reads what was written"],
+    ["reads-b", "A's read credential is refused B"],
+    ["get-signature", "A's read credential is refused B"],
     ["delete-reads", "the delete credential is refused a read"],
     ["delete-writes", "and a write"],
     ["delete-lists", "and a listing"],
@@ -204,14 +208,14 @@ try {
   ];
   // ---- check: a volume changed after the run in any way, or A's purge never begun.  It then empties B all the same
   const WHOLE = "B is whole, and nothing of it was written since its commit";
-  const changed = async ([name, change, want, left, early]) => {
+  const changed = async ([name, change, want, left, early, leftB = 0]) => {
     const run = start("request"), A = vidOf(run, "A"), B = vidOf(run, "B");
     ok((await probe("run", run)).pass, `${name}: (control) the run passes`);
     if (!early) await at(A).testAhead({ ms: 71 * 60_000 });
     await change({ run, A, B });
     const j = await probe("check", run);
     ok(!j.pass && failed(j) === want, `${name}: check fails: ${failed(j)}`);
-    ok((await under(A)).length === left && (await under(B)).length === 0, `${name}: B is emptied, ${left} left in A`);
+    ok((await under(A)).length === left && (await under(B)).length === leftB, `${name}: ${leftB || "nothing"} left in B, ${left} in A`);
   };
   const again = async (k) => bucket.put(k, await (await bucket.get(k)).arrayBuffer());
   const CHANGED = [
@@ -226,6 +230,8 @@ try {
     }, WHOLE, 0],
     ["an object of A's own that came back", ({ run, A }) => bucket.put(`v/${A}/config`, text(run, "A", "config")), "nothing of A has come back", 0],
     // (not the run's bytes: never deleted, and said)
+    ["no note of a pass", ({ B }) => bucket.delete(`up/${B}/passed`), "the run passed, by its own note", 0],
+    ["another run's note", ({ B }) => bucket.put(`up/${B}/passed`, "cloud-delete-probe\nffffffffffffffff\npassed v-1"), "the run passed, by its own note; B is emptied, its check done", 0, false, 14],
     ["a stranger's object in A", ({ A }) => bucket.put(`v/${A}/data/late`, "x"), "nothing of A has come back; A's purge says deleted; nothing of A is listed", 1],
   ];
   const [one] = await Promise.all([sound("request"), sound("keys"), ...WRONG.map(wrong), ...CHANGED.map(changed)]);
@@ -238,9 +244,11 @@ try {
   // ---- DEV by name: another host, and nothing is touched
   {
     const run = start("request"), n0 = seen.length;
-    const r = await h.mf.dispatchFetch("https://dev.example.com" + PATH, { method: "POST", body: JSON.stringify({ op: "run", run, token: TOKEN }) }), j = await r.json();
-    ok(!j.pass && j.steps.length === 1 && failed(j) === "this is DEV: its site and its bucket, by name" && seen.length === n0, "another host: refused at its first step: " + JSON.stringify(j));
+    const r = await h.mf.dispatchFetch("https://dev.example.com" + PATH, { method: "POST", body: JSON.stringify({ op: "run", run, token: TOKEN, version: "v-1" }) }), j = await r.json();
+    ok(!j.pass && j.steps.length === 1 && failed(j) === "this is DEV: its site, and the bucket its signed requests name" && seen.length === n0, "another host: refused at its first step: " + JSON.stringify(j));
     ok((await at(vidOf(run, "A")).head({ owner: ownerOf(run) })).error?.status === 404 && (await under(vidOf(run, "A"))).length === 0, "and no volume was made");
+    const wrongV = await probe("run", run, "v-2"), none = await probe("run", run, "");
+    ok([wrongV, none].every((x) => !x.pass && x.steps.length === 2 && failed(x) === "this is the deployment expected") && seen.length === n0 && (await under(vidOf(run, "A"))).length === 0, "another deployment, or none named: refused before anything is made");
   }
 
   // ---- cleanup, from the run id alone: after a passed run and check, and after a run broken off with both volumes standing
@@ -279,20 +287,20 @@ try {
   for (const o of ["https://sagebrush.example", "https://dev.sagebrush.space.example.com", "http://dev.sagebrush.space", "https://dev.sagebrush.space/x"]) ok((await runner({ OP: "run", DEV_AUTH_TOKEN: TOKEN, PROBE_ORIGIN: o })).out.includes("refused: the probe's one target"), "the runner refuses the target " + o);
   ok(readdirSync(dir).length === 0, "and records nothing");
   const good = await runner({ OP: "delete-run", RUN: "", DEV_AUTH_TOKEN: TOKEN }), run = /run id: ([0-9a-f]{16})/.exec(good.out)?.[1];
-  ok(good.code === 0 && /\nRESULT: run PASSED, 23 of 23 steps; deletes may be switched on for DEV only once this run's check passes too \(run [0-9a-f]{16}, deployment v-1\)\n/.test(good.out) && good.out.includes("not covered"), "the runner's run: " + good.out);
+  ok(good.code === 0 && /\nRESULT: run PASSED, 25 of 25 steps; deletes may be switched on for DEV only once this run's check passes too \(run [0-9a-f]{16}, deployment v-1\)\n/.test(good.out) && good.out.includes("not covered"), "the runner's run: " + good.out);
   ok((await runner({ OP: "cleanup", RUN: run, DEV_AUTH_TOKEN: TOKEN })).out.includes(`next: OP=cleanup RUN=${run} in 70 minutes or more, and again until it passes`), "a cleanup not finished says to run it again");
   for (const w of ["A", "B"]) await at(vidOf(run, w)).testAhead({ ms: 71 * 60_000 });
   const done = await runner({ OP: "cleanup", RUN: run, DEV_AUTH_TOKEN: TOKEN });
   ok(done.code === 0 && !done.out.includes("next:") && done.out.includes("\nRESULT: cleanup PASSED, 3 of 3 steps (run "), "the runner's cleanup finishes: " + done.out);
   const denied = await runner({ OP: "check", RUN: run, DEV_AUTH_TOKEN: "wrong-token" }), wrongVersion = await runner({ OP: "run", DEV_AUTH_TOKEN: TOKEN, EXPECT_VERSION: "another" });
   ok(denied.code === 1 && denied.out.includes("DID NOT PASS, 0 of 0 steps; no answer (404); deletes may NOT be switched on for DEV"), "a wrong token: fails, with the status");
-  ok(wrongVersion.code === 1 && !wrongVersion.out.includes("\nFAIL ") && wrongVersion.out.includes("another deployment answered (v-1, not another); deletes may NOT be switched on"), "another deployment than the one expected: every step passes, the run fails: " + wrongVersion.out);
+  ok(wrongVersion.code === 1 && wrongVersion.out.includes("1 of 2 steps; failed: this is the deployment expected; deletes may NOT be switched on"), "another deployment than the one expected: the run fails: " + wrongVersion.out);
   ok((await runner({ OP: "delete-cleanup", RUN: run, DEV_AUTH_TOKEN: TOKEN, EXPECT_VERSION: "another" })).code === 0, "a cleanup passes whichever deployment answers, and takes the workflow's name");
   const nowhere = await runner({ OP: "run", DEV_AUTH_TOKEN: TOKEN, PROBE_ORIGIN: "http://127.0.0.1:1" });
   ok(nowhere.code === 1 && /run id: [0-9a-f]{16}/.test(nowhere.out) && nowhere.out.includes("no answer: a cleanup was sent"), "nothing answers: fails, the run id still printed");
   // (no answer: one cleanup is sent; an answered failure sends none.  And a failure's line names the step; and the job's summary)
   {
-    const asked = [], reply = createServer((req, res) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { const { op, run } = JSON.parse(t); asked.push(op); if (op === "run" && hangUp) return req.socket.destroy(); if (lie) return res.end(JSON.stringify({ op, run, version: "v-1", pass: true, steps: [{ what: "one", ok: true }], ...lie })); res.end(JSON.stringify({ op, run, version: "v-1", pass: op !== "run", steps: [{ what: "one", ok: true }, { what: "two", ok: op !== "run", secret: "x" }] })); }); });
+    const asked = [], reply = createServer((req, res) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { const { op, run } = JSON.parse(t); asked.push(op); if (op === "run" && hangUp) return req.socket.destroy(); if (lie) return res.end(JSON.stringify({ op, run, version: "v-1", pass: true, steps: [{ what: "one", ok: true }], ran: "v-1", ...lie })); res.end(JSON.stringify({ op, run, version: "v-1", pass: op !== "run", steps: [{ what: "one", ok: true }, { what: "two", ok: op !== "run", secret: "x" }] })); }); });
     let hangUp = true, lie = null;
     await new Promise((r) => reply.listen(0, "127.0.0.1", r));
     const env = { OP: "run", DEV_AUTH_TOKEN: TOKEN, OUT_DIR: mkdtempSync(join(tmpdir(), "delete-probe-")), PROBE_ORIGIN: `http://127.0.0.1:${reply.address().port}`, GITHUB_STEP_SUMMARY: join(dir, "../" + randomUUID()) };
@@ -302,7 +310,19 @@ try {
     asked.length = 0;
     const bad = await runner(env), check = await runner({ ...env, OP: "check", RUN: "0123456789abcdef" }), LINE = "RESULT: run DID NOT PASS, 1 of 2 steps; failed: two; deletes may NOT be switched on for DEV";
     ok(bad.code === 1 && asked.join() === "run,check" && bad.out.includes(LINE), "a run that answered a failure: no cleanup, and the line names the step: " + bad.out);
-    ok(check.code === 0 && check.out.includes("RESULT: check PASSED, 2 of 2 steps; with run 0123456789abcdef passed before it, deletes may be switched on for DEV"), "a passed check's line: " + check.out);
+    ok(check.code === 1 && check.out.includes("deletes may NOT be switched on for DEV"), "a check that doesn't say its run passed: no pass: " + check.out);
+    const ask = { ...env, OP: "check", RUN: "0123456789abcdef" };
+    lie = { ran: "v-1" };
+    const same = await runner(ask);
+    ok(same.code === 0 && same.out.includes("RESULT: check PASSED, 1 of 1 steps; its run passed on the same deployment: deletes may be switched on for DEV (run"), "a passed check's line: " + same.out);
+    lie = { ran: "v-0" };
+    const moved = await runner(ask);
+    ok(moved.code === 0 && moved.out.includes("its run passed on another deployment, v-0: deletes may be switched on for DEV only if volume.ts, r2-delete.mjs and r2-auth.mjs (web/cloud/sync) are the same in both (run"), "a deploy between the two: the line says what must be the same: " + moved.out);
+    lie = { version: "v-9" };
+    ok((await runner(ask)).code === 1, "a check answered by another deployment: a failure");
+    lie = { pass: false, again: true, steps: [{ what: "one", ok: false }] };
+    ok((await runner(ask)).out.includes("next: OP=check RUN=0123456789abcdef again"), "a check to repeat says so, not a cleanup");
+    lie = null;
     const sum = readFileSync(env.GITHUB_STEP_SUMMARY, "utf8");
     ok(sum.includes(LINE) && !sum.includes(TOKEN) && !readdirSync(env.OUT_DIR).some((f) => readFileSync(join(env.OUT_DIR, f), "utf8").includes("secret")), "the summary has the line, and no token; a record only its own fields");
     // (an answer that says it passed, but not of a step, or not of this run: no pass)
