@@ -99,6 +99,9 @@ mutant no-startup-discovery alarms:overdue '  start(): void {
 mutant index-error-ends-the-process alarm-index '      this.indexFailed(e);' '      throw e;'
 mutant index-error-not-tried-again alarm-index '    this.timer = setTimeout(() => void this.fire(), INDEX_RETRY_MS);' ''
 mutant index-tried-again-after-a-disk-error alarm-index 'if (this.closed || gate()?.poisoned) return;' ''
+mutant index-error-left-alone-on-a-stopped-site alarm-index 'if (this.closed || gate()?.poisoned) return;' 'if (this.closed) return;
+    if (gate()?.poisoned) throw e;'
+mutant index-read-again-at-once alarm-index '    this.timer = setTimeout(() => void this.fire(), INDEX_RETRY_MS);' '    this.schedule(INDEX_RETRY_MS);'
 mutant stub-not-gated contract:outbound '      caller?.beforeOutbound(what);
       const actor = await this.get(cls, name);' '      const actor = await this.get(cls, name);'
 # (the server entry)
