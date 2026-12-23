@@ -18,8 +18,8 @@
 import { fleetCore } from "./fleet/install.ts";
 
 const DB = "sagebrush-fleet-v1";
-/** The sign-in a genesis needs, as the service checks it (the core's chain.mjs, which exports neither): at most this old,
- * 15 minutes, and at most the 5-minute clock skew ahead. web/cloud/fleet/test-fleet-auth-window.mjs keeps every copy equal. */
+/** The sign-in a genesis needs when the caller names no window of its own (the core's chain.mjs, which exports neither): at
+ * most 15 minutes old. Always at most the 5-minute clock skew ahead. test-fleet-auth-window.mjs keeps every copy equal. */
 const AUTH_MAX_AGE_MS = 15 * 60_000;
 const AUTH_SKEW_MS = 5 * 60_000;
 /** A fleet id (schemas r2.3 §1.1): 26 lowercase base32 characters, 128 random bits and 2 zero bits. */
@@ -188,7 +188,9 @@ export type NewFleet = { entry: Uint8Array; recoveryCode: string; device: string
  * builds the genesis body ITSELF (fleet.schema.json's sb.device-chain.v1 "genesis", as is: this device's id, key and
  * tier, the recovery key's public half), seals it with the new key, and checks the entry as the chain's own genesis rules
  * do (core apply, the server's check) before keeping anything. A caller supplies no body and no bytes: only the fleet's
- * id, the audience, the sign-in time the signer's session reports (auth_time_ms) and the device's name.
+ * id, the audience, the device's name and what the signer's session reports: the sign-in time (auth_time_ms), how long
+ * it counts (`freshMs`, the session's own grant: 15 minutes to 72 hours) and the service's clock (`now`), which also
+ * dates the genesis, so a browser clock that is off neither refuses a good sign-in nor misdates the entry.
  *   - Nothing is kept until the server has the fleet: the key lives in this call's result until commit(), which the
  *     caller runs after the genesis POST succeeds (or a conflict verifies as this genesis). A POST the server refuses
  *     (a sign-in that ran out in between, stale_auth) leaves nothing behind, so a new createFleet after signing in again
@@ -199,7 +201,7 @@ export type NewFleet = { entry: Uint8Array; recoveryCode: string; device: string
  *   - The recovery key's private half never leaves this call (G4): only its public half is in the body, and only the
  *     code is returned, to be shown once. Neither is stored or sent anywhere here.
  */
-export async function createFleet(fleet: string, opts: { aud: string; authTimeMs: number; name: string; now?: number }): Promise<NewFleet> {
+export async function createFleet(fleet: string, opts: { aud: string; authTimeMs: number; name: string; now?: number; freshMs?: number }): Promise<NewFleet> {
   fleetOk(fleet);
   const c = fleetCore();
   if (!c.AUDIENCES.includes(opts.aud)) throw new Error("not a Sagebrush audience");
@@ -212,10 +214,11 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
   if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(raw)) throw new Error("a device's name can't have control or formatting characters");
   const name = raw.trim();
   if ([...name].length < 1 || [...name].length > 64) throw new Error("a device's name is 1 to 64 characters");
-  // (the sign-in the genesis names must still be fresh, as the server will check: else no key is made for an entry
-  //  it would refuse.  A session whose own window is longer still needs a sign-in this recent here)
-  const now = opts.now ?? Date.now();
-  if (now - opts.authTimeMs > AUTH_MAX_AGE_MS || opts.authTimeMs > now + AUTH_SKEW_MS) throw new Error("the sign-in is too old to create a fleet: sign in again");
+  // (the sign-in the genesis names must still be fresh, as the server will check (person.ts reauthCovers: the session's
+  //  own grant, on its clock): else no key is made for an entry it would refuse)
+  const now = opts.now ?? Date.now(), freshMs = opts.freshMs ?? AUTH_MAX_AGE_MS;
+  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(freshMs) || freshMs < 0) throw new Error("not a sign-in window");
+  if (now - opts.authTimeMs > freshMs || opts.authTimeMs > now + AUTH_SKEW_MS) throw new Error("the sign-in is too old to create a fleet: sign in again");
   if (await deviceKey(fleet)) throw new Error("this install already has a device key for the fleet");
   if (await pin(fleet)) throw new Error("this install already follows that fleet");
   let keys: CryptoKeyPair;

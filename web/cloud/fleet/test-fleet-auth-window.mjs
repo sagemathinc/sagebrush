@@ -44,8 +44,9 @@ for (const file of ["workspace/fleet/core/chain.mjs", "workspace/fleet/core/veri
   ok(!/\+ AUTH_MAX_AGE_MS\b/.test(src), `A-1: ${file}: AUTH_MAX_AGE_MS never bounds the future side`);
 }
 ok(/import \{[^}]*\bAUTH_MAX_AGE_MS, AUTH_SKEW_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read("cloud/fleet/person.ts")), "A-1: cloud/fleet/person.ts takes both from writers.ts");
-// (createFleet refuses exactly what the service would, before it makes a key: #13131)
-ok(/if \(now - opts\.authTimeMs > AUTH_MAX_AGE_MS \|\| opts\.authTimeMs > now \+ AUTH_SKEW_MS\) throw/.test(read("workspace/fleet-device.ts")), "A-1: fleet-device.ts's createFleet checks the sign-in with both");
+// (createFleet checks the window it is given, 15 minutes when given none; the page gives it the session's own: A-2)
+const device = read("workspace/fleet-device.ts");
+ok(/freshMs = opts\.freshMs \?\? AUTH_MAX_AGE_MS;/.test(device) && /if \(now - opts\.authTimeMs > freshMs \|\| opts\.authTimeMs > now \+ AUTH_SKEW_MS\) throw/.test(device), "A-1: fleet-device.ts's createFleet checks the sign-in with the window given, AUTH_MAX_AGE_MS without one");
 // (fresh-auth 1a: the pairing claim checks the approving session's own grant through person.ts reauthCovers, and an
 //  approval's own claim window, never a window of its own for the sign-in)
 const pairing = read("cloud/fleet/pairing.ts");
@@ -63,6 +64,7 @@ ok(value("agents/fleet/page.ts", def("const ", "ENTRY_AGE_MS")) === AGE_MS, "A-1
 const page = read("cloud/keys/page/fleet.ts");
 ok(/^const fresh = \(s: Session\) => s\.reauth_ms !== null && s\.now_ms - s\.reauth_ms < s\.fresh_ms - 30_000;$/m.test(page), "A-2: the page's fresh() is the served fresh_ms less 30 s");
 ok(!/\b(300_000|900_000|5 \* 60_000|15 \* 60_000)\b/.test(page), "A-2: the page states no window of its own");
+ok(/createFleet\(fleet, \{[^}]*\bnow: s\.now_ms, freshMs: s\.fresh_ms \}\)/.test(page), "A-2: the page creates a fleet with the served window and the service's clock (#13131)");
 // A-3: what the service serves as fresh_ms is the age
 // (fresh-auth 1a: the session's own grant, fresh_until - reauth_ms, and the default without one)
 ok(/fresh_ms: r === null \? AUTH_MAX_AGE_MS : f !== null \? f - r : 0, fresh_until: f \}/.test(read("cloud/fleet/person.ts")), "A-3: person.ts serves fresh_ms as the session's own grant, 0 for a re-authentication without one, AUTH_MAX_AGE_MS for none");
