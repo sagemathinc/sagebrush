@@ -447,8 +447,8 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R):
-            return None
+        if _foreign_nf_operand(o, R) or isinstance(o, list):
+            return None  # (a vector is no list of coefficients)
         try:
             return FractionFieldElement(R(o), R(1), False)
         except (TypeError, ValueError, ArithmeticError):

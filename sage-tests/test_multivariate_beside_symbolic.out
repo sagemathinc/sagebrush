@@ -1,0 +1,1019 @@
+Multivariate Polynomial Ring in a, b over Integer Ring
+a SR a | Symbolic Ring
+a p*y a*y | Symbolic Ring
+a y*p a*y | Symbolic Ring
+a p+y a + y | Symbolic Ring
+a y-p -a + y | Symbolic Ring
+a y/p y/a | Symbolic Ring
+a p/y a/y | Symbolic Ring
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) True | <class 'bool'>
+a y^p y^a | Symbolic Ring
+a p^y TypeError 
+a V (y, a) | Vector space of dimension 2 over Symbolic Ring
+a V* (a*y, a) | Vector space of dimension 2 over Symbolic Ring
+a M [y a] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a sin sin(a) | Symbolic Ring
+a sum a + y | Symbolic Ring
+a subs y | Symbolic Ring
+a call y | Symbolic Ring
+a in SR TypeError 
+r*a+b SR 3*a + b | Symbolic Ring
+r*a+b p*y (3*a + b)*y | Symbolic Ring
+r*a+b y*p (3*a + b)*y | Symbolic Ring
+r*a+b p+y 3*a + b + y | Symbolic Ring
+r*a+b y-p -3*a - b + y | Symbolic Ring
+r*a+b y/p y/(3*a + b) | Symbolic Ring
+r*a+b p/y (3*a + b)/y | Symbolic Ring
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) True | <class 'bool'>
+r*a+b y^p y^(3*a + b) | Symbolic Ring
+r*a+b p^y TypeError 
+r*a+b V (y, 3*a + b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b V* ((3*a + b)*y, 3*a + b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b M [      y 3*a + b] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r*a+b sin sin(3*a + b) | Symbolic Ring
+r*a+b sum 3*a + b + y | Symbolic Ring
+r*a+b subs b + 3*y | Symbolic Ring
+r*a+b call 3*y + 1 | Symbolic Ring
+r*a+b in SR TypeError 
+2 SR 2 | Symbolic Ring
+2 p*y 2*y | Symbolic Ring
+2 y*p 2*y | Symbolic Ring
+2 p+y y + 2 | Symbolic Ring
+2 y-p y - 2 | Symbolic Ring
+2 y/p 1/2*y | Symbolic Ring
+2 p/y 2/y | Symbolic Ring
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) True | <class 'bool'>
+2 y^p y^2 | Symbolic Ring
+2 p^y TypeError 
+2 V (y, 2) | Vector space of dimension 2 over Symbolic Ring
+2 V* (2*y, 2) | Vector space of dimension 2 over Symbolic Ring
+2 M [y 2] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+2 sin sin(2) | Symbolic Ring
+2 sum y + 2 | Symbolic Ring
+2 subs 2 | Integer Ring
+2 call 2 | Integer Ring
+2 in SR TypeError 
+r SR 3 | Symbolic Ring
+r p*y 3*y | Symbolic Ring
+r y*p 3*y | Symbolic Ring
+r p+y y + 3 | Symbolic Ring
+r y-p y - 3 | Symbolic Ring
+r y/p 1/3*y | Symbolic Ring
+r p/y 3/y | Symbolic Ring
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) True | <class 'bool'>
+r y^p y^3 | Symbolic Ring
+r p^y TypeError 
+r V (y, 3) | Vector space of dimension 2 over Symbolic Ring
+r V* (3*y, 3) | Vector space of dimension 2 over Symbolic Ring
+r M [y 3] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r sin sin(3) | Symbolic Ring
+r sum y + 3 | Symbolic Ring
+r subs 3 | Integer Ring
+r call 3 | Integer Ring
+r in SR TypeError 
+a^2*b-1 SR a^2*b - 1 | Symbolic Ring
+a^2*b-1 p*y (a^2*b - 1)*y | Symbolic Ring
+a^2*b-1 y*p (a^2*b - 1)*y | Symbolic Ring
+a^2*b-1 p+y a^2*b + y - 1 | Symbolic Ring
+a^2*b-1 y-p -a^2*b + y + 1 | Symbolic Ring
+a^2*b-1 y/p y/(a^2*b - 1) | Symbolic Ring
+a^2*b-1 p/y (a^2*b - 1)/y | Symbolic Ring
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) True | <class 'bool'>
+a^2*b-1 y^p y^(a^2*b - 1) | Symbolic Ring
+a^2*b-1 p^y TypeError 
+a^2*b-1 V (y, a^2*b - 1) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 V* ((a^2*b - 1)*y, a^2*b - 1) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 M [        y a^2*b - 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a^2*b-1 sin sin(a^2*b - 1) | Symbolic Ring
+a^2*b-1 sum a^2*b + y - 1 | Symbolic Ring
+a^2*b-1 subs b*y^2 - 1 | Symbolic Ring
+a^2*b-1 call y^2 - 1 | Symbolic Ring
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Rational Field
+a SR a | Symbolic Ring
+a p*y a*y | Symbolic Ring
+a y*p a*y | Symbolic Ring
+a p+y a + y | Symbolic Ring
+a y-p -a + y | Symbolic Ring
+a y/p y/a | Symbolic Ring
+a p/y a/y | Symbolic Ring
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) True | <class 'bool'>
+a y^p y^a | Symbolic Ring
+a p^y TypeError 
+a V (y, a) | Vector space of dimension 2 over Symbolic Ring
+a V* (a*y, a) | Vector space of dimension 2 over Symbolic Ring
+a M [y a] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a sin sin(a) | Symbolic Ring
+a sum a + y | Symbolic Ring
+a subs y | Symbolic Ring
+a call y | Symbolic Ring
+a in SR TypeError 
+r*a+b SR 3*a + b | Symbolic Ring
+r*a+b p*y (3*a + b)*y | Symbolic Ring
+r*a+b y*p (3*a + b)*y | Symbolic Ring
+r*a+b p+y 3*a + b + y | Symbolic Ring
+r*a+b y-p -3*a - b + y | Symbolic Ring
+r*a+b y/p y/(3*a + b) | Symbolic Ring
+r*a+b p/y (3*a + b)/y | Symbolic Ring
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) True | <class 'bool'>
+r*a+b y^p y^(3*a + b) | Symbolic Ring
+r*a+b p^y TypeError 
+r*a+b V (y, 3*a + b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b V* ((3*a + b)*y, 3*a + b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b M [      y 3*a + b] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r*a+b sin sin(3*a + b) | Symbolic Ring
+r*a+b sum 3*a + b + y | Symbolic Ring
+r*a+b subs b + 3*y | Symbolic Ring
+r*a+b call 3*y + 1 | Symbolic Ring
+r*a+b in SR TypeError 
+2 SR 2 | Symbolic Ring
+2 p*y 2*y | Symbolic Ring
+2 y*p 2*y | Symbolic Ring
+2 p+y y + 2 | Symbolic Ring
+2 y-p y - 2 | Symbolic Ring
+2 y/p 1/2*y | Symbolic Ring
+2 p/y 2/y | Symbolic Ring
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) True | <class 'bool'>
+2 y^p y^2 | Symbolic Ring
+2 p^y TypeError 
+2 V (y, 2) | Vector space of dimension 2 over Symbolic Ring
+2 V* (2*y, 2) | Vector space of dimension 2 over Symbolic Ring
+2 M [y 2] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+2 sin sin(2) | Symbolic Ring
+2 sum y + 2 | Symbolic Ring
+2 subs 2 | Rational Field
+2 call 2 | Integer Ring
+2 in SR TypeError 
+r SR 3 | Symbolic Ring
+r p*y 3*y | Symbolic Ring
+r y*p 3*y | Symbolic Ring
+r p+y y + 3 | Symbolic Ring
+r y-p y - 3 | Symbolic Ring
+r y/p 1/3*y | Symbolic Ring
+r p/y 3/y | Symbolic Ring
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) True | <class 'bool'>
+r y^p y^3 | Symbolic Ring
+r p^y TypeError 
+r V (y, 3) | Vector space of dimension 2 over Symbolic Ring
+r V* (3*y, 3) | Vector space of dimension 2 over Symbolic Ring
+r M [y 3] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r sin sin(3) | Symbolic Ring
+r sum y + 3 | Symbolic Ring
+r subs 3 | Rational Field
+r call 3 | Integer Ring
+r in SR TypeError 
+a^2*b-1 SR a^2*b - 1 | Symbolic Ring
+a^2*b-1 p*y (a^2*b - 1)*y | Symbolic Ring
+a^2*b-1 y*p (a^2*b - 1)*y | Symbolic Ring
+a^2*b-1 p+y a^2*b + y - 1 | Symbolic Ring
+a^2*b-1 y-p -a^2*b + y + 1 | Symbolic Ring
+a^2*b-1 y/p y/(a^2*b - 1) | Symbolic Ring
+a^2*b-1 p/y (a^2*b - 1)/y | Symbolic Ring
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) True | <class 'bool'>
+a^2*b-1 y^p y^(a^2*b - 1) | Symbolic Ring
+a^2*b-1 p^y TypeError 
+a^2*b-1 V (y, a^2*b - 1) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 V* ((a^2*b - 1)*y, a^2*b - 1) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 M [        y a^2*b - 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a^2*b-1 sin sin(a^2*b - 1) | Symbolic Ring
+a^2*b-1 sum a^2*b + y - 1 | Symbolic Ring
+a^2*b-1 subs b*y^2 - 1 | Symbolic Ring
+a^2*b-1 call y^2 - 1 | Symbolic Ring
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Finite Field of size 7
+a SR TypeError 
+a p*y TypeError 
+a y*p TypeError 
+a p+y TypeError 
+a y-p TypeError 
+a y/p TypeError 
+a p/y TypeError 
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) TypeError 
+a y^p TypeError 
+a p^y TypeError 
+a V TypeError 
+a V* TypeError 
+a M TypeError 
+a sin TypeError 
+a sum TypeError 
+a subs TypeError 
+a call TypeError 
+a in SR TypeError 
+r*a+b SR TypeError 
+r*a+b p*y TypeError 
+r*a+b y*p TypeError 
+r*a+b p+y TypeError 
+r*a+b y-p TypeError 
+r*a+b y/p TypeError 
+r*a+b p/y TypeError 
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) TypeError 
+r*a+b y^p TypeError 
+r*a+b p^y TypeError 
+r*a+b V TypeError 
+r*a+b V* TypeError 
+r*a+b M TypeError 
+r*a+b sin TypeError 
+r*a+b sum TypeError 
+r*a+b subs TypeError 
+r*a+b call TypeError 
+r*a+b in SR TypeError 
+2 SR TypeError 
+2 p*y TypeError 
+2 y*p TypeError 
+2 p+y TypeError 
+2 y-p TypeError 
+2 y/p TypeError 
+2 p/y TypeError 
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) TypeError 
+2 y^p TypeError 
+2 p^y TypeError 
+2 V TypeError 
+2 V* TypeError 
+2 M TypeError 
+2 sin TypeError 
+2 sum TypeError 
+2 subs 2 | Finite Field of size 7
+2 call 2 | Finite Field of size 7
+2 in SR TypeError 
+r SR TypeError 
+r p*y TypeError 
+r y*p TypeError 
+r p+y TypeError 
+r y-p TypeError 
+r y/p TypeError 
+r p/y TypeError 
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) TypeError 
+r y^p TypeError 
+r p^y TypeError 
+r V TypeError 
+r V* TypeError 
+r M TypeError 
+r sin TypeError 
+r sum TypeError 
+r subs 1 | Finite Field of size 7
+r call 1 | Finite Field of size 7
+r in SR TypeError 
+a^2*b-1 SR TypeError 
+a^2*b-1 p*y TypeError 
+a^2*b-1 y*p TypeError 
+a^2*b-1 p+y TypeError 
+a^2*b-1 y-p TypeError 
+a^2*b-1 y/p TypeError 
+a^2*b-1 p/y TypeError 
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) TypeError 
+a^2*b-1 y^p TypeError 
+a^2*b-1 p^y TypeError 
+a^2*b-1 V TypeError 
+a^2*b-1 V* TypeError 
+a^2*b-1 M TypeError 
+a^2*b-1 sin TypeError 
+a^2*b-1 sum TypeError 
+a^2*b-1 subs TypeError 
+a^2*b-1 call TypeError 
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Ring of integers modulo 6
+a SR TypeError 
+a p*y TypeError 
+a y*p TypeError 
+a p+y TypeError 
+a y-p TypeError 
+a y/p TypeError 
+a p/y TypeError 
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) TypeError 
+a y^p TypeError 
+a p^y TypeError 
+a V TypeError 
+a V* TypeError 
+a M TypeError 
+a sin TypeError 
+a sum TypeError 
+a subs TypeError 
+a call TypeError 
+a in SR TypeError 
+r*a+b SR TypeError 
+r*a+b p*y TypeError 
+r*a+b y*p TypeError 
+r*a+b p+y TypeError 
+r*a+b y-p TypeError 
+r*a+b y/p TypeError 
+r*a+b p/y TypeError 
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) TypeError 
+r*a+b y^p TypeError 
+r*a+b p^y TypeError 
+r*a+b V TypeError 
+r*a+b V* TypeError 
+r*a+b M TypeError 
+r*a+b sin TypeError 
+r*a+b sum TypeError 
+r*a+b subs TypeError 
+r*a+b call TypeError 
+r*a+b in SR TypeError 
+2 SR TypeError 
+2 p*y TypeError 
+2 y*p TypeError 
+2 p+y TypeError 
+2 y-p TypeError 
+2 y/p TypeError 
+2 p/y TypeError 
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) TypeError 
+2 y^p TypeError 
+2 p^y TypeError 
+2 V TypeError 
+2 V* TypeError 
+2 M TypeError 
+2 sin TypeError 
+2 sum TypeError 
+2 subs 2 | Ring of integers modulo 6
+2 call 2 | Ring of integers modulo 6
+2 in SR TypeError 
+r SR TypeError 
+r p*y TypeError 
+r y*p TypeError 
+r p+y TypeError 
+r y-p TypeError 
+r y/p TypeError 
+r p/y TypeError 
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) TypeError 
+r y^p TypeError 
+r p^y TypeError 
+r V TypeError 
+r V* TypeError 
+r M TypeError 
+r sin TypeError 
+r sum TypeError 
+r subs 1 | Ring of integers modulo 6
+r call 1 | Ring of integers modulo 6
+r in SR TypeError 
+a^2*b-1 SR TypeError 
+a^2*b-1 p*y TypeError 
+a^2*b-1 y*p TypeError 
+a^2*b-1 p+y TypeError 
+a^2*b-1 y-p TypeError 
+a^2*b-1 y/p TypeError 
+a^2*b-1 p/y TypeError 
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) TypeError 
+a^2*b-1 y^p TypeError 
+a^2*b-1 p^y TypeError 
+a^2*b-1 V TypeError 
+a^2*b-1 V* TypeError 
+a^2*b-1 M TypeError 
+a^2*b-1 sin TypeError 
+a^2*b-1 sum TypeError 
+a^2*b-1 subs TypeError 
+a^2*b-1 call TypeError 
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+a SR a | Symbolic Ring
+a p*y a*y | Symbolic Ring
+a y*p a*y | Symbolic Ring
+a p+y a + y | Symbolic Ring
+a y-p -a + y | Symbolic Ring
+a y/p y/a | Symbolic Ring
+a p/y a/y | Symbolic Ring
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) True | <class 'bool'>
+a y^p y^a | Symbolic Ring
+a p^y TypeError 
+a V (y, a) | Vector space of dimension 2 over Symbolic Ring
+a V* (a*y, a) | Vector space of dimension 2 over Symbolic Ring
+a M [y a] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a sin sin(a) | Symbolic Ring
+a sum a + y | Symbolic Ring
+a subs y | Symbolic Ring
+a call y | Symbolic Ring
+a in SR TypeError 
+r*a+b SR b + sqrt(5)*a | Symbolic Ring
+r*a+b p*y (b + sqrt(5)*a)*y | Symbolic Ring
+r*a+b y*p (b + sqrt(5)*a)*y | Symbolic Ring
+r*a+b p+y b + y + sqrt(5)*a | Symbolic Ring
+r*a+b y-p -b + y - sqrt(5)*a | Symbolic Ring
+r*a+b y/p y/(b + sqrt(5)*a) | Symbolic Ring
+r*a+b p/y (b + sqrt(5)*a)/y | Symbolic Ring
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) True | <class 'bool'>
+r*a+b y^p y^(b + sqrt(5)*a) | Symbolic Ring
+r*a+b p^y TypeError 
+r*a+b V (y, b + sqrt(5)*a) | Vector space of dimension 2 over Symbolic Ring
+r*a+b V* ((b + sqrt(5)*a)*y, b + sqrt(5)*a) | Vector space of dimension 2 over Symbolic Ring
+r*a+b M [            y b + sqrt(5)*a] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r*a+b sin sin(b + sqrt(5)*a) | Symbolic Ring
+r*a+b sum b + y + sqrt(5)*a | Symbolic Ring
+r*a+b subs b + sqrt(5)*y | Symbolic Ring
+r*a+b call sqrt(5)*y + 1 | Symbolic Ring
+r*a+b in SR TypeError 
+2 SR 2 | Symbolic Ring
+2 p*y 2*y | Symbolic Ring
+2 y*p 2*y | Symbolic Ring
+2 p+y y + 2 | Symbolic Ring
+2 y-p y - 2 | Symbolic Ring
+2 y/p 1/2*y | Symbolic Ring
+2 p/y 2/y | Symbolic Ring
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) True | <class 'bool'>
+2 y^p y^2 | Symbolic Ring
+2 p^y TypeError 
+2 V (y, 2) | Vector space of dimension 2 over Symbolic Ring
+2 V* (2*y, 2) | Vector space of dimension 2 over Symbolic Ring
+2 M [y 2] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+2 sin sin(2) | Symbolic Ring
+2 sum y + 2 | Symbolic Ring
+2 subs 2 | Number Field in a with defining polynomial x^2 - 5 with a = 
+2 call 2 | Number Field in a with defining polynomial x^2 - 5 with a = 
+2 in SR TypeError 
+r SR sqrt(5) | Symbolic Ring
+r p*y sqrt(5)*y | Symbolic Ring
+r y*p sqrt(5)*y | Symbolic Ring
+r p+y y + sqrt(5) | Symbolic Ring
+r y-p y - sqrt(5) | Symbolic Ring
+r y/p 1/5*sqrt(5)*y | Symbolic Ring
+r p/y sqrt(5)/y | Symbolic Ring
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) True | <class 'bool'>
+r y^p y^sqrt(5) | Symbolic Ring
+r p^y TypeError 
+r V (y, sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+r V* (sqrt(5)*y, sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+r M [      y sqrt(5)] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r sin sin(sqrt(5)) | Symbolic Ring
+r sum y + sqrt(5) | Symbolic Ring
+r subs a | Number Field in a with defining polynomial x^2 - 5 with a = 
+r call a | Number Field in a with defining polynomial x^2 - 5 with a = 
+r in SR TypeError 
+a^2*b-1 SR a^2*b - 1 | Symbolic Ring
+a^2*b-1 p*y (a^2*b - 1)*y | Symbolic Ring
+a^2*b-1 y*p (a^2*b - 1)*y | Symbolic Ring
+a^2*b-1 p+y a^2*b + y - 1 | Symbolic Ring
+a^2*b-1 y-p -a^2*b + y + 1 | Symbolic Ring
+a^2*b-1 y/p y/(a^2*b - 1) | Symbolic Ring
+a^2*b-1 p/y (a^2*b - 1)/y | Symbolic Ring
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) True | <class 'bool'>
+a^2*b-1 y^p y^(a^2*b - 1) | Symbolic Ring
+a^2*b-1 p^y TypeError 
+a^2*b-1 V (y, a^2*b - 1) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 V* ((a^2*b - 1)*y, a^2*b - 1) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 M [        y a^2*b - 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a^2*b-1 sin sin(a^2*b - 1) | Symbolic Ring
+a^2*b-1 sum a^2*b + y - 1 | Symbolic Ring
+a^2*b-1 subs b*y^2 - 1 | Symbolic Ring
+a^2*b-1 call y^2 - 1 | Symbolic Ring
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Number Field in c with defining polynomial x^3 - 2
+a SR TypeError 
+a p*y TypeError 
+a y*p TypeError 
+a p+y TypeError 
+a y-p TypeError 
+a y/p TypeError 
+a p/y TypeError 
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) TypeError 
+a y^p TypeError 
+a p^y TypeError 
+a V TypeError 
+a V* TypeError 
+a M TypeError 
+a sin TypeError 
+a sum TypeError 
+a subs TypeError 
+a call TypeError 
+a in SR TypeError 
+r*a+b SR TypeError 
+r*a+b p*y TypeError 
+r*a+b y*p TypeError 
+r*a+b p+y TypeError 
+r*a+b y-p TypeError 
+r*a+b y/p TypeError 
+r*a+b p/y TypeError 
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) TypeError 
+r*a+b y^p TypeError 
+r*a+b p^y TypeError 
+r*a+b V TypeError 
+r*a+b V* TypeError 
+r*a+b M TypeError 
+r*a+b sin TypeError 
+r*a+b sum TypeError 
+r*a+b subs TypeError 
+r*a+b call TypeError 
+r*a+b in SR TypeError 
+2 SR TypeError 
+2 p*y TypeError 
+2 y*p TypeError 
+2 p+y TypeError 
+2 y-p TypeError 
+2 y/p TypeError 
+2 p/y TypeError 
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) TypeError 
+2 y^p TypeError 
+2 p^y TypeError 
+2 V TypeError 
+2 V* TypeError 
+2 M TypeError 
+2 sin TypeError 
+2 sum TypeError 
+2 subs 2 | Number Field in c with defining polynomial x^3 - 2
+2 call 2 | Number Field in c with defining polynomial x^3 - 2
+2 in SR TypeError 
+r SR TypeError 
+r p*y TypeError 
+r y*p TypeError 
+r p+y TypeError 
+r y-p TypeError 
+r y/p TypeError 
+r p/y TypeError 
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) TypeError 
+r y^p TypeError 
+r p^y TypeError 
+r V TypeError 
+r V* TypeError 
+r M TypeError 
+r sin TypeError 
+r sum TypeError 
+r subs c | Number Field in c with defining polynomial x^3 - 2
+r call c | Number Field in c with defining polynomial x^3 - 2
+r in SR TypeError 
+a^2*b-1 SR TypeError 
+a^2*b-1 p*y TypeError 
+a^2*b-1 y*p TypeError 
+a^2*b-1 p+y TypeError 
+a^2*b-1 y-p TypeError 
+a^2*b-1 y/p TypeError 
+a^2*b-1 p/y TypeError 
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) TypeError 
+a^2*b-1 y^p TypeError 
+a^2*b-1 p^y TypeError 
+a^2*b-1 V TypeError 
+a^2*b-1 V* TypeError 
+a^2*b-1 M TypeError 
+a^2*b-1 sin TypeError 
+a^2*b-1 sum TypeError 
+a^2*b-1 subs TypeError 
+a^2*b-1 call TypeError 
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Algebraic Field
+a SR a | Symbolic Ring
+a p*y a*y | Symbolic Ring
+a y*p a*y | Symbolic Ring
+a p+y a + y | Symbolic Ring
+a y-p -a + y | Symbolic Ring
+a y/p y/a | Symbolic Ring
+a p/y a/y | Symbolic Ring
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) True | <class 'bool'>
+a y^p y^a | Symbolic Ring
+a p^y TypeError 
+a V (y, a) | Vector space of dimension 2 over Symbolic Ring
+a V* (a*y, a) | Vector space of dimension 2 over Symbolic Ring
+a M [y a] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a sin sin(a) | Symbolic Ring
+a sum a + y | Symbolic Ring
+a subs y | Symbolic Ring
+a call y | Symbolic Ring
+a in SR TypeError 
+r*a+b SR I*a + b | Symbolic Ring
+r*a+b p*y (I*a + b)*y | Symbolic Ring
+r*a+b y*p (I*a + b)*y | Symbolic Ring
+r*a+b p+y I*a + b + y | Symbolic Ring
+r*a+b y-p -I*a - b + y | Symbolic Ring
+r*a+b y/p y/(I*a + b) | Symbolic Ring
+r*a+b p/y (I*a + b)/y | Symbolic Ring
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) True | <class 'bool'>
+r*a+b y^p y^(I*a + b) | Symbolic Ring
+r*a+b p^y TypeError 
+r*a+b V (y, I*a + b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b V* ((I*a + b)*y, I*a + b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b M [      y I*a + b] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r*a+b sin sin(I*a + b) | Symbolic Ring
+r*a+b sum I*a + b + y | Symbolic Ring
+r*a+b subs b + I*y | Symbolic Ring
+r*a+b call I*y + 1 | Symbolic Ring
+r*a+b in SR TypeError 
+2 SR 2 | Symbolic Ring
+2 p*y 2*y | Symbolic Ring
+2 y*p 2*y | Symbolic Ring
+2 p+y y + 2 | Symbolic Ring
+2 y-p y - 2 | Symbolic Ring
+2 y/p 1/2*y | Symbolic Ring
+2 p/y 2/y | Symbolic Ring
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) True | <class 'bool'>
+2 y^p y^2 | Symbolic Ring
+2 p^y TypeError 
+2 V (y, 2) | Vector space of dimension 2 over Symbolic Ring
+2 V* (2*y, 2) | Vector space of dimension 2 over Symbolic Ring
+2 M [y 2] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+2 sin sin(2) | Symbolic Ring
+2 sum y + 2 | Symbolic Ring
+2 subs 2 | Algebraic Field
+2 call 2 | Algebraic Field
+2 in SR TypeError 
+r SR I | Symbolic Ring
+r p*y I*y | Symbolic Ring
+r y*p I*y | Symbolic Ring
+r p+y y + I | Symbolic Ring
+r y-p y - I | Symbolic Ring
+r y/p -I*y | Symbolic Ring
+r p/y I/y | Symbolic Ring
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) True | <class 'bool'>
+r y^p y^I | Symbolic Ring
+r p^y TypeError 
+r V (y, I) | Vector space of dimension 2 over Symbolic Ring
+r V* (I*y, I) | Vector space of dimension 2 over Symbolic Ring
+r M [y I] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r sin sin(I) | Symbolic Ring
+r sum y + I | Symbolic Ring
+r subs I | Algebraic Field
+r call I | Algebraic Field
+r in SR TypeError 
+a^2*b-1 SR a^2*b - 1 | Symbolic Ring
+a^2*b-1 p*y (a^2*b - 1)*y | Symbolic Ring
+a^2*b-1 y*p (a^2*b - 1)*y | Symbolic Ring
+a^2*b-1 p+y a^2*b + y - 1 | Symbolic Ring
+a^2*b-1 y-p -a^2*b + y + 1 | Symbolic Ring
+a^2*b-1 y/p y/(a^2*b - 1) | Symbolic Ring
+a^2*b-1 p/y (a^2*b - 1)/y | Symbolic Ring
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) True | <class 'bool'>
+a^2*b-1 y^p y^(a^2*b - 1) | Symbolic Ring
+a^2*b-1 p^y TypeError 
+a^2*b-1 V (y, a^2*b - 1) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 V* ((a^2*b - 1)*y, a^2*b - 1) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 M [        y a^2*b - 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a^2*b-1 sin sin(a^2*b - 1) | Symbolic Ring
+a^2*b-1 sum a^2*b + y - 1 | Symbolic Ring
+a^2*b-1 subs b*y^2 - 1 | Symbolic Ring
+a^2*b-1 call y^2 - 1 | Symbolic Ring
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+a SR 1.00000000000000*a | Symbolic Ring
+a p*y 1.00000000000000*a*y | Symbolic Ring
+a y*p 1.00000000000000*a*y | Symbolic Ring
+a p+y 1.00000000000000*a + y | Symbolic Ring
+a y-p -1.00000000000000*a + y | Symbolic Ring
+a y/p 1.00000000000000*y/a | Symbolic Ring
+a p/y 1.00000000000000*a/y | Symbolic Ring
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) True | <class 'bool'>
+a y^p y^(1.00000000000000*a) | Symbolic Ring
+a p^y TypeError 
+a V (y, 1.00000000000000*a) | Vector space of dimension 2 over Symbolic Ring
+a V* (1.00000000000000*a*y, 1.00000000000000*a) | Vector space of dimension 2 over Symbolic Ring
+a M [                 y 1.00000000000000*a] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a sin sin(1.00000000000000*a) | Symbolic Ring
+a sum 1.00000000000000*a + y | Symbolic Ring
+a subs 1.00000000000000*y | Symbolic Ring
+a call 1.00000000000000*y | Symbolic Ring
+a in SR TypeError 
+r*a+b SR 3.00000000000000*a + 1.00000000000000*b | Symbolic Ring
+r*a+b p*y (3.00000000000000*a + 1.00000000000000*b)*y | Symbolic Ring
+r*a+b y*p (3.00000000000000*a + 1.00000000000000*b)*y | Symbolic Ring
+r*a+b p+y 3.00000000000000*a + 1.00000000000000*b + y | Symbolic Ring
+r*a+b y-p -3.00000000000000*a - 1.00000000000000*b + y | Symbolic Ring
+r*a+b y/p y/(3.00000000000000*a + 1.00000000000000*b) | Symbolic Ring
+r*a+b p/y (3.00000000000000*a + 1.00000000000000*b)/y | Symbolic Ring
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) True | <class 'bool'>
+r*a+b y^p y^(3.00000000000000*a + 1.00000000000000*b) | Symbolic Ring
+r*a+b p^y TypeError 
+r*a+b V (y, 3.00000000000000*a + 1.00000000000000*b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b V* ((3.00000000000000*a + 1.00000000000000*b)*y, 3.00000000000000*a + 1.00000000000000*b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b M [                                      y 3.00000000000000*a + 1.00000000000000*b] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r*a+b sin sin(3.00000000000000*a + 1.00000000000000*b) | Symbolic Ring
+r*a+b sum 3.00000000000000*a + 1.00000000000000*b + y | Symbolic Ring
+r*a+b subs 1.00000000000000*b + 3.00000000000000*y | Symbolic Ring
+r*a+b call 3.00000000000000*y + 1.00000000000000 | Symbolic Ring
+r*a+b in SR TypeError 
+2 SR 2.00000000000000 | Symbolic Ring
+2 p*y 2.00000000000000*y | Symbolic Ring
+2 y*p 2.00000000000000*y | Symbolic Ring
+2 p+y y + 2.00000000000000 | Symbolic Ring
+2 y-p y - 2.00000000000000 | Symbolic Ring
+2 y/p 0.500000000000000*y | Symbolic Ring
+2 p/y 2.00000000000000/y | Symbolic Ring
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) True | <class 'bool'>
+2 y^p y^2.00000000000000 | Symbolic Ring
+2 p^y TypeError 
+2 V (y, 2.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+2 V* (2.00000000000000*y, 2.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+2 M [               y 2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+2 sin 0.909297426825682 | Real Field with 53 bits of precision
+2 sum y + 2.00000000000000 | Symbolic Ring
+2 subs 2.00000000000000 | Real Field with 53 bits of precision
+2 call 2.00000000000000 | Real Field with 53 bits of precision
+2 in SR TypeError 
+r SR 3.00000000000000 | Symbolic Ring
+r p*y 3.00000000000000*y | Symbolic Ring
+r y*p 3.00000000000000*y | Symbolic Ring
+r p+y y + 3.00000000000000 | Symbolic Ring
+r y-p y - 3.00000000000000 | Symbolic Ring
+r y/p 0.333333333333333*y | Symbolic Ring
+r p/y 3.00000000000000/y | Symbolic Ring
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) True | <class 'bool'>
+r y^p y^3.00000000000000 | Symbolic Ring
+r p^y TypeError 
+r V (y, 3.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+r V* (3.00000000000000*y, 3.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+r M [               y 3.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r sin 0.141120008059867 | Real Field with 53 bits of precision
+r sum y + 3.00000000000000 | Symbolic Ring
+r subs 3.00000000000000 | Real Field with 53 bits of precision
+r call 3.00000000000000 | Real Field with 53 bits of precision
+r in SR TypeError 
+a^2*b-1 SR 1.00000000000000*a^2*b - 1.00000000000000 | Symbolic Ring
+a^2*b-1 p*y (1.00000000000000*a^2*b - 1.00000000000000)*y | Symbolic Ring
+a^2*b-1 y*p (1.00000000000000*a^2*b - 1.00000000000000)*y | Symbolic Ring
+a^2*b-1 p+y 1.00000000000000*a^2*b + y - 1.00000000000000 | Symbolic Ring
+a^2*b-1 y-p -1.00000000000000*a^2*b + y + 1.00000000000000 | Symbolic Ring
+a^2*b-1 y/p y/(1.00000000000000*a^2*b - 1.00000000000000) | Symbolic Ring
+a^2*b-1 p/y (1.00000000000000*a^2*b - 1.00000000000000)/y | Symbolic Ring
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) True | <class 'bool'>
+a^2*b-1 y^p y^(1.00000000000000*a^2*b - 1.00000000000000) | Symbolic Ring
+a^2*b-1 p^y TypeError 
+a^2*b-1 V (y, 1.00000000000000*a^2*b - 1.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 V* ((1.00000000000000*a^2*b - 1.00000000000000)*y, 1.00000000000000*a^2*b - 1.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 M [                                        y 1.00000000000000*a^2*b - 1.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a^2*b-1 sin sin(1.00000000000000*a^2*b - 1.00000000000000) | Symbolic Ring
+a^2*b-1 sum 1.00000000000000*a^2*b + y - 1.00000000000000 | Symbolic Ring
+a^2*b-1 subs 1.00000000000000*b*y^2 - 1.00000000000000 | Symbolic Ring
+a^2*b-1 call 1.00000000000000*y^2 - 1.00000000000000 | Symbolic Ring
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Real Double Field
+a SR 1.0*a | Symbolic Ring
+a p*y 1.0*a*y | Symbolic Ring
+a y*p 1.0*a*y | Symbolic Ring
+a p+y 1.0*a + y | Symbolic Ring
+a y-p -1.0*a + y | Symbolic Ring
+a y/p 1.0*y/a | Symbolic Ring
+a p/y 1.0*a/y | Symbolic Ring
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) True | <class 'bool'>
+a y^p y^(1.0*a) | Symbolic Ring
+a p^y TypeError 
+a V (y, 1.0*a) | Vector space of dimension 2 over Symbolic Ring
+a V* (1.0*a*y, 1.0*a) | Vector space of dimension 2 over Symbolic Ring
+a M [    y 1.0*a] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a sin sin(1.0*a) | Symbolic Ring
+a sum 1.0*a + y | Symbolic Ring
+a subs 1.0*y | Symbolic Ring
+a call 1.0*y | Symbolic Ring
+a in SR TypeError 
+r*a+b SR 3.0*a + 1.0*b | Symbolic Ring
+r*a+b p*y (3.0*a + 1.0*b)*y | Symbolic Ring
+r*a+b y*p (3.0*a + 1.0*b)*y | Symbolic Ring
+r*a+b p+y 3.0*a + 1.0*b + y | Symbolic Ring
+r*a+b y-p -3.0*a - 1.0*b + y | Symbolic Ring
+r*a+b y/p y/(3.0*a + 1.0*b) | Symbolic Ring
+r*a+b p/y (3.0*a + 1.0*b)/y | Symbolic Ring
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) True | <class 'bool'>
+r*a+b y^p y^(3.0*a + 1.0*b) | Symbolic Ring
+r*a+b p^y TypeError 
+r*a+b V (y, 3.0*a + 1.0*b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b V* ((3.0*a + 1.0*b)*y, 3.0*a + 1.0*b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b M [            y 3.0*a + 1.0*b] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r*a+b sin sin(3.0*a + 1.0*b) | Symbolic Ring
+r*a+b sum 3.0*a + 1.0*b + y | Symbolic Ring
+r*a+b subs 1.0*b + 3.0*y | Symbolic Ring
+r*a+b call 3.0*y + 1.0 | Symbolic Ring
+r*a+b in SR TypeError 
+2 SR 2.0 | Symbolic Ring
+2 p*y 2.0*y | Symbolic Ring
+2 y*p 2.0*y | Symbolic Ring
+2 p+y y + 2.0 | Symbolic Ring
+2 y-p y - 2.0 | Symbolic Ring
+2 y/p 0.5*y | Symbolic Ring
+2 p/y 2.0/y | Symbolic Ring
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) True | <class 'bool'>
+2 y^p y^2.0 | Symbolic Ring
+2 p^y TypeError 
+2 V (y, 2.0) | Vector space of dimension 2 over Symbolic Ring
+2 V* (2.0*y, 2.0) | Vector space of dimension 2 over Symbolic Ring
+2 M [  y 2.0] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+2 sin 0.9092974268256817 | Real Double Field
+2 sum y + 2.0 | Symbolic Ring
+2 subs 2.0 | Real Double Field
+2 call 2.0 | Real Double Field
+2 in SR TypeError 
+r SR 3.0 | Symbolic Ring
+r p*y 3.0*y | Symbolic Ring
+r y*p 3.0*y | Symbolic Ring
+r p+y y + 3.0 | Symbolic Ring
+r y-p y - 3.0 | Symbolic Ring
+r y/p 0.3333333333333333*y | Symbolic Ring
+r p/y 3.0/y | Symbolic Ring
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) True | <class 'bool'>
+r y^p y^3.0 | Symbolic Ring
+r p^y TypeError 
+r V (y, 3.0) | Vector space of dimension 2 over Symbolic Ring
+r V* (3.0*y, 3.0) | Vector space of dimension 2 over Symbolic Ring
+r M [  y 3.0] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r sin 0.1411200080598672 | Real Double Field
+r sum y + 3.0 | Symbolic Ring
+r subs 3.0 | Real Double Field
+r call 3.0 | Real Double Field
+r in SR TypeError 
+a^2*b-1 SR 1.0*a^2*b - 1.0 | Symbolic Ring
+a^2*b-1 p*y (1.0*a^2*b - 1.0)*y | Symbolic Ring
+a^2*b-1 y*p (1.0*a^2*b - 1.0)*y | Symbolic Ring
+a^2*b-1 p+y 1.0*a^2*b + y - 1.0 | Symbolic Ring
+a^2*b-1 y-p -1.0*a^2*b + y + 1.0 | Symbolic Ring
+a^2*b-1 y/p y/(1.0*a^2*b - 1.0) | Symbolic Ring
+a^2*b-1 p/y (1.0*a^2*b - 1.0)/y | Symbolic Ring
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) True | <class 'bool'>
+a^2*b-1 y^p y^(1.0*a^2*b - 1.0) | Symbolic Ring
+a^2*b-1 p^y TypeError 
+a^2*b-1 V (y, 1.0*a^2*b - 1.0) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 V* ((1.0*a^2*b - 1.0)*y, 1.0*a^2*b - 1.0) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 M [              y 1.0*a^2*b - 1.0] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a^2*b-1 sin sin(1.0*a^2*b - 1.0) | Symbolic Ring
+a^2*b-1 sum 1.0*a^2*b + y - 1.0 | Symbolic Ring
+a^2*b-1 subs 1.0*b*y^2 - 1.0 | Symbolic Ring
+a^2*b-1 call 1.0*y^2 - 1.0 | Symbolic Ring
+a^2*b-1 in SR TypeError 
+Multivariate Polynomial Ring in a, b over Complex Field with 53 bits of precision
+a SR 1.00000000000000*a | Symbolic Ring
+a p*y 1.00000000000000*a*y | Symbolic Ring
+a y*p 1.00000000000000*a*y | Symbolic Ring
+a p+y 1.00000000000000*a + y | Symbolic Ring
+a y-p -1.00000000000000*a + y | Symbolic Ring
+a y/p 1.00000000000000*y/a | Symbolic Ring
+a p/y 1.00000000000000*a/y | Symbolic Ring
+a p==y False | <class 'bool'>
+a y==p False | <class 'bool'>
+a p==SR(p) True | <class 'bool'>
+a y^p y^(1.00000000000000*a) | Symbolic Ring
+a p^y TypeError 
+a V (y, 1.00000000000000*a) | Vector space of dimension 2 over Symbolic Ring
+a V* (1.00000000000000*a*y, 1.00000000000000*a) | Vector space of dimension 2 over Symbolic Ring
+a M [                 y 1.00000000000000*a] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a sin sin(1.00000000000000*a) | Symbolic Ring
+a sum 1.00000000000000*a + y | Symbolic Ring
+a subs 1.00000000000000*y | Symbolic Ring
+a call 1.00000000000000*y | Symbolic Ring
+a in SR TypeError 
+r*a+b SR 3.00000000000000*a + 1.00000000000000*b | Symbolic Ring
+r*a+b p*y (3.00000000000000*a + 1.00000000000000*b)*y | Symbolic Ring
+r*a+b y*p (3.00000000000000*a + 1.00000000000000*b)*y | Symbolic Ring
+r*a+b p+y 3.00000000000000*a + 1.00000000000000*b + y | Symbolic Ring
+r*a+b y-p -3.00000000000000*a - 1.00000000000000*b + y | Symbolic Ring
+r*a+b y/p y/(3.00000000000000*a + 1.00000000000000*b) | Symbolic Ring
+r*a+b p/y (3.00000000000000*a + 1.00000000000000*b)/y | Symbolic Ring
+r*a+b p==y False | <class 'bool'>
+r*a+b y==p False | <class 'bool'>
+r*a+b p==SR(p) True | <class 'bool'>
+r*a+b y^p y^(3.00000000000000*a + 1.00000000000000*b) | Symbolic Ring
+r*a+b p^y TypeError 
+r*a+b V (y, 3.00000000000000*a + 1.00000000000000*b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b V* ((3.00000000000000*a + 1.00000000000000*b)*y, 3.00000000000000*a + 1.00000000000000*b) | Vector space of dimension 2 over Symbolic Ring
+r*a+b M [                                      y 3.00000000000000*a + 1.00000000000000*b] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r*a+b sin sin(3.00000000000000*a + 1.00000000000000*b) | Symbolic Ring
+r*a+b sum 3.00000000000000*a + 1.00000000000000*b + y | Symbolic Ring
+r*a+b subs 1.00000000000000*b + 3.00000000000000*y | Symbolic Ring
+r*a+b call 3.00000000000000*y + 1.00000000000000 | Symbolic Ring
+r*a+b in SR TypeError 
+2 SR 2.00000000000000 | Symbolic Ring
+2 p*y 2.00000000000000*y | Symbolic Ring
+2 y*p 2.00000000000000*y | Symbolic Ring
+2 p+y y + 2.00000000000000 | Symbolic Ring
+2 y-p y - 2.00000000000000 | Symbolic Ring
+2 y/p 0.500000000000000*y | Symbolic Ring
+2 p/y 2.00000000000000/y | Symbolic Ring
+2 p==y False | <class 'bool'>
+2 y==p False | <class 'bool'>
+2 p==SR(p) True | <class 'bool'>
+2 y^p y^2.00000000000000 | Symbolic Ring
+2 p^y TypeError 
+2 V (y, 2.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+2 V* (2.00000000000000*y, 2.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+2 M [               y 2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+2 sin 0.909297426825682 | Symbolic Ring
+2 sum y + 2.00000000000000 | Symbolic Ring
+2 subs 2.00000000000000 | Complex Field with 53 bits of precision
+2 call 2.00000000000000 | Complex Field with 53 bits of precision
+2 in SR TypeError 
+r SR 3.00000000000000 | Symbolic Ring
+r p*y 3.00000000000000*y | Symbolic Ring
+r y*p 3.00000000000000*y | Symbolic Ring
+r p+y y + 3.00000000000000 | Symbolic Ring
+r y-p y - 3.00000000000000 | Symbolic Ring
+r y/p 0.333333333333333*y | Symbolic Ring
+r p/y 3.00000000000000/y | Symbolic Ring
+r p==y False | <class 'bool'>
+r y==p False | <class 'bool'>
+r p==SR(p) True | <class 'bool'>
+r y^p y^3.00000000000000 | Symbolic Ring
+r p^y TypeError 
+r V (y, 3.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+r V* (3.00000000000000*y, 3.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+r M [               y 3.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+r sin 0.141120008059867 | Symbolic Ring
+r sum y + 3.00000000000000 | Symbolic Ring
+r subs 3.00000000000000 | Complex Field with 53 bits of precision
+r call 3.00000000000000 | Complex Field with 53 bits of precision
+r in SR TypeError 
+a^2*b-1 SR 1.00000000000000*a^2*b - 1.00000000000000 | Symbolic Ring
+a^2*b-1 p*y (1.00000000000000*a^2*b - 1.00000000000000)*y | Symbolic Ring
+a^2*b-1 y*p (1.00000000000000*a^2*b - 1.00000000000000)*y | Symbolic Ring
+a^2*b-1 p+y 1.00000000000000*a^2*b + y - 1.00000000000000 | Symbolic Ring
+a^2*b-1 y-p -1.00000000000000*a^2*b + y + 1.00000000000000 | Symbolic Ring
+a^2*b-1 y/p y/(1.00000000000000*a^2*b - 1.00000000000000) | Symbolic Ring
+a^2*b-1 p/y (1.00000000000000*a^2*b - 1.00000000000000)/y | Symbolic Ring
+a^2*b-1 p==y False | <class 'bool'>
+a^2*b-1 y==p False | <class 'bool'>
+a^2*b-1 p==SR(p) True | <class 'bool'>
+a^2*b-1 y^p y^(1.00000000000000*a^2*b - 1.00000000000000) | Symbolic Ring
+a^2*b-1 p^y TypeError 
+a^2*b-1 V (y, 1.00000000000000*a^2*b - 1.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 V* ((1.00000000000000*a^2*b - 1.00000000000000)*y, 1.00000000000000*a^2*b - 1.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+a^2*b-1 M [                                        y 1.00000000000000*a^2*b - 1.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+a^2*b-1 sin sin(1.00000000000000*a^2*b - 1.00000000000000) | Symbolic Ring
+a^2*b-1 sum 1.00000000000000*a^2*b + y - 1.00000000000000 | Symbolic Ring
+a^2*b-1 subs 1.00000000000000*b*y^2 - 1.00000000000000 | Symbolic Ring
+a^2*b-1 call 1.00000000000000*y^2 - 1.00000000000000 | Symbolic Ring
+a^2*b-1 in SR TypeError 
+sq ((t - sqrt(5))*y, t - sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+sq (y, t - sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+sq t - y - sqrt(5) | Symbolic Ring
+sq [(t - sqrt(5))*y     t - sqrt(5)] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+sq (y, sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+sq y + sqrt(5) | Symbolic Ring
+sq (2*y, 2*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+sq [      y sqrt(5)] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+sq (y, -sqrt(5) + 1) | Vector space of dimension 2 over Symbolic Ring

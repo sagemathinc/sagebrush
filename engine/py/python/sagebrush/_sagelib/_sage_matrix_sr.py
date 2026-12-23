@@ -22,6 +22,8 @@ symbolic workspace), and the total size of the working expressions is
 checked after each row operation (_SR_MAX_CHARS).
 """
 
+from fractions import Fraction
+
 from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry
 
 # the most rows or columns of a workspace the symbolic paths admit (the
@@ -72,6 +74,104 @@ def _entry(x):
 
 
 _sage_sr = _entry
+
+
+# (enclosures and algebraic numbers, taken as they are; an infinity is an Expression)
+_KEPT = ("AlgebraicNumber", "AlgebraicReal", "RealIntervalElement", "ComplexIntervalElement", "RealBall", "ComplexBall")
+
+
+def _characteristic(R):
+    """The characteristic of the ring R (0 for one that has none to tell)."""
+    f = getattr(R, "characteristic", None)
+    try:
+        return f() if f is not None else 0
+    except (NotImplementedError, TypeError, ArithmeticError):
+        return 0
+
+
+def _scalar(c, M, op, left=False):
+    """The scalar c in SR, for M*c, M/c or M + c (c*M, ... if left) with a
+    vector or matrix M over SR; an integer, a rational and what is no element
+    of a ring as they are.  TypeError for a ring that has no map to SR.
+
+    EXAMPLES::
+
+        sage: v = vector(SR, [x, 2]); t = QQ['t'].gen(); v/3, v*RR(1/2), v/t, (1/t)*v
+        ((1/3*x, 2/3), (0.500000000000000*x, 1.00000000000000), (x/t, 2/t), (x/t, 2/t))
+        sage: v*GF(5)(2)
+        Traceback (most recent call last):
+        ...
+        TypeError: positive characteristic not allowed in symbolic computations
+        sage: QQ[['t']].gen()*v
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for *: 'Power Series Ring in t over Rational Field' and 'Vector space of dimension 2 over Symbolic Ring'
+        sage: matrix(SR, [[x, 1], [2, 3]]) + t
+        [t + x     1]
+        [    2 t + 3]
+    """
+    if type(c).__name__ == "Expression":
+        return c
+    if isinstance(c, bool):
+        return int(c)
+    if type(c) is float or type(c) is complex:
+        return _sr(c)
+    P = getattr(c, "parent", None)
+    if not callable(P) or isinstance(c, (int, Fraction, list, Matrix)) or type(c).__name__ in _KEPT or not hasattr(P(), "characteristic"):
+        return c
+    P = P()
+    if type(c).__name__ == "Series":
+        a, b = (P, M.parent()) if left else (M.parent(), P)
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, a, b))
+    if _characteristic(P):
+        raise TypeError("positive characteristic not allowed in symbolic computations")
+    return _symbolic_entry(c)
+
+
+def _entry_in_SR(x, inferred):
+    """x as an entry of a vector over SR; TypeError for one that has no map
+    to SR (inferred: the ring wasn't given).
+
+    EXAMPLES::
+
+        sage: v = vector([x, 2, RR(1/2), 1/QQ['t'].gen()]); v, v[1].parent()
+        ((x, 2, 0.500000000000000, 1/t), Symbolic Ring)
+        sage: vector([x, GF(5)(1)])
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to find a common ring for all elements
+        sage: vector(SR, [x, GF(5)(1)])
+        Traceback (most recent call last):
+        ...
+        TypeError: positive characteristic not allowed in symbolic computations
+    """
+    P = getattr(x, "parent", None)
+    if callable(P) and not isinstance(x, (int, Fraction)) and type(x).__name__ != "Expression":
+        if type(x).__name__ == "Series" and inferred or type(x).__name__ != "Series" and _characteristic(P()):
+            raise TypeError("unable to find a common ring for all elements" if inferred else "positive characteristic not allowed in symbolic computations")
+    return _symbolic_entry(x)
+
+
+def _vector_n(v, prec, digits):
+    """v.n() for a vector v over SR: over the real or complex field of its values.
+
+    EXAMPLES::
+
+        sage: v = vector(SR, [1, sqrt(2)]).n(); v, v.base_ring()
+        ((1.00000000000000, 1.41421356237310), Real Field with 53 bits of precision)
+        sage: vector([x, 2]).n()
+        Traceback (most recent call last):
+        ...
+        TypeError: cannot evaluate symbolic expression numerically
+    """
+    sa = _sa()
+    e = [sa.n(a, prec=prec, digits=digits) for a in v]
+    if any(type(a).__name__ == "Expression" for a in e):
+        raise TypeError("cannot evaluate symbolic expression numerically")
+    if not e:
+        return v
+    fields = [a.parent() for a in e]
+    return sa.vector(next((F for F in fields if "Complex" in str(F)), fields[0]), e)
 
 
 # the functions the zero-proof stage can rewrite

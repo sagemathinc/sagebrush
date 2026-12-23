@@ -39,6 +39,11 @@
   "owner": "matrices over SR",
   "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
  },
+ "lib/_sage_matrix_sr.py :: _characteristic :: except (NotImplementedError, TypeError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "symbolic vectors and matrices",
+  "reason": "a ring that cannot tell its characteristic is taken for one of characteristic 0; the conversion of the element into SR then decides"
+ },
  "lib/_sage_matrix_sr.py :: _eigen :: raise NotImplementedError(\"the eigenvalues of this symbolic matrix are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "symbolic linear algebra",
@@ -128,6 +133,16 @@
   "class": "none",
   "owner": "matrices over SR",
   "reason": "the zero-proof stage's fallback and its docstring: they refuse nothing (the reducer's NotImplementedError makes an entry undecided, so nonzero)"
+ },
+ "lib/_sage_matrix_sr.py :: _scalar :: TypeError: unsupported operand parent(s) for *: 'Power Series Ring in t over Rational Field' and 'Vector space of dimension 2 over Symbolic Ring' #0": {
+  "class": "none",
+  "owner": "symbolic vectors and matrices",
+  "reason": "a power series has no map to the symbolic ring: a TypeError, as in Sage"
+ },
+ "lib/_sage_matrix_sr.py :: _scalar :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, a, b)) #0": {
+  "class": "none",
+  "owner": "symbolic vectors and matrices",
+  "reason": "a power series has no map to the symbolic ring: a TypeError, as in Sage"
  },
  "lib/_sage_matrix_sr.py :: _size_check :: \"\"\"The working rows after a row operation: refused past _SR_MAX_CHARS.\"\"\" #0": {
   "class": "2",

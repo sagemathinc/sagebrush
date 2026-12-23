@@ -1,0 +1,691 @@
+v two mul (2*x, 4) | Vector space of dimension 2 over Symbolic Ring
+v two rmul (2*x, 4) | Vector space of dimension 2 over Symbolic Ring
+v two div (1/2*x, 1) | Vector space of dimension 2 over Symbolic Ring
+v half mul (1/2*x, 1) | Vector space of dimension 2 over Symbolic Ring
+v half rmul (1/2*x, 1) | Vector space of dimension 2 over Symbolic Ring
+v half div (2*x, 4) | Vector space of dimension 2 over Symbolic Ring
+v r mul (0.500000000000000*x, 1.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+v r rmul (0.500000000000000*x, 1.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+v r div (2.00000000000000*x, 4.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+v f mul (0.5*x, 1.0) | Vector space of dimension 2 over Symbolic Ring
+v f rmul (0.5*x, 1.0) | Vector space of dimension 2 over Symbolic Ring
+v f div (2.0*x, 4.0) | Vector space of dimension 2 over Symbolic Ring
+v cc mul ((1.00000000000000 + 2.00000000000000*I)*x, 2.00000000000000 + 4.00000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+v cc rmul ((1.00000000000000 + 2.00000000000000*I)*x, 2.00000000000000 + 4.00000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+v cc div ((0.200000000000000 - 0.400000000000000*I)*x, 0.400000000000000 - 0.800000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+v s2 mul (sqrt(2)*x, 2*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+v s2 rmul (sqrt(2)*x, 2*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+v s2 div (1/2*sqrt(2)*x, sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+v x mul (x^2, 2*x) | Vector space of dimension 2 over Symbolic Ring
+v x rmul (x^2, 2*x) | Vector space of dimension 2 over Symbolic Ring
+v x div (1, 2/x) | Vector space of dimension 2 over Symbolic Ring
+v t mul (t*x, 2*t) | Vector space of dimension 2 over Symbolic Ring
+v t rmul (t*x, 2*t) | Vector space of dimension 2 over Symbolic Ring
+v t div (x/t, 2/t) | Vector space of dimension 2 over Symbolic Ring
+v qt mul (x/t, 2/t) | Vector space of dimension 2 over Symbolic Ring
+v qt rmul (x/t, 2/t) | Vector space of dimension 2 over Symbolic Ring
+v qt div (t*x, 2*t) | Vector space of dimension 2 over Symbolic Ring
+v a mul (sqrt(5)*x, 2*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+v a rmul (sqrt(5)*x, 2*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+v a div (1/5*sqrt(5)*x, 2/5*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+v q mul (x/(t - sqrt(5)), 2/(t - sqrt(5))) | Vector space of dimension 2 over Symbolic Ring
+v q rmul (x/(t - sqrt(5)), 2/(t - sqrt(5))) | Vector space of dimension 2 over Symbolic Ring
+v q div ((t - sqrt(5))*x, 2*t - 2*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+v uv mul (u*x/v, 2*u/v) | Vector space of dimension 2 over Symbolic Ring
+v uv rmul (u*x/v, 2*u/v) | Vector space of dimension 2 over Symbolic Ring
+v uv div (v*x/u, 2*v/u) | Vector space of dimension 2 over Symbolic Ring
+v U mul (u*x, 2*u) | Vector space of dimension 2 over Symbolic Ring
+v U rmul (u*x, 2*u) | Vector space of dimension 2 over Symbolic Ring
+v U div (x/u, 2/u) | Vector space of dimension 2 over Symbolic Ring
+v g mul TypeError
+v g rmul TypeError
+v g div TypeError
+v w6 mul TypeError
+v w6 rmul TypeError
+v w6 div TypeError
+v G5 mul TypeError
+v G5 rmul TypeError
+v G5 div TypeError
+v qb mul TypeError
+v qb rmul TypeError
+v qb div TypeError
+v aa mul (3*x, 6) | Vector space of dimension 2 over Symbolic Ring
+v aa rmul (3*x, 6) | Vector space of dimension 2 over Symbolic Ring
+v aa div (1/3*x, 2/3) | Vector space of dimension 2 over Symbolic Ring
+v I mul (I*x, 2*I) | Vector space of dimension 2 over Symbolic Ring
+v I rmul (I*x, 2*I) | Vector space of dimension 2 over Symbolic Ring
+v I div (-I*x, -2*I) | Vector space of dimension 2 over Symbolic Ring
+v true mul (x, 2) | Vector space of dimension 2 over Symbolic Ring
+v true rmul (x, 2) | Vector space of dimension 2 over Symbolic Ring
+v true div (x, 2) | Vector space of dimension 2 over Symbolic Ring
+v pf mul (0.5*x, 1.0) | Vector space of dimension 2 over Symbolic Ring
+v pf rmul (0.5*x, 1.0) | Vector space of dimension 2 over Symbolic Ring
+v pf div (2.0*x, 4.0) | Vector space of dimension 2 over Symbolic Ring
+v oo mul (+Infinity*x, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+v oo rmul (+Infinity*x, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+v oo div (0, 0) | Vector space of dimension 2 over Symbolic Ring
+v R200 mul (0.33333333333333333333333333333333333333333333333333333333333*x, 0.66666666666666666666666666666666666666666666666666666666667) | Vector space of dimension 2 over Symbolic Ring
+v R200 rmul (0.33333333333333333333333333333333333333333333333333333333333*x, 0.66666666666666666666666666666666666666666666666666666666667) | Vector space of dimension 2 over Symbolic Ring
+v R200 div (3.0000000000000000000000000000000000000000000000000000000000*x, 6.0000000000000000000000000000000000000000000000000000000000) | Vector space of dimension 2 over Symbolic Ring
+v nf0 mul (0, 0) | Vector space of dimension 2 over Symbolic Ring
+v nf0 rmul (0, 0) | Vector space of dimension 2 over Symbolic Ring
+v nf0 div ZeroDivisionError
+v ser mul TypeError
+v ser rmul TypeError
+v ser div TypeError
+w two mul (2, 4) | Vector space of dimension 2 over Symbolic Ring
+w two rmul (2, 4) | Vector space of dimension 2 over Symbolic Ring
+w two div (1/2, 1) | Vector space of dimension 2 over Symbolic Ring
+w half mul (1/2, 1) | Vector space of dimension 2 over Symbolic Ring
+w half rmul (1/2, 1) | Vector space of dimension 2 over Symbolic Ring
+w half div (2, 4) | Vector space of dimension 2 over Symbolic Ring
+w r mul (0.500000000000000, 1.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+w r rmul (0.500000000000000, 1.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+w r div (2.00000000000000, 4.00000000000000) | Vector space of dimension 2 over Symbolic Ring
+w f mul (0.5, 1.0) | Vector space of dimension 2 over Symbolic Ring
+w f rmul (0.5, 1.0) | Vector space of dimension 2 over Symbolic Ring
+w f div (2.0, 4.0) | Vector space of dimension 2 over Symbolic Ring
+w cc mul (1.00000000000000 + 2.00000000000000*I, 2.00000000000000 + 4.00000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+w cc rmul (1.00000000000000 + 2.00000000000000*I, 2.00000000000000 + 4.00000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+w cc div (0.200000000000000 - 0.400000000000000*I, 0.400000000000000 - 0.800000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+w s2 mul (sqrt(2), 2*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+w s2 rmul (sqrt(2), 2*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+w s2 div (1/2*sqrt(2), sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+w x mul (x, 2*x) | Vector space of dimension 2 over Symbolic Ring
+w x rmul (x, 2*x) | Vector space of dimension 2 over Symbolic Ring
+w x div (1/x, 2/x) | Vector space of dimension 2 over Symbolic Ring
+w t mul (t, 2*t) | Vector space of dimension 2 over Symbolic Ring
+w t rmul (t, 2*t) | Vector space of dimension 2 over Symbolic Ring
+w t div (1/t, 2/t) | Vector space of dimension 2 over Symbolic Ring
+w qt mul (1/t, 2/t) | Vector space of dimension 2 over Symbolic Ring
+w qt rmul (1/t, 2/t) | Vector space of dimension 2 over Symbolic Ring
+w qt div (t, 2*t) | Vector space of dimension 2 over Symbolic Ring
+w a mul (sqrt(5), 2*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+w a rmul (sqrt(5), 2*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+w a div (1/5*sqrt(5), 2/5*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+w q mul (1/(t - sqrt(5)), 2/(t - sqrt(5))) | Vector space of dimension 2 over Symbolic Ring
+w q rmul (1/(t - sqrt(5)), 2/(t - sqrt(5))) | Vector space of dimension 2 over Symbolic Ring
+w q div (t - sqrt(5), 2*t - 2*sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+w uv mul (u/v, 2*u/v) | Vector space of dimension 2 over Symbolic Ring
+w uv rmul (u/v, 2*u/v) | Vector space of dimension 2 over Symbolic Ring
+w uv div (v/u, 2*v/u) | Vector space of dimension 2 over Symbolic Ring
+w U mul (u, 2*u) | Vector space of dimension 2 over Symbolic Ring
+w U rmul (u, 2*u) | Vector space of dimension 2 over Symbolic Ring
+w U div (1/u, 2/u) | Vector space of dimension 2 over Symbolic Ring
+w g mul TypeError
+w g rmul TypeError
+w g div TypeError
+w w6 mul TypeError
+w w6 rmul TypeError
+w w6 div TypeError
+w G5 mul TypeError
+w G5 rmul TypeError
+w G5 div TypeError
+w qb mul (1.414213562373095?, 2.828427124746190?) | Vector space of dimension 2 over Symbolic Ring
+w qb rmul (1.414213562373095?, 2.828427124746190?) | Vector space of dimension 2 over Symbolic Ring
+w qb div (0.7071067811865475?, 1.414213562373095?) | Vector space of dimension 2 over Symbolic Ring
+w aa mul (3, 6) | Vector space of dimension 2 over Symbolic Ring
+w aa rmul (3, 6) | Vector space of dimension 2 over Symbolic Ring
+w aa div (1/3, 2/3) | Vector space of dimension 2 over Symbolic Ring
+w I mul (I, 2*I) | Vector space of dimension 2 over Symbolic Ring
+w I rmul (I, 2*I) | Vector space of dimension 2 over Symbolic Ring
+w I div (-I, -2*I) | Vector space of dimension 2 over Symbolic Ring
+w true mul (1, 2) | Vector space of dimension 2 over Symbolic Ring
+w true rmul (1, 2) | Vector space of dimension 2 over Symbolic Ring
+w true div (1, 2) | Vector space of dimension 2 over Symbolic Ring
+w pf mul (0.5, 1.0) | Vector space of dimension 2 over Symbolic Ring
+w pf rmul (0.5, 1.0) | Vector space of dimension 2 over Symbolic Ring
+w pf div (2.0, 4.0) | Vector space of dimension 2 over Symbolic Ring
+w oo mul (+Infinity, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+w oo rmul (+Infinity, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+w oo div (0, 0) | Vector space of dimension 2 over Symbolic Ring
+w R200 mul (0.33333333333333333333333333333333333333333333333333333333333, 0.66666666666666666666666666666666666666666666666666666666667) | Vector space of dimension 2 over Symbolic Ring
+w R200 rmul (0.33333333333333333333333333333333333333333333333333333333333, 0.66666666666666666666666666666666666666666666666666666666667) | Vector space of dimension 2 over Symbolic Ring
+w R200 div (3.0000000000000000000000000000000000000000000000000000000000, 6.0000000000000000000000000000000000000000000000000000000000) | Vector space of dimension 2 over Symbolic Ring
+w nf0 mul (0, 0) | Vector space of dimension 2 over Symbolic Ring
+w nf0 rmul (0, 0) | Vector space of dimension 2 over Symbolic Ring
+w nf0 div ZeroDivisionError
+w ser mul TypeError
+w ser rmul TypeError
+w ser div TypeError
+M two mul [2*x   2];[  4 2*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M two rmul [2*x   2];[  4 2*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M two div [1/2*x   1/2];[    1 1/2*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M two add [x + 2     1];[    2 y + 2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M two rsub [-x + 2     -1];[    -2 -y + 2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M half mul [1/2*x   1/2];[    1 1/2*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M half rmul [1/2*x   1/2];[    1 1/2*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M half div [2*x   2];[  4 2*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M half add [x + 1/2       1];[      2 y + 1/2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M half rsub [-x + 1/2       -1];[      -2 -y + 1/2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M r mul [0.500000000000000*x   0.500000000000000];[   1.00000000000000 0.500000000000000*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M r rmul [0.500000000000000*x   0.500000000000000];[   1.00000000000000 0.500000000000000*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M r div [2.00000000000000*x   2.00000000000000];[  4.00000000000000 2.00000000000000*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M r add [x + 0.500000000000000                     1];[                    2 y + 0.500000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M r rsub [-x + 0.500000000000000                     -1];[                    -2 -y + 0.500000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M f mul [0.5*x   0.5];[  1.0 0.5*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M f rmul [0.5*x   0.5];[  1.0 0.5*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M f div [2.0*x   2.0];[  4.0 2.0*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M f add [x + 0.5       1];[      2 y + 0.5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M f rsub [-x + 0.5       -1];[      -2 -y + 0.5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M cc mul [(1.00000000000000 + 2.00000000000000*I)*x     1.00000000000000 + 2.00000000000000*I];[    2.00000000000000 + 4.00000000000000*I (1.00000000000000 + 2.00000000000000*I)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M cc rmul [(1.00000000000000 + 2.00000000000000*I)*x     1.00000000000000 + 2.00000000000000*I];[    2.00000000000000 + 4.00000000000000*I (1.00000000000000 + 2.00000000000000*I)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M cc div [(0.200000000000000 - 0.400000000000000*I)*x     0.200000000000000 - 0.400000000000000*I];[    0.400000000000000 - 0.800000000000000*I (0.200000000000000 - 0.400000000000000*I)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M cc add [x + 1.00000000000000 + 2.00000000000000*I                                         1];[                                        2 y + 1.00000000000000 + 2.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M cc rsub [-x + 1.00000000000000 + 2.00000000000000*I                                         -1];[                                        -2 -y + 1.00000000000000 + 2.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M s2 mul [sqrt(2)*x   sqrt(2)];[2*sqrt(2) sqrt(2)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M s2 rmul [sqrt(2)*x   sqrt(2)];[2*sqrt(2) sqrt(2)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M s2 div [1/2*sqrt(2)*x   1/2*sqrt(2)];[      sqrt(2) 1/2*sqrt(2)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M s2 add [x + sqrt(2)           1];[          2 y + sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M s2 rsub [-x + sqrt(2)           -1];[          -2 -y + sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M x mul [x^2   x];[2*x x*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M x rmul [x^2   x];[2*x x*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M x div [  1 1/x];[2/x y/x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M x add [  2*x     1];[    2 x + y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M x rsub [    0    -1];[   -2 x - y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M t mul [t*x   t];[2*t t*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M t rmul [t*x   t];[2*t t*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M t div [x/t 1/t];[2/t y/t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M t add [t + x     1];[    2 t + y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M t rsub [t - x    -1];[   -2 t - y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M qt mul [x/t 1/t];[2/t y/t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M qt rmul [x/t 1/t];[2/t y/t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M qt div [t*x   t];[2*t t*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M qt add [x + 1/t       1];[      2 y + 1/t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M qt rsub [-x + 1/t       -1];[      -2 -y + 1/t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M a mul [sqrt(5)*x   sqrt(5)];[2*sqrt(5) sqrt(5)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M a rmul [sqrt(5)*x   sqrt(5)];[2*sqrt(5) sqrt(5)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M a div [1/5*sqrt(5)*x   1/5*sqrt(5)];[  2/5*sqrt(5) 1/5*sqrt(5)*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M a add [x + sqrt(5)           1];[          2 y + sqrt(5)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M a rsub [-x + sqrt(5)           -1];[          -2 -y + sqrt(5)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M q mul [x/(t - sqrt(5)) 1/(t - sqrt(5))];[2/(t - sqrt(5)) y/(t - sqrt(5))] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M q rmul [x/(t - sqrt(5)) 1/(t - sqrt(5))];[2/(t - sqrt(5)) y/(t - sqrt(5))] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M q div [(t - sqrt(5))*x     t - sqrt(5)];[2*t - 2*sqrt(5) (t - sqrt(5))*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M q add [x + 1/(t - sqrt(5))                   1];[                  2 y + 1/(t - sqrt(5))] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M q rsub [-x + 1/(t - sqrt(5))                   -1];[                  -2 -y + 1/(t - sqrt(5))] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M uv mul [u*x/v   u/v];[2*u/v u*y/v] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M uv rmul [u*x/v   u/v];[2*u/v u*y/v] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M uv div [v*x/u   v/u];[2*v/u v*y/u] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M uv add [x + u/v       1];[      2 y + u/v] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M uv rsub [-x + u/v       -1];[      -2 -y + u/v] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M U mul [u*x   u];[2*u u*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M U rmul [u*x   u];[2*u u*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M U div [x/u 1/u];[2/u y/u] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M U add [u + x     1];[    2 u + y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M U rsub [u - x    -1];[   -2 u - y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M g mul TypeError
+M g rmul TypeError
+M g div TypeError
+M g add TypeError
+M g rsub TypeError
+M w6 mul TypeError
+M w6 rmul TypeError
+M w6 div TypeError
+M w6 add TypeError
+M w6 rsub TypeError
+M G5 mul TypeError
+M G5 rmul TypeError
+M G5 div TypeError
+M G5 add TypeError
+M G5 rsub TypeError
+M qb mul TypeError
+M qb rmul TypeError
+M qb div TypeError
+M qb add TypeError
+M qb rsub TypeError
+M aa mul [3*x   3];[  6 3*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M aa rmul [3*x   3];[  6 3*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M aa div [1/3*x   1/3];[  2/3 1/3*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M aa add [x + 3     1];[    2 y + 3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M aa rsub [-x + 3     -1];[    -2 -y + 3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M I mul [I*x   I];[2*I I*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M I rmul [I*x   I];[2*I I*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M I div [-I*x   -I];[-2*I -I*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M I add [x + I     1];[    2 y + I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M I rsub [-x + I     -1];[    -2 -y + I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M true mul [x 1];[2 y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M true rmul [x 1];[2 y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M true div [x 1];[2 y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M true add [x + 1     1];[    2 y + 1] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M true rsub [-x + 1     -1];[    -2 -y + 1] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M pf mul [0.5*x   0.5];[  1.0 0.5*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M pf rmul [0.5*x   0.5];[  1.0 0.5*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M pf div [2.0*x   2.0];[  4.0 2.0*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M pf add [x + 0.5       1];[      2 y + 0.5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M pf rsub [-x + 0.5       -1];[      -2 -y + 0.5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M oo mul [+Infinity*x   +Infinity];[  +Infinity +Infinity*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M oo rmul [+Infinity*x   +Infinity];[  +Infinity +Infinity*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M oo div [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M oo add [+Infinity         1];[        2 +Infinity] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M oo rsub [+Infinity        -1];[       -2 +Infinity] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M R200 mul [0.33333333333333333333333333333333333333333333333333333333333*x   0.33333333333333333333333333333333333333333333333333333333333];[  0.66666666666666666666666666666666666666666666666666666666667 0.33333333333333333333333333333333333333333333333333333333333*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M R200 rmul [0.33333333333333333333333333333333333333333333333333333333333*x   0.33333333333333333333333333333333333333333333333333333333333];[  0.66666666666666666666666666666666666666666666666666666666667 0.33333333333333333333333333333333333333333333333333333333333*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M R200 div [3.0000000000000000000000000000000000000000000000000000000000*x   3.0000000000000000000000000000000000000000000000000000000000];[  6.0000000000000000000000000000000000000000000000000000000000 3.0000000000000000000000000000000000000000000000000000000000*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M R200 add [x + 0.33333333333333333333333333333333333333333333333333333333333                                                                 1];[                                                                2 y + 0.33333333333333333333333333333333333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M R200 rsub [-x + 0.33333333333333333333333333333333333333333333333333333333333                                                                 -1];[                                                                -2 -y + 0.33333333333333333333333333333333333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M nf0 mul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M nf0 rmul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M nf0 div ZeroDivisionError
+M nf0 add [x 1];[2 y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M nf0 rsub [-x -1];[-2 -y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M ser mul TypeError
+M ser rmul TypeError
+M ser div TypeError
+M ser add TypeError
+M ser rsub TypeError
+N two mul [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N two rmul [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N two div [1/2   1];[3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N two add [3 2];[3 6] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N two rsub [ 1 -2];[-3 -2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N half mul [1/2   1];[3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N half rmul [1/2   1];[3/2   2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N half div [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N half add [3/2   2];[  3 9/2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N half rsub [-1/2   -2];[  -3 -7/2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N r mul [0.500000000000000  1.00000000000000];[ 1.50000000000000  2.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N r rmul [0.500000000000000  1.00000000000000];[ 1.50000000000000  2.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N r div [2.00000000000000 4.00000000000000];[6.00000000000000 8.00000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N r add [1.50000000000000                2];[               3 4.50000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N r rsub [-0.500000000000000                 -2];[                -3  -3.50000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N f mul [0.5 1.0];[1.5 2.0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N f rmul [0.5 1.0];[1.5 2.0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N f div [2.0 4.0];[6.0 8.0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N f add [1.5   2];[  3 4.5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N f rsub [-0.5   -2];[  -3 -3.5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N cc mul [1.00000000000000 + 2.00000000000000*I 2.00000000000000 + 4.00000000000000*I];[3.00000000000000 + 6.00000000000000*I 4.00000000000000 + 8.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N cc rmul [1.00000000000000 + 2.00000000000000*I 2.00000000000000 + 4.00000000000000*I];[3.00000000000000 + 6.00000000000000*I 4.00000000000000 + 8.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N cc div [0.200000000000000 - 0.400000000000000*I 0.400000000000000 - 0.800000000000000*I];[ 0.600000000000000 - 1.20000000000000*I  0.800000000000000 - 1.60000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N cc add [2.00000000000000 + 2.00000000000000*I                                     2];[                                    3 5.00000000000000 + 2.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N cc rsub [                    2.00000000000000*I                                     -2];[                                    -3 -3.00000000000000 + 2.00000000000000*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N s2 mul [  sqrt(2) 2*sqrt(2)];[3*sqrt(2) 4*sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N s2 rmul [  sqrt(2) 2*sqrt(2)];[3*sqrt(2) 4*sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N s2 div [1/2*sqrt(2)     sqrt(2)];[3/2*sqrt(2)   2*sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N s2 add [sqrt(2) + 1           2];[          3 sqrt(2) + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N s2 rsub [sqrt(2) - 1          -2];[         -3 sqrt(2) - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N x mul [  x 2*x];[3*x 4*x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N x rmul [  x 2*x];[3*x 4*x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N x div [1/x 2/x];[3/x 4/x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N x add [x + 1     2];[    3 x + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N x rsub [x - 1    -2];[   -3 x - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N t mul [  t 2*t];[3*t 4*t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N t rmul [  t 2*t];[3*t 4*t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N t div [1/t 2/t];[3/t 4/t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N t add [t + 1     2];[    3 t + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N t rsub [t - 1    -2];[   -3 t - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qt mul [1/t 2/t];[3/t 4/t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qt rmul [1/t 2/t];[3/t 4/t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qt div [  t 2*t];[3*t 4*t] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qt add [1/t + 1       2];[      3 1/t + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qt rsub [1/t - 1      -2];[     -3 1/t - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N a mul [  sqrt(5) 2*sqrt(5)];[3*sqrt(5) 4*sqrt(5)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N a rmul [  sqrt(5) 2*sqrt(5)];[3*sqrt(5) 4*sqrt(5)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N a div [1/5*sqrt(5) 2/5*sqrt(5)];[3/5*sqrt(5) 4/5*sqrt(5)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N a add [sqrt(5) + 1           2];[          3 sqrt(5) + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N a rsub [sqrt(5) - 1          -2];[         -3 sqrt(5) - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N q mul [1/(t - sqrt(5)) 2/(t - sqrt(5))];[3/(t - sqrt(5)) 4/(t - sqrt(5))] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N q rmul [1/(t - sqrt(5)) 2/(t - sqrt(5))];[3/(t - sqrt(5)) 4/(t - sqrt(5))] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N q div [    t - sqrt(5) 2*t - 2*sqrt(5)];[3*t - 3*sqrt(5) 4*t - 4*sqrt(5)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N q add [1/(t - sqrt(5)) + 1                   2];[                  3 1/(t - sqrt(5)) + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N q rsub [1/(t - sqrt(5)) - 1                  -2];[                 -3 1/(t - sqrt(5)) - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N uv mul [  u/v 2*u/v];[3*u/v 4*u/v] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N uv rmul [  u/v 2*u/v];[3*u/v 4*u/v] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N uv div [  v/u 2*v/u];[3*v/u 4*v/u] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N uv add [u/v + 1       2];[      3 u/v + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N uv rsub [u/v - 1      -2];[     -3 u/v - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N U mul [  u 2*u];[3*u 4*u] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N U rmul [  u 2*u];[3*u 4*u] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N U div [1/u 2/u];[3/u 4/u] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N U add [u + 1     2];[    3 u + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N U rsub [u - 1    -2];[   -3 u - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N g mul TypeError
+N g rmul TypeError
+N g div TypeError
+N g add TypeError
+N g rsub TypeError
+N w6 mul TypeError
+N w6 rmul TypeError
+N w6 div TypeError
+N w6 add TypeError
+N w6 rsub TypeError
+N G5 mul TypeError
+N G5 rmul TypeError
+N G5 div TypeError
+N G5 add TypeError
+N G5 rsub TypeError
+N qb mul [1.414213562373095? 2.828427124746190?];[4.242640687119285? 5.656854249492380?] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qb rmul [1.414213562373095? 2.828427124746190?];[4.242640687119285? 5.656854249492380?] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qb div [0.7071067811865475?  1.414213562373095?];[ 2.121320343559643?  2.828427124746190?] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qb add [2.414213562373095?                  2];[                 3 5.414213562373095?] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N qb rsub [0.4142135623730951?                  -2];[                 -3 -2.585786437626905?] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N aa mul [ 3  6];[ 9 12] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N aa rmul [ 3  6];[ 9 12] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N aa div [1/3 2/3];[  1 4/3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N aa add [4 2];[3 7] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N aa rsub [ 2 -2];[-3 -1] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N I mul [  I 2*I];[3*I 4*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N I rmul [  I 2*I];[3*I 4*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N I div [  -I -2*I];[-3*I -4*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N I add [I + 1     2];[    3 I + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N I rsub [I - 1    -2];[   -3 I - 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N true mul [1 2];[3 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N true rmul [1 2];[3 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N true div [1 2];[3 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N true add [2 2];[3 5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N true rsub [ 0 -2];[-3 -3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N pf mul [0.5 1.0];[1.5 2.0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N pf rmul [0.5 1.0];[1.5 2.0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N pf div [2.0 4.0];[6.0 8.0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N pf add [1.5   2];[  3 4.5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N pf rsub [-0.5   -2];[  -3 -3.5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N oo mul [+Infinity +Infinity];[+Infinity +Infinity] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N oo rmul [+Infinity +Infinity];[+Infinity +Infinity] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N oo div [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N oo add [+Infinity         2];[        3 +Infinity] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N oo rsub [+Infinity        -2];[       -3 +Infinity] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N R200 mul [0.33333333333333333333333333333333333333333333333333333333333 0.66666666666666666666666666666666666666666666666666666666667];[ 1.0000000000000000000000000000000000000000000000000000000000  1.3333333333333333333333333333333333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N R200 rmul [0.33333333333333333333333333333333333333333333333333333333333 0.66666666666666666666666666666666666666666666666666666666667];[ 1.0000000000000000000000000000000000000000000000000000000000  1.3333333333333333333333333333333333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N R200 div [3.0000000000000000000000000000000000000000000000000000000000 6.0000000000000000000000000000000000000000000000000000000000];[9.0000000000000000000000000000000000000000000000000000000000 12.000000000000000000000000000000000000000000000000000000000] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N R200 add [1.3333333333333333333333333333333333333333333333333333333333                                                            2];[                                                           3 4.3333333333333333333333333333333333333333333333333333333333] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N R200 rsub [-0.66666666666666666666666666666666666666666666666666666666667                                                             -2];[                                                            -3  -3.6666666666666666666666666666666666666666666666666666666667] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N nf0 mul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N nf0 rmul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N nf0 div ZeroDivisionError
+N nf0 add [1 2];[3 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N nf0 rsub [-1 -2];[-3 -4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N ser mul TypeError
+N ser rmul TypeError
+N ser div TypeError
+N ser add TypeError
+N ser rsub TypeError
+vec two (x, 2) | Vector space of dimension 2 over Symbolic Ring
+vecSR two (2, 1) | Vector space of dimension 2 over Symbolic Ring
+mat two [2 x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR two [2 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec half (x, 1/2) | Vector space of dimension 2 over Symbolic Ring
+vecSR half (1/2, 1) | Vector space of dimension 2 over Symbolic Ring
+mat half [1/2   x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR half [1/2   1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec r (x, 0.500000000000000) | Vector space of dimension 2 over Symbolic Ring
+vecSR r (0.500000000000000, 1) | Vector space of dimension 2 over Symbolic Ring
+mat r [0.500000000000000                 x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR r [0.500000000000000                 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec f (x, 0.5) | Vector space of dimension 2 over Symbolic Ring
+vecSR f (0.5, 1) | Vector space of dimension 2 over Symbolic Ring
+mat f [0.5   x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR f [0.5   1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec cc (x, 1.00000000000000 + 2.00000000000000*I) | Vector space of dimension 2 over Symbolic Ring
+vecSR cc (1.00000000000000 + 2.00000000000000*I, 1) | Vector space of dimension 2 over Symbolic Ring
+mat cc [1.00000000000000 + 2.00000000000000*I                                     x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR cc [1.00000000000000 + 2.00000000000000*I                                     1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec s2 (x, sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+vecSR s2 (sqrt(2), 1) | Vector space of dimension 2 over Symbolic Ring
+mat s2 [sqrt(2)       x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR s2 [sqrt(2)       1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+z s2 mul (sqrt(2), 2*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+z s2 rmul (sqrt(2), 2*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+z s2 div (1/2*sqrt(2), sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+h s2 mul (1/2*sqrt(2), 3*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+h s2 rmul (1/2*sqrt(2), 3*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+h s2 div (1/4*sqrt(2), 3/2*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+I2 s2 mul [  sqrt(2) 2*sqrt(2)];[3*sqrt(2) 4*sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+I2 s2 rmul [  sqrt(2) 2*sqrt(2)];[3*sqrt(2) 4*sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+I2 s2 div [1/2*sqrt(2)     sqrt(2)];[3/2*sqrt(2)   2*sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P s2 mul [1/2*sqrt(2)     sqrt(2)];[          0     sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P s2 rmul [1/2*sqrt(2)     sqrt(2)];[          0     sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P s2 div [1/4*sqrt(2) 1/2*sqrt(2)];[          0 1/2*sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+vec x (x, x) | Vector space of dimension 2 over Symbolic Ring
+vecSR x (x, 1) | Vector space of dimension 2 over Symbolic Ring
+mat x [x x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR x [x 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+z x mul (x, 2*x) | Vector space of dimension 2 over Symbolic Ring
+z x rmul (x, 2*x) | Vector space of dimension 2 over Symbolic Ring
+z x div (1/x, 2/x) | Vector space of dimension 2 over Symbolic Ring
+h x mul (1/2*x, 3*x) | Vector space of dimension 2 over Symbolic Ring
+h x rmul (1/2*x, 3*x) | Vector space of dimension 2 over Symbolic Ring
+h x div (1/2/x, 3/x) | Vector space of dimension 2 over Symbolic Ring
+I2 x mul [  x 2*x];[3*x 4*x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+I2 x rmul [  x 2*x];[3*x 4*x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+I2 x div [1/x 2/x];[3/x 4/x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P x mul [1/2*x     x];[    0     x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P x rmul [1/2*x     x];[    0     x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P x div [1/2/x   1/x];[    0   1/x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+vec t (x, t) | Vector space of dimension 2 over Symbolic Ring
+vecSR t (t, 1) | Vector space of dimension 2 over Symbolic Ring
+mat t [t x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR t [t 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec qt (x, 1/t) | Vector space of dimension 2 over Symbolic Ring
+vecSR qt (1/t, 1) | Vector space of dimension 2 over Symbolic Ring
+mat qt [1/t   x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR qt [1/t   1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec a (x, sqrt(5)) | Vector space of dimension 2 over Symbolic Ring
+vecSR a (sqrt(5), 1) | Vector space of dimension 2 over Symbolic Ring
+mat a [sqrt(5)       x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR a [sqrt(5)       1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec q (x, 1/(t - sqrt(5))) | Vector space of dimension 2 over Symbolic Ring
+vecSR q (1/(t - sqrt(5)), 1) | Vector space of dimension 2 over Symbolic Ring
+mat q [1/(t - sqrt(5))               x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR q [1/(t - sqrt(5))               1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec uv (x, u/v) | Vector space of dimension 2 over Symbolic Ring
+vecSR uv (u/v, 1) | Vector space of dimension 2 over Symbolic Ring
+mat uv [u/v   x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR uv [u/v   1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec U (x, u) | Vector space of dimension 2 over Symbolic Ring
+vecSR U (u, 1) | Vector space of dimension 2 over Symbolic Ring
+mat U [u x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR U [u 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec g TypeError
+vecSR g TypeError
+mat g TypeError
+matSR g TypeError
+vec w6 TypeError
+vecSR w6 TypeError
+mat w6 TypeError
+matSR w6 TypeError
+vec G5 TypeError
+vecSR G5 TypeError
+mat G5 TypeError
+matSR G5 TypeError
+vec qb (x, 1.414213562373095?) | Vector space of dimension 2 over Symbolic Ring
+vecSR qb (1.414213562373095?, 1) | Vector space of dimension 2 over Symbolic Ring
+mat qb [1.414213562373095?                  x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR qb [1.414213562373095?                  1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+z qb mul (1.414213562373095?, 2.828427124746190?) | Vector space of dimension 2 over Algebraic Field
+z qb rmul (1.414213562373095?, 2.828427124746190?) | Vector space of dimension 2 over Algebraic Field
+z qb div (0.7071067811865475?, 1.414213562373095?) | Vector space of dimension 2 over Algebraic Field
+h qb mul (0.7071067811865475?, 4.242640687119285?) | Vector space of dimension 2 over Algebraic Field
+h qb rmul (0.7071067811865475?, 4.242640687119285?) | Vector space of dimension 2 over Algebraic Field
+h qb div (0.3535533905932738?, 2.121320343559643?) | Vector space of dimension 2 over Algebraic Field
+I2 qb mul [1.414213562373095? 2.828427124746190?];[4.242640687119285? 5.656854249492380?] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+I2 qb rmul [1.414213562373095? 2.828427124746190?];[4.242640687119285? 5.656854249492380?] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+I2 qb div TypeError
+P qb mul [0.7071067811865475?  1.414213562373095?];[                  0  1.414213562373095?] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+P qb rmul [0.7071067811865475?  1.414213562373095?];[                  0  1.414213562373095?] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+P qb div TypeError
+vec aa (x, 3) | Vector space of dimension 2 over Symbolic Ring
+vecSR aa (3, 1) | Vector space of dimension 2 over Symbolic Ring
+mat aa [3 x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR aa [3 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec I (x, I) | Vector space of dimension 2 over Symbolic Ring
+vecSR I (I, 1) | Vector space of dimension 2 over Symbolic Ring
+mat I [I x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR I [I 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+z I mul (I, 2*I) | Vector space of dimension 2 over Symbolic Ring
+z I rmul (I, 2*I) | Vector space of dimension 2 over Symbolic Ring
+z I div (-I, -2*I) | Vector space of dimension 2 over Symbolic Ring
+h I mul (1/2*I, 3*I) | Vector space of dimension 2 over Symbolic Ring
+h I rmul (1/2*I, 3*I) | Vector space of dimension 2 over Symbolic Ring
+h I div (-1/2*I, -3*I) | Vector space of dimension 2 over Symbolic Ring
+I2 I mul [  I 2*I];[3*I 4*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+I2 I rmul [  I 2*I];[3*I 4*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+I2 I div [  -I -2*I];[-3*I -4*I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P I mul [1/2*I     I];[    0     I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P I rmul [1/2*I     I];[    0     I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P I div [-1/2*I     -I];[     0     -I] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+vec true (x, 1) | Vector space of dimension 2 over Symbolic Ring
+vecSR true (1, 1) | Vector space of dimension 2 over Symbolic Ring
+mat true [1 x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR true [1 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec pf (x, 0.500000000000000) | Vector space of dimension 2 over Symbolic Ring
+vecSR pf (0.500000000000000, 1) | Vector space of dimension 2 over Symbolic Ring
+mat pf [0.500000000000000                 x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR pf [0.500000000000000                 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec oo (x, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+vecSR oo (+Infinity, 1) | Vector space of dimension 2 over Symbolic Ring
+mat oo [+Infinity         x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR oo [+Infinity         1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+z oo mul (+Infinity, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+z oo rmul (+Infinity, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+z oo div (0, 0) | Vector space of dimension 2 over Symbolic Ring
+h oo mul (+Infinity, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+h oo rmul (+Infinity, +Infinity) | Vector space of dimension 2 over Symbolic Ring
+h oo div (0, 0) | Vector space of dimension 2 over Symbolic Ring
+I2 oo mul [+Infinity +Infinity];[+Infinity +Infinity] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+I2 oo rmul [+Infinity +Infinity];[+Infinity +Infinity] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+I2 oo div [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+P oo mul SignError
+P oo rmul SignError
+P oo div [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+vec R200 (x, 0.33333333333333333333333333333333333333333333333333333333333) | Vector space of dimension 2 over Symbolic Ring
+vecSR R200 (0.33333333333333333333333333333333333333333333333333333333333, 1) | Vector space of dimension 2 over Symbolic Ring
+mat R200 [0.33333333333333333333333333333333333333333333333333333333333                                                             x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR R200 [0.33333333333333333333333333333333333333333333333333333333333                                                             1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec nf0 (x, 0) | Vector space of dimension 2 over Symbolic Ring
+vecSR nf0 (0, 1) | Vector space of dimension 2 over Symbolic Ring
+mat nf0 [0 x] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matSR nf0 [0 1] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vec ser TypeError
+vecSR ser TypeError
+mat ser TypeError
+matSR ser TypeError
+v v x^2 + 4 | Symbolic Ring (2*x, 4) | Vector space of dimension 2 over Symbolic Ring (0, 0) | Vector space of dimension 2 over Symbolic Ring
+v w x + 4 | Symbolic Ring (x + 1, 4) | Vector space of dimension 2 over Symbolic Ring (x - 1, 0) | Vector space of dimension 2 over Symbolic Ring
+v z x + 4 | Symbolic Ring (x + 1, 4) | Vector space of dimension 2 over Symbolic Ring (x - 1, 0) | Vector space of dimension 2 over Symbolic Ring
+v h 1/2*x + 6 | Symbolic Ring (x + 1/2, 5) | Vector space of dimension 2 over Symbolic Ring (x - 1/2, -1) | Vector space of dimension 2 over Symbolic Ring
+v M (x^2 + 4, x + 2*y) | Vector space of dimension 2 over Symbolic Ring (x^2 + 2, 2*x + 2*y) | Vector space of dimension 2 over Symbolic Ring TypeError
+v N (x + 6, 2*x + 8) | Vector space of dimension 2 over Symbolic Ring (x + 4, 3*x + 8) | Vector space of dimension 2 over Symbolic Ring TypeError
+v P (1/2*x, x + 2) | Vector space of dimension 2 over Symbolic Ring (1/2*x + 2, 2) | Vector space of dimension 2 over Symbolic Ring TypeError
+v I2 (x + 6, 2*x + 8) | Vector space of dimension 2 over Symbolic Ring (x + 4, 3*x + 8) | Vector space of dimension 2 over Symbolic Ring TypeError
+w v x + 4 | Symbolic Ring (x + 1, 4) | Vector space of dimension 2 over Symbolic Ring (-x + 1, 0) | Vector space of dimension 2 over Symbolic Ring
+w w 5 | Symbolic Ring (2, 4) | Vector space of dimension 2 over Symbolic Ring (0, 0) | Vector space of dimension 2 over Symbolic Ring
+w z 5 | Symbolic Ring (2, 4) | Vector space of dimension 2 over Symbolic Ring (0, 0) | Vector space of dimension 2 over Symbolic Ring
+w h 13/2 | Symbolic Ring (3/2, 5) | Vector space of dimension 2 over Symbolic Ring (1/2, -1) | Vector space of dimension 2 over Symbolic Ring
+w M (x + 4, 2*y + 1) | Vector space of dimension 2 over Symbolic Ring (x + 2, 2*y + 2) | Vector space of dimension 2 over Symbolic Ring TypeError
+w N (7, 10) | Vector space of dimension 2 over Symbolic Ring (5, 11) | Vector space of dimension 2 over Symbolic Ring TypeError
+w P (1/2, 3) | Vector space of dimension 2 over Symbolic Ring (5/2, 2) | Vector space of dimension 2 over Symbolic Ring TypeError
+w I2 (7, 10) | Vector space of dimension 2 over Symbolic Ring (5, 11) | Vector space of dimension 2 over Symbolic Ring TypeError
+z v x + 4 | Symbolic Ring (x + 1, 4) | Vector space of dimension 2 over Symbolic Ring (-x + 1, 0) | Vector space of dimension 2 over Symbolic Ring
+z w 5 | Symbolic Ring (2, 4) | Vector space of dimension 2 over Symbolic Ring (0, 0) | Vector space of dimension 2 over Symbolic Ring
+z z 5 | Integer Ring (2, 4) | Ambient free module of rank 2 over the principal ideal domain Integer Ring (0, 0) | Ambient free module of rank 2 over the principal ideal domain Integer Ring
+z h 13/2 | Rational Field (3/2, 5) | Vector space of dimension 2 over Rational Field (1/2, -1) | Vector space of dimension 2 over Rational Field
+z M (x + 4, 2*y + 1) | Vector space of dimension 2 over Symbolic Ring (x + 2, 2*y + 2) | Vector space of dimension 2 over Symbolic Ring TypeError
+z N (7, 10) | Vector space of dimension 2 over Symbolic Ring (5, 11) | Vector space of dimension 2 over Symbolic Ring TypeError
+z P (1/2, 3) | Vector space of dimension 2 over Rational Field (5/2, 2) | Vector space of dimension 2 over Rational Field TypeError
+z I2 (7, 10) | Ambient free module of rank 2 over the principal ideal domain Integer Ring (5, 11) | Ambient free module of rank 2 over the principal ideal domain Integer Ring TypeError
+h v 1/2*x + 6 | Symbolic Ring (x + 1/2, 5) | Vector space of dimension 2 over Symbolic Ring (-x + 1/2, 1) | Vector space of dimension 2 over Symbolic Ring
+h w 13/2 | Symbolic Ring (3/2, 5) | Vector space of dimension 2 over Symbolic Ring (-1/2, 1) | Vector space of dimension 2 over Symbolic Ring
+h z 13/2 | Rational Field (3/2, 5) | Vector space of dimension 2 over Rational Field (-1/2, 1) | Vector space of dimension 2 over Rational Field
+h h 37/4 | Rational Field (1, 6) | Vector space of dimension 2 over Rational Field (0, 0) | Vector space of dimension 2 over Rational Field
+h M (1/2*x + 6, 3*y + 1/2) | Vector space of dimension 2 over Symbolic Ring (1/2*x + 3, 3*y + 1) | Vector space of dimension 2 over Symbolic Ring TypeError
+h N (19/2, 13) | Vector space of dimension 2 over Symbolic Ring (13/2, 27/2) | Vector space of dimension 2 over Symbolic Ring TypeError
+h P (1/4, 7/2) | Vector space of dimension 2 over Rational Field (13/4, 3) | Vector space of dimension 2 over Rational Field TypeError
+h I2 (19/2, 13) | Vector space of dimension 2 over Rational Field (13/2, 27/2) | Vector space of dimension 2 over Rational Field TypeError
+M M [  x^2 + 2     x + y];[2*x + 2*y   y^2 + 2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [2*x   2];[  4 2*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x 1 x 1];[2 y 2 y] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+M N [  x + 3 2*x + 4];[3*y + 2 4*y + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x + 1     3];[    5 y + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x 1 1 2];[2 y 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+M P [1/2*x x + 1];[    1 y + 2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x + 1/2       2];[      2   y + 1] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [  x   1 1/2   1];[  2   y   0   1] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+M I2 [  x + 3 2*x + 4];[3*y + 2 4*y + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x + 1     3];[    5 y + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x 1 1 2];[2 y 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+N M [  x + 4 2*y + 1];[3*x + 8 4*y + 3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x + 1     3];[    5 y + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [1 2 x 1];[3 4 2 y] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+N N [ 7 10];[15 22] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [1 2 1 2];[3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+N P [1/2   3];[3/2   7] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [3/2   3];[  3   5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [  1   2 1/2   1];[  3   4   0   1] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+N I2 [ 7 10];[15 22] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [1 2 1 2];[3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+P M [1/2*x + 2   y + 1/2];[        2         y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x + 1/2       2];[      2   y + 1] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [1/2   1   x   1];[  0   1   2   y] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+P N [7/2   5];[  3   4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [3/2   3];[  3   5] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [1/2   1   1   2];[  0   1   3   4] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+P P [1/4 3/2];[  0   1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field [1 2];[0 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field [1/2   1 1/2   1];[  0   1   0   1] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+P I2 [7/2   5];[  3   4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field [3/2   3];[  3   5] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field [1/2   1   1   2];[  0   1   3   4] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+I2 M [  x + 4 2*y + 1];[3*x + 8 4*y + 3] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [x + 1     3];[    5 y + 4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [1 2 x 1];[3 4 2 y] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+I2 N [ 7 10];[15 22] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring [1 2 1 2];[3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+I2 P [1/2   3];[3/2   7] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field [3/2   3];[  3   5] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field [  1   2 1/2   1];[  3   4   0   1] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+I2 I2 [ 7 10];[15 22] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring [1 2 1 2];[3 4 3 4] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+v.norm() => sqrt(abs(x)^2 + 4) | Symbolic Ring
+w.norm() => sqrt(5) | Symbolic Ring
+v.dot_product(v) => x^2 + 4 | Symbolic Ring
+v.pairwise_product(w) => (x, 4) | Vector space of dimension 2 over Symbolic Ring
+w.pairwise_product(z) => (1, 4) | Vector space of dimension 2 over Symbolic Ring
+v.cross_product(v) => TypeError
+v.subs(x=1) => (1, 2) | Vector space of dimension 2 over Symbolic Ring
+v(x=1) => (1, 2) | Vector space of dimension 2 over Symbolic Ring
+v.simplify_full() => (x, 2) | Vector space of dimension 2 over Symbolic Ring
+v.diff(x) => (1, 0) | Vector space of dimension 2 over Symbolic Ring
+v.integral(x) => (1/2*x^2, 2*x) | Vector space of dimension 2 over Symbolic Ring
+v.n() => TypeError
+w.n() => (1.00000000000000, 2.00000000000000) | Vector space of dimension 2 over Real Field with 53 bits of precision
+v.change_ring(QQ) => TypeError
+w.change_ring(QQ) => (1, 2) | Vector space of dimension 2 over Rational Field
+v==w => False | 
+w==z => True | 
+z==w => True | 
+hash(w)==hash(w) => TypeError
+v[0].parent() is SR => True | 
+w[0].parent() is SR => True | 
+(w/3)[0].parent() is SR => True | 
+v.is_zero() => False | 
+(w-w).is_zero() => True | 
+v.apply_map(lambda e:e**2) => (x^2, 4) | Vector space of dimension 2 over Symbolic Ring
+v.list() => [x, 2] | 
+sum([v,w]) => (x + 1, 4) | Vector space of dimension 2 over Symbolic Ring
+v+0 => (x, 2) | Vector space of dimension 2 over Symbolic Ring
+0+v => (x, 2) | Vector space of dimension 2 over Symbolic Ring
+v+1 => TypeError
+-v => (-x, -2) | Vector space of dimension 2 over Symbolic Ring
+v*"a" => TypeError
+"a"*v => TypeError
+v*[1,2] => TypeError
+[1,2]*v => TypeError
+v*None => TypeError
+v.inner_product(w) => x + 4 | Symbolic Ring
+v.outer_product(w) => [  x 2*x];[  2   4] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+w.column() => [1];[2] | Full MatrixSpace of 2 by 1 dense matrices over Symbolic Ring
+w.row() => [1 2] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+v.stack(w) => AttributeError
+v.dict() => {0: x, 1: 2} | 
+v.degree() => 2 | Integer Ring
+len(v) => 2 | Integer Ring
+M*[1,2] => TypeError
+M.det() => x*y - 2 | Symbolic Ring
+N.eigenvalues() => [-1/2*sqrt(33) + 5/2, 1/2*sqrt(33) + 5/2] | 
+M.inverse() => [1/x + 2/(x^2*(y - 2/x))        -1/(x*(y - 2/x))];[       -2/(x*(y - 2/x))             1/(y - 2/x)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+~N => [  -2    1];[ 3/2 -1/2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M**2 => [  x^2 + 2     x + y];[2*x + 2*y   y^2 + 2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M**-1 => [1/x + 2/(x^2*(y - 2/x))        -1/(x*(y - 2/x))];[       -2/(x*(y - 2/x))             1/(y - 2/x)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M.transpose() => [x 2];[1 y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M.subs(x=1,y=2) => [1 1];[2 2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M.trace() => x + y | Symbolic Ring
+N.rank() => 2 | Integer Ring
+M.apply_map(lambda e:e+1) => [x + 1     2];[    3 y + 1] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M/2 => [1/2*x   1/2];[    1 1/2*y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M.solve_right(v) => (1, 0) | Vector space of dimension 2 over Symbolic Ring
+N.solve_right(w) => (0, 1/2) | Vector space of dimension 2 over Symbolic Ring
+N.echelon_form() => [1 0];[0 1] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M==M => True | 
+M==N => False | 
+N==I2 => True | 
+N.kernel().dimension() => 0 | Integer Ring
+M.change_ring(QQ) => TypeError
+N.change_ring(QQ) => [1 2];[3 4] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+M.list() => [x, 1, 2, y] | 
+M[0] => (x, 1) | Vector space of dimension 2 over Symbolic Ring
+M.columns() => [(x, 2), (1, y)] | 
+M.rows() => [(x, 1), (2, y)] | 
+M.stack(v) => [x 1];[2 y];[x 2] | Full MatrixSpace of 3 by 2 dense matrices over Symbolic Ring
+M.augment(v) => [x 1 x];[2 y 2] | Full MatrixSpace of 2 by 3 dense matrices over Symbolic Ring
+identity_matrix(SR,2)*x => [x 0];[0 x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+zero_vector(SR,2) => (0, 0) | Vector space of dimension 2 over Symbolic Ring
+vector(SR,2) => (0, 0) | Vector space of dimension 2 over Symbolic Ring
+vector(SR,{0:x,2:y}) => (x, 0, y) | Vector space of dimension 3 over Symbolic Ring
+vector(SR,3,{1:x}) => (0, x, 0) | Vector space of dimension 3 over Symbolic Ring
+matrix(SR,2) => [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+matrix(SR,2,2,x) => [x 0];[0 x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+matrix(2,2,x) => [x 0];[0 x] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+diagonal_matrix([x,y]) => [x 0];[0 y] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+block_matrix([[M,N]]) => [x 1|1 2];[2 y|3 4] | Full MatrixSpace of 2 by 4 dense matrices over Symbolic Ring
+jacobian([x*y,x],[x,y]) => [y x];[1 0] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring

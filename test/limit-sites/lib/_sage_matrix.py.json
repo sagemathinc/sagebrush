@@ -255,6 +255,11 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '<class 'list'>'\" % self.parent()) #0": {
+  "class": "none",
+  "owner": "symbolic vectors and matrices",
+  "reason": "a symbolic vector times a Python list: a TypeError, as in Sage"
+ },
  "lib/_sage_matrix.py :: Vector.__rpow__ :: raise TypeError(\"unsupported operand parent(s) for ^: '%s' and '%s'\" % (_sa().parent(b), self.parent())) #0": {
   "class": "none",
   "owner": "sage kernel",

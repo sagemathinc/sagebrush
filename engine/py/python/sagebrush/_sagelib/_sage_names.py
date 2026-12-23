@@ -783,6 +783,7 @@ ALL = (
     'xgcd',
     'xsrange',
     'zero_matrix',
+    'zero_vector',
     'zeta',
     'zetaderiv',
 )

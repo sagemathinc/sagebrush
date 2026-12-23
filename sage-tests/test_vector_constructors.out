@@ -1,0 +1,25 @@
+block_matrix([[M,N]]) -> [x 1|1 2];[2 y|3 4] Symbolic Ring
+block_matrix([[M,P],[1,x]]) -> [  x   1|1/2   1];[  2   y|  0   1];[-------+-------];[  1   0|  x   0];[  0   1|  0   x] Symbolic Ring
+block_matrix([[P,x]]) -> [1/2   1|  x   0];[  0   1|  0   x] Symbolic Ring
+block_matrix([[M,GF(5)(1)]]) -> TypeError
+matrix([[QuadraticField(5).gen(),x]]) -> [sqrt(5)       x] Symbolic Ring
+vector(QQ,3) -> (0, 0, 0) Rational Field
+vector(GF(5),3) -> (0, 0, 0) Finite Field of size 5
+vector(QQ,{0:1,2:5}) -> (1, 0, 5) Rational Field
+vector(QQ,2,[1,2]) -> (1, 2) Rational Field
+vector(QQ,2,[1]) -> ValueError
+vector(5) -> TypeError
+vector(ZZ,-1) -> ValueError
+vector(QQ,3,{5:1}) -> ValueError
+vector({0:1,1:1/2}) -> (1.0, 0.5) Real Double Field
+vector(3,[1,2,3]) -> TypeError
+vector(RR,2) -> (0.000000000000000, 0.000000000000000) Real Field with 53 bits of precision
+vector(QQ,2,7) -> TypeError
+zero_vector(QQ,3) -> (0, 0, 0) Rational Field
+zero_vector(3) -> (0, 0, 0) Integer Ring
+zero_vector(SR,2) -> (0, 0) Symbolic Ring
+vector(SR,2.0) -> TypeError
+vector(SR,2) -> (0, 0) Symbolic Ring
+vector(range(3)) -> (0, 1, 2) Integer Ring
+vector(QQ,x) -> TypeError
+block_diagonal_matrix(M,P) -> [  x   1|  0   0];[  2   y|  0   0];[-------+-------];[  0   0|1/2   1];[  0   0|  0   1] Symbolic Ring

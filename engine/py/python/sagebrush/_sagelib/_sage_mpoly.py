@@ -1774,6 +1774,34 @@ class MPolynomial:
             raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self._ring, _sa().parent(o)))
         return p
 
+    def _symbolic_(self):
+        """This polynomial in SR, where it meets a symbolic expression; None
+        over a ring of characteristic p.
+
+        EXAMPLES::
+
+            sage: u, v = QQ['u, v'].gens(); y = var('y'); y*(u + v/2), y + u/v, vector([y, 1])*u
+            (1/2*(2*u + v)*y, y + u/v, (u*y, u))
+        """
+        if self._ring.characteristic():
+            return None
+        sr = _sa().SR
+        g = [sr.var(n) for n in self._ring._names]
+        terms = []
+        for e, c in self._d.items():
+            try:
+                c = sr(c)
+            except TypeError:
+                return None  # (in a number field without an embedding)
+            for x, k in zip(g, e):
+                if k:
+                    c = c * x ** int(k)
+            terms.append(c)
+        while len(terms) > 1:
+            # (in pairs: each term is copied log2(n) times, not n)
+            terms = [a + b for a, b in zip(terms[::2], terms[1::2])] + terms[len(terms) & ~1:]
+        return terms[0] if terms else sr(0)
+
     def __add__(self, o):
         o0, o = o, self._coerce(o)
         if o is None:
@@ -4998,6 +5026,11 @@ class MFraction:
             return self, None
         S, c = p[0]._ring, p[1]
         return MFraction(S(self._num), S(self._den)), MFraction(c, S.one(), False)
+
+    def _symbolic_(self):
+        """This fraction in SR (None over a ring of characteristic p)."""
+        a, b = self._num._symbolic_(), self._den._symbolic_()
+        return None if a is None or b is None else a / b
 
     def __add__(self, o):
         self, o = self._meet(o)

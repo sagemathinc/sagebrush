@@ -111,6 +111,7 @@ __all__ = [
     "SubstitutionCryptosystem",
     "TranspositionCryptosystem",
     "random_vector",
+    "zero_vector",
     "ideal",
     "Ideal",
     "TermOrder",
@@ -5058,6 +5059,17 @@ def random_vector(ring, degree=None, *args, **kwds):
         import random as _r
         return vector(ZZ, [_r.randint(-2, 2) for _ in range(int(degree))])
     return VectorSpace(ring, int(degree)).random_element()
+
+
+def zero_vector(ring, degree=None):
+    """The zero vector of the given length over a ring (over ZZ for a length alone).
+
+    EXAMPLES::
+
+        sage: zero_vector(3), zero_vector(SR, 2).parent()
+        ((0, 0, 0), Vector space of dimension 2 over Symbolic Ring)
+    """
+    return vector(ZZ, ring) if degree is None else vector(ring, degree)
 
 
 def tmp_filename(name="tmp_", ext=""):
