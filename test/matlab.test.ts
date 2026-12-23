@@ -2164,6 +2164,18 @@ test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dyn
     "refused", "refused", "axa", "refused", "[2 3 5 7]", "logical", "[false true true false]", "double", "5"]);
 });
 
+test("regexp: a token name in several alternatives takes the one that matched; two tokens of one match with one name are refused", () => {
+  const { execFileSync } = require("node:child_process");
+  const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
+    { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
+  const tryIt = (e: string) => `try, ${e}; disp('ran'), catch, disp('refused'), end`;
+  assert.deepEqual(run([
+    "n = regexp('a1b2c3', 'a(?<d>\\d)|b(?<d>\\d)|c(?<d>\\d)', 'names'); disp([n.d])",
+    "t = regexp('a1b2', 'a(?<d>\\d)|b(?<d>\\d)', 'match'); disp([t{:}])",
+    tryIt("regexp('12', '(?<x>\\d)(?<x>\\d)', 'names')"),
+  ].join("\n")), ["123", "a1b2", "refused"]);
+});
+
 test("abs of an integer class's minimum saturates, as MATLAB's; int64's is refused (CORR-D265-ABS-1)", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
@@ -2228,7 +2240,7 @@ test("sum and prod 'native' of logical, sprintf's %s of character codes, strspli
     "disp(sprintf('%s', [72 105]))", "disp(sprintf('%s|', [65 66 67]))", "disp(sprintf('%s', 65.5))", "disp(sprintf('%c', 65.5))",
     "disp(sprintf('%c%c', 72, 105))", "disp(sprintf('%s:%d', [72 105], 7))", "disp(sprintf('%s-%s', 65, 66))", "disp(sprintf('[%3s|%d]', 65, 66))", "disp(sprintf('%s and %d', [72 105], 3.5))", "disp(sprintf('[%5s]', 65))", "disp(sprintf('%d %s', 1, 'x'))",
     tryIt("sprintf('%s', -1)"), tryIt("sprintf('%a', 1)"), tryIt("sprintf('%bx', 1)"), tryIt("sprintf('%y')"),
-  ].join("\n")), ["Hi", "ABC|", "6.550000e+01", "6.550000e+01", "Hi", "Hi:7", "A-B", "[  A|66]", "Hi and 3.500000e+00", "[    A]", "1 x", "refused", "refused", "refused", "refused"]);
+  ].join("\n")), ["Hi", "ABC|", "6.550000e+01", "6.550000e+01", "Hi", "Hi:7", "A-B", "[  A|66]", "Hi and 3.500000e+00", "[    A]", "1 x", "refused", "refused", "ran", "refused"]);
   assert.deepEqual(run([
     "disp(strjoin(strsplit('a,,b', ',', 'DelimiterType', 'Simple'), '|'))",
     "disp(strjoin(strsplit('a,,b', ',', 'CollapseDelimiters', false), '|'))",
