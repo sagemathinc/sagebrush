@@ -7841,6 +7841,12 @@ function positional(x: number, precision: number, trimZeros: boolean, minDigits 
 }
 
 type Fmt = (x: number) => string;
+// (a loop, not Math.max(...ns): an array printed in full has more elements than a JS call takes arguments)
+function largestOf(ns: number[]): number {
+  let m = -Infinity;
+  for (const n of ns) if (n > m) m = n;
+  return m;
+}
 // NumPy's FloatingFormat (numpy/_core/arrayprint.py, legacy=False): one
 // format for the values shown, by floatmode, suppress and sign.  signMode
 // is the sign option ("-", "+" or " "); the imaginary parts use "+".
@@ -7856,7 +7862,7 @@ function floatFormatter(vals: number[], signMode = printopts.sign as string): Fm
   }
   let expFormat = false;
   if (abs.length) {
-    const mx = Math.max(...abs), mn = Math.min(...abs);
+    const mx = largestOf(abs), mn = -largestOf(abs.map((v) => -v));
     // (scientific from 10**min(8, finfo(dtype).precision) up: 1e6 for
     // float32 and complex64, 1e8 for float64, as NumPy 2's fillFormat)
     const cutoff = printingF32 ? 1e6 : 1e8;
@@ -7873,18 +7879,18 @@ function floatFormatter(vals: number[], signMode = printopts.sign as string): Fm
     const parts = strs.map((s) => s.split("e"));
     const ints = parts.map((p) => p[0].split(".")[0]);
     const fracs = parts.map((p) => p[0].split(".")[1] ?? "");
-    expSize = Math.max(...parts.map((p) => p[1].length)) - 1;
+    expSize = largestOf(parts.map((p) => p[1].length)) - 1;
     trim = "k";
-    precision = Math.max(...fracs.map((f) => f.length));
+    precision = largestOf(fracs.map((f) => f.length));
     minDigits = precision;
     unique = !fixed;
-    padLeft = Math.max(...ints.map((s) => s.length));
+    padLeft = largestOf(ints.map((s) => s.length));
     padRight = expSize + 2 + precision;
   } else {
     const fixed = floatmode === "fixed";
     const strs = finite.map((v) => dragon4Positional(v, { precision, unique: !fixed, trim: fixed ? "k" : ".", sign: plus, f32 }));
-    padLeft = Math.max(...strs.map((s) => s.split(".")[0].length));
-    padRight = Math.max(...strs.map((s) => s.split(".")[1]?.length ?? 0));
+    padLeft = largestOf(strs.map((s) => s.split(".")[0].length));
+    padRight = largestOf(strs.map((s) => s.split(".")[1]?.length ?? 0));
     unique = !fixed;
     if (fixed || floatmode === "maxprec_equal") {
       precision = minDigits = padRight;
@@ -8980,7 +8986,7 @@ function strConcat(arrs: StrArray[], axis: number): StrArray {
   concatShapes(arrs.map((a) => a.shape), ax);
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
-  const out = strEmpty(shape, strDtype(Math.max(...arrs.map((a) => a.dt.n))));
+  const out = strEmpty(shape, strDtype(largestOf(arrs.map((a) => a.dt.n))));
   let at = 0;
   for (const a of arrs) {
     const key = out.shape.map((_, d) => (d === ax ? new O.PySlice(at, at + a.shape[ax], null) : new O.PySlice(null, null, null)));

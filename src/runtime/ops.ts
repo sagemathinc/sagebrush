@@ -3394,7 +3394,15 @@ function setSlice(o: any[], k: PySlice, v: any) {
   const items = toArray(v);
   const [start, step, n] = sliceIndices(k, () => o.length);
   if (step === 1) {
-    o.splice(start, n, ...items);
+    if (items.length < 10000) o.splice(start, n, ...items);
+    else {
+      // (each argument of a JS call takes stack: 130,000 items were a RecursionError)
+      const src = items === o ? items.slice() : items;
+      const tail = o.slice(start + n);
+      o.length = start;
+      for (let i = 0; i < src.length; i++) o.push(src[i]);
+      for (let i = 0; i < tail.length; i++) o.push(tail[i]);
+    }
     return;
   }
   if (items.length !== n) raise(T.ValueError, `attempt to assign sequence of size ${items.length} to extended slice of size ${n}`);
@@ -3467,12 +3475,15 @@ export function arrDel(o: any[], k: any): void {
     if (k instanceof PySlice) {
       const [start, step, n] = sliceIndices(k, () => o.length);
       if (step === 1) o.splice(start, n);
-      else {
-        const drop = new Set<number>();
-        for (let i = 0, j = start; i < n; i++, j += step) drop.add(j);
-        const keep = o.filter((_, i) => !drop.has(i));
-        o.length = 0;
-        o.push(...keep);
+      else if (n > 0) {
+        // (the items kept move down in place, from the first one deleted on)
+        const first = step > 0 ? start : start + (n - 1) * step, by = Math.abs(step);
+        let j = first;
+        for (let i = first; i < o.length; i++) {
+          const d = i - first;
+          if (d % by !== 0 || d / by >= n) o[j++] = o[i];
+        }
+        o.length = j;
       }
       return;
     }
