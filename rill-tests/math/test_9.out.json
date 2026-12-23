@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "gamma-tiny-bracket",
+   "status": 0,
+   "stderr": "Warning message:\nvalue out of range in 'gammafn' \n",
+   "stdout": "[1] 4.449514e+307\n[1] Inf\n"
+  },
+  {
+   "id": "gamma-tiny-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -4.545455e+307\n[1] -Inf\n"
+  }
+ ],
+ "file": "rill-tests/math/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}
