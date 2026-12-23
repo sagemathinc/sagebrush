@@ -139,6 +139,9 @@ async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undef
   return { out: out.sort((a, b) => a.dseq - b.dseq), record: j, journal, unscanned, any, own, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
 }
 
+/** Folders' views by identity, each with what it was reduced from. */
+export type FolderViews = Map<string, { from: string; v: View }>;
+
 export type ViewContext = {
   w: Workspace;
   /** (P0 #1 (b1)) this device's own adopts and creates in the page: identity, the path it asked for.  One the view
@@ -163,6 +166,10 @@ export type ViewContext = {
   range?: { lo: string; hi: string; prefix: string };
   /** (D11) the identities given, read at once before the view is computed (the replay's pages) */
   prefetch?: { ids: string[]; prefix: string; rows?: Map<string, SyncEntry> };
+  /** (D11) a replay's pages: where the view puts each folder with intents, kept from one page to the next with what it was
+   * reduced from (the confirmed index doesn't change while a replay is pending).  A folder's move reads all of its folders:
+   * once a replay, not once a page */
+  views?: FolderViews;
   /** a rebuild's view: records below this dseq are the replaced prefix, not intents (their identities' state is in
    * the committed journal, a layer of its own; retire removes them next) */
   replacedBelow?: number;
@@ -275,23 +282,25 @@ export async function viewer(c: ViewContext) {
     req(tx.objectStore("pending").count()),
     req(tx.objectStore("adoptJournal").count(IDBKeyRange.bound([journalNs, ""], [journalNs, "\uffff"]))),
   ]).then((n) => n.some((x) => x > 0)));
-  /** `v`, the confirmed state of an entry with no intent of its own, by its folder's view: the folder's removal, restore or
-   * rename may be still to go, and what is in it goes with it (#22984).  A large move's replay asks this of all that is in
-   * the folder: were it sent to the older place, that would be tried for ever.  Each folder once a page. */
+  /** `v`, the confirmed state of an entry with no intent of its own, by its folder's view if either is in Trash: the
+   * folder's removal or restore may be still to go, and what is in it goes with it (#22984).  In a large move's replay, by its
+   * folder's view wherever it is: all that is in the folder is asked for there, and were it sent to where it was before a
+   * rename still to go, that would be tried for ever.  Each folder once a page. */
   const inViews = new Map<string, Promise<View>>();
   const inFolder = async (v: View, local: Entry | undefined): Promise<View> => {
     if (v.kind !== "entry" || !local || v.e.trashed || local.trashed) return v;
-    if (!(within(local.path, TRASH) || within(v.e.path, TRASH)) && (local.path === v.e.path || !(await anyIntents()))) return v;
+    if (!(within(local.path, TRASH) || within(v.e.path, TRASH)) && (!c.views || local.path === v.e.path || !(await anyIntents()))) return v;
     const f = await folderAt(parentOf(local.path)), was = f?.ident ? await store.byId(f.ident) : undefined;
     // (only in the folder it is in there too)
     if (!f?.ident || !was || parentOf(v.e.path) !== was.path) return v;
-    if (!inViews.has(f.ident)) inViews.set(f.ident, viewOf(f.ident, f).then((x) => x.v));
+    if (!inViews.has(f.ident)) inViews.set(f.ident, viewOf(f.ident, f, true).then((x) => x.v));
     const up = await inViews.get(f.ident)!;
     return up.kind === "entry" && up.e.path !== was.path ? { kind: "entry", e: { ...v.e, path: join(up.e.path, nameOf(v.e.path)) } } : v;
   };
 
-  /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top. */
-  const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
+  /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top.  `place`: only
+   * where a folder goes, from the replay's kept views if that was reduced from the same. */
+  const viewOf = async (id: string, local: Entry | undefined, place = false): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
     const mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
     if (!mine.any) return { v: await inFolder(await confirmedOf(id), local), intent: false, content: false, unsent: mine.unsent };
     let content = mine.content;
@@ -306,12 +315,16 @@ export async function viewer(c: ViewContext) {
       }
     }
     chain.push([id, local]);
+    let from: string | undefined;
     try {
       const each: [string, Entry | undefined, typeof mine][] = [];
       for (const [x, e] of chain) {
         const m = x === id ? mine : await intents(tx, ns, scanned, x, journalNs, pre, c.replacedBelow);
         if (m.any) each.push([x, e, m]);
       }
+      from = c.views && local?.kind === "folder" ? JSON.stringify([scanned, chain.map(([x, e]) => [x, e?.path, e?.trashed]), each.map(([x, , m]) => [x, m])]) : undefined;
+      const had = place && from !== undefined ? c.views!.get(id) : undefined;
+      if (had && had.from === from) return { v: had.v, intent: true, content, unsent: mine.unsent };
       // (nor are the bytes of one in a folder in Trash here kept, unless known to be an edit: as one in Trash itself.  By the
       // journal's own folders: one that another device moved in there since isn't meant)
       if (content && !mine.own && !mine.journal?.bases) {
@@ -334,7 +347,10 @@ export async function viewer(c: ViewContext) {
       return { v: { kind: "none" }, intent: true, content };
     }
     const e = await entryIn(base, store, id);
-    if (e) return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent };
+    if (e) {
+      if (from !== undefined) c.views!.set(id, { from, v: { kind: "entry", e } });
+      return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent };
+    }
     return { v: (await store.gone(id)) !== undefined ? { kind: "gone" } : { kind: "none" }, intent: true, content };
   };
 

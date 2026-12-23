@@ -27,7 +27,7 @@ import { TRASH, join, parentOf, splitExt, nameOf, within } from "./paths";
 import { noteToken, chainOf, historyActive, indexGeneration } from "../history/tokens";
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
 import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
-import { VIEW_STORES, applyView, viewer, noteListed, type ListedWhy, type Viewer } from "./sync-view";
+import { VIEW_STORES, applyView, viewer, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
 import { capNow } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
@@ -126,6 +126,13 @@ export async function startReplay(tx: IDBTransaction, ns: string, gen: string, t
 /** The ops `coming` says, kept while a replay is pending. */
 export const comingKey = (ns: string) => `sync:${ns}:coming`;
 const comingOf = async (tx: IDBTransaction, ns: string, m: Marker) => (m.coming ? ((await req(tx.objectStore(META).get(comingKey(ns)))) as SyncOp[] | undefined) : undefined);
+/** The folders' views a replay keeps from page to page (ViewContext.views): the latest replay's, in this page's memory. */
+const viewsOf = (w: Workspace, rid: string): FolderViews => {
+  let k = keptViews.get(w);
+  if (k?.rid !== rid) keptViews.set(w, (k = { rid, views: new Map() }));
+  return k.views;
+};
+const keptViews = new WeakMap<Workspace, { rid: string; views: FolderViews }>();
 
 /** (N6) the marker of a large forget's view, in its publication's transaction: replayed from its ledger once the
  * confirmed rewrite has made every row gone (producer-complete). */
@@ -727,7 +734,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       // (only folders can be large lifts: files passed over in bulk, never examined (an occupant is found at its
       // destination, not by this walk))
       const { rows, pos, done } = await walk(tx, m, m.pos, D11.planPage, (r) => r.kind !== "folder", 1000);
-      const V = await viewer({ w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), prefetch: { ids: rows.map((x) => x.id), prefix: m.gen, rows: confirmedRows(rows) } });
+      const V = await viewer({ w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), views: viewsOf(w, m.rid), prefetch: { ids: rows.map((x) => x.id), prefix: m.gen, rows: confirmedRows(rows) } });
       const ctx: PlanCtx = { V, st, maps: [...maps], added: [], planned: new Set(maps.map((x) => x.top!).filter(Boolean)), now: Date.now() };
       for (const r of rows) await planOne(ctx, r.id);
       REPLAY.cut?.("pass", m);
@@ -784,7 +791,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       const { maps: rows } = await metered(() => recordOf(tx));
       const maps = rows.map((x) => ({ ...x }));
       M.state = false;
-      const V = await metered(async () => viewer({ w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m) }));
+      const V = await metered(async () => viewer({ w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), views: viewsOf(w, m.rid) }));
       const c: CloseCtx = { V, st, maps, dest: destIndex(maps), now: Date.now() };
       const dirty = new Set<number>();
       const prio = (i: number) => [depth(maps[i].to), nk(maps[i].to)] as const;
@@ -898,7 +905,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       const vi = m.vi ?? 0;
       const pix = prefixIndex(maps), dest = destIndex(maps);
       M.state = false;
-      const V = await metered(async () => viewer({ w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m) }));
+      const V = await metered(async () => viewer({ w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), views: viewsOf(w, m.rid) }));
       const checked: Mapping[] = [];
       for (const x of maps.slice(vi, vi + D11.validatePage)) {
         let why: string | undefined;
@@ -1095,7 +1102,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       if (m.phase === "forget" && m.emptied) await keepOvertaken(tx, ns, idbStore(tx, m.gen), key.keys(), (await comingOf(tx, ns, m)) ?? []);
       const later = new Set(m.later);
       const v = await applyView({
-        w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), prefetch: { ids: [...key.keys()], prefix: m.gen },
+        w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), views: viewsOf(w, m.rid), prefetch: { ids: [...key.keys()], prefix: m.gen },
         large: { chunk: D11.chunk, debt: (it) => debts.push(it.id) },
         ...(m.phase === "forget" ? { notEmpty: (id: string) => again.push(id) } : {}),
       }, [...key.keys()].filter((id) => !later.has(id)));
@@ -1133,7 +1140,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
     };
     const debts: { id: string }[] = [];
     const v = rows.length ? await applyView({
-      w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), prefetch: { ids: rows.map((x) => x.id), prefix: m.gen, rows: confirmedRows(rows) },
+      w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), views: viewsOf(w, m.rid), prefetch: { ids: rows.map((x) => x.id), prefix: m.gen, rows: confirmedRows(rows) },
       large: { chunk: D11.chunk, debt: (it) => debts.push({ id: it.id }), settled: (id, path) => settled.get(id) === path, translate },
     }, rows.map((x) => x.id)) : { ops: [], gone: [], listed: [] };
     const t2 = Date.now();
