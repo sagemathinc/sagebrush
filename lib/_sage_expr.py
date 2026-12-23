@@ -1103,6 +1103,8 @@ class Expression:
                 equal = self._mp_log_equal(other)
                 if equal is not None:
                     return equal == (op == "==")
+            if op in ("==", "!=") and getattr(type(other), "_has_symbolic_form", None) is not None:
+                return NotImplemented  # (an element of a number field of higher degree compares there)
             raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.

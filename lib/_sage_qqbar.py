@@ -547,7 +547,7 @@ def _sorted_roots(g, digits=40):
 
 # ------------------------------------------------------------------ the fields
 
-from _parents import ParentMethods as _ParentMethods, member as _member  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member, _embedded, _is_a, _layer, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
 _DEFAULT_ZETA = object()
 
 
@@ -620,6 +620,9 @@ class _AlgebraicField(_ParentMethods):
         return _root_of_unity(n)
 
     def __contains__(self, x):
+        c = x if _is_a(x, _NUMBER_FIELD) else _layer(x)[1] if hasattr(x, "degree") else None
+        if _is_a(c, _NUMBER_FIELD):
+            return _embedded(c, self._real)
         try:
             return _member(self, x)
         except NotImplementedError:

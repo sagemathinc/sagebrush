@@ -1201,7 +1201,7 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
 
 
 import _parents
-from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
@@ -4400,9 +4400,12 @@ def _complex_contains(field, x):
     # Neither makes these elements of a complex field.
     if isinstance(x, (str, bytes, RealIntervalElement)):
         return False
+    if _is_a(x, _parents._SERIES):
+        c = _series_value(x)
+        return c is not x and not _is_a(c, _parents._SERIES) and not _parents._characteristic(x) and c in _parents._ZZ[0]
     kind, c = _layer(x)
     if kind is not None:
-        return kind == "constant" and not _parents._characteristic(x) and (c in _parents._ZZ[0] if _is_a(x, _parents._SERIES) else _complex_contains(field, c))
+        return kind == "constant" and not _parents._characteristic(x) and _complex_contains(field, c)
     if _is_a(x, _NUMBER_FIELD):
         return _embedded(x, False)
     if isinstance(x, (RealNumberMP, ComplexNumberMP, float, complex)):
@@ -5989,8 +5992,13 @@ class RealIntervalField_:
         return "Real Interval Field with %d bits of precision" % self._prec
 
     def __contains__(self, x):
-        if _is_real(x) or hasattr(x, "degree") and _is_real(x := _layer(x)[1]):
+        if _is_real(x) or hasattr(x, "degree") and _is_real(_layer(x)[1]):
             return False  # (a number of a limited precision has no canonical interval)
+        x = _series_value(x)
+        q = _rational(x)
+        if q is not None and not isinstance(x, _F):
+            # (a rational number of AA, SR or an embedded number field: by its value)
+            return x in _sa().SR and _member(self, q)
         try:
             return _member(self, x)
         except NotImplementedError:

@@ -415,8 +415,18 @@ With `P = RR['x,y']` and `x = P.gen(0)`:
 $x - x$ is $0$ and $x + 2x$ is $3x$, and the values of both polynomials say so in Sage too.
 
 Ruling for both sections: the standing rule of December 2026 that Sagebrush gives the provably right answer where
-Sage's is wrong or weaker. Pinned by `test/sage-deviations.test.ts`. The membership of some 280 elements in 43 rings is
-otherwise Sage's (`sage-tests/test_ring_membership_grid.sage`).
+Sage's is wrong or weaker. Pinned by `test/sage-deviations.test.ts`.
+
+`sage-tests/test_ring_membership_grid.sage` asks for 391 elements and 50 rings, 19,550 pairs. 19,146 of them are
+recorded from Sage and are the same here. The others are listed in the file, and are of three kinds:
+
+- **Sagebrush has the element and Sage doesn't** (249 pairs). Most are constants of a series ring or a fraction field in
+  a ring that has the same constant: `QQ[['x']](1) in ZZ[['x']]`, `SR(1) in LaurentSeriesRing(QQ, 'x')`,
+  `QQ['x,y'].fraction_field().gen(0) in QQ['x']`. The decimal literal is of this kind too.
+- **Sage has the element and Sagebrush doesn't** (83 pairs). These are gaps: residues in rings of characteristic 0
+  (`GF(5)['x'].fraction_field()(1) in ZZ['x']`), the zeros of complex numbers and series in a space of matrices, and
+  `RIF(1) in QQ['x,y']`.
+- **Sage raises an error** (72 pairs).
 
 ## The help text and LaTeX of `latex_examples`
 

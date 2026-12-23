@@ -587,7 +587,9 @@ class IntegerModRing_(_ParentMethods):
             # (an integer's residue is in every ring whose characteristic meets its own, as in Sage)
             v = x if isinstance(x, IntegerMod) else _ffsub().prime_value(x)
             if v is not None:
-                return _m.gcd(x._parent.characteristic(), self.characteristic()) != 1
+                m, n = x._parent.characteristic(), self.characteristic()
+                # (Zmod(1) is the zero ring: every residue is 0 there; its 0 is in Zmod(n), not in a field GF(p))
+                return _m.gcd(m, n) != 1 or isinstance(x, IntegerMod) and (n == 1 or m == 1 and not self._is_gf)
         return _member(self, x)
 
     def random_element(self, *args, **kwds):

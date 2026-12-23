@@ -398,24 +398,45 @@ class NumberField_absolute(_ParentMethods):
         f = v.minpoly()
         if self._n % f.degree():
             raise no
-        g, z = self._gen_value(), complex(v)
-        near = []
-        for r in self[str(f.variable_name())](f.list()).roots(multiplicities=False):
-            w = 0
-            for c in reversed(self._to_user(r._c)):
-                w = w * g + float(c)
-            near.append((abs(w - z), r))
-        near.sort(key=lambda t: t[0])
-        if not near:
+        roots = self[str(f.variable_name())](f.list()).roots(multiplicities=False)
+        if not roots:
             raise no
-        size = 1e-9 * (1 + abs(z))
-        if len(near) == 1 or near[1][0] > 1e3 * near[0][0] + size:
-            # (f's roots in the field are f's roots there under the embedding: x is one of them when the
-            # field is normal; else the nearest must be x itself)
-            if near[0][0] > size:
+        coordinates = [self._to_user(r._c) for r in roots]
+        size = max(_F(c).numerator.bit_length() + _F(c).denominator.bit_length() for cs in coordinates for c in cs)
+        prec = 64 + 2 * size
+        while prec <= 1 << 20:
+            # (each root of f in the field, by the embedding, against x: those within the error of both values)
+            C = _sa().ComplexField(prec)
+            g, z = self._gen_value_mp(C), C(v)
+            near = []
+            for r, cs in zip(roots, coordinates):
+                w, bound = C(0), abs(z) + 1
+                for c in reversed(cs):
+                    w, bound = w * g + C(c), bound * (abs(g) + 1) + abs(C(c))
+                if abs(w - z) <= bound * _sa().RealField(prec)(2) ** (16 - prec):
+                    near.append(r)
+            if not near:
                 raise no
-            return near[0][1]
+            if len(near) == 1:
+                return near[0]
+            prec *= 2
         raise NotImplementedError("the conjugates of %s are too close to tell apart in sagebrush" % (x,))
+
+    def _gen_value_mp(self, C):
+        """The generator in C, a ComplexField(p), by the field's embedding:
+        the root of its polynomial nearest to _gen_value()."""
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None:
+            R = _sa().RealField(C.precision())
+            return C(0, 2 * R.pi() / int(n)).exp()
+        z, f = C(self._gen_value()), [C(c) for c in self._uf]
+        bits = 40
+        while bits < 4 * C.precision():
+            u, d = C(0), C(0)
+            for c in reversed(f):
+                u, d = u * z + c, d * z + u
+            z, bits = z - u / d, 2 * bits
+        return z
 
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
@@ -1540,7 +1561,7 @@ class NumberFieldElement:
         if _is_expression(other) and self._has_symbolic_form():
             return NotImplemented  # (an equation, a == t)
         try:
-            o = self._K(other) if _is_a(other, _ALGEBRAIC) else self._coerce(other)
+            o = self._K(other) if _is_a(other, _ALGEBRAIC) or _is_expression(other) else self._coerce(other)
         except (TypeError, ValueError):
             return False
         return o._c == self._c
@@ -1912,6 +1933,12 @@ class Order:
             ...
             TypeError: Not an element of the order.
         """
+        if isinstance(x, (list, tuple)):
+            # (coordinates on the Z-basis, as Sage)
+            B, ZZ = self.basis(), _sa().ZZ
+            if len(x) > len(B):
+                raise TypeError("%d coordinates for an order of rank %d" % (len(x), len(B)))
+            return sum((ZZ(c) * b for c, b in zip(x, B)), self._K(0))
         y = self._K(x)
         if not y.is_integral():
             raise TypeError("Not an element of the order.")

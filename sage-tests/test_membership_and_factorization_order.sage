@@ -68,3 +68,16 @@ J = QuadraticField(5, 'a', embedding=-2.2); G = QuadraticField(-1, 'i')
 p(lambda: SR(K(1/2)), lambda: SR(2*a - 1/3), lambda: SR(J.gen()), lambda: J, lambda: SR(G.gen() + 1), lambda: a*t, lambda: a + t, lambda: a + sqrt(5),
   lambda: a == t, lambda: bool(sqrt(5) == a), lambda: bool(a == SR(5)), lambda: a == AA(5).sqrt(), lambda: K(3) + SR(1), lambda: J.gen() in RR,
   lambda: QuadraticField(5, 'a', embedding=None), lambda: a in [t, a], lambda: sin(a), lambda: J(sqrt(5)))
+
+print("algebraic numbers and radicals in number fields, and polynomials over them")
+C5, C8, C12 = CyclotomicField(5), CyclotomicField(8), CyclotomicField(12); K2 = QuadraticField(2, 'c')
+p(lambda: I in C8, lambda: sqrt(2) in C8, lambda: I in C12, lambda: sqrt(3) in C12, lambda: sqrt(5) in C5, lambda: sqrt(2) in C5, lambda: C5(sqrt(5)))
+p(lambda: K2((3 - 2*sqrt(2))^20), lambda: K2(10^8*sqrt(2) - 141421356), lambda: K((sqrt(5) - 2)^40), lambda: K(10^10 + sqrt(5)),
+  lambda: K(sqrt(5)/10^10), lambda: C5(10^10 + QQbar.zeta(5)), lambda: K((1 + sqrt(5))^1000) == (1 + a)^1000, lambda: C8(QQbar.zeta(8)^3 + 1))
+p(lambda: sqrt(5)*x in AA['x'], lambda: sqrt(2)*t in QQbar['t'], lambda: I*t in AA['t'], lambda: sqrt(2)*t in RR['t'], lambda: pi*x in RR['x'], lambda: sqrt(2)*x in K['x'])
+p(lambda: a in AA, lambda: a in QQbar, lambda: G.gen() in AA, lambda: K['y'](a) in AA, lambda: AA(1) in RIF, lambda: SR(1) in RIF, lambda: SR(1/3) in RIF,
+  lambda: 1/X in GF(5)['x'].fraction_field(), lambda: I*I in LaurentSeriesRing(QQ, 'x'), lambda: matrix(QQ, 1, [1]) in SR, lambda: RIF(2) in SR, lambda: RIF(1, 2) in SR)
+O = K.ring_of_integers(); p(lambda: O([1, 2]), lambda: O((1, 2)), lambda: O([1/2, 0]), lambda: O((1 + a)/2), lambda: O(1/2))
+print("the zero ring and a factorization times 0")
+p(*[lambda n=n: Zmod(1)(0) in Zmod(n) for n in (2, 5, 6)], lambda: Zmod(1)(0) in GF(5), lambda: Zmod(4)(3) in Zmod(1), lambda: Zmod(6)(1) in Zmod(1)['x'], lambda: Zmod(1)(0) in Zmod(6)['x'])
+p(lambda: factor(12)*0, lambda: 0*factor(Q^2 - 1), lambda: factor(g^2 - 1)*0, lambda: factor(X^2 - 5)*0, lambda: (factor(12)*0).value(), lambda: factor(12)*0*2)

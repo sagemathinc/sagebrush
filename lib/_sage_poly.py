@@ -262,6 +262,8 @@ class _Ring:
     def __contains__(self, x):
         if type(x) is int:
             return True
+        if isinstance(x, _F):
+            return self._field or x.denominator == 1 if type(x) is _F else self._field or x.denominator() == 1
         if self._field:
             if _is_real(x):
                 return _finite(x)  # (it is rational, whatever simple fraction QQ(x) is)
@@ -2776,6 +2778,11 @@ class FactorizationOrder:
         if not hasattr(self, "value") or isinstance(other, list) and not hasattr(other, "value"):
             return NotImplemented
         w = other.value() if isinstance(other, FactorizationOrder) else other
+        if isinstance(w, (int, _F)) and not w and self._numbers() is not None:
+            import sage_all
+            return sage_all.Factorization([(sage_all.Integer(0), 1)] + [t for t in self if t[0]], self._unit)
+        if isinstance(w, (int, _F)) and not w and self:
+            return _remake_factorization(type(self), [(self[0][0] * 0, 1)] + [t for t in self if t[0]], self.__dict__)
         if self._numbers() is None or not isinstance(w, (int, _F)) or not w:
             v = self.value() * w
             return v.factor() if hasattr(v, "factor") else NotImplemented
