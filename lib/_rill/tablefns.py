@@ -433,20 +433,25 @@ def coordinates(x, i, call):
     if i.type not in ("integer", "double", "character"):
         raise NotSupported("indexing an array by this kind of matrix")
     dn = x.attrs.get("dimnames")
-    with mem.reserve(m, "integer"):
+    text = i.type == "character"
+    with mem.reserve(m, "integer", (sum(dim) if text else 0, "list")):
+        # (each label's first position)
+        places = [{} if dn is None or dn.data[k] is NULL else
+                  dict(zip(reversed(dn.data[k].data), range(d - 1, -1, -1))) for k, d in enumerate(dim)] if text else ()
         out = []
         for r in range(m):
             at, stride = 0, 1
             for k, extent in enumerate(dim):
                 e = i.data[r + k * m]
-                if i.type == "character":
-                    labels = dn.data[k].data if dn is not None and dn.data[k] is not NULL else ()
-                    if e is None or e not in labels:
+                if text:
+                    if e is None:
+                        raise NotSupported("indexing an array by NA among its names")
+                    p = places[k].get(e)
+                    if p is None:
                         raise RError("subscript out of bounds", call)
-                    p = labels.index(e)
                 else:
-                    if e is None or e != e or e < 1:
-                        # (NA, 0 and negative coordinates have rules of their own)
+                    if e is None or e != e or not 1 <= e < 2147483648:
+                        # (NA, 0 and negative coordinates and those past the integers have rules of their own)
                         raise NotSupported("indexing an array by these coordinates")
                     p = int(e) - 1
                     if p >= extent:
@@ -486,6 +491,9 @@ def _pick_bounds(x, subs):
 
 def _offsets(picks, dim):
     """Every picked cell's position, the first dimension fastest (None: NA)."""
+    if not all(picks):
+        # (no cell: the product of the other picks isn't built first)
+        return []
     strides = _strides(dim)
     out = [0]
     for picked, s in zip(reversed(picks), reversed(strides)):

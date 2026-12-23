@@ -75,12 +75,16 @@ def _slices(dim, keep):
         s *= d
 
     def offsets(ks):
+        if not all(dim[k] for k in ks):
+            # (no cell: the product of the other extents isn't built first)
+            return []
         out = [0]
         for k in reversed(ks):
             out = [o + i * strides[k] for o in out for i in range(dim[k])]
         return out
-    inner = offsets([k for k in range(len(dim)) if k not in keep])
-    for o in offsets(keep):
+    outer = offsets(keep)
+    inner = offsets([k for k in range(len(dim)) if k not in keep]) if outer else []
+    for o in outer:
         yield [o + i for i in inner]
 
 
@@ -159,7 +163,7 @@ def _addmargins(sess, call, vals):
         over = list(range(len(dim)))
     else:
         if not isinstance(margin, RVector) or margin.type not in ("integer", "double") or not margin.data or any(
-                m is None or m != m or m != int(m) or not 1 <= m <= len(dim) for m in margin.data) or \
+                m is None or not 1 <= m <= len(dim) or m != int(m) for m in margin.data) or \
                 len(set(margin.data)) != len(margin.data):
             raise NotSupported("addmargins(margin =) other than the table's dimensions")
         over = [int(m) - 1 for m in margin.data]
@@ -381,7 +385,10 @@ def aperm(sess, call, args):
                 raise NotSupported("aperm(perm =) with a name that isn't a dimension's")
             order = [titles.index(p) for p in perm.data]
         else:
-            if any(p is None or p != p or not 1 <= int(p) <= n for p in perm.data):
+            if any(p is not None and abs(p) >= 2147483648 for p in perm.data):
+                # (past the integers R warns first)
+                raise NotSupported("aperm(perm =) past the integers")
+            if any(p is None or p != p or not 1 <= p < n + 1 for p in perm.data):
                 raise _fail("value out of range in 'perm'")
             order = [int(p) - 1 for p in perm.data]
         if len(set(order)) != n:
@@ -411,7 +418,7 @@ def _sweep(sess, call, vals):
     if is_table(x) and not x.data:
         raise NotSupported("sweep() of an empty table")
     if isinstance(margin, RVector) and margin.type != "character" and any(
-            m is not None and m > len(dim_of(b)) for m in margin.data):
+            m is None or not m <= len(dim_of(b)) for m in margin.data):
         raise NotSupported("sweep(MARGIN =) of a dimension x doesn't have")
     keep = margin_of(b, margin)
     dim = dim_of(b)
@@ -751,7 +758,8 @@ def _upper_chisq(stat, df):
     if df <= 0 or df > 100000:
         # (100,000 terms: the sum's cost is bounded; R's own answer to df = 0 isn't asked for here)
         raise NotSupported("a chi-squared test with %d degrees of freedom" % df)
-    if x == 0:
+    if x <= 0:
+        # (below 0 too, which negative counts give: P(X > stat) of a positive X)
         return 1.0
     if x == math.inf:
         return 0.0

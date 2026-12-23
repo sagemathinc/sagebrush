@@ -1251,7 +1251,7 @@ def print_table(sess, v, opts, max_print, gap, right, na):
     would fill it exactly)."""
     d, dn = v.attrs.get("dim"), v.attrs.get("dimnames")
     if d is None or len(d.data) != 2 or 0 not in d.data and (
-            gap != 1 or len(v.data) > max_print or dn is None or dn.attrs or any(None in x.data for x in dn.data) or
+            gap != 1 or len(v.data) > max_print or dn is None or dn.attrs or any(x is NULL or None in x.data for x in dn.data) or
             na is not None and getattr(na, "data", None) != [""]):
         # (as.table()'s, or one printed with arguments)
         from . import tables

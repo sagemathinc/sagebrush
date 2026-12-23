@@ -845,6 +845,31 @@
    "reason": "scale() of strings without their means, R's error under another call: refused (A3: table methods)",
    "sha256": "b5cf17188209585bc17a6046dd7ef9e6154715bc670c29422957a241614c0a9c"
   },
+  "rill-tests/table/test_13.R#perm-infinite-refused": {
+   "class": "not-implemented",
+   "reason": "aperm(perm =) with an infinite value (R 4.5.3 warns, then its error): refused (A3: table methods)",
+   "sha256": "e0fa97544476a0b0f68a9fae095507ebd453f74b9deb7a760ca60b53be4a2984"
+  },
+  "rill-tests/table/test_13.R#addmargins-infinite-refused": {
+   "class": "not-implemented",
+   "reason": "addmargins(margin = Inf), R's error is \"subscript out of bounds\": refused (A3: table methods)",
+   "sha256": "faca1caa4c4db06a7dc1c4ebb8dc2ef5a22a6ce1fa29a62ed407352356547e0b"
+  },
+  "rill-tests/table/test_13.R#coordinates-infinite-refused": {
+   "class": "not-implemented",
+   "reason": "an infinite coordinate in a matrix subscript (R 4.5.3 gives NA with a warning): refused (A3: table methods)",
+   "sha256": "ecd1db15096883f3a8c7e72d4b420dc902069cab5818bf408d50223d59a8a700"
+  },
+  "rill-tests/table/test_13.R#coordinates-na-name-refused": {
+   "class": "not-implemented",
+   "reason": "NA among the names of a matrix subscript (R 4.5.3 gives NA): refused (A3: table methods)",
+   "sha256": "a0a7a3978498f965387160671820053f5b5e26af8c5fc6e1e49704852ab209f4"
+  },
+  "rill-tests/table/test_13.R#sweep-nan-refused": {
+   "class": "not-implemented",
+   "reason": "sweep(MARGIN = NaN), an R error in other words: refused (A3: table methods)",
+   "sha256": "2e8d8379e2a844e21f38b82c78caa192de4172f4efd37123ad69a3771012ce4e"
+  },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
    "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",
