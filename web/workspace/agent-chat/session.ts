@@ -150,7 +150,7 @@ export class ChatSession {
     const instance = pairing.hello?.log?.instance;
     for (const t of this.state.threads) {
       if (!this.marked(t)) continue;
-      if (!pairing.hello?.features?.includes("chat.resume") || !instance) { this.endAway(t); continue; }
+      if (!pairing.hello?.features?.includes("chat.resume") || !instance) { this.endAway(t); this.goOn(t); continue; }
       pairing.notify("chat.resume", { conversation: t.id, after: t.agent_seq ?? 0, ...(t.agent_instance ? { instance: t.agent_instance } : {}) });
     }
   }
@@ -268,6 +268,11 @@ export class ChatSession {
       entry.mode = "queued"; entry.ahead = true;
       this.queues.set(thread.id, [entry, ...(this.queues.get(thread.id) ?? [])]);
       this.interrupt(thread);
+    } else if (mode === "sent" && this.waiting(thread)) {
+      // (messages wait here though nothing runs, their turn having ended in another tab: they go first, in their order)
+      entry.mode = "queued";
+      this.queues.set(thread.id, [...(this.queues.get(thread.id) ?? []), entry]);
+      this.next(thread);
     } else if (mode === "sent") {
       this.send(thread, entry);
     }
@@ -308,6 +313,15 @@ export class ChatSession {
       for (const e of this.queues.get(t.id) ?? []) if (e.mode === "queued") out.push(waitLive(e.id));
     }
     return out;
+  }
+
+  private waiting(thread: Thread): boolean {
+    return (this.queues.get(thread.id) ?? []).some((e) => e.mode === "queued");
+  }
+  /** What waits goes on where nothing runs any more: the turn it waited for ended while this tab was away, told by another
+   *  tab's record and not by the agent here. */
+  private goOn(thread: Thread) {
+    if (!this.isRunning(thread) && !this.isAway(thread) && !this.claiming.has(thread.id) && this.waiting(thread)) this.next(thread);
   }
 
   /** The next queued message, once a turn has ended (after what stopThen waits to do, if anything). */
@@ -575,6 +589,7 @@ export class ChatSession {
         // (as an event of its own, so the page draws the turn as running again)
         this.emit(thread, away.turn_id, { type: "turn_state", state: "running" }, true);
       } else this.endAway(thread);
+      if (!running.length) this.goOn(thread);
     } else if (p.done === false) {
       // (stopped early: ask again from the last number this page has)
       this.host.pairing()?.notify("chat.resume", { conversation: thread.id, after: thread.agent_seq ?? 0, instance: p.instance });

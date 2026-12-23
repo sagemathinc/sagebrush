@@ -193,7 +193,12 @@ export function closedElsewhere(threadId: string) {
   const here = shut.filter((id) => (id === openArtifact || hosts.has(hostKey(threadId, id))) && !tried.has(`${threadId}\n${id}`));
   const runs = here.filter((id) => hosts.get(hostKey(threadId, id))?.nb?.isRunning());
   if (runs.length) { t.closed = shut.filter((id) => !runs.includes(id)); save(); }
-  for (const id of here) if (!runs.includes(id)) { tried.add(`${threadId}\n${id}`); void closeTab(threadId, id); }
+  for (const id of here) if (!runs.includes(id)) {
+    const k = `${threadId}\n${id}`;
+    tried.add(k);
+    // (closed: opened again and closed there once more, it closes here again)
+    void closeTab(threadId, id).then(() => { if (!hosts.has(hostKey(threadId, id))) tried.delete(k); });
+  }
 }
 const tried = new Set<string>();
 

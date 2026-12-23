@@ -1013,6 +1013,32 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   await tick(); await tick();
   check([texts(a), texts(b)].join().split(",").filter((x) => x === "THREE").length === 1, "…the next one too, once its turn has ended in both", [texts(a), texts(b)]);
 }
+// two tabs restored with one message waiting, the turn before it ended in one of them first: the other has it from that
+// one's record, so nothing tells it the turn ended; what waits there goes once it's connected again, before what's sent then
+{
+  const paired = () => { const x = host({ demo: undefined, mayDemo: () => false }); x.h.pairing = { state: "granted", hello: { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance: "aaaaaaaaaaaaaaaa" } }, link: {}, sent: [], notify(m, p) { this.sent.push([m, p]); }, notifyWhy(m, p) { this.sent.push([m, p]); return "ok"; } }; return x; };
+  const { h, host: hs } = paired(), s = new ChatSession(hs), t = s.current();
+  s.submit("ONE", "sent"); s.onAgent("turn.event", { conversation: t.id, turn_id: "T1", seq: 1, event: { type: "turn_started" } }); s.submit("TWO", "queued");
+  const texts = (x) => x.h.pairing.sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join();
+  const restored = () => {
+    const x = paired(); x.h.kept = JSON.parse(JSON.stringify(h.stored));
+    const n = new ChatSession(x.host); n.endInterrupted(undefined, () => true);
+    // (the other tab's record, merged in: ONE has ended, up to the agent's second event)
+    const one = n.current().entries.find((e) => e.kind === "turn"); delete one.away; one.outcome = "completed"; one.state = "completed"; n.current().agent_seq = 2;
+    return [x, n];
+  };
+  const replay = (n, running = []) => n.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 2, done: true, running, events: [] });
+  const end = (n, seq, turn_id) => { for (const [i, type] of ["turn_started", "turn_finished"].entries()) n.onAgent("turn.event", { conversation: t.id, turn_id, seq: seq + i, event: type === "turn_finished" ? { type, outcome: "completed" } : { type } }); };
+  const [a, A] = restored(); A.resume(); replay(A);
+  check(texts(a) === "TWO", "its turn ended in another tab: what waits goes once this one is connected again", texts(a));
+  A.submit("THREE", "queued"); end(A, 3, "T2");
+  check(texts(a) === "TWO,THREE", "…and what's sent after it follows it", texts(a));
+  const [b, B] = restored(); B.submit("THREE", "sent"); end(B, 3, "T2");
+  check(texts(b) === "TWO,THREE", "a message sent before the agent's log came: behind the one that waits, never before it", texts(b));
+  const [c, C] = restored(); C.resume(); replay(C, ["T9"]);
+  check(texts(c) === "", "…but not while the agent says another turn runs", texts(c));
+}
+
 // Send now while a turn is running: before what waits already, the latest first; so too after the page is loaded again
 {
   const { h, host: hs } = host({ demo: undefined, mayDemo: () => false });

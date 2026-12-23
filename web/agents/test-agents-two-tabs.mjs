@@ -209,6 +209,32 @@ try {
   ok("TT-follows", f1 && f2 && f3, "a file shown in both, written in each in turn: each shows the other's, and nothing is refused", { f1, f2, f3, one: await one.ev(`document.querySelector('#artifacts').innerText.slice(0, 200)`), two: await two.ev(`document.querySelector('#artifacts').innerText.slice(0, 200)`) });
   await toggle(one); await toggle(two);
 
+  // ---- a file whose editor gives its text another form (Markdown without its last line end; a text field without \\r):
+  //      untouched, it's never written, and it follows a change made elsewhere; edited, it keeps the file's line ends
+  const B = `[...globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.values()].find((l) => l.kind === "browser")`;
+  const put = (t, name, text) => t.ev(`(async () => { const L = ${B}, p = ${JSON.stringify(dir)} + "/${name}", b = new TextEncoder().encode(${JSON.stringify(text)}); const r = await L.read(p).catch(() => null); return !!(r ? await L.writeIfUnchanged(p, b, r.sha256) : await L.create(p, b)); })()`);
+  const has = (t, name) => t.ev(`${B}.read(${JSON.stringify(dir)} + "/${name}").then((r) => new TextDecoder().decode(r.bytes))`);
+  await one.front();
+  await put(one, "untouched.md", "# End\n"); await put(one, "readme.md", "ORIGINAL\n"); await put(one, "win.txt", "one\r\ntwo\r\n");
+  await one.say(`OPEN browser:${dir}/untouched.md`);
+  await one.until(`!!document.querySelector('#artifacts .tab.on[data-tab$="untouched.md"]')`, 5000); await sleep(300);
+  await one.click(`#artifacts [data-close$="untouched.md"]`);
+  await one.until(`!document.querySelector('#artifacts [data-tab$="untouched.md"]')`, 5000); await sleep(300);
+  ok("TT-untouched", (await has(one, "untouched.md")) === "# End\n", "a Markdown file the agent opened, closed untouched: as it was, its last line end kept", await has(one, "untouched.md"));
+  await rowIn(one, "readme.md"); await one.click(row("readme.md")); await shownIn(one, "ORIGINAL");
+  await put(two, "readme.md", "UPDATED\n");
+  await one.say(`OPEN browser:${dir}/readme.md`);
+  ok("TT-stale", await shownIn(one, "UPDATED"), "a Markdown file changed in the other tab, then opened by the agent: as it is now", await one.ev(`document.querySelector('#artifacts').innerText.slice(0, 200)`));
+  await rowIn(one, "win.txt"); await one.click(row("win.txt")); await shownIn(one, "two"); await toggle(one);
+  await put(two, "win.txt", "one\r\ntwo\r\nthree\r\n");
+  const crlf = await shownIn(one, "three");
+  await write(one, "four"); await sleep(1200);
+  ok("TT-crlf", crlf && (await has(one, "win.txt")) === "one\r\ntwo\r\nthree\r\nfour", "a file with \\r\\n line ends, being edited: it follows the other tab's change, and an edit keeps them", { crlf, now: await has(one, "win.txt") });
+  await toggle(one);
+  for (const n of ["readme.md", "win.txt"]) await one.click(`#artifacts [data-close$="${n}"]`);
+  await sleep(300);
+  await one.click(row("notes.txt")); await sleep(300);
+
   // ---- a file closed in one tab: closed in the other, where it was the one shown
   await two.front(); await rowIn(two, "other.txt"); await two.click(row("other.txt"));
   await two.until(`!!document.querySelector('#artifacts .tab.on[data-tab$="other.txt"]')`, 5000); await sleep(400);
@@ -218,6 +244,12 @@ try {
   ok("TT-closed", await two.seen(`!document.querySelector('#artifacts [data-tab$="other.txt"]')`, 8000), "a file closed in one tab closes in the other, though it was the one shown there", await two.tabs());
   await two.say("still closed?");
   ok("TT-stays-closed", !(await two.tabs()).some((x) => x.endsWith("other.txt")) && !(await one.tabs()).some((x) => x.endsWith("other.txt")), "…and stays closed in both as the chat goes on", { one: await one.tabs(), two: await two.tabs() });
+
+  await two.front(); await two.click(row("other.txt"));
+  await two.until(`!!document.querySelector('#artifacts .tab.on[data-tab$="other.txt"]')`, 5000);
+  await one.until(`!!document.querySelector('#artifacts [data-tab$="other.txt"]')`, 8000);
+  await one.front(); await one.click(`#artifacts [data-close$="other.txt"]`);
+  ok("TT-closed-again", await two.seen(`!document.querySelector('#artifacts [data-tab$="other.txt"]')`, 8000) && (await sleep(1000), !(await one.tabs()).some((x) => x.endsWith("other.txt"))), "opened again there, and closed here once more: closed in both", { one: await one.tabs(), two: await two.tabs() });
 
   // ---- the agent opens that file again while the person is in another chat: its tab is there, and shown, on return
   await one.front(); await one.click(row("notes.txt")); await sleep(300);
@@ -246,6 +278,20 @@ try {
   await inHome(one, "notes.txt"); await inHome(two, "other.txt");
   const kept = await two.ev(`JSON.parse(localStorage.getItem("sb-home-tabs-v1") ?? "{}").tabs?.map((t) => t.path)`);
   ok("TT-home", kept?.includes(`${dir}/notes.txt`) && kept.includes(`${dir}/other.txt`), "Home open in both tabs, a file opened in each: both kept", kept);
+
+  // ---- a notebook with a cell running, closed in the other tab: it stays, and its cell runs on
+  const nb = { nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, outputs: [], source: "import time\nwhile True:\n    time.sleep(0.05)" }] };
+  await one.go(`&chat=${chat}`); await two.go(`&chat=${chat}`);
+  await put(one, "loop.ipynb", JSON.stringify(nb));
+  const NB = `[...document.querySelectorAll('#artifacts .nb-root .cell')].find((c) => c.getClientRects().length)`, TAB = `document.querySelector('#artifacts [data-tab$="loop.ipynb"]')`;
+  await two.front(); await rowIn(two, "loop.ipynb"); await two.click(row("loop.ipynb"));
+  await two.until(`!!${NB}?.querySelector(".runb")`); await two.ev(`(${NB}.querySelector(".runb").click(), true)`);
+  await two.until(`/· running/.test(${TAB}?.textContent)`, 60000);
+  await one.until(`!!${TAB}`, 8000); await one.front(); await one.click(`#artifacts [data-close$="loop.ipynb"]`);
+  await one.until(`!${TAB}`, 5000);
+  const again = await one.seen(`!!${TAB}`, 8000);
+  ok("TT-running", again && (await two.ev(`/· running/.test(${TAB}?.textContent) && !document.querySelector("#close-running").open`)), "a notebook with a cell running, closed in the other tab: it stays, unasked, its cell running, and is a tab there again", { again, one: await one.tabs(), two: await two.tabs() });
+
   ok("TT-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
