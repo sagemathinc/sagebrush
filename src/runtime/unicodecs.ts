@@ -12,46 +12,79 @@
 
 import { T, raise, PyBytes, typeName, unbox } from "./object";
 import * as SP from "./strpos";
+import { CODEC_MODULES, CODEC_ALIASES } from "./codec-names";
 
 export type Codec = { name: string; kind: "utf8" | "utf16" | "utf32" | "ascii" | "latin1" | "charmap" | "rawesc"; le: boolean; bom: boolean; table?: number[] };
 // (cp1252: latin-1 but 0x80-0x9F, five of them undefined, -1)
 const CP1252 = Array.from({ length: 256 }, (_, i) => i);
 [0x20ac, -1, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, -1, 0x17d, -1,
  -1, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, -1, 0x17e, 0x178].forEach((v, i) => (CP1252[0x80 + i] = v));
-// (a null-prototype table: no inherited property is a codec)
+// (a null-prototype table: no inherited property is a codec; keyed by CPython's codec module, encodings.<name>)
 const CODECS: Record<string, Codec> = Object.create(null);
 const def = (names: string, c: Codec) => {
   for (const n of names.split(" ")) CODECS[n] = c;
 };
 const UTF8: Codec = { name: "utf-8", kind: "utf8", le: true, bom: false };
-def("utf8 u8 utf cp65001", UTF8);
-def("utf8sig", { name: "utf-8-sig", kind: "utf8", le: true, bom: true });
-def("utf16 u16", { name: "utf-16", kind: "utf16", le: true, bom: true });
-def("utf16le unicodelittleunmarked", { name: "utf-16-le", kind: "utf16", le: true, bom: false });
-def("utf16be unicodebigunmarked", { name: "utf-16-be", kind: "utf16", le: false, bom: false });
-def("utf32 u32", { name: "utf-32", kind: "utf32", le: true, bom: true });
-def("utf32le", { name: "utf-32-le", kind: "utf32", le: true, bom: false });
-def("utf32be", { name: "utf-32-be", kind: "utf32", le: false, bom: false });
-def("ascii usascii 646 ansix3.41968 ansix3.41986 cp367 csascii ibm367 iso646us iso646.irv1991 isoir6 us", { name: "ascii", kind: "ascii", le: true, bom: false });
-def("cp1252 windows1252", { name: "cp1252", kind: "charmap", le: true, bom: false, table: CP1252 });
-def("latin1 latin iso88591 iso885911987 8859 cp819 l1 ibm819 isoir100 csisolatin1", { name: "latin-1", kind: "latin1", le: true, bom: false });
-def("rawunicodeescape", { name: "raw-unicode-escape", kind: "rawesc", le: true, bom: false });
+def("utf_8", UTF8);
+def("utf_8_sig", { name: "utf-8-sig", kind: "utf8", le: true, bom: true });
+def("utf_16", { name: "utf-16", kind: "utf16", le: true, bom: true });
+def("utf_16_le", { name: "utf-16-le", kind: "utf16", le: true, bom: false });
+def("utf_16_be", { name: "utf-16-be", kind: "utf16", le: false, bom: false });
+def("utf_32", { name: "utf-32", kind: "utf32", le: true, bom: true });
+def("utf_32_le", { name: "utf-32-le", kind: "utf32", le: true, bom: false });
+def("utf_32_be", { name: "utf-32-be", kind: "utf32", le: false, bom: false });
+def("ascii", { name: "ascii", kind: "ascii", le: true, bom: false });
+def("cp1252", { name: "cp1252", kind: "charmap", le: true, bom: false, table: CP1252 });
+def("latin_1", { name: "latin-1", kind: "latin1", le: true, bom: false });
+def("raw_unicode_escape", { name: "raw-unicode-escape", kind: "rawesc", le: true, bom: false });
 
-// (the codec an encoding names, as codecs.lookup's normalization; the
-// argument's type checked by the caller's clinic: what)
+// encodings.normalize_encoding: each run of characters other than letters, digits and dots one _, none at either end,
+// letters and digits outside ASCII dropped
+function normalizeEncoding(s: string): string {
+  let out = "", punct = false;
+  for (const c of s) {
+    if (c === "." || /^[\p{L}\p{N}]$/u.test(c)) {
+      if (punct && out) out += "_";
+      if (c < "\x80") out += c;
+      punct = false;
+    } else punct = true;
+  }
+  return out;
+}
+// The codec module (encodings.<module>) an encoding name finds, as codecs.lookup's search: the name in lower case and
+// normalized, then an alias's module or the name's own; null for a name CPython doesn't take (codec-names.ts, a table
+// of CPython's own)
+const LOOKUPS = new Map<string, string | null>();
+export function lookupModule(name: string): string | null {
+  const hit = LOOKUPS.get(name);
+  if (hit !== undefined) return hit;
+  const norm = normalizeEncoding(name.toLowerCase());
+  const alias = CODEC_ALIASES[norm] ?? CODEC_ALIASES[norm.replace(/\./g, "_")];
+  let found: string | null = null;
+  for (const m of alias === undefined ? [norm] : [alias, norm]) {
+    if (m && !m.includes(".") && m in CODEC_MODULES) {
+      found = m;
+      break;
+    }
+  }
+  // (bounded, as CPython's cache of 500)
+  if (LOOKUPS.size >= 500) LOOKUPS.clear();
+  LOOKUPS.set(name, found);
+  return found;
+}
+// (the codec an encoding names, as codecs.lookup finds it; the argument's type checked by the caller's clinic: what)
 export function codecOf(encoding: any, what: string): Codec {
   const e = unbox(encoding);
   if (typeof e !== "string") raise(T.TypeError, `${what}() argument 'encoding' must be str, not ${typeName(encoding)}`);
-  const c = CODECS[e.toLowerCase().replace(/[-_ ]/g, "")];
-  return c ?? raise(T.LookupError, `unknown encoding: ${e}`);
+  const m = lookupModule(e);
+  if (m !== null && !CODEC_MODULES[m][1]) raise(T.LookupError, `'${e}' is not a text encoding; use codecs.encode() to handle arbitrary codecs`);
+  return (m === null ? undefined : CODECS[m]) ?? raise(T.LookupError, `unknown encoding: ${e}`);
 }
-// Whether `name` is a text codec CPython 3.14 has and Sagebrush doesn't (encodings.aliases' names and the codecs' own),
-// for a message that says "not supported yet" of it, and "unknown encoding" only of what CPython doesn't know either
-const CODE_PAGE = /^(?:cp|ibm|csibm|cspcp?|cspc\d*codepage|ms|windows|)0*(?:37|273|424|437|500|720|737|775|85[025678]|86[0-69]|87[45]|93[26]|949|950|1006|1026|1125|1140|125[0-8]|1361)(?:u|baltic|multilingual|latinhebrew)?$/;
-const OTHER_CODECS = /^(?:(?:csiso|iso)?(?:8859\d[\dei]*|ir\d+|2022(?:jp|kr).*|latin\d+|celtic|58gb\d+)|(?:cs)?(?:iso)?latin(?:\d+|arabic|cyrillic|greek|hebrew)|windows31j|l\d+|(?:cs)?koi8.*|x?mac.*|(?:cs)?hproman8|r8|roman8|ibm1051|cp1051|ibm039|(?:cs)?(?:ptcp|pt|cp)154|kz1048|rk1048|strk1048.*|tis620.*|thai|palmos|gb.*|euc.*|chinese|(?:cs)?big5.*|hkscs|hz.*|(?:cs)?s(?:hift)?jis.*|mskanji|ujis|jisx0213|cseuckr|korean|ksc.*|ksx.*|johab|uhc|arabic|asmo708|cyrillic.*|cp(?:gr|is)|ruscii|ebcdic.*|ecma11[48]|elot928|greek8?|hebrew|pcmultilingual850euro|idna|punycode|utf7|u7|unicode11utf7|unicodeescape)$/;
+// Whether `name` is a text codec CPython has and Sagebrush doesn't, for a message that says "not supported yet" of it,
+// and "unknown encoding" only of what CPython doesn't know either
 export function cpythonCodec(name: string): boolean {
-  const n = name.toLowerCase().replace(/[-_ ]/g, "");
-  return CODE_PAGE.test(n) || OTHER_CODECS.test(n);
+  const m = lookupModule(name);
+  return m !== null && CODEC_MODULES[m][1] && !(m in CODECS);
 }
 function errorsOf(errors: any, what: string): string {
   const e = unbox(errors);
@@ -238,6 +271,17 @@ export function encodeStr(s: string, encoding: any = "utf-8", errors: any = "str
         each((x) => putText(charEsc(x), i, j));
         break;
       case "surrogateescape": {
+        // (CPython's ASCII, Latin-1 and UTF-8 encoders escape the run from its start, then report the rest from the
+        // first character they can't take)
+        if (c.kind === "ascii" || c.kind === "latin1" || c.kind === "utf8") {
+          for (let w = u, k = i; w < v; k++) {
+            const x = cpAt(w);
+            if (x < 0xdc80 || x > 0xdcff) encodeError(ename, s, k, j, reason);
+            out.push(x - 0xdc00);
+            w += width(x);
+          }
+          break;
+        }
         // (raw bytes; a UTF-16 or UTF-32 encoder takes them only in whole
         // code units, else the original error, as CPython's)
         const unitSize = c.kind === "utf16" ? 2 : c.kind === "utf32" ? 4 : 1;
@@ -519,10 +563,14 @@ export function joinBytes(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 // How many of b's last bytes start a character (or an escape) that more bytes could finish: what an incremental
-// decoder keeps for its next call
-export function incompleteTail(b: Uint8Array, encoding: string): number {
+// decoder keeps for its next call (with surrogatepass, a surrogate's first bytes in UTF-8 too)
+export function incompleteTail(b: Uint8Array, encoding: string, errors = "strict"): number {
   const c = codecOf(encoding, "decode"), n = b.length;
   if (c.kind === "utf8") {
+    if (errors === "surrogatepass") {
+      if (n >= 1 && b[n - 1] === 0xed) return 1;
+      if (n >= 2 && b[n - 2] === 0xed && b[n - 1] >= 0xa0 && b[n - 1] <= 0xbf) return 2;
+    }
     for (let k = 1; k <= 3 && k <= n; k++) {
       if ((b[n - k] & 0xc0) === 0x80) continue;
       const r = nextUtf8(b, n - k);

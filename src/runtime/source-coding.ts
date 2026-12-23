@@ -5,7 +5,8 @@
 // `coding[:=]\s*([-\w.]+)` on the first line, or on the second if the first is blank or a comment, the name passed
 // through the tokenizer's get_normal_name (utf-8 and latin-1 spellings, with suffixes like -unix); else UTF-8.  What
 // can't be read is a SyntaxError, never replaced by U+FFFD: an unknown codec, one Sagebrush doesn't have, a declaration
-// other than UTF-8 after a UTF-8 BOM, bytes the codec can't decode, and bytes that aren't UTF-8 with none declared.
+// other than UTF-8 after a UTF-8 BOM, bytes the codec can't decode, a lone surrogate it decodes them to (not UTF-8
+// source), and bytes that aren't UTF-8 with none declared.
 //
 // CPython has two readers whose messages differ (Parser/tokenizer/file_tokenizer.c and string_tokenizer.c), `how` here:
 // "file", a program file or stdin, and "string", bytes given to compile(), which is also how a module is imported.
@@ -106,8 +107,17 @@ function notUtf8(b: Uint8Array, from: number, filename: string, how: SourceReade
   const text = LOSSY.decode(src.subarray(start, end));
   if (how === "file" && declared) {
     const at = line <= 2 && settled === 2 ? 0 : start;
-    return syntaxError(`(unicode error) ${decodeMessage(src.subarray(at, end + 1), "utf-8")}`, filename, how, [line, 0, text, line, 0]);
+    const message = `(unicode error) ${decodeMessage(src.subarray(at, end + 1), "utf-8")}`;
+    // (a byte of the first line, when the second was read with it: CPython's file reader names the second line, its
+    // text)
+    const second = src.indexOf(10) + 1;
+    if (line === 1 && settled === 2 && second > 0 && second < src.length) {
+      return syntaxError(message, filename, how, [2, 0, LOSSY.decode(src.subarray(second, lineEnd(src, second))), 2, 0]);
+    }
+    return syntaxError(message, filename, how, [line, 0, text, line, 0]);
   }
+  // (CPython's file reader names a second line after a line of code line 1, the second line's text all the same)
+  if (how === "file" && settled === 1 && line === 2) line = 1;
   // (the column in characters)
   const col = cpCount(LOSSY.decode(src.subarray(start, bad))) + 1, where = how === "file" ? ` in file ${filename}` : "";
   return syntaxError(
@@ -155,9 +165,41 @@ export function readSource(bytes: Uint8Array, filename: string, how: SourceReade
     const first = decodeMessage(bytes.subarray(0, at), codec);
     if (first !== null) syntaxError(`(unicode error) ${first}`, filename, how, [decl.line, 0, LOSSY.decode(bytes.subarray(decl.start, decl.end)), decl.line, 0]);
   }
+  let text: string;
   try {
-    return decodeBytes(bytes, codec);
+    text = decodeBytes(bytes, codec);
   } catch (e: any) {
     return codecError(decodeMessage(translated(bytes), codec) ?? str(e), filename);
   }
+  const lone = loneSurrogate(text);
+  if (lone >= 0) surrogateError(text, lone, filename, how);
+  return text;
+}
+
+// The first lone surrogate's index in s, or -1
+function loneSurrogate(s: string): number {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0xd800 || c >= 0xe000) continue;
+    if (c < 0xdc00 && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) i++;
+    else return i;
+  }
+  return -1;
+}
+// A lone surrogate the declared codec gave: CPython encodes the decoded source to UTF-8, which refuses it, the run of
+// them, its position the string reader's in the whole text, the file reader's in its line, which names the line before
+function surrogateError(s: string, at: number, filename: string, how: SourceReader): never {
+  // (the run: each next surrogate that isn't a pair's first half)
+  let end = at + 1;
+  const sur = (i: number) => i < s.length && s.charCodeAt(i) >= 0xd800 && s.charCodeAt(i) < 0xe000;
+  while (sur(end) && !(s.charCodeAt(end) < 0xdc00 && sur(end + 1) && s.charCodeAt(end + 1) >= 0xdc00)) end++;
+  const lineStart = how === "file" ? s.lastIndexOf("\n", at - 1) + 1 : 0;
+  const p = cpCount(s.slice(lineStart, at)), n = end - at;
+  const what = n === 1 ? `character '\\u${s.charCodeAt(at).toString(16)}' in position ${p}` : `characters in position ${p}-${p + n - 1}`;
+  const message = `'utf-8' codec can't encode ${what}: surrogates not allowed`;
+  if (how !== "file") return codecError(message, filename);
+  const line = s.slice(0, lineStart).split("\n").length;
+  const shown = Math.max(1, line - 1);
+  const before = s.split("\n")[shown - 1].replace(/\r$/, "");
+  return syntaxError(`(unicode error) ${message}`, filename, how, [shown, 0, before, shown, 0]);
 }

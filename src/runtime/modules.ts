@@ -336,8 +336,10 @@ newBuiltinModule("_pyjs_ast", (m) => {
   }, "tree");
   // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
   m.source = builtin((src: any, filename: any) => {
-    if (!(src instanceof PyBytes) || typeof filename !== "string") raise(T.TypeError, "source(source: bytes, filename: str)");
-    return readSource(src.a.subarray(0, src.n), filename, "string");
+    // (a str subclass is its value, as CPython's compile() takes one)
+    const name = typeof filename === "string" ? filename : isinstance(filename, T.str) ? unbox(filename) : undefined;
+    if (!(src instanceof PyBytes) || typeof name !== "string") raise(T.TypeError, "source(source: bytes, filename: str)");
+    return readSource(src.a.subarray(0, src.n), name, "string");
   }, "source");
 });
 

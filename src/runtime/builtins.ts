@@ -11,7 +11,8 @@ import { takeCtrlC } from "./interrupt";
 import { repr, reprValue, asciiValue, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 import { documentBuiltin } from "./builtin-docs";
-import { cpCount } from "./strpos";
+import { cpCount, refuseMerge } from "./strpos";
+import { ssizeArg } from "./argconv";
 import { decodeBytes, encodeStr, joinBytes } from "./unicodecs";
 
 const isInt = Number.isInteger;
@@ -131,6 +132,16 @@ export function writeAll(fd: number, s: string | Uint8Array): void {
 }
 // stdin: read synchronously from fd 0.
 let stdinBuf = "", stdinEof = false;
+// (with an encoding of its own: bytes per character of the last chunk decoded, as CPython's TextIOWrapper keeps to
+// size the next chunk of a sized read, its b2cratio)
+let stdinRatio = 0;
+// (decoded text after what is buffered: a lone high surrogate then a lone low one would be one character, refused as
+// within one read)
+function stdinAppend(t: string): void {
+  const last = stdinBuf.length ? stdinBuf.charCodeAt(stdinBuf.length - 1) : 0, first = t.length ? t.charCodeAt(0) : 0;
+  if (last >= 0xd800 && last < 0xdc00 && first >= 0xdc00 && first < 0xe000) refuseMerge();
+  stdinBuf += t;
+}
 // (UTF-8 decoded as a stream: a character whose bytes two reads split is one character, not two U+FFFD; a leading
 // byte order mark kept, U+FEFF, as CPython's stdin keeps it)
 const stdinDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -143,15 +154,15 @@ function stdinDecode(codec: StreamCodec, b: Uint8Array, final: boolean): string 
     throw e;
   }
 }
-function stdinFill(): boolean {
+function stdinFill(chunk = 8192): boolean {
   if (stdinEof) {
     // (bytes that end mid-character raise again at each read, as CPython's)
-    if (stdin.codec !== null) stdinBuf += stdinDecode(stdin.codec, new Uint8Array(0), true);
+    if (stdin.codec !== null) stdinAppend(stdinDecode(stdin.codec, new Uint8Array(0), true));
     return false;
   }
-  // (with an encoding of its own, 8192 bytes at a time, as CPython's TextIOWrapper decodes them: an error's position
-  // is in the bytes decoded with it, and what a read returned before it stays)
-  const b = Buffer.alloc(stdin.codec === null ? 65536 : 8192);
+  // (with an encoding of its own, a chunk at a time, 8192 bytes or what a sized read asks, as CPython's TextIOWrapper
+  // decodes them: an error's position is in the bytes decoded with it, and what a read returned before it stays)
+  const b = Buffer.alloc(stdin.codec === null ? 65536 : chunk);
   let n = 0;
   try {
     n = readSync(0, b, 0, b.length, null);
@@ -160,19 +171,28 @@ function stdinFill(): boolean {
     n = 0;
   }
   if (n === 0) stdinEof = true;
-  if (stdin.codec !== null) stdinBuf += stdinDecode(stdin.codec, new Uint8Array(b.buffer, b.byteOffset, n), n === 0);
-  else if (n === 0) {
+  if (stdin.codec !== null) {
+    const t = stdinDecode(stdin.codec, new Uint8Array(b.buffer, b.byteOffset, n), n === 0), chars = cpCount(t);
+    stdinRatio = chars > 0 ? n / chars : 0;
+    stdinAppend(t);
+  } else if (n === 0) {
     stdinBuf += stdinDecoder.decode();
   } else stdinBuf += stdinDecoder.decode(new Uint8Array(b.buffer, b.byteOffset, n), { stream: true });
   return n > 0;
 }
 // (read() of a stdin with an encoding of its own: all that is left decoded at once, as CPython's read(); with a size,
-// a chunk at a time until there is that much)
+// a chunk at a time until there is that much, each chunk 8192 bytes or the bytes the characters still wanted take at
+// the last chunk's ratio, whichever is more, as CPython's)
 function stdinTake(codec: StreamCodec, size: number): string {
   if (size >= 0) {
-    // (size counts characters: an astral one is two of the string's units)
+    // (size counts characters: an astral one is two of the string's units; each chunk's counted once)
     let have = cpCount(stdinBuf);
-    while (have < size && stdinFill()) have = cpCount(stdinBuf);
+    while (have < size) {
+      const before = stdinBuf.length;
+      const more = stdinFill(Math.max(8192, Math.floor(Math.max(stdinRatio, 1) * (size - have))));
+      have += cpCount(stdinBuf.slice(before));
+      if (!more) break;
+    }
     let k = 0;
     for (let i = 0; i < size && k < stdinBuf.length; i++) k += stdinBuf.codePointAt(k)! > 0xffff ? 2 : 1;
     const r = stdinBuf.slice(0, k);
@@ -191,25 +211,41 @@ function stdinTake(codec: StreamCodec, size: number): string {
     all.push(b.slice(0, n));
   }
   stdinEof = true;
-  const r = stdinBuf + codec.decode(joinBytes(all), true);
+  stdinAppend(codec.decode(joinBytes(all), true));
+  const r = stdinBuf;
   stdinBuf = "";
   return r;
 }
 export function stdinReadline(): string {
-  let i;
-  while ((i = stdinBuf.indexOf("\n")) < 0 && stdinFill());
-  i = stdinBuf.indexOf("\n");
+  // (each chunk searched once)
+  let i, from = 0;
+  while ((i = stdinBuf.indexOf("\n", from)) < 0) {
+    from = stdinBuf.length;
+    if (!stdinFill()) break;
+  }
+  i = stdinBuf.indexOf("\n", from);
   const line = i < 0 ? stdinBuf : stdinBuf.slice(0, i + 1);
   stdinBuf = stdinBuf.slice(line.length);
   return line;
 }
 export const stdin = new StdStream(0, "<stdin>");
 Ty.method(streamType, "readline", (s: StdStream, _n: any = -1) => (s.fd === 0 ? stdinReadline() : raise(T.OSError, "not readable")));
+// (the size as CPython's _Py_convert_optional_to_ssize_t takes it: None, or an int by __index__; else a TypeError, before
+// anything is read)
+function readSize(n: any): number {
+  if (n === null) return -1;
+  const int = typeof n === "number" ? isInt(n) : typeof n === "bigint" || typeof n === "boolean" || O.lookupSpecial(n, "__index__") !== undefined;
+  if (!int) {
+    raise(T.TypeError, `argument should be integer or None, not '${typeName(n)}'`);
+  }
+  return Number(ssizeArg(n));
+}
 Ty.method(streamType, "read", (s: StdStream, n: any = -1) => {
   if (s.fd !== 0) raise(T.OSError, "not readable");
-  if (stdin.codec !== null) return stdinTake(stdin.codec, n === null ? -1 : Number(n));
+  const size = readSize(n);
+  if (stdin.codec !== null) return stdinTake(stdin.codec, size);
   while (stdinFill());
-  const k = n === null || Number(n) < 0 ? stdinBuf.length : Number(n);
+  const k = size < 0 ? stdinBuf.length : size;
   const r = stdinBuf.slice(0, k);
   stdinBuf = stdinBuf.slice(k);
   return r;

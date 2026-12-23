@@ -50,7 +50,7 @@ class TextCodec implements StreamCodec {
         const be = b[at] === 0xfe && b[at + 1] === 0xff && (need === 2 || (at === 2 && b[1] === 0));
         if (!le && !be) {
           // (its own errors come first, as CPython decodes before it looks for the BOM)
-          decodeBytes(b.subarray(0, b.length - (final ? 0 : incompleteTail(b, this.plain))), this.plain, this.errors);
+          decodeBytes(b.subarray(0, b.length - (final ? 0 : incompleteTail(b, this.plain, this.errors))), this.plain, this.errors);
           throw T.UnicodeDecodeError(this.codec.name, new PyBytes(b.slice()), 0, need, "Stream does not start with BOM");
         }
         // (decoded with its BOM, which an error's position counts)
@@ -58,7 +58,7 @@ class TextCodec implements StreamCodec {
         name = this.codec.name;
       } else if (!wide && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) b = b.subarray(3);
     }
-    const n = b.length - (final ? 0 : incompleteTail(b, this.plain));
+    const n = b.length - (final ? 0 : incompleteTail(b, this.plain, this.errors));
     const s = decodeBytes(b.subarray(0, n), name, this.errors);
     this.pending = b.slice(n);
     if (b.length) this.bom = false;
