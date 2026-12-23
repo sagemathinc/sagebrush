@@ -281,10 +281,15 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     text: () => latest(),
     flush: () => (open && unsaved() ? write() : inflight),
     unsaved,
-    // (for as long as the write takes, and again for what is typed meanwhile; a conflict or a refusal ends it, unsaved)
+    // (for as long as the write takes, and again for what is typed meanwhile; a conflict or a refusal ends it, unsaved,
+    //  and so does a write that changed nothing: another at once would do no more)
     async leave() {
       if (releasing) await releasing;
-      while (open && !stopped && unsaved()) await write();
+      while (open && !stopped && unsaved()) {
+        const text = latest(), was = rev;
+        await write();
+        if (latest() === text && rev === was) break;
+      }
       return !unsaved();
     },
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
@@ -301,13 +306,16 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
 // of this very origin. The file is the editor's to write: nothing here writes it.
 const TEX_CLOSE_MS = 30_000;
 /** Whether the page in `frame` (the LaTeX editor's, a board's) has everything kept, asked of it once `ready` is there
- * (before that there is nothing in it to keep); no answer within 30 seconds counts as no, and so does another page
- * there than the one it was given: nothing says what that one has. */
+ * (before that there is nothing in it to keep: nor in a page that never loaded, the network gone, say, whose document is
+ * the browser's own, null here); no answer within 30 seconds counts as no, and so does another page of this site there
+ * than the one it was given: nothing says what that one has. */
 export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promise<boolean> => new Promise((done) => {
   const w = frame?.contentWindow;
   if (!w) return done(true);
-  const d = frame!.contentDocument, at = d?.location.href;
-  if (!d?.querySelector(ready)) return done(at === "about:blank" || (!!at && new URL(at).searchParams.get("embed") === "1"));
+  const d = frame!.contentDocument;
+  if (!d) return done(true);
+  const at = d.location.href;
+  if (!d.querySelector(ready)) return done(at === "about:blank" || new URL(at).searchParams.get("embed") === "1");
   const id = crypto.randomUUID();
   const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
   const on = (e: MessageEvent) => {

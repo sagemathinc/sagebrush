@@ -512,8 +512,14 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (shownAsIs) return true; // (read only)
     clearTimeout(timer);
     await doc.ready();
-    // (and again for what is typed meanwhile; a conflict or a failure ends it, unsaved)
-    do await doc.save(); while (doc.unsaved() && (doc.state().kind === "clean" || doc.state().kind === "saving") && !gone);
+    // (and again for what is typed meanwhile. A conflict or a failure ends it, unsaved; and so does a save that changed
+    //  nothing: the place takes no writes now, and asking it again at once would hold up the page for ever)
+    for (;;) {
+      const text = doc.text(), base = doc.baseSha();
+      await doc.save();
+      const st = doc.state().kind;
+      if (gone || !doc.unsaved() || !loc.writable() || (st !== "clean" && st !== "saving") || (doc.text() === text && doc.baseSha() === base)) break;
+    }
     return !isUnsaved();
   };
   h.release = async () => {

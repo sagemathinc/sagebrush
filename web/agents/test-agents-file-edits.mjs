@@ -195,6 +195,31 @@ try {
       const a = await stays();
       ok("FE-back-notebook-asked", a && (await ev(cells)) === "x = 10" && /x = 5/.test(await file("/notes.ipynb")), "…changed there meanwhile: the page stays with the edit, theirs as it is", { a, cells: await ev(cells) });
     },
+    async backReadOnly() {
+      // (the place takes no writes from the first key on: another tab found this browser's files damaged, say)
+      await press("code.py"); await edit(); await until(`!!${area}`, 5000);
+      await ev(`(${area}.addEventListener("input", () => { window.__t.ro = true; }, { capture: true, once: true }), true)`); await type(area, "# mine\n");
+      const inTime = (p, ms) => Promise.race([p, sleep(ms).then(() => null)]);
+      await inTime(comeBack(), 5000); await sleep(2500);
+      const alive = await inTime(ev("true"), 5000);
+      if (!alive) await send("Runtime.terminateExecution");
+      ok("FE-back-readonly", alive === true && (await stays()) && /# mine/.test(await ev(`${area}?.value ?? ${shown}?.innerText ?? ""`)), "typed where nothing can be written any more, then Back: the page goes on working, stays and says so", { alive });
+    },
+    async backTexNotLoaded() {
+      // (the network gone as the document opens: the browser's own error page is in its frame)
+      const gone = `(() => { const f = ${shown}?.querySelector("iframe.tex-frame"); return !!f && f.contentDocument === null; })()`;
+      await send("Network.enable"); await send("Network.setBypassServiceWorker", { bypass: true });
+      const cut = (e) => { const m = JSON.parse(e.data); if (m.method === "Fetch.requestPaused") void send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "InternetDisconnected" }); };
+      cdp.addEventListener("message", cut); await send("Fetch.enable", { patterns: [{ urlPattern: "*tex=*" }] });
+      try {
+        await press("paper.tex"); await until(gone, 15000); await sleep(300);
+        const n = (await tabs()).length; await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`); await sleep(1000);
+        ok("FE-tex-not-loaded-close", n === 1 && (await tabs()).length === 0, "a LaTeX document whose editor never loaded: its tab closes", { n, tabs: await tabs(), bar: await ev(barText) });
+        await fresh(1440, "&ui=next"); await register(); await press("paper.tex"); await until(gone, 15000); await sleep(300);
+      } finally { await send("Fetch.disable"); cdp.removeEventListener("message", cut); await send("Network.setBypassServiceWorker", { bypass: false }); }
+      await comeBack(); const a = await afresh();
+      ok("FE-back-tex-not-loaded", a, "…and Back: loaded afresh, nothing said to be unsaved", { a, said: await ev(`document.getElementById("older-copy")?.textContent ?? ""`) });
+    },
     async backUntouched() {
       await notebook(); await latex(); await press("pic.png"); await until(`!!${shown}?.querySelector("img")`, 10000); await comeBack();
       const a = await afresh();
