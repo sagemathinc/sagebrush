@@ -285,9 +285,16 @@ test("Markdown: a heading keeps the no-break spaces around its text, as CommonMa
     ["# a \u00a0 ##  ", "<h1>a \u00a0</h1>\n"],
     ["# a\u00a0#", "<h1>a\u00a0#</h1>\n"],
     ["# \ufeff#", "<h1>\ufeff#</h1>\n"],
+    ["# a\v#", "<h1>a\v#</h1>\n"],
+    ["# a\f##", "<h1>a\f##</h1>\n"],
+    ["# a \t# \v", "<h1>a</h1>\n"],
     ["\u00a0**T**\u00a0\n===", "<h1>\u00a0<strong>T</strong>\u00a0</h1>\n"],
     [" T \nu\u00a0\n---", "<h2>T \nu\u00a0</h2>\n"],
     ["> # \u00a0q", "<blockquote>\n<h1>\u00a0q</h1>\n</blockquote>\n"],
     ["# \u00a0[r]\n\n[r]: https://example.org/", '<h1>\u00a0<a href="https://example.org/" target="_blank" rel="noopener noreferrer">r</a></h1>\n'],
   ]) assert.equal(render(src!), html);
+  // (for nbconvert's ids, its own rule for closing #s, which takes a no-break space for a space)
+  for (const [src, text] of [
+    ["# a\u00a0 ##", "a"], ["# a ##\u00a0", "a"], ["# a\u00a0#", "a"], ["# \u00a0a\v#", "\u00a0a"], ["# \u00a0 #", ""], ["# \u00a0a\u00a0", "\u00a0a\u00a0"], ["# a\ufeff#", "a\ufeff#"], ["# a#", "a#"],
+  ]) assert.equal(render(src!, { headingIds: true }), `<h1>${text}</h1>\n`);
 });

@@ -9,6 +9,7 @@ import type { PixelBudget } from "./image-size";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 import { ATTR, decodeEntities, TAG } from "./safe-markup";
+import { textRenderer } from "./markdown-text";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -92,11 +93,8 @@ function mathExtension(ids = false) {
 const MAX_QUOTES = 64;
 const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
-/** Text for the page, its character references left as they are. */
-const escText = (s: string) => s.replace(/&(?!(?:#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-
-// A heading's text without the spaces and tabs around it: only ASCII ones, as CommonMark and nbconvert have it, where
-// Marked's trim() takes a no-break space too.  (Loops: a regular expression for the end is slow in a long run of spaces.)
+// A heading's text without the ASCII white space around it, as CommonMark and nbconvert have it, where Marked's trim()
+// takes a no-break space too.  (Loops: a regular expression for the end is slow in a long run of spaces.)
 const asciiSpace = (c: string | undefined) => c !== undefined && " \t\n\v\f\r".includes(c);
 function trimAscii(s: string): string {
   let a = 0, b = s.length;
@@ -104,11 +102,18 @@ function trimAscii(s: string): string {
   while (b > a && asciiSpace(s[b - 1])) b--;
   return s.slice(a, b);
 }
-// ("# text #": the closing #s aren't text, after a space or alone)
-function withoutClosing(s: string): string {
-  let b = s.length;
+// ("# text #": closing #s aren't text, alone or after a space or tab.  In nbconvert's ids (`ids`) any of Python's white
+// space, a no-break space too, may be before them and after them.)
+const pythonSpace = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+function withoutClosing(s: string, ids = false): string {
+  const space = (i: number) => (ids ? pythonSpace.test(s[i]!) : s[i] === " " || s[i] === "\t");
+  let end = s.length;
+  while (ids && end && space(end - 1)) end--;
+  let b = end;
   while (b && s[b - 1] === "#") b--;
-  return b < s.length && (!b || asciiSpace(s[b - 1])) ? trimAscii(s.slice(0, b)) : s;
+  if (b === end || (b && !space(b - 1))) return s;
+  while (b && space(b - 1)) b--;
+  return s.slice(0, b);
 }
 
 export function render(src: string, opts: Options = {}): string {
@@ -120,7 +125,7 @@ export function render(src: string, opts: Options = {}): string {
       heading(src: string) {
         const t = Tokenizer.prototype.heading.call(this, src);
         if (!t) return t;
-        const text = withoutClosing(trimAscii(this.rules.block.heading.exec(src)![2]!));
+        const text = withoutClosing(trimAscii(this.rules.block.heading.exec(src)![2]!), opts.headingIds);
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
       lheading(src: string) {
@@ -175,9 +180,7 @@ export function render(src: string, opts: Options = {}): string {
         return `<img src="${esc(src)}" alt="${esc(t.text)}"${t.title ? ` title="${esc(t.title)}"` : ""}>`;
       },
       // (all text the same way, its character references as they are)
-      text(t: Tokens.Text | Tokens.Escape) {
-        return "tokens" in t && t.tokens ? this.parser.parseInline(t.tokens) : escText(t.text);
-      },
+      ...textRenderer,
       code(t: Tokens.Code) {
         const lang = (t.lang ?? "").trim().split(/\s/)[0];
         const hl = opts.highlight?.(t.text, lang) ?? null;

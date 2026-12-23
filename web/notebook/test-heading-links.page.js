@@ -77,7 +77,7 @@ window.run = async () => {
     md("m", "# \\[x^2\\] q\n\n# $$x^2$$ q\n\n# $$ x $$\n\n# \\(y\\) r"), pad("p1"),
   ]);
   // (a no-break space around a heading's text is in its id)
-  await notebook("no-break spaces", [["#%C2%A0spaced%C2%A0", "n H1 0"], ["#%C2%A0under", "n H1 1"], ["#spaced", null]], [md("n", "# \u00a0spaced\u00a0\n\n\u00a0under\n==="), pad("p1")]);
+  await notebook("no-break spaces", [["#%C2%A0spaced%C2%A0", "n H1 0"], ["#%C2%A0under", "n H1 1"], ["#spaced", null], ["#closed", "n H1 2"], ["#after", "n H1 3"]], [md("n", "# \u00a0spaced\u00a0\n\n\u00a0under\n===\n\n# closed\u00a0 ##\n\n# after ##\u00a0"), pad("p1"), md("n2", "# closed"), pad("p2")]);
   // (an address as it is goes before the same one decoded, over the whole notebook)
   await notebook("percent", [["#%CF%80", "b H1 0"], ["#%25CF%2580", "a H1 0"], ["#π", "b H1 0"]], [md("a", "# %CF%80"), pad("p1"), md("b", "# π"), pad("p2")]);
   await notebook("picture", [["#-Result", "a H1 0"], ["#Two--more", "a H1 1"]], [md("a", "# ![alt](test.png) Result\n\n# Two ![alt](data:image/png;base64,AAAA) more"), pad("p1")]);
