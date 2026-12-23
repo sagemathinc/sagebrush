@@ -1,0 +1,480 @@
+// The open models' agent loop: Pi's (@earendil-works/pi-agent-core, its Agent: native tool calls, events, steering,
+// abort), the model called through pi-ai's OpenAI-compatible API (its OpenAI SDK, a lazy chunk), with OUR tools, prompt
+// notes and error words. In Dec 2026's trials it did better than a JSON-step loop of our own (harness.ts keeps that
+// loop's schema and parsers, for models without native tool calls). No DOM: the page (open-model.ts) runs it, and a
+// host can too.
+//
+// runAgentPi gives a RunResult (one Step per tool call, the answer as a "final" step), plus Pi's own
+// transcript (`session`): a chat's next turn is given it, tool calls and results included (with final answers only, a
+// model learns from the chat that it answers without tools, and says it made files it didn't).
+//
+// What Pi doesn't do and this adds: the step cap and its "one reply left" note; one retry, with a nudge, of an empty
+// reply (gpt-oss-20b ends a turn with nothing now and then); the requests as ours go (OpenRouter's data policy, our
+// reasoning settings, usage with its cost); our error words (a key's credit limit, no provider under the data policy,
+// a provider's failure with its tries), and our retries of a provider's passing failure, by a fetch of our own.
+//
+// jsonStepStreamFn is a pi-ai stream function over one of OUR backends (harness.ts Backend: WebLLM in its worker, or an
+// endpoint whose model has no tool calling): each Pi turn becomes one grammar-constrained JSON step, answered as a
+// native tool call or as the final text.
+import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
+import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
+import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolSpec, type Tools, type Usage } from "./harness";
+import { CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
+
+/** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
+ *  request's failure in our words (the fetch below says it; Pi's own message would be the SDK's "Connection error."). */
+export type PiSpec = { label: string; model: Model<any>; thinking: ThinkingLevel; stream(o: { maxTokens: number; temperature: number }): StreamFn; failure?: () => string | null;
+  /** (OpenRouter with web search on) each model request's searches, as they come: set by the run that shows them */
+  onWeb?: (w: WebUse) => void;
+  /** a new turn: its searches counted afresh (WEB_TURN_MAX a turn) */
+  webTurn?: () => void };
+/** One model request's web searches (OpenRouter's openrouter:web_search server tool): how many, the pages they gave
+ *  (its url_citation annotations), and the request's whole cost (tokens and searches), in $ if OpenRouter said. */
+export type WebUse = { searches: number; sources: { url: string; title: string }[]; cost: number | null };
+/** OpenRouter's web search, as a server tool the model calls when it wants (William, Dec 20: on by default, a
+ *  checkbox to turn it off; about $0.007 a search with Exa), at most WEB_TURN_MAX searches in a turn. */
+export const WEB_TOOL = { type: "openrouter:web_search", parameters: { engine: "exa", max_results: 5 } };
+export const WEB_TURN_MAX = 5;
+
+const OR = "https://openrouter.ai/api/v1";
+const sleep = (ms: number, signal?: AbortSignal | null) => new Promise<void>((res, rej) => { const t = setTimeout(res, ms); signal?.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("stopped", "AbortError")); }, { once: true }); });
+
+/** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK): an error said in our words and thrown (a key's
+ *  credit limit, no provider under the data policy, a refused key, a provider's failure with its tries), a passing
+ *  failure tried again (four times, after 2, 4, 8 and 16 s), a reasoning setting the endpoint refuses dropped. */
+/** An SSE response's body passed through as it is, each of its events parsed on the way to `tap` (before the SDK
+ *  reads it: what a request's stream says is told before its turn can end). */
+function tapSSE(body: ReadableStream<Uint8Array>, tap: (ev: any) => void): ReadableStream<Uint8Array> {
+  const dec = new TextDecoder();
+  let buf = "";
+  const lines = (final: boolean) => {
+    let i: number;
+    while ((i = buf.indexOf("\n")) >= 0 || (final && buf)) {
+      const line = (i >= 0 ? buf.slice(0, i) : buf).trim(); buf = i >= 0 ? buf.slice(i + 1) : "";
+      if (!line.startsWith("data:")) continue;
+      const d = line.slice(5).trim();
+      if (!d || d === "[DONE]") continue;
+      try { tap(JSON.parse(d)); } catch {}
+    }
+  };
+  return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, ctl) { try { buf += dec.decode(chunk, { stream: true }); lines(false); } catch {} ctl.enqueue(chunk); },
+    flush() { try { buf += dec.decode(); lines(true); } catch {} },
+  }));
+}
+/** What a request's stream says of its web searches: its url_citation annotations and its usage's server-tool count. */
+export function webTap(done: (w: WebUse) => void): (ev: any) => void {
+  const sources = new Map<string, string>();
+  let searches = 0, cost: number | null = null, sent = false;
+  return (ev) => {
+    for (const c of ev?.choices ?? []) for (const a of c?.delta?.annotations ?? c?.message?.annotations ?? []) {
+      const u = a?.url_citation ?? a;
+      if (a?.type === "url_citation" && typeof u?.url === "string" && /^https?:\/\//.test(u.url) && sources.size < 40 && !sources.has(u.url)) sources.set(u.url.slice(0, 500), String(u.title ?? "").slice(0, 200));
+    }
+    const us = ev?.usage;
+    if (us && !sent) {
+      searches = Number(us.server_tool_use_details?.web_search_requests) || 0;
+      cost = Number.isFinite(Number(us.cost)) ? Number(us.cost) : null;
+      sent = true;
+      if (searches > 0 || sources.size) done({ searches: Math.max(searches, sources.size ? 1 : 0), sources: [...sources].map(([url, title]) => ({ url, title })), cost });
+    }
+  };
+}
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean): typeof fetch {
+  return (async (url: RequestInfo | URL, init?: RequestInit) => {
+    const t0 = performance.now();
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false;
+    // (a ":free" model, rate-limited: retried briefly (Retry-After honoured, FREE_WAIT_MAX in all), then said plainly)
+    const freeModel = (() => { try { const m = String(JSON.parse(body ?? "{}")?.model ?? ""); return /:free$/.test(m) ? m : null; } catch { return null; } })();
+    // (the OpenAI SDK's own x-stainless-* headers dropped: an endpoint of the person's own (Ollama, LM Studio, a proxy)
+    //  may not allow them across origins, and a browser's preflight would then fail the request; nothing needs them)
+    const headers = new Headers(init?.headers);
+    for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
+    // (no key: no Authorization header at all (the SDK's stand-in "none" never sent): an endpoint without keys)
+    if (keyless?.()) headers.delete("authorization");
+    init = { ...init, headers };
+    // (a provider's error words never carry the request's key, nor anything like one: some echo the headers back)
+    const own = (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
+    const clean = (x: string) => scrubSecrets(x, [own]);
+    for (;;) {
+      attempts++;
+      const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}), credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+      if (r.ok) {
+        // (a request with web search: its stream also read here, for the searches and their pages)
+        const tap = tapOf?.(body);
+        if (!tap || !r.body) return r;
+        return new Response(tapSSE(r.body, tap), { status: r.status, statusText: r.statusText, headers: r.headers });
+      }
+      const j0 = await r.json().catch(() => null);
+      const j = j0 === null ? null : (() => { try { return JSON.parse(clean(JSON.stringify(j0))); } catch { return { error: { message: clean(String(j0?.error?.message ?? j0?.message ?? "")) } }; } })();
+      const msg = clean(String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`)).slice(0, 400);
+      const src = String(j?.error?.metadata?.limit_source ?? "");
+      const fail = (e: Error) => { said(e.message); throw e; };
+      if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
+      if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new CreditError(CREDIT_LIMIT));
+      if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new CreditError(NO_CREDITS));
+      const refused = r.status === 400 || r.status === 404 || r.status === 422;
+      // (an endpoint that refuses reasoning fields: asked once more without any of them, then its error stands)
+      if (refused && !stripped && body && /reason/i.test(msg) && /"reasoning/.test(body)) { stripped = true; body = withoutReasoning(body); continue; }
+      if (freeModel && (r.status === 429 || /rate.?limit/i.test(msg))) {
+        const ra = Number(r.headers.get("retry-after"));
+        const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : retryMs() * 2 ** freeTries;
+        if (freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
+        fail(new FreeLimitError(FREE_LIMITED(who)));
+      }
+      if ((r.status >= 500 || r.status === 429 || src === "openrouter_in_flight_budget" || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
+      if (r.status === 401) fail(new Error(`${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
+      fail(new Error(providerFailure(who, r.status, j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
+    }
+  }) as typeof fetch;
+}
+
+/** A request body without reasoning fields: the top-level `reasoning`, and each message's `reasoning`,
+ *  `reasoning_content` and `reasoning_details` (pi-ai writes a model's thinking back that way). */
+export function withoutReasoning(body: string): string {
+  try {
+    const b = JSON.parse(body);
+    if (b && typeof b === "object") {
+      delete b.reasoning;
+      if (Array.isArray(b.messages)) for (const m of b.messages) if (m && typeof m === "object") { delete m.reasoning; delete m.reasoning_content; delete m.reasoning_details; }
+    }
+    return JSON.stringify(b);
+  } catch { return body; }
+}
+
+/** An OpenAI-compatible model (OpenRouter, any endpoint) as pi-ai's Model, with what the model takes (Caps, as our
+ *  backends use them: the same reasoning settings), and OpenRouter's privacy routing (data_collection deny unless the
+ *  person allowed it; zero data retention if asked). */
+export function piOpenAI(o: { base: string; key: () => string; model: string; caps?: Caps; name?: string; label?: string; context?: number; openrouter?: boolean; privacy?: () => Privacy;
+  /** OpenRouter's web search for this chat (on unless the person turned it off) */
+  web?: () => boolean }): PiSpec {
+  const base = o.base.replace(/\/+$/, ""), isOR = o.openrouter ?? base === OR;
+  const model: Model<"openai-completions"> = {
+    id: o.model, name: o.name ?? o.model, api: "openai-completions", provider: isOR ? "openrouter" : "endpoint", baseUrl: base,
+    reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: o.context ?? 131072, maxTokens: 4096,
+    compat: { maxTokensField: "max_tokens", supportsStore: false, supportsDeveloperRole: false, supportsStrictMode: false },
+  } as Model<"openai-completions">;
+  const api = openAICompletionsApi();
+  const caps = o.caps;
+  let last: string | null = null;
+  // (web search: OpenRouter only; at most WEB_TURN_MAX searches a turn, then the tool isn't offered again in it)
+  let turnSearches = 0;
+  const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
+  const f = ourFetch((o.label ?? o.name ?? o.model).split(" · ")[0], isOR, o.privacy, (m) => (last = m),
+    (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null), () => !o.key());
+  const spec: PiSpec = {
+    label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
+    failure: () => last,
+    stream: ({ maxTokens, temperature }) => (m, ctx, opts) => { last = null; return api.streamSimple(m, ctx, {
+      ...opts, apiKey: o.key() || "none", temperature, maxTokens: Math.max(maxTokens, caps?.maxTokens ?? 0), maxRetries: 0, fetch: f, identity: null as any,
+      // (the request as our backend sends it: the model's reasoning settings (Caps), OpenRouter's usage with its cost and
+      //  its provider routing by the chat's data policy)
+      onPayload: (p: any) => ({ ...p, ...(caps?.reasoning ? { reasoning: caps.reasoning } : {}), ...(isOR ? { usage: { include: true } } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
+        ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}) }),
+    }); },
+    webTurn: () => { turnSearches = 0; },
+  };
+  return spec;
+}
+
+/** A ToolSpec (as our harness tells the model a tool) as a JSON Schema for a native tool call. */
+const paramsOf = (t: ToolSpec) => ({ type: "object", properties: t.args, required: t.required, additionalProperties: false });
+const textOf = (m: AssistantMessage) => m.content.filter((c): c is { type: "text"; text: string } => c.type === "text").map((c) => c.text).join("").trim();
+const clip = (s: string) => (s.length > RESULT_MAX ? s.slice(0, RESULT_MAX) + `\n[... cut: ${s.length - RESULT_MAX} more characters]` : s);
+/** What an empty reply is answered with, once. */
+export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: call a tool if you still need one, or give your answer.";
+export const ONE_LEFT = "You have one reply left: give your final answer now.";
+export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
+/** A reply whose whole text is a tool call written as JSON (gpt-oss does this, e.g. {"turn_meta": {...}} or
+ *  {"name": "write", "arguments": {...}}): the tool and its arguments, if the tool is one of `names`; else null. */
+export function textToolCall(text: string, names: Set<string>): { name: string; args: Record<string, unknown> } | null {
+  const t = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  if (!t.startsWith("{") || !t.endsWith("}") || t.length > 20000) return null;
+  let v: any;
+  try { v = JSON.parse(t); } catch { return null; }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const obj = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
+  for (const [nk, ak] of [["name", "arguments"], ["tool", "args"], ["name", "args"], ["tool", "arguments"]] as const)
+    if (typeof v[nk] === "string" && names.has(v[nk])) { const a = typeof v[ak] === "string" ? (() => { try { return JSON.parse(v[ak]); } catch { return null; } })() : v[ak]; const args = obj(a ?? {}); if (args) return { name: v[nk], args }; }
+  const keys = Object.keys(v);
+  if (keys.length === 1 && names.has(keys[0]) && obj(v[keys[0]])) return { name: keys[0], args: v[keys[0]] };
+  return null;
+}
+
+export type PiRunOpts = RunOpts & {
+  /** each piece of the model's text as it streams (the chat's message), by the model turn it is in */
+  onText?: (turn: number, delta: string) => void;
+  /** the text streamed for that model turn is taken back (it was a tool call written as text, run for it instead) */
+  onRetract?: (turn: number) => void;
+  /** the chat's own Pi transcript so far (its tool calls and results too), in place of `history` (final answers only) */
+  session?: AgentMessage[];
+  /** (with no step cap) the same tool call, identical arguments, REPEAT_PAUSE times in a row: asked before it runs
+   *  again (true: go on, counted afresh; false: the call isn't run and the run ends, "aborted") */
+  onRepeat?: (tool: string, times: number) => Promise<boolean>;
+  /** where the model is: waiting for its first token, streaming, or a tool running (the Working line's live figures) */
+  onPhase?: (phase: "waiting" | "streaming" | "tool") => void;
+  /** characters the model streamed (text, thinking or a tool call's arguments), as they come */
+  onDelta?: (chars: number) => void;
+  /** a model turn's tokens and, from its timing, how fast it read (to its first token) and wrote (after it) */
+  onSpeed?: (s: { input: number; output: number; prefillMs: number; decodeMs: number }) => void;
+};
+/** How many identical calls in a row pause a run with no step cap (William, Dec 20: one cheap guard, never a silent end). */
+export const REPEAT_PAUSE = 5;
+/** A run's Pi transcript (the system message aside): what the next turn of the same chat is given as `session`. */
+export type PiRunResult = RunResult & { session: AgentMessage[] };
+
+/** Runs `prompt` on Pi's Agent with our tools (specs: the toolset's, without "final": the answer is the model's text). */
+export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: PiRunOpts & { specs: ToolSpec[]; system: string }): Promise<PiRunResult> {
+  const t0 = performance.now();
+  const steps: Step[] = [], errors: string[] = [], providers: string[] = [];
+  let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunResult["stop"] = "cap", calls = 0, nudged = false, textCalls = 0;
+  // (the tools a call written as text is run for: only those that change nothing (read, ls…); a write or an edit written
+  //  as text is the model's words (a JSON example the person asked for, say), shown as its answer, never run)
+  const toolNames = new Set(o.specs.filter((t) => t.name !== "final" && !t.changes).map((t) => t.name));
+  const byId = new Map<string, Step>();
+  // (the same call failing again and again (the same tool and arguments): after the third time, the run ends ("stuck",
+  //  as our harness's guard ends it), rather than spending the rest of the step cap on it)
+  const failing = new Map<string, number>();
+  let stuck = false;
+  const callKey = (tool: string, args: unknown) => tool + " " + JSON.stringify(args ?? {}).replace(/\s+/g, " ");
+  // (the calls in a row that are the same call, for onRepeat; the person's "Stop" there ends the run)
+  let lastKey = "", streak = 0, repeatStopped = false;
+  const agentTools: AgentTool<any>[] = o.specs.filter((t) => t.name !== "final").map((t) => ({
+    name: t.name, label: t.name, description: t.doc, parameters: paramsOf(t), executionMode: "sequential",
+    async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
+      o.onPhase?.("tool");
+      const k = callKey(t.name, params);
+      if (k === lastKey) streak++; else { lastKey = k; streak = 1; }
+      if (o.onRepeat && streak >= REPEAT_PAUSE) {
+        const go = await o.onRepeat(t.name, streak).catch(() => false);
+        if (!go || o.signal.aborted) { repeatStopped = true; agent.abort(); return { content: [{ type: "text", text: "Not run: the person stopped the run." }], details: { images: [] }, isError: true }; }
+        streak = 0;
+      }
+      const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e) => ({ text: errText(e), isError: true as boolean, images: undefined as string[] | undefined }));
+      // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
+      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: { images: r.images ?? [] }, ...(r.isError ? { isError: true } : {}) };
+    },
+  }));
+  const msgOf = (role: "user" | "assistant", text: string): AgentMessage => role === "user" ? { role: "user", content: text, timestamp: Date.now() } as AgentMessage
+    : { role: "assistant", content: [{ type: "text", text }], api: spec.model.api, provider: spec.model.provider, model: spec.model.id, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: Date.now() } as AgentMessage;
+  // (our history's final answers are JSON steps: their answers' text)
+  const history = (o.history ?? []).map((m: Msg) => msgOf(m.role === "user" ? "user" : "assistant", m.role === "user" ? m.content : (() => { try { const v = JSON.parse(m.content); return String(v?.args?.answer ?? m.content); } catch { return m.content; } })()));
+  const system = o.identity ? `${o.identity}\n${o.system}` : o.system;
+  const agent = new Agent({
+    initialState: { systemPrompt: system, model: spec.model, thinkingLevel: spec.thinking, tools: agentTools, messages: o.session ? o.session.filter((m) => (m as { role?: string }).role !== "system") : history },
+    streamFn: spec.stream({ maxTokens: o.maxTokens, temperature: o.temperature }),
+    toolExecution: "sequential",
+    identity: null as any,
+    finishTurn: ({ message, toolResults }) => {
+      if (message.stopReason === "error" || message.stopReason === "aborted") return;
+      // (an empty reply: asked again once, with a nudge; a second one ends the run without an answer)
+      const empty = !toolResults.length && !message.content.some((c) => c.type === "toolCall") && !textOf(message);
+      if (empty && !nudged && calls < o.maxSteps) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
+      // (a tool call written as text instead of made (gpt-oss: {"turn_meta": {...}} as its whole reply): never shown as
+      //  the answer; the call is made for it (its result goes to the log), and the model is asked to go on, at most twice)
+      const tc = !toolResults.length && !message.content.some((c) => c.type === "toolCall") ? textToolCall(textOf(message), toolNames) : null;
+      if (tc && textCalls < 2 && calls < o.maxSteps && !o.signal.aborted) {
+        textCalls++;
+        answer = null;
+        // (the text it streamed is taken back: it was a call, not words for the person)
+        o.onRetract?.(calls);
+        const s: Step = { turn: calls, raw: "", ms: 0, tool: tc.name, args: tc.args, note: "written as text: run for it" };
+        steps.push(s); o.onCall?.(s);
+        void tools.call(tc.name, tc.args, o.signal).then((r) => { s.result = r; o.onStep?.(s); }, (e) => { s.result = { text: errText(e), isError: true }; o.onStep?.(s); });
+        agent.steer({ role: "user", content: TEXT_CALL_NUDGE, timestamp: Date.now() });
+        return { action: "continue" };
+      }
+      if (stuck) return { action: "end" };
+      // (the step cap: as our harness, a model turn is a step; one turn before it, the same note ours gives)
+      if (calls >= o.maxSteps) return { action: "end" };
+      if (toolResults.length && calls === o.maxSteps - 1) agent.steer({ role: "user", content: ONE_LEFT, timestamp: Date.now() });
+      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: `The person adds, while you work: ${t}`, timestamp: Date.now() });
+      return undefined;
+    },
+  });
+  const onAbort = () => agent.abort();
+  o.signal.addEventListener("abort", onAbort);
+  let turnStart = performance.now(), firstAt = 0;
+  agent.subscribe((e: AgentEvent) => {
+    if (e.type === "turn_start") { turnStart = performance.now(); firstAt = 0; o.onPhase?.("waiting"); }
+    if (e.type === "message_update") {
+      const ae = e.assistantMessageEvent as any;
+      if (!firstAt && ae?.type !== "start") { firstAt = performance.now(); o.onPhase?.("streaming"); }
+      if (typeof ae?.delta === "string" && ae.delta) o.onDelta?.(ae.delta.length);
+    }
+    if (e.type === "message_update" && (e.assistantMessageEvent as any).type === "text_delta") o.onText?.(calls + 1, (e.assistantMessageEvent as any).delta);
+    if (e.type === "message_end" && (e.message as AssistantMessage).role === "assistant") {
+      const m = e.message as AssistantMessage;
+      calls++;
+      const u = m.usage;
+      // (pi-ai's input excludes the cached part: the prompt's tokens are both, as our backends count them)
+      const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
+      tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
+      if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
+      const usage: Usage = { prompt_tokens: pin, completion_tokens: u?.output, cost: u?.cost?.total };
+      const ms = Math.round((m as any).durationMs ?? performance.now() - turnStart);
+      const tcs = m.content.filter((c): c is ToolCall => c.type === "toolCall");
+      const text = textOf(m);
+      const raw = [text, ...tcs.map((c) => JSON.stringify({ tool: c.name, args: c.arguments }))].filter(Boolean).join("\n");
+      if (m.stopReason === "error" || m.stopReason === "aborted") {
+        // (the failure in our words, when our fetch said it; else Pi's)
+        const why = spec.failure?.() ?? m.errorMessage ?? m.stopReason;
+        const s: Step = { turn: calls, raw, ms, usage, error: why };
+        steps.push(s); o.onStep?.(s);
+        errors.push(`turn ${calls}: ${why}`);
+        stop = m.stopReason === "aborted" || o.signal.aborted ? "aborted" : "error";
+        return;
+      }
+      if (!tcs.length) {
+        // (no tool call: the model's text is its answer; an empty one is asked again, once)
+        const s: Step = { turn: calls, raw, ms, usage, tool: "final", args: { answer: text } };
+        if (!text) { s.error = `an empty reply (${m.stopReason})`; s.note = nudged ? "an empty reply again" : "an empty reply: asked again"; errors.push(`turn ${calls}: empty reply (${m.stopReason})`); }
+        else { answer = text; stop = "final"; }
+        steps.push(s); o.onStep?.(s);
+        return;
+      }
+      if (text) { answer = null; stop = "cap"; }
+      tcs.forEach((c, i) => {
+        const s: Step = { turn: calls, raw: i === 0 ? raw : "", ms: i === 0 ? ms : 0, ...(i === 0 ? { usage } : {}), thought: text || undefined, tool: c.name, args: c.arguments as Record<string, unknown> };
+        if (c.argumentsError) s.error = c.argumentsError.slice(0, 300);
+        byId.set(c.id, s); steps.push(s);
+      });
+    }
+    if (e.type === "tool_execution_start") { const s = byId.get(e.toolCallId); if (s) { (s as any)._t = performance.now(); o.onCall?.(s); } }
+    if (e.type === "tool_execution_end") {
+      const s = byId.get(e.toolCallId);
+      if (s) {
+        const r = e.result as { content?: { type: string; text?: string }[]; details?: { images?: string[] } };
+        const text = (r?.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("\n");
+        s.toolMs = Math.round(performance.now() - ((s as any)._t ?? performance.now())); delete (s as any)._t;
+        s.result = { text, ...(e.isError ? { isError: true } : {}), ...(r?.details?.images?.length ? { images: r.details.images } : {}) };
+        if (e.isError) {
+          errors.push(`turn ${s.turn}: ${s.tool} failed`);
+          const k = callKey(s.tool!, s.args), n = (failing.get(k) ?? 0) + 1;
+          failing.set(k, n);
+          if (n >= 3) stuck = true;
+        }
+        o.onStep?.(s);
+      }
+    }
+  });
+  try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
+  finally { o.signal.removeEventListener("abort", onAbort); }
+  if (o.signal.aborted || repeatStopped) stop = "aborted";
+  else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }
+  if (stop === "cap") errors.push(answer === null && calls < o.maxSteps ? "ended without an answer" : `no final answer in ${o.maxSteps} turns`);
+  return { answer, stop, steps, turns: calls, tokensIn, tokensOut, prefillTps: null, decodeTps: null, cost, providers, errors, wallMs: Math.round(performance.now() - t0), session: agent.state.messages.filter((m) => (m as { role?: string }).role !== "system") };
+}
+
+/** A chat's Pi transcript, kept with it: at most `chars` characters of it (JSON), whole exchanges dropped from the
+ *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. A person's
+ *  message is as Pi records a prompt (its content a list of parts) or as a history's (a string); a steer ("The person
+ *  adds …") or one of our own nudges is in the middle of an exchange, never where one starts. */
+const userTextOf = (m: AgentMessage): string | null => {
+  const x = m as { role?: string; content?: unknown };
+  if (x.role !== "user") return null;
+  if (typeof x.content === "string") return x.content;
+  return Array.isArray(x.content) ? x.content.map((c) => (c && typeof c === "object" && (c as { type?: unknown }).type === "text" ? String((c as { text?: unknown }).text ?? "") : "")).join("") : null;
+};
+const NOT_A_START = new Set([EMPTY_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
+export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
+  let out = s;
+  while (JSON.stringify(out).length > chars) {
+    const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith("The person adds") && !NOT_A_START.has(t); });
+    if (next <= 0) return [];
+    out = out.slice(next);
+  }
+  return out;
+}
+
+// ---- WebLLM (or any of our backends) as a Pi provider: each turn one JSON step by grammar, as a native tool call
+const FINAL: ToolSpec = { name: "final", args: { answer: { type: "string" } }, required: ["answer"], doc: "the end: your answer to the person" };
+/** A pi-ai stream function over our Backend: the transcript (system prompt, declared tools, user / assistant /
+ *  toolResult messages) said in our JSON turn format, the reply decoded by the step schema, given back to Pi as a
+ *  toolCall (or the answer's text). An invalid reply is asked again, twice, with the reason. */
+export type JsonStepOpts = {
+  /** each reply of the backend (its usage: a WebLLM model's own prefill and decode speeds) */
+  onReply?: (r: Reply) => void;
+  /** tool results kept whole: the last N; older ones cut to a line (a small context: a model on this browser's GPU) */
+  keepResults?: number;
+  /** the whole request at most about this many characters: older results, then older messages, cut first */
+  budgetChars?: number;
+};
+/** The transcript as our backend's messages, fitted: tool results but the last `keep` cut to their first line, then,
+ *  over `budget` characters, the oldest messages after the first user message shortened until it fits. */
+export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity): Msg[] {
+  const out = msgs.map((m) => ({ ...m }));
+  const results = out.map((m, i) => (m.role === "user" && /^Result of /m.test(m.content) ? i : -1)).filter((i) => i >= 0);
+  for (const i of results.slice(0, Math.max(0, results.length - keep))) {
+    out[i].content = out[i].content.replace(/(Result of [^\n]*:\n)([\s\S]*)/g, (_x, head: string, body: string) => body.length > 300 ? `${head}${body.slice(0, 300)}… [older result cut]` : head + body);
+  }
+  const size = () => out.reduce((a, m) => a + m.content.length, 0);
+  for (let i = 2; i < out.length - 1 && size() > budget; i++) {
+    if (out[i].content.length > 200) out[i].content = `${out[i].content.slice(0, 200)}… [cut to fit the model's context]`;
+  }
+  return out;
+}
+export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; temperature: number } & JsonStepOpts): StreamFn {
+  let n = 0;
+  return (model, ctx, opts) => {
+    const out = createAssistantMessageEventStream();
+    const msg = (content: AssistantMessage["content"], stopReason: AssistantMessage["stopReason"], usage: Usage, errorMessage?: string): AssistantMessage => ({
+      role: "assistant", content, api: model.api, provider: model.provider, model: model.id, stopReason, timestamp: Date.now(), ...(errorMessage ? { errorMessage } : {}),
+      usage: { input: usage.prompt_tokens ?? 0, output: usage.completion_tokens ?? 0, cacheRead: 0, cacheWrite: 0, totalTokens: (usage.prompt_tokens ?? 0) + (usage.completion_tokens ?? 0), cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: usage.cost ?? 0 } },
+    } as AssistantMessage);
+    void (async () => {
+      const tools = getCurrentTools(ctx.messages);
+      const specs: ToolSpec[] = [...tools.map((t) => { const p = t.parameters as { properties?: Record<string, object>; required?: string[] }; return { name: t.name, args: p.properties ?? {}, required: p.required ?? [], doc: t.description }; }), FINAL];
+      const system = `${getCurrentSystemPrompt(ctx.messages)}\n\nEvery reply is ONE JSON object, one tool call or the final answer:\n{"thought": "<one short sentence>", "tool": "<tool name>", "args": {...}}\nTools:\n${specs.map((t) => `- ${sig(t)}: ${t.doc}.`).join("\n")}`;
+      const msgs: Msg[] = [{ role: "system", content: system }];
+      const say = (role: Msg["role"], content: string) => { const last = msgs.at(-1)!; if (last.role === role && role === "user") last.content += "\n\n" + content; else msgs.push({ role, content }); };
+      for (const m of ctx.messages) {
+        if (m.role === "user") say("user", typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n"));
+        else if (m.role === "assistant") {
+          const tc = m.content.find((c): c is ToolCall => c.type === "toolCall");
+          const text = m.content.filter((c) => c.type === "text").map((c) => (c as { text: string }).text).join("");
+          say("assistant", JSON.stringify(tc ? { thought: text, tool: tc.name, args: tc.arguments } : { thought: "", tool: "final", args: { answer: text } }));
+        } else if (m.role === "toolResult") say("user", `Result of ${m.toolName}${m.isError ? " (error)" : ""}:\n${m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n")}`);
+      }
+      const usage: Usage = { prompt_tokens: 0, completion_tokens: 0, cost: 0 };
+      try {
+        for (let tries = 0; ; tries++) {
+          const r = await backend.chat(o.keepResults !== undefined || o.budgetChars !== undefined ? fitMsgs(msgs, o.keepResults, o.budgetChars) : msgs, { schema: stepSchema(specs), maxTokens: Math.max(o.maxTokens, opts?.maxTokens ?? 0), temperature: o.temperature, signal: opts?.signal ?? new AbortController().signal });
+          usage.prompt_tokens! += r.usage?.prompt_tokens ?? 0; usage.completion_tokens! += r.usage?.completion_tokens ?? 0; usage.cost! += r.usage?.cost ?? 0;
+          o.onReply?.(r);
+          const p = parseStep(r.content, specs);
+          if ("error" in p) { if (tries < 2) { msgs.push({ role: "assistant", content: r.content }, { role: "user", content: p.error }); continue; } throw new Error(`no valid step: ${p.error}`); }
+          const thought = p.thought ?? "";
+          if (p.tool === "final") {
+            const text = String(p.args.answer ?? "");
+            const m = msg([{ type: "text", text }], "stop", usage);
+            out.push({ type: "start", partial: m });
+            out.push({ type: "text_start", contentIndex: 0, partial: m }); out.push({ type: "text_delta", contentIndex: 0, delta: text, partial: m }); out.push({ type: "text_end", contentIndex: 0, content: text, partial: m });
+            out.push({ type: "done", reason: "stop", message: m }); out.end(m);
+            return;
+          }
+          const call: ToolCall = { type: "toolCall", id: `js${++n}`, name: p.tool, arguments: p.args as any };
+          // (the step's thought isn't said to the person as a message: a tool call's turn has no text)
+          const m = msg([call], "toolUse", usage);
+          out.push({ type: "start", partial: m });
+          out.push({ type: "toolcall_start", contentIndex: 0, partial: m }); out.push({ type: "toolcall_end", contentIndex: 0, toolCall: call, partial: m });
+          out.push({ type: "done", reason: "toolUse", message: m }); out.end(m);
+          void thought;
+          return;
+        }
+      } catch (e) {
+        const aborted = !!opts?.signal?.aborted;
+        const m = msg([], aborted ? "aborted" : "error", usage, errText(e));
+        out.push({ type: "error", reason: aborted ? "aborted" : "error", error: m }); out.end(m);
+      }
+    })();
+    return out;
+  };
+}
+/** One of our backends as a PiSpec (WebLLM: localBackend(engine); an endpoint's model without tool calling). Its
+ *  failures are the backend's own words (core-backends.ts), as Pi's error message. */
+export function piOverBackend(backend: Backend, id: string, j: JsonStepOpts = {}): PiSpec {
+  const model = { id, name: id, api: "json-step", provider: "sagebrush", baseUrl: "", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32768, maxTokens: 4096 } as unknown as Model<any>;
+  return { label: backend.label, model, thinking: "off", stream: (o) => jsonStepStreamFn(backend, { ...o, ...j }) };
+}
