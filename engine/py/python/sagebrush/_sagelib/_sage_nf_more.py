@@ -22,6 +22,9 @@ def _with_inexact(a, b, op, rev=False):
     if type(b) not in (float, complex) and not _nf_real(a._K):
         import _sage_ffmat
         b = _sage_ffmat._complexified(b.parent())(b)
+    if op == "==" and type(b) not in (float, complex):
+        # (in b's field, as Sage: RealField(100)(1/3) == K(1/3))
+        return bool(b.parent()(q) == b)
     f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "==": operator.eq}[op]
     return f(b, q) if rev else f(q, b)
 

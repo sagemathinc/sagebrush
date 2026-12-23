@@ -1489,6 +1489,18 @@ class NumberFieldElement(_RationalValue):
             return hash(_more()._cyclo_lowest(n, self._c))
         return hash(tuple(self._c))
 
+    def multiplicative_order(self):
+        """Order as a root of unity, or +Infinity."""
+        from _sage_modular import _lcm, _factor
+        n = getattr(self._K, "_cyclotomic_order", None)
+        w = _lcm(n, 2) if n else self._K.number_of_roots_of_unity()
+        if self ** w != 1:
+            return _sa().Infinity
+        for p, _ in _factor(w):
+            while w % p == 0 and self ** (w // p) == 1:
+                w //= p
+        return _sa().Integer(w)
+
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)

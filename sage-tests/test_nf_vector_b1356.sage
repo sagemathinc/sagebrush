@@ -181,3 +181,9 @@ P2.<b2> = NumberField(polygen(QQ)^2 - 2)
 q("lists", lambda: (bool(pi == b2), b2 in [pi, 1], [pi, 1] == [b2, 1], bool(SR(3) == P2(3)), [b2, pi].index(pi), [pi, r] == [r, pi], r in [pi, 1]))
 M = QuadraticField(-1, "i4")
 q("rational first", lambda: (lcm([2/3, M(3)]), lcm([2/3, M(5)]), gcd([2/3, M(3)]), lcm([M(3), 2/3]), lcm([2/3, 3/4, M(5)]), gcd([2/3, M(0)]), lcm([1/2, M(1/2)])))
+# a rational element in a field of p bits: every digit; equal there, on either side; a relative field has no map
+R1, C1, K1, Cy, L1 = RealField(100), ComplexField(100), QuadraticField(2, "a1"), CyclotomicField(5), K.extension(Yk^2 - 3, "r1")
+for nm, F in (("K", K1), ("C5", Cy), ("L", L1)):
+    q("in 100 bits " + nm, lambda: (R1(F(1/3)), C1(F(1/3)), C1(1, F(1/3)), R1(F(10^20 + 1)), vector(R1, [F(1/3), 1]), matrix(R1, [[F(1/3), 1]]), R1["t"]([F(1/3), 1]), RealField(30)(F(1/3))))
+    q("equal " + nm, lambda: [(P(1/3) == F(1/3), F(1/3) == P(1/3), P(1/3) != F(1/3), P(1/7) == F(1/3), F(3) == P(3), P(3) == F(3)) for P in (R1, C1, RR, CC, RDF, CDF)])
+q("arithmetic", lambda: (vector(R1, [1, 2])/K1(3), K1(1/3)*vector(C1, [1, 2]), matrix(R1, [[1, 2]])*K1(1/3), R1(1/7) - K1(1/3), K1(1/3)/R1(7), R1(2)^K1(1/3), K1(1/3) < R1(1/3 + 2^-90)))

@@ -6,7 +6,7 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
-from _sage_nf import NumberField_absolute, _ParentMethods, _RationalValue, _is_expression, _is_nf_polynomial, _more, _sa
+from _sage_nf import NumberField_absolute, _ParentMethods, _RationalValue, _inexact_number, _is_expression, _is_nf_polynomial, _more, _sa
 
 class NumberField_relative(QuotientRing_, _ParentMethods):
     """A simple extension K[b] of an absolute number field K."""
@@ -115,8 +115,8 @@ class _RelativeElement(_RationalValue, QuotientElement):
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
-        if isinstance(other, (str, list, tuple, dict)) or _is_expression(other):
-            return False
+        if isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
+            return False  # (no common parent, as Sage)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             return other.degree() <= 0 and self == other[0]
