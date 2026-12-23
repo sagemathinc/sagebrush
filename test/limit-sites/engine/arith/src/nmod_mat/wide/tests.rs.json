@@ -1,0 +1,12 @@
+{
+ "engine/arith/src/nmod_mat/wide/tests.rs :: below :: x[i] &= u64::MAX >> n[i].leading_zeros(); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_mat/wide/tests.rs :: pow2_minus :: let mut w = vec![u64::MAX; e.div_ceil(64)]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ }
+}
