@@ -515,15 +515,18 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
  * successor (sync-outbox.ts), noted before the view of the page, so they stay here until then.  The same bytes: nothing. */
 async function adoptedOver(tx: IDBTransaction, ns: string, store: Store, device: string, taken: SyncOp[], outcomes: Outcome[]) {
   const meta = tx.objectStore(META), out: string[] = [];
+  const scanned = (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined;
   for (const [i, o] of taken.entries()) {
-    if (o.device !== device || o.op !== "adopt" || o.kind !== "file" || !o.fid || outcomes[i]?.skipped === undefined) continue;
+    if (o.device !== device || o.op !== "adopt" || o.kind !== "file" || !o.fid) continue;
+    const p = await pendingOf(tx, o.fid), { fromTrash, ...was } = stateOf(p, ns);
+    if (fromTrash) putPending(tx, p, ns, was, scanned);
+    if (outcomes[i]?.skipped === undefined) continue;
     const there = await store.byId(o.fid), e = (await req(tx.objectStore("entries").index("byIdent").get(o.fid))) as Entry | undefined;
     // (edited here since: that edit goes up on its own, and is kept beside the server's)
     if (!there || there.sha256 === o.sha256 || !e || e.remote || e.sha256 !== o.sha256) continue;
     // (put in Trash by the person here: it stays there.  By another device: it goes up, also once that comes, `out`)
-    if (within(e.path, TRASH) && (await trashedHere(tx, ns, device, e, taken))) continue;
-    const p = await pendingOf(tx, o.fid);
-    putPending(tx, p, ns, { ...stateOf(p, ns), held: false, successor: { out: true }, heldSeq: 0 }, undefined);
+    if (within(e.path, TRASH) && (fromTrash || (await trashedHere(tx, ns, device, e, taken)))) continue;
+    putPending(tx, p, ns, { ...was, held: false, successor: { out: true }, heldSeq: 0 }, undefined);
     out.push(o.fid);
   }
   if (!out.length) return;

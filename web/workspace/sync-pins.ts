@@ -75,6 +75,8 @@ export type NsState = {
   held?: boolean;
   /** the current state to send once there is room, based on `base` (a held identity's, once its record was decided) */
   successor?: { base?: string; out?: true };
+  /** (#22984) its adopt sent from inside a folder the person here had in Trash; until its echo has been read */
+  fromTrash?: true;
   /** (task #14) the newest held write's seq: its ledger row goes to the successor that carries it */
   heldSeq?: number;
   /** (#22836) the newest write here that the server won't get as a record of its own (collapsed, held or refused): its
@@ -165,7 +167,7 @@ export const stateOf = (p: Pending, ns: string): NsState => p.byNs?.[ns] ?? {};
 /** `p` with namespace `ns`'s state `s` (none when nothing is pending for it there), written, or deleted when
  * nothing is pending at all (no namespace's state, and its latest op scanned: `scanned`). */
 export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsState, scanned: number | undefined) {
-  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.unsent;
+  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.fromTrash && !s.unsent;
   const keep: NsState = settled ? { ...(s.collapsed !== undefined ? { collapsed: s.collapsed } : {}), ...(s.cutoff !== undefined ? { cutoff: s.cutoff } : {}), ...(s.allocated ? { allocated: s.allocated } : {}) } : s;
   const byNs = { ...(p.byNs ?? {}) };
   const latestDone = !p.latest || (scanned !== undefined && p.latest.seq <= scanned);
