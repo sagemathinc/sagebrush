@@ -180,6 +180,29 @@ try {
       c.code === "1+1" && c.n === "1" && c.outputs[0]?.text === "[1] 2\n"),
       `${kind}: a detached reactive result is saved and exported at its code position`, v);
   }
+  for (const kind of ["otherOpening", "otherLive", "otherNone", "otherOpeningJournal", "otherLiveJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.look.state === "stale" && v.look.stale && v.look.label === "stale" && v.next === "7" && v.exported.execution_count === 8 &&
+      [v.live, v.record, v.reopened].every((c) => c.code === "1+1" && c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
+      `${kind}: a late result is shown in a notebook reopened with another interpreter or none, and the next edit keeps it`, v);
+  }
+  for (const kind of ["otherSilent", "otherSilentNone", "otherSilentJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.look.state === "stale" && v.look.stale && v.look.label === "stale" && v.look.prompt === "[8]" && v.next === "7" &&
+      [v.live, v.record].every((c) => c.n === "8" && !c.outputs?.length), `${kind}: a late run that printed nothing is shown stale too`, v);
+  }
+  for (const [kind, text] of [["otherRerun", ""], ["otherRerunSame", "[1] 2\n"], ["otherRerunJournal", ""]]) {
+    const v = r.late[kind];
+    check(v.copy?.outputs[0]?.text === "[1] 2\n" && v.look.state === "ok" && !v.look.stale && v.next === "7" &&
+      [v.live, v.record].every((c) => (c.outputs ?? []).map((o) => o.text).join("") === text && c.ms === 21),
+      `${kind}: run again there since, that newer run stays, the late one a copy`, v);
+  }
+  for (const kind of ["otherPosition", "otherPositionNone", "otherPositionNoneJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.look.state === "stale" && v.next === "7" && v.exported.execution_count === 1 &&
+      [v.live, v.record].every((c) => c.n === "1" && c.outputs[0]?.text === "[1] 2\n"),
+      `${kind}: a late reactive result keeps its cell's place as its count`, v);
+  }
   const lines = r.late.lines;
   check(!lines.copy && [lines.record, lines.reopened].every((c) => c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
     "a textarea normalizing CRLF preserves the executed source", lines);
@@ -210,6 +233,12 @@ try {
       check(!v.copy && both.every(([, b]) => b.code === "" && b.n === null && b.outputs.length === 0 && b.ms === 120 &&
         b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush), `${kind}: Run all clears the blank's output, count and result flags in storage and on reopen`, v);
     }
+  }
+  // (a cell run in this page, erased, then Run all: its old result goes too, whether the notebook stays open or not)
+  for (const kind of ["blankHere", "blankHereLeft", "blankHereJournal", "blankHereLeftJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && [v.record, v.reopened].every(([a, b, c]) => a.n === "8" && b.code === "" && b.n === null && b.outputs.length === 0 &&
+      c.n === "9" && c.outputs[0]?.text === "[1] 43\n"), `${kind}: Run all clears a cell run here and then erased`, v);
   }
   for (const kind of ["blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankTag", "blankRaceCount"]) {
     const v = r.late[kind], tag = kind.endsWith("Tag");
