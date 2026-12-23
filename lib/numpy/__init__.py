@@ -9293,7 +9293,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
     numbers and booleans, either byte order, C or Fortran order; and arrays
     of strings ('<Un'), read only."""
     if isinstance(file, (bytes, bytearray)):
-        data = bytes(file)
+        data = bytes(memoryview(file))
     elif hasattr(file, "read"):
         data = file.read()
     else:

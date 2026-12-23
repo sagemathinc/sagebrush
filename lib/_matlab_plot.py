@@ -1668,6 +1668,14 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     raise _m._err("%s: automatic bin edges are not supported; pass explicit edges, e.g. %s(X, linspace(min(X), max(X), n+1))" % (name, name))
 
 
+def _num_bins(v, name):
+    """a number of bins given: a positive integer"""
+    n = _f(v) if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) == 1 and _m._arr(v).dtype.kind != "c" else 0.0
+    if not (math.isfinite(n) and n >= 1 and n == math.floor(n)):
+        raise _m._err("%s: the number of bins must be a positive integer." % name)
+    return int(n)
+
+
 def _counts(data, edges):
     nb = len(edges) - 1
     c = [0.0] * nb
@@ -1696,12 +1704,12 @@ def histogram_(nargout, args):
     if len(pos) > 1:
         e = pos[1]
         if _m._numel(e) == 1:
-            nbins = int(_f(e))
+            nbins = _num_bins(e, "histogram")
         else:
             edges = _vec(e)
     for k, v in list(props.items()):
         if k.lower() == "numbins":
-            nbins = int(_f(v))
+            nbins = _num_bins(v, "histogram")
             del props[k]
         elif k.lower() == "binedges":
             edges = _vec(v)
@@ -1716,16 +1724,18 @@ def histogram_(nargout, args):
     for k, v in list(props.items()):
         if k.lower() == "normalization":
             norm = _m._text(v).lower()
+    # (N in the page's formulas is the number of elements of the input data, NaNs among them)
+    total = _m._numel(pos[0])
     if norm == "probability":
-        vals = [c / len(data) for c in vals]
+        vals = [c / total for c in vals]
     elif norm == "pdf":
-        vals = [c / (len(data) * (edges[i + 1] - edges[i])) for i, c in enumerate(vals)]
+        vals = [c / (total * (edges[i + 1] - edges[i])) for i, c in enumerate(vals)]
     elif norm == "cdf":
         acc = 0.0
         out = []
         for c in vals:
             acc += c
-            out.append(acc / len(data))
+            out.append(acc / total)
         vals = out
     elif norm == "cumcount":
         acc = 0.0
@@ -3140,7 +3150,8 @@ def get_(nargout, args):
     names = args[1]
     if type(names) is _m.Cell:
         ns = [_m._text(e) for e in names.a]
-        items = [o.mget(n) for o in objs for n in ns]
+        # (a row for each object, a column for each property, stored by columns)
+        items = [o.mget(n) for n in ns for o in objs]
         return _m.Cell(items, (len(objs), len(ns)))
     n = _m._text(names)
     if len(objs) == 1:
@@ -3488,11 +3499,11 @@ def _hc_args(args, name="histcounts"):
     X = args[0]
     data = [v for v in _vec(X) if v == v]
     rest = list(args[1:])
-    edges = nbins = None
+    edges = nbins = last = None
     if rest and not _m._istext(rest[0]):
         e = rest.pop(0)
         if _m._numel(e) == 1:
-            nbins = int(_f(e))
+            nbins = _num_bins(e, name)
         else:
             edges = _vec(e)
     opts = {}
@@ -3503,6 +3514,10 @@ def _hc_args(args, name="histcounts"):
         if k not in ("binedges", "numbins", "binlimits", "binwidth", "binmethod", "normalization"):
             raise _m._err("%s: the option '%s' is not supported in Sagebrush." % (name, _m._text(rest[i]) if k else "?"))
         opts[k] = rest[i + 1]
+        if k in ("numbins", "binwidth", "binmethod"):
+            # (of NumBins, BinWidth and BinMethod, only the last one given counts, a number of bins given by position
+            # being the first)
+            last = k
     if "binmethod" in opts and _m._text(opts["binmethod"]).lower() not in ("auto", "integers", "scott", "fd", "sturges", "sqrt"):
         raise _m._err("%s: 'BinMethod', '%s' is not supported in Sagebrush." % (name, _m._text(opts["binmethod"])))
     if "normalization" in opts and _m._text(opts["normalization"]).lower() not in ("count", "probability", "pdf", "countdensity", "cumcount", "cdf"):
@@ -3510,7 +3525,13 @@ def _hc_args(args, name="histcounts"):
     if "binedges" in opts:
         edges = _vec(opts["binedges"])
     if "numbins" in opts:
-        nbins = int(_f(opts["numbins"]))
+        nbins = _num_bins(opts["numbins"], name)
+    if last is not None:
+        for k in ("numbins", "binwidth", "binmethod"):
+            if k != last:
+                opts.pop(k, None)
+        if last != "numbins":
+            nbins = None
     method = _m._text(opts.get("binmethod", _m.Char("auto"))).lower()
     if edges is None and "binlimits" in opts:
         lo, hi = _vec(opts["binlimits"])
@@ -3555,7 +3576,8 @@ def histcounts_(nargout, args):
     data = [v for v in _vec(X) if v == v]
     N = _counts(data, edges)
     norm = _m._text(opts.get("normalization", _m.Char("count"))).lower()
-    total = float(len(data)) or 1.0
+    # (N in the page's formulas is the number of elements of the input data, NaNs among them)
+    total = float(_m._numel(X)) or 1.0
     if norm == "probability":
         N = [c / total for c in N]
     elif norm == "pdf":
@@ -3572,8 +3594,8 @@ def histcounts_(nargout, args):
     out = [row(N), row(edges)]
     if nargout >= 3:
         d = _m._dims(X)
-        b = np.array([float(_bin_of(v, edges)) for v in _vec(X)])
-        out.append(_m._box(b.reshape(tuple(reversed(d)))) if _m._numel(X) else np.zeros((0, 0)))
+        b = np.array([float(_bin_of(v, edges)) for v in _vec(X)], dtype=np.float64)
+        out.append(_m._box(b.reshape(tuple(reversed(d)))))
     return out[0] if nargout <= 1 else out[:nargout]
 
 
@@ -3602,7 +3624,7 @@ def discretize_(nargout, args):
             k = _bin_of(v, edges)
         out.append(float("nan") if k == 0 else (values[k - 1] if values is not None else float(k)))
     d = _m._dims(X)
-    Y = _m._box(np.array(out).reshape(tuple(reversed(d)))) if out else np.zeros((0, 0))
+    Y = _m._box(np.array(out, dtype=np.float64).reshape(tuple(reversed(d))))
     return [Y, np.array(edges, dtype=float).reshape((len(edges), 1))][:max(1, nargout)] if nargout >= 2 else Y
 
 
