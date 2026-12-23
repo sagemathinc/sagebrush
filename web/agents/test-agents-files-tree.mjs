@@ -194,8 +194,8 @@ try {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {}, place: { name: "testbox" },
       writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(d) { return kids(d).map(ent); },
-      async read(p) { const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; },
-      async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
+      async read(p) { if (window.__slowReadMs) await new Promise((r) => setTimeout(r, window.__slowReadMs)); const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; },
+      async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: ent(p).version } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { if (window.__slowMs) await new Promise((r) => setTimeout(r, window.__slowMs)); if (files.has(p) || dirs.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: b.slice(), v: ++gen }); tell(); return ent(p); },
       async rename() { throw new Error("no"); }, async trash(p) { const e = ent(p); for (const q of [...files.keys()]) if (q === p || q.startsWith(p + "/")) files.delete(q); for (const q of [...dirs]) if (q === p || q.startsWith(p + "/")) dirs.delete(q); tell(); return { ...e, path: "/.trash" + p }; }, async unlink() {},
@@ -296,6 +296,46 @@ try {
     a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
     return { lit, types: [...dt.types], text: dt.getData('text/plain') };
   })()`);
+  // ---- a folder's move stopped partway takes back only what it wrote: a file moved into that folder meanwhile stays,
+  //      so does one of its own changed there since; the same when a name it needs is taken
+  const inTree = (p) => ev(`(async () => { const L = ${REG}, out = []; const walk = async (d) => { for (const e of await L.list(d)) { if (e.kind === "folder") await walk(e.path); else out.push(e.path); } }; if (!("missing" in (await L.versions([${JSON.stringify(p)}]))[0])) { out.push(${JSON.stringify(p + "/")}); await walk(${JSON.stringify(p)}); } return out.sort(); })()`);
+  const textOf = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
+  const onMachine = (p, n) => ev(`(async () => { const L = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); await L["mk" + "dir"](${JSON.stringify(p)}); for (let i = 0; i < ${n}; i++) await L.create(${JSON.stringify(p)} + "/f" + i + (i === 1 ? ".ipynb" : ".txt"), new TextEncoder().encode(i === 1 ? JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [] }) : "f" + i)); return true; })()`);
+  const thereStill = (p) => ev(`[...window.__testLoc.files.keys()].filter((x) => x.startsWith(${JSON.stringify(p + "/")})).length`);
+  const moveHere = async (p, ms) => {
+    await until(`!!${row(p, "machine:test")}`, 10000);
+    await focusRow(row(p, "machine:test"));
+    await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+    await ev(`(window.__slowReadMs = ${ms}, true)`);
+    await focusRow(placeRow());
+    await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+    await until(`!!document.querySelector('.ft-transfer-cancel')`, 5000);
+  };
+  const cancelled = async (name) => { await click(`document.querySelector('.ft-transfer-cancel')`); await until(`/Cancelled: ${name} stays where it was/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 15000).catch(() => {}); await ev(`(window.__slowReadMs = 0, true)`); return toastText(); };
+  const made = (p) => until(`${REG}.versions([${JSON.stringify(p)}]).then((v) => !('missing' in v[0]))`, 15000);
+  await onMachine("/slow1", 20); await make("/only.txt", "only copy");
+  await until(`!!${row("/only.txt")}`, 10000);
+  await moveHere("/slow1", 1200);
+  await made("/slow1/f0.txt"); await made("/slow1/f1.ipynb"); await until(`!!${row("/slow1")}`, 5000);
+  await drag(row("/only.txt"), row("/slow1"), false);
+  await made("/slow1/only.txt");
+  await ev(`(async () => { const L = ${REG}, r = await L.read("/slow1/f2.txt"); await L.writeIfUnchanged("/slow1/f2.txt", new TextEncoder().encode("edited there"), r.sha256); return true; })()`);
+  const t1 = await cancelled("slow1"), left1 = await inTree("/slow1");
+  ok("FT-cancel-others", left1.join() === "/slow1/,/slow1/f2.txt,/slow1/only.txt" && (await textOf("/slow1/only.txt")) === "only copy" && (await textOf("/slow1/f2.txt")) === "edited there" && (await thereStill("/slow1")) === 20 && /other files too/.test(t1), "a folder's move cancelled: a file moved into it meanwhile stays there, so does one edited there, the move's own files go, the folder is whole where it was", { left1, t1, n: await thereStill("/slow1") });
+  await onMachine("/slow2", 20);
+  await moveHere("/slow2", 1200);
+  await made("/slow2/f0.txt");
+  await ev(`${REG}.create("/slow2/f9.txt", new TextEncoder().encode("another's"))`);
+  await until(`/Not moved: f9.txt is already there/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 20000).catch(() => {});
+  const t2 = await toastText(); await ev(`(window.__slowReadMs = 0, true)`);
+  const left2 = await inTree("/slow2");
+  ok("FT-conflict-others", left2.join() === "/slow2/,/slow2/f9.txt" && (await textOf("/slow2/f9.txt")) === "another's" && (await thereStill("/slow2")) === 20 && /Not moved/.test(t2), "…a name it needs taken there meanwhile: that file stays, the move's own go", { left2, t2, n: await thereStill("/slow2") });
+  // (one of a few files, cancelled before the first is read: not moved; nothing left there)
+  await onMachine("/slow3", 2);
+  await moveHere("/slow3", 1500);
+  const t3 = await cancelled("slow3");
+  ok("FT-cancel-small", /stays where it was$/.test(t3.replace(/\s*[×✕]?\s*$/, "")) && (await thereStill("/slow3")) === 2 && (await inTree("/slow3")).length === 0, "a small folder's move cancelled as its files are read: it stays where it was, nothing is left there", { t3, n: await thereStill("/slow3"), there: await inTree("/slow3") });
+
   const d1 = await drag(row("/drag.txt"), row("/docs"), false);
   await until(`${REG}.versions(['/docs/drag.txt']).then((v) => !('missing' in v[0]))`, 10000);
   ok("FT-drop-move", !(await there("/drag.txt")) && (await text("/docs/drag.txt")) === "dragged" && d1.lit, "a file dragged onto a folder: the folder lit, the file moved there", d1);

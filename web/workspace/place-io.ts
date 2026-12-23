@@ -7,7 +7,7 @@
 //   write(etag)             writeIfUnchanged(base = etag), with the author given (an agent's change)
 //   write(create)           create (the person's own New in this browser: createByPerson, made by the person)
 //   readOut, duplicate      readOut, duplicate (where the location has them; duplicate for the person only)
-//   exists                  versions
+//   exists, versions        versions
 //   trash → undo            trash → restore (where the location can put back)
 //   rename, mkdir           rename, mkdir
 //   trashList               list(trashDir), each put back by restore
@@ -74,9 +74,10 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
     async write(path, bytes, w = {}) {
       gate(path);
       if (w.create) {
-        try { await make(path, bytes); } catch (e) { if (taken(e)) return { conflict: true }; throw e; }
+        let made: LocationEntry;
+        try { made = await make(path, bytes); } catch (e) { if (taken(e)) return { conflict: true }; throw e; }
         w.queued?.();
-        return {};
+        return { version: made.version };
       }
       // (no base given: the file as it is now is the base; not there: made)
       let base = w.etag;
@@ -96,6 +97,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       const [v] = await loc.versions([path]);
       return !!v && !("missing" in v);
     },
+    async versions(paths) { return (await loc.versions(paths)).map((v) => ("missing" in v ? null : v.version)); },
     async mkdir(path) { gate(path); await loc.mkdir(path); },
     async trash(path) {
       gate(path);
