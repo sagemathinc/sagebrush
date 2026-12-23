@@ -480,6 +480,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.
 
+`expm` in `lib/scipy/linalg.py` chooses its degree and scaling as SciPy 1.18.1's
+`scipy/linalg/src/_matfuncs_expm.c` does (Al-Mohy and Higham's algorithm of
+2009), and takes a triangular matrix's first two diagonals from the
+exponentials themselves, as it does.
+
 `lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
 validation, pairwise kernels, k-d tree construction and queries, Procrustes
 analysis and spherical interpolation (scipy/spatial/distance.py, src/,
@@ -1178,12 +1183,13 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
-`lib/matplotlib/pyplot.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
+`lib/matplotlib/_fill_between.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
 (`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
 `pts_to_midstep`), so that its polygons are matplotlib's. The changes made: rewritten for Python lists, a point's
 values not finite left out where matplotlib masks them, and strings and dates refused (no unit conversion).
-`lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorbar_bars`, `_eb_errors` and `_errorevery_mask`) follows
+`lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorevery_mask`, and `_errorbar_bars` and `_eb_errors` in
+`lib/matplotlib/_errorbar.py`) follows
 matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the errors broadcast to (2, N),
 their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
 and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
