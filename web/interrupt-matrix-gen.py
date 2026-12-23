@@ -32,6 +32,12 @@ CASES = [
     dict(id="E9n", transport="engineCall:newforms", owner="modular symbols", mode="sage", s0=6000, smin=1000, smax=200000,
          grow=dict(kind="scale", p=2), setup="from sagebrush import mf", target="_r = mf.newforms(389, 4, bound=S)",
          probe="assert len(mf.newforms(11, 2)['newforms']) == 1"),
+    # L(E, s) on balls (engine/ap/src/lfun.rs), a large conductor at 120 bits, S evaluations: the n sums poll for
+    # Stop at every term and stepping; Dokchitser's check runs on every evaluation (check="always", a new point)
+    dict(id="E12l", transport="engineCall:ec_lfun", owner="elliptic curves", mode="sage", s0=3, smin=1, smax=60,
+         grow=dict(kind="scale", p=1), setup="import _sage_ec as _ec\nfrom random import random\nE = EllipticCurve([1, -1, 0, -79, 289])",
+         target="_r = [_ec.lseries_values(E, complex(0.5, 3 + random()), 0, 120, check='always') for _ in range(S)]",
+         probe="assert EllipticCurve('37a1').lseries().dokchitser().check_functional_equation() < 1e-12"),
     # the series ops (engine/web/src/series_ops.rs): the sigma_k sieve per prime, and a power's
     # products per prime, each polled for Stop (smax: the largest sizes the ops admit, n beta <= 2^26)
     dict(id="E15s", transport="engineCall:sigma_table", owner="series ops", mode="sage", s0=1 << 17, smin=1 << 12, smax=1 << 18,

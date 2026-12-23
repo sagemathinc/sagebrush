@@ -479,3 +479,31 @@ The proof: reduction is a continuous ring map $\varphi:\mathbb{Z}[[t]]\to\mathbb
 The new rows are the same rule: $\varphi(7t)=0$ and $\varphi(7)=0$, where a series without negative powers has its constant term as its value and one with a pole has none; $3$ is a unit of $\mathbb{F}_7$ with inverse $5$; and $7t$ has the inverse $\tfrac17t^{-1}$ in $\mathbb{Q}((t))$, the ring where the two meet.
 
 Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`).
+
+## Square roots modulo n
+
+When `Mod(a, n)` has several square roots, `sqrt()` returns one of them, and Sage's choice is not documented.
+Sagebrush follows it where Sage's outputs determine it:
+
+- for $n < 12167$, the least root;
+- for $n = p^e$ with $p$ odd, write $a = p^{2k} u$ with $u$ a unit. Take $y$, the root of $u$ modulo $p^{e-k}$ lifted
+  from the least root modulo $p$, and $x = p^k y$. The answer is the lesser of $x$ and $p^e - x$.
+
+This rule agrees with Sage 10.10 on all 4,543 odd-prime-power rows compared (random rows and every non-unit
+square modulo several small prime powers). Modulo a power of 2 or a composite $n \ge 12167$, no rule fitting
+Sage's outputs was found. There Sagebrush returns the least root and Sage often another one. When a composite $n$
+gives more than $2^{12}$ combinations of roots modulo its prime powers, Sagebrush doesn't search them for the least:
+it combines the least root modulo each prime power and returns the lesser of that and its negative.
+
+For a nonsquare, `sqrt(all=True)` raises Sage's `NotImplementedError` (roots in extensions) modulo $p^e \ge 10^4$ with
+$e > 1$, as Sage does. Modulo a prime or a composite Sage raises for some moduli and returns `[]` for others;
+Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ roots. `is_square()` agrees with Sage.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Mod(3295473920, 2^32).sqrt()` | `1826622064` | `52426128` |
+| `Mod(63, 2*3^9).sqrt()` | `13647` | `525` |
+| `Mod(18, 7^4*9).sqrt()` | `6498` | `705` |
+
+The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
+its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.
