@@ -182,3 +182,52 @@ r <- tryCatch(print(s, digits = 0), error = function(e) conditionMessage(e)); r
 #-- stats-sum-frame-digits-zero
 d <- data.frame(x = c(1.23456, 700))
 r <- tryCatch(summary(d, digits = 0), error = function(e) conditionMessage(e)); r
+#-- stats-sum-digits-tiny
+print(summary(1e-305), digits = 2)
+print(summary(1e-305), digits = c(2, 2))
+format(summary(1e-305), digits = 2)
+format(summary(1e-305), digits = c(p = 2))
+format(summary(c(3e-306, 1e-305)), digits = c(4, 2))
+#-- stats-sum-print-digits-large
+print(summary(1:3), digits = c(2, Inf))
+print(summary(1:3), digits = c(2, 1e10))
+print(summary(1:3), digits = c(2L, 2147483644L))
+print(summary(Inf), digits = c(2, NA))
+print(summary(c(123456.789, NA, 2)), digits = c(3, 1e10))
+#-- stats-sum-print-digits-unread
+print(summary(as.difftime(1:3, units = "days")), digits = NULL)
+print(summary("a"), digits = c("2", "3"))
+print(summary(c(TRUE, NA)), digits = c("2", "3"))
+summary(data.frame(d = as.Date("2021-01-01")), digits = 0)
+summary(data.frame(d = as.Date("2021-01-01")), digits = 23)
+summary(data.frame(), digits = 0)
+#-- stats-sum-print-digits-own-format
+format.table <- function(x, ...) "mine"
+format.summaryDefault <- function(x, ...) "mine"
+print(summary(1:3), digits = c(2, 3))
+#-- stats-sum-print-digits-fraction
+print(summary(1:3), digits = 2.5)
+print(summary(c(1e-7, 1)), digits = c(2, 2))
+print(summary(c(0.123456, 1)), digits = c(3.7, 4))
+summary(data.frame(x = c(0.123456, 1)), digits = 3.7)
+#-- stats-sum-print-digits-fraction-refused
+print(summary(c(1e-7, 1)), digits = c(2.5, 4))
+#-- stats-sum-print-digits-fraction-one
+print(summary(c(1e-7, 1)), digits = 2.5)
+#-- stats-sum-frame-digits-fraction
+summary(data.frame(x = c(1e-7, 1)), digits = 2.5)
+#-- stats-sum-print-digits-own-print
+print.summaryDefault <- function(x, ...) cat("mine\n")
+tryCatch(print(summary(1:3), digits = NULL), error = function(e) conditionMessage(e))
+#-- stats-sum-print-digits-factor
+suppressWarnings(print(summary(1:3), digits = factor(3)))
+#-- stats-sum-frame-digits-factor
+suppressWarnings(summary(data.frame(x = 1:3), digits = factor(2)))
+#-- stats-sum-digits-integer-limit
+suppressWarnings(format(summary(1:3), digits = c(2L, 2147483644L)))
+#-- stats-sum-digits-integer-below-limit
+format(summary(1:3), digits = c(2L, 2147483643L))
+#-- stats-sum-digits-zeros-several
+suppressWarnings(format(summary(c(0, Inf)), digits = c(2, 4)))
+#-- stats-sum-digits-named-huge
+tryCatch(suppressWarnings(format(summary(1:3), digits = c(a = 1e10))), error = function(e) conditionMessage(e))

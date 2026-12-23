@@ -209,6 +209,96 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"invalid value 0 for 'digits' argument\"\n"
+  },
+  {
+   "id": "stats-sum-digits-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 1e-305  1e-305  1e-305  1e-305  1e-305  1e-305 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 1e-305  1e-305  1e-305  1e-305  1e-305  1e-305 \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n\"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n\"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \"1e-305\" \n       Min.     1st Qu.      Median        Mean     3rd Qu.        Max. \n\"3.00e-306\" \"4.75e-306\" \"6.50e-306\" \"6.50e-306\" \"8.25e-306\" \"1.00e-305\" \n"
+  },
+  {
+   "id": "stats-sum-print-digits-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    Inf     Inf     Inf     Inf     Inf     Inf \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      2   30866   61729   61729   92593  123457       1 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-unread",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Length     Class      Mode \n        1 character character \n   Mode    TRUE    NA's \nlogical       1       1 \n       d             \n Min.   :2021-01-01  \n 1st Qu.:2021-01-01  \n Median :2021-01-01  \n Mean   :2021-01-01  \n 3rd Qu.:2021-01-01  \n Max.   :2021-01-01  \n       d             \n Min.   :2021-01-01  \n 1st Qu.:2021-01-01  \n Median :2021-01-01  \n Mean   :2021-01-01  \n 3rd Qu.:2021-01-01  \n Max.   :2021-01-01  \n< table of extent 0 x 0 >\n"
+  },
+  {
+   "id": "stats-sum-print-digits-own-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   0.00    0.25    0.50    0.50    0.75    1.00 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  0.123   0.343   0.562   0.562   0.781   1.000 \n       x        \n Min.   :0.123  \n 1st Qu.:0.343  \n Median :0.562  \n Mean   :0.562  \n 3rd Qu.:0.781  \n Max.   :1.000  \n"
+  },
+  {
+   "id": "stats-sum-print-digits-fraction-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n1.0e-07 2.5e-01 5.0e-01 5.0e-01 7.5e-01 1.0e+00 \n"
+  },
+  {
+   "id": "stats-sum-print-digits-fraction-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n1.0e-07 2.5e-01 5.0e-01 5.0e-01 7.5e-01 1.0e+00 \n"
+  },
+  {
+   "id": "stats-sum-frame-digits-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x          \n Min.   :1.0e-07  \n 1st Qu.:2.5e-01  \n Median :5.0e-01  \n Mean   :5.0e-01  \n 3rd Qu.:7.5e-01  \n Max.   :1.0e+00  \n"
+  },
+  {
+   "id": "stats-sum-print-digits-own-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "stats-sum-print-digits-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n"
+  },
+  {
+   "id": "stats-sum-frame-digits-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x     \n Min.   :NA  \n 1st Qu.:NA  \n Median :NA  \n Mean   :NA  \n 3rd Qu.:NA  \n Max.   :NA  \n"
+  },
+  {
+   "id": "stats-sum-digits-integer-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\" \n"
+  },
+  {
+   "id": "stats-sum-digits-integer-below-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"1.0\"   \"1.5\"   \"2.0\"   \"2.0\"   \"2.5\"   \"3.0\" \n"
+  },
+  {
+   "id": "stats-sum-digits-zeros-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"  0\"   \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\"   \"Inf\" \n"
+  },
+  {
+   "id": "stats-sum-digits-named-huge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid value -2147483648 for 'digits' argument\"\n"
   }
  ],
  "file": "rill-tests/stats/test_6.R",
