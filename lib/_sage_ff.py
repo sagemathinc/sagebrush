@@ -5050,6 +5050,9 @@ class Polynomial_ff:
             a, c = self._pair(b, "+")
         except TypeError:
             c = None
+        if resultant and c is not None and a._ring is not self._ring and isinstance(self._ring._base, FiniteField_ext):
+            # (over an extension field Sage only coerces into self's own ring)
+            c = None
         if c is None:
             theirs = repr(type(b)) if b is None or isinstance(b, str) else _parent_name(b)
             if resultant and isinstance(self._ring._base, FiniteField_ext):
@@ -6107,7 +6110,12 @@ class Polynomial_ff:
         # Field form of the Ducos recurrence (engine/arith zpoly).
         # For a drop from n to k, retain S_(n-1) and, across a gap,
         # S_k. Only the intervening indices vanish.
-        need = 4096 + (m + n + count) * (256 + 64 * int(B.degree()))
+        # (a finite or number field's element has its degree's worth of coefficients; AA's and QQbar's fields have none)
+        try:
+            d = int(B.absolute_degree() if hasattr(B, "absolute_degree") else B.degree())
+        except (AttributeError, NotImplementedError):
+            d = 1
+        need = 4096 + (m + n + count) * (256 + 64 * d)
         if need > limit:
             raise _memguard.memory_guard("Polynomial subresultants", need, limit, "one polynomial computation")
         l = g.leading_coefficient()

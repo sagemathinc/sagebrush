@@ -187,6 +187,11 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: Polynomial_ff.subresultants :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "a field without a degree counts as degree 1 in the memory estimate; refuses nothing"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.subresultants :: if need > limit: #0": {
   "class": "2",
   "disposition": {
