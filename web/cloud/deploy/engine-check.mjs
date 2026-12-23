@@ -9,7 +9,8 @@
 //     AFTER the deploy (ported from cloud-deploy-v3r3.sh's engine check, DEPLOY-CLOUD-1): the same, and the site's
 //     latest.json names this engine.  That's a static file of the version just deployed, which a Cloudflare location may
 //     answer from the version before for a while (run 51143732018: 5 s after "Deploy complete", then rolled back): read
-//     again every 5 s, up to 2 minutes.  Nothing else here waits: the engine was there before the deploy.
+//     again every 5 s, up to 2 minutes, by when the last read has ended too.  Nothing else here waits: the engine was
+//     there before the deploy.
 // 8 requests at a time.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -26,17 +27,18 @@ export async function engineProblems(site, man, { latest = true, fetchImpl = fet
   if (typeof id !== "string" || !/^[0-9a-f]{20}$/.test(id)) return [`the local manifest has no engine id: ${id}`];
   const get = (path, ms = 60_000) => fetchImpl(`${site}${path}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(ms) });
   if (latest) {
-    const read = () => get("/engine/latest.json", 15_000).then((r) => r.json()).catch(() => null);
-    // (a monotonic clock by default; at most waitMs/pollMs further reads whatever the clock says, each started only when
-    //  it should end by waitMs, at the last read's duration)
+    const read = (ms) => get("/engine/latest.json", ms).then((r) => r.json()).catch(() => null);
+    // (a monotonic clock by default; at most waitMs/pollMs further reads whatever the clock says, each cut off at waitMs)
     const t0 = now(), waited = () => Math.max(0, now() - t0);
-    let l = await read(), reads = 1, took = waited();
-    while (l?.id !== id && reads <= Math.floor(waitMs / pollMs) && waited() + pollMs + took <= waitMs) {
+    let l = await read(60_000), reads = 1;
+    while (l?.id !== id && reads <= Math.floor(waitMs / pollMs) && waited() + pollMs < waitMs) {
       await sleep(pollMs);
+      const left = Math.floor(waitMs - waited());
+      if (left <= 0) break;
       reads++;
-      const t = now();
-      l = await read();
-      took = Math.max(0, now() - t);
+      const again = await read(Math.min(60_000, left));
+      if (waited() > waitMs) break; // (an answer too late, whatever it is)
+      l = again;
     }
     log(`latest.json: ${l?.id === id ? "names this engine" : "still not this engine"} after ${Math.round(waited() / 1000)} s, ${reads} read${reads === 1 ? "" : "s"}`);
     if (l?.id !== id) return [`${site}/engine/latest.json names ${l?.id}, not ${id}`];

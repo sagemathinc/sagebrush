@@ -538,13 +538,22 @@ test("engine deployed: latest.json is read again until it names this engine, eve
   assert.deepEqual([r.problems, r.reads], [[], 3]);
   // (still stale at the limit: the same failure as ever, and no further than the limit)
   r = await run([stale]);
-  assert.deepEqual([r.problems, r.reads, r.t], [failure("ffffffffffffffffffff"), 25, 120000]);
-  assert.deepEqual(r.log, ["latest.json: still not this engine after 120 s, 25 reads"]);
+  assert.deepEqual([r.problems, r.reads, r.t], [failure("ffffffffffffffffffff"), 24, 115000]);
+  assert.deepEqual(r.log, ["latest.json: still not this engine after 115 s, 24 reads"]);
   r = await run([down]);
-  assert.deepEqual([r.problems, r.t], [failure(undefined), 120000]);
-  // (reads that take long: none is started that would end past the limit; a clock that stands still: bounded all the same)
-  r = await run([(c) => { c.pass(15000); return stale(); }]);
-  assert.ok(r.t <= 120000 && r.reads === 6, `${r.reads} reads, ${r.t} ms`);
+  assert.deepEqual([r.problems, r.t], [failure(undefined), 115000]);
+  // (reads that take long: one slow read stops no later one, and none counts after the limit; a clock that stands
+  //  still: bounded all the same)
+  const slow = (ms, then) => (c) => { c.pass(ms); return then(); };
+  r = await run([...Array(17).fill(slow(100, stale)), slow(14900, stale), slow(100, right)]);
+  assert.deepEqual([r.problems, r.reads, r.t], [[], 19, 106700]);
+  r = await run([...Array(23).fill(slow(100, stale)), slow(14900, right)]);
+  assert.deepEqual([r.problems, r.reads], [failure("ffffffffffffffffffff"), 24]);
+  // (each read's own time limit: 60 s, or what is left)
+  const timeout = AbortSignal.timeout, limits = [];
+  AbortSignal.timeout = (ms) => { limits.push(ms); return timeout.call(AbortSignal, ms); };
+  try { r = await run([slow(50000, stale), slow(40000, stale), slow(100, right)]); } finally { AbortSignal.timeout = timeout; }
+  assert.deepEqual([r.problems, r.slept.length, limits.slice(0, 3)], [[], 2, [60000, 60000, 20000]]);
   r = await run([stale], { now: () => 0 });
   assert.equal(r.reads, 25);
   // (before the deploy, --present: not read at all)
@@ -553,35 +562,50 @@ test("engine deployed: latest.json is read again until it names this engine, eve
   assert.deepEqual([LATEST_WAIT_MS, LATEST_POLL_MS], [120000, 5000]);
 });
 
-test("smoke-dev.sh: a static file still the version before's is asked again, up to the limit for all together; the Worker's own answers once", () => {
-  // (curl and sleep stand-ins first on PATH: `stale` lines "<path> <n>": wrong for its first n reads)
-  const run = (stale, args = ["--removed"]) => {
+test("smoke-dev.sh: a static file still the version before's is read again, up to one limit for all, by when the last read has ended; the Worker's own answers once", () => {
+  // (curl and sleep stand-ins first on PATH: `stale` lines "<path> <n>": wrong for its first n reads; `cut`: a path whose
+  //  first read ends half way, as curl's --max-time ends it; `start`: the seconds bash counts from)
+  const run = (stale, args = ["--removed"], { cut = "", start = 0 } = {}) => {
     const d = mkdtempSync(join(tmpdir(), "smoke-"));
     wfs(join(d, "stale"), Object.entries(stale).map(([p, n]) => `${p} ${n}\n`).join(""));
     wfs(join(d, "curl"), `#!/bin/bash
-while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2;; -w|--max-time) shift 2;; -s) shift;; *) url=$1; shift;; esac; done
-p=/\${url#https://*/}; echo "$p" >> "$D/reads"; k=$(grep -cxF -- "$p" "$D/reads")
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2;; -w) shift 2;; --max-time) max=$2; shift 2;; -s) shift;; *) url=$1; shift;; esac; done
+p=/\${url#https://*/}; echo "$p" >> "$D/reads"; echo "$p \${max:-none}" >> "$D/max"; k=$(grep -cxF -- "$p" "$D/reads")
 n=$(awk -v p="$p" '$1 == p { print $2 }' "$D/stale")
 if [ "$k" -le "\${n:-0}" ]; then printf old > "$out"; printf 299; exit; fi
 case "$p" in /s/*) b='<!doctype html>' c=200;; /pkgset/*) b='no such package file' c=404;; /katex/*) b=katex c=200;; /icons/*) b=PNG c=200;; /api/share/me) b='sign in first' c=401;; /api/*) b='cross-site request' c=403;; *) b=none c=404;; esac
 printf '%s' "$b" > "$out"; printf '%s' "$c"
+if [ "$p" = "$CUT" ] && [ "$k" = 1 ]; then exit 28; fi
 `, { mode: 0o755 });
     wfs(join(d, "sleep"), `#!/bin/bash\necho "$1" >> "$D/slept"\n`, { mode: 0o755 });
     wfs(join(d, "slept"), "");
-    const r = spawnSync("bash", [fileURLToPath(new URL("./smoke-dev.sh", import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${d}:${process.env.PATH}`, D: d } });
+    const r = spawnSync("bash", [fileURLToPath(new URL("./smoke-dev.sh", import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${d}:${process.env.PATH}`, D: d, CUT: cut, SECONDS: String(start) } });
     const lines = (f) => readFileSync(join(d, f), "utf8").split("\n").filter(Boolean);
-    return { status: r.status, out: r.stdout, reads: (p) => lines("reads").filter((l) => l === p).length, slept: lines("slept") };
+    return { status: r.status, out: r.stdout, reads: (p) => lines("reads").filter((l) => l === p).length, slept: lines("slept"), max: (p) => lines("max").filter((l) => l.startsWith(p + " ")).map((l) => l.split(" ")[1]) };
   };
   let r = run({});
   assert.deepEqual([r.status, r.slept, r.out.match(/^smoke ok/gm).length], [0, [], 11], r.out);
   r = run({ "/katex/katex.min.css": 2, "/atlas/": 1 });
-  assert.deepEqual([r.status, r.slept, r.reads("/katex/katex.min.css"), r.reads("/atlas/")], [0, ["5", "5", "5"], 3, 2], r.out);
-  assert.match(r.out, /smoke ok: \/katex\/katex\.min\.css 200 \(read 3 times, /);
+  assert.deepEqual([r.status, r.slept, r.reads("/katex/katex.min.css"), r.reads("/atlas/")], [0, ["5", "5"], 3, 2], r.out);
+  assert.match(r.out, /smoke ok: \/katex\/katex\.min\.css 200 \(round 2, /);
+  assert.deepEqual([r.max("/katex/katex.min.css"), r.max("/api/share/me")], [["60", "60", "60"], ["none"]]);
   // (never right: failed with the same line as ever, the limit one for all)
   r = run({ "/atlas/": 999, "/icons/icon-192.png": 999 });
-  assert.deepEqual([r.status, r.slept.length, r.reads("/atlas/"), r.reads("/icons/icon-192.png")], [1, 24, 25, 1], r.out);
-  assert.match(r.out, /^SMOKE FAILED: \/atlas\/ answered 299, wanted 404 with "-": old$/m);
+  assert.deepEqual([r.status, r.slept.length, r.reads("/atlas/"), r.reads("/icons/icon-192.png")], [1, 24, 25, 25], r.out);
+  assert.match(r.out, /^SMOKE FAILED: \/atlas\/ answered 299, wanted 404 with "-": old \(still so \d+ s after the start\)$/m);
   assert.match(r.out, /FAILED: 2 smoke checks/);
+  // (near the limit: a read again gets only the seconds left; past it, none is made, and a first read still is)
+  r = run({ "/katex/katex.min.css": 1 }, [], { start: 105 });
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.max("/katex/katex.min.css")[0] === "60" && Number(r.max("/katex/katex.min.css")[1]) <= 14, r.max("/katex/katex.min.css").join());
+  r = run({ "/katex/katex.min.css": 1 }, [], { start: 115 });
+  assert.deepEqual([r.status, r.reads("/katex/katex.min.css"), r.reads("/icons/icon-192.png")], [1, 1, 1], r.out);
+  // (cut off half way: not an answer, though its status and text look right)
+  r = run({}, [], { cut: "/katex/katex.min.css" });
+  assert.deepEqual([r.status, r.reads("/katex/katex.min.css")], [0, 2], r.out);
+  assert.match(r.out, /not yet: \/katex\/katex\.min\.css answered 200 \(curl exit 28\)/);
+  r = run({}, [], { cut: "/api/share/me" });
+  assert.deepEqual([r.status, r.reads("/api/share/me")], [1, 1], r.out);
   // (the Worker's own answer: asked once)
   r = run({ "/api/share/me": 1 }, []);
   assert.deepEqual([r.status, r.slept, r.reads("/api/share/me"), r.reads("/atlas/")], [1, [], 1, 0], r.out);
