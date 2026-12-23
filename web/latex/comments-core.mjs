@@ -555,7 +555,7 @@ export function merge(a, b) {
   const out = clone(a);
   keepUnknown(out, b, DOC_KEYS);
   // (the file record: a copy without one, or without its fid or path, takes the other's)
-  const rec = (x) => !!x && typeof x === "object";
+  const rec = (x) => !!x && typeof x === "object" && !Array.isArray(x);
   if (rec(b.file)) {
     if (!rec(out.file)) out.file = clone(b.file);
     else { for (const k of FILE_KEYS) if (out.file[k] == null && b.file[k] != null) out.file[k] = b.file[k]; keepUnknown(out.file, b.file, FILE_KEYS); }
