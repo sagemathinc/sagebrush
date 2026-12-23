@@ -19,6 +19,14 @@
   "owner": "engine web + finite-field matrices",
   "reason": "nmod_poly_gcd's declared peak, work and transform-length bounds, derived from the GCD_MAX_LEN cap (whose own site refuses); refuses nothing itself"
  },
+ "engine/web/src/nmod_ops.rs :: add :: max_request: GCD_MAX_REQUEST, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "Reuse the polynomial gcd transport bounds for a resultant request. Larger polynomials keep the Python algorithm."
+ },
  "engine/web/src/nmod_ops.rs :: add :: pub const DIV_MAX_LEN: usize = 1 << 15; #0": {
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
@@ -98,5 +106,18 @@
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
+ },
+ "engine/web/src/nmod_ops.rs :: add :: work: GCD_WORK + GCD_MAX_LEN as u64 * (2 * GCD_MAX_LEN as u64 + 129) + 128 * (GCD_MAX_LEN as u64 + 1), #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Declared work bound for the half-gcd, Euclidean tail and leading coefficient powers."
+ },
+ "engine/web/src/nmod_ops.rs :: poly_resultant :: let (m, a, b) = two_polys(o, \"nmod_poly_resultant\", GCD_MAX_LEN)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "Reuse the polynomial gcd transport bounds for a resultant request. Larger polynomials keep the Python algorithm."
  }
 }

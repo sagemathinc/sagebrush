@@ -89,7 +89,7 @@ def _float32(v):
 def _char(v):
     if isinstance(v, (bytes, bytearray)):
         if len(v) == 1:
-            return bytes(v)
+            return bytes(memoryview(v))
         what = "%s of length %d" % (type(v).__name__, len(v))
     elif isinstance(v, int):
         if 0 <= v < 256:

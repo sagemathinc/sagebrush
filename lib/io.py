@@ -25,8 +25,11 @@ def _bytes_like(b, flags=0):
     BytesIO's 8), or CPython's TypeError; a view that isn't C-contiguous
     (memoryview(b)[::2]) is CPython's BufferError, as its Py_buffer argument
     refuses it.  A method named tobytes is no buffer (CORR-50F-1)."""
+    if type(b) is bytes:
+        return b
     if isinstance(b, (bytes, bytearray)):
-        return bytes(b)
+        # (its contents, through memoryview: bytes(b) is what a subclass's __bytes__ gives)
+        return bytes(memoryview(b))
     # (a subclass of these with __buffer__ is an exporter, as CPython's)
     if (isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None) and _special(b, "__buffer__") is _MISSING:
         raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__)
