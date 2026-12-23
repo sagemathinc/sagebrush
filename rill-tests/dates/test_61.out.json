@@ -1,0 +1,337 @@
+{
+ "cases": [
+  {
+   "id": "times-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 58 days\nTime difference of 58 days\nTime difference of 4.142857 days\nTime differences in days\n[1]  29  NA Inf NaN\nTime difference of 29 days\nTime difference of Inf days\n[1] \"double\"\n"
+  },
+  {
+   "id": "plus-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1] 30 11\nTime differences in days\n[1] 30 11\nTime differences in days\n[1] 28  9\nTime differences in days\n[1] -28  -9\nTime differences in days\n[1] -29 -10\nTime differences in days\n[1] 29 10\nTime differences in days\n[1] NA NA\nTime differences in days\n[1] 28  9\nTime differences in days\n[1] -57 -19\n"
+  },
+  {
+   "id": "names-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in hours\n  a   b   c \n  3  NA Inf \nTime differences in hours\n  a   b   c \n1.5  NA Inf \nTime differences in hours\n  x   y   z \n1.5  NA Inf \nTime differences in hours\n  a   b   c \n2.5  NA Inf \nTime differences in hours\n   x    y    z \n-0.5   NA -Inf \nTime differences in mins\nx y \n2 4 \n"
+  },
+  {
+   "id": "same-unit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1] 2 4 6\nTime differences in days\n[1] 0 1 2\nTime differences in days\n[1]  1  0 -1\n[1] \"days\"\n[1] \"double\"\n"
+  },
+  {
+   "id": "other-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\n[1] 216000 302400\nTime differences in secs\n[1] -129600  -43200\n[1] \"secs\"\nTime difference of 604710 secs\nTime difference of 3660 secs\n"
+  },
+  {
+   "id": "zero-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "difftime of length 0\ndifftime of length 0\ndifftime of length 0\ndifftime of length 0\ndifftime of length 0\n[1] \"secs\"\ndifftime of length 0\ndifftime of length 0\ndifftime of length 0\ndifftime of length 0\ncharacter(0)\nlogical(0)\n"
+  },
+  {
+   "id": "date-plus-whole-days",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-02-02\"\n[1] \"2024-02-14\"\n[1] \"2024-01-29\"\n[1] \"2024-01-31\" \"2024-01-31\" \"2024-02-01\" \"2024-02-01\" \"2024-02-02\"\n[6] \"2024-02-02\" \"2024-02-02\"\n[1] \"2024-01-31\" \"2024-01-29\" \"2024-01-29\"\n[1] 2.3\n[1] \"2024-01-31\" \"2024-02-01\" \"2024-02-02\"\n[1] \"2024-01-31\" \"2024-02-02\"\n[1] \"2024-02-04\"\n"
+  },
+  {
+   "id": "date-plus-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           x            y \n\"1970-01-02\" \"1970-01-13\" \n[1] \"1970-01-02\" \"1970-01-03\"\n[1] NA    \"NaN\" \"Inf\"\nDate of length 0\n"
+  },
+  {
+   "id": "date-round-trip",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-01\" \"2024-02-29\"\n[1] \"2023-12-25\" \"2023-12-25\"\nTime differences in days\n[1] 1.000000 9.428571\nTime difference of 73 days\nTime difference of 118 days\n"
+  },
+  {
+   "id": "rounding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in mins\n  a   b   c   d \n -2  NA   2 Inf \nTime differences in mins\n   a    b    c    d \n-1.6   NA  2.5  Inf \nTime differences in mins\n   a    b    c    d \n-1.6   NA  2.5  Inf \nTime differences in mins\n  a   b   c   d \n -2  NA   2 Inf \nTime differences in mins\n  a   b   c   d \n -1  NA   3 Inf \nTime differences in mins\n  a   b   c   d \n -1  NA   2 Inf \nTime differences in mins\n    a     b     c     d \n1.567    NA 2.500   Inf \nTime differences in mins\n a  b  c  d \n-1 NA  1  1 \nTime difference of 2.3 days\nTime differences in days\n[1] 1.00 0.70 0.67\nTime differences in mins\n   a    b    c    d \n-1.6   NA  2.5  Inf \n"
+  },
+  {
+   "id": "compare-other-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\n[1] FALSE FALSE  TRUE\n[1] FALSE FALSE  TRUE\n[1] TRUE TRUE TRUE\n[1] FALSE  TRUE  TRUE\n[1] TRUE\n   a    b \nTRUE   NA \n"
+  },
+  {
+   "id": "compare-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] FALSE\nlogical(0)\n[1] NA\n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "units-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in hours\n  a   b   c \n 36  NA Inf \n[1] \"hours\"\nTime differences in hours\n  a   b   c \n 36  NA Inf \nTime differences in weeks\n                a                 b                 c \n0.214285714285714                NA               Inf \nTime difference of 1.5 mins\nTime difference of 90 secs\nTime difference of 0.025 hours\nTime difference of 90 secs\nTime difference of 48 hours\n"
+  },
+  {
+   "id": "as-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 5 days\nTime difference of 5 hours\n[1] \"double\"\nTime differences in mins\na b \n1 2 \nTime difference of 5 days\nTime differences in secs\n[1] 1 2 3 4\nTime difference of 5 days\n[1] \"difftime\"\n"
+  },
+  {
+   "id": "format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         a          b          c \n\"1.5 days\" \" NA days\" \"Inf days\" \n          a           b           c \n\"1.50 days\" \"  NA days\" \" Inf days\" \n                a                 b                 c \n\"       1.5 days\" \"        NA days\" \"       Inf days\" \n           a            b            c \n\"0.167 days\" \"   NA days\" \"  Inf days\" \n[1] \"  1.685185 days\" \"150.000000 days\"\n[1] \"15,000 days\" \"30,000 days\" \"45,000 days\"\n[1] \"40 secs\"\n[1] \"took 1.5 days\"\n"
+  },
+  {
+   "id": "text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.5\"               NA                  \"0.333333333333333\"\n[1] \"1.5 hours\"               \"NA hours\"               \n[3] \"0.333333333333333 hours\"\n[1] \"150000\"\ntook 1.5 hours \n1.5 hours \n"
+  },
+  {
+   "id": "c-one-unit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1] 2 6\nTime differences in days\n[1] 2 3 1 2\nTime difference of 2 days\nTime differences in days\na b \n2 2 \nTime differences in days\n  k \n2 5 \nTime differences in days\n[1]  2 NA\n[1] 3 2\n[1] 2\nTime differences in days\n[1] 2 4 6\n"
+  },
+  {
+   "id": "c-other-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\n[1] 172800  43200 129600\nTime differences in secs\n[1]  43200 129600 172800\nTime differences in secs\n[1]  43200 172800      5\nTime differences in secs\n     x     y1     y2 \n172800  43200 129600 \n[1] \"secs\"\n"
+  },
+  {
+   "id": "c-units-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     k \n\"days\" \n       \n\"days\" \n     k \n\"days\" \n[1] \"days\"\n"
+  },
+  {
+   "id": "subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 10 days\nTime difference of 18 days\nTime differences in days\n b  c \n10 18 \nTime differences in days\n b  c \n10 18 \n[1] 10\n[1] 2\nTime difference of NA days\nTime differences in days\n c  b  a \n36 20  4 \nTime differences in days\n a  b \n 2 10 \nTime difference of 18 days\n"
+  },
+  {
+   "id": "matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\nTime differences in days\n     [,1] [,2]\n[1,]    3    7\n[2,]    5    9\nTime differences in days\n     [,1] [,2]\n[1,]   -2   -6\n[2,]   -4   -8\n      [,1]  [,2]\n[1,] FALSE FALSE\n[2,]  TRUE FALSE\nTime differences in days\n     [,1] [,2]\n[1,]    4    8\n[2,]    6   10\n[1] \"2 days\" \"4 days\" \"6 days\" \"8 days\"\n[1] \"1970-01-03\" \"1970-01-05\" \"1970-01-07\" \"1970-01-09\"\nTime differences in days\n     [,1] [,2]\n[1,]  0.7  2.0\n[2,]  1.3  2.7\nTime difference of 20 days\nTime differences in hours\n     [,1] [,2]\n[1,]   48  144\n[2,]   96  192\n"
+  },
+  {
+   "id": "table-times",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n\na b \n4 2 \nTime difference of 4 days\nTime difference of 4 days\nTime differences in days\n[1] 3 4 5\n"
+  },
+  {
+   "id": "difftime-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\n[1] 345600      0\nTime difference of 0.5714286 weeks\nTime difference of Inf secs\nTime differences in hours\n[1] Inf  12\nTime difference of -Inf secs\nTime differences in days\n[1] Inf   5\n"
+  },
+  {
+   "id": "as-date-named-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA NA\n d \nNA \n"
+  },
+  {
+   "id": "seq-by-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-01\" \"2024-01-15\" \"2024-01-29\"\n[1] \"2024-01-01\" \"2024-01-02\" \"2024-01-04\" \"2024-01-05\"\n[1] \"2024-01-01\" \"2024-01-01\" \"2024-01-01\" \"2024-01-01\" \"2024-01-02\"\n[1] \"2024-01-10\" \"2024-01-07\" \"2024-01-04\" \"2024-01-01\"\n[1] 0.0 1.5 3.0\n[1] \"integer\"\n[1] \"integer\"\n"
+  },
+  {
+   "id": "incompatible-minus",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.difftime\", \"-.Date\") for \"-\" \n",
+   "stdout": "           x            y \n\"1970-01-03\" \"1969-12-24\" \n"
+  },
+  {
+   "id": "incompatible-times",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.Date\", \"*.difftime\") for \"*\" \n",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-03\" \"1970-01-07\"\n"
+  },
+  {
+   "id": "incompatible-divide",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"/.difftime\", \"Ops.Date\") for \"/\" \n",
+   "stdout": "Time differences in hours\n[1] 1 1 1\n"
+  },
+  {
+   "id": "incompatible-compare",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.Date\", \"Ops.difftime\") for \"==\" \n",
+   "stdout": "    x     y \nFALSE FALSE \n"
+  },
+  {
+   "id": "error-messages",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"both arguments of * cannot be \\\"difftime\\\" objects\"\n[1] \"second argument of / cannot be a \\\"difftime\\\" object\"\n[1] \"second argument of / cannot be a \\\"difftime\\\" object\"\n[1] \"second argument of / cannot be a \\\"difftime\\\" object\"\n[1] \"'^' not defined for \\\"difftime\\\" objects\"\n[1] \"'^' not defined for \\\"difftime\\\" objects\"\n[1] \"'%/%' not defined for \\\"difftime\\\" objects\"\n[1] \"'%%' not defined for \\\"difftime\\\" objects\"\n[1] \"'%%' not defined for \\\"difftime\\\" objects\"\n[1] \"'&' not defined for \\\"difftime\\\" objects\"\n[1] \"'|' not defined for \\\"difftime\\\" objects\"\n[1] \"unary '!' not defined for \\\"difftime\\\" objects\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"'sqrt' not defined for \\\"difftime\\\" objects\"\n[1] \"'exp' not defined for \\\"difftime\\\" objects\"\n[1] \"'log' not defined for \\\"difftime\\\" objects\"\n[1] \"'log' not defined for \\\"difftime\\\" objects\"\n[1] \"'cos' not defined for \\\"difftime\\\" objects\"\n[1] \"'cumsum' not defined for \\\"difftime\\\" objects\"\n[1] \"'prod' not defined for \\\"difftime\\\" objects\"\n"
+  },
+  {
+   "id": "error-messages-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid units specified\"\n[1] \"argument is of length zero\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"the condition has length > 1\"\n[1] \"invalid units specified\"\n[1] \"no applicable method for 'units<-' applied to an object of class \\\"c('integer', 'numeric')\\\"\"\n[1] \"no applicable method for 'units<-' applied to an object of class \\\"Date\\\"\"\n[1] \"no applicable method for 'units' applied to an object of class \\\"c('double', 'numeric')\\\"\"\n[1] \"no applicable method for 'units' applied to an object of class \\\"c('matrix', 'array', 'character')\\\"\"\n[1] \"no applicable method for 'units' applied to an object of class \\\"Date\\\"\"\n[1] \"no applicable method for 'units' applied to an object of class \\\"NULL\\\"\"\n[1] \"no applicable method for 'units' applied to an object of class \\\"list\\\"\"\nTime difference of 2 days\n"
+  },
+  {
+   "id": "error-messages-as-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"need explicit units for numeric conversion\"\n[1] \"invalid units specified\"\n[1] \"need explicit units for numeric conversion\"\n[1] \"'tim' is not character or numeric\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"argument is of length zero\"\n[1] \"the condition has length > 1\"\n[1] \"'tim' is not character or numeric\"\n[1] \"'tim' is not character or numeric\"\n[1] \"'arg' should be one of “auto”, “secs”, “mins”, “hours”, “days”, “weeks”\"\n[1] \"'arg' must be NULL or a character vector\"\n[1] \"'arg' must be of length 1\"\n"
+  },
+  {
+   "id": "as-difftime-no-units",
+   "status": 1,
+   "stderr": "Error in as.difftime(5) : need explicit units for numeric conversion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "as-difftime-bad-units",
+   "status": 1,
+   "stderr": "Error in as.difftime(x, units = \"fortnights\") : invalid units specified\nCalls: f -> as.difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unary-not",
+   "status": 1,
+   "stderr": "Error: unary '!' not defined for \"difftime\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-by-two",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(0), by = as.difftime(1:2, units = \"days\"), length.out = 3) : \n  'by' must be of length 1\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-by-na",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(0), by = as.difftime(NA_real_, units = \"days\"),  : \n  'by' is NA\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "incompatible-in-function",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(as.difftime(2, units = \"days\"), as.Date(2)) :\n  Incompatible methods (\"Ops.difftime\", \"Ops.Date\") for \"==\"\n",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "header-power",
+   "status": 1,
+   "stderr": "Error in Ops.difftime(as.difftime(2, units = \"days\"), 2) : \n  '^' not defined for \"difftime\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-times-difftime",
+   "status": 1,
+   "stderr": "Error in `*.difftime`(d, d) : \n  both arguments of * cannot be \"difftime\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-by-difftime",
+   "status": 1,
+   "stderr": "Error in `/.difftime`(2, as.difftime(2, units = \"days\")) : \n  second argument of / cannot be a \"difftime\" object\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-text-operand",
+   "status": 1,
+   "stderr": "Error in `+.default`(x, \"a\") : non-numeric argument to binary operator\nCalls: f -> Ops.difftime -> .difftime -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-sqrt",
+   "status": 1,
+   "stderr": "Error in Math.difftime(as.difftime(2, units = \"days\")) : \n  'sqrt' not defined for \"difftime\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-units-number",
+   "status": 1,
+   "stderr": "Error: no applicable method for 'units' applied to an object of class \"c('double', 'numeric')\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-units-assign",
+   "status": 1,
+   "stderr": "Error in `units<-.difftime`(`*tmp*`, value = \"foo\") : \n  invalid units specified\nCalls: units<- -> units<-.difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-c-date",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : 'tim' is not character or numeric\nCalls: c -> c.difftime -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-difftime-units",
+   "status": 1,
+   "stderr": "Error: 'arg' should be one of “auto”, “secs”, “mins”, “hours”, “days”, “weeks”\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "header-recycled-plus",
+   "status": 0,
+   "stderr": "Warning message:\nIn `+.default`(as.difftime(c(12, 36), units = \"hours\"), 1:3) :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "Time differences in hours\n[1] 13 38 15\n"
+  },
+  {
+   "id": "header-recycled-times",
+   "status": 0,
+   "stderr": "Warning message:\nlonger object length is not a multiple of shorter object length \n",
+   "stdout": "Time differences in hours\n[1] 12 72 36\n"
+  },
+  {
+   "id": "header-recycled-units",
+   "status": 0,
+   "stderr": "Warning message:\nIn `-.default`(as.difftime(c(12, 36), units = \"hours\"), as.difftime(1:3,  :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "Time differences in secs\n[1]  -43200  -43200 -216000\n"
+  },
+  {
+   "id": "header-recycled-date",
+   "status": 0,
+   "stderr": "Warning message:\nlonger object length is not a multiple of shorter object length \n",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "header-recycled-compare",
+   "status": 0,
+   "stderr": "Warning message:\nIn `<.default`(as.difftime(c(12, 36), units = \"hours\"), as.difftime(1:3,  :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "[1] TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "date-minus-factor-refused",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"*.difftime\", \"Ops.factor\") for \"*\" \n",
+   "stdout": "Time difference of 2 days\n"
+  },
+  {
+   "id": "complex-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 0+2i days\n"
+  },
+  {
+   "id": "as-difftime-text-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1.5 hours\n"
+  }
+ ],
+ "file": "rill-tests/dates/test_61.R",
+ "format": "rill-out",
+ "v": 1
+}
