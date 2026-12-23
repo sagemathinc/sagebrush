@@ -3332,6 +3332,9 @@ window.__sagebrushMystBook = () => bookAcc.mystBook();
 // files in its folder are Python's files (read when it opens; what Python
 // writes goes back there)
 let diskFile = null, diskFiles = [];
+// (the file of the notebook shown, set as it is shown, null for one kept in the browser: never that of another opened
+// while this one waited for its saves or its read)
+nb.on("attached", (s) => { diskFile = s?.disk ?? null; });
 const splitPath = (p) => { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")); return { dir: p.slice(0, i), sep: p[i] || "/", name: p.slice(i + 1) }; };
 // The computer's files, the notebook's own and the ones beside it in its folder.  The desktop app: through its own
 // commands, by a grant it made for a file the person picked in its Open or Save dialog (or the system handed it), the
@@ -3359,10 +3362,11 @@ async function bindDiskFile(o, doc = null) {
   let held = false;
   try {
     const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
-    diskFile = f;
     const store = new TextFileStore(name, () => io.readText(), (text) => io.writeText(text), name);
+    store.disk = f;
     store.saveKey = "file:" + path; // (a new store each time the file is opened: its saves still in one order)
-    if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave(); nb.detach(); current = { id: "file:" + path, kind: "file" };
+    if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave();
+      // (the notebook shown keeps its own store until the file is written and opened: a write refused loses nothing)
       // (what is shown now is what is written, whatever is opened while the file's earlier saves finish; and it is
       // read-only until the file is open: nothing typed meanwhile would be in it)
       const shown = { ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") };
@@ -3383,7 +3387,7 @@ async function openDiskFile(o) {
   try {
     nb.flush();
     if (/\.ipynb$/i.test(name)) await bindDiskFile(f);
-    else { diskFile = null; await openDocument(fromFile(name, await io.readText(), nb.mode), false, "person"); }
+    else await openDocument(fromFile(name, await io.readText(), nb.mode), false, "person");
     // the folder's files (not hidden; up to 64 MB each, 256 MB in all) for Python
     diskFiles = [];
     let total = 0;
@@ -4845,7 +4849,7 @@ fileMenu.addEventListener("click", async (e) => {
     }
     case "saveas": {
       const p = desktopApp() ? await TAURI.core.invoke("file_save_dialog", { name: fileBase() + ".ipynb" }).catch((e) => { statusEl.textContent = `not saved: ${e?.message ?? e}`; return null; }) : await TAURI.dialog.save({ defaultPath: fileBase() + ".ipynb", filters: [{ name: "Jupyter notebook", extensions: ["ipynb"] }] });
-      if (p) await bindDiskFile(p, true);
+      if (p) try { await bindDiskFile(p, true); } catch (e) { if (e?.leaving || e?.navWon) throw e; statusEl.textContent = `not saved: ${e?.message ?? e}`; }
       break;
     }
     case "print": await nb.imagesReady(); window.print(); break;

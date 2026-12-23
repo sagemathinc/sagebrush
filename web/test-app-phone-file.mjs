@@ -7,6 +7,7 @@
 // notebook's own path, and a file Python writes reaches the notebook's folder; opened again, or replaced by Save As,
 // while its saves are slow, it is what was saved last. (#1436's first page took the opened file for a grant, "undefined", on phones: every
 // read went to file_read_text.)
+// (SB_REACTIVE=0: the same with the notebook's reactivity off)
 //   bun web/build.ts && (python3 web/serve.py 8765 &) && CHROME=chromium node web/test-app-phone-file.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -62,7 +63,7 @@ try {
   const until = async (expression, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(expression).catch(() => false)) return true; await sleep(100); } return false; };
   await send("Page.enable");
   await send("Page.addScriptToEvaluateOnNewDocument", { source: TAURI });
-  await send("Page.navigate", { url });
+  await send("Page.navigate", { url: url + (process.env.SB_REACTIVE === "0" ? "?reactive=0" : "") });
 
   const opened = await until(`document.querySelector("#nbname")?.value === "doc" && [...document.querySelectorAll(".cell textarea")].some((t) => t.value.includes("print(1 + 1)"))`);
   // (the file beside it read for Python: the status line says so only until the page's next status, so the fs log)
@@ -117,6 +118,42 @@ try {
   await ev("sagebrush.notebook.saved().then(() => 1)");
   const disk = await ev(`JSON.parse(window.__phone.files.get("/phone/nb/doc.ipynb")).cells.map((c) => [c.source].flat().join(""))`);
   check(again && replaced && disk.includes("newer!") && !disk.includes("older"), "Save As over a file whose saves are still under way, another notebook opened meanwhile: the replacement is what stays and opens: " + JSON.stringify({ again, replaced, disk }));
+
+  // the same, the notebook opened meanwhile being one of another folder: what the replacement's Python writes goes to its
+  // own folder, never over the other's file of that name
+  await ev(`(() => { const p = window.__phone.files; p.set("/phone/other/c.ipynb", p.get("/phone/nb/doc.ipynb")); p.set("/phone/other/out.txt", "keep"); p.delete("/phone/nb/out.txt"); window.__TAURI__.dialog.open = async () => "/phone/other/c.ipynb"; return 1; })()`);
+  await ev("window.__hold = true"); await typeIn("slow");
+  await menu("new");
+  await until(`${title}.value !== "doc" && !${title}.readOnly && !${NBOPEN}.includes("slow")`, 15000);
+  await typeIn("open('out.txt', 'w').write('from A')");
+  await menu("saveas"); await sleep(300);
+  await menu("openfile");
+  const between = await until(`${title}.value === "c"`, 15000);
+  await ev("window.__letGo()");
+  const back = await until(`${title}.value === "doc" && !${title}.readOnly && ${NBOPEN}.some((t) => t.includes("from A"))`, 15000);
+  await allowFiles(send, ev);
+  await ev(`(document.querySelector(".cell [data-a=run]").click(), 1)`);
+  await until(`window.__phone.files.get("/phone/nb/out.txt") === "from A" || window.__phone.files.get("/phone/other/out.txt") !== "keep"`, 60000);
+  const folders = await ev(`["/phone/nb/out.txt", "/phone/other/out.txt"].map((p) => window.__phone.files.get(p) ?? null)`);
+  check(between && back && folders.join() === "from A,keep", "after that Save As, Python's files go to the folder of the notebook shown, the other folder's file as it was: " + JSON.stringify({ between, back, folders }));
+
+  // a Save As the disk refuses: said, and the notebook shown goes on being saved where it was
+  await menu("new");
+  await until(`${title}.value !== "doc" && !${title}.readOnly && !${NBOPEN}.some((t) => t.includes("from A"))`, 15000);
+  await typeIn("before");
+  const refusal = await ev(`(async () => { const nb = sagebrush.notebook, fs = window.__TAURI__.fs, w = fs.writeTextFile, was = nb.store?.id; said = [], bar = document.querySelector("#status"), seen = new MutationObserver(() => said.push(bar.textContent)); seen.observe(bar, { childList: true, characterData: true, subtree: true }); fs.writeTextFile = async () => { throw new Error("disk full"); }; document.querySelector('[data-f="saveas"]').click(); await new Promise((r) => setTimeout(r, 1000)); fs.writeTextFile = w; return { was, now: nb.store?.id, status: said.join(" | ") }; })()`);
+  await typeIn("after");
+  const goesOn = await ev(`(async () => { const nb = sagebrush.notebook; await nb.saved(); return { locked: document.querySelector(".cell textarea").readOnly, stored: (await nb.store?.load())?.cells.map((c) => c.code) ?? null }; })()`);
+  check(refusal.was && refusal.was === refusal.now && !goesOn.locked && goesOn.stored?.includes("after") && /disk full/.test(refusal.status), "a Save As refused by the disk says so and leaves the notebook as it was, still saved: " + JSON.stringify({ refusal, goesOn }));
+
+  // a notebook kept in the browser has no folder: its Python's files never go to the last disk notebook's
+  await typeIn("open('out.txt', 'w').write('from the browser')\nprint('wrote')");
+  await allowFiles(send, ev);
+  await ev(`(document.querySelector(".cell [data-a=run]").click(), 1)`);
+  const ran = await until(`document.querySelector(".cell .out")?.textContent.includes("wrote")`, 60000);
+  await sleep(500);
+  const beside = await ev(`window.__phone.files.get("/phone/nb/out.txt")`);
+  check(ran && beside === "from A", "a browser notebook's Python files don't go to the folder of the disk notebook shown before: " + JSON.stringify({ ran, beside }));
 
   const fails = results.filter(([ok]) => !ok);
   console.log(fails.length ? `FAIL: ${fails.length} of ${results.length} checks` : `ok: a phone's notebook opened and saved by its path, ${results.length} checks`);
