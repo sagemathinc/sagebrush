@@ -180,6 +180,11 @@
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
  },
+ "lib/_magma.py :: Max :: _no_matrices(\"Max\", args) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Max is an intrinsic's name, in its refusal of matrices, not a cap"
+ },
  "lib/_magma.py :: MaximalOrder :: return _field(K, \"MaximalOrder\")._maximal_order() #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -401,6 +406,16 @@
   "owner": "Magma compatibility/runtime memory"
  },
  "lib/_magma.py :: _admit_field_cat :: e = _memory_error(_memguard.memory_guard(what, need, allow, \"one collection\", fixed=_COLLECT_MAX == 10 ** 6)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _admit_matrix_lifts :: if count * rows * cols > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
    "2": {
