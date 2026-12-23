@@ -23,12 +23,13 @@
 // Also copies LICENSE-Artistic-2.0.txt (Cremona's ecdata) into the packages
 // that bundle the data.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { plotlyNotice } from "./plotly-notices.mjs";
+import { AGENTS_NOTICES, agentsOnly } from "./agents-notices.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const check = process.argv.includes("--check");
@@ -218,16 +219,11 @@ function webSection() {
   const depsText = readFileSync(join(root, "web", "js-dependencies.json"), "utf8");
   const hash = createHash("sha256").update(depsText).digest("hex").slice(0, 16);
   const deps = JSON.parse(depsText).packages;
-  const out = ["== JavaScript packages in the notebook page's bundles (" + deps.length + ") ==", "", `(from web/js-dependencies.json ${hash})`, ""];
-  const texts = [];
-  for (const d of deps) {
-    checkLicense(`${d.name} ${d.version}`, d.license);
-    const dir = join(root, d.path);
-    const files = readdirSync(dir).filter((f) => LICENSE_FILE.test(f)).sort();
-    if (!files.length) throw new Error(`${d.name} ${d.version}: no license file in ${d.path}`);
-    out.push(`${d.name} ${d.version}: ${d.license} (in ${d.in.join(", ")})${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}`);
-    for (const f of files) texts.push(["-".repeat(72), `${d.name} ${d.version} (${f})`, "-".repeat(72), "", readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
-  }
+  // (the packages only the Agents page's own chunks contain: a section of their own, last, which the engine worker's
+  //  copy of these notices leaves out: scripts/agents-notices.mjs)
+  const pageDeps = deps.filter((d) => !agentsOnly(d)), agentDeps = deps.filter(agentsOnly);
+  const out = ["== JavaScript packages in the notebook page's bundles (" + pageDeps.length + ") ==", "", `(from web/js-dependencies.json ${hash})`, ""];
+  out.push(...packageNotices(pageDeps));
   // KaTeX's fonts carry their own license (not KaTeX's MIT): from their name tables
   const katex = deps.find((d) => d.name === "katex");
   const fonts = new Map();
@@ -239,12 +235,39 @@ function webSection() {
       (fonts.get(key) ?? fonts.set(key, []).get(key)).push(f.replace(/\.ttf$/, ""));
     }
   }
-  out.push("", ...texts.flat());
   if (fonts.size) {
     out.push("== KaTeX's fonts (SIL Open Font License 1.1) ==", "");
     for (const [notice, names] of fonts) out.push("Fonts: " + names.join(", "), "", notice, "");
     out.push("-".repeat(72), "SIL Open Font License, Version 1.1", "-".repeat(72), "", readFileSync(join(root, "LICENSES", "OFL-1.1.txt"), "utf8").trim(), "");
   }
+  if (agentDeps.length) out.push(`${AGENTS_NOTICES} (${agentDeps.length}) ==`, "", ...packageNotices(agentDeps));
+  return out;
+}
+
+// Each package's line, then their license texts.
+function packageNotices(deps) {
+  const out = [];
+  const texts = [];
+  for (const d of deps) {
+    checkLicense(`${d.name} ${d.version}`, d.license);
+    const dir = join(root, d.path);
+    const files = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && LICENSE_FILE.test(e.name)).map((e) => e.name).sort();
+    // (a package that ships no license file (the Pi packages): an MIT one gets the standard MIT text with its
+    //  package.json author, as a crate without one does above; any other license still fails)
+    const standard = !files.length && /^MIT$/.test(String(d.license ?? "").trim());
+    if (!files.length && !standard) throw new Error(`${d.name} ${d.version}: no license file in ${d.path}`);
+    out.push(`${d.name} ${d.version}: ${d.license} (in ${d.in.join(", ")})${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}${standard ? " [no license file in the package: the standard MIT text, with its author]" : ""}`);
+    for (const f of files) texts.push(["-".repeat(72), `${d.name} ${d.version} (${f})`, "-".repeat(72), "", readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
+    if (standard) {
+      const a = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).author;
+      const owner = (typeof a === "string" ? a : a?.name) || `the ${d.name} authors`;
+      texts.push(["-".repeat(72), `${d.name} ${d.version} (MIT, standard text)`, "-".repeat(72), "", MIT_TEXT.replace("%AUTHORS%", owner), ""]);
+    }
+    // (the notices a package carries for code it bundles itself: its THIRD_PARTY_NOTICES folder's files)
+    const tp = join(dir, "THIRD_PARTY_NOTICES");
+    if (existsSync(tp) && statSync(tp).isDirectory()) for (const f of readdirSync(tp).sort()) texts.push(["-".repeat(72), `${d.name} ${d.version} (THIRD_PARTY_NOTICES/${f})`, "-".repeat(72), "", readFileSync(join(tp, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
+  }
+  out.push("", ...texts.flat());
   return out;
 }
 

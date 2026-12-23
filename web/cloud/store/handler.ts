@@ -17,6 +17,7 @@ import {
 } from "./auth.ts";
 import { decideDelete, decideWrite, isLegacyPrefix, validKey } from "./policy.ts";
 import { RateLimiter, Usage, utcDay } from "./usage.ts";
+import { MemLedgers, type Ledger } from "./ledger.ts";
 
 export interface Env {
   /** base64url of 32 random bytes: signs every token and owner key */
@@ -32,6 +33,8 @@ export interface Env {
   /** more admin keys, one per hub, each with its id: "id:base64url,id:base64url" (SBAdmin <id>:<signature>) */
   ADMIN_KEYS?: string;
   backend: Backend;
+  /** a volume's ledger (ledger.ts); default: in this process, in memory (tests) */
+  ledger?: (bucket: string, volume: string) => Ledger;
   /** where the store keeps its own records (_sb/...); default "sb" */
   META_BUCKET?: string;
   /** the path the store is mounted at, e.g. "/sb-store" (requests may arrive with or without it) */
@@ -66,7 +69,14 @@ const conf = (env: Env) => ({
   mintPerMin: num(env.MINT_PER_MIN, 120),
 });
 
-interface State { usage: Usage; rl: RateLimiter; ring: Keyring; lastFlush: number }
+interface State {
+  usage: Usage; rl: RateLimiter; ring: Keyring; lastFlush: number; ledger: (bucket: string, volume: string) => Ledger;
+  /** each volume's epoch, as last read from its ledger, for reads (at most EPOCH_CACHE_MS old) */
+  epochs: Map<string, { epoch: number; at: number }>;
+}
+
+/** How long a read may rely on a volume's epoch as last read: a new epoch refuses old tokens' reads within this. */
+export const EPOCH_CACHE_MS = 5000;
 
 function keyring(env: Env): Keyring {
   const key = (v: string, name: string) => {
@@ -89,7 +99,12 @@ function state(env: Env): State {
   let s = states.get(env);
   if (!s) {
     const now = env.now ?? Date.now;
-    s = { usage: new Usage(env.backend, env.META_BUCKET ?? DEFAULT_BUCKET, now), rl: new RateLimiter(now), ring: keyring(env), lastFlush: now() };
+    const mem = env.ledger ? null : new MemLedgers(now);
+    s = {
+      usage: new Usage(env.backend, env.META_BUCKET ?? DEFAULT_BUCKET, now), rl: new RateLimiter(now), ring: keyring(env), lastFlush: now(),
+      ledger: env.ledger ?? ((b, v) => mem!.for(b, v)),
+      epochs: new Map(),
+    };
     states.set(env, s);
   }
   return s;
@@ -170,6 +185,7 @@ async function route(req: Request, env: Env, ctx: Ctx, st: State): Promise<Respo
   if (path === "/s3" || path.startsWith("/s3/")) return s3(req, env, st, u, path, fwd);
   if (path === "/v1/volumes" && req.method === "POST") return createVolume(req, env, st, ip, publicUrl);
   if (path === "/v1/owner-key" && req.method === "POST") return reissueOwnerKey(req, env, st);
+  if (path === "/v1/epoch" && req.method === "POST") return bumpEpoch(req, env, st);
   if (path === "/v1/tokens" && req.method === "POST") return mint(req, env, st, publicUrl);
   if (path === "/v1/usage" && req.method === "GET") return usage(req, env, st, u);
   if (path === "/" || path === "/v1/health") return jsonResp({ ok: true, service: "sb-store" });
@@ -184,6 +200,35 @@ export function ipKey(ip: string): string {
   const h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
   const groups = full.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
   return groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
+/**
+ * A body made to be exactly `size` bytes: longer fails as it streams, shorter at its end, and on Workers it goes out as
+ * a FixedLengthStream (its length known to R2). `wrong()` says whether it failed that way.
+ */
+export function exactLength(body: ReadableStream<Uint8Array> | null, size: number, deadline = Infinity, now: () => number = Date.now): { body: ReadableStream<Uint8Array> | null; wrong: () => boolean } {
+  if (!body) return { body: null, wrong: () => false };
+  let n = 0, bad = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const counted = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    // (a write still arriving at its reservation's deadline is cut off: the ledger may settle it as absent after that)
+    start(ctl) {
+      if (deadline !== Infinity) {
+        timer = setTimeout(() => { bad = true; ctl.error(new BadBody("RequestTimeout", "the upload took too long; send it again")); }, Math.max(0, deadline - now()));
+      }
+    },
+    transform(chunk, ctl) {
+      n += chunk.length;
+      if (n > size) { bad = true; ctl.error(new BadBody("IncompleteBody", "the body is longer than its Content-Length")); return; }
+      ctl.enqueue(chunk);
+    },
+    flush(ctl) {
+      clearTimeout(timer);
+      if (n !== size) { bad = true; ctl.error(new BadBody("IncompleteBody", `the body has ${n} bytes, not its Content-Length ${size}`)); }
+    },
+  }));
+  const FLS = (globalThis as { FixedLengthStream?: new (n: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
+  return { body: FLS ? counted.pipeThrough(new FLS(size)) : counted, wrong: () => bad };
 }
 
 /** A request's body, read up to `max` bytes (a longer one, declared or sent, is refused before more is read). */
@@ -263,6 +308,20 @@ async function createVolume(req: Request, env: Env, st: State, ip: string, publi
   const put = await env.backend.put(env.META_BUCKET ?? DEFAULT_BUCKET, `_sb/volumes/${volume}.json`, rec, { size: rec.length, ifNoneMatch: true, contentType: "application/json" });
   if (!put.ok) return jsonErr(500, "InternalError", "volume id collision; try again");
   return jsonResp({ volume, ...(withOwnerKey ? { ownerKey: await ownerKeyFor(st.ring.current.key, volume) } : {}), endpoint: publicUrl + "/s3", bucket: DEFAULT_BUCKET, region: "auto" });
+}
+
+/** The admin starts a volume's new epoch: every token minted before it writes and deletes nothing from now on. */
+async function bumpEpoch(req: Request, env: Env, st: State): Promise<Response> {
+  const raw = await readCapped(req, 65536);
+  const bad = await checkAdmin(req, env, "sb-admin-epoch", raw);
+  if (bad) return bad;
+  let b: any;
+  try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { return jsonErr(400, "InvalidArgument", "body is not JSON"); }
+  const volume = b?.volume, bucket = b?.bucket ?? DEFAULT_BUCKET;
+  if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
+  if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(bucket) || (env.backend.hasBucket && !env.backend.hasBucket(bucket))) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
+  const epoch = await st.ledger(bucket, volume).fence();
+  return jsonResp({ volume, bucket, epoch });
 }
 
 /** The admin re-issues a volume's owner key under the current store key (after a rotation). */
@@ -345,6 +404,8 @@ async function mint(req: Request, env: Env, st: State, publicUrl: string): Promi
   if (b.host) claims.h = b64uEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(b.host))).subarray(0, 6));
   if (b.role) claims.r = b.role;
   if (bucket !== DEFAULT_BUCKET) claims.b = bucket;
+  const epoch = (await st.ledger(bucket, volume).state()).epoch;
+  if (epoch > 0) claims.n = epoch;
   if (prefixes.length !== 1 || prefixes[0] !== volumePrefix(volume)) claims.p = prefixes;
   const t = await mintToken(st.ring, claims);
   return jsonResp({ ...t, endpoint: publicUrl + "/s3", bucket, region: "auto", prefix: prefixes[0], prefixes, expires, ...(b.role ? { role: b.role } : {}) });
@@ -360,7 +421,8 @@ async function usage(req: Request, env: Env, st: State, u: URL): Promise<Respons
   if (!who.admin && bucket !== DEFAULT_BUCKET) return jsonErr(403, "AccessDenied", "an owner sees its own bucket's usage only");
   const c = conf(env);
   const rec = await st.usage.day(bucket, volume, day);
-  return jsonResp({ volume, bucket, day, ...rec, stored: await st.usage.stored(bucket, volume), quota: { bytes: c.quotaBytes, objects: c.quotaObjects } });
+  const l = await st.ledger(bucket, volume).state();
+  return jsonResp({ volume, bucket, day, ...rec, stored: { bytes: l.bytes, objects: l.objects, outstanding: l.outstanding }, epoch: l.epoch, quota: { bytes: c.quotaBytes, objects: c.quotaObjects } });
 }
 
 // ---------- the S3 endpoint ----------
@@ -448,11 +510,28 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
   const scoped = (k: string) => prefixes.find((p) => k.startsWith(p));
   const count = (cls: "A" | "B", d?: { added?: number; removed?: number; objects?: number }) => st.usage.count(bucket, vol, claims.r, cls, d);
 
+  // (reads are fenced too: a token from before the volume's epoch reads nothing, within EPOCH_CACHE_MS of the new epoch)
+  const readable = async () => {
+    const id = `${bucket}/${vol}`, now = (env.now ?? Date.now)();
+    let e = st.epochs.get(id);
+    if (!e || now - e.at > EPOCH_CACHE_MS) {
+      e = { epoch: await st.ledger(bucket, vol).epoch(), at: now };
+      if (st.epochs.size > 10_000) st.epochs.clear();
+      st.epochs.set(id, e);
+    }
+    return (claims.n ?? 0) >= e.epoch;
+  };
+  const fenced = () => s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
+
   if (!key) {
     if (method === "HEAD") return new Response(null, { status: 200 });
-    if (method === "GET" && q.get("list-type") === "2") return list(env, q, bucket, scoped, count);
+    if (method === "GET" && q.get("list-type") === "2") return (await readable()) ? list(env, q, bucket, scoped, count) : fenced();
     if (method === "GET") return s3Error(501, "NotImplemented", "ListObjectsV2 (list-type=2) only", method);
-    if (method === "POST" && q.has("delete")) return deleteObjects(req, env, claims, bucket, scoped, count, payloadHash);
+    if (method === "POST" && q.has("delete")) {
+      const led = st.ledger(bucket, vol);
+      if (!(await led.current(claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
+      return deleteObjects(req, env, claims, bucket, scoped, count, payloadHash, led);
+    }
     return s3Error(405, "MethodNotAllowed", "not on the bucket", method);
   }
   if (!validKey(key)) return s3Error(400, "InvalidArgument", "the key has an empty, . or .. segment, or control characters", method);
@@ -465,6 +544,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
   const rel = key.slice(prefix.length);
 
   if (method === "GET" || method === "HEAD") {
+    if (!(await readable())) return fenced();
     count("B");
     return read(req, env, bucket, key, method);
   }
@@ -485,24 +565,48 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     if (/^[0-9a-f]{64}$/.test(payloadHash)) sha256 = payloadHash;
     else if (payloadHash.startsWith("STREAMING-")) return s3Error(501, "NotImplemented", "aws-chunked uploads aren't supported", method);
     else if (payloadHash !== "UNSIGNED-PAYLOAD") return s3Error(400, "InvalidArgument", "x-amz-content-sha256: a hex SHA-256 or UNSIGNED-PAYLOAD", method);
-    const stored = await st.usage.stored(bucket, vol);
-    if (stored.bytes + size > c.quotaBytes) return s3Error(403, "QuotaExceeded", `the volume's quota is ${c.quotaBytes} bytes; it stores ${stored.bytes}`, method);
-    if (d.as !== "cas" && stored.objects + 1 > c.quotaObjects) return s3Error(403, "QuotaExceeded", `the volume's quota is ${c.quotaObjects} objects`, method);
-    const r = await env.backend.put(bucket, key, size ? req.body : null, {
-      size, sha256, contentType: req.headers.get("content-type") ?? undefined,
-      ...(d.as === "cas" ? { ifMatch } : d.as === "create" ? { ifNoneMatch: true } : {}),
-    });
+    // (admitted by the volume's ledger before any byte is sent: its stored bytes, every write on its way, and this one)
+    const led = st.ledger(bucket, vol);
+    const res = await led.reserve({ key, bytes: size, epoch: claims.n ?? 0, limits: { bytes: c.quotaBytes, objects: c.quotaObjects } });
+    if (!res.ok) {
+      await req.body?.cancel().catch(() => {});
+      return res.why === "epoch" ? s3Error(403, "AccessDenied", res.message, method) : s3Error(403, "QuotaExceeded", res.message, method);
+    }
+    const exact = exactLength(size ? req.body : null, size, res.deadline, env.now ?? Date.now);
+    let r;
+    try {
+      r = await env.backend.put(bucket, key, exact.body, {
+        size, sha256, contentType: req.headers.get("content-type") ?? undefined,
+        ...(d.as === "cas" ? { ifMatch } : d.as === "create" ? { ifNoneMatch: true } : {}),
+      });
+    } catch (e) {
+      // (a body that wasn't what it declared surely wasn't stored: released. Any other failure's outcome is unknown, so
+      //  the reservation stays open until the ledger's reconcile looks at the key)
+      if (e instanceof BadBody || exact.wrong()) {
+        await led.abandon(res.id).catch(() => {});
+        throw e instanceof BadBody ? e : new BadBody("IncompleteBody", "the body isn't its Content-Length");
+      }
+      throw e;
+    }
     if (!r.ok) {
+      await led.abandon(res.id).catch(() => {});
       count("A");
       return s3Error(412, "PreconditionFailed", d.as === "create" ? "the key exists (create-only)" : "the object's ETag doesn't match", method);
     }
+    // (a commit that doesn't reach the ledger is settled by its reconcile: the object is there)
+    await led.commit({ id: res.id, etag: r.etag, size: r.size, ...(claims.h ? { h: claims.h } : {}) }, key).catch(() => {});
     count("A", { added: r.size, removed: r.prevSize ?? 0, objects: r.prevSize === null ? 1 : 0 });
     return new Response(null, { status: 200, headers: { etag: quote(r.etag) } });
   }
   if (method === "DELETE") {
     const d = decideDelete(claims.m, rel, isLegacyPrefix(prefix));
     if (!d.ok) return s3Error(403, "AccessDenied", d.why, method);
+    const led = st.ledger(bucket, vol);
+    // (refused for a token from before the epoch; otherwise the key is marked to check until the delete is settled)
+    if (!(await led.deleting(key, claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
     const size = await env.backend.delete(bucket, key);
+    // (uncounted once, by the ledger's own record of its size; if this doesn't reach it, the mark settles it later)
+    await led.deleted(key).catch(() => {});
     count("A", size === null ? {} : { removed: size, objects: -1 });
     return new Response(null, { status: 204 });
   }
@@ -562,7 +666,7 @@ async function list(env: Env, q: Map<string, string>, bucket: string, scoped: (k
 }
 
 async function deleteObjects(req: Request, env: Env, claims: Claims, bucket: string, scoped: (k: string) => string | undefined,
-    count: (cls: "A" | "B", d?: { removed?: number; objects?: number }) => void, payloadHash: string): Promise<Response> {
+    count: (cls: "A" | "B", d?: { removed?: number; objects?: number }) => void, payloadHash: string, led: Ledger): Promise<Response> {
   const buf = await readCapped(req, 2 ** 20);
   if (/^[0-9a-f]{64}$/.test(payloadHash) && (await sha256hex(buf)) !== payloadHash) return s3Error(400, "XAmzContentSHA256Mismatch", "the body doesn't match x-amz-content-sha256", "POST");
   const xml = new TextDecoder().decode(buf);
@@ -574,9 +678,14 @@ async function deleteObjects(req: Request, env: Env, claims: Claims, bucket: str
     const prefix = validKey(key) ? scoped(key) : undefined;
     const d = prefix === undefined ? { ok: false as const, why: "outside this token's volume" } : decideDelete(claims.m, key.slice(prefix.length), isLegacyPrefix(prefix));
     if (!d.ok) { out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>${xmlEsc(d.why)}</Message></Error>`); continue; }
+    if (!(await led.deleting(key, claims.n ?? 0))) {
+      out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>the token predates the volume's current epoch; mint a new one</Message></Error>`);
+      continue;
+    }
     let size: number | null;
     try {
       size = await env.backend.delete(bucket, key);
+      await led.deleted(key).catch(() => {});
     } catch {
       // (one key's failure is that key's answer; the rest of the batch goes on)
       out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>InternalError</Code><Message>the delete failed; try again</Message></Error>`);
