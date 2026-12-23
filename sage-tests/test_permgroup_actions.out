@@ -46,6 +46,8 @@ a repeated point under A2: (({1, 2},), 1)
 a repeated point under a trivial subgroup: (({1, 3},), 1)
 a repeated point under a trivial stabilizer: ({1},)
 a repeated point under a trivial intersection: ({1},)
+a repeated point under a trivial commutator: [(({1},), 1), (({1},), 1), (({1},), 1)]
+a repeated point under a commutator that is not trivial: GAPError
 a repeated point under C1: GAPError
 a repeated point under a group made from no generators: GAPError
 a repeated point under a group made from the identity: GAPError

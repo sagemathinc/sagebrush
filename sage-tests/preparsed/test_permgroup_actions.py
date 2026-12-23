@@ -1,7 +1,7 @@
 # Generated from ../test_permgroup_actions.sage by Sage's preparser (run_cpython.py --regen).
 _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_2p0 = RealNumber('2.0'); _sage_const_5 = Integer(5); _sage_const_24 = Integer(24); _sage_const_9 = Integer(9); _sage_const_2p5 = RealNumber('2.5'); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_12 = Integer(12); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_11 = Integer(11); _sage_const_30 = Integer(30); _sage_const_21 = Integer(21); _sage_const_60 = Integer(60); _sage_const_31 = Integer(31); _sage_const_61 = Integer(61); _sage_const_32 = Integer(32); _sage_const_36 = Integer(36); _sage_const_51 = Integer(51)# Sage 10.10's answers: each row names what it covers.
 import sys
-sys.tracebacklimit = _sage_const_0
+sys.tracebacklimit = _sage_const_0 
 
 def row(name, evaluate):
     try:
@@ -64,6 +64,8 @@ row('a repeated point under A2', lambda: (AlternatingGroup(_sage_const_2 ).orbit
 row('a repeated point under a trivial subgroup', lambda: (S3.subgroup([]).orbit((_sage_const_3 ,_sage_const_1 ,_sage_const_3 ), action='OnSets'), S3.subgroup([]).stabilizer([_sage_const_2 ,_sage_const_2 ], action='OnSets').order()))
 row('a repeated point under a trivial stabilizer', lambda: S2.stabilizer(_sage_const_1 ).orbit((_sage_const_1 ,_sage_const_1 ), action='OnSets'))
 row('a repeated point under a trivial intersection', lambda: CyclicPermutationGroup(_sage_const_3 ).intersection(PermutationGroup([(_sage_const_1 ,_sage_const_2 )])).orbit((_sage_const_1 ,_sage_const_1 ), action='OnSets'))
+row('a repeated point under a trivial commutator', lambda: [(H.orbit((_sage_const_1 ,_sage_const_1 ), action='OnSets'), H.stabilizer([_sage_const_1 ,_sage_const_1 ], action='OnSets').order()) for H in (S2.commutator(), CyclicPermutationGroup(_sage_const_5 ).commutator(), S3.subgroup([(_sage_const_1 ,_sage_const_2 ,_sage_const_3 )]).commutator())])
+row('a repeated point under a commutator that is not trivial', lambda: S3.commutator().orbit((_sage_const_1 ,_sage_const_1 ), action='OnSets'))
 row('a repeated point under C1', lambda: CyclicPermutationGroup(_sage_const_1 ).orbit((_sage_const_1 ,_sage_const_1 ), action='OnSets'))
 row('a repeated point under a group made from no generators', lambda: PermutationGroup([]).orbit((_sage_const_1 ,_sage_const_1 ), action='OnSets'))
 row('a repeated point under a group made from the identity', lambda: PermutationGroup([()]).stabilizer([_sage_const_1 ,_sage_const_1 ], action='OnSets'))

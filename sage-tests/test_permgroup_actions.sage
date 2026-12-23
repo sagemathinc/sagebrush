@@ -63,6 +63,8 @@ row('a repeated point under A2', lambda: (AlternatingGroup(2).orbit((1,1,2), act
 row('a repeated point under a trivial subgroup', lambda: (S3.subgroup([]).orbit((3,1,3), action='OnSets'), S3.subgroup([]).stabilizer([2,2], action='OnSets').order()))
 row('a repeated point under a trivial stabilizer', lambda: S2.stabilizer(1).orbit((1,1), action='OnSets'))
 row('a repeated point under a trivial intersection', lambda: CyclicPermutationGroup(3).intersection(PermutationGroup([(1,2)])).orbit((1,1), action='OnSets'))
+row('a repeated point under a trivial commutator', lambda: [(H.orbit((1,1), action='OnSets'), H.stabilizer([1,1], action='OnSets').order()) for H in (S2.commutator(), CyclicPermutationGroup(5).commutator(), S3.subgroup([(1,2,3)]).commutator())])
+row('a repeated point under a commutator that is not trivial', lambda: S3.commutator().orbit((1,1), action='OnSets'))
 row('a repeated point under C1', lambda: CyclicPermutationGroup(1).orbit((1,1), action='OnSets'))
 row('a repeated point under a group made from no generators', lambda: PermutationGroup([]).orbit((1,1), action='OnSets'))
 row('a repeated point under a group made from the identity', lambda: PermutationGroup([()]).stabilizer([1,1], action='OnSets'))
