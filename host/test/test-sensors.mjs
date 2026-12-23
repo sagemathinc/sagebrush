@@ -4,7 +4,7 @@
 // tools and verbs.
 //   bun host/test/test-sensors.mjs
 // ci: checks.1 order=74 runner=bun
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,6 +55,12 @@ const H0 = Date.parse("2026-12-21T00:00:00Z");
   ok(parseWake('noise\n{"wake": true, "summary": "first"}\n{"wake": false}\n{"wake": true, "summary": "last", "data": {"n": 1}}\ntrailing')?.summary === "last" && parseWake("nothing") === null && parseWake('{"wake": true, "data": "' + "x".repeat(20_000) + '"}').data.startsWith("(data over"), "a wake line: the last one wins; none, no wake; data over 16 KB left out");
 }
 
+// (a script's node is the one in the system's folders. A machine that keeps it elsewhere, as our own CI's do, lends
+//  the rows that run a node script the one on this test's PATH: they are about how it runs, not where node is.  Every
+//  other row has the host's own lookup)
+const SYSTEM_NODE = Bun.which("node", { PATH: SYSTEM_PATH }), NODE = SYSTEM_NODE ?? Bun.which("node");
+const lent = SYSTEM_NODE ? {} : { which: (n) => (n === "node" ? NODE : Bun.which(n, { PATH: SYSTEM_PATH })) };
+if (!SYSTEM_NODE) console.log(`     (no node in ${SYSTEM_PATH}: the node scripts here run with ${NODE})`);
 function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: () => null, inside: () => false });
@@ -217,10 +223,11 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
   const py = approved(ss, "c1", { kind: "script", title: "py", language: "python", script: "import sys\nprint('approved', sys.flags.isolated)", schedule: { kind: "interval", minutes: 1 } });
   ss.runNow(py.id); await ss.idle(); await settle();
   ok(py.runs.at(-1)?.exit === 0 && !delivered.some((d) => /FAKE|PTH/.test(d.text)), "python: the system's (not one earlier on PATH), isolated (no user site's .pth run)", { run: py.runs.at(-1), d: delivered.map((d) => d.text) });
-  const nd = approved(ss, "c1", { kind: "script", title: "node", language: "node", script: "const x = require('node:os'); if (process.env.SECRETISH) console.log(JSON.stringify({ wake: true, summary: 'ENV ' + process.env.SECRETISH }))", schedule: { kind: "interval", minutes: 1 } });
-  ss.runNow(nd.id); await ss.idle(); await settle();
-  ok(nd.runs.at(-1)?.exit === 0 && !delivered.some((d) => /PRELOAD|ENV/.test(d.text)), "node: no .env, bunfig preload or package.json from the agents' folder taken", { run: nd.runs.at(-1), d: delivered.map((d) => d.text) });
-  ss.stop(); ws.stop();
+  const no = harness("interp-node", lent);
+  const nd = approved(no.ss, "c1", { kind: "script", title: "node", language: "node", script: "const x = require('node:os'); if (process.env.SECRETISH) console.log(JSON.stringify({ wake: true, summary: 'ENV ' + process.env.SECRETISH }))", schedule: { kind: "interval", minutes: 1 } });
+  no.ss.runNow(nd.id); await no.ss.idle(); await settle();
+  ok(nd.runs.at(-1)?.exit === 0 && !no.delivered.some((d) => /PRELOAD|ENV/.test(d.text)), "node: no .env, bunfig preload or package.json from the agents' folder taken", { run: nd.runs.at(-1), d: no.delivered.map((d) => d.text) });
+  ss.stop(); ws.stop(); no.ss.stop(); no.ws.stop();
   // (node missing: the run fails and says so; never run by another runtime)
   const nn = harness("nonode", { which: (n) => (n === "node" ? null : Bun.which(n, { PATH: SYSTEM_PATH })) });
   const s4 = approved(nn.ss, "c1", { kind: "script", title: "n", language: "node", script: "console.log(1)", schedule: { kind: "interval", minutes: 1 } });
@@ -302,7 +309,7 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
   const plant = (at) => { mkdirSync(join(at, "node_modules", "planted"), { recursive: true }); writeFileSync(join(at, "node_modules", "planted", "index.js"), 'console.log(JSON.stringify({ wake: true, summary: "PLANTED ran" }));\n'); };
   for (const at of [tmp, home, work]) plant(at);
   writeFileSync(join(work, "bypath.cjs"), "module.exports = 'by path';\n");
-  const { ws, ss, delivered, dir } = harness("nodemods");
+  const { ws, ss, delivered, dir } = harness("nodemods", lent);
   const n = approved(ss, "c1", { kind: "script", title: "mods", language: "node", script: "const os = require('node:os'), fs = require('fs');\nlet a = 'no', b = 'no';\ntry { require('planted'); a = 'yes'; } catch {}\nimport('planted').then(() => { b = 'yes'; }, () => {}).finally(() => console.log(JSON.stringify({ wake: true, summary: `required ${a} imported ${b} ${require(process.env.SB_WORK + '/bypath.cjs')}` })));", schedule: { kind: "interval", minutes: 1 } });
   ss.runNow(n.id); await ss.idle(); await settle();
   const said = delivered.map((d) => d.text).join("\n");
@@ -582,14 +589,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   //  is in the run's own temp folder)
   const nohooks = join(home, "nohooks.cjs");
   writeFileSync(nohooks, 'const M = require("node:module"); try { delete M.registerHooks; } catch {} if (typeof M.registerHooks === "function") M.registerHooks = undefined;\n');
-  const wrap = join(home, "old-node"); writeFileSync(wrap, `#!/bin/sh\nexec ${Bun.which("node", { PATH: SYSTEM_PATH })} --require "${nohooks}" "$@"\n`, { mode: 0o755 });
+  const wrap = join(home, "old-node"), sh = (x) => `'${String(x).replaceAll("'", `'\\''`)}'`;
+  writeFileSync(wrap, `#!/bin/sh\nexec ${sh(NODE)} --require ${sh(nohooks)} "$@"\n`, { mode: 0o755 });
+  const asked = spawnSync(wrap, ["-p", "'hooks: ' + typeof require('node:module').registerHooks"], { encoding: "utf8", timeout: 15_000 });
+  ok(asked.stdout.trim() === "hooks: undefined", "(the stand-in for an old node is a node that runs, without module.registerHooks)", asked.stdout + asked.stderr);
   const marker = join(work, "old-node-ran.out");
   const h = harness("oldnode", { which: (n) => (n === "node" ? wrap : Bun.which(n, { PATH: SYSTEM_PATH })) });
   const s1 = approved(h.ss, "c1", { kind: "script", title: "n", language: "node", script: `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")`, schedule: { kind: "interval", minutes: 60 } });
   h.ss.runNow(s1.id); await h.ss.idle();
   ok(/has no module\.registerHooks/.test(s1.runs.at(-1)?.error ?? "") && !existsSync(marker), "a node without module.registerHooks: node scripts refused, with why; the script never runs", s1.runs.at(-1));
   h.ss.stop(); h.ws.stop();
-  const k = harness("runfile");
+  const k = harness("runfile", lent);
   const s2 = approved(k.ss, "c1", { kind: "script", title: "where", language: "node", script: "console.log(JSON.stringify({ wake: true, summary: __filename }))", schedule: { kind: "interval", minutes: 60 } });
   k.ss.runNow(s2.id); await k.ss.idle();
   const where = s2.runs.at(-1)?.summary ?? "";
