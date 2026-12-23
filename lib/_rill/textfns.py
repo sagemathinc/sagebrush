@@ -842,7 +842,9 @@ def strsplit(sess, call, a):
             rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", fixed, perl, fold, wide=wide, share=share)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
-    stack = max([rx.stack for rx in rxs.values() if rx is not None], default=0)
+    # (Rill's own matchers each keep their states to the end)
+    stack = max([rx.stack for rx in rxs.values() if rx is not None and not rx.keeps], default=0) + sum(
+        rx.stack for rx in rxs.values() if rx is not None and rx.keeps)
     for i, s in enumerate(x.data):
         p = split[i % k]
         if s is None or p is None:
