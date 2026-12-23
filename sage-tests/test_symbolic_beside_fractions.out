@@ -1,0 +1,1400 @@
+Integer Ring
+y e*q y/(t - 1) | Symbolic Ring
+y q*e y/(t - 1) | Symbolic Ring
+y e + q y + 1/(t - 1) | Symbolic Ring
+y q - e -y + 1/(t - 1) | Symbolic Ring
+y e/q (t - 1)*y | Symbolic Ring
+y q/e 1/((t - 1)*y) | Symbolic Ring
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q y^(1/(t - 1)) | Symbolic Ring
+y v*q (y/(t - 1), 1/(t - 1)) | Vector space o
+y v/q ((t - 1)*y, t - 1) | Vector space o
+y M*q [y/(t - 1) 1/(t - 1)] | Full MatrixSpa
+t e*q t/(t - 1) | Symbolic Ring
+t q*e t/(t - 1) | Symbolic Ring
+t e + q t + 1/(t - 1) | Symbolic Ring
+t q - e -t + 1/(t - 1) | Symbolic Ring
+t e/q (t - 1)*t | Symbolic Ring
+t q/e 1/((t - 1)*t) | Symbolic Ring
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q t^(1/(t - 1)) | Symbolic Ring
+t v*q (t/(t - 1), 1/(t - 1)) | Vector space o
+t v/q ((t - 1)*t, t - 1) | Vector space o
+t M*q [t/(t - 1) 1/(t - 1)] | Full MatrixSpa
+3 e*q 3/(t - 1) | Symbolic Ring
+3 q*e 3/(t - 1) | Symbolic Ring
+3 e + q 1/(t - 1) + 3 | Symbolic Ring
+3 q - e 1/(t - 1) - 3 | Symbolic Ring
+3 e/q 3*t - 3 | Symbolic Ring
+3 q/e 1/3/(t - 1) | Symbolic Ring
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q 3^(1/(t - 1)) | Symbolic Ring
+3 v*q (3/(t - 1), 1/(t - 1)) | Vector space o
+3 v/q (3*t - 3, t - 1) | Vector space o
+3 M*q [3/(t - 1) 1/(t - 1)] | Full MatrixSpa
+0 e*q 0 | Symbolic Ring
+0 q*e 0 | Symbolic Ring
+0 e + q 1/(t - 1) | Symbolic Ring
+0 q - e 1/(t - 1) | Symbolic Ring
+0 e/q 0 | Symbolic Ring
+0 q/e ZeroDivisionError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q 0^(1/(t - 1)) | Symbolic Ring
+0 v*q (0, 1/(t - 1)) | Vector space o
+0 v/q (0, t - 1) | Vector space o
+0 M*q [        0 1/(t - 1)] | Full MatrixSpa
+1/2 e*q 1/2/(t - 1) | Symbolic Ring
+1/2 q*e 1/2/(t - 1) | Symbolic Ring
+1/2 e + q 1/(t - 1) + 1/2 | Symbolic Ring
+1/2 q - e 1/(t - 1) - 1/2 | Symbolic Ring
+1/2 e/q 1/2*t - 1/2 | Symbolic Ring
+1/2 q/e 2/(t - 1) | Symbolic Ring
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q (1/2)^(1/(t - 1)) | Symbolic Ring
+1/2 v*q (1/2/(t - 1), 1/(t - 1)) | Vector space o
+1/2 v/q (1/2*t - 1/2, t - 1) | Vector space o
+1/2 M*q [1/2/(t - 1)   1/(t - 1)] | Full MatrixSpa
+0.5 e*q 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 q*e 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 e + q 1/(t - 1) + 0.500000000000000 | Symbolic Ring
+0.5 q - e 1/(t - 1) - 0.500000000000000 | Symbolic Ring
+0.5 e/q 0.500000000000000*t - 0.500000000000000 | Symbolic Ring
+0.5 q/e 2.00000000000000/(t - 1) | Symbolic Ring
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q 0.500000000000000^(1/(t - 1)) | Symbolic Ring
+0.5 v*q (0.500000000000000/(t - 1), 1/(t - 1)) | Vector space o
+0.5 v/q (0.500000000000000*t - 0.500000000000000, t - 1) | Vector space o
+0.5 M*q [0.500000000000000/(t - 1)                 1/(t - 1)] | Full MatrixSpa
+I e*q I/(t - 1) | Symbolic Ring
+I q*e I/(t - 1) | Symbolic Ring
+I e + q 1/(t - 1) + I | Symbolic Ring
+I q - e 1/(t - 1) - I | Symbolic Ring
+I e/q I*t - I | Symbolic Ring
+I q/e -I/(t - 1) | Symbolic Ring
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q I^(1/(t - 1)) | Symbolic Ring
+I v*q (I/(t - 1), 1/(t - 1)) | Vector space o
+I v/q (I*t - I, t - 1) | Vector space o
+I M*q [I/(t - 1) 1/(t - 1)] | Full MatrixSpa
+y + t e*q (t + y)/(t - 1) | Symbolic Ring
+y + t q*e (t + y)/(t - 1) | Symbolic Ring
+y + t e + q t + y + 1/(t - 1) | Symbolic Ring
+y + t q - e -t - y + 1/(t - 1) | Symbolic Ring
+y + t e/q (t + y)*(t - 1) | Symbolic Ring
+y + t q/e 1/((t + y)*(t - 1)) | Symbolic Ring
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q (t + y)^(1/(t - 1)) | Symbolic Ring
+y + t v*q ((t + y)/(t - 1), 1/(t - 1)) | Vector space o
+y + t v/q ((t + y)*(t - 1), t - 1) | Vector space o
+y + t M*q [(t + y)/(t - 1)       1/(t - 1)] | Full MatrixSpa
+sin(y) e*q sin(y)/(t - 1) | Symbolic Ring
+sin(y) q*e sin(y)/(t - 1) | Symbolic Ring
+sin(y) e + q sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) q - e -sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) e/q (t - 1)*sin(y) | Symbolic Ring
+sin(y) q/e 1/((t - 1)*sin(y)) | Symbolic Ring
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q sin(y)^(1/(t - 1)) | Symbolic Ring
+sin(y) v*q (sin(y)/(t - 1), 1/(t - 1)) | Vector space o
+sin(y) v/q ((t - 1)*sin(y), t - 1) | Vector space o
+sin(y) M*q [sin(y)/(t - 1)      1/(t - 1)] | Full MatrixSpa
+f(y) e*q f(y)/(t - 1) | Symbolic Ring
+f(y) q*e f(y)/(t - 1) | Symbolic Ring
+f(y) e + q f(y) + 1/(t - 1) | Symbolic Ring
+f(y) q - e -f(y) + 1/(t - 1) | Symbolic Ring
+f(y) e/q (t - 1)*f(y) | Symbolic Ring
+f(y) q/e 1/((t - 1)*f(y)) | Symbolic Ring
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q f(y)^(1/(t - 1)) | Symbolic Ring
+f(y) v*q (f(y)/(t - 1), 1/(t - 1)) | Vector space o
+f(y) v/q ((t - 1)*f(y), t - 1) | Vector space o
+f(y) M*q [f(y)/(t - 1)    1/(t - 1)] | Full MatrixSpa
+Rational Field
+y e*q y/(t - 1) | Symbolic Ring
+y q*e y/(t - 1) | Symbolic Ring
+y e + q y + 1/(t - 1) | Symbolic Ring
+y q - e -y + 1/(t - 1) | Symbolic Ring
+y e/q (t - 1)*y | Symbolic Ring
+y q/e 1/((t - 1)*y) | Symbolic Ring
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q y^(1/(t - 1)) | Symbolic Ring
+y v*q (y/(t - 1), 1/(t - 1)) | Vector space o
+y v/q ((t - 1)*y, t - 1) | Vector space o
+y M*q [y/(t - 1) 1/(t - 1)] | Full MatrixSpa
+t e*q t/(t - 1) | Symbolic Ring
+t q*e t/(t - 1) | Symbolic Ring
+t e + q t + 1/(t - 1) | Symbolic Ring
+t q - e -t + 1/(t - 1) | Symbolic Ring
+t e/q (t - 1)*t | Symbolic Ring
+t q/e 1/((t - 1)*t) | Symbolic Ring
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q t^(1/(t - 1)) | Symbolic Ring
+t v*q (t/(t - 1), 1/(t - 1)) | Vector space o
+t v/q ((t - 1)*t, t - 1) | Vector space o
+t M*q [t/(t - 1) 1/(t - 1)] | Full MatrixSpa
+3 e*q 3/(t - 1) | Symbolic Ring
+3 q*e 3/(t - 1) | Symbolic Ring
+3 e + q 1/(t - 1) + 3 | Symbolic Ring
+3 q - e 1/(t - 1) - 3 | Symbolic Ring
+3 e/q 3*t - 3 | Symbolic Ring
+3 q/e 1/3/(t - 1) | Symbolic Ring
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q 3^(1/(t - 1)) | Symbolic Ring
+3 v*q (3/(t - 1), 1/(t - 1)) | Vector space o
+3 v/q (3*t - 3, t - 1) | Vector space o
+3 M*q [3/(t - 1) 1/(t - 1)] | Full MatrixSpa
+0 e*q 0 | Symbolic Ring
+0 q*e 0 | Symbolic Ring
+0 e + q 1/(t - 1) | Symbolic Ring
+0 q - e 1/(t - 1) | Symbolic Ring
+0 e/q 0 | Symbolic Ring
+0 q/e ZeroDivisionError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q 0^(1/(t - 1)) | Symbolic Ring
+0 v*q (0, 1/(t - 1)) | Vector space o
+0 v/q (0, t - 1) | Vector space o
+0 M*q [        0 1/(t - 1)] | Full MatrixSpa
+1/2 e*q 1/2/(t - 1) | Symbolic Ring
+1/2 q*e 1/2/(t - 1) | Symbolic Ring
+1/2 e + q 1/(t - 1) + 1/2 | Symbolic Ring
+1/2 q - e 1/(t - 1) - 1/2 | Symbolic Ring
+1/2 e/q 1/2*t - 1/2 | Symbolic Ring
+1/2 q/e 2/(t - 1) | Symbolic Ring
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q (1/2)^(1/(t - 1)) | Symbolic Ring
+1/2 v*q (1/2/(t - 1), 1/(t - 1)) | Vector space o
+1/2 v/q (1/2*t - 1/2, t - 1) | Vector space o
+1/2 M*q [1/2/(t - 1)   1/(t - 1)] | Full MatrixSpa
+0.5 e*q 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 q*e 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 e + q 1/(t - 1) + 0.500000000000000 | Symbolic Ring
+0.5 q - e 1/(t - 1) - 0.500000000000000 | Symbolic Ring
+0.5 e/q 0.500000000000000*t - 0.500000000000000 | Symbolic Ring
+0.5 q/e 2.00000000000000/(t - 1) | Symbolic Ring
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q 0.500000000000000^(1/(t - 1)) | Symbolic Ring
+0.5 v*q (0.500000000000000/(t - 1), 1/(t - 1)) | Vector space o
+0.5 v/q (0.500000000000000*t - 0.500000000000000, t - 1) | Vector space o
+0.5 M*q [0.500000000000000/(t - 1)                 1/(t - 1)] | Full MatrixSpa
+I e*q I/(t - 1) | Symbolic Ring
+I q*e I/(t - 1) | Symbolic Ring
+I e + q 1/(t - 1) + I | Symbolic Ring
+I q - e 1/(t - 1) - I | Symbolic Ring
+I e/q I*t - I | Symbolic Ring
+I q/e -I/(t - 1) | Symbolic Ring
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q I^(1/(t - 1)) | Symbolic Ring
+I v*q (I/(t - 1), 1/(t - 1)) | Vector space o
+I v/q (I*t - I, t - 1) | Vector space o
+I M*q [I/(t - 1) 1/(t - 1)] | Full MatrixSpa
+y + t e*q (t + y)/(t - 1) | Symbolic Ring
+y + t q*e (t + y)/(t - 1) | Symbolic Ring
+y + t e + q t + y + 1/(t - 1) | Symbolic Ring
+y + t q - e -t - y + 1/(t - 1) | Symbolic Ring
+y + t e/q (t + y)*(t - 1) | Symbolic Ring
+y + t q/e 1/((t + y)*(t - 1)) | Symbolic Ring
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q (t + y)^(1/(t - 1)) | Symbolic Ring
+y + t v*q ((t + y)/(t - 1), 1/(t - 1)) | Vector space o
+y + t v/q ((t + y)*(t - 1), t - 1) | Vector space o
+y + t M*q [(t + y)/(t - 1)       1/(t - 1)] | Full MatrixSpa
+sin(y) e*q sin(y)/(t - 1) | Symbolic Ring
+sin(y) q*e sin(y)/(t - 1) | Symbolic Ring
+sin(y) e + q sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) q - e -sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) e/q (t - 1)*sin(y) | Symbolic Ring
+sin(y) q/e 1/((t - 1)*sin(y)) | Symbolic Ring
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q sin(y)^(1/(t - 1)) | Symbolic Ring
+sin(y) v*q (sin(y)/(t - 1), 1/(t - 1)) | Vector space o
+sin(y) v/q ((t - 1)*sin(y), t - 1) | Vector space o
+sin(y) M*q [sin(y)/(t - 1)      1/(t - 1)] | Full MatrixSpa
+f(y) e*q f(y)/(t - 1) | Symbolic Ring
+f(y) q*e f(y)/(t - 1) | Symbolic Ring
+f(y) e + q f(y) + 1/(t - 1) | Symbolic Ring
+f(y) q - e -f(y) + 1/(t - 1) | Symbolic Ring
+f(y) e/q (t - 1)*f(y) | Symbolic Ring
+f(y) q/e 1/((t - 1)*f(y)) | Symbolic Ring
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q f(y)^(1/(t - 1)) | Symbolic Ring
+f(y) v*q (f(y)/(t - 1), 1/(t - 1)) | Vector space o
+f(y) v/q ((t - 1)*f(y), t - 1) | Vector space o
+f(y) M*q [f(y)/(t - 1)    1/(t - 1)] | Full MatrixSpa
+Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+y e*q y/(t - 1) | Symbolic Ring
+y q*e y/(t - 1) | Symbolic Ring
+y e + q y + 1/(t - 1) | Symbolic Ring
+y q - e -y + 1/(t - 1) | Symbolic Ring
+y e/q (t - 1)*y | Symbolic Ring
+y q/e 1/((t - 1)*y) | Symbolic Ring
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q y^(1/(t - 1)) | Symbolic Ring
+y v*q (y/(t - 1), 1/(t - 1)) | Vector space o
+y v/q ((t - 1)*y, t - 1) | Vector space o
+y M*q [y/(t - 1) 1/(t - 1)] | Full MatrixSpa
+t e*q t/(t - 1) | Symbolic Ring
+t q*e t/(t - 1) | Symbolic Ring
+t e + q t + 1/(t - 1) | Symbolic Ring
+t q - e -t + 1/(t - 1) | Symbolic Ring
+t e/q (t - 1)*t | Symbolic Ring
+t q/e 1/((t - 1)*t) | Symbolic Ring
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q t^(1/(t - 1)) | Symbolic Ring
+t v*q (t/(t - 1), 1/(t - 1)) | Vector space o
+t v/q ((t - 1)*t, t - 1) | Vector space o
+t M*q [t/(t - 1) 1/(t - 1)] | Full MatrixSpa
+3 e*q 3/(t - 1) | Symbolic Ring
+3 q*e 3/(t - 1) | Symbolic Ring
+3 e + q 1/(t - 1) + 3 | Symbolic Ring
+3 q - e 1/(t - 1) - 3 | Symbolic Ring
+3 e/q 3*t - 3 | Symbolic Ring
+3 q/e 1/3/(t - 1) | Symbolic Ring
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q 3^(1/(t - 1)) | Symbolic Ring
+3 v*q (3/(t - 1), 1/(t - 1)) | Vector space o
+3 v/q (3*t - 3, t - 1) | Vector space o
+3 M*q [3/(t - 1) 1/(t - 1)] | Full MatrixSpa
+0 e*q 0 | Symbolic Ring
+0 q*e 0 | Symbolic Ring
+0 e + q 1/(t - 1) | Symbolic Ring
+0 q - e 1/(t - 1) | Symbolic Ring
+0 e/q 0 | Symbolic Ring
+0 q/e ZeroDivisionError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q 0^(1/(t - 1)) | Symbolic Ring
+0 v*q (0, 1/(t - 1)) | Vector space o
+0 v/q (0, t - 1) | Vector space o
+0 M*q [        0 1/(t - 1)] | Full MatrixSpa
+1/2 e*q 1/2/(t - 1) | Symbolic Ring
+1/2 q*e 1/2/(t - 1) | Symbolic Ring
+1/2 e + q 1/(t - 1) + 1/2 | Symbolic Ring
+1/2 q - e 1/(t - 1) - 1/2 | Symbolic Ring
+1/2 e/q 1/2*t - 1/2 | Symbolic Ring
+1/2 q/e 2/(t - 1) | Symbolic Ring
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q (1/2)^(1/(t - 1)) | Symbolic Ring
+1/2 v*q (1/2/(t - 1), 1/(t - 1)) | Vector space o
+1/2 v/q (1/2*t - 1/2, t - 1) | Vector space o
+1/2 M*q [1/2/(t - 1)   1/(t - 1)] | Full MatrixSpa
+0.5 e*q 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 q*e 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 e + q 1/(t - 1) + 0.500000000000000 | Symbolic Ring
+0.5 q - e 1/(t - 1) - 0.500000000000000 | Symbolic Ring
+0.5 e/q 0.500000000000000*t - 0.500000000000000 | Symbolic Ring
+0.5 q/e 2.00000000000000/(t - 1) | Symbolic Ring
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q 0.500000000000000^(1/(t - 1)) | Symbolic Ring
+0.5 v*q (0.500000000000000/(t - 1), 1/(t - 1)) | Vector space o
+0.5 v/q (0.500000000000000*t - 0.500000000000000, t - 1) | Vector space o
+0.5 M*q [0.500000000000000/(t - 1)                 1/(t - 1)] | Full MatrixSpa
+I e*q I/(t - 1) | Symbolic Ring
+I q*e I/(t - 1) | Symbolic Ring
+I e + q 1/(t - 1) + I | Symbolic Ring
+I q - e 1/(t - 1) - I | Symbolic Ring
+I e/q I*t - I | Symbolic Ring
+I q/e -I/(t - 1) | Symbolic Ring
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q I^(1/(t - 1)) | Symbolic Ring
+I v*q (I/(t - 1), 1/(t - 1)) | Vector space o
+I v/q (I*t - I, t - 1) | Vector space o
+I M*q [I/(t - 1) 1/(t - 1)] | Full MatrixSpa
+y + t e*q (t + y)/(t - 1) | Symbolic Ring
+y + t q*e (t + y)/(t - 1) | Symbolic Ring
+y + t e + q t + y + 1/(t - 1) | Symbolic Ring
+y + t q - e -t - y + 1/(t - 1) | Symbolic Ring
+y + t e/q (t + y)*(t - 1) | Symbolic Ring
+y + t q/e 1/((t + y)*(t - 1)) | Symbolic Ring
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q (t + y)^(1/(t - 1)) | Symbolic Ring
+y + t v*q ((t + y)/(t - 1), 1/(t - 1)) | Vector space o
+y + t v/q ((t + y)*(t - 1), t - 1) | Vector space o
+y + t M*q [(t + y)/(t - 1)       1/(t - 1)] | Full MatrixSpa
+sin(y) e*q sin(y)/(t - 1) | Symbolic Ring
+sin(y) q*e sin(y)/(t - 1) | Symbolic Ring
+sin(y) e + q sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) q - e -sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) e/q (t - 1)*sin(y) | Symbolic Ring
+sin(y) q/e 1/((t - 1)*sin(y)) | Symbolic Ring
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q sin(y)^(1/(t - 1)) | Symbolic Ring
+sin(y) v*q (sin(y)/(t - 1), 1/(t - 1)) | Vector space o
+sin(y) v/q ((t - 1)*sin(y), t - 1) | Vector space o
+sin(y) M*q [sin(y)/(t - 1)      1/(t - 1)] | Full MatrixSpa
+f(y) e*q f(y)/(t - 1) | Symbolic Ring
+f(y) q*e f(y)/(t - 1) | Symbolic Ring
+f(y) e + q f(y) + 1/(t - 1) | Symbolic Ring
+f(y) q - e -f(y) + 1/(t - 1) | Symbolic Ring
+f(y) e/q (t - 1)*f(y) | Symbolic Ring
+f(y) q/e 1/((t - 1)*f(y)) | Symbolic Ring
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q f(y)^(1/(t - 1)) | Symbolic Ring
+f(y) v*q (f(y)/(t - 1), 1/(t - 1)) | Vector space o
+f(y) v/q ((t - 1)*f(y), t - 1) | Vector space o
+f(y) M*q [f(y)/(t - 1)    1/(t - 1)] | Full MatrixSpa
+Cyclotomic Field of order 4 and degree 2
+y e*q y/(t - 1) | Symbolic Ring
+y q*e y/(t - 1) | Symbolic Ring
+y e + q y + 1/(t - 1) | Symbolic Ring
+y q - e -y + 1/(t - 1) | Symbolic Ring
+y e/q (t - 1)*y | Symbolic Ring
+y q/e 1/((t - 1)*y) | Symbolic Ring
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q y^(1/(t - 1)) | Symbolic Ring
+y v*q (y/(t - 1), 1/(t - 1)) | Vector space o
+y v/q ((t - 1)*y, t - 1) | Vector space o
+y M*q [y/(t - 1) 1/(t - 1)] | Full MatrixSpa
+t e*q t/(t - 1) | Symbolic Ring
+t q*e t/(t - 1) | Symbolic Ring
+t e + q t + 1/(t - 1) | Symbolic Ring
+t q - e -t + 1/(t - 1) | Symbolic Ring
+t e/q (t - 1)*t | Symbolic Ring
+t q/e 1/((t - 1)*t) | Symbolic Ring
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q t^(1/(t - 1)) | Symbolic Ring
+t v*q (t/(t - 1), 1/(t - 1)) | Vector space o
+t v/q ((t - 1)*t, t - 1) | Vector space o
+t M*q [t/(t - 1) 1/(t - 1)] | Full MatrixSpa
+3 e*q 3/(t - 1) | Symbolic Ring
+3 q*e 3/(t - 1) | Symbolic Ring
+3 e + q 1/(t - 1) + 3 | Symbolic Ring
+3 q - e 1/(t - 1) - 3 | Symbolic Ring
+3 e/q 3*t - 3 | Symbolic Ring
+3 q/e 1/3/(t - 1) | Symbolic Ring
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q 3^(1/(t - 1)) | Symbolic Ring
+3 v*q (3/(t - 1), 1/(t - 1)) | Vector space o
+3 v/q (3*t - 3, t - 1) | Vector space o
+3 M*q [3/(t - 1) 1/(t - 1)] | Full MatrixSpa
+0 e*q 0 | Symbolic Ring
+0 q*e 0 | Symbolic Ring
+0 e + q 1/(t - 1) | Symbolic Ring
+0 q - e 1/(t - 1) | Symbolic Ring
+0 e/q 0 | Symbolic Ring
+0 q/e ZeroDivisionError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q 0^(1/(t - 1)) | Symbolic Ring
+0 v*q (0, 1/(t - 1)) | Vector space o
+0 v/q (0, t - 1) | Vector space o
+0 M*q [        0 1/(t - 1)] | Full MatrixSpa
+1/2 e*q 1/2/(t - 1) | Symbolic Ring
+1/2 q*e 1/2/(t - 1) | Symbolic Ring
+1/2 e + q 1/(t - 1) + 1/2 | Symbolic Ring
+1/2 q - e 1/(t - 1) - 1/2 | Symbolic Ring
+1/2 e/q 1/2*t - 1/2 | Symbolic Ring
+1/2 q/e 2/(t - 1) | Symbolic Ring
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q (1/2)^(1/(t - 1)) | Symbolic Ring
+1/2 v*q (1/2/(t - 1), 1/(t - 1)) | Vector space o
+1/2 v/q (1/2*t - 1/2, t - 1) | Vector space o
+1/2 M*q [1/2/(t - 1)   1/(t - 1)] | Full MatrixSpa
+0.5 e*q 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 q*e 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 e + q 1/(t - 1) + 0.500000000000000 | Symbolic Ring
+0.5 q - e 1/(t - 1) - 0.500000000000000 | Symbolic Ring
+0.5 e/q 0.500000000000000*t - 0.500000000000000 | Symbolic Ring
+0.5 q/e 2.00000000000000/(t - 1) | Symbolic Ring
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q 0.500000000000000^(1/(t - 1)) | Symbolic Ring
+0.5 v*q (0.500000000000000/(t - 1), 1/(t - 1)) | Vector space o
+0.5 v/q (0.500000000000000*t - 0.500000000000000, t - 1) | Vector space o
+0.5 M*q [0.500000000000000/(t - 1)                 1/(t - 1)] | Full MatrixSpa
+I e*q I/(t - 1) | Symbolic Ring
+I q*e I/(t - 1) | Symbolic Ring
+I e + q 1/(t - 1) + I | Symbolic Ring
+I q - e 1/(t - 1) - I | Symbolic Ring
+I e/q I*t - I | Symbolic Ring
+I q/e -I/(t - 1) | Symbolic Ring
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q I^(1/(t - 1)) | Symbolic Ring
+I v*q (I/(t - 1), 1/(t - 1)) | Vector space o
+I v/q (I*t - I, t - 1) | Vector space o
+I M*q [I/(t - 1) 1/(t - 1)] | Full MatrixSpa
+y + t e*q (t + y)/(t - 1) | Symbolic Ring
+y + t q*e (t + y)/(t - 1) | Symbolic Ring
+y + t e + q t + y + 1/(t - 1) | Symbolic Ring
+y + t q - e -t - y + 1/(t - 1) | Symbolic Ring
+y + t e/q (t + y)*(t - 1) | Symbolic Ring
+y + t q/e 1/((t + y)*(t - 1)) | Symbolic Ring
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q (t + y)^(1/(t - 1)) | Symbolic Ring
+y + t v*q ((t + y)/(t - 1), 1/(t - 1)) | Vector space o
+y + t v/q ((t + y)*(t - 1), t - 1) | Vector space o
+y + t M*q [(t + y)/(t - 1)       1/(t - 1)] | Full MatrixSpa
+sin(y) e*q sin(y)/(t - 1) | Symbolic Ring
+sin(y) q*e sin(y)/(t - 1) | Symbolic Ring
+sin(y) e + q sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) q - e -sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) e/q (t - 1)*sin(y) | Symbolic Ring
+sin(y) q/e 1/((t - 1)*sin(y)) | Symbolic Ring
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q sin(y)^(1/(t - 1)) | Symbolic Ring
+sin(y) v*q (sin(y)/(t - 1), 1/(t - 1)) | Vector space o
+sin(y) v/q ((t - 1)*sin(y), t - 1) | Vector space o
+sin(y) M*q [sin(y)/(t - 1)      1/(t - 1)] | Full MatrixSpa
+f(y) e*q f(y)/(t - 1) | Symbolic Ring
+f(y) q*e f(y)/(t - 1) | Symbolic Ring
+f(y) e + q f(y) + 1/(t - 1) | Symbolic Ring
+f(y) q - e -f(y) + 1/(t - 1) | Symbolic Ring
+f(y) e/q (t - 1)*f(y) | Symbolic Ring
+f(y) q/e 1/((t - 1)*f(y)) | Symbolic Ring
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q f(y)^(1/(t - 1)) | Symbolic Ring
+f(y) v*q (f(y)/(t - 1), 1/(t - 1)) | Vector space o
+f(y) v/q ((t - 1)*f(y), t - 1) | Vector space o
+f(y) M*q [f(y)/(t - 1)    1/(t - 1)] | Full MatrixSpa
+Number Field in c with defining polynomial x^3 - 2
+y e*q TypeError
+y q*e TypeError
+y e + q TypeError
+y q - e TypeError
+y e/q TypeError
+y q/e TypeError
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q TypeError
+y v*q TypeError
+y v/q TypeError
+y M*q TypeError
+t e*q TypeError
+t q*e TypeError
+t e + q TypeError
+t q - e TypeError
+t e/q TypeError
+t q/e TypeError
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q TypeError
+t v*q TypeError
+t v/q TypeError
+t M*q TypeError
+3 e*q TypeError
+3 q*e TypeError
+3 e + q TypeError
+3 q - e TypeError
+3 e/q TypeError
+3 q/e TypeError
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q TypeError
+3 v*q TypeError
+3 v/q TypeError
+3 M*q TypeError
+0 e*q TypeError
+0 q*e TypeError
+0 e + q TypeError
+0 q - e TypeError
+0 e/q TypeError
+0 q/e TypeError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q TypeError
+0 v*q TypeError
+0 v/q TypeError
+0 M*q TypeError
+1/2 e*q TypeError
+1/2 q*e TypeError
+1/2 e + q TypeError
+1/2 q - e TypeError
+1/2 e/q TypeError
+1/2 q/e TypeError
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q TypeError
+1/2 v*q TypeError
+1/2 v/q TypeError
+1/2 M*q TypeError
+0.5 e*q TypeError
+0.5 q*e TypeError
+0.5 e + q TypeError
+0.5 q - e TypeError
+0.5 e/q TypeError
+0.5 q/e TypeError
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q TypeError
+0.5 v*q TypeError
+0.5 v/q TypeError
+0.5 M*q TypeError
+I e*q TypeError
+I q*e TypeError
+I e + q TypeError
+I q - e TypeError
+I e/q TypeError
+I q/e TypeError
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q TypeError
+I v*q TypeError
+I v/q TypeError
+I M*q TypeError
+y + t e*q TypeError
+y + t q*e TypeError
+y + t e + q TypeError
+y + t q - e TypeError
+y + t e/q TypeError
+y + t q/e TypeError
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q TypeError
+y + t v*q TypeError
+y + t v/q TypeError
+y + t M*q TypeError
+sin(y) e*q TypeError
+sin(y) q*e TypeError
+sin(y) e + q TypeError
+sin(y) q - e TypeError
+sin(y) e/q TypeError
+sin(y) q/e TypeError
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q TypeError
+sin(y) v*q TypeError
+sin(y) v/q TypeError
+sin(y) M*q TypeError
+f(y) e*q TypeError
+f(y) q*e TypeError
+f(y) e + q TypeError
+f(y) q - e TypeError
+f(y) e/q TypeError
+f(y) q/e TypeError
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q TypeError
+f(y) v*q TypeError
+f(y) v/q TypeError
+f(y) M*q TypeError
+Algebraic Field
+y e*q y/(t - 1) | Symbolic Ring
+y q*e y/(t - 1) | Symbolic Ring
+y e + q y + 1/(t - 1) | Symbolic Ring
+y q - e -y + 1/(t - 1) | Symbolic Ring
+y e/q (t - 1)*y | Symbolic Ring
+y q/e 1/((t - 1)*y) | Symbolic Ring
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q y^(1/(t - 1)) | Symbolic Ring
+y v*q (y/(t - 1), 1/(t - 1)) | Vector space o
+y v/q ((t - 1)*y, t - 1) | Vector space o
+y M*q [y/(t - 1) 1/(t - 1)] | Full MatrixSpa
+t e*q t/(t - 1) | Symbolic Ring
+t q*e t/(t - 1) | Symbolic Ring
+t e + q t + 1/(t - 1) | Symbolic Ring
+t q - e -t + 1/(t - 1) | Symbolic Ring
+t e/q (t - 1)*t | Symbolic Ring
+t q/e 1/((t - 1)*t) | Symbolic Ring
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q t^(1/(t - 1)) | Symbolic Ring
+t v*q (t/(t - 1), 1/(t - 1)) | Vector space o
+t v/q ((t - 1)*t, t - 1) | Vector space o
+t M*q [t/(t - 1) 1/(t - 1)] | Full MatrixSpa
+3 e*q 3/(t - 1) | Symbolic Ring
+3 q*e 3/(t - 1) | Symbolic Ring
+3 e + q 1/(t - 1) + 3 | Symbolic Ring
+3 q - e 1/(t - 1) - 3 | Symbolic Ring
+3 e/q 3*t - 3 | Symbolic Ring
+3 q/e 1/3/(t - 1) | Symbolic Ring
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q 3^(1/(t - 1)) | Symbolic Ring
+3 v*q (3/(t - 1), 1/(t - 1)) | Vector space o
+3 v/q (3*t - 3, t - 1) | Vector space o
+3 M*q [3/(t - 1) 1/(t - 1)] | Full MatrixSpa
+0 e*q 0 | Symbolic Ring
+0 q*e 0 | Symbolic Ring
+0 e + q 1/(t - 1) | Symbolic Ring
+0 q - e 1/(t - 1) | Symbolic Ring
+0 e/q 0 | Symbolic Ring
+0 q/e ZeroDivisionError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q 0^(1/(t - 1)) | Symbolic Ring
+0 v*q (0, 1/(t - 1)) | Vector space o
+0 v/q (0, t - 1) | Vector space o
+0 M*q [        0 1/(t - 1)] | Full MatrixSpa
+1/2 e*q 1/2/(t - 1) | Symbolic Ring
+1/2 q*e 1/2/(t - 1) | Symbolic Ring
+1/2 e + q 1/(t - 1) + 1/2 | Symbolic Ring
+1/2 q - e 1/(t - 1) - 1/2 | Symbolic Ring
+1/2 e/q 1/2*t - 1/2 | Symbolic Ring
+1/2 q/e 2/(t - 1) | Symbolic Ring
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q (1/2)^(1/(t - 1)) | Symbolic Ring
+1/2 v*q (1/2/(t - 1), 1/(t - 1)) | Vector space o
+1/2 v/q (1/2*t - 1/2, t - 1) | Vector space o
+1/2 M*q [1/2/(t - 1)   1/(t - 1)] | Full MatrixSpa
+0.5 e*q 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 q*e 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 e + q 1/(t - 1) + 0.500000000000000 | Symbolic Ring
+0.5 q - e 1/(t - 1) - 0.500000000000000 | Symbolic Ring
+0.5 e/q 0.500000000000000*t - 0.500000000000000 | Symbolic Ring
+0.5 q/e 2.00000000000000/(t - 1) | Symbolic Ring
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q 0.500000000000000^(1/(t - 1)) | Symbolic Ring
+0.5 v*q (0.500000000000000/(t - 1), 1/(t - 1)) | Vector space o
+0.5 v/q (0.500000000000000*t - 0.500000000000000, t - 1) | Vector space o
+0.5 M*q [0.500000000000000/(t - 1)                 1/(t - 1)] | Full MatrixSpa
+I e*q I/(t - 1) | Symbolic Ring
+I q*e I/(t - 1) | Symbolic Ring
+I e + q 1/(t - 1) + I | Symbolic Ring
+I q - e 1/(t - 1) - I | Symbolic Ring
+I e/q I*t - I | Symbolic Ring
+I q/e -I/(t - 1) | Symbolic Ring
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q I^(1/(t - 1)) | Symbolic Ring
+I v*q (I/(t - 1), 1/(t - 1)) | Vector space o
+I v/q (I*t - I, t - 1) | Vector space o
+I M*q [I/(t - 1) 1/(t - 1)] | Full MatrixSpa
+y + t e*q (t + y)/(t - 1) | Symbolic Ring
+y + t q*e (t + y)/(t - 1) | Symbolic Ring
+y + t e + q t + y + 1/(t - 1) | Symbolic Ring
+y + t q - e -t - y + 1/(t - 1) | Symbolic Ring
+y + t e/q (t + y)*(t - 1) | Symbolic Ring
+y + t q/e 1/((t + y)*(t - 1)) | Symbolic Ring
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q (t + y)^(1/(t - 1)) | Symbolic Ring
+y + t v*q ((t + y)/(t - 1), 1/(t - 1)) | Vector space o
+y + t v/q ((t + y)*(t - 1), t - 1) | Vector space o
+y + t M*q [(t + y)/(t - 1)       1/(t - 1)] | Full MatrixSpa
+sin(y) e*q sin(y)/(t - 1) | Symbolic Ring
+sin(y) q*e sin(y)/(t - 1) | Symbolic Ring
+sin(y) e + q sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) q - e -sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) e/q (t - 1)*sin(y) | Symbolic Ring
+sin(y) q/e 1/((t - 1)*sin(y)) | Symbolic Ring
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q sin(y)^(1/(t - 1)) | Symbolic Ring
+sin(y) v*q (sin(y)/(t - 1), 1/(t - 1)) | Vector space o
+sin(y) v/q ((t - 1)*sin(y), t - 1) | Vector space o
+sin(y) M*q [sin(y)/(t - 1)      1/(t - 1)] | Full MatrixSpa
+f(y) e*q f(y)/(t - 1) | Symbolic Ring
+f(y) q*e f(y)/(t - 1) | Symbolic Ring
+f(y) e + q f(y) + 1/(t - 1) | Symbolic Ring
+f(y) q - e -f(y) + 1/(t - 1) | Symbolic Ring
+f(y) e/q (t - 1)*f(y) | Symbolic Ring
+f(y) q/e 1/((t - 1)*f(y)) | Symbolic Ring
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q f(y)^(1/(t - 1)) | Symbolic Ring
+f(y) v*q (f(y)/(t - 1), 1/(t - 1)) | Vector space o
+f(y) v/q ((t - 1)*f(y), t - 1) | Vector space o
+f(y) M*q [f(y)/(t - 1)    1/(t - 1)] | Full MatrixSpa
+Finite Field of size 5
+y e*q TypeError
+y q*e TypeError
+y e + q TypeError
+y q - e TypeError
+y e/q TypeError
+y q/e TypeError
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q TypeError
+y v*q TypeError
+y v/q TypeError
+y M*q TypeError
+t e*q TypeError
+t q*e TypeError
+t e + q TypeError
+t q - e TypeError
+t e/q TypeError
+t q/e TypeError
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q TypeError
+t v*q TypeError
+t v/q TypeError
+t M*q TypeError
+3 e*q TypeError
+3 q*e TypeError
+3 e + q TypeError
+3 q - e TypeError
+3 e/q TypeError
+3 q/e TypeError
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q TypeError
+3 v*q TypeError
+3 v/q TypeError
+3 M*q TypeError
+0 e*q TypeError
+0 q*e TypeError
+0 e + q TypeError
+0 q - e TypeError
+0 e/q TypeError
+0 q/e TypeError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q TypeError
+0 v*q TypeError
+0 v/q TypeError
+0 M*q TypeError
+1/2 e*q TypeError
+1/2 q*e TypeError
+1/2 e + q TypeError
+1/2 q - e TypeError
+1/2 e/q TypeError
+1/2 q/e TypeError
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q TypeError
+1/2 v*q TypeError
+1/2 v/q TypeError
+1/2 M*q TypeError
+0.5 e*q TypeError
+0.5 q*e TypeError
+0.5 e + q TypeError
+0.5 q - e TypeError
+0.5 e/q TypeError
+0.5 q/e TypeError
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q TypeError
+0.5 v*q TypeError
+0.5 v/q TypeError
+0.5 M*q TypeError
+I e*q TypeError
+I q*e TypeError
+I e + q TypeError
+I q - e TypeError
+I e/q TypeError
+I q/e TypeError
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q TypeError
+I v*q TypeError
+I v/q TypeError
+I M*q TypeError
+y + t e*q TypeError
+y + t q*e TypeError
+y + t e + q TypeError
+y + t q - e TypeError
+y + t e/q TypeError
+y + t q/e TypeError
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q TypeError
+y + t v*q TypeError
+y + t v/q TypeError
+y + t M*q TypeError
+sin(y) e*q TypeError
+sin(y) q*e TypeError
+sin(y) e + q TypeError
+sin(y) q - e TypeError
+sin(y) e/q TypeError
+sin(y) q/e TypeError
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q TypeError
+sin(y) v*q TypeError
+sin(y) v/q TypeError
+sin(y) M*q TypeError
+f(y) e*q TypeError
+f(y) q*e TypeError
+f(y) e + q TypeError
+f(y) q - e TypeError
+f(y) e/q TypeError
+f(y) q/e TypeError
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q TypeError
+f(y) v*q TypeError
+f(y) v/q TypeError
+f(y) M*q TypeError
+Finite Field in a of size 3^2
+y e*q TypeError
+y q*e TypeError
+y e + q TypeError
+y q - e TypeError
+y e/q TypeError
+y q/e TypeError
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q TypeError
+y v*q TypeError
+y v/q TypeError
+y M*q TypeError
+t e*q TypeError
+t q*e TypeError
+t e + q TypeError
+t q - e TypeError
+t e/q TypeError
+t q/e TypeError
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q TypeError
+t v*q TypeError
+t v/q TypeError
+t M*q TypeError
+3 e*q TypeError
+3 q*e TypeError
+3 e + q TypeError
+3 q - e TypeError
+3 e/q TypeError
+3 q/e TypeError
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q TypeError
+3 v*q TypeError
+3 v/q TypeError
+3 M*q TypeError
+0 e*q TypeError
+0 q*e TypeError
+0 e + q TypeError
+0 q - e TypeError
+0 e/q TypeError
+0 q/e TypeError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q TypeError
+0 v*q TypeError
+0 v/q TypeError
+0 M*q TypeError
+1/2 e*q TypeError
+1/2 q*e TypeError
+1/2 e + q TypeError
+1/2 q - e TypeError
+1/2 e/q TypeError
+1/2 q/e TypeError
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q TypeError
+1/2 v*q TypeError
+1/2 v/q TypeError
+1/2 M*q TypeError
+0.5 e*q TypeError
+0.5 q*e TypeError
+0.5 e + q TypeError
+0.5 q - e TypeError
+0.5 e/q TypeError
+0.5 q/e TypeError
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q TypeError
+0.5 v*q TypeError
+0.5 v/q TypeError
+0.5 M*q TypeError
+I e*q TypeError
+I q*e TypeError
+I e + q TypeError
+I q - e TypeError
+I e/q TypeError
+I q/e TypeError
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q TypeError
+I v*q TypeError
+I v/q TypeError
+I M*q TypeError
+y + t e*q TypeError
+y + t q*e TypeError
+y + t e + q TypeError
+y + t q - e TypeError
+y + t e/q TypeError
+y + t q/e TypeError
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q TypeError
+y + t v*q TypeError
+y + t v/q TypeError
+y + t M*q TypeError
+sin(y) e*q TypeError
+sin(y) q*e TypeError
+sin(y) e + q TypeError
+sin(y) q - e TypeError
+sin(y) e/q TypeError
+sin(y) q/e TypeError
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q TypeError
+sin(y) v*q TypeError
+sin(y) v/q TypeError
+sin(y) M*q TypeError
+f(y) e*q TypeError
+f(y) q*e TypeError
+f(y) e + q TypeError
+f(y) q - e TypeError
+f(y) e/q TypeError
+f(y) q/e TypeError
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q TypeError
+f(y) v*q TypeError
+f(y) v/q TypeError
+f(y) M*q TypeError
+Univariate Polynomial Ring in u over Rational Field
+y e*q y/(t - 1) | Symbolic Ring
+y q*e y/(t - 1) | Symbolic Ring
+y e + q y + 1/(t - 1) | Symbolic Ring
+y q - e -y + 1/(t - 1) | Symbolic Ring
+y e/q (t - 1)*y | Symbolic Ring
+y q/e 1/((t - 1)*y) | Symbolic Ring
+y e == q False | <class 'bool'>
+y q == e False | <class 'bool'>
+y e^q y^(1/(t - 1)) | Symbolic Ring
+y v*q (y/(t - 1), 1/(t - 1)) | Vector space o
+y v/q ((t - 1)*y, t - 1) | Vector space o
+y M*q [y/(t - 1) 1/(t - 1)] | Full MatrixSpa
+t e*q t/(t - 1) | Symbolic Ring
+t q*e t/(t - 1) | Symbolic Ring
+t e + q t + 1/(t - 1) | Symbolic Ring
+t q - e -t + 1/(t - 1) | Symbolic Ring
+t e/q (t - 1)*t | Symbolic Ring
+t q/e 1/((t - 1)*t) | Symbolic Ring
+t e == q False | <class 'bool'>
+t q == e False | <class 'bool'>
+t e^q t^(1/(t - 1)) | Symbolic Ring
+t v*q (t/(t - 1), 1/(t - 1)) | Vector space o
+t v/q ((t - 1)*t, t - 1) | Vector space o
+t M*q [t/(t - 1) 1/(t - 1)] | Full MatrixSpa
+3 e*q 3/(t - 1) | Symbolic Ring
+3 q*e 3/(t - 1) | Symbolic Ring
+3 e + q 1/(t - 1) + 3 | Symbolic Ring
+3 q - e 1/(t - 1) - 3 | Symbolic Ring
+3 e/q 3*t - 3 | Symbolic Ring
+3 q/e 1/3/(t - 1) | Symbolic Ring
+3 e == q False | <class 'bool'>
+3 q == e False | <class 'bool'>
+3 e^q 3^(1/(t - 1)) | Symbolic Ring
+3 v*q (3/(t - 1), 1/(t - 1)) | Vector space o
+3 v/q (3*t - 3, t - 1) | Vector space o
+3 M*q [3/(t - 1) 1/(t - 1)] | Full MatrixSpa
+0 e*q 0 | Symbolic Ring
+0 q*e 0 | Symbolic Ring
+0 e + q 1/(t - 1) | Symbolic Ring
+0 q - e 1/(t - 1) | Symbolic Ring
+0 e/q 0 | Symbolic Ring
+0 q/e ZeroDivisionError
+0 e == q False | <class 'bool'>
+0 q == e False | <class 'bool'>
+0 e^q 0^(1/(t - 1)) | Symbolic Ring
+0 v*q (0, 1/(t - 1)) | Vector space o
+0 v/q (0, t - 1) | Vector space o
+0 M*q [        0 1/(t - 1)] | Full MatrixSpa
+1/2 e*q 1/2/(t - 1) | Symbolic Ring
+1/2 q*e 1/2/(t - 1) | Symbolic Ring
+1/2 e + q 1/(t - 1) + 1/2 | Symbolic Ring
+1/2 q - e 1/(t - 1) - 1/2 | Symbolic Ring
+1/2 e/q 1/2*t - 1/2 | Symbolic Ring
+1/2 q/e 2/(t - 1) | Symbolic Ring
+1/2 e == q False | <class 'bool'>
+1/2 q == e False | <class 'bool'>
+1/2 e^q (1/2)^(1/(t - 1)) | Symbolic Ring
+1/2 v*q (1/2/(t - 1), 1/(t - 1)) | Vector space o
+1/2 v/q (1/2*t - 1/2, t - 1) | Vector space o
+1/2 M*q [1/2/(t - 1)   1/(t - 1)] | Full MatrixSpa
+0.5 e*q 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 q*e 0.500000000000000/(t - 1) | Symbolic Ring
+0.5 e + q 1/(t - 1) + 0.500000000000000 | Symbolic Ring
+0.5 q - e 1/(t - 1) - 0.500000000000000 | Symbolic Ring
+0.5 e/q 0.500000000000000*t - 0.500000000000000 | Symbolic Ring
+0.5 q/e 2.00000000000000/(t - 1) | Symbolic Ring
+0.5 e == q False | <class 'bool'>
+0.5 q == e False | <class 'bool'>
+0.5 e^q 0.500000000000000^(1/(t - 1)) | Symbolic Ring
+0.5 v*q (0.500000000000000/(t - 1), 1/(t - 1)) | Vector space o
+0.5 v/q (0.500000000000000*t - 0.500000000000000, t - 1) | Vector space o
+0.5 M*q [0.500000000000000/(t - 1)                 1/(t - 1)] | Full MatrixSpa
+I e*q I/(t - 1) | Symbolic Ring
+I q*e I/(t - 1) | Symbolic Ring
+I e + q 1/(t - 1) + I | Symbolic Ring
+I q - e 1/(t - 1) - I | Symbolic Ring
+I e/q I*t - I | Symbolic Ring
+I q/e -I/(t - 1) | Symbolic Ring
+I e == q False | <class 'bool'>
+I q == e False | <class 'bool'>
+I e^q I^(1/(t - 1)) | Symbolic Ring
+I v*q (I/(t - 1), 1/(t - 1)) | Vector space o
+I v/q (I*t - I, t - 1) | Vector space o
+I M*q [I/(t - 1) 1/(t - 1)] | Full MatrixSpa
+y + t e*q (t + y)/(t - 1) | Symbolic Ring
+y + t q*e (t + y)/(t - 1) | Symbolic Ring
+y + t e + q t + y + 1/(t - 1) | Symbolic Ring
+y + t q - e -t - y + 1/(t - 1) | Symbolic Ring
+y + t e/q (t + y)*(t - 1) | Symbolic Ring
+y + t q/e 1/((t + y)*(t - 1)) | Symbolic Ring
+y + t e == q False | <class 'bool'>
+y + t q == e False | <class 'bool'>
+y + t e^q (t + y)^(1/(t - 1)) | Symbolic Ring
+y + t v*q ((t + y)/(t - 1), 1/(t - 1)) | Vector space o
+y + t v/q ((t + y)*(t - 1), t - 1) | Vector space o
+y + t M*q [(t + y)/(t - 1)       1/(t - 1)] | Full MatrixSpa
+sin(y) e*q sin(y)/(t - 1) | Symbolic Ring
+sin(y) q*e sin(y)/(t - 1) | Symbolic Ring
+sin(y) e + q sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) q - e -sin(y) + 1/(t - 1) | Symbolic Ring
+sin(y) e/q (t - 1)*sin(y) | Symbolic Ring
+sin(y) q/e 1/((t - 1)*sin(y)) | Symbolic Ring
+sin(y) e == q False | <class 'bool'>
+sin(y) q == e False | <class 'bool'>
+sin(y) e^q sin(y)^(1/(t - 1)) | Symbolic Ring
+sin(y) v*q (sin(y)/(t - 1), 1/(t - 1)) | Vector space o
+sin(y) v/q ((t - 1)*sin(y), t - 1) | Vector space o
+sin(y) M*q [sin(y)/(t - 1)      1/(t - 1)] | Full MatrixSpa
+f(y) e*q f(y)/(t - 1) | Symbolic Ring
+f(y) q*e f(y)/(t - 1) | Symbolic Ring
+f(y) e + q f(y) + 1/(t - 1) | Symbolic Ring
+f(y) q - e -f(y) + 1/(t - 1) | Symbolic Ring
+f(y) e/q (t - 1)*f(y) | Symbolic Ring
+f(y) q/e 1/((t - 1)*f(y)) | Symbolic Ring
+f(y) e == q False | <class 'bool'>
+f(y) q == e False | <class 'bool'>
+f(y) e^q f(y)^(1/(t - 1)) | Symbolic Ring
+f(y) v*q (f(y)/(t - 1), 1/(t - 1)) | Vector space o
+f(y) v/q ((t - 1)*f(y), t - 1) | Vector space o
+f(y) M*q [f(y)/(t - 1)    1/(t - 1)] | Full MatrixSpa
+ y/(t - sqrt(5)) | Symbolic Ring
+ (t - sqrt(5) + 1)*y/(t - sqrt(5)) | Symbolic Ring
+ y^2/t | Symbolic Ring
+ True | <class 'bool'>
+ True | <class 'bool'>
+ False | <class 'bool'>
+ 1/(t - sqrt(5)) | Symbolic Ring
+ y + 2/(t - sqrt(5)) | Symbolic Ring
+ y/(t - u) | Symbolic Ring
+ 1/(t - u) | Symbolic Ring
+ -y/(sqrt(5) - 3) | Symbolic Ring
+ y/(t - sqrt(5)) + 1 | Symbolic Ring
+q^2 1/(t^2 - 2*t + 1) | Fraction Field
+q^-2 t^2 - 2*t + 1 | Fraction Field
+q^0 1 | Fraction Field
+q^2 1/(t^2 - 2*t + 1) | Fraction Field
+q^2 1/(t^2 - 2*t + 1) | Fraction Field
+q^-2 t^2 - 2*t + 1 | Fraction Field
+q^1/2 TypeError
+q^0.500000000000000 TypeError
+q^pi TypeError
+q^y TypeError
+q^None TypeError
+q^2 1/(t^2 - 2*t + 1) | Fraction Field
+q^-2 t^2 - 2*t + 1 | Fraction Field
+q^0 1 | Fraction Field
+q^2 1/(t^2 - 2*t + 1) | Fraction Field
+q^2 1/(t^2 - 2*t + 1) | Fraction Field
+q^-2 t^2 - 2*t + 1 | Fraction Field
+q^1/2 TypeError
+q^0.500000000000000 TypeError
+q^pi TypeError
+q^y TypeError
+q^None TypeError
+q^2 1/(t^2 + 3*t + 1) | Fraction Field
+q^-2 t^2 + 3*t + 1 | Fraction Field
+q^0 1 | Fraction Field
+q^2 1/(t^2 + 3*t + 1) | Fraction Field
+q^2 1/(t^2 + 3*t + 1) | Fraction Field
+q^-2 t^2 + 3*t + 1 | Fraction Field
+q^1/2 TypeError
+q^0.500000000000000 TypeError
+q^pi TypeError
+q^y TypeError
+q^None TypeError
+2 True
+[True, True, True, True, True]
+Multivariate Polynomial Ring in x, y over Integer Ring
+R(x) x | Multivariate P
+x in R True | <class 'bool'>
+R(x + y) x + y | Multivariate P
+x + y in R True | <class 'bool'>
+R(x^2 - 2*x*y) x^2 - 2*x*y | Multivariate P
+x^2 - 2*x*y in R True | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+R(2 == x) -x + 2 | Multivariate P
+2 == x in R False | <class 'bool'>
+R(x*y == y^2) x*y - y^2 | Multivariate P
+x*y == y^2 in R False | <class 'bool'>
+R((x + y)^2 == 1) x^2 + 2*x*y + y^2 - 1 | Multivariate P
+(x + y)^2 == 1 in R False | <class 'bool'>
+R(x == x) 0 | Multivariate P
+x == x in R False | <class 'bool'>
+R(x < 2) ValueError
+x < 2 in R False | <class 'bool'>
+R(x != 2) ValueError
+x != 2 in R False | <class 'bool'>
+R(z) TypeError
+z in R False | <class 'bool'>
+R(z == 2) TypeError
+z == 2 in R False | <class 'bool'>
+R(3) 3 | Multivariate P
+3 in R True | <class 'bool'>
+R(sin(x)) TypeError
+sin(x) in R False | <class 'bool'>
+R(1/x) TypeError
+1/x in R False | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+Multivariate Polynomial Ring in x, y over Rational Field
+R(x) x | Multivariate P
+x in R True | <class 'bool'>
+R(x + y) x + y | Multivariate P
+x + y in R True | <class 'bool'>
+R(x^2 - 2*x*y) x^2 - 2*x*y | Multivariate P
+x^2 - 2*x*y in R True | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+R(2 == x) -x + 2 | Multivariate P
+2 == x in R False | <class 'bool'>
+R(x*y == y^2) x*y - y^2 | Multivariate P
+x*y == y^2 in R False | <class 'bool'>
+R((x + y)^2 == 1) x^2 + 2*x*y + y^2 - 1 | Multivariate P
+(x + y)^2 == 1 in R False | <class 'bool'>
+R(x == x) 0 | Multivariate P
+x == x in R False | <class 'bool'>
+R(x < 2) ValueError
+x < 2 in R False | <class 'bool'>
+R(x != 2) ValueError
+x != 2 in R False | <class 'bool'>
+R(z) TypeError
+z in R False | <class 'bool'>
+R(z == 2) TypeError
+z == 2 in R False | <class 'bool'>
+R(3) 3 | Multivariate P
+3 in R True | <class 'bool'>
+R(sin(x)) TypeError
+sin(x) in R False | <class 'bool'>
+R(1/x) TypeError
+1/x in R False | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+Multivariate Polynomial Ring in x, y over Finite Field of size 7
+R(x) x | Multivariate P
+x in R False | <class 'bool'>
+R(x + y) x + y | Multivariate P
+x + y in R False | <class 'bool'>
+R(x^2 - 2*x*y) x^2 - 2*x*y | Multivariate P
+x^2 - 2*x*y in R False | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+R(2 == x) -x + 2 | Multivariate P
+2 == x in R False | <class 'bool'>
+R(x*y == y^2) x*y - y^2 | Multivariate P
+x*y == y^2 in R False | <class 'bool'>
+R((x + y)^2 == 1) x^2 + 2*x*y + y^2 - 1 | Multivariate P
+(x + y)^2 == 1 in R False | <class 'bool'>
+R(x == x) 0 | Multivariate P
+x == x in R False | <class 'bool'>
+R(x < 2) ValueError
+x < 2 in R False | <class 'bool'>
+R(x != 2) ValueError
+x != 2 in R False | <class 'bool'>
+R(z) TypeError
+z in R False | <class 'bool'>
+R(z == 2) TypeError
+z == 2 in R False | <class 'bool'>
+R(3) 3 | Multivariate P
+3 in R False | <class 'bool'>
+R(sin(x)) TypeError
+sin(x) in R False | <class 'bool'>
+R(1/x) TypeError
+1/x in R False | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+R(x) x | Multivariate P
+x in R False | <class 'bool'>
+R(x + y) x + y | Multivariate P
+x + y in R False | <class 'bool'>
+R(x^2 - 2*x*y) x^2 + x*y | Multivariate P
+x^2 - 2*x*y in R False | <class 'bool'>
+R(x == 2) x + 1 | Multivariate P
+x == 2 in R False | <class 'bool'>
+R(2 == x) -x - 1 | Multivariate P
+2 == x in R False | <class 'bool'>
+R(x*y == y^2) x*y - y^2 | Multivariate P
+x*y == y^2 in R False | <class 'bool'>
+R((x + y)^2 == 1) x^2 - x*y + y^2 - 1 | Multivariate P
+(x + y)^2 == 1 in R False | <class 'bool'>
+R(x == x) 0 | Multivariate P
+x == x in R False | <class 'bool'>
+R(x < 2) ValueError
+x < 2 in R False | <class 'bool'>
+R(x != 2) ValueError
+x != 2 in R False | <class 'bool'>
+R(z) TypeError
+z in R False | <class 'bool'>
+R(z == 2) TypeError
+z == 2 in R False | <class 'bool'>
+R(3) 0 | Multivariate P
+3 in R False | <class 'bool'>
+R(sin(x)) TypeError
+sin(x) in R False | <class 'bool'>
+R(1/x) TypeError
+1/x in R False | <class 'bool'>
+R(x == 2) x + 1 | Multivariate P
+x == 2 in R False | <class 'bool'>
+Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+R(x) x | Multivariate P
+x in R False | <class 'bool'>
+R(x + y) x + y | Multivariate P
+x + y in R False | <class 'bool'>
+R(x^2 - 2*x*y) x^2 + 4*x*y | Multivariate P
+x^2 - 2*x*y in R False | <class 'bool'>
+R(x == 2) x + 4 | Multivariate P
+x == 2 in R False | <class 'bool'>
+R(2 == x) 5*x + 2 | Multivariate P
+2 == x in R False | <class 'bool'>
+R(x*y == y^2) x*y + 5*y^2 | Multivariate P
+x*y == y^2 in R False | <class 'bool'>
+R((x + y)^2 == 1) x^2 + 2*x*y + y^2 + 5 | Multivariate P
+(x + y)^2 == 1 in R False | <class 'bool'>
+R(x == x) 0 | Multivariate P
+x == x in R False | <class 'bool'>
+R(x < 2) ValueError
+x < 2 in R False | <class 'bool'>
+R(x != 2) ValueError
+x != 2 in R False | <class 'bool'>
+R(z) TypeError
+z in R False | <class 'bool'>
+R(z == 2) TypeError
+z == 2 in R False | <class 'bool'>
+R(3) 3 | Multivariate P
+3 in R False | <class 'bool'>
+R(sin(x)) TypeError
+sin(x) in R False | <class 'bool'>
+R(1/x) TypeError
+1/x in R False | <class 'bool'>
+R(x == 2) x + 4 | Multivariate P
+x == 2 in R False | <class 'bool'>
+Multivariate Polynomial Ring in x, y over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+R(x) x | Multivariate P
+x in R True | <class 'bool'>
+R(x + y) x + y | Multivariate P
+x + y in R True | <class 'bool'>
+R(x^2 - 2*x*y) x^2 - 2*x*y | Multivariate P
+x^2 - 2*x*y in R True | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+R(2 == x) -x + 2 | Multivariate P
+2 == x in R False | <class 'bool'>
+R(x*y == y^2) x*y - y^2 | Multivariate P
+x*y == y^2 in R False | <class 'bool'>
+R((x + y)^2 == 1) x^2 + 2*x*y + y^2 - 1 | Multivariate P
+(x + y)^2 == 1 in R False | <class 'bool'>
+R(x == x) 0 | Multivariate P
+x == x in R False | <class 'bool'>
+R(x < 2) ValueError
+x < 2 in R False | <class 'bool'>
+R(x != 2) ValueError
+x != 2 in R False | <class 'bool'>
+R(z) TypeError
+z in R False | <class 'bool'>
+R(z == 2) TypeError
+z == 2 in R False | <class 'bool'>
+R(3) 3 | Multivariate P
+3 in R True | <class 'bool'>
+R(sin(x)) TypeError
+sin(x) in R False | <class 'bool'>
+R(1/x) TypeError
+1/x in R False | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+Multivariate Polynomial Ring in x, y over Algebraic Field
+R(x) x | Multivariate P
+x in R True | <class 'bool'>
+R(x + y) x + y | Multivariate P
+x + y in R True | <class 'bool'>
+R(x^2 - 2*x*y) x^2 + (-2)*x*y | Multivariate P
+x^2 - 2*x*y in R True | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+R(2 == x) -x + 2 | Multivariate P
+2 == x in R False | <class 'bool'>
+R(x*y == y^2) x*y - y^2 | Multivariate P
+x*y == y^2 in R False | <class 'bool'>
+R((x + y)^2 == 1) x^2 + 2*x*y + y^2 - 1 | Multivariate P
+(x + y)^2 == 1 in R False | <class 'bool'>
+R(x == x) 0 | Multivariate P
+x == x in R False | <class 'bool'>
+R(x < 2) ValueError
+x < 2 in R False | <class 'bool'>
+R(x != 2) ValueError
+x != 2 in R False | <class 'bool'>
+R(z) TypeError
+z in R False | <class 'bool'>
+R(z == 2) TypeError
+z == 2 in R False | <class 'bool'>
+R(3) 3 | Multivariate P
+3 in R True | <class 'bool'>
+R(sin(x)) TypeError
+sin(x) in R False | <class 'bool'>
+R(1/x) TypeError
+1/x in R False | <class 'bool'>
+R(x == 2) x - 2 | Multivariate P
+x == 2 in R False | <class 'bool'>
+Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+R(x) x | Multivariate P
+x in R True | <class 'bool'>
+R(x + y) x + y | Multivariate P
+x + y in R True | <class 'bool'>
+R(x^2 - 2*x*y) x^2 - 2.00000000000000*x*y | Multivariate P
+x^2 - 2*x*y in R True | <class 'bool'>
+R(x == 2) x - 2.00000000000000 | Multivariate P
+x == 2 in R False | <class 'bool'>
+R(2 == x) -x + 2.00000000000000 | Multivariate P
+2 == x in R False | <class 'bool'>
+R(x*y == y^2) x*y - y^2 | Multivariate P
+x*y == y^2 in R False | <class 'bool'>
+R((x + y)^2 == 1) x^2 + 2.00000000000000*x*y + y^2 - 1.00000000000000 | Multivariate P
+(x + y)^2 == 1 in R False | <class 'bool'>
+R(x == x) 0 | Multivariate P
+x == x in R False | <class 'bool'>
+R(x < 2) ValueError
+x < 2 in R False | <class 'bool'>
+R(x != 2) ValueError
+x != 2 in R False | <class 'bool'>
+R(z) TypeError
+z in R False | <class 'bool'>
+R(z == 2) TypeError
+z == 2 in R False | <class 'bool'>
+R(3) 3.00000000000000 | Multivariate P
+3 in R True | <class 'bool'>
+R(sin(x)) TypeError
+sin(x) in R False | <class 'bool'>
+R(1/x) TypeError
+1/x in R False | <class 'bool'>
+R(x == 2) x - 2.00000000000000 | Multivariate P
+x == 2 in R False | <class 'bool'>

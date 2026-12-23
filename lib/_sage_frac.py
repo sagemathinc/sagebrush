@@ -210,7 +210,7 @@ def _pair(a, b, op, reverse=False):
         if R.characteristic():
             from _sage_ff import _no_coercion
             _no_coercion(op, *((b, a) if reverse else (a, b)))
-        return a, a if reverse else None
+        return a, b if reverse and op != "/" else None
     if not _finite_polynomial(R, b):
         # Reflected sums, differences and products delegate to the
         # forward operation, which does its own coercion.
