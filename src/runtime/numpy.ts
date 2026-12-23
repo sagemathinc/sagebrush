@@ -1435,7 +1435,9 @@ function raggedAgain(x: any, e: any): never {
     if (!ok) ragged = true;
     return ok;
   };
+  let polled = 0;
   const walk = (v: any, at: number) => {
+    if ((++polled & 4095) === 0) O.pollInterrupt();
     if (anyArray(v)) return void update(at, v.shape, false);
     const b = bufferItems(v);
     if (b !== null) return void update(at, [b.n], false);
@@ -9515,9 +9517,9 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
   const nested = (v: any, k: number) => {
     if (inArr[k] === 2 || v === null || typeof v !== "object") return false;
     if (Array.isArray(v)) return true;
+    if (anyArray(v)) return v.ndim > 0;
     const t = Obj.typeOf(v);
     if (t === scalar) return false;
-    if (anyArray(v)) return v.ndim > 0;
     if (isSeq(v)) return !strLike(v);
     if (Obj.lookupType(t, "__getitem__") === undefined) {
       scalar = t;
