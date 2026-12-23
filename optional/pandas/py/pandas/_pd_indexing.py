@@ -12,6 +12,7 @@ key selected one item (so the result drops that axis).
 """
 
 import bisect
+import math
 
 import numpy as np
 
@@ -40,6 +41,8 @@ def _bool_values(key):
         return key._pd_col.tolist()
     if isinstance(key, np.ndarray):
         return key.tolist() if str(key.dtype) == "bool" else None
+    if isinstance(key, Index):
+        return [bool(k) for k in key.tolist()] if str(key.dtype) == "bool" else None
     if isinstance(key, list) and key and all(isinstance(k, (bool, np.bool_)) for k in key):
         return [bool(k) for k in key]
     return None
@@ -73,9 +76,29 @@ def _is_int(k):
     return isinstance(k, (int, np.integer)) and not isinstance(k, (bool, np.bool_))
 
 
-def iloc_positions(key, n, axis=0):
+def _float_positions(key, vals, n, in_tuple):
+    """A list-like .iloc key with a float in it as ints, cast toward 0 as
+    numpy casts it, or pandas' IndexError. In a tuple key pandas checks the
+    bounds before the cast (so [-1.9] is out of bounds on one row, where alone
+    it is row -1) and refuses an object array."""
+    Index, Series = _ns()
+    is_object = isinstance(key, (np.ndarray, Index, Series)) and str(key.dtype) == "object"
+    if any(not _is_int(k) and not isinstance(k, (float, np.floating)) for k in vals) or \
+            is_object and (in_tuple or not all(map(math.isfinite, vals))):
+        raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
+    if in_tuple and not any(k != k for k in vals) and any(k < -n or k >= n for k in vals):
+        raise IndexError("positional indexers are out-of-bounds")
+    if not all(-2.0 ** 63 <= k < 2.0 ** 63 for k in vals):
+        import warnings
+        warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+        raise IndexError("positional indexers are out-of-bounds")
+    return [int(k) for k in vals]
+
+
+def iloc_positions(key, n, axis=0, in_tuple=False):
     """Positions for .iloc[key] on an axis of length n (axis 1: a frame's
-    columns, whose out-of-bounds message is numpy's)."""
+    columns, whose out-of-bounds message is numpy's; in_tuple: key is part of
+    a tuple key)."""
     if isinstance(key, tuple):
         from .errors import IndexingError
         raise IndexingError("Too many indexers")
@@ -101,10 +124,10 @@ def iloc_positions(key, n, axis=0):
     if is_list_like(key):
         Index, Series = _ns()
         vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
+        if not all(map(_is_int, vals)):
+            vals = _float_positions(key, vals, n, in_tuple)
         out = []
         for k in vals:
-            if not _is_int(k):
-                raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
             k = int(k)
             if k < -n or k >= n:
                 raise IndexError("positional indexers are out-of-bounds")
@@ -113,10 +136,29 @@ def iloc_positions(key, n, axis=0):
     raise TypeError("Cannot index by location index with a non-integer key")
 
 
+def check_iloc_set_key(key):
+    """Refuse a list-like .iloc key that isn't of integers for a setting, with
+    numpy's messages: it assigns by the key as it is, never cast."""
+    refuse_categorical_key(key)
+    if not is_list_like(key) or is_bool_key(key):
+        return
+    if isinstance(key, np.ndarray):
+        if key.dtype.kind not in "iu":
+            raise IndexError("arrays used as indices must be of integer (or boolean) type")
+        return
+    Index, Series = _ns()
+    vals = key.tolist() if isinstance(key, (Index, Series)) else key
+    if isinstance(key, (Index, Series)) and str(key.dtype) == "object" and len(vals) or \
+            any(not isinstance(k, (int, np.integer, np.bool_, list, tuple, np.ndarray)) for k in vals):
+        raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                         "boolean arrays are valid indices")
+
+
 def iloc_set_positions(key, n, axis=0):
     """iloc_positions for a setting, with pandas 3.1's messages for a
     position out of bounds: a scalar past the end can't enlarge, one before
     the start and a list's are numpy's, on axis (1: a frame's columns)."""
+    check_iloc_set_key(key)
     try:
         return iloc_positions(key, n, axis)
     except IndexError:

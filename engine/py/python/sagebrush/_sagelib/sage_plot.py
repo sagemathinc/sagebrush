@@ -48,6 +48,27 @@ def _label(s):
     return str(s)
 
 
+def _save_name(filename):
+    """The file a picture is saved to, a path or a file object, and its
+    format's extension: one reading of the name for its size and format."""
+    if hasattr(filename, "write"):
+        return filename, "svg"
+    from _graphics import save_name
+    return save_name(filename)
+
+
+def _svg_for(ext, svg):
+    """svg(), a picture's SVG, drawn for the PDF writer if ext is pdf."""
+    if ext != "pdf":
+        return svg()
+    from _graphics import for_pdf
+    old = for_pdf(True)
+    try:
+        return svg()
+    finally:
+        for_pdf(old)
+
+
 def _pdf_figsize(size):
     # A PDF uses the whole figure (as with fig_tight=False), in inches.
     if size is None:
@@ -434,7 +455,9 @@ class Graphics(_InlineFigure):
         (figsize inches at dpi pixels per inch: 640 x 480 by default; Sage
         crops its PNG to the drawing, so its sizes are a little smaller).
         A .pdf uses the full figure size at 72 points per inch.
-        transparent=True leaves a PNG or PDF background transparent.
+        transparent=True leaves a PNG or PDF background transparent. A name
+        without an extension is refused, and that file left as it is (Sage
+        writes the plot to NAME.sobj).
 
         EXAMPLES::
 
@@ -446,19 +469,24 @@ class Graphics(_InlineFigure):
             Traceback (most recent call last):
             ...
             ValueError: allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!
+            sage: G.save('report')  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: saving a picture as 'report.sobj' (Sage's .sobj files) is not available in Sagebrush: give the file name an extension, such as .svg
         """
         dpi = options.pop("dpi", self._options.get("dpi"))
         transparent = options.pop("transparent", self._options.get("transparent", False))
-        if str(filename).lower().endswith(".pdf"):
+        filename, ext = _save_name(filename)
+        if ext == "pdf":
             options["figsize"] = _pdf_figsize(options.get("figsize", self._options.get("figsize")))
-        elif str(filename).lower().endswith(".png"):
+        elif ext == "png":
             # (the size and dpi checked before the picture is drawn at them)
             import _png
             fs = options.get("figsize", self._options.get("figsize", (6.4, 4.8)))
             if isinstance(fs, (int, float)):
                 fs = (fs, fs * 0.75)
             _png.check_size(fs[0], fs[1], 100 if dpi is None else dpi)
-        save_figure(self._svg(**options), filename, dpi, transparent)
+        save_figure(_svg_for(ext, lambda: self._svg(**options)), filename, dpi, transparent)
 
     def plot(self):
         """The graphics itself (so that plot(G) works).
@@ -1325,7 +1353,7 @@ def polygon(points, **options):
         from sage_plot3d import polygon3d
         return polygon3d(pts, **options)
     gopts, p = _split(options)
-    o = {"color": _color(p), "alpha": p.pop("alpha", None), "fill": p.pop("fill", True),
+    o = {"color": _color(p), "alpha": p.get("alpha"), "edge_alpha": p.pop("alpha", None), "fill": p.pop("fill", True),
          "edgecolor": p.pop("edgecolor", None), "thickness": p.pop("thickness", 1),
          "legend_label": p.pop("legend_label", None)}
     if "linestyle" in p:
@@ -1395,7 +1423,7 @@ def circle(center, radius, **options):
     color = _color(p)
     fill = p.pop("fill", False)
     o = {"fill": fill, "color": p.pop("facecolor", color), "edgecolor": p.pop("edgecolor", color),
-         "thickness": p.pop("thickness", 1) * 1.5, "alpha": p.pop("alpha", None),
+         "thickness": p.pop("thickness", 1) * 1.5, "alpha": p.get("alpha"), "edge_alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None), "linestyle": p.pop("linestyle", "-")}
     return Graphics([Polygon([q[0] for q in pts], [q[1] for q in pts], **o)], **gopts)
 
@@ -1529,15 +1557,16 @@ class GraphicsArray(_InlineFigure):
             sage: G.save(os.path.join(d, 'a.png'), figsize=[8, 3]); open(os.path.join(d, 'a.png'), 'rb').read(4)
             b'\\x89PNG'
         """
-        if str(filename).lower().endswith(".pdf"):
+        filename, ext = _save_name(filename)
+        if ext == "pdf":
             figsize = _pdf_figsize(self._figsize if figsize is None else figsize)
         G = self._with(figsize, **kwds)
-        if str(filename).lower().endswith(".png"):
+        if ext == "png":
             # (the size and dpi checked before the picture is drawn at them)
             import _png
             w, h = G._size()
             _png.check_size(w, h, 100 if dpi is None else dpi)
-        save_figure(G._svg(), filename, dpi, transparent)
+        save_figure(_svg_for(ext, G._svg), filename, dpi, transparent)
 
     # Sage reports the inherited method's name in argument errors.
     save.__qualname__ = "MultiGraphics.save"

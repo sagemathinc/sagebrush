@@ -39,6 +39,11 @@
   "owner": "Sage graphics",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics.save :: NotImplementedError: saving a picture as 'report.sobj' (Sage's .sobj files) is not available in Sagebrush: give the file name an extension, such as .svg #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The expected output of a doctest."
+ },
  "lib/sage_plot.py :: Graphics.xmax :: def xmax(self, xmax=None): #0": {
   "class": "none",
   "owner": "Sage graphics",

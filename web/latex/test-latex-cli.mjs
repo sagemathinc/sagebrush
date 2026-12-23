@@ -1,4 +1,4 @@
-// ci: checks.3 order=95 chrome env=LATEX_CLI_PNG=1
+// ci: web-browser/latex order=900 chrome env=LATEX_CLI_PNG=1
 // `sagebrush latex check|render` (src/latex-cli.ts, built as build/cli/sagebrush-latex.cjs) on real files in a temp
 // folder, through the CLI's own bundle: what an agent runs to verify a .tex and see it. Check's problems and their
 // lines, frames, images and exit codes; render's HTML (self-contained, no script); beamer frames as slides (titles,
@@ -805,6 +805,12 @@ $\sage{1/0}$ then $\sage{2+2}$.
     const h = existsSync(join(dir, name + ".html")) ? readFileSync(join(dir, name + ".html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
     check("render-" + name, r.code === 0 && /See manual\.pdf/.test(h), { code: r.code, err: r.err.slice(0, 300), h: h.slice(0, 200) });
   }
+  // (a \cite inside a TikZ picture in math (Codex round 1 on #22056): cited, so BibTeX's list keeps its entry; plain's
+  //  order is by author, so the later \cite{other} is [1] and tr's entry [2]; without the fix, tr's entry is missing)
+  writeFileSync(join(dir, "picite.tex"), "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\\[\\begin{tikzpicture}\\node {\\cite{tr}};\\end{tikzpicture}\\]\nSee \\cite{other}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+  const rpc = await run(dir, "render", "picite.tex", "-o", "picite.html");
+  const hpc = existsSync(join(dir, "picite.html")) ? readFileSync(join(dir, "picite.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-cite-in-tikz-in-math", rpc.code === 0 && /See \[1\]\./.test(hpc) && /Bob Writer/.test(hpc) && /Ann Other/.test(hpc), { code: rpc.code, err: rpc.err.slice(0, 300), h: hpc.slice(-300) });
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);
