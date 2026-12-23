@@ -365,8 +365,8 @@ def _split(run, args):
         f = yield from _force(vals["f"], run.call)
     inner = (method, "lapply", "split", "split.default") if frame else (method,)
     at = PLAIN if frame else head
-    if isinstance(x, RExpr):
-        raise NotSupported("split() of an expression vector")
+    if isinstance(x, RExpr) or isinstance(x, Lang) and x.attrs:
+        raise NotSupported("split() of an expression vector or a formula")
     if not isinstance(x, (RVector, RList)):
         raise run.error("first argument must be a vector", at, *inner)
     n, take = _taker(x, "split()")

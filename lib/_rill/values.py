@@ -205,6 +205,8 @@ class HiddenCall:
 # a condition's handler's call, and one whose frame Rill doesn't show either: an error that lists it on the "Calls:"
 # line is refused (errors._error_text)
 ANONYMOUS = HiddenCall("<Anonymous>")
+# (a field of an R error whose value Rill doesn't know: reading it is refused)
+UNKNOWN_FIELD = HiddenCall("<field>")
 HIDDEN = "a call of R's own code"
 HIDDEN_CALL = HiddenCall(HIDDEN)
 # in place of the frames of R's own that Rill doesn't know: an error under them is refused (errors._error_text)

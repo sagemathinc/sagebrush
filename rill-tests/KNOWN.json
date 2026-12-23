@@ -1230,6 +1230,11 @@
    "reason": "split() of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused (A3: lists)",
    "sha256": "daeb4570f7a48b535a15ab3674fa1ee2ca86066bca86f5ecb7009670cc201644"
   },
+  "rill-tests/lang/test_8.R#lang-error-field-refused": {
+   "class": "not-implemented",
+   "reason": "a field R gives an error of its own beside message and call, whose value Rill doesn't know: reading it is refused (A3: conditions)",
+   "sha256": "c0094c250b248176de036270eb2322aeb1b7162cf0f8c42cebb0efce717fd196"
+  },
   "rill-tests/lang/test_7.R#as-expression-of-a-condition": {
    "class": "not-implemented",
    "reason": "as.expression() of a list with a class: R keeps the class on the expression, which Rill's expressions don't carry, so it is refused (A3: lists)",

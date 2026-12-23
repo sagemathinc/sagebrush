@@ -1588,7 +1588,7 @@ s = Session(lambda t: None, lambda t: None)
 for c in ['d <- data.frame(x = 1:1000)', 'm <- matrix(TRUE, 400, 400)', 'k <- matrix(1:160000, 400)',
           'l <- data.frame(x = c(NA, 1:39999), y = 2)',
           # (the modules imported before measuring: their code isn't sized by the data)
-          'invisible({e <- data.frame(a = 1); e["b"] <- 0; e[, 2:3] <- 0; w <- matrix(1:4, 2); w[-1, -1] <- 0.5})']:
+          'invisible({e <- data.frame(a = 1); e["b"] <- 0; e[, 2:3] <- 0; w <- matrix(1:4, 2); w[-1, -1] <- 0.5; is.na(e)})']:
     s.evaluate(parse(c)[0])
 reserved = [0]
 before = [None]

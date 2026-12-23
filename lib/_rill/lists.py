@@ -98,7 +98,9 @@ def index_list(x, i, call):
 def double_bracket(sess, call, args):
     """x[[i]] (and x[[i, exact = FALSE]]): one element, by a single position or name, of a list or an atomic
     vector; R 4.5.3's errors and NULLs (rill-tests/list/)."""
-    if isinstance(args[0][1], (RClosure, RBuiltin)) and sum(name != "exact" for name, _ in args) < 3:
+    if isinstance(args[0][1], (RClosure, RBuiltin)):
+        if sum(name != "exact" for name, _ in args) != 2:
+            raise NotSupported("[[ of a function with these arguments")
         from .callfns import not_subsettable
         raise not_subsettable(sess, args[0][1], call)
     exact = True

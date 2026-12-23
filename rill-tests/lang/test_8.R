@@ -8,9 +8,11 @@ Filter(is.name, quote(f(x, 1))); Filter(is.name, quote(g(a = x, b = 1, c = y)));
 #-- lang-lengths
 lengths(expression(a, f(x, y), 3)); lengths(expression(p = f(x), q = "k")); lengths(expression(p = f(x)), use.names = FALSE)
 lengths(expression()); lengths(list(quote(f(x, y)), quote(b)))
+lengths(expression(a, b + c, function(x) x)); lengths(list(quote(function(x) x), 1))
 #-- lang-as-name-of-call
 m <- function(x) tryCatch(as.name(x), error = function(e) conditionMessage(e))
-m(quote(f(x))); m(expression(a)); m(expression()); m(quote(a + 1)); m(quote(x)); m("a b"); m(3)
+m(quote(f(x))); m(expression(a)); m(expression()); m(quote(a + 1)); m(quote(x)); m("a b"); m(3); m(numeric(0))
+tryCatch(as.call(c("a", "b")), error = function(e) conditionMessage(e))
 #-- lang-as-name-of-call-uncaught
 as.symbol(quote(f(x)))
 #-- lang-formals-changed
@@ -36,3 +38,9 @@ tryCatch(stop("subscript out of bounds"), subscriptOutOfBoundsError = function(e
 k <- function(x) tryCatch(x, error = function(e) class(e))
 f <- function(x) get("x"); k(f()); f <- function(x) x(); k(f()); f <- function(x) x(1); k(f())
 f <- function(x) x; k(f())
+#-- lang-missing-function-uncaught
+f <- function(fun, v) fun(v)
+f(v = 2)
+#-- lang-error-field-refused
+e <- tryCatch(sum[1], error = identity)
+is.function(e$object)

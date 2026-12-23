@@ -10,7 +10,7 @@ its own stack: a tree can be thousands of calls deep."""
 from . import fmt, mem
 from .eval import EMPTY_DOT, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _Literal, _Promise
 from .parse import CONTEXT_LINE_BYTES, ParseError, Parser
-from .values import (MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
+from .values import (MISSING, NULL, UNKNOWN_FIELD, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
                      Sym, TaggedCall, check_name, chr_, int_, lgl, sym, written_args)
 
 # the functions in whose arguments deparse keeps an if on one line inside braces (R 4.5.3, each tried:
@@ -395,7 +395,7 @@ def as_name(sess, call, args):
     if isinstance(x, RVector):
         text = [None if e is None else element_text(x.type, e) for e in x.data[:1]]
         if not text:
-            raise RError("invalid data of mode '%s' (too short)" % mode_of(x), call)
+            raise RError("invalid data of mode '%s' (too short)" % x.type, call)
         if text[0] == "":
             raise RError("attempt to use zero-length variable name", call)
         return _named("NA" if text[0] is None else text[0], call)
@@ -418,6 +418,9 @@ def as_call(sess, call, args):
     if isinstance(x, Lang):
         return x
     if not isinstance(x, (RList, RExpr)):
+        if isinstance(x, RVector) and x.type == "character":
+            # (R 4.5.3, lang-as-name-of-call)
+            raise RError("as.call(<character>) not feasible; consider str2lang(<char.>)", call)
         raise RError("invalid argument list", call)
     if not x.data:
         raise RError("invalid length 0 argument", call)
@@ -1056,12 +1059,14 @@ def adapt(sess, f, name, call, args):
     if name in ("<-", "=", "<<-"):
         # (a replacement function runs under the assignment's own call)
         name = next((n for n in ("[[<-", "$<-", "[<-", "names<-") if sess.builtins.get(n) is f), None)
+    if any(a is UNKNOWN_FIELD for _, a in args):
+        raise NotSupported("this field of an error of R's own")
     pairlist = any(isinstance(a, RPairlist) for _, a in args)
     if pairlist and name in ("$<-", "[[<-"):
         from .frames import is_df
         if is_df(args[0][1]):
             refuse_pairlist(name, True)
-    if name in ("det", "solve") or name == "order" and any(isinstance(a, RExpr) for _, a in args):
+    if name in ("det", "solve") or name == "order" and any(isinstance(a, RExpr) or isinstance(a, Lang) and a.attrs for _, a in args):
         raise NotSupported("%s() of a call or an expression" % name)
     run = ADAPTED.get(name)
     v = run(sess, f, call, args) if run is not None and args else None

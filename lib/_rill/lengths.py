@@ -14,7 +14,7 @@ Memory (design §8.5): the result's n integers are reserved before it is built.
 from . import mem
 from .access import length_
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RExpr, RList, RVector
+from .values import MISSING, NULL, Lang, RExpr, RList, RVector
 
 _ATOMIC = ("logical", "integer", "double", "complex", "character")
 
@@ -59,8 +59,9 @@ def lengths_(sess, call, args):
     if isinstance(x, (RList, RExpr)):
         if any(_method(sess, "length", e) for e in x.data):
             raise NotSupported("lengths() of a list with an element that has its own length() method")
+        from .language import items
         with mem.reserve(len(x.data), "integer"):
-            out = [length_(sess, call, [(None, e)]).data[0] for e in x.data]
+            out = [len(items(e).data) if isinstance(e, Lang) else length_(sess, call, [(None, e)]).data[0] for e in x.data]
     elif isinstance(x, RVector) and x.type in _ATOMIC:
         with mem.reserve(len(x.data), "integer"):
             out = [1] * len(x.data)

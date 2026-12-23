@@ -14,7 +14,7 @@ name (design §8.1).
 
 import collections
 
-from .values import MISSING, NULL, ExitFunction, Formals, Lang, Placeholder, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, sym, user_marked, written_args
+from .values import MISSING, NULL, UNKNOWN_FIELD, ExitFunction, Formals, Lang, Placeholder, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, sym, user_marked, written_args
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -1116,7 +1116,9 @@ class Session:
                 break
             frame = owner.parent
             if candidate is MISSING:
-                raise _missing_error(name, True)
+                err = _missing_error(name, True)
+                err.call = call
+                raise err
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
         target = self.attached_function(name)
         if isinstance(target, _Promise):
@@ -2011,7 +2013,7 @@ class Session:
                 if isinstance(args, Callback):
                     return args
                 break
-            if isinstance(v, _LANGUAGE) and not (name in _TAKES_CALLS and type(v) is not RExpr) or \
+            if isinstance(v, _LANGUAGE) and not (name in _TAKES_CALLS and type(v) is not RExpr) or v is UNKNOWN_FIELD or \
                     v is MISSING and (name not in _TAKES_EMPTY or v is args[0][1]):
                 # (a symbol, a call, an expression vector or a pairlist: language.py)
                 from .language import adapt

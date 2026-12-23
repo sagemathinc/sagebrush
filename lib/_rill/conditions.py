@@ -23,7 +23,7 @@ refused, and so is the report of an error or a warning that nothing catches."""
 
 from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
                    NotSupported, RError, Running, ValuesCall, _DefaultCall, _InEnvironment, _Literal, _Promise, plain_error)
-from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, call,
+from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, UNKNOWN_FIELD, call,
                      chr_, sym, user_marked)
 
 # (how many evaluations may be running on the host's own stack when a builtin's warning is offered to handlers, on
@@ -206,7 +206,7 @@ def error_condition(sess, err):
                 name = getattr(getattr(err.call, "fn", None), "name", None)
                 if call is ANONYMOUS and _plain(err.call) and err.message == 'could not find function "%s"' % name:
                     call = err.call
-            err.condition = make(err.message, call, classes, [(n, ANONYMOUS) for n in fields])
+            err.condition = make(err.message, call, classes, [(n, UNKNOWN_FIELD) for n in fields])
     return err.condition
 
 
