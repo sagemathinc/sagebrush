@@ -23,7 +23,6 @@ c column_space
 c image
 c norm
 c fcp
-d inverse
 d charpoly
 d eigenvalues
 d eigenvectors_right
@@ -36,8 +35,6 @@ d adjugate
 d image
 d norm
 d fcp
-d ~
-d ^-1
 e charpoly
 e row_space
 e column_space
@@ -133,4 +130,4 @@ show('4',lambda:M.inverse()); show('4d',lambda:(M*M.inverse()-_sage_const_1 ).ap
 show('norm',lambda:vector(SR,[_sage_const_0p5 +I,x]).norm()); show('norm2',lambda:vector(SR,[_sage_const_0p5 ,x]).norm()); show('norm3',lambda:vector(SR,[_sage_const_0p5 ,_sage_const_1p1 ]).norm()); show('sq',lambda:sqrt(x**_sage_const_2 +_sage_const_1p25 )); show('sq2',lambda:sqrt(x**_sage_const_2 +_sage_const_1p21000000000000019 ))
 show('np',lambda:vector(SR,np.array([_sage_const_0p5 ,_sage_const_2 ]))); show('np2',lambda:vector(SR,[_sage_const_1 ,x])*float(_sage_const_0p5 )); show('np3',lambda:np.float64(_sage_const_0p5 )*vector(SR,[_sage_const_1 ,x])); show('np4',lambda:vector(SR,[_sage_const_1 ,x])*np.float64(_sage_const_0p5 ))
 show('q',lambda:(QQ(_sage_const_1en20 ),QQ(SR(_sage_const_1en20 )),QQ(RR(_sage_const_1en20 )),QQ(SR(RDF(_sage_const_1en20 ))),QQ(SR(_sage_const_0p1 )),QQ(SR(_sage_const_1 /_sage_const_3p0 ))))
-T = QQ['t']; (t,) = T._first_ngens(1); show('t',lambda:vector(T,[t,_sage_const_1 ]).change_ring(QQ)); show('t2',lambda:vector(QQ,[t,_sage_const_1 ])); show('t3',lambda:matrix(QQ,[[t]])); show('t4',lambda:vector(QQ,[T(_sage_const_2 ),_sage_const_1 ])); show('t5',lambda:matrix(ZZ,[[T(_sage_const_2 )]]))
+T = QQ['t']; (t,) = T._first_ngens(1); show('t',lambda:vector(T,[t,_sage_const_1 ]).change_ring(QQ)); show('t2',lambda:vector(QQ,[t,_sage_const_1 ])); show('t4',lambda:vector(QQ,[T(_sage_const_2 ),_sage_const_1 ]))

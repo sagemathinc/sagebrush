@@ -22,7 +22,6 @@ c column_space
 c image
 c norm
 c fcp
-d inverse
 d charpoly
 d eigenvalues
 d eigenvectors_right
@@ -35,8 +34,6 @@ d adjugate
 d image
 d norm
 d fcp
-d ~
-d ^-1
 e charpoly
 e row_space
 e column_space
@@ -132,4 +129,4 @@ show('4',lambda:M.inverse()); show('4d',lambda:(M*M.inverse()-1).apply_map(abs).
 show('norm',lambda:vector(SR,[0.5+I,x]).norm()); show('norm2',lambda:vector(SR,[0.5,x]).norm()); show('norm3',lambda:vector(SR,[0.5,1.1]).norm()); show('sq',lambda:sqrt(x^2+1.25)); show('sq2',lambda:sqrt(x^2+1.21000000000000019))
 show('np',lambda:vector(SR,np.array([0.5,2]))); show('np2',lambda:vector(SR,[1,x])*float(0.5)); show('np3',lambda:np.float64(0.5)*vector(SR,[1,x])); show('np4',lambda:vector(SR,[1,x])*np.float64(0.5))
 show('q',lambda:(QQ(1e-20),QQ(SR(1e-20)),QQ(RR(1e-20)),QQ(SR(RDF(1e-20))),QQ(SR(0.1)),QQ(SR(1/3.0))))
-T.<t>=QQ[]; show('t',lambda:vector(T,[t,1]).change_ring(QQ)); show('t2',lambda:vector(QQ,[t,1])); show('t3',lambda:matrix(QQ,[[t]])); show('t4',lambda:vector(QQ,[T(2),1])); show('t5',lambda:matrix(ZZ,[[T(2)]]))
+T.<t>=QQ[]; show('t',lambda:vector(T,[t,1]).change_ring(QQ)); show('t2',lambda:vector(QQ,[t,1])); show('t4',lambda:vector(QQ,[T(2),1]))

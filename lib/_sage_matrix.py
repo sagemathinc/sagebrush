@@ -93,7 +93,7 @@ def _exact_entry(base, x):
     it (their TypeError if not), None as 0, anything else as it is."""
     if x is None:
         return 0
-    if isinstance(x, str) or _is_sr_scalar(x) or hasattr(x, "variable_name"):
+    if isinstance(x, str) or _is_sr_scalar(x):
         # (a symbolic entry by its value too: an irrational one was kept, matrix(QQ, [[pi]]))
         return base(x)
     return x
@@ -2398,8 +2398,15 @@ class Matrix:
             E = self._exact_decimals()
             if E is None:
                 return _sage_matrix_sr.inverse(self)
-            # (exactly, then in decimals again)
-            return _sage_matrix_sr.inverse(E).apply_map(_decimal)
+            # (exactly, then in decimals again in the diagonal blocks that have a decimal)
+            n, block = self.nrows(), list(range(self.nrows()))
+            for i in range(n):
+                for j in range(n):
+                    if block[i] != block[j] and (type(self._rows[i][j]) is not int or self._rows[i][j]):
+                        block = [block[i] if b == block[j] else b for b in block]
+            inexact = {block[i] for i in range(n) for a, b in zip(self._rows[i], E._rows[i]) if a is not b}
+            rows = _sage_matrix_sr.inverse(E)._rows
+            return Matrix(self._base, [[_decimal(x) if block[i] in inexact else x for x in r] for i, r in enumerate(rows)], n)
         from _sagebrush_lib import linalg
         return Matrix(_sa().QQ, linalg.inverse(self._rows))
 
@@ -4377,7 +4384,7 @@ def vector(*args):
             conv = []
             for x in entries:
                 try:
-                    conv.append(_exact_entry(ring, x))
+                    conv.append(ring(x) if hasattr(x, "variable_name") else _exact_entry(ring, x))
                 except TypeError:
                     raise TypeError("unable to convert %s to an element of %r"
                                     % (_sa()._str_preview(x, quote=False) if isinstance(x, str) else x, ring))

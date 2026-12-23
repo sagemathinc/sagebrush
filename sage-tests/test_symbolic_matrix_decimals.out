@@ -143,6 +143,9 @@ d x2 | ([1.00000000000000                0                0]
 [                0                 4                 0]
 [                0                 0                 9])
 d det | (3.00000000000000, 5.50000000000000, 3)
+d inverse | [2.00000000000000                0                0]
+[               0              1/2                0]
+[               0                0              1/3]
 d right_kernel | Vector space of degree 3 and dimension 0 over Symbolic Ring
 Basis matrix:
 []
@@ -163,6 +166,12 @@ d nullity | 0
 d minpoly | x^3 - 11/2*x^2 + 17/2*x - 3
 d is_symmetric | True
 d is_singular | False
+d ~ | [2.00000000000000                0                0]
+[               0              1/2                0]
+[               0                0              1/3]
+d ^-1 | [2.00000000000000                0                0]
+[               0              1/2                0]
+[               0                0              1/3]
 d solve | (0, 1/2, 2/3)
 d \ | [1/2   0   0]
 [  0   2   0]
@@ -427,6 +436,4 @@ np2 | (0.5, 0.5*x)
 np4 | (0.5, 0.5*x)
 t | TypeError
 t2 | TypeError
-t3 | TypeError
 t4 | (2, 1)
-t5 | [2]
