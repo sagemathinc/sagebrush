@@ -3838,10 +3838,17 @@ class Axes:
 
     def _off_data(self, t):
         """whether the transform t given an artist has nothing of this Axes' data coordinates: None (the pixels), an
-        identity, Axes fractions, another Axes' data"""
+        identity, Axes fractions, another Axes' data (unless it is the same transform now, as twins' not yet read:
+        matplotlib compares the two)"""
         from matplotlib.transforms import CompositeGenericTransform, IdentityTransform
         return t is None or getattr(t, "_axes_fraction", False) or isinstance(t, IdentityTransform) \
-            or isinstance(t, CompositeGenericTransform) and t._ax is not self
+            or isinstance(t, CompositeGenericTransform) and (t._inverse or t._ax is not self and not self._same_data(t._ax))
+
+    def _same_data(self, ax):
+        """whether ax's data coordinates are where this Axes' are: its box, scales and views as last made"""
+        return self.get_xscale() == ax.get_xscale() and self.get_yscale() == ax.get_yscale() \
+            and self._shown("x") == ax._shown("x") and self._shown("y") == ax._shown("y") \
+            and tuple(self._active_position().bounds) == tuple(ax._active_position().bounds)
 
     def _add(self, p, scalex=True, scaley=True, request=True, kw={}):
         """p drawn in this Axes, its data in the data limits (not if kw, its call's keywords, gives it a transform that

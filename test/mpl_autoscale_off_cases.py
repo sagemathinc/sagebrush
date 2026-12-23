@@ -449,3 +449,18 @@ state("log from 0, imshow", lambda: from_zero(lambda a: a.imshow(grid)))
 state("log from 0, the box", lambda: after(lambda a: a.set_autoscale_on(False), lambda a: a.set_yscale("log"), lambda a: a.set_aspect("equal"),
                                            lambda a: r(a.get_position().bounds)))
 state("log, the other axis's labels", lambda: after(labels))
+
+
+def twins(*steps):
+    a = one()
+    c = a.twinx()
+    for f in steps:
+        f(a, c)
+    return a, c
+
+
+state("twins, the other's data", lambda: twins(lambda a, c: a.plot([1, 20], [3, 4], transform=c.transData)))
+state("twins, the other's data, read", lambda: twins(lambda a, c: (a.plot([1, 2], [3, 4]), c.plot([1, 2], [30, 40]), a.axis(), c.axis()),
+                                                    lambda a, c: c.plot([1, 20], [35, 50], transform=a.transData)))
+state("twins, the other's data, unread", lambda: twins(lambda a, c: (a.plot([1, 2], [3, 4]), c.plot([1, 2], [30, 40])),
+                                                      lambda a, c: c.scatter([1, 20], [35, 50], transform=a.transData)))
