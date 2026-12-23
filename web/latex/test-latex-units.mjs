@@ -2789,6 +2789,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const w = words(new Engine().update("\\documentclass{" + c + "}\n" + pre + "\\begin{document}\n" + rest + "\n\\end{document}\n"));
     check("after-the-title-" + n, want.test ? want.test(w) : w === want, w);
   }
+  // (a \maketitle in the preamble, \patchcmd's, is not the first title)
+  for (const c of ["article", "report", "IEEEtran", "scrartcl", "amsart"]) {
+    const w = words(new Engine().update("\\documentclass{" + c + "}\n\\usepackage{etoolbox}\n\\patchcmd{\\maketitle}{x}{y}{}{}\n\\title{First}\\author{Ann}\\date{}\n\\begin{document}\n\\maketitle Body.\n\\end{document}\n"));
+    check("a-maketitle-in-the-preamble-" + c, w === "First Ann Body.", w);
+  }
   // (a \sage in a \thanks after memoir's title isn't printed, so it isn't counted as shown)
   const sg = R("memoir", "\\title{T\\thanks{n}}\\author{A}\\maketitle Body.\\thanks{\\sage{5}}"), sn = R("memoir", "\\title{T\\thanks{n \\sage{5}}}\\author{A}\\maketitle Body.");
   check("after-the-title-hidden-sage", sg.sageItems.length === 1 && sg.sageItems[0].err === "hidden" && sn.sageItems.length === 1 && sn.sageItems[0].err !== "hidden", [sg.sageItems.map((x) => x.err), sn.sageItems.map((x) => x.err)]);
