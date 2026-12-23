@@ -15,9 +15,13 @@
 // - One in Trash (alone or in a folder: a tab of an older build put it there, which knows no such list) stays on the list
 //   wherever it is: nothing is made up for the account, which never had it.  Emptied from Trash, it is gone; brought back
 //   to where it was, it is as before; brought back anywhere else, its `create` is logged there.
+// - What is done to one while it is on the list never puts it in a journal, the first sync's or a rebuild's (keptOut):
+//   the account would list a notebook whose contents are held here.  Nothing is lost by that: whatever lets it go logs
+//   its `create` after, as it then is.
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
+import { genKey, genPrefix } from "./sync-confirmed";
 import { TRASH, nameOf, parentOf, splitExt, within } from "./paths";
 import { IdbStore, bytesHash, openHistoryDb } from "../notebook/stores.js";
 import { readCursor, readSync } from "../notebook/journal-rows.js";
@@ -35,6 +39,25 @@ export const madeDigest = (cells: Cell[]): Promise<string> => bytesHash(new Text
 /** The notebooks kept off sync, in a transaction with `meta`. */
 export const keptIn = async (meta: IDBObjectStore): Promise<string[]> => ((await req(meta.get(KEPT))) as string[] | undefined) ?? [];
 export const keptNow = (w: Workspace): Promise<string[]> => inTx(w.ws, "meta", "readonly", (tx) => keptIn(tx.objectStore("meta")));
+/** Those of them namespace `ns`'s account hasn't been told of, in a transaction with KEPT_OUT: what its captures leave out,
+ * and whose contents aren't sent.  A tab of an older build, which knows no such list, may have captured one that it
+ * touched: then the account's journal, the outbox or the confirmed index has it, and it syncs there as any other. */
+export const KEPT_OUT = ["meta", "adoptJournal", "outbox", "syncIndex"];
+export async function keptOut(tx: IDBTransaction, ns: string): Promise<Set<string>> {
+  const meta = tx.objectStore("meta"), out = new Set(await keptIn(meta));
+  if (!out.size) return out;
+  const jp = (await req(meta.get(`sync:${ns}:journal`))) as string | undefined;
+  const gp = genPrefix(ns, ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0);
+  for (const ref of [...out]) {
+    const [journal, recs, row] = await Promise.all([
+      jp === undefined ? undefined : req(tx.objectStore("adoptJournal").getKey([jp, ref])),
+      req(tx.objectStore("outbox").index("byIdent").getAll([ns, ref])),
+      req(tx.objectStore("syncIndex").get([gp, ref])),
+    ]) as [IDBValidKey | undefined, { op: { op: string } }[], { gone?: true } | undefined];
+    if (journal !== undefined || recs.some((r) => r.op.op === "adopt" || r.op.op === "create") || (row && !row.gone)) out.delete(ref);
+  }
+  return out;
+}
 export const putKept = (meta: IDBObjectStore, refs: string[]) => { if (refs.length) meta.put(refs, KEPT); else meta.delete(KEPT); };
 
 // (the fields a notebook's record, and a cell of it, have before anyone does anything: another one is a change)

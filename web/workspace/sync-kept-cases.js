@@ -1,5 +1,5 @@
 // test-sync-kept.mjs's cases, in the page.
-import { Workspace, K, R, capture, readNotebooks, SyncOwner, wireOf, SyncIndex, reduce, applyView, VIEW_STORES, capNow, DocSync, IdbStore, openHistoryDb } from "./m.js";
+import { Workspace, K, S, ADOPT, R, capture, readNotebooks, SyncOwner, wireOf, SyncIndex, reduce, applyView, VIEW_STORES, capNow, DocSync, IdbStore, openHistoryDb } from "./m.js";
 
 const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tx = (db, store, mode, f) => new Promise((ok, no) => { const t = db.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); });
@@ -346,6 +346,108 @@ export async function run() {
     }
   }
 
+  // ---- an older build's tab touching it while a journal is made, the first sync's or a rebuild's (its own ops replayed, and
+  // those already sent whose records are replaced): the account never lists one still kept, whose contents wouldn't come
+  {
+    const HOME = "/Welcome.ipynb", TRASHED = "/Trash/Welcome.ipynb";
+    const older = async (v) => { const o = await Workspace.open(v.opts); o.unkeep = async () => {}; return o; };
+    const ref1 = async (v) => { const l = await v.w.list("/", { recursive: true }), t = await v.w.list("/Trash", { recursive: true }).catch(() => []); return [...l, ...t].find((e) => e.ref === v.ref)?.path; };
+    /** Sync on for `v`, by hand: `up()` sends all there is to an account (the shared reducer), and its echoes come back. */
+    const account = async (v) => {
+      // (the history is one for all these browsers: what the cases before left in it reads as an older build's sync)
+      await tx(v.h, "history", "readwrite", (s) => { s.clear(); s.put({ nb: v.ref, time: "1" }); });
+      const ns = "a".repeat(32) + ":1:" + v.w.device, ob = new S.Outbox(v.w, await S.switchTo(v.w, ns)), ix = new SyncIndex(), log = [], over = [];
+      const up = async () => {
+        for (let k = 0; k < 40; k++) {
+          const d = await ob.drainJournal();
+          if (!d.more) await ob.scan();
+          const recs = await ob.records();
+          if (!recs.length && !d.more) return;
+          const ops = recs.map((r, i) => ({ ...r.op, seq: log.length + i + 1, device: v.w.device }));
+          for (const op of ops) {
+            const had = ix.byId.has(op.ref), r = reduce(ix, op);
+            if (op.ref === v.ref && r.skipped && had && op.op !== "create") over.push(`${op.op}: ${r.skipped}`);
+          }
+          log.push(...ops);
+          await S.applyConfirmed(v.w, ns, ops);
+          for (const r of recs) await ob.confirmed([r.dseq]);
+        }
+        throw new Error("still sending");
+      };
+      /** A rebuild, the server having decided every record made. */
+      const rebuild = async () => {
+        await new Promise((yes, no) => { const t = v.w.ws.transaction("meta", "readwrite"); void S.obligate(t.objectStore("meta"), ns, "refused").catch(no); t.oncomplete = yes; t.onerror = () => no(t.error); });
+        while (await S.cleanStep(v.w, ns));
+        const next = (await ob.status()).nextDseq, p = await S.stage(v.w, ns, next);
+        if (typeof p !== "object") throw new Error("stage: " + p);
+        await S.applyOps(v.w, ns, log, { prefix: S.genPrefix(ns, p.gen), cursorAt: `sync:${ns}:pass:cursor` });
+        await S.logDone(v.w, ns);
+        while (!(await S.captureStep(v.w, ns)));
+        const d = await S.rebuildDone(v.w, ns);
+        if (d !== "committed") throw new Error("rebuild: " + d);
+        while (!(await S.viewStep(v.w, ns)).done);
+        while (!(await S.retireStep(v.w, ns)));
+        await S.rebuiltAcked(v.w, ns, next - 1);
+      };
+      return { ns, ob, ix, over, up, rebuild };
+    };
+    const change = (v) => v.change((r) => { code(r).code = "1"; });
+    /** When the older tab's `act` comes: in the first sync, the tree walked and its log not yet closed; or before a rebuild, its op
+     * past the last scan, or scanned and sent. */
+    const WHEN = {
+      "during the first sync": async (v, a, act) => { ADOPT.before = async (s) => { if (s === "close") await act(); }; try { await capture(v.w, a.ns); } finally { ADOPT.before = null; } },
+      "before a rebuild": async (v, a, act) => { await capture(v.w, a.ns); await a.up(); await v.w.create("/b.txt", { content: "b" }); await a.ob.scan(); await act(); await a.rebuild(); },
+      "before a rebuild, its op sent": async (v, a, act) => { await capture(v.w, a.ns); await a.up(); await v.w.create("/b.txt", { content: "b" }); await act(); await a.ob.scan(); await a.rebuild(); },
+    };
+    const THEN = { "restored": [(w) => w.restore(TRASHED), HOME], "Trash emptied": [(w) => w.emptyTrash(), undefined] };
+    for (const [when, during] of Object.entries(WHEN)) for (const edited of [false, true]) for (const [then, [f, end]] of Object.entries(THEN)) {
+      const v = await visit(), o = await older(v), a = await account(v), what = `older tab, put in Trash ${when}${edited ? ", and edited" : ""}`;
+      await v.w.create("/a.txt", { content: "a" });
+      await during(v, a, async () => { await o.remove(HOME); if (edited) await change(v); });
+      const off = K.watchKept(v.w, () => {}, () => {});
+      const state = async () => { await a.up(); const kept = (await K.keptNow(v.w)).length === 1, there = a.ix.byId.get(v.ref)?.path, at = await ref1(v); return { fine: (there === undefined ? kept || at === undefined : !kept && there === at) && !a.over.length, kept, there, at, over: a.over }; };
+      await sleep(150);
+      let s = await state();
+      ok(s.fine && s.at === TRASHED && a.ix.at("/a.txt"), `${what}: the account lists it only if its contents go too (${J(s)})`);
+      await f(v.w);
+      K.tellKept(v.w);
+      await until(async () => { s = await state(); return s.fine && s.at === end && s.there === (edited ? end : undefined); }, 1500);
+      ok(s.fine && s.at === end && s.there === (edited ? end : undefined), `${what}, then ${then} here: ${end && edited ? "in the account, its contents too" : end ? "still kept, the account told nothing" : "gone, and not in the account"} (${J(s)})`);
+      off();
+      o.close();
+    }
+    // (moved there, then let go before the replay reads that move: listed once, where it is)
+    {
+      const v = await visit(), o = await older(v), a = await account(v);
+      ADOPT.before = async (s) => { if (s === "close") await o.rename(HOME, "/Mine.ipynb"); if (s === "replay") await v.w.releaseKept(v.ref); };
+      try { await capture(v.w, a.ns); } finally { ADOPT.before = null; }
+      await a.up();
+      ok(!(await K.keptNow(v.w)).length && a.ix.byId.get(v.ref)?.path === "/Mine.ipynb" && a.ix.byId.size === 1 && !a.over.length, `older tab, moved during the first sync, and let go before the replay: in the account there, once (${J([...a.ix.byId.values()].map((e) => e.path))})`);
+      o.close();
+    }
+    // (an older build's tab finished the first sync itself, and put it in the journal: the account has it, so its contents go)
+    {
+      const v = await visit(), o = await older(v), a = await account(v), got = [];
+      const held = async () => new Promise((yes, no) => { const t = v.w.ws.transaction(K.KEPT_OUT ?? "meta"); (K.keptOut ? K.keptOut(t, a.ns) : K.keptIn(t.objectStore("meta"))).then((s) => yes([...s].length), no); });
+      ADOPT.before = async (s) => { if (s === "close") { await o.remove(HOME); await put(v.w.ws, "meta", [], "firstVisit:kept"); } };
+      try { await capture(v.w, a.ns); } finally { ADOPT.before = null; }
+      await put(v.w.ws, "meta", [v.ref], "firstVisit:kept");
+      got.push(await held());
+      while ((await a.ob.drainJournal()).more);
+      got.push(await held());
+      await a.up();
+      got.push(await held());
+      ok(J(got) === "[0,0,0]" && a.ix.byId.get(v.ref)?.path === TRASHED, `an older tab's own capture listed it: its contents aren't held back, from the journal, the outbox or the index on (${J(got)})`);
+      await o.restore(TRASHED);
+      await v.w.create("/b.txt", { content: "b" });
+      await a.ob.scan();
+      await a.rebuild();
+      await a.up();
+      ok(a.ix.byId.get(v.ref)?.path === HOME && !a.over.length, `and a rebuild keeps what was done to it (${a.ix.byId.get(v.ref)?.path})`);
+      o.close();
+    }
+  }
+
   // ---- failures while it is watched: never "Synced" over an edit that waits
   {
     const v = await visit();
@@ -392,6 +494,41 @@ export async function run() {
     if (how !== "by itself") { d.disconnected(); d.link = link; d.conn++; d.held.clear(); d.kick(v.ref); }
     ok((await until(() => asked.includes("doc_claim"), 3000)) && first === 0 && !stopped && !d.stopped.size, `the kept list unread once: nothing sent then, and sent later, ${how} (${J({ first, stopped, asked })})`);
     d.disconnected();
+  }
+  // ---- another device's change to one not started here: its pull still owed after a list unread, or an answer that passes
+  for (const why of ["the list unread", "the pull refused for a moment", "kept, then let go"]) for (const how of ["by itself", "at the next connection"]) {
+    const v = await visit(), asked = [], d = new DocSync({ retryMs: how === "by itself" ? 300 : 60_000 });
+    let req = 0, bad = true;
+    const link = {
+      owner: "o", reserve: () => ++req,
+      kept: async () => { if (bad && why === "the list unread") throw new Error("test: unread"); return bad && why === "kept, then let go"; },
+      ask: async (_r, m) => { if (m.doc === v.ref) asked.push(m.t); return { t: "error", code: bad ? "busy" : "unknown_doc" }; },
+    };
+    await d.connected(link);
+    d.changed({ owner: "o", doc: v.ref });
+    await d.idle();
+    const first = asked.length;
+    bad = false;
+    if (how !== "by itself") { d.disconnected(); await d.connected(link); } else if (why === "kept, then let go") d.kick(v.ref);
+    const again = await until(() => asked.length > first, 2000);
+    await d.idle();
+    d.kick(v.ref);
+    await d.idle();
+    ok(again && first === (why === "the pull refused for a moment" ? 1 : 0) && asked.length === first + 1 && asked.every((t) => t === "pull"), `changed elsewhere, not started here, ${why}: pulled later, ${how}, once (${J(asked)})`);
+    d.disconnected();
+    if (how !== "by itself") {
+      bad = true;
+      await d.connected(link);
+      d.changed({ owner: "o", doc: v.ref });
+      await d.idle();
+      d.disconnected();
+      const n = asked.length;
+      bad = false;
+      await d.connected({ ...link, owner: "p" });
+      await d.idle();
+      ok(asked.length === n, `and another account isn't asked for it, ${why} (${J(asked.slice(n))})`);
+      d.disconnected();
+    }
   }
   // ---- a browser without BroadcastChannel: sync's owner starts, and this tab's own watch works
   {

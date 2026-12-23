@@ -10,7 +10,8 @@
 //           entry's state and the pin on its bytes (C2), owned by the journal until it drains;
 //   close   one short transaction holding the workspace's lock: W1, the latest op;
 //   replay  the ops in (W0, W1] only, 500 a transaction: each one's identity assigned from its `after` (an
-//           assignment: an op the walk already saw is harmless), own intents only (wireOf's rule);
+//           assignment: an op the walk already saw is harmless), own intents only (wireOf's rule), none of a
+//           notebook left out;
 //   done    the last replay page sets the watermark to W1 and makes the journal the active one, the tree as of W1.
 //
 // The account socket is opened only then (sync-client.ts), so welcome's `index` is applied with the journal in the
@@ -139,13 +140,15 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
     } else {
       await inTx(w.ws, [META, "ops", "entries", "adoptJournal"], "readwrite", async (tx) => {
         const meta = tx.objectStore(META), j = tx.objectStore("adoptJournal"), st = tx.objectStore("entries");
-        const from = s.at as number;
+        const from = s.at as number, kept = new Set(await keptIn(meta));
         const ops = from < s.W1! ? ((await req(tx.objectStore("ops").getAll(IDBKeyRange.bound(from, s.W1!, true, false), ADOPT.replayPage))) as Op[]) : [];
         let at = from;
         for (const o of ops) {
           at = o.seq!;
           if (wireOf(o, 0) === null) continue;
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
+          // (one kept off sync stays out, whatever a tab of an older build did to it, unless that tab's replay put it in)
+          if (kept.has(id) && (await req(j.getKey([jp, id]))) === undefined) continue;
           if (o.after === null) {
             j.put({ ns: jp, id, parent: "~gone", name: "", kind: o.kind, trashed: false, gone: true } satisfies JournalRecord);
             continue;
