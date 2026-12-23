@@ -201,6 +201,10 @@ c.listen = `127.0.0.1:${port}`;
 c.public_url = `http://site.localhost:${port}`;
 c.listen_files = `127.0.0.1:${fport}`;
 c.files_url = `http://files.localhost:${fport}`;
+// (LD_PRELOAD: chosen fsyncs fail)
+const shim = join(root, "fsync-fail.so");
+const cc = spawnSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(import.meta.dir, "fsync-fail.c"), "-ldl"], { encoding: "utf8" });
+if (cc.status !== 0) throw new Error("building the fsync shim failed: " + cc.stderr);
 // (the release's site files, a small fixture: serve needs share/site, its manifest and share/engines)
 const share = join(root, "share");
 mkdirSync(join(share, "site"), { recursive: true });
@@ -222,6 +226,32 @@ ok(/Serving/.test(log), "the server starts");
 {
   const ck = run("check", "--data", dir, "--share", share);
   ok(ck.status === 0 && /different hostnames/.test(ck.stdout) && /every migration recorded/.test(ck.stdout), "check passes on the running site (origins, migrations, no drift)");
+  {
+    // (whether a kill while writing needs a reboot: every data directory is tried, as serve would)
+    const says = (r: { status: number | null; stdout: string }) => [r.status, /^note this disk can.*$/m.exec(r.stdout)?.[0] ?? ""] as const;
+    const can = says(ck), told: string[] = [];
+    // (once the server is idle: a record it can't write while its folder is closed would, rightly, end it)
+    const idle = () => JSON.parse(readFileSync(join(dir, "state", "disk-state.json"), "utf8")).state === "clean";
+    for (let i = 0; i < 200 && !idle(); i++) await new Promise((r) => setTimeout(r, 100));
+    ok(idle(), "(the server is idle)");
+    for (const d of ["data", "state", "bucket"]) {
+      chmodSync(join(dir, d), 0o500);
+      const r = says(run("check", "--data", dir, "--share", share));
+      chmodSync(join(dir, d), 0o700);
+      if (r[0] === 0 && /can't be compared \(a file written in/.test(r[1]) && r[1].includes(join(dir, d))) told.push(d);
+    }
+    // (root writes anywhere; and a file system that can't be compared says so for its own reason)
+    if (process.getuid?.() !== 0 && /can be compared/.test(can[1])) ok(told.join() === "data,state,bucket", "check says that this disk can be compared, and not once a data directory can't be written: " + told.join());
+    else console.log("skip check's note on a directory that can't be written: " + can[1]);
+    // (a disk that fails the small file's fsync: not a note, a failure)
+    if (/can be compared/.test(can[1])) {
+      const trigger = join(root, "check-fsync-now");
+      writeFileSync(trigger, "");
+      const r = spawnSync(process.execPath, [CLI, "check", "--data", dir, "--share", share], { encoding: "utf8", env: { ...process.env, LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: trigger, SB_FSYNC_FAIL_MATCH: ".disk-probe-" } });
+      rmSync(trigger);
+      ok(r.status === 1 && /^FAIL the disk: a file written in .*EIO.*reboot/m.test(r.stdout), "check fails on a disk that fails: " + r.status + " " + /^FAIL.*$/m.exec(r.stdout)?.[0]);
+    }
+  }
   const bad = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
   const bdir = join(root, "check-bad");
   mkdirSync(bdir, { mode: 0o700, recursive: true });
@@ -430,9 +460,6 @@ await exitOf(server3);
   // here, at any hour; at the default hour, 09 UTC, a start before it wrote nothing there and ended at the timeout)
   const cfg2 = join(d2, "config.json");
   writeFileSync(cfg2, JSON.stringify({ ...JSON.parse(readFileSync(cfg2, "utf8")), daily_hour_utc: 0 }));
-  const shim = join(root, "fsync-fail.so");
-  const cc = spawnSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(import.meta.dir, "fsync-fail.c"), "-ldl"], { encoding: "utf8" });
-  if (cc.status !== 0) throw new Error("building the fsync shim failed: " + cc.stderr);
   const trigger = join(root, "startup-fsync-now");
   writeFileSync(trigger, "");
   const sv = spawnSync(process.execPath, [CLI, "serve", "--data", d2, "--share", share], { encoding: "utf8", timeout: 60_000, env: { ...process.env, LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: trigger, SB_FSYNC_FAIL_MATCH: "share.sqlite-wal" } });

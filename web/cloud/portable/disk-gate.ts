@@ -19,7 +19,7 @@
 import { Database, type Statement } from "bun:sqlite";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { uptime, type Armed, type Compared } from "./disk-compare.ts";
+import { isProbe, uptime, type Armed, type Compared } from "./disk-compare.ts";
 
 export type DiskState = "clean" | "armed" | "poisoned";
 export interface DiskRecord {
@@ -419,7 +419,10 @@ export function databasesUnder(dirs: string[]): string[] {
     }
     for (const n of names.sort()) {
       const f = join(p, n);
-      if (lstatSync(f).isDirectory()) visit(f);
+      // (a `check` beside this one makes and removes its small file meanwhile, disk-compare.ts)
+      const st = lstatSync(f, { throwIfNoEntry: !isProbe(n) });
+      if (!st) continue;
+      if (st.isDirectory()) visit(f);
       else if (n.endsWith(".sqlite")) out.push(f);
     }
   };

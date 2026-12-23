@@ -632,8 +632,11 @@ async function check(argv: string[]) {
     // (whether a kill while writing needs a reboot here: the small file serve would write first, in the same folders)
     const p = paths(dir);
     if (good) {
-      const bad = tryRoots([p.data, p.state, p.bucket].filter((d) => existsSync(d)));
-      console.log(bad === null ? "note this disk can be compared: a server killed while writing starts again by itself" : `note this disk can't be compared (${"lost" in bad ? bad.lost : bad.cannot}): a server killed while writing starts again only after a reboot`);
+      const bad = tryRoots([p.data, p.state, p.bucket], {}, undefined, true);
+      // (an error of the disk's own isn't a note: serve would record it, and stop)
+      if (bad && "lost" in bad) say(false, `the disk: ${bad.lost}: fix it, then reboot (RUNBOOK.md, "After a disk error")`);
+      else if (bad?.disk) say(false, `the disk takes no writes: ${bad.cannot} (RUNBOOK.md, "After a disk error")`);
+      else console.log(bad === null ? "note this disk can be compared: a server killed while writing starts again by itself" : `note this disk can't be compared (${bad.cannot}): a server killed while writing starts again only after a reboot`);
     }
   }
   const st = existsSync(dir) ? lstatSync(dir) : null;

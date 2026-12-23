@@ -25,8 +25,9 @@
 // file's, or its bytes read back wrong, is a lost write, as in any other file.
 import { ptr } from "bun:ffi";
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, renameSync, rmSync, statfsSync, writeSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, renameSync, statSync, statfsSync, unlinkSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isDiskError } from "./disk-gate.ts";
 
 export interface Compared {
   /** the files whose bytes on disk aren't the cache's, or whose fsync failed: a write was lost */
@@ -42,6 +43,11 @@ export interface CompareSeams {
   fsync?(fd: number, file: string): void;
   /** tests only: reads the small file back in place of the O_DIRECT read */
   probe?(fd: number, into: Uint8Array): number;
+  /** tests only: writes the small file (the bytes written), and removes it */
+  write?(fd: number, bytes: Uint8Array): number;
+  remove?(file: string): void;
+  /** tests only: whether a data directory is there */
+  there?(dir: string): boolean;
   /** tests only: the bytes this thread has read from storage */
   counted?(): number | null;
   /** tests only: the file system's type, as statfs gives it */
@@ -92,16 +98,21 @@ function ownJournal(path: string): boolean {
 /** The small file's names in a data directory.  A server that starts has the first (it holds the site's lock); `check`,
  * which may run beside it, one of its own.  One left behind by a process that was killed is no file of the site's */
 const PROBE_NAME = ".disk-probe";
-const isProbe = (n: string) => /^\.disk-probe(-[0-9a-f]{8})?(\.tmp)?$/.test(n);
+export const isProbe = (n: string) => /^\.disk-probe(-[0-9a-f]{8})?(\.tmp)?$/.test(n);
 const LEFT_MS = 10 * 60_000;
+
+/** Whether `path` is there.  An error that doesn't say is thrown: existsSync takes a failing disk's for "no" */
+const there = (path: string) => statSync(path, { throwIfNoEntry: false }) !== undefined;
 
 /** Every file under `dir` that `take` picks, by name and its newest time; every folder to `folder`; links aren't followed */
 function* filesUnder(dir: string, folder: (dir: string) => void, take: (name: string, changedMs: number) => boolean): Generator<string> {
-  if (!existsSync(dir)) return;
+  if (!there(dir)) return;
   folder(dir);
   for (const n of readdirSync(dir).sort()) {
     const f = join(dir, n);
-    const st = lstatSync(f);
+    // (a `check` beside this one makes and removes its small file meanwhile; anything else that goes is an error)
+    const st = lstatSync(f, { throwIfNoEntry: !isProbe(n) });
+    if (!st) continue;
     if (st.isDirectory()) yield* filesUnder(f, folder, take);
     else if (st.isFile() && take(n, Math.max(st.ctimeMs, st.mtimeMs))) yield f;
   }
@@ -146,13 +157,18 @@ export function filesToCompare(dirs: string[], buckets: string[], since: number)
   const folder = (d: string) => void folders.add(d);
   for (const d of dirs) for (const f of filesUnder(d, folder, database)) files.add(f);
   for (const b of buckets) for (const f of filesUnder(b, folder, (n, c) => database(n) || (!n.endsWith("-shm") && c >= since))) if (!(dirname(f) === b && isProbe(basename(f)))) files.add(f);
-  return { files: [...files], folders: [...folders], roots: [...dirs, ...buckets].filter((d) => existsSync(d)) };
+  return { files: [...files], folders: [...folders], roots: [...dirs, ...buckets].filter(there) };
 }
 
-/** A lost write, or why it can't be told; null: neither */
-type Outcome = { lost: string } | { cannot: string } | null;
+/** A lost write, or why it can't be told (`disk`: the disk refuses the write, full or read-only: nothing is lost, and
+ * the site can't be served there either); null: neither */
+type Outcome = { lost: string } | { cannot: string; disk?: boolean } | null;
 /** What a failed fsync throws */
 class SyncFailed extends Error {}
+function failed(e: unknown): NonNullable<Outcome> {
+  const why = (e as Error).message;
+  return e instanceof SyncFailed || (e as { code?: string }).code === "EIO" ? { lost: why } : { cannot: why, disk: isDiskError(e) };
+}
 
 /** Read `f`, just written and made durable, from the disk */
 function tryDirect(f: string, seams: CompareSeams): Outcome {
@@ -171,35 +187,55 @@ function tryDirect(f: string, seams: CompareSeams): Outcome {
 /** A small file written, made durable, read from the disk, renamed and removed in `dir` */
 function tryWrite(dir: string, name: string, seams: CompareSeams): Outcome {
   const a = join(dir, name + ".tmp"), b = join(dir, name);
+  // (unlinkSync: Bun's rmSync names an I/O error EFAULT)
+  const remove = (f: string) => (seams.remove ?? unlinkSync)(f);
   try {
-    for (const n of readdirSync(dir)) if (isProbe(n) && (n === name || n === name + ".tmp" || n.startsWith(PROBE_NAME + "-") && (lstatSync(join(dir, n), { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < Date.now() - LEFT_MS)) rmSync(join(dir, n), { force: true });
+    for (const n of readdirSync(dir)) {
+      if (!isProbe(n)) continue;
+      const f = join(dir, n), mine = n === name || n === name + ".tmp";
+      if (!mine && !(n.startsWith(PROBE_NAME + "-") && (lstatSync(f, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < Date.now() - LEFT_MS)) continue;
+      try { remove(f); } catch (e) { if ((e as { code?: string }).code !== "ENOENT") throw e; }
+    }
     const fd = openSync(a, "wx", 0o600);
     try {
-      writeSync(fd, new Uint8Array(PROBE).fill(PROBE_BYTE));
+      const n = (seams.write ?? writeSync)(fd, new Uint8Array(PROBE).fill(PROBE_BYTE));
+      // (a limit of this process's, or little space left: nothing is known of the disk)
+      if (n !== PROBE) throw new Error(`only ${n} of its ${PROBE} bytes could be written`);
+      // (before it is closed: a close that fails isn't told by Bun)
+      sync(fd, a, seams);
     } finally {
       closeSync(fd);
     }
-    syncPath(a, seams);
     const direct = tryDirect(a, seams);
+    // (a lost write stays one, whatever its removal runs into)
+    if (direct && "lost" in direct) {
+      try { remove(a); } catch {}
+      return direct;
+    }
     renameSync(a, b);
     syncPath(dir, seams);
-    rmSync(b);
+    remove(b);
     syncPath(dir, seams);
     return direct;
   } catch (e) {
-    for (const f of [a, b]) try { rmSync(f, { force: true }); } catch {}
-    const why = (e as Error).message;
-    return e instanceof SyncFailed || (e as { code?: string }).code === "EIO" ? { lost: why } : { cannot: why };
+    for (const f of [a, b]) try { unlinkSync(f); } catch {}
+    return failed(e);
+  }
+}
+
+function sync(fd: number, path: string, seams: CompareSeams): void {
+  try {
+    if (seams.fsync) seams.fsync(fd, path);
+    else fsyncSync(fd);
+  } catch (e) {
+    throw new SyncFailed((e as Error).message);
   }
 }
 
 function syncPath(path: string, seams: CompareSeams): void {
   const fd = openSync(path, "r");
   try {
-    if (seams.fsync) seams.fsync(fd, path);
-    else fsyncSync(fd);
-  } catch (e) {
-    throw new SyncFailed((e as Error).message);
+    sync(fd, path, seams);
   } finally {
     closeSync(fd);
   }
@@ -213,21 +249,30 @@ function unknownDisk(path: string, seams: CompareSeams): string | null {
   return null;
 }
 
-/** The small file tried in each of `roots`, on its own file system: what it shows (`check`, and before a comparison) */
-export function tryRoots(roots: string[], seams: CompareSeams = {}, name = `${PROBE_NAME}-${randomBytes(4).toString("hex")}`): Outcome {
+/** The small file tried in each of `roots`, on its own file system: what it shows (`check`, and before a comparison).
+ * A lost write decides at once; else all of them are tried, for a disk that takes no write says more than a folder where
+ * it can't be told.  With `some`, one that isn't there is passed over (a site not started yet) */
+export function tryRoots(roots: string[], seams: CompareSeams = {}, name = `${PROBE_NAME}-${randomBytes(4).toString("hex")}`, some = false): Outcome {
+  let cannot: { cannot: string; disk?: boolean } | null = null;
   for (const d of roots) {
     let bad: Outcome;
     try {
+      if (some && !(seams.there ?? there)(d)) continue;
       const why = unknownDisk(d, seams);
-      if (why) return { cannot: why };
+      if (why) {
+        cannot ??= { cannot: why };
+        continue;
+      }
       bad = tryWrite(d, name, seams);
     } catch (e) {
-      bad = { cannot: (e as Error).message };
+      bad = failed(e);
     }
     const say = (why: string) => `a file written in ${d} to try: ${why}`;
-    if (bad) return "lost" in bad ? { lost: say(bad.lost) } : { cannot: say(bad.cannot) };
+    if (!bad) continue;
+    if ("lost" in bad) return { lost: say(bad.lost) };
+    if (!cannot || (bad.disk && !cannot.disk)) cannot = { ...bad, cannot: say(bad.cannot) };
   }
-  return null;
+  return cannot;
 }
 
 const gb = (n: number) => (n / 1e9).toFixed(1);

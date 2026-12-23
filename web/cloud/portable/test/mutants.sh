@@ -130,17 +130,25 @@ mutant logs-not-compared disk-gate '(-wal|-journal)?' ''
 mutant any-file-system disk-gate 'if (type !== EXT4 && type !== XFS)' 'if (false)'
 mutant clock-believed disk-gate '(now - at) / 1000 < up - armed.up - 30' 'false'
 mutant folders-forgotten disk-gate 'new Set([...files, ...what.folders])' 'new Set(files)'
-mutant no-write-tried disk-gate 'if (bad) return "lost" in bad' 'if (false) return "lost" in bad!'
+mutant no-write-tried disk-gate 'if (!bad) continue;' 'continue;'
 mutant probe-not-read-directly disk-gate 'to - from >= PROBE' 'true'
 mutant probe-bytes-not-looked-at disk-gate ' || !into.every((x) => x === PROBE_BYTE)' ''
 mutant probe-fsync-not-a-loss disk-gate 'e instanceof SyncFailed || (e as { code?: string }).code === "EIO"' 'false'
 mutant probe-left-compared disk-gate 'if (!(dirname(f) === b && isProbe(basename(f)))) files.add(f)' 'files.add(f)'
 mutant direct-read-error-passed disk-gate '            r.lost.push(`${f}: ${(e as Error).message}`);' ''
 mutant written-meanwhile-a-loss disk-gate 'if (now.size !== before.size || now.ctimeNs !== before.ctimeNs)' 'if (false)'
+mutant probe-disk-full-a-note disk-gate 'disk: isDiskError(e) }' 'disk: false }'
+mutant probe-short-write-a-loss disk-gate 'if (n !== PROBE) throw' 'if (false) throw'
+mutant probe-first-folder-decides disk-gate '(bad.disk && !cannot.disk)' 'false'
+mutant look-error-passed-over disk-gate '(some && !(seams.there ?? there)(d))' '(some && !(() => { try { return (seams.there ?? there)(d); } catch { return true; } })())'
+mutant folder-not-looked-at disk-gate 'const there = (path: string) => statSync(path, { throwIfNoEntry: false }) !== undefined;' 'const there = existsSync;'
+mutant probe-beside-an-error disk-gate '{ throwIfNoEntry: !isProbe(n) }' '{ throwIfNoEntry: true }'
+mutant probe-removal-hides-a-loss disk-gate 'if (direct && "lost" in direct) {' 'if (false) {'
 mutant ext4-without-a-journal disk-gate 'if (type === EXT4 && !(seams.journal ?? ownJournal)(path))' 'if (false)'
 restore
 src=$here/web/cloud/portable/disk-gate.ts
 cp "$src" "$orig"
+mutant probe-beside-ends-the-check disk-gate '{ throwIfNoEntry: !isProbe(n) }' '{}'
 mutant clock-back-not-seen disk-gate '    this.watchClock();
     if (!this.timer)' '    if (!this.timer)'
 mutant clock-back-noted-after-the-write disk-gate '    this.watchClock();
