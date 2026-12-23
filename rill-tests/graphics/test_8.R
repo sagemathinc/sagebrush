@@ -275,3 +275,34 @@ l <- legend(inset = p("inset", 0), title = p("title", "t"), horiz = p("horiz", F
 #-- matplot-bg
 for (g in list("a", "", c("red", "zz"), NA, "red", 1)) for (t in c("l", "b", "n"))
   tryCatch({ matplot(cbind(1:3, 3:1), type = t, bg = g); cat("ok\n") }, error = function(e) cat("error:", conditionMessage(e), "\n"))
+#-- boxplot-formula-nothing
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+d <- data.frame(y = c(NA_real_, NA_real_), g = c("a", "b")); f <- factor(c("a", "b"))
+tryCatch(boxplot(y ~ g, d), error = say); tryCatch(boxplot(y ~ g, d, plot = FALSE), error = say); tryCatch(boxplot(y ~ g, d, ylim = c(0, 1)), error = say)
+tryCatch(suppressWarnings(plot(f, c(NA_real_, NA))), error = say); d$y <- c(NA, 1); print(boxplot(y ~ g, d)$n)
+#-- curve-failed
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+plot(1:3); tryCatch(curve(sin, 0, 1, col = "nocol"), error = say); print(par("usr"))
+plot(1:3); tryCatch(curve(sin, 0, 1, xlim = c(NA, 1)), error = say); print(par("usr"))
+#-- legend-not-passed
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+f <- function(d, p, w, t, k) { plot(d); print(legend("top", c("a", "b"), pch = p, lwd = w, lty = t, fill = k)$rect$w) }
+f(1:3); f(1:3, 1); f(1:3, w = 2); f(1:3, t = 1); f(1:3, k = 2)
+g <- function(q) f(1:3, q); g(); h <- function(...) f(1:3, ...); h(); h(1); d <- function(p = 1) print(legend("top", "a", pch = p)$rect$w); d(); d(2)
+tryCatch((function(l) legend("top", l))(), error = say); tryCatch((function(l) legend("top", legend = l))(), error = say)
+tryCatch((function(k) legend("top", "a", bg = k))(), error = say); tryCatch((function(k) legend("top", "a", pch = 1, col = k))(), error = say)
+r <- (function(k) legend("top", "a", col = k, pt.bg = k, border = k))(); print(r$rect$w)
+tryCatch((function(p) { q <- p; legend("top", "a", pch = q) })(), error = say)
+#-- legend-order-point
+p <- function(n, v) { cat(n, ""); v }; plot(1:3)
+r <- legend(pch = p("pch", 1), cex = p("cex", 1), yjust = p("yjust", 1), xjust = p("xjust", 0), legend = p("legend", "a"), y = p("y", 2), x = p("x", 1)); cat("\n")
+#-- boxplot-formula-missing-groups
+stats <- function(b) print(c(b$n, b$names))
+for (y in list(c(NA, 1, 2), c(NaN, 1, 2)))
+  for (g in list(c("a", "b", "b"), factor(c("a", "b", "b")), c(1, 2, 2), c(TRUE, FALSE, FALSE), factor(c("a", "b", "b"), levels = c("z", "a", "b")), c("a", NA, "b"))) {
+    d <- data.frame(y = y, g = g); stats(boxplot(y ~ g, d, plot = FALSE))
+  }
+d <- data.frame(y = c(NA, 1, 2), g = c("a", "b", "b"), f = factor(c("a", "b", "b")))
+plot(y ~ f, d); print(par("usr")); plot(d$f, d$y); print(par("usr")); boxplot(y ~ g, d); print(par("usr")); boxplot(y ~ f, d); print(par("usr"))
+stats(boxplot(y ~ g, d, subset = 2:3, plot = FALSE)); stats(boxplot(split(d$y, d$g), plot = FALSE))
+d$y <- NA_real_; print(boxplot(y ~ f, d, plot = FALSE)$n)

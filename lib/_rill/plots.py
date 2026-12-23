@@ -244,10 +244,13 @@ def _legend_args(sess, call, args):
     """legend()'s arguments evaluated in R's order, without those R 4.5.3 doesn't read in this call (26 arguments
     recorded, each with and without pch, lty, fill and a title, drawn and with plot = FALSE, at a word, a point and two
     corners; and col with 63 combinations of lty, lwd and pch)."""
-    args = _force(sess, args, ("title",))
+    # (one of these that the calling function was itself called without counts as not given: f <- function(p)
+    # legend("top", "a", pch = p); f() has no points. Every other one is an error if it is read, R 4.5.3)
+    args = _force(sess, [(n, v) for n, v in args if n not in ("fill", "lty", "lwd", "pch")
+                         or not _not_passed(sess, v)], ("title",))
     if _arg(args, "legend") is MISSING:
         # (y can hold the labels, but only strings: legend("top", 1:3) has none)
-        args = _force(sess, args, ("y",))
+        args = _force(sess, args, () if _not_passed(sess, _arg(args, "y")) else ("y",))
         y = _arg(args, "y")
         if not isinstance(y, RVector) or y.type != "character":
             raise RError('argument "legend" is missing, with no default', call)
@@ -258,8 +261,8 @@ def _legend_args(sess, call, args):
     x = _arg(args, "x")
     word = isinstance(x, RVector) and x.type == "character"
     corners = isinstance(x, RVector) and len(x.data) == 2
-    args = _force_each(sess, args, ("cex", "x.intersp", "seg.len", "horiz", "ncol", "text.width", "y.intersp", "lty", "pch",
-                                    "merge", "inset" if word else "y"), ("y" if word else "inset",))
+    args = _force_each(sess, args, (() if word else ("y",)) + ("cex", "x.intersp", "seg.len", "horiz", "ncol", "text.width", "y.intersp", "lty", "pch",
+                                    "merge") + (("inset",) if word else ()), ("y" if word else "inset",))
     args = _force_each(sess, args, ("plot",), ("xjust", "yjust") if word or corners else ()) if word or corners else \
         _force_each(sess, args, ("xjust", "yjust", "plot"))
     plot, lty = _arg(args, "plot"), _arg(args, "lty")
@@ -446,6 +449,15 @@ def _force(sess, args, names=None, unused=()):
     evaluates an argument its function doesn't read."""
     from .eval import force_arg
     return [(n, force_arg(sess, v) if names is None or n in names else v) for n, v in args if n not in unused]
+
+
+def _not_passed(sess, v):
+    """Whether v is a formal of the calling function (through promises too) that its own call didn't give."""
+    from .eval import LazyArg, _Promise
+    if not isinstance(v, LazyArg):
+        return False
+    expr, frame = (v.expr.expr, v.expr.env) if isinstance(v.expr, _Promise) else (v.expr, sess.frame)
+    return isinstance(expr, Sym) and hasattr(frame, "missing") and sess._leads_to_missing(expr.name, frame)
 
 
 def _force_each(sess, args, names, unused=()):

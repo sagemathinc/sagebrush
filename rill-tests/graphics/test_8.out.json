@@ -365,6 +365,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "error: invalid color name 'a' \nerror: invalid color name 'a' \nerror: invalid color name 'a' \nerror: invalid color name '' \nerror: invalid color name '' \nerror: invalid color name '' \nerror: invalid color name 'zz' \nerror: invalid color name 'zz' \nerror: invalid color name 'zz' \nok\nok\nok\nok\nok\nok\nok\nok\nok\n"
+  },
+  {
+   "id": "boxplot-formula-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid first argument \nerror: invalid first argument \nerror: invalid first argument \nerror: need finite 'ylim' values \n[1] 1\n"
+  },
+  {
+   "id": "curve-failed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid color name 'nocol' \n[1] -0.04000000  1.04000000 -0.03365884  0.87512982\nerror: need finite 'xlim' values \n[1] -0.04  1.04 -0.04  1.04\n"
+  },
+  {
+   "id": "legend-not-passed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.175375\n[1] 0.175375\n[1] 0.287875\n[1] 0.287875\n[1] 0.220375\n[1] 0.175375\n[1] 0.175375\n[1] 0.175375\n[1] 0.175375\n[1] 0.175375\nerror: argument \"legend\" is missing, with no default \nerror: argument \"l\" is missing, with no default \nerror: argument \"k\" is missing, with no default \nerror: argument \"k\" is missing, with no default \n[1] 0.175375\nerror: argument \"p\" is missing, with no default \n"
+  },
+  {
+   "id": "legend-order-point",
+   "status": 0,
+   "stderr": "",
+   "stdout": "legend x y cex pch xjust yjust \n"
+  },
+  {
+   "id": "boxplot-formula-missing-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] \"2\" \"2\"\n[1] \"2\"     \"FALSE\"\n[1] \"0\" \"0\" \"2\" \"z\" \"a\" \"b\"\n[1] \"1\" \"b\"\n[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] \"2\" \"2\"\n[1] \"2\"     \"FALSE\"\n[1] \"0\" \"0\" \"2\" \"z\" \"a\" \"b\"\n[1] \"1\" \"b\"\n[1] 0.42 2.58 0.96 2.04\n[1] 0.42 2.58 0.96 2.04\n[1] 0.46 1.54 0.96 2.04\n[1] 0.42 2.58 0.96 2.04\n[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] 0 0\n"
   }
  ],
  "file": "rill-tests/graphics/test_8.R",

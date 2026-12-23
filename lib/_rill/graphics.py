@@ -2332,7 +2332,8 @@ def _curve(sess, call, expr, vals, fn_value):
     hi = _one(vals.get("to", MISSING), "curve(to =)", None)
     lo = math.nan if lo is None and vals.get("from", MISSING) not in (MISSING, NULL) else lo
     hi = math.nan if hi is None and vals.get("to", MISSING) not in (MISSING, NULL) else hi
-    xlim = _lim(vals.get("xlim", MISSING), "curve(xlim =)", "x")
+    read = lambda: _lim(vals.get("xlim", MISSING), "curve(xlim =)", "x")
+    xlim = _windowed(sess, read) if add is False else read()
     if xlim is not None:
         # (from and to default to xlim's ends, and the plot's x range is xlim's; xlim before the current plot's range, with add too, R 4.5.3)
         lo = xlim[0] if lo is None else lo
@@ -2421,14 +2422,15 @@ def _curve(sess, call, expr, vals, fn_value):
         ys = _numbers(y, "curve() of this kind of value")
         if len(ys) != n:
             raise RError("'expr' did not evaluate to an object of length 'n'", call)
-        style = {"col": _colour(vals.get("col", MISSING), "curve", where, frames), "pch": 1,
-                 "lwd": _number1(vals.get("lwd", MISSING), "curve(lwd =)", 1.0), "cex": 1.0}
+        style = lambda: {"col": _colour(vals.get("col", MISSING), "curve", where, frames), "pch": 1,
+                         "lwd": _number1(vals.get("lwd", MISSING), "curve(lwd =)", 1.0), "cex": 1.0}
         pairs = list(zip(xs, ys))
         if add is True:
             page = _started(sess, frames=frames)
             t = _type(list(vals.items()), "l", "curve", where, frames)
+            drawn = style()
             if t != "n":
-                _add(sess, page, ("xy", pairs, t, style))
+                _add(sess, page, ("xy", pairs, t, drawn))
         else:
             usr = _windowed(sess, lambda: _window(xlim, xs, "x") + _window(_lim(
                 vals.get("ylim", MISSING), "curve(ylim =)", "y"), ys, "y"))
@@ -2437,16 +2439,17 @@ def _curve(sess, call, expr, vals, fn_value):
             xlab = "x" if xlab is None else xlab
             ylab = ylab_text if ylab is None else ylab
             page = Page(usr, xlab, ylab, _string1(vals.get("main", MISSING), "curve(main =)"))
-            # (the page starts before plot.xy checks the type, as plot()'s: an error there leaves it bare)
+            # (the page starts before plot.xy checks the type and style, as plot()'s: an error there leaves it bare)
             try:
                 t = _type(list(vals.items()), "l", "curve", where, frames)
+                drawn = style()
             except RError:
                 page.bare = True
                 _new_page(sess, page)
                 raise
             _new_page(sess, page)
             if t != "n":
-                page.items.append(("xy", pairs, t, style))
+                page.items.append(("xy", pairs, t, drawn))
         sess.visible = False
         # (y as the expression gave it: its type and names kept, as R's)
         return RList([xv, y], {"names": _cv("x", "y")})
@@ -2923,7 +2926,7 @@ def barplot(sess, call, args):
         elif isinstance(dn, RList) and len(dn.data) == 2 and isinstance(dn.data[1], RVector):
             names = dn.data[1]
     if names not in (MISSING, NULL):
-        count = len(names.data) if isinstance(names, RVector) else 0
+        count = len(names.data) if isinstance(names, (RVector, RList)) else 0
         at = mids[:count]
         if kind == "vector" and count == 1:
             at = [sum(mids) / len(mids)]  # (one name for several bars: in their middle, R 4.5.3)
@@ -3116,8 +3119,9 @@ def _grouped_boxes(y, g, args):
         levels = list(levels_of(g))
         codes = [None if e is None else e - 1 for e in g.data]
     else:
-        # (factor(g)'s levels, of the rows kept: strings in R's collation, numbers and logicals by value, R 4.5.3)
-        levels = _sorted_unique(RVector(g.type, [g.data[i] for i in rows]))
+        # (factor(g)'s levels, of the rows kept that have a value: strings in R's collation, numbers and logicals by
+        # value; a group with missing values only has no box, where a factor's level keeps its place, R 4.5.3)
+        levels = _sorted_unique(RVector(g.type, [g.data[i] for i in rows if ys[i] is not None and ys[i] == ys[i]]))
         index = {lev: k for k, lev in enumerate(levels)}
         codes = [None if e is None or (g.type == "double" and e != e) else index.get(coerce_elt(e, g.type, "character"))
                  for e in g.data]

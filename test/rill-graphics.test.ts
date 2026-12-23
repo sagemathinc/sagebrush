@@ -398,3 +398,17 @@ print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings
   assert.deepEqual(got[7], [[one, two, three, one], [one, two, one, two], [one, three, four]], "colours go over all the bars side by side");
   assert.deepEqual(got[8].slice(0, 2), got[8].slice(2), "the default greys start again in each group");
 });
+
+test("R graphics: a notebook cell whose first plot has no room leaves nothing to the next cell", () => {
+  const got = run(SHOW + `
+s.write_err = lambda t: None
+out = []
+for src in ('par(mar = c(40, 1, 1, 1)); plot(1:3)', 'plot(1:3); points(1:3)', 'lines(1:3)', 'par(mar = c(40, 1, 1, 1)); plot(1:3)',
+            'stopifnot(par("mar") == c(5.1, 4.1, 4.1, 2.1)); par(mfrow = c(1, 2)); plot(1:3)', 'plot(1:3)'):
+    shown.clear()
+    status = _rill.run_cell(src)
+    out.append([_rill.cell_error()[0] if status else "", len(shown)])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, [["figure margins too large", 0], ["", 1], ["plot.new has not been called yet", 0], ["figure margins too large", 0], ["", 1], ["", 1]]);
+});
