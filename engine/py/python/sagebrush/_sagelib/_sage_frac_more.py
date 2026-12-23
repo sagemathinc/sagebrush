@@ -97,7 +97,7 @@ def _ratio_hash(v):
             return hash(_F(v))
     if isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumber", "RealNumberMP", "RealDoubleElement", "ComplexNumberMP", "ComplexDoubleElement"):
         v = complex(v)
-        return hash("%.10e %.10e" % (v.real, v.imag + 0.0))
+        return hash("%.10e %.10e" % (v.real + 0.0, v.imag + 0.0))
     return hash(v)
 
 
