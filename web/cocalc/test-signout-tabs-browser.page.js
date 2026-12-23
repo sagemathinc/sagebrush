@@ -42,7 +42,7 @@ const files = {
   },
   create: (path, bytes) => put(path, bytes, (old) => { if (old) throw fault("EEXIST"); }),
   writeIfUnchanged: (path, bytes, base) => put(path, bytes, (old, oldSha) => { if (oldSha !== base) throw fault("CONFLICT"); }),
-  async mkdir() {},
+  mkdir: async () => {},
 };
 
 const docOf = (code) => ({ name: "n", mode: "python", cells: [{ id: "c1", type: "code", code }] });
