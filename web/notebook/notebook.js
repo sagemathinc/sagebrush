@@ -4290,14 +4290,7 @@ export function createNotebook(root, opts = {}) {
     /** Replace what `st` holds with `write()`, in its turn: after the saves of that notebook still under way (else one
      *  of them, older, would land over it), and before any later save or opening of it. Resolves as `write` does. */
     replaceStored(st, write) {
-      const key = saveKey(st), before = unsettled.get(key);
-      // (the shown file written again by Save As: a save of it that failed before this is answered)
-      const mine = store && saveKey(store) === key ? shown : null, seq = mine?.saveSeq ?? 0;
-      const done = (before ? before.then(write) : Promise.resolve().then(write)).then((r) => {
-        landedNow(st);
-        if (mine) { saveSucceeded(mine, seq); if ((busy.get(mine) ?? Infinity) <= seq) busy.delete(mine); }
-        return r;
-      });
+      const key = saveKey(st), before = unsettled.get(key), done = (before ? before.then(write) : Promise.resolve().then(write)).then((r) => { landedNow(st); return r; });
       settles(key, done);
       return done;
     },
