@@ -237,9 +237,10 @@ def _make_classes():
                 continue
             body = {"__module__": "ast", "__qualname__": name, "_fields": fields, "_attributes": attributes,
                     "_kinds": kinds, "__match_args__": fields}
-            # (an optional field's default and the optional end positions: the class's None, as CPython's)
+            # (an optional field's default and the optional end positions: the class's None, as CPython's; a pattern's
+            # and a type parameter's end positions are required, so those classes have none)
             body.update((f, None) for f, k in zip(fields, kinds) if k == "o")
-            if "end_lineno" in attributes:
+            if "end_lineno" in attributes and not {"pattern", "type_param"} & {name, base}:
                 body["end_lineno"] = body["end_col_offset"] = None
             made[name] = type(name, (made[base],), body)
             del pending[name]
