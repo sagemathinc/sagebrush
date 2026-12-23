@@ -144,9 +144,13 @@ Ty.method(streamType, "__next__", (s: StdStream) => {
 });
 Ty.method(streamType, "readlines", (s: StdStream, hint: any = -1) => {
   if (s.fd !== 0) raise(T.OSError, "not readable");
-  const most = hint === null || Number(hint) <= 0 ? Infinity : Number(hint);
+  if (hint !== null && lookupType(typeOf(hint), "__index__") === undefined) raise(T.TypeError, `argument should be integer or None, not '${typeName(hint)}'`);
+  const h = hint === null ? 0 : O.index(hint);
+  if (BigInt.asIntN(64, BigInt(h)) !== BigInt(h)) raise(T.OverflowError, "cannot fit 'int' into an index-sized integer");
+  // (the lines whose characters together first pass the hint, not merely reach it)
+  const most = h <= 0 ? Infinity : Number(h);
   const lines: string[] = [];
-  for (let line, n = 0; n < most && (line = stdinReadline()) !== ""; n += cpCount(line)) lines.push(line);
+  for (let line, n = 0; n <= most && (line = stdinReadline()) !== ""; n += cpCount(line)) lines.push(line);
   return lines;
 });
 Ty.method(streamType, "read", (s: StdStream, n: any = -1) => {
