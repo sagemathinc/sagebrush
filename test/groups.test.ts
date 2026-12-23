@@ -131,10 +131,42 @@ for ai in [[0,1,1,-2,0], [0,0,1,-7,6], [0,-1,1,-929,-10595]]:
     E = EllipticCurve(ai)
     print(E.two_descent(), E.selmer_rank(), E.rank_bounds())
 `);
-  // 389a1 rank 2, 5077a1 rank 3; 571a1 has Sha = (Z/2)^2, so descent cannot
-  // decide: rank_bounds() is the descent's (0, 2), as Sage 10.10's (rank()
-  // is 0, from analytic rank 0)
-  assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 2)"]);
+  // 389a1 rank 2, 5077a1 rank 3; 571a1 has Sha = (Z/2)^2, so 2-descent cannot
+  // decide (Sage 10.10's rank_bounds() is (0, 2)); 4-descent proves that no
+  // nontrivial 2-covering lifts, so rank_bounds() is (0, 0) here (recorded in
+  // sage-tests/test_ec_rank_ord.deviations.md)
+  assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 0)"]);
+});
+
+test("elliptic curves: 4-descent only when every bad prime of the quartic is at most 2048", () => {
+  const out = cli("--sage", "-c", `
+import _sage_ec, _sage_ec_four as f4
+print(_sage_ec._FOUR_PRIME)
+def full(g):
+    return max([2] + f4._factor_small(g[4]) + f4._factor_small(f4._disc_quartic(g)))
+gs = [[-916, -68, 104, 4, -3], [-379, -88, 98, 12, -7], [1, 0, 0, 0, 2053], [3, 1, 0, 0, 4099], [2, 0, 0, 0, 1], [5, -2, 7, 1, 2048]]
+print(all(f4._bad_primes_at_most(g, B) == (full(g) <= B) for g in gs for B in (2, 3, 50, 2047, 2048, 2053, 4099, 5000)))
+calls = []
+orig = f4.four_descent
+f4.four_descent = lambda *a, **k: calls.append(a[0]) or orig(*a, **k)
+print(EllipticCurve('571a1').rank_bounds(), len(calls) > 0)
+del calls[:]
+for a in [[0, 0, 0, -1040, -10160], [1, 1, 0, -100, -2490]]:
+    print(EllipticCurve(a).rank_bounds(), len(calls))
+E = EllipticCurve([0, 0, 0, -1040, -10160])
+print(E.rank())
+E._proven_analytic_rank = lambda: None
+try:
+    print(E.rank())
+except NotImplementedError as e:
+    print(str(e).split(":")[0])
+`);
+  // the two curves' bad primes 267557 and 2194993: the 4-descent's local
+  // images go through every residue mod p (533 s for the first), so the
+  // 2-descent's bounds stand, as Sage 10.10's (0, 2)
+  // rank() never picks one of two bounds: the certified analytic rank decides
+  // (0), and without it rank() is refused
+  assert.deepEqual(out.trim().split("\n"), ["2048", "True", "(0, 0) True", "(0, 2) 0", "(0, 2) 0", "0", "rank bounds 0 <= r <= 2"]);
 });
 
 test("elliptic curves: generators in rank >= 2 (saturation)", () => {
