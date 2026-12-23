@@ -76,22 +76,24 @@ function load() {
  *  person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
 function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat)): LocalTurn {
   let inner: LocalTurn | null = null, stopped = false;
+  const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
   const steers: string[] = [];
   let doneR!: () => void;
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
-    if (stopped) { emit({ type: "turn_started" }); emit({ type: "turn_finished", outcome: "interrupted" }); return doneR(); }
+    if (stopped) return;
     inner = om.turn(prompt, emit, chat, opened);
     for (const s of steers.splice(0)) inner.steer?.(s);
     void inner.done.then(doneR);
   }, (e) => {
+    if (stopped) return;
     emit({ type: "turn_started" });
     emit({ type: "turn_error", code: "load", message: `The open model's code couldn't be loaded (${String((e as Error)?.message ?? e).slice(0, 200)}). Check your connection and try again.` });
-    emit({ type: "turn_finished", outcome: "error" });
-    doneR();
+    end("error");
   });
   return {
-    interrupt() { if (inner) inner.interrupt(); else stopped = true; },
+    // (at once, also while the chunk is still on its way: nothing of it is waited for)
+    interrupt() { if (inner) return inner.interrupt(); if (stopped) return; stopped = true; emit({ type: "turn_started" }); end("interrupted"); },
     answer(id, approve) { inner?.answer(id, approve); },
     done,
     steer(text) { if (inner) return inner.steer?.(text) ?? false; if (stopped) return false; steers.push(text); return true; },
