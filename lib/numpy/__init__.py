@@ -4415,11 +4415,20 @@ def _where_mask(a, where, axis):
         def truth(v):
             # Preserve the shape of nested arrays for discovery and broadcasting.
             if isinstance(v, ndarray):
+                if v.size == 0:
+                    return zeros(v.shape, bool_)  # (its shape counts, which a list would lose)
                 return truth(v.tolist()) if v.dtype.kind in "OU" else v
-            if isinstance(v, (_builtins.bytearray, _builtins.memoryview)):
-                return memoryview(v).tolist()
-            if not isinstance(v, (list, tuple, range)):
+            if isinstance(v, (generic, str, bytes)):
                 return _builtins.bool(v)
+            if not isinstance(v, (list, tuple, range)):
+                kind = type(v)
+                if hasattr(kind, "__buffer__"):
+                    return memoryview(v).tolist()
+                if _where_array_method(v) is not _NO_ARRAY_METHOD:
+                    return truth(asarray(v))  # (an array-protocol object, a flat iterator)
+                if isinstance(v, dict) or not (hasattr(kind, "__len__") and hasattr(kind, "__getitem__")):
+                    return _builtins.bool(v)
+                # (any other sequence, a deque or a class's own, is one here too, as in NumPy's array discovery)
             if id(v) in active:
                 # Let array discovery report the usual dimension error for a cycle.
                 return array(v, dtype=bool_)
@@ -7082,30 +7091,52 @@ def resize(a, new_shape):
     return concatenate([a] * reps)[:n].reshape(shape)
 
 
-def _large_constants(values, dt):
-    """np.pad's constants with integers past 2**53, as Python's: a bool among them an integer, as in the int64 or uint64
-    array NumPy makes of them; None where that array would be of doubles (an integer past int64 beside a negative one,
-    and perhaps for NumPy scalars in a list)"""
-    values = asarray(values.item() if isinstance(values, generic) else values, dtype=object)
-    items = values.ravel().tolist()
-    ints = [v for v in items if isinstance(v, _builtins.int)]
-    if _builtins.any(isinstance(v, generic) for v in items) or ints and _builtins.min(ints) < 0 and 2**63 <= _builtins.max(ints) < 2**64:
-        return None
-    # (single precision rounded once from the integer where NumPy assigns its own scalars, one or two of them; from a
-    # double where it assigns Python's)
-    once = dt in (float32, complex64) and values.ndim < 3 and (values.size == 1 or values.size == 2 and values.shape != (2, 1))
-    r = empty(values.shape, dtype=object)
-    for i, v in enumerate(items):
-        if isinstance(v, _builtins.int):
-            v = _builtins.int(v)
-            extra = _builtins.abs(v).bit_length() - 24
-            if once and extra > 0:
-                # (to 24 bits, half to even)
-                q, rest = _builtins.divmod(v, 1 << extra)
-                half = 1 << extra - 1
-                v = q + (rest > half or rest == half and q & 1) << extra
-        r.flat[i] = v
-    return r
+def _pad_constants(values, ndim, dt):
+    """np.pad's (before, after) constants for each axis, for an array of dtype dt. NumPy assigns one or two of them as its
+    own scalars, more as Python's; an int64 or uint64 array can't hold integers past 2**53 here, so those are worked
+    out as Python's, in the dtype NumPy gives them together; refused (None) for an array of integers"""
+    try:
+        x = asarray(values)
+        kind = None
+    except NotImplementedError:
+        if dt.kind in "iu":
+            return None
+        if isinstance(values, generic):
+            items, shape = [values], ()
+        else:
+            x = asarray(values, dtype=object)
+            items, shape = x.ravel().tolist(), x.shape
+
+        def found(v):
+            if isinstance(v, _builtins.bool):
+                return bool_
+            if isinstance(v, _builtins.int) and not isinstance(v, generic):
+                return int64 if -2**63 <= v < 2**63 else uint64 if 0 <= v < 2**64 else object
+            return asarray(v).dtype if not isinstance(v, generic) else v.dtype
+        kind = result_type(*[found(v) for v in items])
+        to = {"i": _builtins.int, "u": _builtins.int, "f": _builtins.float, "c": _builtins.complex, "U": str}.get(kind.kind)
+        x = empty(shape, dtype=object)
+        for i, v in enumerate(items):
+            x.flat[i] = v if to is None else to(v)
+    few = x.ndim < 3 and (x.size == 1 or x.size == 2 and x.shape != (2, 1))
+    if few and (dt.kind == "O" or kind is not None):
+        pair = [x.flat[0], x.flat[x.size - 1]]
+        if kind is not None and dt.kind == "O" and kind.kind != "O":
+            pair = [kind.type(v) for v in pair]
+        elif kind is not None and kind.kind in "iu" and dt in (float32, complex64):
+            pair = [_to_24_bits(v) for v in pair]
+        return [pair] * ndim
+    return broadcast_to(x, (ndim, 2)).tolist()
+
+
+def _to_24_bits(v):
+    """the integer v rounded once to single precision's 24 bits, half to even: by way of a double it could round twice"""
+    extra = _builtins.abs(v).bit_length() - 24
+    if extra <= 0:
+        return v
+    q, rest = _builtins.divmod(v, 1 << extra)
+    half = 1 << extra - 1
+    return q + (rest > half or rest == half and q & 1) << extra
 
 
 def pad(array, pad_width, mode="constant", constant_values=0):
@@ -7118,14 +7149,9 @@ def pad(array, pad_width, mode="constant", constant_values=0):
         raise ValueError("index can't contain negative values")
     if mode == "constant":
         # Each axis has a before and an after value, assigned separately.
-        try:
-            constants = asarray(constant_values)
-        except NotImplementedError:
-            # (integers past 2**53, which an int64 or uint64 array can't hold: exact for an array that isn't of integers)
-            constants = None if a.dtype.kind in "iu" else _large_constants(constant_values, a.dtype)
-            if constants is None:
-                raise
-        constants = broadcast_to(constants, (a.ndim, 2)).tolist()
+        constants = _pad_constants(constant_values, a.ndim, a.dtype)
+        if constants is None:
+            asarray(constant_values)  # (its own words)
     res = a
     for ax, (lo, hi) in enumerate(pw):
         if mode == "constant":

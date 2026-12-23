@@ -54,8 +54,9 @@ for dt in ("U20", "U3", float, "f4", complex, bool):
         if isinstance(c, int) and c == 2**70 and dt not in ("U20", "U3"):
             continue
         t(("pad", np.dtype(dt).kind, c), lambda: (lambda r: (r.tolist(), r.dtype))(np.pad(a, 1, constant_values=c)))
-r = np.pad(np.array([1], object), 1, constant_values=BIG)
-print([int(x) for x in r], r.dtype)
+for c in (BIG, 2**63 + 1, 5, True, 1.5, "ab", [BIG, 1], [BIG, True], (np.int64(5), BIG), [[1, 2]], [[BIG], [7]], [2**63 + 1, -1], None, [1, "a"]):
+    r = np.pad(np.array([[1], [2]], object), 1, constant_values=c)
+    print("object", c, [(str(getattr(x, "dtype", type(x).__name__)), str(x)) for x in r.ravel().tolist()], r.dtype)
 print(np.pad(np.ones((2, 2)), ((1, 0), (0, 2)), constant_values=((BIG, 2), (3, 2**61))).tolist())
 print(np.pad(np.array(["z"]), 0, constant_values=BIG).tolist())
 
@@ -119,3 +120,35 @@ for x, y in ((["b", "a", "b", ""], ["c", "b", ""]), ([3, 2**70, 1, 3], [2**70, 3
 for x, y in ((["b", "a", "b"], ["c", "b"]), ([3, 1, 3], [1, 3, 5]), ([1, 2], [True, True]), ([], ["a"]), (["a"], []), ([1.0, 2], [1, 2])):
     for r in (np.intersect1d(np.array(x, object), y), np.intersect1d(y, np.array(x, object))):
         print(r.tolist(), r.dtype, r.shape)
+
+# NumPy scalars among large constants: the dtype they have together
+for c in ((BIG, np.int64(5)), (np.int64(BIG), np.uint64(7)), (np.uint64(BIG), -1), [np.int64(BIG), True], [np.int64(BIG), 1.5], [np.int64(BIG), np.int32(4)],
+          [BIG, np.float32(2)], [np.uint64(2**63 + 1), 3], [[np.int64(BIG)], [np.int64(3)]]):
+    for dt in ("U30", float, "f4", complex, bool, object):
+        r = np.pad(np.array([["1"], ["2"]] if dt == "U30" else [[1], [2]], dt), 1, constant_values=c)
+        print("scalars", c, np.dtype(dt).kind, [str(x) for x in r.ravel().tolist()])
+# sequences and arrays inside a mask
+from collections import deque
+import array
+
+
+class Row:
+    def __init__(self, *v):
+        self.v = v
+
+    def __len__(self):
+        return len(self.v)
+
+    def __getitem__(self, i):
+        return self.v[i]
+
+
+F = np.array([False, True, False])
+for name, m in (("flat", [F.flat]), ("deque", deque([False, True, False])), ("deque in a list", [deque([0, 1, 0])]), ("sequence", Row(0, 1, 0)),
+                ("sequences", [Row(0, 1, 0)]), ("texts", deque(["a", "", "0"])), ("buffer", [array.array("i", [0, 1, 0])]), ("array", [F, F][:1]),
+                ("dict", {0: 1}), ("set", set())):
+    out = np.full((1, 3), 99)
+    print(name, np.clip([1, 5, 9], 2, 7, out=out, where=m).tolist())
+    t(("sum", name), lambda: np.add.reduce(np.ones((1, 3)), axis=None, where=m))
+for d in ("U1", object, float):
+    print(np.clip([1, 5, 9], 2, 7, where=[np.empty((0, 3), d)]).shape)
