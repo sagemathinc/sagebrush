@@ -1,0 +1,121 @@
+{
+ "cases": [
+  {
+   "id": "write-lines-file",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"one\" \"NA\"  \"é\"   \"🍋\" \n[1] \"a|b|\"\ncharacter(0)\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "cat-file-append",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"new1-2-3-TRUE-NA\"\n[1] 0\n[1] FALSE\n"
+  },
+  {
+   "id": "write-file-connection",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"file\"       \"connection\"\n[1] TRUE\n[1] 0\n[1] \"é\"    \"two!\"\n[1] \"invalid connection\"\n[1] \"é\"      \"two!\"   \"three!\"\n"
+  },
+  {
+   "id": "remove-plain-files",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE\n[1] FALSE FALSE\n[1] 0\n[1] 0\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "write-tempfile-roundtrip",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"1\"\n[1] \"2\"\n[1]  TRUE FALSE\n[1] TRUE TRUE\n[1] \"x\" \"y\" \"1\" \"2\" \"3\" \"4\"\n[1] 10\n[1] \"cannot open the connection\"\n"
+  },
+  {
+   "id": "write-missing-dir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"cannot open the connection\"\n"
+  },
+  {
+   "id": "cat-missing-dir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"cannot open the connection\"\n"
+  },
+  {
+   "id": "file-missing-dir",
+   "status": 1,
+   "stderr": "Error in file(\"no-such-dir/x\", \"w\") : cannot open the connection\nIn addition: Warning message:\nIn file(\"no-such-dir/x\", \"w\") :\n  cannot open file 'no-such-dir/x': No such file or directory\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "inline-file-missing-dir",
+   "status": 1,
+   "stderr": "Error in file(\"no-such-dir/x\", \"w\") : cannot open the connection\nCalls: writeLines -> file\nIn addition: Warning message:\nIn file(\"no-such-dir/x\", \"w\") :\n  cannot open file 'no-such-dir/x': No such file or directory\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "write-unopened-connection",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"d\"\n[1] \"d\"\n[1] 0\n[1] \"wt\" \"at\"\n[1] \"cannot write to this connection\"\n"
+  },
+  {
+   "id": "write-remove-then-close",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 0\n[1] 0\n[1] FALSE\n"
+  },
+  {
+   "id": "write-two-connections",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"4\"\n"
+  },
+  {
+   "id": "write-user-file-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "cat-file-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F\nT\n[1] \"a\"\n"
+  },
+  {
+   "id": "remove-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] \"invalid first filename\"\n[1] \"invalid first filename\"\nlogical(0)\n"
+  },
+  {
+   "id": "cat-file-argument-fails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\ncharacter(0)\n"
+  },
+  {
+   "id": "cat-file-reads-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"  \"c\"\n"
+  },
+  {
+   "id": "write-read-before-close",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"a\"\n"
+  },
+  {
+   "id": "write-interleaved-appends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"3\" \"2\"\n"
+  }
+ ],
+ "file": "rill-tests/files/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}
