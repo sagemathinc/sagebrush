@@ -6,9 +6,10 @@
 // \corref, \cortext, \sep, keyword and acknowledgments were unknown.
 //   bun web/latex/test-latex-frontmatter.mjs
 import katex from "katex";
-import { setKatex, installFrontmatter, installNatbib } from "./engine/render.mjs";
+import { setKatex, installFrontmatter, installNatbib, installJournals } from "./engine/render.mjs";
 import { Engine, declaresFrontmatter } from "./engine/pipeline.mjs";
 import * as natbibCode from "./engine/natbib.mjs";
+import * as journalsCode from "./engine/journals.mjs";
 import * as frontmatterCode from "./engine/frontmatter.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -59,6 +60,9 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   check("revtex: a \\providecommand of the class's \\affiliation is nothing", pc.startsWith("T A X"), pc);
   const jr = t1("[aps,prb]{revtex4-2}", "\\providecommand{\\prl}{PRL}\\title{T}\\author{A}\\maketitle \\prl, \\nat.");
   check("revtex: its journals, over a \\providecommand", jr.includes("Phys. Rev. Lett., Nature (London)."), jr);
+  installJournals(journalsCode);
+  const mn = t1("{mnras}", "A \\prl, \\apj, \\nat."), oth = t1("{IEEEtran}", "A \\prl.");
+  check("mnras: its own journals, not revtex's list; another class has none", mn.includes("Phys. Rev. Lett., ApJ, Nature.") && oth.includes("\\prl"), [mn, oth]);
   // (elsarticle's title block at its front matter's end, its abstract typeset before it: longnamesfirst's first citation)
   installNatbib(natbibCode);
   const lnf = (abs) => t1("[authoryear,longnamesfirst]{elsarticle}", "\\begin{frontmatter}" + abs + "\\title{On \\citet{a}}\\author{A}\\address{X}\\end{frontmatter}See \\citet{a}.\\begin{thebibliography}{9}\\bibitem[Ann(2000)Ann and Al]{a} A.\\end{thebibliography}");

@@ -74,7 +74,8 @@ export function install(proto, CMDS, deps) {
     return j;
   };
   own("affiliation", affil);
-  for (const [nm, h] of Object.entries(JOURNALS)) own(nm, function (nodes, i, ctx, flow) { if (this.fm === "rev") flow.text(h, ctx.st); else this.unk(nm, flow, ctx.st); return i; });
+  // (another class's journals, mnras's or AASTeX's: the renderer's)
+  for (const [nm, h] of Object.entries(JOURNALS)) CMDS[nm] = function (nodes, i, ctx, flow) { if (this.fm === "rev") flow.text(h, ctx.st); else if (!this.journal(nm, flow, ctx.st)) this.unk(nm, flow, ctx.st); return i; };
   only("address", affil);
   // (revtex's \altaffiliation[prefix]{place}: a note, the place with its prefix if one is given (none by default))
   own("altaffiliation", function (nodes, i, ctx) {

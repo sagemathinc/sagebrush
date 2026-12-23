@@ -256,6 +256,9 @@ guard("own words in every row, algorithmic", cl + tex`\renewcommand{\algorithmic
 guard("own else-if", cl + tex`\renewcommand{\algorithmicelsif}{\textbf{ousi}}\renewcommand{\algorithmicend}{\textbf{fin}}`, alg(tex`\IF{x}\STATE b\ELSIF{y}\STATE c\ENDIF`), "1: if x then 2: b 3: ousi y then 4: c 5: fin if");
 guard("own words in a group", px, "{" + input + alg(tex`\Require a\State b`) + "}" + alg(tex`\Require a\State b`), "Input: a 1: b Require: a 1: b");
 guard("own words in the list", px, alg(input + tex`\Require a\State b`), "Input: a 1: b");
+// (a list the layout declines shows its commands, as written, without the words of its rows run together)
+{ const r = output(doc(cl + input, alg(tex`\REQUIRE a\FOR{b}\STATE c\FOO\COMMENT{d}`)));
+  check("own words, a list not laid out", r.text.includes("\\REQUIRE a") && r.text.includes("\\FOR b") && !r.text.includes("Input:"), r.text); }
 guard("return in a row", px, alg(tex`\State A \Return B\State \Return C\If{x} \Return D\EndIf\State {\Return E}\State\Return\State f`),
   "1: A return B 2: return C 3: if x then return D 4: end if 5: return E 6: return 7: f");
 guard("return in a group", px, alg(tex`\State \textit{A \Return B} c`), "1: A return B c");
