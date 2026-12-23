@@ -464,3 +464,7 @@ state("twins, the other's data, read", lambda: twins(lambda a, c: (a.plot([1, 2]
                                                     lambda a, c: c.plot([1, 20], [35, 50], transform=a.transData)))
 state("twins, the other's data, unread", lambda: twins(lambda a, c: (a.plot([1, 2], [3, 4]), c.plot([1, 2], [30, 40])),
                                                       lambda a, c: c.scatter([1, 20], [35, 50], transform=a.transData)))
+state("twins, the other's data, log", lambda: twins(lambda a, c: (a.set_xscale("log"), a.contourf(grid), c.set_ylim(0, 2)),
+                                                   lambda a, c: a.plot([5, 30], [7, 60], transform=c.transData)))
+state("another figure's data", lambda: after(lambda a: a.contourf(grid) and None, lambda a: a.plot(
+    [5, 30], [7, 60], transform=plt.subplots(figsize=(3, 3))[1].transData) and None))

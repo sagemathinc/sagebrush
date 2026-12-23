@@ -3845,8 +3845,10 @@ class Axes:
             or isinstance(t, CompositeGenericTransform) and (t._inverse or t._ax is not self and not self._same_data(t._ax))
 
     def _same_data(self, ax):
-        """whether ax's data coordinates are where this Axes' are: its box, scales and views as last made"""
-        return self.get_xscale() == ax.get_xscale() and self.get_yscale() == ax.get_yscale() \
+        """whether ax's data coordinates are where this Axes' are: its box and views as last made (never on a log axis,
+        whose transforms matplotlib doesn't find equal)"""
+        return all(g.get_xscale() == g.get_yscale() == "linear" for g in (self, ax)) \
+            and list(self.figure._size) == list(ax.figure._size) \
             and self._shown("x") == ax._shown("x") and self._shown("y") == ax._shown("y") \
             and tuple(self._active_position().bounds) == tuple(ax._active_position().bounds)
 
