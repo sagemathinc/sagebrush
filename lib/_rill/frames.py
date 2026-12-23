@@ -15,7 +15,7 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError, argument_expr, method_call, plain_error
+from .eval import PLAIN, NotSupported, RError, argument_expr, plain_error
 from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class
 
 
@@ -557,26 +557,11 @@ def double_bracket_df(df, i, call, exact=True):
     raise NotSupported("[[ on a data frame with this subscript")
 
 
-def frame_element(df, i, col):
-    """df[[i, j]], col being column j: the element of row i, a position or a name (matched as df[i, ] matches it)."""
-    if not (type(col) is RVector and isinstance(i, RVector) and not i.attrs and len(i.data) == 1 and i.data[0] is not None
-            and i.type in ("character", "integer", "double")):
-        raise NotSupported("[[ on a data frame with these subscripts")
-    r = _rows_index(df, i, None)
-    if len(r) != 1 or r[0] is None:
-        raise NotSupported("[[ on a data frame with a row it doesn't have")
-    return _take(col, r)
-
-
 # ---------------------------------------------------------------- [
 
 def _undefined(call):
-    """The error for columns a data frame doesn't have: named, for a call of [, by its method (R 4.5.3)."""
-    if not (isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name == "["):
-        return plain_error("undefined columns selected")
-    err = RError("undefined columns selected", method_call(call, "[.data.frame"))
-    err.frames = ("[", "[.data.frame")
-    return err
+    from .dfops import undefined_columns
+    return undefined_columns(call)
 
 
 def _cols_index(df, j, call):

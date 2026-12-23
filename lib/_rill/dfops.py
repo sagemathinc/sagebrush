@@ -11,10 +11,10 @@ import contextlib
 import math
 
 from . import fmt, mem
-from .eval import NotSupported, RError, method_call
+from .eval import NotSupported, RError, method_call, plain_error
 from .factors import is_factor, labels_of, levels_of, make
-from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _take, class_last,
-                     is_df, make_df, make_unique, nrow_of, _repair_names)
+from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _rows_index, _take,
+                     class_last, is_df, make_df, make_unique, nrow_of, _repair_names)
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
 
 _NUMBERS = ("logical", "integer", "double")
@@ -496,6 +496,28 @@ def math_(sess, name, f, e, args):
         # (the frame with its attributes, so a tibble stays one: sqrt(tibble(a = 4)); an operator gives a plain data
         # frame, R 4.5.3 with tibble 3.3)
         return renewed(df, [RVector(c.type, c.data) for c in out], list(_names(df)), df.attrs["row.names"])
+
+
+# ---------------------------------------------------------------- one element, and a column that isn't there
+
+def frame_element(df, i, col):
+    """df[[i, j]], col being column j: the element of row i, a position or a name (matched as df[i, ] matches it)."""
+    if not (type(col) is RVector and isinstance(i, RVector) and not i.attrs and len(i.data) == 1 and i.data[0] is not None
+            and i.type in ("character", "integer", "double")):
+        raise NotSupported("[[ on a data frame with these subscripts")
+    r = _rows_index(df, i, None)
+    if len(r) != 1 or r[0] is None:
+        raise NotSupported("[[ on a data frame with a row it doesn't have")
+    return _take(col, r)
+
+
+def undefined_columns(call):
+    """The error for columns a data frame doesn't have: named, for a call of [, by its method (R 4.5.3)."""
+    if not (isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name == "["):
+        return plain_error("undefined columns selected")
+    err = RError("undefined columns selected", method_call(call, "[.data.frame"))
+    err.frames = ("[", "[.data.frame")
+    return err
 
 
 # ---------------------------------------------------------------- as.data.frame()
