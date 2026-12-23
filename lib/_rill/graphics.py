@@ -3896,7 +3896,7 @@ def _box_colours(args, name, default, n):
 
 
 def _box_names(names, at):
-    """The names under the boxes at the positions at, as (positions, words), those without a name left out."""
+    """The names under the boxes at the positions at, as (positions, words); None for a name that is NA."""
     if isinstance(names, RVector) and names.type == "logical" and names.data:
         words = _shown_names(names, at, "boxplot(names =)")
         words = words if any(words) else [""] * len(at)  # (names = NA: none, whatever the number of boxes)
@@ -3906,11 +3906,23 @@ def _box_names(names, at):
         # (as.character()'s text, 15 digits of a number: names = c(1/3, 2) shows 0.333333333333333 and 2, 1e5 is 1e+05
         # and 100000L 100000 in R 4.5.3's pdf(); nothing for NA)
         from .base import coerce_elt
-        words = ["" if e is None else coerce_elt(e, names.type, "character") for e in names.data]
+        words = [None if e is None else coerce_elt(e, names.type, "character") for e in names.data]
     if len(words) != len(at):
         raise NotSupported("boxplot(names =) of another length than the boxes")
-    shown = [(a, w) for a, w in zip(at, words) if w]
-    return [a for a, _ in shown], [w for _, w in shown]
+    return at, words
+
+
+def _box_names_drawn(sess, usr, names, flat):
+    """Those of _box_names() that R draws along the axis, a window usr: the places inside it, as axis()'s ticks are,
+    less the names that would run into the one before, by the rule measured for bars (_names_in_figure): the same in
+    R 4.5.3's pdf() for 476 calls, upright and horizontal, with add = TRUE, xlim and par(mfrow =)."""
+    lo, hi = sorted(usr[2:] if flat else usr[:2])
+    # (at = 1 to 4 and xlim = c(1.5, 3): "a" at 1 is outside the window and isn't drawn, though its place is on the
+    # page; nor does it keep the next one away. The tolerance is axis()'s: drawn 1.192e-7 of the window's width outside,
+    # not at 1.193e-7, at both ends of both axes)
+    fuzz = (hi - lo) * 2.0 ** -23
+    inside = [(a, w) for a, w in zip(*names) if lo - fuzz <= a <= hi + fuzz]
+    return _names_in_figure(sess, usr, [a for a, _ in inside], [w for _, w in inside], flat)
 
 
 def _box_width(at, pars):
@@ -4136,6 +4148,7 @@ def _draw_boxes(sess, args, boxes, outliers, names, pars):
     elif notch and unknown:
         # (an infinite box's notch has no place, and no other box warned: R 4.5.3 stops here, the boxes drawn)
         raise _error("missing value where TRUE/FALSE needed")
+    named = _box_names_drawn(sess, page.usr, named, flat)
     if add:
         if named[0]:
             _add(sess, page, ("axis", 2 if flat else 1, named[0], named[1], None))

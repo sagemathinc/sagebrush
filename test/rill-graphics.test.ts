@@ -297,7 +297,9 @@ print(json.dumps([boxes(c) for c in (
     'boxplot(rep(list(1:5), 3), at = c(1, 2, 4), pars = list())', 'boxplot(rep(list(1:5), 4), at = c(9, 6.2, 10, 2.5), pars = NULL)',
     'boxplot(list(1:5, 2:9), at = c(1, 3), pars = list(main = "M"))', 'plot(1:10); boxplot(list(1:5, 2:9), at = c(2, 6), add = TRUE, pars = list())',
     'boxplot(list(1:5, 2:9), at = c(1, 3))', 'boxplot(1:5, at = 3, pars = list())')]
-    + [[words('boxplot(list(1:3, 4:6), names = c(%s))' % n, 1) for n in ("1/3, 2", "1e5, 1e-5")]]))
+    + [[words('boxplot(list(1:3, 4:6), names = c(%s))' % n, 1) for n in ("1/3, 2", "1e5, 1e-5")]]
+    + [[words('boxplot(swiss)', 1), words('boxplot(swiss, horizontal = TRUE)', 2), words('boxplot(attitude)', 1),
+        words('par(mfrow = c(1, 2)); boxplot(iris[1:4])', 1), words('boxplot(as.list(1:40))', 1)]]))
 `);
   // (left, bottom, right, top in R 4.5.3's pdf(compress = FALSE))
   assert.deepEqual(got, [
@@ -308,6 +310,10 @@ print(json.dumps([boxes(c) for c in (
     [[0.6, 2, 1.4, 4], [2.6, 3.5, 3.4, 7.5]],
     [[2.8, 2, 3.2, 4]],
     [["0.333333333333333", "2"], ["1e+05", "1e-05"]],
+    // (the names R draws: one that would come too close to the one before is left out)
+    [["Fertility", "Agriculture", "Education", "Catholic"], ["Fertility", "Examination", "Catholic"],
+      ["rating", "complaints", "learning", "raises", "critical", "advance"], ["Sepal.Length", "Petal.Width"],
+      ["1", "3", "5", "7", "9", "12", "15", "18", "21", "24", "27", "30", "33", "36", "39"]],
   ]);
 });
 
