@@ -15,7 +15,7 @@ The proof is `mpmath.loggamma(x)` at `mp.dps = 50`, rounded once to double. Over
 
 Pinned by `test/scipy-special.test.ts` ("real log Gamma near both zeros within two ulps of mpmath"). `scipy-tests/test_special.py` compares within its ulp tolerance.
 
-Ruling: December 21, 2026 (project ruling), as a general rule. Where the reference's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value. The case is recorded here as an intentional divergence, with the high-precision value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 11.
+Ruling: December 21, 2026, as a general rule. Where the reference's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value. The case is recorded here as an intentional divergence, with the high-precision value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 11.
 
 ## scipy.signal: extending a signal of one sample or none
 
@@ -43,3 +43,23 @@ Two more results that SciPy leaves undefined:
   returns `zi`, which no sample has changed.
 
 Pinned by `test/scipy-deviations.test.ts`.
+||||||| 434603d3a4
+Ruling: December 21, 2026, as a general rule. Where the reference's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value. The case is recorded here as an intentional divergence, with the high-precision value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 11.
+
+## `BPoly.construct_fast` evaluates in the Bernstein basis
+
+`BPoly(c, x)` and `BPoly.construct_fast(c, x)` are documented as the same object, the second without checks of its arguments. In SciPy 1.18.1 the object that `construct_fast` returns reads its coefficients as powers of $x - x_i$, although it is a `BPoly`. Its derivative, antiderivative and integrals follow the same wrong reading.
+
+With `c = [[1., 2.], [3., 4.]]` and `x = [0., 1., 2.]`, both as arrays:
+
+| Call | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `BPoly(c, x)(.5)` | `2.0` | `2.0` |
+| `BPoly.construct_fast(c, x)(.5)` | `3.5` | `2.0` |
+| `BPoly.construct_fast(c, x).derivative().c` | `[[1., 2.]]` | `[[2., 2.]]` |
+
+Proof. On $[0, 1]$ the Bernstein polynomial of degree 1 with coefficients $1$ and $3$ is $1\cdot(1-x) + 3x = 1 + 2x$. Its value at $\frac12$ is $2$ and its derivative is $2$. SciPy's constructor agrees. $3.5 = 1\cdot\frac12 + 3$ is the value of the polynomial with the power coefficients $1$ and $3$.
+
+Pinned by `test/scipy-interpolate.test.ts` ("BPoly.construct_fast is the Bernstein polynomial of its constructor").
+
+Ruling: December 23, 2026 (project ruling), under the general rule of December 21, 2026: the reference contradicts its own constructor.
