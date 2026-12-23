@@ -1,0 +1,173 @@
+ZZ ZZ | Integer Ring (1, 4) [1, 2, 3, 4] | Integer Ring (2, 2) [1, 2, 3, 4]
+ZZ QQ | - | Rational Field (2, 2) [1, 2, 3, 4]
+ZZ SR | - | Symbolic Ring (2, 2) [1, 2, 3, 4]
+ZZ AA | - | Algebraic Real Field (2, 2) [1, 2, 3, 4]
+ZZ QQbar | - | Algebraic Field (2, 2) [1, 2, 3, 4]
+ZZ RR | - | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+ZZ RDF | - | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+ZZ CC | - | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+ZZ CDF | - | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+ZZ R100 | - | Real Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+ZZ GF5 | - | Finite Field of size 5 (2, 2) [1, 2, 3, 4]
+ZZ Z10 | - | Ring of integers modulo 10 (2, 2) [1, 2, 3, 4]
+QQ ZZ | Rational Field (1, 4) [1, 2, 3, 4] | Rational Field (2, 2) [1, 2, 3, 4]
+QQ QQ | Rational Field (1, 4) [1, 2, 3, 4] | Rational Field (2, 2) [1, 2, 3, 4]
+QQ SR | Symbolic Ring (1, 4) [1, 2, 3, 4] | Symbolic Ring (2, 2) [1, 2, 3, 4]
+QQ AA | Algebraic Real Field (1, 4) [1, 2, 3, 4] | Algebraic Real Field (2, 2) [1, 2, 3, 4]
+QQ QQbar | Algebraic Field (1, 4) [1, 2, 3, 4] | Algebraic Field (2, 2) [1, 2, 3, 4]
+QQ RR | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+QQ RDF | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+QQ CC | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+QQ CDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+QQ R100 | Real Field with 100 bits of precision (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Real Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+QQ GF5 | TypeError | TypeError
+QQ Z10 | TypeError | TypeError
+SR ZZ | Symbolic Ring (1, 4) [1, 2, 3, 4] | Symbolic Ring (2, 2) [1, 2, 3, 4]
+SR QQ | Symbolic Ring (1, 4) [1, 2, 3, 4] | Symbolic Ring (2, 2) [1, 2, 3, 4]
+SR SR | Symbolic Ring (1, 4) [1, 2, 3, 4] | Symbolic Ring (2, 2) [1, 2, 3, 4]
+SR AA | Symbolic Ring (1, 4) [1, 2, 3, 4] | Symbolic Ring (2, 2) [1, 2, 3, 4]
+SR QQbar | Symbolic Ring (1, 4) [1, 2, 3, 4] | Symbolic Ring (2, 2) [1, 2, 3, 4]
+SR RR | Symbolic Ring (1, 4) [1, 2, 3.00000000000000, 4.00000000000000] | Symbolic Ring (2, 2) [1, 2, 3.00000000000000, 4.00000000000000]
+SR RDF | Symbolic Ring (1, 4) [1, 2, 3.0, 4.0] | Symbolic Ring (2, 2) [1, 2, 3.0, 4.0]
+SR CC | Symbolic Ring (1, 4) [1, 2, 3.00000000000000, 4.00000000000000] | Symbolic Ring (2, 2) [1, 2, 3.00000000000000, 4.00000000000000]
+SR CDF | Symbolic Ring (1, 4) [1, 2, 3.0, 4.0] | Symbolic Ring (2, 2) [1, 2, 3.0, 4.0]
+SR R100 | Symbolic Ring (1, 4) [1, 2, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Symbolic Ring (2, 2) [1, 2, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+SR GF5 | TypeError | TypeError
+SR Z10 | TypeError | TypeError
+AA ZZ | Algebraic Real Field (1, 4) [1, 2, 3, 4] | Algebraic Real Field (2, 2) [1, 2, 3, 4]
+AA QQ | Algebraic Real Field (1, 4) [1, 2, 3, 4] | Algebraic Real Field (2, 2) [1, 2, 3, 4]
+AA SR | Symbolic Ring (1, 4) [1, 2, 3, 4] | Symbolic Ring (2, 2) [1, 2, 3, 4]
+AA AA | Algebraic Real Field (1, 4) [1, 2, 3, 4] | Algebraic Real Field (2, 2) [1, 2, 3, 4]
+AA QQbar | Algebraic Field (1, 4) [1, 2, 3, 4] | Algebraic Field (2, 2) [1, 2, 3, 4]
+AA RR | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+AA RDF | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+AA CC | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+AA CDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+AA R100 | Real Field with 100 bits of precision (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Real Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+AA GF5 | TypeError | TypeError
+AA Z10 | TypeError | TypeError
+QQbar ZZ | Algebraic Field (1, 4) [1, 2, 3, 4] | Algebraic Field (2, 2) [1, 2, 3, 4]
+QQbar QQ | Algebraic Field (1, 4) [1, 2, 3, 4] | Algebraic Field (2, 2) [1, 2, 3, 4]
+QQbar SR | Symbolic Ring (1, 4) [1, 2, 3, 4] | Symbolic Ring (2, 2) [1, 2, 3, 4]
+QQbar AA | Algebraic Field (1, 4) [1, 2, 3, 4] | Algebraic Field (2, 2) [1, 2, 3, 4]
+QQbar QQbar | Algebraic Field (1, 4) [1, 2, 3, 4] | Algebraic Field (2, 2) [1, 2, 3, 4]
+QQbar RR | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+QQbar RDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+QQbar CC | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+QQbar CDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+QQbar R100 | Complex Field with 100 bits of precision (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Complex Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+QQbar GF5 | TypeError | TypeError
+QQbar Z10 | TypeError | TypeError
+RR ZZ | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RR QQ | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RR SR | Symbolic Ring (1, 4) [1.00000000000000, 2.00000000000000, 3, 4] | Symbolic Ring (2, 2) [1.00000000000000, 2.00000000000000, 3, 4]
+RR AA | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RR QQbar | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RR RR | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RR RDF | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RR CC | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RR CDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RR R100 | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RR GF5 | TypeError | TypeError
+RR Z10 | TypeError | TypeError
+RDF ZZ | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RDF QQ | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RDF SR | Symbolic Ring (1, 4) [1.0, 2.0, 3, 4] | Symbolic Ring (2, 2) [1.0, 2.0, 3, 4]
+RDF AA | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RDF QQbar | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RDF RR | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RDF RDF | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RDF CC | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+RDF CDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RDF R100 | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+RDF GF5 | TypeError | TypeError
+RDF Z10 | TypeError | TypeError
+CC ZZ | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC QQ | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC SR | Symbolic Ring (1, 4) [1.00000000000000, 2.00000000000000, 3, 4] | Symbolic Ring (2, 2) [1.00000000000000, 2.00000000000000, 3, 4]
+CC AA | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC QQbar | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC RR | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC RDF | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC CC | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC CDF | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC R100 | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+CC GF5 | TypeError | TypeError
+CC Z10 | TypeError | TypeError
+CDF ZZ | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF QQ | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF SR | Symbolic Ring (1, 4) [1.0, 2.0, 3, 4] | Symbolic Ring (2, 2) [1.0, 2.0, 3, 4]
+CDF AA | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF QQbar | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF RR | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF RDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF CC | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF CDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF R100 | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+CDF GF5 | TypeError | TypeError
+CDF Z10 | TypeError | TypeError
+R100 ZZ | Real Field with 100 bits of precision (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Real Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+R100 QQ | Real Field with 100 bits of precision (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Real Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+R100 SR | Symbolic Ring (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3, 4] | Symbolic Ring (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3, 4]
+R100 AA | Real Field with 100 bits of precision (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Real Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+R100 QQbar | Complex Field with 100 bits of precision (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Complex Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+R100 RR | Real Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Real Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+R100 RDF | Real Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Real Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+R100 CC | Complex Field with 53 bits of precision (1, 4) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000] | Complex Field with 53 bits of precision (2, 2) [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000]
+R100 CDF | Complex Double Field (1, 4) [1.0, 2.0, 3.0, 4.0] | Complex Double Field (2, 2) [1.0, 2.0, 3.0, 4.0]
+R100 R100 | Real Field with 100 bits of precision (1, 4) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000] | Real Field with 100 bits of precision (2, 2) [1.0000000000000000000000000000, 2.0000000000000000000000000000, 3.0000000000000000000000000000, 4.0000000000000000000000000000]
+R100 GF5 | TypeError | TypeError
+R100 Z10 | TypeError | TypeError
+GF5 ZZ | Finite Field of size 5 (1, 4) [1, 2, 3, 4] | Finite Field of size 5 (2, 2) [1, 2, 3, 4]
+GF5 QQ | TypeError | TypeError
+GF5 SR | TypeError | TypeError
+GF5 AA | TypeError | TypeError
+GF5 QQbar | TypeError | TypeError
+GF5 RR | TypeError | TypeError
+GF5 RDF | TypeError | TypeError
+GF5 CC | TypeError | TypeError
+GF5 CDF | TypeError | TypeError
+GF5 R100 | TypeError | TypeError
+GF5 GF5 | Finite Field of size 5 (1, 4) [1, 2, 3, 4] | Finite Field of size 5 (2, 2) [1, 2, 3, 4]
+GF5 Z10 | Finite Field of size 5 (1, 4) [1, 2, 3, 4] | Finite Field of size 5 (2, 2) [1, 2, 3, 4]
+Z10 ZZ | Ring of integers modulo 10 (1, 4) [1, 2, 3, 4] | Ring of integers modulo 10 (2, 2) [1, 2, 3, 4]
+Z10 QQ | TypeError | TypeError
+Z10 SR | TypeError | TypeError
+Z10 AA | TypeError | TypeError
+Z10 QQbar | TypeError | TypeError
+Z10 RR | TypeError | TypeError
+Z10 RDF | TypeError | TypeError
+Z10 CC | TypeError | TypeError
+Z10 CDF | TypeError | TypeError
+Z10 R100 | TypeError | TypeError
+Z10 GF5 | Finite Field of size 5 (1, 4) [1, 2, 3, 4] | Finite Field of size 5 (2, 2) [1, 2, 3, 4]
+Z10 Z10 | Ring of integers modulo 10 (1, 4) [1, 2, 3, 4] | Ring of integers modulo 10 (2, 2) [1, 2, 3, 4]
+Real Field with 53 bits of precision (2, 3) [0.500000000000000, 1.00000000000000, 2.00000000000000, 0.000000000000000, 3.00000000000000, 0.333333333333333] Algebraic Field (3, 2) [1/2, 1, 0, 3, I, 0] Symbolic Ring (2, 3) [1/2, 1, pi, 0, 3, 1]
+Real Field with 53 bits of precision (2, 3) [0.500000000000000, 1.00000000000000, 1.00000000000000, 0.000000000000000, 3.00000000000000, 2.00000000000000] Rational Field (3, 2) [1/2, 1, 0, 3, 1, 2] Complex Double Field (2, 2) [1.0, 1.0*I, 2.0, 1.0]
+[1.00000000000000 2.00000000000000]
+[---------------------------------]
+[3.00000000000000 4.00000000000000]
+[1.00000000000000|3.00000000000000]
+[2.00000000000000|4.00000000000000]
+[1 2]
+[---]
+[3 4]
+[1|3]
+[2|4]
+[1 2]
+[---]
+[3 4]
+[1|3]
+[2|4]
+[1 2]
+[---]
+[3 4]
+[1.00000000000000|3.00000000000000]
+[2.00000000000000|4.00000000000000]
+[  x   1   2 1/3] [  2 1/3   x   1] [x, 1, 2, 1/3] [2, 1/3, x, 1]
+[x 1 a 1] [a 1 x 1] [x, 1, a, 1] [a, 1, x, 1]
+[x 1 2 3] True
+[  b   1   2 1/3] [  2 1/3   b   1] [b, 1, 2, 1/3] [2, 1/3, b, 1]
+[b 1 a 1] [a 1 b 1] [b, 1, a, 1] [a, 1, b, 1]
+[b 1 2 3] True
+1/3*x - 2

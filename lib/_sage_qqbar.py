@@ -596,6 +596,9 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
+            # (a rational element converts from any field; it coerces from one with an embedding)
+            x = _F(x._rational_())
         a = _convert(x)
         if self._real:
             if not a._is_real():
@@ -1037,7 +1040,40 @@ class AlgebraicNumber:
     def _result_type(self, o):
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
 
+    def _inexact_symbolic(self, o, op, rev):
+        """self op o (o op self when rev) for an inexact number o of SR, as
+        Sage's SR(self) op o: rounded to o's field, except that adding or
+        subtracting an inexact zero leaves self exact; else NotImplemented.
+
+        TESTS::
+
+            sage: s = AA(2).sqrt(); A = matrix(SR, [[s, 0], [2, s]]); B = matrix(RR, [[0, 1], [0, 0]])
+            sage: (A + B).rank(), (B + A).rank(), (A + zero_matrix(RR, 2))[0, 0]^2 == 2, (A - B)[0, 0]
+            (1, 1, True, 1.414213562373095?)
+        """
+        if type(o).__name__ != "Expression":
+            return NotImplemented
+        try:
+            v = o.pyobject()
+        except TypeError:
+            return NotImplemented
+        from _sage_matrix import _inexact_parent, _ffmat, _sa
+        P = _inexact_parent(v)
+        if P is None:
+            return NotImplemented
+        if not v:
+            if op in "+-":
+                return -self if rev and op == "-" else self
+            if op == "/" and not rev:
+                raise ZeroDivisionError("symbolic division by zero")
+        P = _ffmat()._meet_ring(self.parent(), P)
+        a, b = (P(v), P(self)) if rev else (P(self), P(v))
+        return _sa().SR(a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b)
+
     def _binop(self, o, op, rev=False):
+        r = self._inexact_symbolic(o, op, rev)
+        if r is not NotImplemented:
+            return r
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -2072,9 +2108,30 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
+    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
+    TypeError without one.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); AA(a + 1), QQbar(CyclotomicField(4).gen()), a*AA(3)
+        (2.414213562373095?, I, 4.242640687119285?)
+    """
+    import _sage_nf
     K = x.parent()
-    f = _primitive(K._poly) if hasattr(K, "_poly") else None
-    raise TypeError("Illegal initializer for algebraic number")
+    if not _sage_nf._nf_embedded(K):
+        raise TypeError("Illegal initializer for algebraic number")
+    if x._is_rational():
+        return AlgebraicNumber(None, [x._c[0]], None)
+    n = _sage_nf._cyclo_order(K)
+    if K._n == 2:
+        return _from_expr(_sa().SR(x))
+    if n is None:
+        return _embed_nf(K._to_user(x._c), K._chosen_root())
+    z = _root_of_unity(n)
+    r = AlgebraicNumber(None, [0], None)
+    for c in reversed(x._c):
+        r = r * z + AlgebraicNumber(None, [c], None)
+    return r
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)

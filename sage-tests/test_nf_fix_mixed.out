@@ -14,8 +14,6 @@ False False True True
 TypeError TypeError
 ZeroDivisionError
 ZeroDivisionError
-TypeError
-TypeError
 TypeError TypeError TypeError TypeError (0, (x + 1)/(x - 1))
 (a/(x + a), 1/(x + a)) (a/x, 1/x) (a*x, x)
 2*a + 1 7

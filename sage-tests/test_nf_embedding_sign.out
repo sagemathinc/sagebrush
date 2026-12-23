@@ -1,0 +1,189 @@
+m1.41 | (False, True, False, False, True, False, True, True, True)
+m1.41 sorted | [k, k + 1/2, 0, 1, -k]
+m1.41 max | (0, k, -k)
+m1.41 vector | True
+p1.41 | (True, False, True, True, False, True, True, False, True)
+p1.41 sorted | [-k, 0, 1, k, k + 1/2]
+p1.41 max | (k, 0, k)
+p1.41 vector | False
+AA- | (False, True, False, False, True, False, True, True, True)
+AA- sorted | [k, k + 1/2, 0, 1, -k]
+AA- max | (0, k, -k)
+AA- vector | True
+AA+ | (True, False, True, True, False, True, True, False, True)
+AA+ sorted | [-k, 0, 1, k, k + 1/2]
+AA+ max | (k, 0, k)
+AA+ vector | False
+none | (True, False, True, True, False, True, True, False, True)
+none sorted | [-k, 0, 1, k, k + 1/2]
+none max | (k, 0, k)
+none vector | False
+shift- | (False, True, False, False, False, True, False, True, True)
+shift- sorted | [k, k + 1/2, 0, -k, 1]
+shift- max | (0, k, -k)
+shift- vector | True
+shift+ | (True, False, True, True, False, True, True, False, True)
+shift+ sorted | [-k, 0, 1, k, k + 1/2]
+shift+ max | (k, 0, k)
+shift+ vector | False
+neg lead | (False, True, False, False, True, False, True, True, True)
+neg lead sorted | [k, k + 1/2, 0, 1, -k]
+neg lead max | (0, k, -k)
+neg lead vector | True
+nonmonic | (False, True, False, False, True, False, True, True, True)
+nonmonic sorted | [k, k + 1/2, 0, 1, -k]
+nonmonic max | (0, k, -k)
+nonmonic vector | True
+cubic - | (False, True, False, False, True, False, True, True, True)
+cubic - sorted | [k, k + 1/2, 0, 1, -k]
+cubic - max | (0, k, -k)
+cubic - vector | True
+cubic mid | (True, False, True, False, False, True, False, False, True)
+cubic mid sorted | [-k, 0, k, k + 1/2, 1]
+cubic mid max | (k, 0, k)
+cubic mid vector | False
+cubic + | (True, False, True, True, False, True, True, False, True)
+cubic + sorted | [-k, 0, 1, k, k + 1/2]
+cubic + max | (k, 0, k)
+cubic + vector | False
+cube - | (False, True, False, False, True, False, True, True, True)
+cube - sorted | [k, k + 1/2, 0, 1, -k]
+cube - max | (0, k, -k)
+cube - vector | True
+cube + | (True, False, True, True, False, True, True, False, True)
+cube + sorted | [-k, 0, 1, k, k + 1/2]
+cube + max | (k, 0, k)
+cube + vector | False
+QQ[-s] | (False, True, False, False, True, False, True, True, True)
+QQ[-s] sorted | [a, a + 1/2, 0, 1, -a]
+QQ[-s] max | (0, a, -a)
+QQ[-s] vector | True
+QQ[s] | (True, False, True, True, False, True, True, False, True)
+QQ[s] sorted | [-sqrt2, 0, 1, sqrt2, sqrt2 + 1/2]
+QQ[s] max | (sqrt2, 0, sqrt2)
+QQ[s] vector | False
+QQ[1-s3] | (False, True, False, False, False, True, False, True, True)
+QQ[1-s3] sorted | [a, a + 1/2, 0, -a, 1]
+QQ[1-s3] max | (0, a, -a)
+QQ[1-s3] vector | True
+QQ[AA-] | (False, True, False, False, True, False, True, True, True)
+QQ[AA-] sorted | [a, a + 1/2, 0, 1, -a]
+QQ[AA-] max | (0, a, -a)
+QQ[AA-] vector | True
+Q(2) | (True, False, True, True, False, True, True, False, True)
+Q(2) sorted | [-k, 0, 1, k, k + 1/2]
+Q(2) max | (k, 0, k)
+Q(2) vector | False
+m1.41 n | (-1.4142135623730950, 0.58578643762690495)
+m1.41 abs | (-k, -k - 1)
+m1.41 alg | (-1.414213562373095?, -0.4142135623730951?, False)
+m1.41 is | Number Field in k with defining polynomial x^2 - 2 with k = -1.414213562373095?
+m1.41 sign | (-1, -1, 1, 0)
+m1.41 floor | (-2, 1, -1)
+p1.41 n | (1.4142135623730950, 3.4142135623730950)
+p1.41 abs | (k, k + 1)
+p1.41 alg | (1.414213562373095?, 2.414213562373095?, False)
+p1.41 is | Number Field in k with defining polynomial x^2 - 2 with k = 1.414213562373095?
+p1.41 sign | (1, 1, -1, 0)
+p1.41 floor | (1, -2, 2)
+AA- n | (-1.4142135623730950, 0.58578643762690495)
+AA- abs | (-k, -k - 1)
+AA- alg | (-1.414213562373095?, -0.4142135623730951?, False)
+AA- is | Number Field in k with defining polynomial x^2 - 2 with k = -1.414213562373095?
+AA- sign | (-1, -1, 1, 0)
+AA- floor | (-2, 1, -1)
+AA+ n | (1.4142135623730950, 3.4142135623730950)
+AA+ abs | (k, k + 1)
+AA+ alg | (1.414213562373095?, 2.414213562373095?, False)
+AA+ is | Number Field in k with defining polynomial x^2 - 2 with k = 1.414213562373095?
+AA+ sign | (1, 1, -1, 0)
+AA+ floor | (1, -2, 2)
+shift- n | (-0.73205080756887729, -0.19615242270663188)
+shift- abs | (-k, k + 1)
+shift- alg | (-0.732050807568878?, 0.2679491924311227?, False)
+shift- is | Number Field in k with defining polynomial x^2 - 2*x - 2 with k = -0.732050807568878?
+shift- sign | (-1, 1, 1, 0)
+shift- floor | (-1, 0, 0)
+shift+ n | (2.7320508075688773, 10.196152422706632)
+shift+ abs | (k, k + 1)
+shift+ alg | (2.732050807568878?, 3.732050807568878?, False)
+shift+ is | Number Field in k with defining polynomial x^2 - 2*x - 2 with k = 2.732050807568878?
+shift+ sign | (1, 1, -1, 0)
+shift+ floor | (2, -3, 3)
+neg lead n | (-1.7320508075688773, 1.2679491924311227)
+neg lead abs | (-k, -k - 1)
+neg lead alg | (-1.732050807568878?, -0.732050807568878?, False)
+neg lead is | Number Field in k with defining polynomial -x^2 + 3 with k = -1.732050807568878?
+neg lead sign | (-1, -1, 1, 0)
+neg lead floor | (-2, 1, -1)
+nonmonic n | (-1.2909944487358056, 0.37567221793086104)
+nonmonic abs | (-k, -k - 1)
+nonmonic alg | (-1.290994448735806?, -0.2909944487358056?, False)
+nonmonic is | Number Field in k with defining polynomial 3*x^2 - 5 with k = -1.290994448735806?
+nonmonic sign | (-1, -1, 1, 0)
+nonmonic floor | (-2, 1, -1)
+cubic - n | (-1.8793852415718168, 1.6527036446661393)
+cubic - abs | (-k, -k - 1)
+cubic - alg | (-1.879385241571817?, -0.8793852415718168?, False)
+cubic - is | Number Field in k with defining polynomial x^3 - 3*x + 1 with k = -1.879385241571817?
+cubic - sign | ()
+cubic - floor | ()
+cubic mid n | (0.34729635533386070, 0.46791111376204393)
+cubic mid abs | (k, k + 1)
+cubic mid alg | (0.3472963553338607?, 1.347296355333861?, False)
+cubic mid is | Number Field in k with defining polynomial x^3 - 3*x + 1 with k = 0.3472963553338607?
+cubic mid sign | ()
+cubic mid floor | ()
+cubic + n | (1.5320888862379561, 3.8793852415718168)
+cubic + abs | (k, k + 1)
+cubic + alg | (1.532088886237957?, 2.532088886237956?, False)
+cubic + is | Number Field in k with defining polynomial x^3 - 3*x + 1 with k = 1.532088886237957?
+cubic + sign | ()
+cubic + floor | ()
+cube - n | (-1.2599210498948732, 0.32748000207332631)
+cube - abs | (-k, -k - 1)
+cube - alg | (-1.259921049894873?, -0.2599210498948732?, False)
+cube - is | Number Field in k with defining polynomial x^3 + 2 with k = -1.259921049894873?
+cube - sign | ()
+cube - floor | ()
+cube + n | (1.2599210498948732, 2.8473221018630726)
+cube + abs | (k, k + 1)
+cube + alg | (1.259921049894873?, 2.259921049894873?, False)
+cube + is | Number Field in k with defining polynomial x^3 - 2 with k = 1.259921049894873?
+cube + sign | ()
+cube + floor | ()
+QQ[-s] n | (-1.4142135623730950, 0.58578643762690495)
+QQ[-s] abs | (-a, -a - 1)
+QQ[-s] alg | (-1.414213562373095?, -0.4142135623730951?, False)
+QQ[-s] is | Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+QQ[-s] sign | (-1, -1, 1, 0)
+QQ[-s] floor | (-2, 1, -1)
+QQ[s] n | (1.4142135623730950, 3.4142135623730950)
+QQ[s] abs | (sqrt2, sqrt2 + 1)
+QQ[s] alg | (1.414213562373095?, 2.414213562373095?, False)
+QQ[s] is | Number Field in sqrt2 with defining polynomial x^2 - 2 with sqrt2 = 1.414213562373095?
+QQ[s] sign | (1, 1, -1, 0)
+QQ[s] floor | (1, -2, 2)
+QQ[1-s3] n | (-0.73205080756887729, -0.19615242270663188)
+QQ[1-s3] abs | (-a, a + 1)
+QQ[1-s3] alg | (-0.732050807568878?, 0.2679491924311227?, False)
+QQ[1-s3] is | Number Field in a with defining polynomial x^2 - 2*x - 2 with a = -0.732050807568878?
+QQ[1-s3] sign | (-1, 1, 1, 0)
+QQ[1-s3] floor | (-1, 0, 0)
+QQ[AA-] n | (-2.2360679774997897, 2.7639320225002103)
+QQ[AA-] abs | (-a, -a - 1)
+QQ[AA-] alg | (-2.236067977499790?, -1.236067977499790?, False)
+QQ[AA-] is | Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+QQ[AA-] sign | (-1, -1, 1, 0)
+QQ[AA-] floor | (-3, 2, -2)
+Q(2) n | (1.4142135623730950, 3.4142135623730950)
+Q(2) abs | (k, k + 1)
+Q(2) alg | (1.414213562373095?, 2.414213562373095?, False)
+Q(2) is | Number Field in k with defining polynomial x^2 - 2 with k = 1.414213562373095?
+Q(2) sign | (1, 1, -1, 0)
+Q(2) floor | (1, -2, 2)
+False False
+complex | (Number Field in k with defining polynomial x^2 + 1 with k = -I, -I, -1.0000000000000000*I)
+complex | (Number Field in k with defining polynomial x^2 + 1 with k = I, I, 1.0000000000000000*I)
+complex | (Number Field in k with defining polynomial x^2 + 3 with k = -1.732050807568878?*I, -1.732050807568878?*I, -1.7320508075688773*I)
+complex | (Number Field in k with defining polynomial x^2 + 3 with k = 1.732050807568878?*I, 1.732050807568878?*I, 1.7320508075688773*I)

@@ -1542,6 +1542,9 @@ def _to_real(R, x, base=10):
             # (Sage's AA(0) rounded up is -0, so 1/it is -infinity: audit B1876; QQ(0) stays +0)
             return -_to_real(R, 0)
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
+    if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+        # (a rational element of a number field is that rational: its float gave 1/3 to 53 bits)
+        return _to_real(R, _F(x._rational_()))
     try:
         return _to_real(R, _F(x))
     except (TypeError, ValueError):
@@ -5045,6 +5048,8 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+            return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)

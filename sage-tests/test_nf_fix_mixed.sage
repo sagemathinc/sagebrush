@@ -20,8 +20,7 @@ for R in [QQ, K, GF(7)]:
 print(probe(lambda: a^M), probe(lambda: M^a))
 for R in [QQ, ZZ]:
     print(probe(lambda: vector(R,[1,0])/CyclotomicField(5,'u')(0)))
-for j in range(2):
-    print(probe(lambda: a/((x+1)/(x-1))))
+# (a/((x+1)/(x-1)): test_nf_cyclo_better, D18)
 g = (x+1)/(x-1)
 print(probe(lambda: v+x), probe(lambda: v-x), probe(lambda: g+v), probe(lambda: g/v), g*v)
 w = vector(K,[a,1])

@@ -144,11 +144,6 @@
   "owner": "pcimc quick wins 3",
   "reason": "Sage's TypeError message for a GF(q) vector times a rational: matched words, no limit"
  },
- "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), o.parent())) #0": {
-  "class": "none",
-  "owner": "pcimc quick wins 3",
-  "reason": "Sage's TypeError messages for products of a GF(q) vector with a rational or a non-ZZ matrix: matched words, no limit"
- },
  "lib/_sage_ffmat.py :: FFVector.__rmul__ :: TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5' #0": {
   "class": "none",
   "owner": "pcimc quick wins 3",
@@ -393,6 +388,16 @@
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Polynomials over a tower of number fields, whatever their size."
+ },
+ "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #1": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "A polynomial ring that has no fraction field here, whatever the size."
  },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",
