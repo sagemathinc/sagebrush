@@ -4,7 +4,7 @@
 // document (a notebook's outputs, Markdown's data: images, a board's
 // pictures) are shown only within MAX_SIDE and MAX_PIXELS each, and
 // LOAD_PIXELS in all for one document; past that, a placeholder says so and
-// the picture is kept as it was.  (daybreak's SEC-B00-1 follow-up.)
+// the picture is kept as it was.  (the hardening review's SEC-B00-1 follow-up.)
 
 export const MAX_SIDE = 8192, MAX_PIXELS = 40_000_000, LOAD_PIXELS = 80_000_000;
 
@@ -100,7 +100,7 @@ export const SVG_MAX_B64 = 2_800_000, SVG_MAX_BYTES = 2_000_000;
 const SVG_URL = /^data:image\/svg\+xml;base64,([A-Za-z0-9+/]*={0,2})$/;
 
 // (a length: a number, unitless or px; anything else, a percentage, another unit or a character
-// reference, is not read, and then the SVG is refused: a browser may size it otherwise, astra's SVG-SIZE-1)
+// reference, is not read, and then the SVG is refused: a browser may size it otherwise, the correctness review's SVG-SIZE-1)
 const svgLength = (v: string): number | null => {
   const m = /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*(px)?\s*$/i.exec(v);
   const x = m ? Number(m[1]) : NaN;
@@ -109,7 +109,7 @@ const svgLength = (v: string): number | null => {
 
 /** An SVG's size from its text: its root <svg>'s width and height, both there and plain lengths, rounded
  * up; null if its root isn't an <svg> or it hasn't both.  (Never from its viewBox: a browser sizes such an
- * SVG otherwise, 300 × 150 shaped by it, daybreak3's SVG-VIEWBOX-SIZE-1.) */
+ * SVG otherwise, 300 × 150 shaped by it, the hardening review's SVG-VIEWBOX-SIZE-1.) */
 export function svgSize(text: string): { w: number; h: number } | null {
   const attrs = svgRoot(text);
   if (!attrs) return null;
@@ -157,7 +157,7 @@ export function svgText(base64: string): string | null {
   if (base64.length > SVG_MAX_B64 || b64Bytes(base64) > SVG_MAX_BYTES || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return null;
   try {
     const bin = atob(base64);
-    // (its one form: the base64 its bytes encode to, so no other spelling of them, daybreak3's SVG-BASE64-CANON-1)
+    // (its one form: the base64 its bytes encode to, so no other spelling of them, the hardening review's SVG-BASE64-CANON-1)
     if (bin.length > SVG_MAX_BYTES || btoa(bin) !== base64) return null;
     return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
   } catch {

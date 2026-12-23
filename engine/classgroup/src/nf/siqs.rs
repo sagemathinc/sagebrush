@@ -877,7 +877,7 @@ pub(crate) mod tests {
 
     // Below factor()'s range a selection of a can fail to complete (s - 1
     // primes chosen when the 2000 tries run out): None, never an index past
-    // the selection (a panic, cx7's P2 on #2451).
+    // the selection (a panic, the Codex review's P2 on #2451).
     #[test]
     fn an_incomplete_selection_of_a_gives_none() {
         let n: BigUint = "512002022965249".parse().unwrap();

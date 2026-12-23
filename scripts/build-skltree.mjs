@@ -1,4 +1,4 @@
-// Build Sagebrush's decision-tree kernel (engine/skltree; the design note sklearn-trees r3) for wasm32 and
+// Build Sagebrush's decision-tree kernel (engine/skltree; the the decision-tree design note r3) for wasm32 and
 // write wasm/sagebrush-skltree.wasm, which is pinned (wasm/pins.json) and fetched so that building sagebrush
 // does not need Rust.  Single-threaded, with no SIMD (the tree arithmetic must give scikit-learn's bits on
 // every host: no vector code, no fused multiply-adds, which WebAssembly has only in relaxed SIMD) and no

@@ -1,0 +1,179 @@
+// The Agents page (web/agents/page.ts): the sidebar's Files, the handle between its sections, and its toggle.
+import { fileOpened } from "./hooks";
+import type { Entry } from "../../workspace/api";
+import { FILES_TAB } from "../../workspace/mode-switch";
+import { icon as panelIcon } from "../../workspace/files-toggle";
+import { entryUrl } from "../../workspace/entry-url";
+import { mountBrowser } from "../../workspace/browser";
+import type { FileLocation, LocationEntry } from "../../workspace/locations";
+import { openLocationFile } from "./location-file";
+import { mountFilesTree } from "./files";
+import { uiNext } from "./ui-flag";
+import { $, toast } from "./dom";
+import { draftsPending, readDrafts } from "./drafts";
+import { mayLeaveThread, renderArtifacts } from "./pane";
+import { renderAll } from "./render";
+import { current, isRunning, save, session, state } from "./session";
+import { FILES, fileMode, leaveFiles, paneOf, saveHome } from "./home";
+import { delegateUi, editor, pairing, setOpenArtifact, workspace } from "./state";
+import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
+
+// (the LaTeX editor, in builds that have it: web/build.ts's define)
+declare const __SB_LATEX__: boolean | undefined;
+
+// (to the files: the notebook page with its file browser shown, in this tab: coming back reconnects the agent by itself
+//  while its grant lasts (#1620, agent-pair.ts reloadDecision).  Only while an agent's turn runs here, in a new tab, so
+//  the turn's work in this page goes on; that tab is named so its way back to Agents returns here (mode-switch.ts
+//  backToAgentsTab) rather than opening a second Agents page the agent would refuse.  Else the thread is left as New
+//  chat leaves it (mayLeaveThread): its files' pending edits saved, a running cell stopped only if the person says so;
+//  refused, this page stays and nothing is changed.  Admitted, the browser's own choice to show the files is set, then
+//  the page left)
+let leaving = false;
+export async function toFiles() {
+  if (pairing && pairing.state !== "closed" && state.threads.some((t) => isRunning(t))) {
+    try { localStorage.setItem("sagebrush-files-sidebar", "1"); } catch {}
+    // (opened in the click itself, so the browser allows it; refused anyway, this page stays and says so)
+    const w = window.open("/", "_blank");
+    if (w) { w.name = FILES_TAB; w.opener = null; }
+    else toast("Your browser blocked the new tab for Files. Allow pop-ups for this site, or open it in a new tab yourself.", 6000);
+    return;
+  }
+  if (leaving) return;
+  leaving = true;
+  try {
+    if (!(await mayLeaveThread())) return;
+    try { localStorage.setItem("sagebrush-files-sidebar", "1"); } catch {}
+    location.assign("/");
+  } finally {
+    leaving = false;
+  }
+}
+// (C1: the handle between Agents and Files: drag, or the arrow keys, set the Agents section's height in pixels, kept
+//  in this browser and clamped to what the sidebar can hold)
+export function mountSideSplit() {
+  const nav = document.querySelector<HTMLElement>("nav.side")!, split = document.querySelector<HTMLElement>("#side-split"), agentsSec = document.querySelector<HTMLElement>("#side-agents");
+  const KEY = "sb-side-agents-h";
+  const setH = (px: number, keep = true) => {
+    const max = Math.max(120, nav.clientHeight - 200);
+    const h = Math.round(Math.min(max, Math.max(90, px)));
+    nav.style.setProperty("--agents-h", `${h}px`);
+    if (keep) try { localStorage.setItem(KEY, String(h)); } catch {}
+  };
+  try { const v = Number(localStorage.getItem(KEY)); if (v > 0) setH(v, false); } catch {}
+  if (split && agentsSec) {
+    split.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      split.setPointerCapture(e.pointerId);
+      split.classList.add("drag");
+      const top = agentsSec.getBoundingClientRect().top;
+      const move = (ev: PointerEvent) => setH(ev.clientY - top);
+      const up = () => { split.classList.remove("drag"); split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", up); split.removeEventListener("pointercancel", up); };
+      split.addEventListener("pointermove", move);
+      split.addEventListener("pointerup", up);
+      split.addEventListener("pointercancel", up);
+    });
+    split.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      setH(agentsSec.getBoundingClientRect().height + (e.key === "ArrowDown" ? 24 : -24));
+    });
+    split.addEventListener("dblclick", () => { nav.style.removeProperty("--agents-h"); try { localStorage.removeItem(KEY); } catch {} });
+  }
+}
+let sideFiles: ReturnType<typeof mountBrowser> | null = null;
+/** The sidebar's files drawn again (a file made elsewhere, Home's New), once they're mounted. */
+export const refreshSideFiles = () => sideFiles?.refresh() ?? Promise.resolve();
+export function mountSideFiles() {
+  if (sideFiles || !workspace) return;
+  // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
+  if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how, tab, into) => void openFromSide(e, how, tab, into), openLocation: (loc, e, tab, into) => openLocationFile(loc, e, undefined, tab, into), shows: (e) => sideShows(e) });
+  sideFiles = mountBrowser($("#side-files-body"), {
+    ws: workspace, heading: "This browser",
+    open: (e, how) => void openFromSide(e, how),
+    // (a file: Markdown and code files in the pane (the rest: the browser's own preview))
+    openFile: (e, tab) => { if (!sideOpens(e)) return false; void openFromSide(e, tab ? "tab" : "here"); return true; },
+    // (a click opens the file beside the chat, the .tex too (William, Dec 15: "SHOULD open the tex file as an artifact
+    //  next to the chat"), before the LaTeX editor's own hook would take it to its page)
+    openFileFirst: true,
+    // (the next UI: a file of another location (Cloud, a machine) beside the chat too, in a tab of the pane)
+    ...(uiNext() ? { openLocation: (loc: FileLocation, e: LocationEntry) => openLocationFile(loc, e) } : {}),
+  });
+}
+const TEXT_KINDS: Record<string, string> = { md: "markdown", markdown: "markdown" };
+const sideOpens = (e: Entry) => { const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase(); return e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (!!TEXT_KINDS[ext] || !!entryUrl(e))); };
+/** Is it one the pane shows as this browser's own (a notebook, a board, Markdown, code, a .tex)? Else (a picture, a PDF,
+ *  any other file) the next UI shows it as a place's file (page/location-file.ts). */
+export const sideShows = (e: Entry) => sideOpens(e) && (e.kind !== "file" || !/\.tex$/i.test(e.path) || !!__SB_LATEX__);
+/** A file opened from the sidebar: a notebook, Markdown or code file in the pane beside the chat (the chat and its agent
+ *  stay as they are); anything else on its own page, in a new tab. `tab`: the next UI's preview or kept tab. `into`: the
+ *  chat (or Home) it was opened from, where it goes even if another is shown by now; absent, the one shown. */
+export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = {}, into?: OpenInto) {
+  const url = entryUrl(e);
+  const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
+  // (a .tex: in the pane too, where this site has the LaTeX editor: the pane's tab is that editor, as for a .tex the agent
+  //  wrote (mountTexFrame); elsewhere its own page, as before)
+  const texHere = __SB_LATEX__;
+  const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && (texHere || !/\.tex$/i.test(e.path));
+  const inPane = how === "here" && workspace && (e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));
+  if (!inPane) { if (url) window.open(url, "_blank", "noopener"); return; }
+  // (the next UI, A7: in the place shown: Home's tabs, or beside the chat shown, so its agent can be asked about it; a
+  //  task's view has no pane of its own: Home)
+  const thread = await placeFor(into);
+  if (!thread) return;
+  // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
+  //  large file kept in the record would overflow the browser's storage and stop the chat being saved)
+  const body = e.kind === "notebook" ? "notebook" : "";
+  const title = e.path.split("/").pop()!;
+  const art: import("../../workspace/agent-chat/events").Artifact = e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : e.kind === "board" ? { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext };
+  // (the next UI: a tab as VS Code has it, a single click in Files a preview: page/tabs.ts)
+  if (uiNext()) return addTab(thread, art, tab);
+  if (!thread.artifacts.some((a) => a.id === e.path)) {
+    thread.artifacts.push(art);
+    if (thread !== FILES) save();
+  }
+  if (thread === FILES) saveHome();
+  fileOpened(thread, e.path);
+  setOpenArtifact(e.path);
+  renderArtifacts();
+}
+// (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
+//  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it; `starting`: asked for
+//  by the address the page opened with)
+export const newFromFiles = (starting = false): void => {
+  // (the next UI: Home shown is left for the chat first)
+  if (fileMode) { void leaveFiles().then((ok) => { if (ok) newFromFiles(); }); return; }
+  const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
+  if (delegateUi.showing() === null && current().entries.length === 0 && !draft) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
+  // (the next UI, as the page starts: made at once, with nothing open yet to leave, so the address never names the chat
+  //  before it and Back goes to where the person came from)
+  if (starting && uiNext()) { session.newThread(); setOpenArtifact(null); return; }
+  $("#new").click();
+};
+// (the chat list's toggle, in its header and, while it is hidden, at the left of the top bar: hidden is remembered, as the
+//  files' are on the other pages; where the window is narrow the list is an overlay, opened and closed as before)
+export function mountSideToggle() {
+  const SIDE_KEY = "sagebrush-agents-side-hidden", mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const hidden = () => document.body.classList.contains("side-hidden");
+  const set = (h: boolean) => { document.body.classList.toggle("side-hidden", h); try { localStorage.setItem(SIDE_KEY, h ? "1" : ""); } catch {} };
+  const homeSide = uiNext() ? document.querySelector<HTMLButtonElement>("#home-side") : null;
+  for (const b of [$("#sidetoggle"), $("#menu"), ...(homeSide ? [homeSide] : [])]) {
+    b.replaceChildren(panelIcon());
+    b.setAttribute("aria-label", "Chats");
+    b.title = `Show or hide the chats (${mac ? "⌘B" : "Ctrl+B"})`;
+  }
+  // (the next UI: Home's own corner button, for the top bar's, which Home hides: one click shows the chat list, also where
+  //  it is the narrow window's overlay)
+  if (homeSide) homeSide.onclick = () => {
+    if (hidden()) set(false);
+    if (matchMedia("(max-width: 900px)").matches || document.body.classList.contains("side-collapsed")) document.body.classList.add("nav-open");
+  };
+  try { if (localStorage.getItem(SIDE_KEY) === "1") document.body.classList.add("side-hidden"); } catch {}
+  $("#sidetoggle").onclick = () => { if (document.body.classList.contains("nav-open")) document.body.classList.remove("nav-open"); else set(true); };
+  $("#menu").onclick = () => { if (hidden()) set(false); else document.body.classList.toggle("nav-open"); };
+  addEventListener("keydown", (ev) => {
+    if (ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "b") return;
+    if ((ev.target as HTMLElement | null)?.closest?.("[contenteditable=''],[contenteditable='true']")) return;
+    ev.preventDefault();
+    set(!hidden());
+  });
+}

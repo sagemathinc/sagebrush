@@ -1,4 +1,4 @@
-# A compiled function's call errors and its code object's signature fields, as CPython 3.14.10's (sage2's #912
+# A compiled function's call errors and its code object's signature fields, as CPython 3.14.10's (the engine review's #912
 # findings): the function named by its __qualname__; every missing argument listed ("'a', 'b', and 'c'"); "takes from
 # 1 to 2 positional arguments" with defaults, "(and 1 keyword-only argument)" when some were given; the keywords'
 # errors first, then too many, then the missing positional, then the missing keyword-only ones; a generator's and a
@@ -122,7 +122,7 @@ for fn in (A.f, A.m, A.B.h, A().outer(), A.ac, top(), top, nodoc):
     print(fn.__qualname__, hex(fn.__code__.co_flags))
 
 
-# (grader's TESTS946-1..3: "from 0 to 1"; no positional parameters with a keyword-only one given; the generator and
+# (the test review's TESTS946-1..3: "from 0 to 1"; no positional parameters with a keyword-only one given; the generator and
 # coroutine wrapper's defaults: a call with the default runs, one without the required argument fails at the call)
 def fd(a=1):
     pass

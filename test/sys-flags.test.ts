@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 // sys.flags (src/runtime/modules.ts): CPython 3.14's struct sequence (the reference: the newest 3.14 patch release,
-// 3.14.8 when this was written, @sagebrush's ruling on #827; CI's unpinned "3.14"), not a module of two attributes. Its 18 fields
+// 3.14.8 when this was written, the coordinator's ruling on #827; CI's unpinned "3.14"), not a module of two attributes. Its 18 fields
 // and the three beyond them (gil, thread_inherit_context, context_aware_warnings) have the values of a script run
 // with no options; locale.getpreferredencoding read sys.flags.warn_default_encoding and raised AttributeError
-// (grader's aside on #820). int_max_str_digits is Sagebrush's default, 0 (William, Oct 24: format.ts's intDigits),
+// (the test review's aside on #820). int_max_str_digits is Sagebrush's default, 0 (William, Oct 24: format.ts's intDigits),
 // so the oracle is CPython 3.14 run with -X int_max_str_digits=0, in a UTF-8 locale (Sagebrush's), with no PYTHON*
 // variables that would set a flag.
 const PROG = `
@@ -36,7 +36,7 @@ print(locale.getpreferredencoding(), locale.getpreferredencoding(False), locale.
 
 // (set_int_max_str_digits installs a new sys.flags, as CPython 3.14.8's does, the old object unchanged: its
 // slot and its hash stay, a dict or set holding it still finds it, and the new one is a different key; with the
-// limit back, an equal flags object is the old one's key again; daybreak3's SYS-FLAGS-HASH-1 on #827, re-ruled)
+// limit back, an equal flags object is the old one's key again; the hardening review's SYS-FLAGS-HASH-1 on #827, re-ruled)
 const REPLACED = `
 import sys
 f = sys.flags

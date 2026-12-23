@@ -7,7 +7,7 @@
 //   builtin:<name>          a function Sprig provides (base.py's BUILTINS: `BUILTINS["Name"] = f`, or a loop
 //                           `for _n in NAMES:` over a tuple of names spelled out in base.py)
 //   gate:<what>             a refusal or gate the code marks with "# gate: <what> refused|gated"
-// The census fails closed (astra's R3): a spelling it can't read as one of these routes is a problem, never
+// The census fails closed (the correctness review's R3): a spelling it can't read as one of these routes is a problem, never
 // silently skipped: an import with `as`, an absolute `from … import`, a host module used as a value (not
 // `module.attr`), a BUILTINS change in any form but `BUILTINS["x"] = f` (or the name loops),
 // and the introspection attributes (__dict__, __class__, __globals__, __subclasses__, __builtins__).
@@ -68,7 +68,7 @@ export function census(root = ROOT) {
       }
       for (const h of HOST) if (new RegExp(`(?<![\\w.])${h}(?![\\w.])`).test(code) && !/^\s*import\b/.test(code)) problem(file, n, `the host module ${h} used as a value`);
       // (a table's one initialization, `NAME = {…}` on one line: each literal key is a route, and a second
-      // assignment of the same table anywhere is a problem; astra's R3 residual)
+      // assignment of the same table anywhere is a problem; the correctness review's R3 residual)
       for (const t of TABLES) {
         const init = new RegExp(`^\\s*${t}\\s*=\\s*\\{(.*)\\}\\s*$`).exec(code);
         if (!init) continue;

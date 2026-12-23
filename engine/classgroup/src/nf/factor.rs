@@ -28,7 +28,7 @@ pub fn is_probable_prime(n: &BigInt) -> bool {
 }
 
 /// The strong probable-prime test to base a (odd n > a).
-fn strong_prp(n: &BigInt, a: &BigInt) -> bool {
+pub(super) fn strong_prp(n: &BigInt, a: &BigInt) -> bool {
     let nm1: BigInt = n - 1;
     let s = nm1.trailing_zeros().unwrap();
     let d = &nm1 >> s;
@@ -342,7 +342,7 @@ mod tests {
         assert!(!is_probable_prime(&(num_traits::pow(BigInt::from(10), 100) + 1u32)));
     }
 
-    // A composite that cannot be split is an error, never a "prime" (Astra's
+    // A composite that cannot be split is an error, never a "prime" (the correctness review's
     // audit, F1: (2^521 - 1)(2^607 - 1) came back as one prime factor).
     #[test]
     fn unsplittable_composite_is_an_error() {

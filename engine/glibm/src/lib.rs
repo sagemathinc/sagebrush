@@ -7,7 +7,7 @@
 //! contracts.  mpmath chooses some of its algorithms' parameters with float
 //! arithmetic (x ** 0.5, x ** -0.5, math.log, prec ** 0.35), so these must
 //! give CPython's bits for the core to give mpmath's results; the core has
-//! this one copy for every target (@sagebrush's ruling: no platform libm).
+//! this one copy for every target (the coordinator's ruling: no platform libm).
 //!
 //! Its own crate (moved unchanged from engine/mp, which re-exports it as
 //! `glibm`), so that every wasm module that needs glibc's bits links this one

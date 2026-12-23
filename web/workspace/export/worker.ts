@@ -1,5 +1,5 @@
 // The export's worker (sagebrush-export-worker.js; export plan E1 r2c §5-§6): the members' CRC-32 and SHA-256, over
-// 1 MiB slices, off the main thread (no whole-member digest anywhere: daybreak2's E1-D2-1); and its scratch files in the origin-private file system, through sync access handles (which
+// 1 MiB slices, off the main thread (no whole-member digest anywhere: the hardening review's E1-D2-1); and its scratch files in the origin-private file system, through sync access handles (which
 // exist only in a worker): the metadata spool and the OPFS sink.  One request at a time per file; every answer is
 // {id, ok, value} or {id, ok: false, error}.
 import { crc32Final, crc32Init, crc32Update } from "./crc32";
@@ -41,7 +41,7 @@ async function handle(m: any): Promise<unknown> {
       return { crc: crc32Final(crc), sha256: sha.hex() };
     case "probe": {
       // (can a scratch file be made and written here: OPFS present, a sync handle, and room.  The file is removed
-      // however the probe ends: a failed write, flush or handle leaves nothing (astra's E1-R2-A2))
+      // however the probe ends: a failed write, flush or handle leaves nothing (the correctness review's E1-R2-A2))
       const d = await scratch();
       try {
         const f = await d.getFileHandle(m.name, { create: true }), h = await f.createSyncAccessHandle();
@@ -127,7 +127,7 @@ async function handle(m: any): Promise<unknown> {
       // (what an earlier export left, ended by a closed tab: each file is removed only while holding ITS export's lock
       // (m.lockPrefix + the first 36 characters of its name, the export's id), taken if no one holds it: a running or
       // handing-off export, in any tab, holds its lock from before its first file until its last is gone, so its
-      // files are never removed, whenever it started relative to this sweep (astra's E1-R2-A2).  A file still open
+      // files are never removed, whenever it started relative to this sweep (the correctness review's E1-R2-A2).  A file still open
       // elsewhere refuses removal.)
       // (tests only: a pause before the listing, where another export may start and hand off: its files are then
       // listed here, and must be left)

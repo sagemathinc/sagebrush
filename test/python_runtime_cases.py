@@ -411,7 +411,7 @@ class CallStatic:
 print(CallClass()(1, k=2), CallProp()(1, k=2), CallStatic()(1, k=2), staticmethod(lambda **k: k)(k=3))
 
 
-# sagebrush-astra on 866d675: __get__ added to the attribute's type after
+# the correctness review on 866d675: __get__ added to the attribute's type after
 # the override test has seen it (CORR-866-1: distinct, shared, inherited
 # attributes), and a metaclass __getattribute__/__getattr__ that is not a
 # plain function, bound through its __get__ (CORR-866-2).
@@ -534,7 +534,7 @@ print(
 
 # A metaclass with only __getattr__ (type's own __getattribute__): the
 # override test falls back to it, and an error other than AttributeError
-# propagates (astra's category (b) on 866d675).
+# propagates (the correctness review's category (b) on 866d675).
 def _getattr_only(mode):
     log = []
 
@@ -565,7 +565,7 @@ print([_getattr_only(m) for m in ["different", "hide", "value", "mutation"]])
 
 
 # The attribute object's own type changing after the override test has
-# seen it (astra's CORR-3DF-1 on 3df3bc0): a.__class__ = Descriptor, and back.
+# seen it (the correctness review's CORR-3DF-1 on 3df3bc0): a.__class__ = Descriptor, and back.
 class RPlain:
     def __call__(self, other):
         return "raw right"

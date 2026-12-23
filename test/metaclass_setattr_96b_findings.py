@@ -1,4 +1,4 @@
-# astra's python-metaclass-setattr 96b07400 findings (CORR-96B-1/2)
+# the correctness review's python-metaclass-setattr 96b07400 findings (CORR-96B-1/2)
 log=[]
 class M(type):
  @staticmethod

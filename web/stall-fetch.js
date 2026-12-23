@@ -2,7 +2,7 @@
 // body, so a slow download that keeps moving finishes however long it takes, and one that stops ends in
 // STALL_LIMIT_MS.  The library's chunks are fetched with it (web/worker.ts fetchBytes, and the page's fetches for the
 // runner, web/notebook/runner-worker.js fetchFor): a chunk request that never settled held a Sage run queued for good,
-// and every later Sage run in that page with it (the grader's plain-worker investigation, #488 #552 #529 #551).
+// and every later Sage run in that page with it (the test review's plain-worker investigation, #488 #552 #529 #551).
 //
 // 20 s: in a passing run of web/test-runner.mjs's stuck case (Nov 3), the Sage chunks (13.6 MB the largest) were
 // answered within 50 ms of being asked for and finished within 250 ms; 20 s is that whole download 80 times over,

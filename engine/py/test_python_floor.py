@@ -48,7 +48,7 @@ else:
     abi3 = [f for f in py["tool"]["maturin"]["features"] if "abi3" in f]
     assert abi3 == ["pyo3/abi3-py%d%d" % FLOOR], abi3
     print("python floor: pyproject.toml and py-mcp require %d.%d; the wheel is abi3-py%d%d" % (FLOOR + FLOOR))
-    # (the release's versions agree (grader's #799 V6, V7): the package is at least the page's RUNNER_MIN, or the page
+    # (the release's versions agree (the test review's #799 V6, V7): the package is at least the page's RUNNER_MIN, or the page
     # would refuse every released runner as old; and sagebrush-mcp requires exactly this sagebrush)
     version = py["project"]["version"]
     with open(os.path.join(HERE, "..", "..", "web", "notebook", "pair-tunnel.js"), encoding="utf-8") as f:
@@ -61,7 +61,7 @@ else:
     assert mcp["project"]["dependencies"] == ["sagebrush>=%s" % version], mcp["project"]["dependencies"]
     print("python floor: sagebrush %s >= RUNNER_MIN %s; sagebrush-mcp requires sagebrush>=%s" % (version, m.group(2) or "(none)", version))
 
-# 2. every Python file of the two packages (and the package's tests) parses as 3.10 (grader's check)
+# 2. every Python file of the two packages (and the package's tests) parses as 3.10 (the test review's check)
 files = sorted(set(glob.glob(os.path.join(HERE, "python", "**", "*.py"), recursive=True)
                    + glob.glob(os.path.join(HERE, "..", "py-mcp", "**", "*.py"), recursive=True)
                    + glob.glob(os.path.join(HERE, "*.py"))))

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 // re's Unicode rules and complex arithmetic as CPython 3.14's
-// (test/re_unicode_cases.py: astra's round-2 hunt at 1c6184e8, PY-1C6-1..5):
+// (test/re_unicode_cases.py: the correctness review's round-2 hunt at 1c6184e8, PY-1C6-1..5):
 // \b \w \s and . by Python's definitions, IGNORECASE's dotted and dotless I,
 // \S \W \D inside classes, scoped flags; Annex G products and quotients, and
 // mixed real and complex operands.

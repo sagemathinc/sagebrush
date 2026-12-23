@@ -19,7 +19,7 @@ const shots = process.env.SHOT_DIR;
 let port = Number(process.env.CDP_PORT) || 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// C-NAV (#447 r5c, the grader's census): in web/index.html, every place that switches the notebook (beginSwitch),
+// C-NAV (#447 r5c, the test review's census): in web/index.html, every place that switches the notebook (beginSwitch),
 // detaches it (nb.detach) or sets what is open (`current = {`) is inside a function that takes the navigation lease as
 // its first statement and gives it back in the finally of its outermost try (so its catch and cleanup are inside the
 // lease), or is one of the named exceptions.  Returns the problems found (none: it holds).
@@ -192,7 +192,7 @@ try {
     await until(`${W}.stat("/N8 folder").then((e) => e?.kind === "folder")`);
     await sleep(500);
     check((await ev(`document.querySelector("#nbname").value`)) === "N8 named", "N8: a new folder opens nothing");
-    // (grader's B2-B5 on #704: what is opened when naming goes otherwise)
+    // (the test review's B2-B5 on #704: what is opened when naming goes otherwise)
     const nbname = () => ev(`document.querySelector("#nbname").value`);
     const toastText = () => ev(`document.querySelector("#wssidebar .ftoast")?.textContent ?? ""`);
     const newRowPath = () => ev(`document.querySelector("#wssidebar .frow input")?.closest(".frow")?.dataset.path ?? null`);
@@ -443,7 +443,7 @@ try {
   await ev(`sagebrush.notebook.attach(__real).then(() => 1)`);
   // a save still waiting its turn when another notebook is opened is made
   // of its own notebook, from its own revision, never of the one shown now,
-  // even after that one changed elsewhere (CORR-989-1, astra's trace)
+  // even after that one changed elsewhere (CORR-989-1, the correctness review's trace)
   const cross = await ev(`(async () => {
     const nb = sagebrush.notebook, w = sagebrush.workspace;
     await nb.saved();
@@ -482,7 +482,7 @@ try {
   check(crossed.A.name === cross.aName && crossed.A.code === "A second" && crossed.B.name === "B separate" && crossed.B.code === "B remote private" && crossed.sent.every((x) => x.name === cross.aName && x.code.startsWith("A ")), "a save of A still queued when B was opened (and changed elsewhere) writes A's second edit to A, from A's revision, nothing of B: " + JSON.stringify(crossed));
   // …and if it meets a change made elsewhere to its own notebook, no longer
   // shown here, nothing is lost: the other version stays, and what the save
-  // had is kept as a notebook of its own (CORR-B54-1, astra's trace)
+  // had is kept as a notebook of its own (CORR-B54-1, the correctness review's trace)
   await ev(`(async () => {
     const nb = sagebrush.notebook, w = sagebrush.workspace;
     await nb.saved();
@@ -702,7 +702,7 @@ try {
     let n = 0, enter, open;
     const entered = new Promise((r) => (enter = r));
     window.__gateG = new Promise((r) => (window.__openG = r));
-    await nb.attach({ load: () => real.load(), save: async (d) => { if (++n === 1) { enter(); await __gateG; } return real.save(d); }, subscribe: (f) => real.subscribe(f) });
+    await nb.attach({ id: real.id, load: () => real.load(), save: async (d) => { if (++n === 1) { enter(); await __gateG; } return real.save(d); }, subscribe: (f) => real.subscribe(f) });
     await new Promise((r) => setTimeout(r, 0));
     nb.setInput(nb.cells()[0], "G held first"); nb.flush();
     await entered;
@@ -726,7 +726,7 @@ try {
   await send("Target.closeTarget", { targetId: t5.id });
   // a notebook left while its save was busy (the workspace's lock held, here by the page itself): counted as left
   // with changes not kept (the page asks before closing), and its change kept, sent again by saved(), once the
-  // lock is let go (notebook.js queueSave and busy; @sagebrush's point 3)
+  // lock is let go (notebook.js queueSave and busy; the coordinator's point 3)
   {
     const ids = await ev(`(async () => { const w = sagebrush.workspace; const x = await w.create("/Busy X.ipynb", { content: { name: "Busy X", mode: "python", cells: [{ id: "x", code: "x0" }] } }); const y = await w.create("/Busy Y.ipynb", { content: { name: "Busy Y", mode: "python", cells: [{ id: "y", code: "y0" }] } }); return { x: x.ref, y: y.ref }; })()`);
     await ev(`sagebrush.open(${JSON.stringify(ids.x)}).then(() => 1)`);
@@ -773,7 +773,7 @@ try {
       return { first, left, error, saves, after: nb.leftOutstanding };
     })()`);
     check(/busy/.test(r.first ?? "") && r.left === 1 && r.error === null && r.saves.some(([n, c]) => n === "A" && c === "A busy") && r.after === 0, "the editor: a busy save, its document left: counted as left, then sent again by saved() and kept: " + JSON.stringify(r));
-    // (astra's CORR-9D7-1: A1 held, then refused busy; A2, asked for meanwhile, saved; A left: A1 is never sent
+    // (the correctness review's CORR-9D7-1: A1 held, then refused busy; A2, asked for meanwhile, saved; A left: A1 is never sent
     // again over A2, and nothing is left outstanding)
     const r2 = await ev(`(async () => {
       const nb = sagebrush.notebook, writes = [];
@@ -829,7 +829,7 @@ try {
     const release = () => ev(`(() => { window.__b1go?.(); return 1; })()`);
     const dismissAny = () => press("✕");
     // (each T case starts on a freshly loaded page, so nothing one leaves (a save that failed and is still pending) can
-    // reach the next: the grader's ruling (d)(i) on #447 r2)
+    // reach the next: the test review's ruling (d)(i) on #447 r2)
     const freshPage = async () => { await go(base); await until(`!!${W}`, 60000); if (await ev(`${S}.hidden`)) await click("#wsfilesbtn"); await until(`!${S}.hidden`); };
     // (#447 r5c: the seams are inert as shipped: no pause armed until a test arms one; and C-NAV, the census of what
     // switches the notebook (navCensus, above))
@@ -878,7 +878,7 @@ try {
     check(fmoved && fs.shown !== "inner" && fs.inTrash, "B1-folder: a folder holding the open notebook goes to Trash too, another (not in it) opened: " + JSON.stringify(fs));
     await press("Undo");
     check(await until(`document.querySelector("#nbname").value === "inner"`), "B1-folderundo: …and Undo opens the notebook in it again");
-    // (astra R1, T2) the path replaced while the hook waits: what is there now is NOT moved, and the conflict is said
+    // (the correctness review R1, T2) the path replaced while the hook waits: what is there now is NOT moved, and the conflict is said
     for (const [id, sel, open, moveTo, fresh] of [["T2", "/T2 a.ipynb", "/T2 a.ipynb", "/T2 moved.ipynb", "/T2 a.ipynb"], ["T2.folder", "/T2 dir", "/T2 dir/x.ipynb", "/T2 dir moved", "/T2 dir/new.txt"]]) {
       const nm = open.split("/").pop().replace(/\.ipynb$/, "");
       await freshPage();
@@ -894,7 +894,7 @@ try {
       check(r0 && said && t.fresh === "REPLACEMENT" && !t.inTrash, `${id}: the path replaced while it waited: what is there now isn't moved, and it is said: ` + JSON.stringify(t));
       await dismissAny();
     }
-    // (astra R2, T3) an edit after the save, and ITS save failing: nothing moves, the edit is kept, it stays open
+    // (the correctness review R2, T3) an edit after the save, and ITS save failing: nothing moves, the edit is kept, it stays open
     {
       await freshPage();
       await openNb("/T3.ipynb", "T3", "t3");
@@ -910,7 +910,7 @@ try {
       await ev(`(async () => { window.__t3store.save = window.__t3save; await sagebrush.notebook.saved().catch(() => {}); return 1; })()`);
       await dismissAny();
     }
-    // (astra R2, T4) a page switch in between. T4: while it switched, a notebook INSIDE the folder opened: nothing
+    // (the correctness review R2, T4) a page switch in between. T4: while it switched, a notebook INSIDE the folder opened: nothing
     // moves. T4.same: before it switched, another notebook opened: nothing moves, and that one stays open
     {
       await freshPage();
@@ -940,7 +940,7 @@ try {
       check(r1 && said1 && u.shown === "T4 other" && u.here && !u.inTrash, "T4.same: another notebook opened before it switched: nothing moves, and the one opened stays open: " + JSON.stringify(u));
       await dismissAny();
     }
-    // (astra R2 on r2, T5) another notebook opened while Trash's OWN switch waits inside open(), after every check of the
+    // (the correctness review R2 on r2, T5) another notebook opened while Trash's OWN switch waits inside open(), after every check of the
     // hook: that switch is dropped before it detaches anything; nothing moves, and the notebook opened stays open
     {
       await freshPage();
@@ -957,7 +957,7 @@ try {
       check(r0 && said && t.shown === "T5 other" && t.here && !t.inTrash, "T5: another notebook opened while Trash's own switch waited (after its checks): that switch is dropped, nothing moves, the one opened stays open: " + JSON.stringify(t));
       await dismissAny();
     }
-    // (astra R2 on r2, T6) a notebook INSIDE the folder opened after the hook's last check, before the move: the
+    // (the correctness review R2 on r2, T6) a notebook INSIDE the folder opened after the hook's last check, before the move: the
     // workspace's own check, holding its lock, refuses it; nothing moves, and that notebook stays open
     {
       await freshPage();
@@ -1197,7 +1197,7 @@ try {
       const r1 = await at("leased");
       need(r1, "its second seam wasn't reached");
       // (the open notebook's path, waited for (every 100 ms, at most 10 s): mid-switch it isn't listed yet, and a null
-      // path must not reach trashRow (the grader's ruling ada70738: a deterministic T15 under K26))
+      // path must not reach trashRow (the test review's ruling ada70738: a deterministic T15 under K26))
       let rp = null;
       for (const end = Date.now() + 10000; rp == null && Date.now() < end; ) { rp = await curPath(); if (rp == null) await sleep(100); }
       need(rp, "the open notebook's path wasn't found within 10 s");
@@ -1312,7 +1312,7 @@ try {
   check(mr[0] >= 0 && mr[1] >= 0 && mr[2] <= mr[4] && mr[3] <= mr[5] && mr[6] === "auto", "a menu on a 320×240 screen stays inside it: " + JSON.stringify(mr));
   await ev(`(() => { document.querySelectorAll(".sbfmenu").forEach((m) => m.remove()); return 1; })()`);
   await send("Emulation.clearDeviceMetricsOverride");
-  // (grader R1 on #447, T1) open for editing in ANOTHER tab (sync's journal: that tab holds its writer lock): Move to
+  // (the test review R1 on #447, T1) open for editing in ANOTHER tab (sync's journal: that tab holds its writer lock): Move to
   // Trash from this tab's files is refused, said as an error, and nothing moves. (The fence switched to the journal
   // for this check only, and put back after it.)
   {
@@ -1582,7 +1582,7 @@ try {
     await f2("/u9 brd.board.json");
     await typeName("u9 plan.board.json");
     check((await has("/u9 plan.board.json")) && !(await ev(`${W}.stat("/u9 plan.board.json.board.json").then((x) => !!x)`)), "U9: a board named with its extension gets it once");
-    // (a space before the typed extension goes with it: grader's N3)
+    // (a space before the typed extension goes with it: the test review's N3)
     await ev(`${W}.create("/u9 sp.ipynb", { mode: "python" }).then(() => 1)`);
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/u9 sp.ipynb"))})`);
     await f2("/u9 sp.ipynb");
@@ -1660,6 +1660,32 @@ try {
     const twice = await ev(`[sagebrush.files.minute(), sagebrush.files.minute()]`);
     check(JSON.stringify(twice) === "[true,false]" && (await ev(`sagebrush.files.minutes()`)) === m0 + 2, "two ticks at once: one refresh, the second starts nothing while it runs: " + JSON.stringify(twice));
   }
+  // In a short window a full chat list used to squeeze the tree to less than a row and clip Trash under the toast.
+  {
+    await ev(`(async () => {
+      localStorage.setItem("sagebrush-agents-preview-v1", JSON.stringify({ threads: [{ id: "a" }, { id: "b" }] }));
+      for (let i = 0; i < 18; i++) await ${W}.mkdir("/Folder " + i);
+    })()`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 800, height: 360, deviceScaleFactor: 1, mobile: false });
+    await go(base);
+    check(await until(`!${S}.hidden && ${S}.querySelectorAll(".thread").length === 2 && !!document.querySelector('${rowSel("/Folder 17")}')`, 60000), "short sidebar: both chats and the folders loaded");
+    const layout = async (toast) => {
+      const l = await ev(`(() => {
+        const s = ${S}, tree = s.querySelector(".ftree").getBoundingClientRect(), row = s.querySelector(".frow").getBoundingClientRect();
+        const trash = s.querySelector(".ffoot button"), r = trash.getBoundingClientRect();
+        return { tree: tree.height, row: row.height, full: row.top >= tree.top && row.bottom <= tree.bottom,
+          toast: !!s.querySelector(".ftoast"), trash: trash.textContent === "Trash" && !trash.disabled &&
+            trash.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) };
+      })()`);
+      check(l.toast === toast && l.row > 0 && l.full && l.trash, `800×360: one full row and Trash clickable ${toast ? "during" : "before"} the toast: ` + JSON.stringify(l));
+    };
+    await layout(false);
+    await click(rowSel("/Folder 17") + " .more");
+    await menu("Move to Trash");
+    await until(`!!${S}.querySelector(".ftoast button")`);
+    await layout(true);
+    await ev(`localStorage.removeItem("sagebrush-agents-preview-v1")`);
+  }
   // a phone: the sidebar over the page
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await go(base);
@@ -1673,19 +1699,25 @@ try {
   await click(".sb-files-toggle");
   check(await until(`${S}.hidden`), "on a phone, the corner toggle hides the file browser");
   await send("Emulation.clearDeviceMetricsOverride");
-  // Agents…, at the foot of the files on the notebook page: big, clear, and it opens the agents page (left as the page
-  // leaves for a board: the notebook saved first)
+  // The notebook sidebar has its own Agents section above Files. New chat is the large button there,
+  // replacing the file browser's hidden footer button. Like the switch, it must save before leaving.
   await ev(`localStorage.setItem("sagebrush-files-sidebar", "1")`);
   await go(base);
-  await until(`!!${W} && !${S}.hidden && !!document.querySelector("#wssidebar .fagents")`, 60000);
-  const ab = await ev(`(() => { const b = document.querySelector("#wssidebar .fagents"), r = b?.getBoundingClientRect(), s = ${S}.getBoundingClientRect(); return b && { text: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), fromBottom: Math.round(s.bottom - r.bottom), font: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-  check(ab && ab.text === "Agents…" && ab.w >= 200 && ab.h >= 36 && ab.font >= 15 && ab.fromBottom < 120, "a big Agents… button at the foot of the files: " + JSON.stringify(ab));
+  const newChat = `document.querySelector("#wssidebar #side-agents .ws-new")`;
+  const ready = await until(`!!${W} && !${S}.hidden && !!${newChat}?.getClientRects().length`, 60000);
+  const ab = await ev(`(() => {
+    const b = ${newChat}, r = b?.getBoundingClientRect(), s = ${S}.getBoundingClientRect();
+    return b && { text: b.textContent.trim(), w: r.width, h: r.height, fromTop: r.top - s.top,
+      aboveFiles: r.bottom <= document.querySelector("#side-files").getBoundingClientRect().top,
+      font: parseFloat(getComputedStyle(b).fontSize), footer: !!document.querySelector("#wssidebar .fagents")?.getClientRects().length };
+  })()`);
+  check(ready && ab && ab.text === "＋ New chat" && ab.w >= 200 && ab.h >= 36 && ab.font >= 15 && ab.fromTop >= 0 && ab.fromTop < 120 && ab.aboveFiles && !ab.footer, "a big New chat button above Files, no duplicate at the foot: " + JSON.stringify(ab));
   await shot("agents-button");
   // (it leaves only once the notebook is saved, the way the page leaves for a board: a save the store refuses (answered
-  //  "not saved: ...", as the journal answers one) or fails keeps this page and the edit, for Agents… and the switch's
+  //  "not saved: ...", as the journal answers one) or fails keeps this page and the edit, for New chat and the switch's
   //  Agents alike; a save held keeps it waiting; the save made, it leaves, every edit kept)
   const typeCell = (word) => ev(`(() => { const ta = document.querySelector("#cells .cell textarea"); ta.focus(); ta.value += ${JSON.stringify(word)}; ta.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
-  const leaveBy = { "Agents…": `document.querySelector("#wssidebar .fagents").click()`, "the switch's Agents": `document.querySelector('#wssidebar .fh .sb-mode [data-mode="agents"]').click()` };
+  const leaveBy = { "New chat": `${newChat}.click()`, "the switch's Agents": `document.querySelector('#wssidebar .fh .sb-mode [data-mode="agents"]').click()` };
   await until(`!!sagebrush.notebook.store && !!document.querySelector("#cells .cell textarea")`, 60000);
   // (the page's own saves settled first, as it loaded: only the cases' saves are in flight below)
   await ev(`sagebrush.notebook.saved().then(() => 1, () => 1)`);
@@ -1723,11 +1755,14 @@ try {
   await ev(`(() => { const st = sagebrush.notebook.store; window.__release = null; st.save = (...a) => new Promise((ok, no) => { window.__release = () => window.__save.apply(st, a).then(ok, no); }); return 1; })()`);
   words.push(" # held");
   await typeCell(" # held");
-  await ev(leaveBy["Agents…"]);
+  await ev(leaveBy["New chat"]);
   await sleep(1500);
-  check(await ev(`location.pathname === "/" && typeof window.__release === "function"`), "Agents… with the save held: it waits, still on this page");
+  check(await ev(`location.pathname === "/" && typeof window.__release === "function"`), "New chat with the save held: it waits, still on this page");
   await ev(`(sagebrush.notebook.store.save = window.__save, window.__release(), 1)`);
-  check(await until(`location.pathname === "/agents/"`, 20000), "…the save made, it leaves for the agents page: " + (await ev(`location.pathname`)));
+  // The Agents page removes ?new with replaceState, so check the navigation that brought it there.
+  const arrived = await until(`location.pathname === "/agents/"`, 20000);
+  const destination = await ev(`performance.getEntriesByType("navigation")[0]?.name`);
+  check(arrived && destination === new URL("/agents/?new", base).href, "…the save made, it opens a new chat: " + destination);
   await go(base);
   await until(`!!document.querySelector("#cells .cell textarea")`, 60000);
   const keptText = await ev(`document.querySelector("#cells .cell textarea")?.value ?? ""`);

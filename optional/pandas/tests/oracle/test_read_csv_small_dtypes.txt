@@ -1,0 +1,172 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== float32 scalar
+('DataFrame', [[1.0, 2.0], [3.0, 4.0]], ['float32', 'float32'], [0, 1], 'int64')
+== float32 numpy type
+('DataFrame', [[1.0]], ['float32'], [0], 'int64')
+== float32 by label
+('DataFrame', [[1.0, 2.0]], ['float32', 'int64'], [0], 'int64')
+== float32 by position
+('DataFrame', [[1.0, 2.0]], ['int64', 'float32'], [0], 'int64')
+== float32 missing text
+('DataFrame', [[1.0], [nan]], ['float32'], [0, 1], 'int64')
+== float32 decimal
+('DataFrame', [[1.5]], ['float32'], [0], 'int64')
+== float32 text
+!! ValueError: could not convert string to float: 'abc'
+== float32 no rows
+('DataFrame', [], ['float32', 'float32'], [], 'int64')
+== int8 scalar
+('DataFrame', [[1, 2], [3, 4]], ['int8', 'int8'], [0, 1], 'int64')
+== int8 numpy type
+('DataFrame', [[1]], ['int8'], [0], 'int64')
+== int8 by label
+('DataFrame', [[1, 2]], ['int8', 'int64'], [0], 'int64')
+== int8 by position
+('DataFrame', [[1, 2]], ['int64', 'int8'], [0], 'int64')
+== int8 missing text
+!! ValueError: Integer column has NA values in column 0
+== int8 decimal
+!! ValueError: cannot safely convert passed user dtype of int8 for float64 dtyped data in column 0
+== int8 text
+!! ValueError: invalid literal for int() with base 10: 'abc'
+== int8 no rows
+('DataFrame', [], ['int8', 'int8'], [], 'int64')
+== int16 scalar
+('DataFrame', [[1, 2], [3, 4]], ['int16', 'int16'], [0, 1], 'int64')
+== int16 numpy type
+('DataFrame', [[1]], ['int16'], [0], 'int64')
+== int16 by label
+('DataFrame', [[1, 2]], ['int16', 'int64'], [0], 'int64')
+== int16 by position
+('DataFrame', [[1, 2]], ['int64', 'int16'], [0], 'int64')
+== int16 missing text
+!! ValueError: Integer column has NA values in column 0
+== int16 decimal
+!! ValueError: cannot safely convert passed user dtype of int16 for float64 dtyped data in column 0
+== int16 text
+!! ValueError: invalid literal for int() with base 10: 'abc'
+== int16 no rows
+('DataFrame', [], ['int16', 'int16'], [], 'int64')
+== int32 scalar
+('DataFrame', [[1, 2], [3, 4]], ['int32', 'int32'], [0, 1], 'int64')
+== int32 numpy type
+('DataFrame', [[1]], ['int32'], [0], 'int64')
+== int32 by label
+('DataFrame', [[1, 2]], ['int32', 'int64'], [0], 'int64')
+== int32 by position
+('DataFrame', [[1, 2]], ['int64', 'int32'], [0], 'int64')
+== int32 missing text
+!! ValueError: Integer column has NA values in column 0
+== int32 decimal
+!! ValueError: cannot safely convert passed user dtype of int32 for float64 dtyped data in column 0
+== int32 text
+!! ValueError: invalid literal for int() with base 10: 'abc'
+== int32 no rows
+('DataFrame', [], ['int32', 'int32'], [], 'int64')
+== uint8 scalar
+('DataFrame', [[1, 2], [3, 4]], ['uint8', 'uint8'], [0, 1], 'int64')
+== uint8 numpy type
+('DataFrame', [[1]], ['uint8'], [0], 'int64')
+== uint8 by label
+('DataFrame', [[1, 2]], ['uint8', 'int64'], [0], 'int64')
+== uint8 by position
+('DataFrame', [[1, 2]], ['int64', 'uint8'], [0], 'int64')
+== uint8 missing text
+!! ValueError: Integer column has NA values in column 0
+== uint8 decimal
+!! ValueError: cannot safely convert passed user dtype of uint8 for float64 dtyped data in column 0
+== uint8 text
+!! ValueError: invalid literal for int() with base 10: 'abc'
+== uint8 no rows
+('DataFrame', [], ['uint8', 'uint8'], [], 'int64')
+== uint16 scalar
+('DataFrame', [[1, 2], [3, 4]], ['uint16', 'uint16'], [0, 1], 'int64')
+== uint16 numpy type
+('DataFrame', [[1]], ['uint16'], [0], 'int64')
+== uint16 by label
+('DataFrame', [[1, 2]], ['uint16', 'int64'], [0], 'int64')
+== uint16 by position
+('DataFrame', [[1, 2]], ['int64', 'uint16'], [0], 'int64')
+== uint16 missing text
+!! ValueError: Integer column has NA values in column 0
+== uint16 decimal
+!! ValueError: cannot safely convert passed user dtype of uint16 for float64 dtyped data in column 0
+== uint16 text
+!! ValueError: invalid literal for int() with base 10: 'abc'
+== uint16 no rows
+('DataFrame', [], ['uint16', 'uint16'], [], 'int64')
+== uint32 scalar
+('DataFrame', [[1, 2], [3, 4]], ['uint32', 'uint32'], [0, 1], 'int64')
+== uint32 numpy type
+('DataFrame', [[1]], ['uint32'], [0], 'int64')
+== uint32 by label
+('DataFrame', [[1, 2]], ['uint32', 'int64'], [0], 'int64')
+== uint32 by position
+('DataFrame', [[1, 2]], ['int64', 'uint32'], [0], 'int64')
+== uint32 missing text
+!! ValueError: Integer column has NA values in column 0
+== uint32 decimal
+!! ValueError: cannot safely convert passed user dtype of uint32 for float64 dtyped data in column 0
+== uint32 text
+!! ValueError: invalid literal for int() with base 10: 'abc'
+== uint32 no rows
+('DataFrame', [], ['uint32', 'uint32'], [], 'int64')
+== int8 overflow
+!! ValueError: cannot safely convert passed user dtype of int8 for int64 dtyped data in column 0
+== int8 at its bounds
+('DataFrame', [[-128], [127]], ['int8'], [0, 1], 'int64')
+== int32 overflow
+!! ValueError: cannot safely convert passed user dtype of int32 for int64 dtyped data in column 0
+== uint8 negative
+!! ValueError: cannot safely convert passed user dtype of uint8 for int64 dtyped data in column 0
+== uint8 300
+!! ValueError: cannot safely convert passed user dtype of uint8 for int64 dtyped data in column 0
+== uint32 at its bound
+('DataFrame', [[4294967295]], ['uint32'], [0], 'int64')
+== int32 beyond int64
+!! ValueError: cannot safely convert passed user dtype of int32 for uint64 dtyped data in column 0
+== float32 1e40
+('DataFrame', [[inf]], ['float32'], [0], 'int64')
+== float32 0.1
+np.float32(0.1)
+== float32 rounded through float64
+np.float32(1.0)
+== float32 2**24 + 1
+np.float32(1.6777216e+07)
+== float32 inf
+('DataFrame', [[inf]], ['float32'], [0], 'int64')
+== float32 -0
+'np.float32(-0.0)'
+== mixed per column
+('DataFrame', [[1, 2.5, 'a']], ['int8', 'float32', 'str'], [0], 'int64')
+== float32 sum
+np.float32(0.6)
+== int8: out of range before a later column's NA
+!! ValueError: cannot safely convert passed user dtype of int8 for int64 dtyped data in column 0
+== int8: 300.0 is float64 data
+!! ValueError: cannot safely convert passed user dtype of int8 for float64 dtyped data in column 0
+== int8: beyond 2**53
+!! ValueError: cannot safely convert passed user dtype of int8 for int64 dtyped data in column 0
+== int8: a dropped field out of range
+!! ValueError: cannot safely convert passed user dtype of int8 for int64 dtyped data in column 1
+== float32: 1e40 under errstate(over='raise')
+!! FloatingPointError: overflow encountered in cast
+== int16: many rows
+[4498500, 6000]

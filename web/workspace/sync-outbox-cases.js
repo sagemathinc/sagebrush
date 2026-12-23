@@ -170,7 +170,7 @@ async function decisions() {
 
 async function acceptBound() {
   // (an outbox filled near maxBytes, every record then accepted with the largest seq there is: what it holds
-  // never past the bound, the totals what it holds (daybreak2's LIMIT-855-1)); and seqs out of range refused
+  // never past the bound, the totals what it holds (the hardening review's LIMIT-855-1)); and seqs out of range refused
   const w = await fresh();
   const ob = new W.Outbox(w, await W.switchTo(w, NS_A));
   await ob.begin(await w.lastSeq());

@@ -47,7 +47,7 @@ them.
     sage: L.validate('{"ff.wrok": 1}')
     Traceback (most recent call last):
     ...
-    ValueError: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ff.root_bits, ff.work)
+    ValueError: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ...)
 """
 
 import sys as _sys
@@ -72,7 +72,8 @@ TABLE = {
     "ff.work": (UNLIMITED, 10 ** 5, 10 ** 8),
     # C0's per-area follow-up (engine/classgroup, engine/poly): opt-in
     # limits of the class-group searches, the unconditional certificate and
-    # integer-polynomial factorization, sent to the engine only when finite
+    # integer-polynomial factorization (poly.work also covers Miller
+    # primality proofs), sent to the engine only when finite
     # (sagebrush/_engine.py); the finite values are the former defaults
     "nf.certify_index_max": (UNLIMITED, 10 ** 3, 2 ** 62),
     "nf.certify_norm_max": (UNLIMITED, 10 ** 3, 2 ** 62),
@@ -262,7 +263,7 @@ def _from_text(text, name):
 
 def _from_mapping(m):
     # (the structural preflight, on the caller's own mapping, before any
-    # sorting, copying or encoding: astra CORR-FFLIMIT-3; its first failure,
+    # sorting, copying or encoding: the correctness review CORR-FFLIMIT-3; its first failure,
     # in the mapping's own order, is the one reported)
     try:
         from collections.abc import Mapping as _Mapping

@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "reason": "Weight-two Manin basis selection and sparse exact translation on the Farey quotient. Fresh builds grow the engine from 9305525 to 9333563 bytes and the CLI from 27843962 to 27884756 bytes. Each allowance includes 64 bytes of slack.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 28102,
+    "cli/pyjs.cjs": 40858
+  }
+}

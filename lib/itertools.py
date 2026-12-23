@@ -22,7 +22,7 @@ def _is_number(x):
 
 def count(start=0, step=1):
     # (start and step numbers, checked when it is made, as CPython's
-    # count_new: astra3 A27)
+    # count_new: the correctness review A27)
     if not _is_number(start) or not _is_number(step):
         raise TypeError("a number is required")
     return _count(start, step)
@@ -207,7 +207,7 @@ class filterfalse:
 
 
 def groupby(iterable, key=None):
-    # (its iterator taken when it is made, as CPython's: astra3 A27)
+    # (its iterator taken when it is made, as CPython's: the correctness review A27)
     return _groupby(iter(iterable), key)
 
 
@@ -355,7 +355,7 @@ def tee(iterable, n=2):
 
 
 def zip_longest(*args, fillvalue=None):
-    # (the iterators taken when it is made, as CPython's: astra3 A27)
+    # (the iterators taken when it is made, as CPython's: the correctness review A27)
     return _zip_longest([iter(it) for it in args], fillvalue)
 
 
@@ -553,7 +553,7 @@ def _combinations_with_replacement(pool, r):
 
 
 def pairwise(iterable):
-    # (its iterator taken when it is made, as CPython's: astra3 A27)
+    # (its iterator taken when it is made, as CPython's: the correctness review A27)
     return _pairwise(iter(iterable))
 
 

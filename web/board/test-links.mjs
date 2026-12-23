@@ -100,7 +100,7 @@ try {
   w = await where();
   check(w.page === 2 && w.hash === "#p3", "a link in the caption: its page: " + JSON.stringify(w));
 
-  // (astra's probes, UI-07E-1 and 2)
+  // (the correctness review's probes, UI-07E-1 and 2)
   const TOUR = { title: "Original", pages: [
     { id: "ov", title: "Overview", intro: "Overview intro", nodes: [{ id: "a", title: "A", text: "[this page](#ov) [numbered page](#p1)", ref: "#ov" }], steps: [{ focus: "a", say: "Original first" }, { focus: "a", say: "Original second" }] },
     { id: "target", title: "Target", nodes: [{ id: "b", title: "B" }], steps: [{ focus: "b", say: "Target first" }, { focus: "b", say: "Target second" }] },

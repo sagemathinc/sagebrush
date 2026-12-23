@@ -41,33 +41,26 @@ const BASE: string = (globalThis as any).__SB_BASE__ ?? self.location.href;
 // (in a downloaded file's runner, web/notebook/runner-worker.js's files mode,
 // the files are blob: URLs: __SB_FILES__ maps their names to them)
 const FILES: Record<string, string> | undefined = (globalThis as any).__SB_FILES__;
-(globalThis as any).__SAGEBRUSH_ENGINE_URL__ = FILES?.["sagebrush-engine.wasm"] ?? new URL("sagebrush-engine.wasm?h=" + __SB_ENGINE_HASH__.slice(0, 16), BASE).href;
-// (and its SHA-256, checked before it runs: src/runtime/engine.ts)
-(globalThis as any).__SAGEBRUSH_ENGINE_SHA256__ = __SB_ENGINE_HASH__;
-// the PNG module likewise, the first time a PNG is written or read
-// (src/runtime/raster.ts); it is not one of the files a downloaded file's
-// runner carries (files mode), where writing or reading a PNG is then an
-// error saying so
+// Keep one copy of each lazy asset's pin in the worker. Downloaded files
+// carry the main engine only. Leave absent optional modules unavailable
+// there so their callers can use the same fallbacks as before.
+function wasmAsset(key: string, hash: string) {
+  const file = "sagebrush-" + key.toLowerCase() + ".wasm";
+  const prefix = "__SAGEBRUSH_" + key;
+  let url = FILES?.[file];
+  if (!FILES || (key === "ENGINE" && url == null)) url = new URL(file + "?h=" + hash.slice(0, 16), BASE).href;
+  (globalThis as any)[prefix + "_URL__"] = url;
+  (globalThis as any)[prefix + "_SHA256__"] = hash;
+}
 declare const __SB_RASTER_HASH__: string;
-(globalThis as any).__SAGEBRUSH_RASTER_URL__ = FILES ? FILES["sagebrush-raster.wasm"] : new URL("sagebrush-raster.wasm?h=" + __SB_RASTER_HASH__.slice(0, 16), BASE).href;
-(globalThis as any).__SAGEBRUSH_RASTER_SHA256__ = __SB_RASTER_HASH__;
-// engine/nd's numerics module likewise, the first time np.linalg.cholesky runs
-// (src/runtime/nd.ts; the runner's broker may fetch it, web/runner-fetch.mts);
-// not one of the files a downloaded file's runner carries (files mode), where
-// the TypeScript code then runs for the session
 declare const __SB_ND_HASH__: string;
-(globalThis as any).__SAGEBRUSH_ND_URL__ = FILES ? FILES["sagebrush-nd.wasm"] : new URL("sagebrush-nd.wasm?h=" + __SB_ND_HASH__.slice(0, 16), BASE).href;
-(globalThis as any).__SAGEBRUSH_ND_SHA256__ = __SB_ND_HASH__;
-// the multiprecision core likewise, the first time mpmath calls into it
-// (src/runtime/mpcore.ts; the runner's broker may fetch it, web/runner-fetch.mts)
 declare const __SB_MP_HASH__: string;
-(globalThis as any).__SAGEBRUSH_MP_URL__ = FILES ? FILES["sagebrush-mp.wasm"] : new URL("sagebrush-mp.wasm?h=" + __SB_MP_HASH__.slice(0, 16), BASE).href;
-(globalThis as any).__SAGEBRUSH_MP_SHA256__ = __SB_MP_HASH__;
-// the decision-tree kernel likewise, at the first sagebrush.skltree.dataset
-// (src/runtime/skltree.ts; the runner's broker may fetch it, web/runner-fetch.mts)
 declare const __SB_SKLTREE_HASH__: string;
-(globalThis as any).__SAGEBRUSH_SKLTREE_URL__ = FILES ? FILES["sagebrush-skltree.wasm"] : new URL("sagebrush-skltree.wasm?h=" + __SB_SKLTREE_HASH__.slice(0, 16), BASE).href;
-(globalThis as any).__SAGEBRUSH_SKLTREE_SHA256__ = __SB_SKLTREE_HASH__;
+wasmAsset("ENGINE", __SB_ENGINE_HASH__);
+wasmAsset("RASTER", __SB_RASTER_HASH__);
+wasmAsset("ND", __SB_ND_HASH__);
+wasmAsset("MP", __SB_MP_HASH__);
+wasmAsset("SKLTREE", __SB_SKLTREE_HASH__);
 // (the build's id, version and notices; the library itself is fetched in
 // chunks, web/lib-lazy.ts, which must come before src/compile)
 import "../build/cli/lib-meta.gen.js";
@@ -211,7 +204,7 @@ __hooks.ask = (path, what) => {
     asking = false;
   }
 };
-// What this document may change (confinement phase 2, write trees; design: PACKET-r3, astra's and daybreak3's DESIGN
+// What this document may change (confinement phase 2, write trees; design: PACKET-r3, the correctness review's and the hardening review's DESIGN
 // CLEAR): the page sends {fsWrite: {epoch, state, trees}} before anything runs, and again at every change of it.
 // - One word shared with whoever holds this worker (the page, or the runner's frame) holds only the epoch: the holder
 //   stores the new epoch BEFORE it posts the policy, so a run in flight, at its next change, sees an epoch that isn't
@@ -294,7 +287,7 @@ onOptionalUse((S) => postMessage({ pkgsetUsed: S }));
 // Only {limits: null} means the defaults: an envelope that isn't
 // {limits: text | null}, or limits that aren't text, are settings supplied
 // wrongly, and refused like invalid ones, never taken as the defaults
-// (astra CORR-FF93-1).
+// (the correctness review CORR-FF93-1).
 const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "an array" : typeof v === "object" ? "an object" : `a ${typeof v}`);
 function initLimits(init: any): LimitsText | string {
   if (init === null || typeof init !== "object" || Array.isArray(init)) return `limits: the init message must be {limits: a JSON text or null}, not ${kind(init)}`;

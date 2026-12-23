@@ -346,10 +346,10 @@ await section("50 live grants at most", async () => {
   ok((await make(s, [{ path: "/z", access: "read" }])).status === 201, "a grant is made beside 51 revoked ones");
   const after = (await (await get(s, "/api/sync/v1/grants")).json()).grants;
   ok(after.filter((g) => g.revoked !== null).length === 50 && !after.some((g) => g.id === oldest), "only the newest 50 revoked grants are kept: the oldest is gone: " + after.filter((g) => g.revoked !== null).length);
-  // (grader's P4) the trimmed grant's rate rows went with it: only the account's is left
+  // (the test review's P4) the trimmed grant's rate rows went with it: only the account's is left
   const rows4 = JSON.parse((await (await seam(L, {})).json()).rateRows);
   ok(oldest === ids[0] && rows4.length === 1 && rows4[0].key === "account", "the trimmed grant's rate rows are deleted with it: " + rows4.map((r) => r.key));
-  // (daybreak2's L1) and with no grant made after: revoking every live one, then one expiring, still lists 50 dead
+  // (the hardening review's L1) and with no grant made after: revoking every live one, then one expiring, still lists 50 dead
   const live = after.filter((g) => g.revoked === null);
   for (const g of live.slice(1)) await post(s, `/api/sync/v1/grants/${g.id}/revoke`, {});
   const r1 = (await (await get(s, "/api/sync/v1/grants")).json()).grants;
@@ -373,7 +373,7 @@ await section("50 live grants at most", async () => {
   };
   const held = await settled(L, 50);
   ok(held === 50, "and the alarm at its expiry trims the table to exactly those 50 (trimmed at each revoke too): " + held);
-  // (daybreak2's L1 pin) 50 live and 50 dead, every live one expiring, with nothing else done: 50 rows, the newest
+  // (the hardening review's L1 pin) 50 live and 50 dead, every live one expiring, with nothing else done: 50 rows, the newest
   for (let i = 0; i < 50; i++) await make(s, [{ path: "/e" + i, access: "read" }]);
   const full = (await (await get(s, "/api/sync/v1/grants")).json()).grants;
   ok(full.filter((g) => g.revoked === null && g.expires > Date.now()).length === 50 && (await settled(L, 100)) === 100, "(50 live and 50 dead)");
@@ -422,12 +422,12 @@ await section("rates: the grant's, then the account's", async () => {
   ok(r.slice(0, 3).every((x) => x.status === 200), "wrong secrets don't use the grant's requests (each is refused before its rates)");
   ok(r[3].status === 429 && r[3].error === "rate" && r[3].limit === "requests_per_minute" && r[3].retry_after > 0, "the 4th in a minute, with 3 a minute: 429 requests_per_minute, with retry_after: " + JSON.stringify(r[3]));
   ok((await answer(await agent(g2.token, "stat", { path: "/x" }))).status === 200, "another grant has its own");
-  // (grader's P3) making or revoking another grant trims only removed grants' rows: the spent bucket stays spent
+  // (the test review's P3) making or revoking another grant trims only removed grants' rows: the spent bucket stays spent
   const g3 = await make(s, [{ path: "/", access: "read" }]);
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "a spent grant stays refused after another grant is made");
   await post(s, `/api/sync/v1/grants/${g3.grant.id}/revoke`, {});
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "and after one is revoked");
-  // (kept, not in memory: daybreak2's L3) the object restarted on its storage still refuses, then refills with time
+  // (kept, not in memory: the hardening review's L3) the object restarted on its storage still refuses, then refills with time
   await restart(RT);
   await seam(RT, { perMinute: 3, perHour: 1000, accountPerMinute: 1000 });
   const after = await answer(await agent(g1.token, "stat", { path: "/x" }));
@@ -435,20 +435,65 @@ await section("rates: the grant's, then the account's", async () => {
   await seam(RT, { minuteMs: 600 });
   await new Promise((res) => setTimeout(res, 400));
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).status === 200, "and it refills as time passes (3 a 0.6 s window here)");
-  // (grader S4b) both the minute and the hour spent: the answer names the first in §7's order, the minute
+  // (the test review's S4b) both the minute and the hour spent: the answer names the first in §7's order, the minute
   await seam(RT, { perMinute: 1, perHour: 1, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).status === 200, "(one request spends both)");
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "with the minute and the hour both spent, the refusal names the minute's limit");
-  // (grader S4c) retry_after is the time until one request refills: 2 a 2 s window here, so about 1 s after the second
-  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 2000, resetRates: true });
+  // (the test review's S4c) retry_after is the time until one request refills: 2 a 90 s window here (not the 60 s it has
+  // by default, so one fixed at that fails), so 45 s from the first, less the time these three requests took, measured (a
+  // fixed bound measured the runner's speed, #14395)
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 90_000, resetRates: true });
+  const ra0 = Date.now();
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
-  const ra = await answer(await agent(g1.token, "stat", { path: "/x" }));
-  ok(ra.limit === "requests_per_minute" && ra.retry_after > 700 && ra.retry_after <= 1000, "retry_after is the time until a request refills (about 1 s here): " + ra.retry_after);
+  const ra = await answer(await agent(g1.token, "stat", { path: "/x" })), raTook = Date.now() - ra0;
+  ok(ra.limit === "requests_per_minute" && ra.retry_after >= 45_000 - raTook - 20 && ra.retry_after <= 45_000, `retry_after is the time until a request refills (45 s less at most the ${raTook} ms taken here): ` + ra.retry_after);
+  // (and over a short window, where a floor under the answer would show, one of a second too: 2 a 0.5 s window, so one
+  // refills within 250 ms.  Twenty at once, so some are refused unless they take over 4 s; a round where none is refused
+  // is sent again)
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 500, resetRates: true });
+  let refused = [];
+  for (let round = 0; round < 5 && !refused.length; round++) {
+    const all = await Promise.all(Array.from({ length: 20 }, async () => answer(await agent(g1.token, "stat", { path: "/x" }))));
+    refused = all.filter((r) => r.status !== 200);
+  }
+  ok(refused.length > 0 && refused.every((r) => r.status === 429 && r.limit === "requests_per_minute" && r.retry_after >= 1 && r.retry_after <= 250),
+    "over a 0.5 s window retry_after is at most the 250 ms a request takes to refill: " + JSON.stringify(refused.map((r) => r.retry_after)));
+  // (#5661) and it counts the time already passed, from the first request: 2 a 60 s window (one refills in 30 s, far
+  // more than any runner takes here, so nothing refills during the check), the second GAP after the first returned
+  // and the third 0.5 s after that.  The server's first request falls between t0 and t1, its third between t2 and t3,
+  // so retry_after is REFILL - elapsed with elapsed between t2 - t1 and t3 - t0: bounds from the measured times only,
+  // whatever the runner's speed (a fixed bound measured the runner, not retry_after).  A fixed answer (1000, or the
+  // REFILL of a full refill) fails, and so does a countdown from the second request, which drops the refill earned
+  // between the two let through.  The second request reaches the server after t1b (taken just before it is sent), so
+  // that countdown is at least REFILL - (t3 - t1b): above the upper bound when t3 - t1b < t2 - t1 - 20.  A run where a
+  // slow request breaks that inequality can't tell the two countdowns apart, so it is measured again on fresh
+  // buckets (a review's finding); every attempt is judged by the same window, and one that can tell them apart decides
+  const REFILL = 30_000, GAP = 3000, ATTEMPTS = 5;
+  let w1, w2, rw, t0, t1, t1b, t2, t3, decisive = false;
+  const right = () => w1.status === 200 && w2.status === 200 && rw.status === 429 && rw.limit === "requests_per_minute" && rw.retry_after >= REFILL - (t3 - t0) - 20 && rw.retry_after <= REFILL - (t2 - t1) + 20;
+  for (let attempt = 0; attempt < ATTEMPTS && !decisive; attempt++) {
+    await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 2 * REFILL, resetRates: true });
+    t0 = Date.now();
+    w1 = await answer(await agent(g1.token, "stat", { path: "/x" }));
+    t1 = Date.now();
+    await new Promise((res) => setTimeout(res, GAP));
+    t1b = Date.now();
+    w2 = await answer(await agent(g1.token, "stat", { path: "/x" }));
+    await new Promise((res) => setTimeout(res, 500));
+    t2 = Date.now();
+    rw = await answer(await agent(g1.token, "stat", { path: "/x" }));
+    t3 = Date.now();
+    decisive = t3 - t1b < t2 - t1 - 20;
+    if (!right()) break;
+  }
+  ok(decisive && right(),
+    `retry_after counts the time since the first request (${REFILL} - elapsed, elapsed ${t2 - t1}..${t3 - t0} ms, ` +
+    `decisive ${decisive}: ${t3 - t1b} < ${t2 - t1} - 20): ` + JSON.stringify([w1.status, w2.status, rw]));
   await seam(RT, { perMinute: 100, perHour: 2, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const h = await answer(await agent(g1.token, "stat", { path: "/x" }));
   ok(h.status === 429 && h.limit === "requests_per_hour", "the hour's limit too: " + JSON.stringify(h));
-  // (astra S4) a refusal by a later bucket writes nothing: not the minute's, which had a request left
+  // (the correctness review S4) a refusal by a later bucket writes nothing: not the minute's, which had a request left
   const before = (await (await seam(RT, {})).json()).rateRows;
   const h2 = await answer(await agent(g1.token, "stat", { path: "/x" }));
   const after2 = (await (await seam(RT, {})).json()).rateRows;
@@ -492,7 +537,7 @@ await section("the access log", async () => {
   await agent(g.token, "mkdir", { path: "/A/y" });
   const wrong = ["sbg1", ...parts(g.token).slice(1, 3), b64url(Buffer.alloc(32, 1)), parts(g.token)[4]].join(".");
   for (let i = 0; i < 5; i++) await agent(wrong, "stat", { path: "/A/x" });
-  // (astra S1: when a refusal was last logged is kept with the grant, so a restart of the object doesn't reset it)
+  // (the correctness review S1: when a refusal was last logged is kept with the grant, so a restart of the object doesn't reset it)
   await restart(LG);
   for (let i = 0; i < 5; i++) await agent(wrong, "stat", { path: "/A/x" });
   await agent(g2.token, "stat", { path: "/A/x" });
@@ -570,7 +615,7 @@ await section("a deleted account's grants", async () => {
 });
 
 await section("the first logged row arms the alarm", async () => {
-  // (grader's R3) a fresh account with no alarm due: its first logged request alone has the alarm set for when that row
+  // (the test review's R3) a fresh account with no alarm due: its first logged request alone has the alarm set for when that row
   // ages out (t + 7 days + 1 ms: the log's fixed bound, #904; a literal here, not the code's own constant)
   const s = await enabled(FA);
   const g = await make(s, [{ path: "/", access: "read" }]);
@@ -584,7 +629,7 @@ await section("the first logged row arms the alarm", async () => {
 });
 
 await section("making a grant arms its expiry", async () => {
-  // (astra S5) an ordinary make, no seam wake and no restart: with no alarm due, the alarm is set for the new grant's
+  // (the correctness review S5) an ordinary make, no seam wake and no restart: with no alarm due, the alarm is set for the new grant's
   // expiry; and a shorter-lived grant made later brings an alarm that is due later forward to its own expiry
   const s = await enabled(FB);
   ok((await (await seam(FB, { clearAlarm: true })).json()).alarm === null, "(no alarm due)");
@@ -628,7 +673,7 @@ await section("a read-only account: reads pass, writes are refused", async () =>
 });
 
 // (an account taken off the allow list after its grant was made: the same storage, a Worker whose SYNC_ACCOUNTS no
-// longer has it; grader's A14)
+// longer has it; the test review's A14)
 const AL = "a9a9a9a9-000a-4a9a-8a9a-a9a9a9a9a90a";
 await section("an account taken off the allow list", async () => {
   const dir = join(process.env.TMPDIR || "/tmp", "agent-allow-" + process.pid);

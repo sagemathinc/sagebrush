@@ -1,7 +1,7 @@
 // ci: web-runner order=595 chrome
 // A Sage run whose library chunk never arrives ends, saying which chunk, instead of waiting for good; and the next
 // Sage run in that page doesn't inherit the stall (web/stall-fetch.js, web/lib-lazy.ts prefetchMode, web/worker.ts:
-// the grader's plain-worker investigation, #488 #552 #529 #551, where one chunk request that never settled held the
+// the test review's plain-worker investigation, #488 #552 #529 #551, where one chunk request that never settled held the
 // run queued, and every later Sage run in the page with it).  Here the stall is made on purpose: the notebook page
 // with its interpreter in a plain worker (?runner=0, on a loopback host), every request of the worker's for Sage's
 // sources (lib/sage.src.*.json) held by CDP Fetch, never answered.  The run must end within the bound (20 s, once

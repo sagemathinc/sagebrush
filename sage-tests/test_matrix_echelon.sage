@@ -1,4 +1,4 @@
-# Empty matrices keep their shape (astra's SAGE-940-2) and rref works over
+# Empty matrices keep their shape (the correctness review's SAGE-940-2) and rref works over
 # the fraction field (SAGE-940-3)
 def T(name, fun):
     try: print(name, '::', fun())

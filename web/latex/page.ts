@@ -11,7 +11,7 @@ import type { Workspace, Entry } from "../workspace/api";
 import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
-import { engineInputs, admitInput, type Known } from "./inputs";
+import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
 import { AutoSaver, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
@@ -129,6 +129,12 @@ type Host = {
   /** No Agent button or pairing, as the hosting notebook page has none (boot.ts latexBoot's opts.agent: a phone app's,
    * whose origin the pairing doesn't accept; the CLI's page) */
   noAgent?: boolean;
+  /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
+   *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
+  embedMenu?: boolean;
+  /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): the view it asks for, what to ask before
+   *  leaving another place's document that isn't saved, and its messages, given what answers them */
+  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions): void };
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -194,7 +200,10 @@ let mounts = 0;
 let closing: Promise<unknown> = Promise.resolve();
 // (a controlled switch waits for the editor shown to settle first, held read-only, and only the newest intent goes on:
 //  leave.ts)
-const { intent, leaveOk } = leaver(() => current, (lost) => confirm(lost ? LEAVE_LOST : LEAVE));
+const { intent, leaveOk } = leaver(() => current, (lost) => confirm(leaveWords ?? (lost ? LEAVE_LOST : LEAVE)));
+// (the document shown is another place's (place-ws.ts): a draft here isn't offered again, so what isn't in its file is asked
+//  about before leaving, whatever kept it from being saved, in these words)
+let leaveWords: string | undefined;
 // the history entry shown, so a declined Back or Forward goes back to exactly it: its id (history.state.sbTexId), URL
 // and Navigation API key where there is one (traverseTo); else its position (history.state.sbTex: every entry this
 // page sees is numbered, from 0 at the first file, a fragment's entry too). Whether that return is under way: where it
@@ -441,7 +450,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  (none in the desktop app: no Agent button there either)
   // (embedded: the pane has its tab, Close and the file's name, and the Agents page's pairing is the only one: none here,
   //  so the agent chunk isn't fetched at all; the page's left edge is the frame's, whatever the hosting page's files do)
-  if (host.embed) { for (const e of [back, home, title, fileBtn, agentBtn, shareBtn]) e.hidden = true; page.classList.add("tex-embedded"); page.style.left = "0"; }
+  if (host.embed) { for (const e of [back, home, title, ...(host.embedMenu ? [] : [fileBtn]), agentBtn, shareBtn]) e.hidden = true; page.classList.add("tex-embedded"); page.style.left = "0"; }
   if (host.app || host.desktop || host.embed || host.noAgent) agentBtn.hidden = true;
   else if ((globalThis as any)[Symbol.for("sagebrush.pairLink")] || new URLSearchParams(location.search).has("pair") || reloadNow) void pairAgent(host.ws).catch(agentFailed);
   else void host.ws.agentGrants().then((k) => { if (Object.keys(k ?? {}).length) void pairAgent(host.ws).catch(agentFailed); }, () => {});
@@ -482,7 +491,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // ---- a notebook opened while this page is up (from the files beside it, a row's menu, Open as a notebook, an
   // upload): the notebook page's openId() asks here first (index.html, in a LaTeX build only) and its page is opened
   // by URL instead, as a board's is; without this it would be loaded unseen under the editor
-  (globalThis as any).__sbTexOpen = (id: string) => { leaveBy("/?nb=" + encodeURIComponent(id)); return true; };
+  // (the notebook page's address: this page's own path on the CLI's page (/nb/<file>/, window.__SAGEBRUSH_LOCAL__), whose
+  //  server answers / with a listing; the site's root elsewhere)
+  (globalThis as any).__sbTexOpen = (id: string) => { leaveBy(((globalThis as any).__SAGEBRUSH_LOCAL__ ? location.pathname : "/") + "?nb=" + encodeURIComponent(id)); return true; };
   (globalThis as any).__sbTexLeave = leaveThen;
   // another .tex (from the files beside this page, New, an example): opened here, in place, its URL pushed; a new tab
   // as before (boot.ts's hook); unsaved changes asked about first
@@ -506,7 +517,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const go = () => {
       const q = new URLSearchParams(location.search); q.set("tex", e.fid!);
       const at = typeof history.state?.sbTex === "number" ? history.state.sbTex : shownAt;
-      history.pushState({ sbTex: at + 1, sbTexId: entryId() }, "", "/?" + q.toString());
+      history.pushState({ sbTex: at + 1, sbTexId: entryId() }, "", location.pathname + "?" + q.toString());
       openHere(e.fid!);
     };
     // (a switch past its decision, its mount waiting on this editor's close: nothing of this mount is left to settle,
@@ -704,8 +715,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
           if (!r) k = { why: "not readable" };
           else if (!now || now.fid !== e.fid || r.entry.fid !== e.fid || now.updated !== e.updated) k = { why: "changed while it was read" };
           else {
-            const count = [...inputs.known.values()].filter((x) => "text" in x).length;
-            k = admitInput(r.content, inputBytes, count);
+            const count = includedCount(inputs.known);
+            k = admitInput(r.content, inputBytes, count, undefined, p);
             if ("text" in k) inputBytes += r.content.length;
           }
         }
@@ -1049,15 +1060,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); };
   // (embedded, the pane's own record for the file, and the document alone until the person chooses: William, Nov 18)
   const viewKey = host.embed ? "pane:" + host.fid : host.fid;
-  setView(keptViewOf(viewKey) ?? (host.embed ? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
+  setView(keptViewOf(viewKey) ?? (host.embed ? host.pane?.view ?? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
   for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
-  // (embedded: the pane asks before it closes, {t: "may-close", id}, and this page's leave guard answers, its edit
-  //  written or the person asked, {t: "may-close", id, ok}; only from the frame's own parent, of this very origin)
-  if (host.embed) addEventListener("message", (e: MessageEvent) => {
-    if (e.source !== parent || e.origin !== location.origin || e.data?.t !== "may-close") return;
-    const id = String(e.data.id ?? "").slice(0, 64);
-    void leaveOk().then((ok) => parent.postMessage({ t: "may-close", id, ok }, location.origin));
-  }, on);
+  leaveWords = host.pane?.leave;
+  host.pane?.listen(leaveOk, () => current?.hold(false), on);
   // (the browser's own prompt on leaving only when a write has failed: William, Nov 2, "never" otherwise)
   window.addEventListener("beforeunload", (ev) => { if (saver?.failed) { ev.preventDefault(); ev.returnValue = ""; } }, on);
   window.addEventListener("pagehide", dropImages, on);
@@ -1103,7 +1109,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  its last write is under way it says so, rather than leaving an older state shown: a slow close write read as a
   //  failure (#551's DB3 follow-up))
   const closingSaid = () => { if (saver && saver.state.k !== "saved" && saver.state.k !== "readonly") { saveState.classList.remove("failed"); saveState.textContent = "Saving before switching…"; } };
-  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed, pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
+  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
   mine = current;
   // (the test build only: the page test tells this workspace an op as sync's view would; elsewhere this folds away)
   if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) { (globalThis as any).__sbTexWs = host.ws; (globalThis as any).__sbTexActor = () => actor; (globalThis as any).__sbTexSession = () => sageSession; }
@@ -1395,7 +1401,7 @@ export const PRINT_CSS = `
   html.tex-print .tex-preview .pc { content-visibility: visible !important; contain-intrinsic-size: none !important; }
   html.tex-print .tex-preview .ch.sync-flash { outline: none !important; }
   html.tex-print .tex-preview h1, html.tex-print .tex-preview h2, html.tex-print .tex-preview h3, html.tex-print .tex-preview h4 { break-after: avoid; page-break-after: avoid; }
-  html.tex-print .tex-preview .dmath, html.tex-print .tex-preview .float, html.tex-print .tex-preview table.tabular, html.tex-print .tex-preview img.graphic, html.tex-print .tex-preview .titleblock, html.tex-print .tex-preview .thmhead { break-inside: avoid; page-break-inside: avoid; }
+  html.tex-print .tex-preview .dmath, html.tex-print .tex-preview .float, html.tex-print .tex-preview .algorithm, html.tex-print .tex-preview table.tabular, html.tex-print .tex-preview img.graphic, html.tex-print .tex-preview .titleblock, html.tex-print .tex-preview .thmhead { break-inside: avoid; page-break-inside: avoid; }
   html.tex-print .tex-preview .dmath { overflow: visible !important; }
   html.tex-print .tex-preview h1.chapter, html.tex-print .tex-preview h1.part { break-before: page; }
   html.tex-print .tex-preview section.slide { break-before: page; break-inside: avoid; margin: 0 !important; border: 0 !important; box-shadow: none !important; }

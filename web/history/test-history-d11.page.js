@@ -1,5 +1,5 @@
 // The cases of web/history/test-history-d11.mjs, run in the page: a confirmed large move's publication tokens (A1,
-// A1.1, A1.3; the grader's rows A1-T1..T17 that need a confirmed replay).  B[name] is a build: "head" (this tree) or
+// A1.1, A1.3; the test review's rows A1-T1..T17 that need a confirmed replay).  B[name] is a build: "head" (this tree) or
 // a mutant (the harness's list), each a whole workspace bundle.  Each scenario seeds a large swap (/a <-> /b, two large
 // folders) the way web/workspace/sync-d11-cases.js does, and replays it, snapshotting the tokens at every phase.
 const BUILDS = ["head", "noA1", "sepTx", "nullChain", "swallow", "dedupIdent", "oldRev", "republish"];

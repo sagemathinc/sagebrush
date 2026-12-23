@@ -1,4 +1,4 @@
-// One job = one freshly launched headless Chrome with a fresh user-data dir (daybreak2 a678e252 + the SIZE
+// One job = one freshly launched headless Chrome with a fresh user-data dir (the hardening review a678e252 + the SIZE
 // addendum): cache disabled and service workers bypassed BEFORE navigation; every CDP event kept (OUT.cdp.jsonl);
 // a URL -> bytes ledger from Network.loadingFinished encodedDataLength up to the page's result marker
 // ("SBRESULT" on the console; the page is never polled).
@@ -15,7 +15,7 @@
 // program name or a pattern). Both use the one matcher below: the watchdog runs this file as
 //   node driver.mjs --kill-naming DIR SKIP_PID
 // which reads each /proc/PID/cmdline split at its NUL argument boundaries (a newline inside one argument is part
-// of that argument, never a boundary: astra, #645 DRIVER645-ARGV-1).
+// of that argument, never a boundary: the correctness review, #645 DRIVER645-ARGV-1).
 // One scan is not enough: a crash handler Chrome forked just before G was killed may still be on its way to the
 // exec that gives it those arguments (a forked child shows its parent's, and mid-exec /proc/PID/cmdline reads
 // empty), so it names nothing at that instant and is missed for good once G, the watchdog included, is gone.
@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 
 // Does one argument name the profile dir: the dir itself, a path inside it, or --flag= either? "Inside" is
 // lexical containment after resolving "." and ".." (posix.normalize), so <dir>/../elsewhere is not inside
-// (astra, #645 DRIVER645-PATH-2).
+// (the correctness review, #645 DRIVER645-PATH-2).
 function namesProfile(arg, dir) {
   return [arg, arg.replace(/^-[^=]*=/, "")].some((a) => {
     if (a !== dir && !a.startsWith(dir + "/")) return false;

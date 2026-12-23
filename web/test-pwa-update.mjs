@@ -197,7 +197,7 @@ async function siteReady(url, ms = READY_MS) {
   {
     let t = 0;
     const clock = () => t, tick = async (d) => { t += d; };
-    // (astra's probe: every call takes 29 s and answers no; until(x, 90 s) with 30 s calls)
+    // (the correctness review's probe: every call takes 29 s and answers no; until(x, 90 s) with 30 s calls)
     const slow = makeUntil(async (_, deadline) => { t += Math.min(29_000, deadline); return undefined; }, tick, 30_000, clock);
     ok((await slow("x", 90_000)) === false && t <= 90_000 + 30_000, `(self-check) until with 29 s calls ends by its bound of 90 + 30 s (virtual ${t} ms)`);
     // (the last call starts 1 ms before the cutoff, and nothing answers it: it gets only the time left to the wall)
@@ -431,7 +431,7 @@ try {
   out = await runCode("from sage_all import factor\nprint(factor(2**64 + 1))");
   ok(out.includes("274177 * 67280421310721") && seen.r2.some((s) => /\/lib\/sage\.src\..* 200$/.test(s)), "...and Sage's library, first used now: " + JSON.stringify(out));
   out = await runCode("import _matlab_sparse");
-  ok(/ImportError: Could not fetch the Python library's matlab modules/.test(out) && !/offline/.test(out) && !/internal error/.test(out) && seen.r2.some((s) => /\/lib\/matlab\.src\..* 404$/.test(s)), "a chunk found nowhere (not in R2 either) is an ImportError that says which part: " + JSON.stringify(out.slice(-200)));
+  ok(/ImportError: Could not fetch the Python library's matlab-sparse modules/.test(out) && !/offline/.test(out) && !/internal error/.test(out) && seen.r2.some((s) => /\/lib\/matlab-sparse\.src\..* 404$/.test(s)), "a chunk found nowhere (not in R2 either) is an ImportError that says which part: " + JSON.stringify(out.slice(-200)));
   ws.close();
 } catch (e) {
   failures++;

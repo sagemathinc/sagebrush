@@ -1,4 +1,4 @@
-# astra's python-metaclass-setattr 0880754a probe (CORR-088-1): a hook's __get__
+# the correctness review's python-metaclass-setattr 0880754a probe (CORR-088-1): a hook's __get__
 # a staticmethod, a callable object or a classmethod; compared with CPython by
 # test/metaclass-setattr.test.ts
 log=[]

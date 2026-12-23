@@ -337,7 +337,7 @@ pub extern "C" fn sb_set_retired_bytes(bytes: f64, faulted: u32) -> i32 {
 }
 
 /// One slot of the host map: a live reservation (or none) and the slot's
-/// generation, which every handle to it carries (astra2 CORR-C2B-HANDLE-1:
+/// generation, which every handle to it carries (the correctness review CORR-C2B-HANDLE-1:
 /// a stale handle never reaches the slot's next reservation).
 struct HostSlot {
     gen: u32,
@@ -352,8 +352,8 @@ thread_local! {
     /// ledger's lock.
     static HOST: std::cell::RefCell<Vec<HostSlot>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The map's capacity in bytes, a registered resident of the instance
-    /// (daybreak2 LIMIT-C2BI-1: a zero-byte handle still costs its slot;
-    /// astra2 CORR-C2B-MAP-OWNER-1: not any operation's chain).
+    /// (the hardening review LIMIT-C2BI-1: a zero-byte handle still costs its slot;
+    /// the correctness review CORR-C2B-MAP-OWNER-1: not any operation's chain).
     static HOST_MAP: std::cell::RefCell<Option<sagebrush_ledger::Resident>> = const { std::cell::RefCell::new(None) };
     /// The reusable released slots in HOST (a reservation takes one before
     /// growing the map).
@@ -378,7 +378,7 @@ pub fn host_map_bytes() -> u64 {
 /// Room for one more slot in a full host map.  The doubled capacity is
 /// admitted on the current chain (under its rules) and at once becomes a
 /// registered resident: the map outlives the operation that grew it, so its
-/// charge has the instance's lifetime, not the chain's (astra2
+/// charge has the instance's lifetime, not the chain's (the correctness review
 /// CORR-C2B-MAP-OWNER-1).  The old capacity's resident stays until the
 /// reallocation has moved the slots (it holds both), then is dropped with
 /// the old buffer.  Allocation is outside the ledger's lock.
@@ -742,7 +742,7 @@ pub fn call(req: &str) -> String {
     let v = serde_json::from_str::<Value>(req).map_err(|e| e.to_string());
     // (parsed: the tree is live, measured from here, no longer outstanding)
     drop(parse);
-    match v.and_then(|v| dispatch(&v)) {
+    match v.and_then(|v| dispatch_with_proofs(&v)) {
         Ok(v) => json!({ "ok": v }),
         Err(e) => match REFUSED.with(|c| c.borrow_mut().take()) {
             Some(r) => json!({ "memory": memory_error_value(&r) }),
@@ -956,12 +956,13 @@ fn series_op(req: &str) -> Option<&'static series_ops::SeriesOp> {
 /// The row of [`nmod_ops::OPS`] named exactly by the request's last
 /// top-level "fn" (as serde keeps it), if any.
 fn capped_op(req: &str) -> Option<&'static nmod_ops::Op> {
-    static NAMES: [&str; 5] = [
+    static NAMES: [&str; 6] = [
         nmod_ops::OPS[0].name,
         nmod_ops::OPS[1].name,
         nmod_ops::OPS[2].name,
         nmod_ops::OPS[3].name,
         nmod_ops::OPS[4].name,
+        nmod_ops::OPS[5].name,
     ];
     last_fn(req, &NAMES).map(|i| &nmod_ops::OPS[i])
 }
@@ -1175,8 +1176,7 @@ fn assumes(w_proven: bool, certified: bool) -> Value {
 }
 
 /// Keep GRH in the engine data. See lib/_erh.py for the proof policy.
-/// assumes, and the probable primes the maximal order's maximality assumes
-/// prime (BPSW, above 2^64; the systematic review's NFD-F4).
+/// Also record any maximal-order factors left unproven by work or memory limits.
 fn assumes_with(w_proven: bool, certified: bool, primes: &[sagebrush_bigint::BigInt]) -> Value {
     let mut a: Vec<String> = vec!["GRH".into()];
     if !w_proven {
@@ -1343,6 +1343,10 @@ struct FareyAdmit(&'static str, Option<sagebrush_ledger::Reservation>);
 
 impl sagebrush_modsym::hecke_q::Admit for FareyAdmit {
     fn admit(&mut self, _work: u64, bytes: u64) -> Result<(), String> {
+        if let Some(r) = &mut self.1 {
+            // Keep live bytes covered, charging only the peak increase.
+            return r.grow(self.0, bytes.saturating_sub(r.amount())).map_err(|e| op_error(self.0, e));
+        }
         self.1 = Some(op_reserve(self.0, bytes)?);
         Ok(())
     }
@@ -1355,13 +1359,15 @@ fn farey_err(e: sagebrush_modsym::farey::Error) -> String {
 /// A ledger reservation for an op, a memory refusal recorded for call's
 /// typed "memory" reply (its text the error).
 fn op_reserve(what: &str, bytes: u64) -> Result<sagebrush_ledger::Reservation, String> {
-    match sagebrush_ledger::reserve(what, bytes) {
-        Ok(r) => Ok(r),
-        Err(sagebrush_ledger::EngineError::Memory(r)) => {
-            REFUSED.with(|c| *c.borrow_mut() = Some(r));
-            Err(format!("{}: the call's memory reservation was refused", what))
-        }
-        Err(e) => Err(e.to_string()),
+    sagebrush_ledger::reserve(what, bytes).map_err(|e| op_error(what, e))
+}
+
+fn op_error(what: &str, e: sagebrush_ledger::EngineError) -> String {
+    if let sagebrush_ledger::EngineError::Memory(r) = e {
+        REFUSED.with(|c| *c.borrow_mut() = Some(r));
+        format!("{}: the call's memory reservation was refused", what)
+    } else {
+        e.to_string()
     }
 }
 
@@ -1859,6 +1865,13 @@ fn primes_op(v: &Value) -> Result<Value, String> {
     Ok(json!(sagebrush_primes::primes_in(start, stop)))
 }
 
+fn dispatch_with_proofs(v: &Value) -> Result<Value, String> {
+    match opt_u64(v, "prime_work")? {
+        Some(w) => sagebrush_classgroup::nf::miller::with_work(w, || dispatch(v)),
+        None => dispatch(v),
+    }
+}
+
 fn dispatch(v: &Value) -> Result<Value, String> {
     let f = v.get("fn").and_then(Value::as_str).ok_or("missing fn")?;
     match f {
@@ -1948,6 +1961,34 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?, &mut FareyAdmit("Farey presentation", None)).map_err(farey_err)?;
             let _held = op_reserve("Farey coordinate reply", f.paths.len() as u64 * 512)?;
             Ok(json!({"basis":f.basis, "paths":f.paths, "terms":f.terms}))
+        }
+        "_farey_sage" => {
+            let mut a = FareyAdmit("Farey presentation", None);
+            let s = sign(v)?;
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, s, &mut a).map_err(farey_err)?;
+            let kept = f.sage_basis(s, &mut a).map_err(farey_err)?;
+            drop(a);
+            let held = op_reserve("Farey basis reply", f.paths.len() as u64 * 896)?;
+            hold_for_reply(held);
+            Ok(json!({"points":f.points(), "kept":kept, "paths":f.paths, "terms":f.terms}))
+        }
+        "_farey_inverse" => {
+            let mut a = FareyAdmit("Farey inverse", None);
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?, &mut a).map_err(farey_err)?;
+            let ids = v["kept"].as_array().ok_or("missing basis")?;
+            if ids.len() != f.space.dim {
+                return Err("wrong basis dimension".into());
+            }
+            let kept = ids.iter().map(|x| x.as_u64().and_then(|i| usize::try_from(i).ok())
+                .ok_or("invalid basis index")).collect::<Result<Vec<_>, _>>()?;
+            let rows = f.sage_inverse(&kept, &mut a).map_err(farey_err)?;
+            let bytes = rows.iter().map(|r| r.len() as u64 * 256).sum::<u64>();
+            if bytes > u(v, "budget")? {
+                return Ok(json!({"need":bytes}));
+            }
+            // Keep the rows covered while serializing the reply.
+            hold_for_reply(op_reserve("Farey inverse reply", bytes)?);
+            Ok(json!({"rows":rows}))
         }
         "farey_hecke" => {
             let h = sagebrush_modsym::farey_hecke(level(v)?, sign(v)?, u(v, "p")?, &mut FareyAdmit("Farey Hecke matrix", None)).map_err(farey_err)?;
@@ -2066,6 +2107,17 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let kind = v.get("kind").and_then(Value::as_str).ok_or("cost_probe: kind")?;
             let (units, bits) = sagebrush_classgroup::nf::cost::probe(kind, u(v, "limbs")?)?;
             Ok(json!({ "units": units.to_string(), "bits": bits }))
+        }
+        "miller_bound" | "is_prime_proven" => {
+            use sagebrush_classgroup::nf::miller;
+            let t = v.get("n").and_then(Value::as_str).ok_or("missing hexadecimal integer")?;
+            let _held = typed(sagebrush_ledger::reserve("primality input", 2 * t.len() as u64 + 128).map_err(Into::into))?;
+            let n = BigInt::parse_bytes(t.as_bytes(), 16).ok_or("bad hexadecimal integer")?;
+            if f == "miller_bound" {
+                Ok(json!(typed(miller::miller_bound(&n))?.to_string()))
+            } else {
+                Ok(json!(typed(miller::is_prime_proven(&n))?))
+            }
         }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
         // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
@@ -2278,7 +2330,8 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             if a.rows != a.cols {
                 return Err("mat_charpoly of a non-square matrix".into());
             }
-            Ok(zvec(&sagebrush_arith::zmat::charpoly(&a), v))
+            let c = sagebrush_arith::zmat::charpoly_reserved(&a, |bytes| op_reserve("mat_charpoly", bytes))?;
+            Ok(zvec(&c, v))
         }
         "nmod_charpoly" => {
             // m: rows "a,b;c,d" of entries in [0, p), p a prime below 2^63
@@ -2449,6 +2502,55 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 None => Value::Null,
             })
         }
+        "ec_lfun" => {
+            // L^(j)(E, s) for j <= k on balls (ap/src/lfun.rs): s exact (two
+            // doubles), the root number given or decided by Dokchitser's check
+            let an: Vec<i64> = v.get("an").and_then(|a| a.as_array()).ok_or("an: a list of integers")?
+                .iter().map(|x| x.as_i64().ok_or_else(|| "an: a list of integers".to_string())).collect::<Result<_, _>>()?;
+            let n = u(v, "n")?;
+            // (validated before narrowing: usize is 32 bits on wasm32)
+            let k = u(v, "k")?;
+            let prec = u(v, "prec")?;
+            if k > 32 || n == 0 {
+                return Err("k is at most 32 and n positive".into());
+            }
+            let k = k as usize;
+            let eps = match v.get("eps") {
+                None | Some(Value::Null) => None,
+                Some(e) => Some(e.as_i64().filter(|e| *e == 1 || *e == -1).ok_or("eps: 1 or -1")? as i32),
+            };
+            // re and im exactly, as [m, e] for m 2^e (m a decimal integer string):
+            // never through a JSON number, whose decoding may round a double
+            let part = |key: &str| -> Result<sagebrush_ball::Ball, String> {
+                let a = v.get(key).and_then(Value::as_array).filter(|a| a.len() == 2).ok_or_else(|| format!("{}: [mantissa, exponent]", key))?;
+                let m: BigInt = a[0].as_str().and_then(|x| x.parse().ok()).ok_or_else(|| format!("{}: the mantissa as a decimal string", key))?;
+                let e = a[1].as_i64().filter(|e| e.abs() <= 1 << 20).ok_or_else(|| format!("{}: an exponent of at most 2^20", key))?;
+                Ok(sagebrush_ball::Ball::exact(m, e))
+            };
+            let s = sagebrush_ball::CBall::new(part("re")?, part("im")?);
+            let ends = |b: &sagebrush_ball::Ball| {
+                let (lm, le) = b.lower();
+                let (um, ue) = b.upper();
+                json!({ "lo": [lm.to_string(), le], "hi": [um.to_string(), ue], "mid": b.to_f64_approx() })
+            };
+            // check: true (once per data, the default), false (with eps: the
+            // caller vouches for the data) or "always"
+            let check = match v.get("check") {
+                None | Some(Value::Null) | Some(Value::Bool(true)) => sagebrush_ap::lfun::Check::Once,
+                Some(Value::Bool(false)) => sagebrush_ap::lfun::Check::Skip,
+                Some(Value::String(x)) if x == "always" => sagebrush_ap::lfun::Check::Always,
+                _ => return Err("check: true, false or \"always\"".into()),
+            };
+            Ok(match sagebrush_ap::lfun::l_values_checked(&an, n, eps, &s, k, prec, check) {
+                Ok(r) => json!({
+                    "eps": r.eps,
+                    "derivs": r.derivs.iter().map(|z| json!({ "re": ends(&z.re), "im": ends(&z.im) })).collect::<Vec<_>>(),
+                    "check": r.check.to_dyadic().map(|(m, e)| json!([m.to_string(), e])).unwrap_or(Value::Null),
+                }),
+                Err(sagebrush_ap::lfun::LfunError::NeedTerms(m)) => json!({ "need": m }),
+                Err(e) => json!({ "error": format!("{:?}", e) }),
+            })
+        }
         "ec_l_value" => {
             // (w, L(E,1) or L'(E,1)) on balls, the ball possibly holding 0
             let an: Vec<i64> = v.get("an").and_then(|a| a.as_array()).ok_or("an: a list of integers")?
@@ -2553,7 +2655,7 @@ mod tests {
 
     /// newspace/newforms: an internal error from the factor callback is the
     /// reply's error, flagged internal; a resource refusal keeps
-    /// checked_factor's message (CORR-RANK3-INTERNAL-1, astra2)
+    /// checked_factor's message (CORR-RANK3-INTERNAL-1, the correctness review)
     #[test]
     fn newspace_keeps_an_internal_factor_error() {
         use sagebrush_bigint::BigInt;

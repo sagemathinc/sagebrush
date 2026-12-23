@@ -231,7 +231,7 @@ try {
 
   // a stroke in a group moved left (or up) past the group's corner: the
   // group's other items stay where they are, the stroke moves as far as it
-  // was moved (astra's UI-FD2-1), in a group, and in a group in a group
+  // was moved (the correctness review's UI-FD2-1), in a group, and in a group in a group
   const nudgeCases = [
     ["a group", { layout: "row", nodes: [
       { id: "g", kind: "group", x: 100, y: 100, children: [{ id: "a", title: "A", x: 0, y: 0 }, { id: "b", title: "B", x: 300, y: 0 }, { id: "s", kind: "ink", x: 10, y: 120, points: [0, 0, 0.5, 60, 0, 0.5], size: 3 }] },

@@ -136,6 +136,23 @@ export function stdinReadline(): string {
 }
 export const stdin = new StdStream(0, "<stdin>");
 Ty.method(streamType, "readline", (s: StdStream, _n: any = -1) => (s.fd === 0 ? stdinReadline() : raise(T.OSError, "not readable")));
+// (its lines, one by one: `for line in sys.stdin`; what the last one leaves is still to be read)
+Ty.method(streamType, "__iter__", (s: StdStream) => s);
+Ty.method(streamType, "__next__", (s: StdStream) => {
+  if (s.fd !== 0) raise(T.OSError, "not readable");
+  return stdinReadline() || raise(T.StopIteration);
+});
+Ty.method(streamType, "readlines", (s: StdStream, hint: any = -1) => {
+  if (s.fd !== 0) raise(T.OSError, "not readable");
+  if (hint !== null && lookupType(typeOf(hint), "__index__") === undefined) raise(T.TypeError, `argument should be integer or None, not '${typeName(hint)}'`);
+  const h = hint === null ? 0 : O.index(hint);
+  if (BigInt.asIntN(64, BigInt(h)) !== BigInt(h)) raise(T.OverflowError, "cannot fit 'int' into an index-sized integer");
+  // (the lines whose characters together first pass the hint, not merely reach it)
+  const most = h <= 0 ? Infinity : Number(h);
+  const lines: string[] = [];
+  for (let line, n = 0; n <= most && (line = stdinReadline()) !== ""; n += cpCount(line)) lines.push(line);
+  return lines;
+});
 Ty.method(streamType, "read", (s: StdStream, n: any = -1) => {
   if (s.fd !== 0) raise(T.OSError, "not readable");
   while (stdinFill());
@@ -540,6 +557,7 @@ function getattrImpl(o: any, name: any, dflt: any = undefined): any {
 
 function iterImpl(x: any, sentinel: any = undefined): any {
   if (sentinel !== undefined) {
+    if (!callable(x)) raise(T.TypeError, "iter(v, w): v must be callable");
     return new CallableIter(x, sentinel);
   }
   if (x !== null && typeof x === "object" && x[Symbol.toStringTag] === "Generator") return x;
@@ -675,11 +693,27 @@ define("repr", reprValue, [1, 1]);
 define("ascii", asciiValue);
 define("abs", absImpl);
 define("sum", sum, [1, 2]);
+const sumSig = sig(["iterable", "start"], { posonly: 1 });
+builtins.sum.$kw = (pos: any[], names: string[], values: any[]) => {
+  if (pos.length === 0) raise(T.TypeError, "sum() takes at least 1 positional argument (0 given)");
+  const total = pos.length + names.length;
+  if (total > 2) raise(T.TypeError, `sum() takes at most 2 arguments (${total} given)`);
+  const [it, start] = bindArgs("sum", sumSig, pos, names, values);
+  return sum(it, start);
+};
 define("min", (...a: any[]) => minmax("min", a, null, undefined, false));
 builtins.min.$kw = minmaxKw("min", false);
 define("max", (...a: any[]) => minmax("max", a, null, undefined, true));
 builtins.max.$kw = minmaxKw("max", true);
 define("sorted", sorted, [1, 1]);
+builtins.sorted.$kw = (pos: any[], names: string[], values: any[]) => {
+  if (pos.length !== 1) raise(T.TypeError, `sorted expected 1 argument, got ${pos.length}`);
+  // The iterable is consumed before list.sort binds its keyword arguments.
+  const a = Ty.listOf(pos[0]);
+  const [key, reverse] = bindArgs("sort", sig([], { kwonly: ["key", "reverse"] }), [], names, values);
+  Ty.sortList(a, key === undefined ? null : key, reverse === undefined ? false : reverse);
+  return a;
+};
 define("round", roundImpl, [1, 2]);
 builtins.round.$kw = (pos: any[], names: string[], values: any[]) => roundImpl(...(bindArgs("round", sig(["number", "ndigits"]), pos, names, values) as [any, any]));
 // int.__round__ and float.__round__: how a subclass of int or float (numpy's

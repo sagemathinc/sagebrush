@@ -208,6 +208,11 @@ class RealNumber(float):
         sage: with localcontext(rounding=ROUND_DOWN, capitals=0): print(format(RR(2.675), '.2f'), format(RR('1e-25'), '.1'))
         2.67 1e-25
 
+    Zeta can return a finite result beyond the double range::
+
+        sage: zeta(RR(-261.5))
+        -6.87233763418254e310
+
     Where sagebrush has no MP value, an error, never a double's infinity or
     zero (Sage has values for these)::
 
@@ -223,10 +228,6 @@ class RealNumber(float):
         Traceback (most recent call last):
         ...
         NotImplementedError: the value of erfc(30) in RR (the doubles give 0.0): erfc at more than 53 bits is not available in sagebrush yet
-        sage: zeta(RR(-261.5))  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: zeta(-261.500000000000): the value in RR, past the double range, is not available in sagebrush yet
         sage: sin(RR(10)^(10^6))  # sagebrush only
         Traceback (most recent call last):
         ...
@@ -655,6 +656,18 @@ class RealNumber(float):
         """
         return _RealField()
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: RR(12).factor(), list(RR(12).factor()), RR(-6).factor().unit()
+            (12.0000000000000, [], -6.00000000000000)
+        """
+        import sage_all
+        return sage_all._unit_factorization(self)
+
     def is_integer(self):
         """Whether the number is an integer.
 
@@ -823,7 +836,9 @@ class RealNumber(float):
             return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
         if not x > 0:
             raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
-        return _rr_fn(self, _m.lgamma, "log_gamma")
+        # (rounded once from the MP value: the C library's loses every digit
+        # next to the zeros 1 and 2)
+        return _rr_from_mp(_rr_mp()(x).log_gamma())
 
     def nth_root(self, n):
         """The real n-th root.
@@ -875,6 +890,16 @@ class RealNumber(float):
         """
         from _sage_real import _simplest_real
         return _simplest_real(self)
+
+    def zeta(self):
+        """Riemann zeta at this real number.
+
+        EXAMPLES::
+
+            sage: (2.0).zeta()
+            1.64493406684823
+        """
+        return _rr_from_mp(_rr_operand(self).zeta())
 
     def prec(self):
         """53.
@@ -959,6 +984,9 @@ class RealNumber(float):
         _sage_real._str_supported("RR", base, e, skip_zeroes, args)
         _sage_real._str_digits(digits, truncate)
         D = int(digits) if digits else (_sage_real._digits(53) if truncate else 17)
+        # str() counts the leading zero among the requested digits.
+        if not self and not truncate:
+            D -= 1
         return _sage_real._format(Fraction(float(self)), D, no_sci)
 
 
@@ -989,7 +1017,7 @@ def _literal_identity(x, o, unit):
     lit = getattr(x, "_lit", None)
     amb = getattr(x, "_lit_ambiguous", None)
     # (the stored value, int.__int__: no comparison or conversion hook of an
-    # int subclass is called, astra's CORR-29F-1)
+    # int subclass is called, the correctness review's CORR-29F-1)
     if (lit is None and amb is None) or not isinstance(o, int) or int.__int__(o) != unit:
         return None
     import sage_all
@@ -1076,6 +1104,10 @@ class _RealBig(RealNumber):
         # (type(B)(1): an element of RR made from x, never an _RealBig
         # without its value; _rr_from_mp makes these with float.__new__)
         return _RealField()(x)
+
+    @property
+    def _mpf_(self):
+        return self._mp._mpf_
 
     def __repr__(self):
         return repr(self._mp)
@@ -1507,7 +1539,7 @@ def _rr_edge(name, x, a, r):
             return RealNumber(r)
         elif r == 0:
             # (o's zero tested on its stored value: an int subclass's __eq__
-            # is not called, as in Sage, astra's follow-up to CORR-29F-1)
+            # is not called, as in Sage, the correctness review's follow-up to CORR-29F-1)
             if (name in ("__mul__", "__rmul__") and (xf == 0 or _stored_zero(o))) or \
                     (name == "__truediv__" and (xf == 0 or of in (_INF, -_INF))) or \
                     (name == "__rtruediv__" and (_stored_zero(o) or xf in (_INF, -_INF))) or \
@@ -1612,7 +1644,7 @@ class _RealField(_ParentMethods):
             Univariate Polynomial Ring in t over Real Field with 53 bits of precision
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
         if cls._instance is None:
@@ -2294,7 +2326,7 @@ def _integer_class(sa, methods):
     import operator
     for name in ("__lt__", "__le__", "__gt__", "__ge__"):
         def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
-            v = sa._padic_left(a, b)
+            v = sa._scalar_cmp_left(a, b)
             if v is not None:
                 return _op(v, 0)
             r = _g(a, b)

@@ -42,7 +42,7 @@ async function tab(wsUrl) {
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   // (a reply without a result is a protocol error, not the page's: "the execution context was destroyed" by a
   // navigation or reload in flight. It is tried again for up to 5 s, then reported, instead of failing on
-  // r.result being undefined: @sagebrush-latex's #316 run, Oct 29)
+  // r.result being undefined: the LaTeX agent's #316 run, Oct 29)
   const ev = async (expression) => {
     for (let i = 0; ; i++) {
       const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });

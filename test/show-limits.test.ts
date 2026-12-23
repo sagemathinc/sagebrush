@@ -1,4 +1,4 @@
-// LIMIT-SHOW87-1/2 (daybreak2, PR #87): show() and latex() are built within
+// LIMIT-SHOW87-1/2 (the hardening review, PR #87): show() and latex() are built within
 // one display's budget, the one the text of a value already has
 // (lib/_display_budget.py, LIMIT-PR57-1): every piece is charged (steps and
 // characters) before it is added, a list is walked to the length it had
@@ -47,7 +47,7 @@ test("show() and latex() stay within the display's budget; the session goes on",
   // a _latex_ that returns a number (CORR-SHOW87-2), and list subclasses
   // with their own __iter__ or __getitem__: their text, list's repr of
   // what they hold, as Sage 10.10 writes them (only a list of exactly that
-  // type is written as a list, astra's #87 note)
+  // type is written as a list, the correctness review's #87 note)
   r = await run([
     "class Seven:\n    def _latex_(self):\n        return 7",
     "class IterList(list):\n    def __iter__(self):\n        return iter([7, 8])",

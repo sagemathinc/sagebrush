@@ -69,7 +69,7 @@ show("no memo", lambda: I.ifac(10))
 `, 11);
 });
 
-// The oracle for this class of fault (grader's term): state that outlives a call, or an import, changes a result
+// The oracle for this class of fault (the test review's term): state that outlives a call, or an import, changes a result
 // that a state-independent run gets right.
 const BENCH = join(__dirname, "../../bench/mpmath");
 const script = (backend: string, args: string[]) => {

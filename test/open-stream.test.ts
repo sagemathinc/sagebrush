@@ -32,7 +32,7 @@ function run(cmd: string, prog: string, data: Buffer, via: Via, first = Buffer.a
     execFileSync("mkfifo", [fifo]);
     const w = (writer = spawn("sh", ["-c", `exec 3>"$1"; read go; cat "$2" >&3`, "sh", fifo, src], { stdio: ["pipe", "ignore", "ignore"] }));
     w.stdin!.on("error", () => {});
-    wrote = new Promise((r) => w.on("exit", () => r()));
+    wrote = new Promise((r) => w.on("close", () => r()));
   } else if (via === "nonblock") execFileSync("mkfifo", [fifo]);
   const p = spawn(cmd, [...(cmd === "python3" ? ["-I"] : [CLI]), join(d, "prog.py"), fifo], { stdio: ["pipe", "pipe", "pipe"] });
   p.stdin!.on("error", () => {});
@@ -59,7 +59,7 @@ function run(cmd: string, prog: string, data: Buffer, via: Via, first = Buffer.a
   p.stderr!.on("data", (b) => (err += b));
   const killer = setTimeout(() => p.kill(), 60000);
   return new Promise<string>((resolve, reject) =>
-    p.on("exit", async (code) => {
+    p.on("close", async (code) => {
       clearTimeout(killer);
       if (writer && writer.exitCode === null) writer.kill();
       if (wfd >= 0) closeSync(wfd);
@@ -295,7 +295,7 @@ function steps(cmd: string, prog: string, writers: string[], next = "", setup = 
     const i = outs.push("") - 1;
     all.push(w);
     w.stdout!.on("data", (b) => (outs[i] += b));
-    return new Promise((r) => w.on("exit", () => r()));
+    return new Promise((r) => w.on("close", () => r()));
   };
   const ended = writers.map(writer);
   const p = spawn(cmd, [...(cmd === "python3" ? ["-I"] : [CLI]), join(d, "prog.py"), fifo, d], { stdio: ["pipe", "pipe", "pipe"] });
@@ -313,7 +313,7 @@ function steps(cmd: string, prog: string, writers: string[], next = "", setup = 
   p.stderr!.on("data", (b) => (err += b));
   const killer = setTimeout(() => p.kill(), 60000);
   return new Promise<string>((resolve, reject) =>
-    p.on("exit", async (code) => {
+    p.on("close", async (code) => {
       clearTimeout(killer);
       // (a writer still waiting 5 seconds after the program ended is ended, and says so)
       await Promise.race([Promise.all(ended), new Promise((r) => setTimeout(r, 5000))]);

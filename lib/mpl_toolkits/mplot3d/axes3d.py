@@ -1,6 +1,6 @@
 """mpl_toolkits.mplot3d.axes3d: Axes3D, Matplotlib 3.11.1's 3-D Axes, which fig.add_subplot(projection='3d'),
-plt.subplots(subplot_kw={'projection': '3d'}) and plt.axes(projection='3d') make.  plot_surface and plot_wireframe,
-drawn far to near in a box seen from (elev, azim, roll) through Matplotlib's perspective, with the box's back panes,
+plt.subplots(subplot_kw={'projection': '3d'}) and plt.axes(projection='3d') make.  plot_surface, plot_wireframe, plot
+and scatter, drawn in a box seen from (elev, azim, roll) through Matplotlib's perspective, with the box's back panes,
 grid, axis lines, ticks and labels where Matplotlib puts them (the geometry: _proj.py, ported from Matplotlib,
 NOTICE.md).  The 2-D Axes' other plotting methods raise NotImplementedError on a 3-D Axes rather than draw in the
 projected plane.
@@ -13,7 +13,7 @@ from matplotlib import rcParams
 from matplotlib.pyplot import Axes, PT, _minor_kept
 from _graphics import Primitive, Text, mpl_ticks, _mpl_labels, _mpl_nonsingular, _fmt
 from mpl_toolkits.mplot3d import _proj
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection, Line3DCollection
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection, Line3DCollection, Line3D, Path3DCollection, juggle_axes
 try:
     from matplotlib import _names
 except ImportError:  # (this file under CPython, loaded by path: matplotlib's own package, without _names)
@@ -26,21 +26,40 @@ except ImportError:  # (this file under CPython, loaded by path: no hook, the pl
         return None
 
 _AXES = "xyz"
+
+
+def _lim_float(v):
+    """a limit as a float, as Matplotlib's 3-D set_xlim takes it: text refused with its numpy error, a one-element
+    array taken"""
+    if isinstance(v, (str, bytes)):
+        raise TypeError("ufunc 'isinf' not supported for the input types, and the inputs could not be safely coerced "
+                        "to any supported types according to the casting rule ''safe''")
+    try:
+        return float(v)
+    except TypeError:
+        import numpy as np
+        arr = np.asarray(v, dtype=float)
+        if arr.size != 1:
+            raise
+        return float(arr.reshape(-1)[0])
 # (the 2-D view a 3-D Axes projects into, Axes3D.set_top_view's: -0.95 / dist to 0.9 / dist)
 _VIEW = (-0.095, 0.09)
 # (the margin autoscaling adds on each side, Matplotlib 3.9's automargin, 1/48)
 _VIEW_MARGIN = 1 / 48
 
 # (what a 3-D Axes doesn't draw yet: each raises NotImplementedError when called)
-_NOT_3D = ("plot", "scatter", "bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fill_betweenx",
+_NOT_3D = ("bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fill_betweenx",
            "contour", "contourf", "imshow", "pcolor", "pcolormesh", "quiver", "streamplot", "step",
            "stem", "stairs", "axhline", "axvline", "axhspan", "axvspan", "axline", "hlines", "vlines", "pie",
            "boxplot", "violinplot", "hexbin", "stackplot", "semilogx", "semilogy", "loglog", "matshow", "spy",
            "text", "annotate", "arrow", "add_patch", "add_line", "add_collection", "tricontour", "tricontourf",
-           "tripcolor", "triplot", "plot_trisurf", "plot3D", "scatter3D", "text3D", "contour3D", "contourf3D",
+           "tripcolor", "triplot", "plot_trisurf", "text3D", "contour3D", "contourf3D",
            "voxels", "twinx", "twiny", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
            "invert_zaxis", "set_xscale", "set_yscale", "set_zscale", "set_xticklabels", "set_yticklabels",
-           "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type")
+           "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type", "set_xmargin", "set_ymargin",
+           "set_zmargin", "set_autoscale_on", "set_autoscalex_on", "set_autoscaley_on", "set_autoscalez_on",
+           "set_xbound", "set_ybound", "set_zbound", "set_xinverted", "set_yinverted", "set_zinverted", "set_anchor",
+           "set_axisbelow")
 
 
 class _NotIn3D:
@@ -48,8 +67,8 @@ class _NotIn3D:
         self._name = name
 
     def __call__(self, *args, **kw):
-        raise NotImplementedError("Axes3D.%s: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far"
-                                  % self._name)
+        raise NotImplementedError("Axes3D.%s: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and "
+                                  "scatter so far" % self._name)
 
 
 def _gray_css(rgba):
@@ -84,6 +103,9 @@ class Axes3D(Axes):
     # this class inherited it; another named as Axes3D's)
     __sagebrush_missing__ = _hint_known("mpl_toolkits.mplot3d.axes3d.Axes3D", "matplotlib's Axes", _names.AXES)
 
+    # (no such property of a 3-D Axes, as Matplotlib's)
+    get_frame_on = set_frame_on = None
+
     def __init__(self, fig, rect, elev=30, azim=-60, roll=0):
         super().__init__(fig, rect)
         # (the view, and the one view_init() goes back to: the constructor's)
@@ -94,6 +116,8 @@ class Axes3D(Axes):
         self._box = _proj.box_aspect()
         self._margin = {"x": float(rcParams["axes.xmargin"]), "y": float(rcParams["axes.ymargin"]), "z": 0.0}
         self._square = None
+        # (the collections' zorder computed far to near when drawn; False keeps each artist's own, as Matplotlib's)
+        self.computed_zorder = True
         for n in _NOT_3D:
             setattr(self, n, _NotIn3D(n))
         self._init3d()
@@ -106,9 +130,14 @@ class Axes3D(Axes):
             art.axes = None
         self._art3d = []
         self._labels3 = {a: "" for a in _AXES}
+        # (no z margin, as Matplotlib's clear sets it in perspective; a scatter makes it 0.05)
+        self._margin["z"] = 0.0
         # (a label's pad in points, and its color: None, the theme's)
         self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
         self._labelcolor = {a: None for a in _AXES}
+        self._labelweight = {a: rcParams["axes.labelweight"] for a in _AXES}
+        # (the tick labels' weights set, by axis and major (True) or minor)
+        self._tickweight3 = {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
         # (the panes, grid, axes and their labels drawn: set_axis_off, axis('off') hide them until cla, as
         # Matplotlib's)
@@ -185,6 +214,20 @@ class Axes3D(Axes):
     def __repr__(self):
         return "<Axes3D: >"
 
+    # (Axes.axis takes and returns the limits of these, as Matplotlib's _axis_names)
+    _axis_names = ("x", "y", "z")
+
+    def _axis3_auto(self, tight):
+        """axis('auto') and axis('tight'): every axis autoscaled again; 'tight' then autoscaled tight and kept, as
+        Matplotlib's"""
+        for a in self._axis_names:
+            self._autos[a][0] = True
+        self.autoscale_view(tight=False)
+        if tight:
+            self.autoscale_view(tight=True)
+            for a in self._axis_names:
+                self._autos[a][0] = False
+
     # the view
     def view_init(self, elev=None, azim=None, roll=None, vertical_axis="z", share=False):
         """The view: elevation and azimuth of the camera in degrees, and its roll; each None is the default
@@ -232,8 +275,8 @@ class Axes3D(Axes):
                                 "Cannot pass both 'top' and '%smax'" % a)
             hi = kmax
         cur = self._lim[a]
-        lo = cur[0] if lo is None else float(lo)
-        hi = cur[1] if hi is None else float(hi)
+        lo = cur[0] if lo is None else _lim_float(lo)
+        hi = cur[1] if hi is None else _lim_float(hi)
         if lo != lo or hi != hi:
             raise ValueError("Axis limits cannot be NaN or Inf")
         if math.isinf(lo) or math.isinf(hi):
@@ -354,7 +397,16 @@ class Axes3D(Axes):
                 v0, v1 = v0 - d, v1 + d
             if not tight:
                 v0, v1 = _mpl_nonsingular(v0, v1, 0.001)
-            self._put_lim(a, *self._margined(v0, v1))
+                if rcParams.get("axes.autolimit_mode") == "round_numbers" and self._ticker3[a].get("major") is None:
+                    # (out to the outer ticks, as Matplotlib's AutoLocator's view_limits; ticks set (a FixedLocator)
+                    # round nothing, as its view_limits)
+                    t = mpl_ticks(v0, v1, self._nbins3(), three_d=True, round_numbers=True)
+                    v0, v1 = t[0], t[-1]
+            lo, hi = self._margined(v0, v1)
+            # (a decreasing axis stays decreasing, as Matplotlib's set_xbound keeps it)
+            if self._lim[a][0] > self._lim[a][1]:
+                lo, hi = hi, lo
+            self._put_lim(a, lo, hi)
 
     def get_autoscalex_on(self):
         return self._autos["x"][0]
@@ -413,6 +465,11 @@ class Axes3D(Axes):
     def get_zmargin(self):
         return self._margin["z"]
 
+    def get_box_aspect(self):
+        """The lengths of the box's x, y and z sides, as drawn."""
+        import numpy as np
+        return np.array(self._box, dtype=float)
+
     # ticks and labels
     def _box_in(self):
         """the Axes' box in inches: square once drawn (as Matplotlib's apply_aspect makes it), else as placed"""
@@ -425,12 +482,14 @@ class Axes3D(Axes):
         if fixed is not None:
             return list(fixed)
         lo, hi = sorted(self._lim[a])
+        return mpl_ticks(lo, hi, self._nbins3(), three_d=True)
+
+    def _nbins3(self):
         # (MaxNLocator's 'auto' bins: the Axes' width in points over 3 tick labels' size, at most 9; an x axis's
         # tick space for all three axes, as Matplotlib's 3-D axes are)
         w_in = self._box_in()[0]
         size = self._style["_sizes"]["tick_size"] / PT
-        nbins = min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
-        return mpl_ticks(lo, hi, nbins, three_d=True)
+        return min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
 
     def _minor3(self, a):
         """the minor ticks set, but those at a major tick, as Matplotlib's get_minorticklocs: (location, key)"""
@@ -453,7 +512,10 @@ class Axes3D(Axes):
     def get_zticks(self, *, minor=False):
         return self._get_ticks3("z", minor)
 
-    def _set_ticks3(self, a, ticks, labels, minor):
+    def _set_tick_weight(self, a, minor, weight):
+        self._tickweight3[a, not minor] = weight
+
+    def _set_ticks3(self, a, ticks, labels, minor, kw=None):
         """fixed ticks (and their labels), major or minor apart, as Matplotlib's set_ticks: the view widened to
         take them in (never narrowed)"""
         raw = ticks.tolist() if hasattr(ticks, "tolist") else list(ticks)
@@ -466,6 +528,11 @@ class Axes3D(Axes):
             if len(labels) != len(locs):
                 raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
                                  "not match the number of labels (%d)." % (len(locs), len(labels)))
+            from matplotlib.text import _weight_arg
+            # (fontdict's properties over the keywords, as Matplotlib's)
+            given, weight = _weight_arg(None, {**(kw or {}), **((kw or {}).get("fontdict") or {})}, update=False)
+            if given:
+                self._set_tick_weight(a, minor, weight)
         t = self._ticker3[a]
         which = "minor" if minor else "major"
         t[which], t[which + "_keys"] = locs, keys
@@ -493,13 +560,13 @@ class Axes3D(Axes):
                     ax._set_lim(a, *new, auto=None, emit=False)
 
     def set_xticks(self, ticks, labels=None, *, minor=False, **kw):
-        self._set_ticks3("x", ticks, labels, minor)
+        self._set_ticks3("x", ticks, labels, minor, kw)
 
     def set_yticks(self, ticks, labels=None, *, minor=False, **kw):
-        self._set_ticks3("y", ticks, labels, minor)
+        self._set_ticks3("y", ticks, labels, minor, kw)
 
     def set_zticks(self, ticks, labels=None, *, minor=False, **kw):
-        self._set_ticks3("z", ticks, labels, minor)
+        self._set_ticks3("z", ticks, labels, minor, kw)
 
     def _offset_text(self, a):
         """the offset text of axis a's tick labels, as Matplotlib's ScalarFormatter gives it ('+1e12', '1e\u221210',
@@ -517,7 +584,7 @@ class Axes3D(Axes):
         lo, hi = sorted(self._lim[a])
         return _mpl_labels(locs, lo, hi)
 
-    def _set_label3(self, a, label, labelpad, kw):
+    def _set_label3(self, a, label, labelpad, kw, fontdict=None):
         # (None clears it, as Matplotlib's; labelpad in points; color= the label's color)
         self._labels3[a] = "" if label is None else str(label)
         if labelpad is not None:
@@ -526,6 +593,10 @@ class Axes3D(Axes):
         if c is not None:
             from _graphics import to_color
             self._labelcolor[a] = to_color(c)
+        from matplotlib.text import _weight_arg
+        given, weight = _weight_arg(fontdict, kw)
+        if given:
+            self._labelweight[a] = weight
 
     def _visible_ticks(self, a):
         """the ticks drawn on axis a, (location, label, major): the major ticks and the minor ones set (unlabeled
@@ -552,13 +623,13 @@ class Axes3D(Axes):
         return self._ticklabels3("z", minor)
 
     def set_xlabel(self, xlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("x", xlabel, labelpad, kw)
+        self._set_label3("x", xlabel, labelpad, kw, fontdict)
 
     def set_ylabel(self, ylabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("y", ylabel, labelpad, kw)
+        self._set_label3("y", ylabel, labelpad, kw, fontdict)
 
     def set_zlabel(self, zlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("z", zlabel, labelpad, kw)
+        self._set_label3("z", zlabel, labelpad, kw, fontdict)
 
     def get_xlabel(self):
         return self._labels3["x"]
@@ -575,9 +646,10 @@ class Axes3D(Axes):
 
     # plotting
     def _legend_handles(self):
-        """The artists a legend can show, as Matplotlib's 3-D Axes: each surface (a patch of its first face color)
-        and wireframe (a line), in the order they were added, but those labelled '_nolegend_' (which a legend of
-        labels alone skips too, as Matplotlib's); [(primitive, label)], the label None for none."""
+        """The artists a legend can show, as Matplotlib's 3-D Axes: each surface (a patch of its first face color),
+        wireframe and line (a line) and scatter (its points), in the order they were added, but those labelled
+        '_nolegend_' (which a legend of labels alone skips too, as Matplotlib's); [(primitive, label)], the label None
+        for none."""
         return [(art._prim, art.get_label() or None) for art in self._art3d if art.get_label() != "_nolegend_"]
 
     def _add3d(self, art):
@@ -585,11 +657,116 @@ class Axes3D(Axes):
         self._art3d.append(art)
         return art
 
+    def _take2d(self, prim):
+        """a primitive the 2-D Axes' plot or scatter made, taken off the 2-D drawing (a 3-D artist draws it)"""
+        if prim in self._prims:
+            self._prims.remove(prim)
+
+    def plot(self, xs, ys, *args, zdir="z", axlim_clip=False, **kwargs):
+        """Lines through the points (xs, ys, zs), zs one value for all of them or one each (the third positional
+        argument, or zs=; 0 by default), zdir the axis zs is along; a format string and the keywords as the 2-D
+        plot's, as Matplotlib's.  Returns the list of Line3D made; the limits autoscaled to the points."""
+        import numpy as np
+        had_data = self.has_data()
+        # (zs positional unless the argument is a format string, as Matplotlib's)
+        if args and not isinstance(args[0], str):
+            zs, *args = args
+            if "zs" in kwargs:
+                raise TypeError("plot() for multiple values for argument 'zs'")
+        else:
+            zs = kwargs.pop("zs", 0)
+        # (copies: an array changed later doesn't move the line, as Matplotlib's)
+        xs, ys, zs = (a.ravel().copy() for a in np.broadcast_arrays(np.asarray(xs), np.asarray(ys), np.asarray(zs)))
+        lines = Axes.plot(self, xs, ys, *args, **kwargs)
+        for k, line in enumerate(lines):
+            self._take2d(line._prim)
+            # (its label unless given, '_child<n>', n the artists the Axes holds, as Matplotlib's add_line)
+            line._spec()["child_label"] = "_child%d" % len(self._art3d)
+            line.__class__ = Line3D
+            # (the first line's 2-D data xs and ys, their types kept; a further one's (plot(x, y, z, fmt, x2, y2)),
+            # its own, as Matplotlib's)
+            line._xy = (xs, ys) if k == 0 else None
+            line.set_3d_properties(zs, zdir, axlim_clip)
+            line._zorder_given = kwargs.get("zorder")
+            if "visible" in kwargs:
+                line.set_visible(bool(kwargs["visible"]))
+            if "clip_on" in kwargs:
+                line.set_clip_on(kwargs["clip_on"])
+            self._add3d(line)
+        self.auto_scale_xyz(*juggle_axes(xs, ys, zs, zdir), had_data)
+        return lines
+
+    plot3D = plot
+
+    def scatter(self, xs, ys, zs=0, zdir="z", s=20, c=None, depthshade=None, *args, depthshade_minalpha=None,
+                axlim_clip=False, **kwargs):
+        """Points at (xs, ys, zs), zs one value for all of them or one each, zdir the axis zs is along; s their sizes
+        (points squared, 20 by default), c their colors or values mapped through cmap (norm, vmin, vmax), and the
+        keywords as the 2-D scatter's; a point whose position, size or value isn't finite left out; depthshade (True
+        by default) fades the farther points, down to depthshade_minalpha, as Matplotlib's.  Returns its
+        Path3DCollection; the limits autoscaled to the points, with a z margin of 5%."""
+        import numpy as np
+        from matplotlib.pyplot import _unfilled
+        had_data = self.has_data()
+        if c is not None and kwargs.get("color") is not None:
+            raise ValueError("Supply a 'c' argument or a 'color' kwarg but not both; they differ but their "
+                             "functionalities overlap.")
+        alpha = kwargs.get("alpha")
+        if alpha is not None and np.ndim(alpha) == 0 and not 0 <= float(alpha) <= 1:
+            raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
+        # (copies: an array changed later doesn't move the points, as Matplotlib's)
+        xs, ys, zs = (a.ravel().copy() for a in np.broadcast_arrays(np.asarray(xs), np.asarray(ys), np.asarray(zs)))
+        s = np.asarray(s).ravel()
+        color = kwargs.get("color")
+        # (a color per point: names, grey levels ('0.5'), hex strings, or rows of RGB(A); one color is a string or
+        # a sequence of 3 or 4 numbers, as Matplotlib's to_rgba_array tells them apart. The points' colors, as
+        # Matplotlib's facecolors: the 2-D scatter takes them as c)
+        if color is not None and not isinstance(color, str) and np.ndim(color) >= 1 and not (
+                np.ndim(color) == 1 and all(isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
+                                            for v in list(color))):
+            c = kwargs.pop("color")
+        xs, ys, zs, s, c, color = _delete_masked(xs, ys, zs, s, c, kwargs.get("color"))
+        if kwargs.get("color") is not None:
+            kwargs["color"] = color
+        if depthshade is None:
+            depthshade = rcParams["axes3d.depthshade"]
+        if depthshade_minalpha is None:
+            depthshade_minalpha = rcParams["axes3d.depthshade_minalpha"]
+        # (one size for all the points as a number, its type kept, as the 2-D scatter takes it)
+        art = Axes.scatter(self, xs, ys, *args, s=s.tolist()[0] if s.size == 1 else s, c=c, **kwargs)
+        self._take2d(art._prim)
+        marker = kwargs.get("marker")
+        # (the edges given, by any of their names; or color=, beside facecolors, as the 2-D scatter takes them)
+        edge = next((kwargs[k] for k in ("edgecolors", "edgecolor", "ec") if kwargs.get(k) is not None), None)
+        if edge is None and any(kwargs.get(k) is not None for k in ("facecolors", "facecolor", "fc")):
+            edge = kwargs.get("color")
+        edge = rcParams["scatter.edgecolors"] if edge is None else edge
+        edge_face = (isinstance(edge, str) and edge == "face") or _unfilled(rcParams["scatter.marker"] if marker is None
+                                                                            else marker)
+        label = kwargs.get("label")
+        # (its label unless given, '_child<n>', as Matplotlib's add_collection)
+        label = "_child%d" % len(self._art3d) if label is None or str(label) == "" else str(label)
+        col = Path3DCollection(art, zs, zdir, depthshade, depthshade_minalpha, axlim_clip, kwargs.get("alpha"),
+                               edge_face, label)
+        col._zorder_given = kwargs.get("zorder")
+        if "visible" in kwargs:
+            col.set_visible(bool(kwargs["visible"]))
+        if "clip_on" in kwargs:
+            col.set_clip_on(kwargs["clip_on"])
+        self._add3d(col)
+        if self._margin["z"] < 0.05 and xs.size > 0:
+            self._margin["z"] = 0.05
+        # (the limits from the points as given, not along zdir, as Matplotlib's)
+        self.auto_scale_xyz(xs, ys, zs, had_data)
+        return col
+
+    scatter3D = scatter
+
     def errorbar(self, x, y, z, zerr=None, yerr=None, xerr=None, fmt="", barsabove=False, errorevery=1, ecolor=None,
                  elinewidth=None, capsize=None, capthick=None, xlolims=False, xuplims=False, ylolims=False,
                  yuplims=False, zlolims=False, zuplims=False, axlim_clip=False, *, data=None, **kwargs):
         """Matplotlib 3.11.1's 3-D errorbar signature (z and zerr; a positional fourth argument is zerr, not the 2-D
-        xerr), so a call binds as Matplotlib's; not drawn yet: 3-D lines aren't in Sagebrush, NotImplementedError"""
+        xerr), so a call binds as Matplotlib's; not drawn yet, NotImplementedError"""
         raise NotImplementedError("Axes3D.errorbar: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far")
 
     def plot_surface(self, X, Y, Z, *, norm=None, vmin=None, vmax=None, lightsource=None, axlim_clip=False, **kwargs):
@@ -770,6 +947,7 @@ class Axes3D(Axes):
         mins, maxs, tc, highs = _proj.coord_info(M, lims)
         centers, deltas = _proj.centers_deltas(mins, maxs)
         st = self._style
+        from matplotlib.pyplot import _weight_opt
         out = []
 
         def path(pts, close=False):
@@ -840,7 +1018,8 @@ class Axes3D(Axes):
                 pos[td] = p0[td]
                 lp = _proj.project(M, *_proj.move_from_center(pos, centers, labeldeltas, axmask))
                 texts.append(Text(s, lp[0], lp[1], fontsize=ts, horizontal_alignment="center",
-                                  vertical_alignment="top", color=None if tcol == "currentColor" else tcol))
+                                  vertical_alignment="top", color=None if tcol == "currentColor" else tcol,
+                                  weight=_weight_opt(self._tickweight3.get((a, major), self._style["_tick_weight"]))))
             # the offset text, at the axis's outer end, turned along it (Matplotlib's _draw_offset_text)
             offset = self._offset_text(a)
             if offset:
@@ -862,7 +1041,7 @@ class Axes3D(Axes):
                     align = ("right" if i == 2 else "left") if cp[i] > pep[oi][i] and even else "right"
                 texts.append(Text(offset, op[0], op[1], fontsize=ts, horizontal_alignment=align,
                                   vertical_alignment="center", rotation=angle,
-                                  color=None if tcol == "currentColor" else tcol))
+                                  color=None if tcol == "currentColor" else tcol, weight=self._tick_weight("")))
             for major in (True, False):
                 if tds[major]:
                     tw = float(rcParams.get("%stick.%s.width" % (rc, "major" if major else "minor"), 0.8 if major else 0.6)) * PT
@@ -880,16 +1059,28 @@ class Axes3D(Axes):
             angle = _proj.norm_text_angle(math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]))) if len(label) > 4 else 0
             texts.append(Text(label, lp[0], lp[1], fontsize=ls, horizontal_alignment="center",
                               vertical_alignment="center", rotation=angle,
-                              color=self._labelcolor[a] or st.get("label_color")))
+                              color=self._labelcolor[a] or st.get("label_color"), weight=_weight_opt(self._labelweight[a])))
         # (set_axis_off: none of these drawn, as Matplotlib's)
         if not self._axis3don:
             out, texts = [], []
         out += [t.svg(P) for t in texts]
-        # the surfaces and wireframes, far to near (each by its nearest point, as Matplotlib's computed_zorder)
-        keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d)]
-        for _, _, art in sorted(keyed, key=lambda e: e[0], reverse=True):
+        for art in self._draw_order():
             out.append(art._svg(self, P))
         return "<g>%s</g>" % "".join(out)
+
+    def _draw_order(self):
+        """The artists in the order they are drawn, as Matplotlib's computed_zorder: the collections (surfaces,
+        wireframes, scatters) far to near by their nearest point, each given a zorder from one above the axes' (2.5
+        by default) up; then all by zorder, the lines' 2, in the order they were added."""
+        below = rcParams.get("axes.axisbelow", "line")
+        z = (0.5 if below is True else 1.5 if below == "line" else 2.5) + 1
+        # (the visible collections; a hidden one keeps its zorder, as Matplotlib's)
+        keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d) if not isinstance(art, Line3D)
+                 and getattr(art, "get_visible", lambda: True)()]
+        if self.computed_zorder:
+            for i, (_, _, art) in enumerate(sorted(keyed, key=lambda e: e[0], reverse=True)):
+                art._zorder = z + i
+        return sorted(self._art3d, key=lambda art: art.get_zorder())
 
     def _describe3d(self):
         from _graphics import _short
@@ -897,6 +1088,32 @@ class Axes3D(Axes):
         ranges = ", ".join("%s%s from %s to %s" % (a, " (%s)" % self._labels3[a] if self._labels3[a] else "",
                                                    _short(self._lim[a][0]), _short(self._lim[a][1])) for a in _AXES)
         return "3-D axes" + (": " + ", ".join(parts) if parts else "") + "; " + ranges
+
+
+def _delete_masked(*args):
+    """cbook.delete_masked_points of scatter's arguments: the points where an argument as long as the first (not a
+    string) has a value that isn't finite left out of each such argument; the others as they are"""
+    import numpy as np
+    n = len(args[0])
+    seq = [not isinstance(x, str) and x is not None and np.ndim(x) >= 1 and len(x) == n for x in args]
+    # (a list of strings, colors, kept a list: its items are colors (a grey level '0.5' too), never numbers)
+    strs = [q and isinstance(x, (list, tuple)) and all(isinstance(v, str) for v in x) for x, q in zip(args, seq)]
+    margs = [list(x) if t else np.asarray(x) if q else x for x, q, t in zip(args, seq, strs)]
+    good = None
+    for x, q, t in zip(margs, seq, strs):
+        if not q or t or x.ndim > 1:
+            continue
+        try:
+            m = np.isfinite(x)
+        except Exception:
+            continue
+        if isinstance(m, np.ndarray):
+            good = m if good is None else good & m
+    if good is not None and not bool(np.all(good)):
+        keep = np.nonzero(good)[0]
+        kept = keep.tolist()
+        margs = [[x[i] for i in kept] if t else x[keep] if q else x for x, q, t in zip(margs, seq, strs)]
+    return margs
 
 
 def _flat(v):

@@ -1,9 +1,9 @@
 // What a document's code may do in this browser: the one host record (William, Nov 2: "it could be _safe_ to run any
 // notebook in a mode where it can't mutate the filesystem", and 11:15 PM PST: "enable/disable network - enable/disable
-// filesystem io. There's just two parameters"; plan-no-mutation r3, astra's CLEAR 5fe204ad). Named for what they do:
+// filesystem io. There's just two parameters"; plan-no-mutation r3, the correctness review's CLEAR 5fe204ad). Named for what they do:
 // "File writes" and "Network", never "trust" (William, Nov 6, 9:15 PM PST).
 //
-// Two switches (the confinement spec's phase 1b, r3.2 §10; @sagebrush's ruling on the old key):
+// Two switches (the confinement spec's phase 1b, r3.2 §10; the coordinator's ruling on the old key):
 //   files    may change the person's files: OFF for every document until the person allows it, their own notebooks
 //            and the bundled examples included (William's O1 and O6, Nov 6). It is the scoped record's write scope "/"
 //            (below): the bar's "Allow changes for this notebook" or the Permissions panel's switch (a trusted click
@@ -18,7 +18,7 @@
 //   write trees, read trees, hosts: each stored ("Allow for this notebook") or for this page's session ("Allow once");
 //   denials of a scope, stored or for the session. The latest decision for a scope wins, written at once: a grant
 //   removes the scope's denials, a denial its grants, promoting "once" to stored removes the once entry; if the stored
-//   record can't be written, nothing changes and the decision is refused (@sagebrush's R2 on #805).
+//   record can't be written, nothing changes and the decision is refused (the coordinator's R2 on #805).
 //   Bounded (§4.1 Bounds; R3): at most GRANT_CAPS.perKind of each kind, stored and once together, refused past it;
 //   stored denials at most GRANT_CAPS.storedDenials page-wide, the oldest evicted; session denials
 //   GRANT_CAPS.sessionDenialsPerDoc a document and GRANT_CAPS.sessionDenialsPage in the page, the oldest evicted (a
@@ -145,12 +145,12 @@ export function createPermissions() {
     for (const [d] of left.slice(0, Math.max(0, left.length - GRANT_CAPS.docsKept))) delete r.docs[d];
   };
   // (a change to the stored record, written at once: false if it couldn't be, and then nothing stored changed)
-  // (phase 1b, @sagebrush's ruling A: the old switch's explicit choices, read ONCE and moved into the scoped record,
+  // (phase 1b, the coordinator's ruling A: the old switch's explicit choices, read ONCE and moved into the scoped record,
   // then the old key retired: an allow becomes a stored write grant of "/", a "don't allow" a stored write denial of
   // "/"; an entry that isn't one of those moves nothing. The record's `migrated` mark keeps a later load (or an old
   // tab writing the old key again) from reading it twice. If the record can't be written, the old choices are
   // `pending`: they hold in this page, and the next write of the record carries them first, with the mark, so a choice
-  // the person makes meanwhile is applied after them and wins (astra's MIG-RETRY-1).)
+  // the person makes meanwhile is applied after them and wins (the correctness review's MIG-RETRY-1).)
   let pending = null;
   const applyOld = (r, choices) => {
     for (const [d, v] of choices) {
@@ -173,7 +173,7 @@ export function createPermissions() {
   const commit = (doc, change) => {
     const r = stored();
     // (the pending old choices first: this change is newer. Carried, they make this a write even when the change
-    // itself is none, a repeat of an old choice included (daybreak3's same-choice case))
+    // itself is none, a repeat of an old choice included (the hardening review's same-choice case))
     const carried = !!pending && r.migrated !== 1;
     if (carried) applyOld(r, pending);
     const e = (r.docs[doc] ??= {});
@@ -212,7 +212,7 @@ export function createPermissions() {
     pending = choices;
     if (write(GRANTS, r)) { settled(); return; }
     // (held in this page meanwhile, bounded as the record is: every "don't allow", and only the newest docsKept
-    // allows (an older allow left out is only off, never more) (astra's MIG-BOUND-2))
+    // allows (an older allow left out is only off, never more) (the correctness review's MIG-BOUND-2))
     const allows = choices.filter(([, v]) => v.files);
     const keep = new Set(allows.slice(Math.max(0, allows.length - GRANT_CAPS.docsKept)).map(([d]) => d));
     for (const [d, v] of choices) if (!v.files || keep.has(d)) unkept.set(d, { files: v.files, old: true });
@@ -333,7 +333,7 @@ export function createPermissions() {
     },
     /** The scopes `doc` has "once" (this page's session only), canonical. */
     onceScopes(doc, kind) { return [...(session.get(doc)?.[kind] ?? [])]; },
-    /** A "once" grant ended (confinement phase 2: the interpreter it took effect in ended; daybreak3's Q934-2), told to
+    /** A "once" grant ended (confinement phase 2: the interpreter it took effect in ended; the hardening review's Q934-2), told to
      * no one: the page computes the starting interpreter's policy itself. Its denials stay. */
     expireOnce(doc, kind, scope) { session.get(doc)?.[kind]?.delete(scope); prune(doc); },
     /** The end of `doc`'s session (the document closed, its interpreter given up): its "once" grants and session

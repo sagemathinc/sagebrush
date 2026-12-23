@@ -33,7 +33,7 @@ test("big-integer products are balanced, not quadratic", () => {
 
 // (comb and perm bound their sizes without making n's digits, which for
 // an n near the largest BigInt are a string of 256 MiB: with any big
-// integer's digits refused, k of 0 or 1 answer at once (daybreak2's
+// integer's digits refused, k of 0 or 1 answer at once (the hardening review's
 // LIMIT-PTREE-1), k of 2 and more bound n's size from its leading bits and
 // answer (LIMIT-AF5-1), and one near the largest BigInt is refused at once;
 // hex(n), which makes the digits, shows the guard is on)
@@ -65,7 +65,7 @@ test("comb and perm bound n's size without making its digits", () => {
 // (a product known too big for a BigInt is a MemoryError at once, its size
 // bounded from below: comb(2**61 - 1, 2**60 - 1) lost its whole bound when
 // log2(n) was read from n's first hex digit only, and its work began;
-// astra's finding on 663ddbf2. CPython would compute these for ages.)
+// the correctness review's finding on 663ddbf2. CPython would compute these for ages.)
 test("products past the largest BigInt are refused at once", () => {
   const src = [
     "import math, time",

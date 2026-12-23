@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-// Goldens recorded on x86-64 (numeric-lead's decision, Dec 4 2026, from the fresh-machine runs: on aarch64 glibc
+// Goldens recorded on x86-64 (the numeric review's decision, Dec 4 2026, from the fresh-machine runs: on aarch64 glibc
 // and CPython legitimately differ in a float's last bit, e.g. lgamma 863.2319871924054 vs ...055). On x86-64 such a
 // test stays bit-exact. On any other architecture it compares within 1 ulp, so the architecture is still covered,
 // and no per-architecture goldens until there is a CI job for one.

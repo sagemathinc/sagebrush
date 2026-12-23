@@ -30,7 +30,7 @@ const G = "77777777-7777-4777-8777-777777777777"; // allowlisted; an upload outl
 const H = "88888888-8888-4888-8888-888888888888"; // allowlisted; its first registration in D1 fails
 const I = "99999999-9999-4999-8999-999999999999"; // allowlisted; its first enable is held after the account object answers, before D1
 const K = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"; // allowlisted; its first enable is held too, while CoCalc purges it
-const L = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"; // allowlisted; D1 answers held late at the Worker (astra's staging)
+const L = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"; // allowlisted; D1 answers held late at the Worker (the correctness review's staging)
 const M = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"; // allowlisted, never synced; CoCalc deletes it while requests are past their session check
 const N = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"; // allowlisted; registering, never in D1, when CoCalc purges it
 const O = "f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0"; // allowlisted; its purge held while another account reuses its request id
@@ -408,7 +408,7 @@ const docA = "0123456789ab";
   ok(a?.t === "ack" && a.batch.seq === 1 && a.batch.new === 2 && a.batch.head.seq === 1, "a new board's first batch");
   a = await s.ask(batch(docA, 1, [[1, pid(100, X), [], "p1"], [2, pid(300, X), [pid(100, X)], "p2"]]));
   ok(a?.batch?.new === 0 && a.batch.resent[pid(100, X)] === 1 && a.batch.resent[pid(300, X)] === 1, "a resend is acknowledged with its original seq, and stores nothing");
-  // astra's CORR-D81-1 trace: 300_X accepted; a parent 200_X was never sent
+  // the correctness review's CORR-D81-1 trace: 300_X accepted; a parent 200_X was never sent
   a = await s.ask(batch(docA, 1, [[1, pid(400, Y), [pid(200, X)]]]));
   ok(a?.t === "error" && a.code === "order", "a parent that was never accepted is refused, though its id is below the client's newest");
   a = await s.ask(batch(docA, 1, [[3, pid(200, X), []]]));
@@ -746,7 +746,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   s.ws.close();
 }
 
-// ---- daybreak2's slice-2 limits (LIMIT-7FB-1..3)
+// ---- the hardening review's slice-2 limits (LIMIT-7FB-1..3)
 {
   // a dead upload on an otherwise idle account: its reservation ends, and its bytes come back, by the alarm alone
   const before = (await acctA.inspect({}))?.used;
@@ -794,7 +794,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   await new Promise((res) => setTimeout(res, 1200));
 }
 
-// ---- astra's slice-2 findings (CORR-796-1..2)
+// ---- the correctness review's slice-2 findings (CORR-796-1..2)
 {
   // a finalize answered again: the same answer for the same size, a conflict for another
   const r = await acctA.reserve({ account: A, sha256: sha(Buffer.from("fin")), ct_sha256: sha(Buffer.from("fin")), size: 3 });
@@ -810,7 +810,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok((await acctA.inspect({}))?.outbox === 0, "an outbox of 250 is emptied by successive alarms (CORR-796-1)");
 }
 
-// ---- astra's slice-1 interleavings (CORR-321-1..3), with the test's gates in the document object
+// ---- the correctness review's slice-1 interleavings (CORR-321-1..3), with the test's gates in the document object
 {
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const docOf = (doc) => docNs.get(docNs.idFromName(`doc:${hashOf(A)}:${doc}`));
@@ -938,7 +938,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   s2.ws.close();
 }
 
-// ---- astra's b8a77721 residuals (CORR-B8A-1..2)
+// ---- the correctness review's b8a77721 residuals (CORR-B8A-1..2)
 {
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const docOf = (doc) => docNs.get(docNs.idFromName(`doc:${hashOf(A)}:${doc}`));
@@ -978,7 +978,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   await new Promise((r) => setTimeout(r, 60));
   const cR = await q2.ask(batch(docR, 1, [[1, P2, [], "P", [sha(H)]]], { expect_head: { epoch: 1, seq: 0 } }));
   ok(cR?.code === "conflict" && !(await acctA.inspect({ sha256: sha(H) }))?.pins.some((p) => String(p.ref).endsWith(P2)), "(C is refused too, and its own answer drops the pin)");
-  // (B's answer, "yes", is held too, and A's stale "no" is given first: astra's order)
+  // (B's answer, "yes", is held too, and A's stale "no" is given first: the correctness review's order)
   const bP3 = q2.ask(batch(docR, 1, [[1, P2, [], "P", [sha(H)]]]));
   await new Promise((r) => setTimeout(r, 60));
   await dr.open({ name: `accepted:${P2}#1` });
@@ -1062,7 +1062,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   // (a valid batch, a new client's first patch: only the fence can refuse it)
   const fenced = await d1.ask(batch(docS, 1, [[1, pid(500, "clientDSF1"), [], "fenced"]]));
   ok(fenced === null && d1.queue.some((m) => m.t === "revoked"), "a socket whose session is fenced, though still open, can't write: the check on every message refuses it");
-  // astra's race (CORR-D81-7): a redemption answered only after the session is revoked doesn't attach
+  // the correctness review's race (CORR-D81-7): a redemption answered only after the session is revoked doesn't attach
   const s9 = await signIn(A);
   const a9 = await socket(s9);
   await hello(a9, "device-race-0001");
@@ -1318,7 +1318,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok((await signedGet(LIMITS_KEY, `/api/admin/sync-purge/${rid}`)).status === 401, "the status needs the purge key");
 }
 
-// ---- astra's slice-4 findings (CORR-5E2-1..3)
+// ---- the correctness review's slice-4 findings (CORR-5E2-1..3)
 {
   const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
@@ -1422,7 +1422,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
 // ---- the daily inventory: a late commit, whenever it lands (CORR-5E2-2, §9)
 {
   const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
-  // G's account is purged; a put that had sent its last byte commits only now, after the purge (astra's held commit)
+  // G's account is purged; a put that had sent its last byte commits only now, after the purge (the correctness review's held commit)
   const lateG = `s/${hashOf(G).slice(0, 32)}/${"a".repeat(36)}`;
   await bucket.put(lateG, "late");
   // A's account is live again (turned on after its deletion): one of its keys is a holding, one is unknown
@@ -1544,7 +1544,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const reg4 = await rowOf(E);
   ok(latePurge.state === "stale" && ahead.state === "stale" && noGen.status === 400 && reg4?.state === "active" && reg4.generation === 4, "a purge of another generation, older or newer, is stale, and one naming none is refused: the live one is untouched (CORR-3ED-1)");
   ok((await put(seE, Buffer.from("E, generation 4, after the late purge"))).status === 201 && (await acctE.inspect({}))?.used > 0, "and generation 4's storage and writes are untouched");
-  // CORR-02C-1, astra's trace: while generation 4 is being deleted, no newer generation can be made, so
+  // CORR-02C-1, the correctness review's trace: while generation 4 is being deleted, no newer generation can be made, so
   // none can be left behind its deletion; a purge naming a newer one is stale
   await acctE.holdPurge({ on: true });
   ok((await del(seE, E)).status === 202, "(E: Delete my synced data, generation 4, held)");
@@ -1666,7 +1666,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const lastK = await resume(K, 1);
   const regLastK = await rowOf(K);
   ok(lastK.status === 409 && regLastK?.state === "purged" && regLastK.generation === 1 && [401, 403].includes((await put(sk, Buffer.from("K's file"))).status), "the same registration once more, after: D1 stays purged, nothing is taken (the purge signed K out too)");
-  // the guards on late D1 writes, staged with D1 answers held at the Worker (astra's staging of item 11)
+  // the guards on late D1 writes, staged with D1 answers held at the Worker (the correctness review's staging of item 11)
   const gateSet = (name, on) => fetchAt(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
   const sl = await signIn(L);
   const acctL = acctNs.get(acctNs.idFromName("acct:" + hashOf(L)));
@@ -1709,7 +1709,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(nd1.record_pending && nd1.record_calls - nd0.record_calls <= 3 && nd1.record_tries >= nd0.record_tries && nd1.record_calls - nd0.record_calls === nd1.record_tries - nd0.record_tries && nd1.alarm !== null && nd1.alarm >= nd1.record_retry_at - 5, "with no D1 bound, an alarm doesn't re-arm at once: at most a backed-off attempt or two in a second, the alarm at the record's retry: " + JSON.stringify([nd1.record_calls - nd0.record_calls, nd1.record_tries]));
   await acctL.setNoDb({ on: false });
   ok(await until(async () => (await acctL.lifecycle())?.record_pending === false && (await rowOf(L))?.state === "purged"), "once D1 is bound again, the record is written at its next attempt");
-  // CORR-BF3-1 (astra's trace): a self-delete's record fails; the next generation, made in the account
+  // CORR-BF3-1 (the correctness review's trace): a self-delete's record fails; the next generation, made in the account
   // object but never in D1, is purged by CoCalc; the coalesced record then still answers CoCalc's id
   ok((await (await post(sl, "/api/sync/v1/enable", {})).json()).generation === 4, "(L: generation 4)");
   await acctL.setFailRecord({ on: true });
@@ -1866,7 +1866,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const rowN = await rowOf(N);
   ok(stN.status === 200 && stNB.state === "purged" && rowN === null, "CoCalc's status finds it by its receipt: purged, with no row ever made");
   // CORR-B92-1: CoCalc's purge leaves the account deleted for good, storage or none: an enable or a
-  // request already past its session check (astra's probe) is refused when it arrives
+  // request already past its session check (the correctness review's probe) is refused when it arrives
   const sm = await signIn(M);
   const acctM = acctNs.get(acctNs.idFromName("acct:" + hashOf(M)));
   ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: M, request_id: crypto.randomUUID() }))).status === 202, "(CoCalc purges M, which never synced)");
@@ -2186,7 +2186,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(steps[0] === 250 && steps[1] === 50 && steps[2] === 0, "each purge step takes at most 200 of them: " + JSON.stringify(steps));
   await acctW1.holdPurge({ on: false });
   ok(await until(async () => (await rowState(W1)) === "purged"), "and the purge finishes");
-  // (pacing, daybreak2: a full page goes on after 250 ms at the least, so at most 4 steps a second)
+  // (pacing, the hardening review: a full page goes on after 250 ms at the least, so at most 4 steps a second)
   const sw2 = await signIn(W2);
   const acctW2 = acctNs.get(acctNs.idFromName("acct:" + hashOf(W2)));
   ok((await post(sw2, "/api/sync/v1/enable", {})).status === 200 && (await acctW2.seedReservations({ n: 900 })) === 900, "(W2: on, 900 expired reservations)");
@@ -2820,12 +2820,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   k.ws.close();
 }
 
-// ---- astra's narrowed CORR-PR58-1, last: it waits for a whole purge, so it runs after the cases whose clocks a
+// ---- the correctness review's narrowed CORR-PR58-1, last: it waits for a whole purge, so it runs after the cases whose clocks a
 // retention of "days" (seconds here) drives, and can't push them past their windows
 {
   const sp = await signIn(P2);
   const mine = sha("sagebrush-account\n" + P2);
-  // (astra's narrowed CORR-PR58-1: the generation retired and the next turned on while a PUT bound to the old one is
+  // (the correctness review's narrowed CORR-PR58-1: the generation retired and the next turned on while a PUT bound to the old one is
   // past its first check, held just before its allocation: refused there, nothing allocated or stored in the new one)
   const gateP2 = (on) => fetchAt(SITE, `/__test/gate?name=reserve-allocate&on=${on ? 1 : 0}`, { method: "POST" });
   const bytes4 = Buffer.from("bytes of generation 1, late");

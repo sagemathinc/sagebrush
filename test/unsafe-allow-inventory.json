@@ -5,12 +5,12 @@
    "dashu-base": {
     "version": "0.6.1",
     "git": "https://github.com/sagemathinc/dashu",
-    "rev": "64e453aad193604d80e16cd20a812c31ba982735"
+    "rev": "1de1541bb3a741d901e54f03d9fffbd96ce0fb47"
    },
    "dashu-int": {
     "version": "0.6.2",
     "git": "https://github.com/sagemathinc/dashu",
-    "rev": "64e453aad193604d80e16cd20a812c31ba982735"
+    "rev": "1de1541bb3a741d901e54f03d9fffbd96ce0fb47"
    }
   },
   "no_ledger_dep": [
@@ -110,6 +110,12 @@
    "item": "fn dense_axpy_avx2",
    "hash": "9bd049ea46105e1f52d61639a1999441b753031269a3e42ee611903003b7b20c",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-arith (deps: bigint, interrupt, par, wire) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and it reinterprets an i64 slice as u64 / calls an AVX2-compiled copy of a safe kernel, on its own numeric slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/arith/tests/charpoly_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the integer characteristic polynomial's reserved bytes against its live-heap peak). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out. Token-identical (same hash) to the audited allocator in engine/arith/tests/compose_alloc.rs."
   },
   {
    "file": "engine/arith/tests/compose_alloc.rs",

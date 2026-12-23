@@ -72,7 +72,7 @@ export class TestRemoteRelay extends RemoteRelay {
   constructor(ctx: DurableObjectState, env: RelayEnv) {
     super(ctx, env);
     const self = this as unknown as { consume(n: number, l: unknown[]): Promise<void>; queues: Map<WebSocket, unknown> };
-    // (every queue ever made, held here too, so /__waiting can see what a dropped one still retains (astra's B5-RETAIN-1))
+    // (every queue ever made, held here too, so /__waiting can see what a dropped one still retains (the correctness review's B5-RETAIN-1))
     const made = this.madeQueues;
     self.queues = new (class extends Map<WebSocket, unknown> {
       set(k: WebSocket, v: unknown) {
@@ -535,12 +535,12 @@ export default {
     }
     if (url.pathname === "/__control" && req.method === "POST") {
       // (parseControl itself with a table the test gives: the grammar's key order for ops of two fields, which neither
-      // table has yet (grader's A2))
+      // table has yet (the test review's A2))
       const b = (await req.json()) as { text: string; ops: Record<string, string[]> };
       return Response.json({ r: parseControl(b.text, b.ops) });
     }
     if (url.pathname === "/__limits") {
-      // (the tables the relay reads, as it reads them: the op tables, its limits, every receiver's window (grader's H16))
+      // (the tables the relay reads, as it reads them: the op tables, its limits, every receiver's window (the test review's H16))
       return Response.json({ ops: { peer: PEER_OPS, page: PAGE_OPS }, limits: RELAY_LIMITS, caps: RELAY_CAPS, peerWindow: PEER_WINDOW,
         leases: { runner: leaseBytes("runner"), agent: leaseBytes("agent") } });
     }

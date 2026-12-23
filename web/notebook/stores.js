@@ -59,18 +59,21 @@ export function setSaveGate(f) { saveGate = f; }
  * whether it is quarantined or being reset, written by the workspace (design/workspace-durability.md A.3).  A
  * notebook's or its history's write reads it in the write's own transaction, and is refused when it says the
  * workspace is quarantined, or names another workspace than the one the store first found: a store opened
- * before a reset (or in a tab whose page knows nothing of it) can't write into the next workspace (astra's
+ * before a reset (or in a tab whose page knows nothing of it) can't write into the next workspace (the correctness review's
  * CORR-2A4-2).  Every list of notebooks passes it over. */
 export const FENCE = "__sagebrush-workspace__";
 /** A notebook write's scope: with history's stores when this database has them (web/history/tokens.ts; in layer 1 only
  * the tests' databases do, layer 4 upgrades the rest), so its change token is written in the same transaction. */
-export const notebookScope = (db) => (HIST_STORES.every((s) => db.objectStoreNames.contains(s)) ? ["notebooks", ...HIST_STORES] : "notebooks");
+export const notebookScope = (db) => ["notebooks", ...(db.objectStoreNames.contains("pendingHistory") ? ["pendingHistory"] : []),
+  ...(HIST_STORES.every((s) => db.objectStoreNames.contains(s)) ? HIST_STORES : [])];
+const pendingRange = (id, through = Infinity) => IDBKeyRange.bound([id, 0], [id, through]);
 /** Delete a notebook's record, with its history token in the same transaction (web/history/tokens.ts): every delete of
  * a notebook's record goes through here.  Resolves when committed; rejects, nothing deleted, if anything fails. */
 export function deleteNotebookRecord(db, id) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(notebookScope(db), "readwrite");
     tx.objectStore("notebooks").delete(id);
+    if (tx.objectStoreNames.contains("pendingHistory")) tx.objectStore("pendingHistory").delete(pendingRange(id));
     noteToken(tx, { ident: id, rev: 0, kind: "notebook", chain: null }).catch(() => { try { tx.abort(); } catch {} });
     tx.oncomplete = () => resolve(undefined);
     tx.onerror = () => reject(tx.error);
@@ -93,7 +96,7 @@ const admitId = (id) => {
   if (why) throw new TypeError(`stores: ${why}: ${JSON.stringify(String(id).slice(0, 40))}`);
   return id;
 };
-// (the rules, the same for every write (astra's CORR-2A4-2 on 0eefec71): a store is bound to the fence it found
+// (the rules, the same for every write (the correctness review's CORR-2A4-2 on 0eefec71): a store is bound to the fence it found
 // when it loaded, read in the same transaction as the document; a write is allowed only if the fence now is that
 // same workspace and generation, in phase "ok"; a fence that appeared since a store found none, or went since it
 // found one, refuses it.  A fence is never deleted.  Which records the workspace owns is decided by
@@ -121,7 +124,7 @@ const fenceOf = (f) => (f && typeof f.workspace === "string" ? { workspace: f.wo
 // each write.  The write goes only if meta positively says so: the same identity as the fence, nothing
 // quarantined, being reset or purged, and this database not marked blocked (its fence couldn't be written, or a
 // fence of another generation was found there).  Anything else, an error or a denial included, refuses: a store
-// in another copy of this module, another tab, or a page with nothing wired, the same (astra's CORR-2A4-2 and
+// in another copy of this module, another tab, or a page with nothing wired, the same (the correctness review's CORR-2A4-2 and
 // CORR-56C-1 on 56c60932))
 const PRIMARY = "sagebrush-workspace";
 const primaries = new Map();
@@ -158,7 +161,7 @@ const UNREADABLE = "this browser's record of the workspace couldn't be read: rel
 // (an owned write holds the workspace's lock, shared, from its reading of meta until its own transaction has
 // ended: what decides a quarantine, a reset or the fence's publication holds it exclusively (web/workspace/api.ts
 // locked), so none of them falls between the confirming and the write, whether or not its fence could then be
-// written (astra's CORR-2A4-2 on 51106cb6).  `lockHeld`: a caller inside the workspace that holds it already, so
+// written (the correctness review's CORR-2A4-2 on 51106cb6).  `lockHeld`: a caller inside the workspace that holds it already, so
 // as not to wait on itself.  Without Web Locks there is no workspace to order against: as before)
 // A save, a clear or a drop waits for it at most LOCK_WAIT.ms, then is refused, said (BUSY), as the pages give up
 // waiting for it (another tab holding it for good never freezes the editors); a history append waits in its
@@ -174,7 +177,7 @@ export const JOURNAL_TX_HOOK = { beforeTx: undefined };
 // The contract (design/workspace-durability.md A.3b): the appends waiting hold at most HISTORY_BACKLOG.bytes of
 // charge (8 MiB) in at most .entries of them, unconditionally, one entry alone included: an entry larger than
 // that (its JSON text past about 4M characters, more than any board, which is at most 5 MiB) is never kept in
-// TimeTravel, said; its document is saved all the same, a separate write this never touches (daybreak2's
+// TimeTravel, said; its document is saved all the same, a separate write this never touches (the hardening review's
 // LIMIT-C05-1)
 export const HISTORY_BACKLOG = { entries: 1000, bytes: 8 * 2 ** 20 };
 // (bytes charged for each append beside its JSON text: the queue's closure, its promise, the counters)
@@ -186,15 +189,15 @@ export const ENTRY_OVERHEAD = 256;
 // (patchflow's envelopes have `file: undefined`), and non-enumerable ones, which JSON passes over.  Read through
 // property descriptors alone, so no getter or hook ever runs: a getter or a setter, or a function among an
 // object's own values (a toJSON, enumerable or not), or a hole in an array, is refused; the copy is what is
-// measured and written, never the caller's object (astra's CORR-C05-2).  Walked without recursion, each object
+// measured and written, never the caller's object (the correctness review's CORR-C05-2).  Walked without recursion, each object
 // once: met again on the path being walked, a cycle, refused; met again after its walk (shared, in a DAG), its
 // copy and size reused, so the walk is linear in the distinct objects and a DAG is refused before any of it is
-// written once its text would pass `max` (daybreak2's LIMIT-7865-1, astra's CORR-786-1))
+// written once its text would pass `max` (the hardening review's LIMIT-7865-1, the correctness review's CORR-786-1))
 // (one walk's answer: { ok, size, snap }, or why not: too large (it stopped as soon as the text passed `max`, the
-// rest unread, so refusing costs no more than `max`: daybreak2's LIMIT-896-1), or not plain JSON data)
+// rest unread, so refusing costs no more than `max`: the hardening review's LIMIT-896-1), or not plain JSON data)
 const TOO_LARGE = { ok: false, reason: "too-large" }, SHAPE = { ok: false, reason: "shape" };
 // (a string as JSON text, written here rather than by JSON.stringify, so that the text and its measured length come
-// from this one code, and nothing of the page's can run while it is written (astra's CORR-C05-2): ", \\ and the
+// from this one code, and nothing of the page's can run while it is written (the correctness review's CORR-C05-2): ", \\ and the
 // control characters below 0x20 escaped (\\b \\t \\n \\f \\r, else \\u00xx), a lone surrogate as \\udxxx, as
 // well-formed JSON.stringify does; everything else as it is)
 function jsonString(s) {
@@ -218,7 +221,7 @@ const jsonNumber = (n) => String(n);
 // (an inert copy (inertJson's: null-prototype objects, plain arrays, strings, finite numbers, booleans, null) as
 // JSON text, without recursion, by jsonString and jsonNumber: the same text inertJson measured.  A frame per open
 // array or object, walked by index, and the pieces folded into one string every CHUNK of them, so that what it
-// holds beside the text is a few frames and a short list, not an entry per element (daybreak2, on d761fdec))
+// holds beside the text is a few frames and a short list, not an entry per element (the hardening review, on d761fdec))
 function writeJson(v) {
   const CHUNK = 4096;
   let done = "", parts = [];
@@ -262,7 +265,7 @@ function inertWalk(v, max) {
   // (a frame: the object, read a property at a time through its descriptors, never a getter or a direct read:
   // an array by its own "length" descriptor and its indices, an object by its own names; its copy, and its
   // text's length so far, an array's commas and brackets counted from the start, so that one too long is refused
-  // before any of it is read: daybreak2's LIMIT-896-1, astra's on 89685b0c)
+  // before any of it is read: the hardening review's LIMIT-896-1, the correctness review's on 89685b0c)
   const open = (x) => {
     if (Array.isArray(x)) {
       if (Object.getPrototypeOf(x) !== Array.prototype || Object.getOwnPropertyDescriptor(x, "toJSON")) return SHAPE;
@@ -352,7 +355,7 @@ export const HISTORY_STOPPED = "TimeTravel stopped recording in this tab: reload
 const BUSY = "your files are busy (another tab is changing them): not saved yet, tried again with your next change";
 const BUSY_DELETE = "your files are busy (another tab is changing them)";
 // (a deadline: LOCK_WAIT from when it is made, its signal aborted then unless the lock was had first; made when a
-// save, clear or drop is asked for, so the time it spends queued counts too: daybreak2's LIMIT-9D7-1)
+// save, clear or drop is asked for, so the time it spends queued counts too: the hardening review's LIMIT-9D7-1)
 function deadlineOf() {
   const d = { ctl: new AbortController(), granted: false, timer: null };
   d.timer = setTimeout(() => { if (!d.granted) d.ctl.abort(); }, LOCK_WAIT.ms);
@@ -410,25 +413,38 @@ export function ownedByWorkspace(name, id) {
 // (why a write is refused now by the page: its gate)
 const refusal = () => saveGate?.() || null;
 
-function open(name, stores, onVersionChange) {
+function open(name, stores, onVersionChange, version = undefined) {
   return new Promise((resolve) => {
     try {
-      const r = indexedDB.open(name);
-      r.onupgradeneeded = () => { // only when it is created
+      let blocked = false;
+      const r = version === undefined ? indexedDB.open(name) : indexedDB.open(name, version);
+      r.onupgradeneeded = () => {
         for (const [store, opts] of Object.entries(stores)) if (!r.result.objectStoreNames.contains(store)) r.result.createObjectStore(store, opts ?? undefined);
       };
       r.onsuccess = () => {
         const db = r.result;
-        db.onversionchange = () => { db.close(); onVersionChange?.(); };
+        if (blocked) return db.close();
+        // Older notebook databases may already have independent token
+        // stores. Upgrade from their actual version without replacing them.
+        if (stores.pendingHistory && !db.objectStoreNames.contains("pendingHistory")) {
+          db.close();
+          resolve(open(name, stores, onVersionChange, db.version + 1));
+          return;
+        }
+        // (a promise it gives is waited for: what must be in place before another tab's deletion goes on)
+        db.onversionchange = () => {
+          const held = onVersionChange?.(), close = () => db.close();
+          if (held?.then) held.then(close, close); else close();
+        };
         resolve(db);
       };
       r.onerror = () => resolve(null);
-      r.onblocked = () => resolve(null);
+      r.onblocked = () => { blocked = true; resolve(null); };
     } catch { resolve(null); }
   });
 }
 /** @param {string} [name] @param {{ onVersionChange?: () => void }} [opts] */
-export const openDb = (name = "sagebrush", { onVersionChange } = {}) => open(name, { notebooks: { keyPath: "id" }, files: null }, onVersionChange);
+export const openDb = (name = "sagebrush", { onVersionChange } = {}) => open(name, { notebooks: { keyPath: "id" }, files: null, pendingHistory: { keyPath: ["nb", "rev"] } }, onVersionChange);
 /** @param {{ onVersionChange?: () => void }} [opts] */
 export const openHistoryDb = ({ onVersionChange } = {}) => open("sagebrush-history", { history: { keyPath: ["nb", "time"] } }, onVersionChange);
 // "sagebrush-board-history": "history", boards' TimeTravel (web/board/history.ts), by [board id, patch id]: apart from notebooks'.
@@ -473,12 +489,27 @@ export function idb(db, store, mode, f) {
     const r = f(tx.objectStore(store));
     tx.oncomplete = () => resolve(r?.result);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("transaction aborted"));
   });
 }
 
 // A detached journal's recovery and save already hold the workspace lock. Neither the history
 // transaction nor the record write may queue behind an exclusive request waiting for that lock.
 const lockedUpdates = new WeakSet();
+/** `f()` with `stores` (IdbStore and IdbPatchStore instances: a JournalStore and its `patches`, say) writing as if their
+ * caller holds the workspace's lock, for a caller that does hold it (the workspace's own verbs, inside lockedFor): their
+ * saves, T1s and appends then never ask for it again, which would wait on that caller (a deadlock, or BUSY after
+ * LOCK_WAIT).  Await every write's outcome inside `f`: one that runs on after `f` ends asks for the lock as usual.
+ * The stores are let go when `f` settles, whatever it does; one already held by an enclosing heldFor stays held. */
+export async function heldFor(stores, f) {
+  const added = [];
+  for (const s of stores) if (s && !lockedUpdates.has(s)) { lockedUpdates.add(s); added.push(s); }
+  try {
+    return await f();
+  } finally {
+    for (const s of added) lockedUpdates.delete(s);
+  }
+}
 
 const tabId = Math.random().toString(36).slice(2);
 let channel = null;
@@ -491,11 +522,23 @@ function getChannel() {
   return channel;
 }
 
+const retiredConnections = new WeakSet();
 export class IdbStore {
+  /** A save that lands is told to every store of the notebook (subscribe), this page's too, and checked by revision. */
+  get appliesSaves() { return true; }
   /** @param db an IndexedDB database from openDb(); @param id the notebook's id; @param initial its document if it is new;
    * `opts.journal`: the journal's store (web/notebook/journal.js), whose every save carries the journal's {j, hash}
    * and is written only in the phase "journal" (plan-sync-slice2-client r4 §1a, r9 §3.1a's T2) */
-  constructor(db, id, initial = null, opts = {}) { this.db = db; this.id = admitId(id); this.initial = initial; this.journal = !!opts.journal; }
+  constructor(db, id, initial = null, opts = {}) {
+    this.db = db; this.id = admitId(id); this.initial = initial; this.journal = !!opts.journal;
+    /** @type {null | (() => Promise<void>)} */
+    this.onHistoryCommit = null;
+    // An editor may have been handed a pre-workspace connection directly.
+    // Let the schema upgrade proceed and refuse writes from the old editor.
+    if (db?.objectStoreNames && !db.objectStoreNames.contains("pendingHistory") && !db.onversionchange) {
+      db.onversionchange = () => { retiredConnections.add(db); db.close(); };
+    }
+  }
   /** The stored record (undefined if none), the store bound to the fence read with it. */
   async loadRecord() {
     // (the document and the fence it belongs with, read in one transaction: the workspace this store writes into)
@@ -544,6 +587,7 @@ export class IdbStore {
    * record's: the versions its value was merged with (its base's proof). */
   async save(doc, opts = {}) {
     if (!this.db) return "not saved: this browser has no storage";
+    if (retiredConnections.has(this.db)) return "not saved: notebook storage changed, reload this page";
     // (a journal store writes nothing without the journal's word; any other store, nothing with it)
     const jw = opts.journal;
     if (this.journal !== !!jw || (jw && !((jw.keep === true || (Number.isSafeInteger(jw.j) && jw.j >= 0)) && typeof jw.hash === "string" && [undefined, false, true, "too-large"].includes(jw.unjournaled) && (!jw.markOnly || (jw.keep === true && jw.unjournaled === true)) && [jw.at, jw.from].every((a) => a === undefined || (Array.isArray(a) && a.length >= 1 && a.length <= 64 && a.every((t) => typeof t === "string" && t.length <= 200) && typeof jw.proof === "string"))))) return "not saved: this notebook's save didn't come through sync's journal: reload this page";
@@ -579,11 +623,17 @@ export class IdbStore {
           result = { marked: true };
           return;
         }
-        const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, ...plain } = doc;
+        const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...plain } = doc;
         const j = jw?.keep ? get.result?.j ?? 0 : jw?.j;
-        const rec = (jw && (get.result?.j ?? 0) > j) ? null : revise(get.result, { ...plain, id: this.id, updated: Date.now(), ...(jw ? { j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
+        const rec = (jw && (get.result?.j ?? 0) > j) ? null : revise(get.result, { ...plain, id: this.id, updated: Date.now(), ...(!jw && opts.autosaveId ? { historyAutosaveId: opts.autosaveId } : {}), ...(jw ? { j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
         if (!rec) result = { conflict: get.result };
         else {
+          // The record and its full replay input survive or abort together.
+          if (!jw && opts.autosaveId && opts.base) {
+            tx.objectStore("pendingHistory").put({
+              nb: this.id, rev: rec.rev, autosaveId: opts.autosaveId, base: opts.base, doc: rec,
+            });
+          }
           st.put(rec);
           result = { rec };
           // (history's change token, in this transaction (web/history/tokens.ts): with no chain, the router resolves a
@@ -612,6 +662,11 @@ export class IdbStore {
     // workspace.write) reaches the notebook shown here as another tab's would; never the store that saved it)
     // (each on its own: one that throws is said and the rest still told; the save, already committed, still succeeds)
     for (const f of channelSubs) if (f.store !== this) try { f({ from: tabId, id: this.id, doc: out.rec }); } catch (e) { console.warn("notebook store:", e); }
+    // History is a second database. Failure leaves the pending entry for
+    // the next writer without changing the outcome of this record save.
+    if (!jw && opts.autosaveId && this.onHistoryCommit) {
+      try { await this.onHistoryCommit(); } catch (e) { console.warn("history: queued for retry", e); }
+    }
     return { saved: "saved in this browser", rev: out.rec.rev };
   }
   subscribe(f) {
@@ -633,6 +688,7 @@ const releases = globalThis[Symbol.for("sagebrush.historyReleases")] ??= { from:
 function getHistoryChannel() {
   if (!historyChannel && typeof BroadcastChannel === "function") {
     historyChannel = new BroadcastChannel("sagebrush-history");
+    historyChannel.unref?.(); // (Node's and Bun's: a test's process isn't kept alive by it)
     historyChannel.onmessage = (ev) => { if (ev.data?.from !== (ev.data?.acked ? releases.from : tabId)) for (const f of historySubs) f(ev.data); };
   }
   return historyChannel;
@@ -643,6 +699,46 @@ export function tellHistory(id, env) {
   const m = { from: tabId, id, env };
   getHistoryChannel()?.postMessage(m);
   for (const f of historySubs) try { f(m); } catch (e) { console.warn("history:", e); }
+}
+// (TimeTravel's Clear, told in this tab too: a copy of the versions held elsewhere, a sign-out's say, goes with them)
+const clearedHere = new Set();
+/** `f(id)` when a history is cleared, in any tab. Returns off(). */
+export function onHistoryCleared(f) {
+  const g = (m) => { if (m.clear) f(m.id); };
+  getHistoryChannel();
+  historySubs.add(g); clearedHere.add(g);
+  return () => { historySubs.delete(g); clearedHere.delete(g); };
+}
+// A CoCalc project's version is marked, beside its row and in the same transaction, until it is in the project:
+// {nb: UNSAVED + id, time, owner: {project, account}}. Sign-out reads only the marks, which are few, to know what it
+// would delete (#22262). A mark left behind costs a look at the project, never a version.
+const UNSAVED = "unsaved:";
+/** The histories in `db` with a marked version, all their versions with them: [{id, marks: [{time, owner}], envs}]. */
+export function unsavedHistories(db) {
+  return new Promise((ok, no) => {
+    const tx = db.transaction("history", "readonly"), st = tx.objectStore("history"), found = new Map();
+    const marks = st.getAll(IDBKeyRange.bound([UNSAVED, ""], [UNSAVED + "\uffff", ""]));
+    marks.onsuccess = () => {
+      for (const { nb, time, owner } of marks.result) {
+        const id = nb.slice(UNSAVED.length);
+        if (!found.has(id)) {
+          const h = { id, marks: [], envs: [] }, rows = st.getAll(IDBKeyRange.bound([id, ""], [id, "\uffff"]));
+          rows.onsuccess = () => { h.envs = rows.result.map((r) => r.env); };
+          found.set(id, h);
+        }
+        found.get(id).marks.push({ time, owner });
+      }
+    };
+    tx.oncomplete = () => ok([...found.values()]);
+    tx.onabort = () => no(tx.error ?? new Error("the history couldn't be read"));
+  });
+}
+/** unsavedHistories of this browser, over a connection of its own (the page's may be closed by now). */
+export async function readUnsavedHistories() {
+  if (!globalThis.indexedDB) return [];
+  const db = await openHistoryDb();
+  if (!db) throw new Error("the history couldn't be opened");
+  try { return await unsavedHistories(db); } finally { db.close(); }
 }
 /** Debt released by an ack of history `id` (a drop: null): told to every writer sharing the budget, in every
  * tab.  No `env`: never a patch to the history's subscribers.  Wait for this tab's writers. */
@@ -659,6 +755,8 @@ export class IdbPatchStore {
   constructor(db, id, opts = {}) {
     this.db = db; this.id = admitId(id); this.owned = !db || ownedByWorkspace(db.name, id);
     this.journal = opts.journal ?? null; this.t1s = new Map();
+    // (`opts.owner()`: the {project, account} a version made now is to be saved for, null for none: UNSAVED above)
+    this.owner = opts.owner ?? null;
     // (`opts.followPhase`, for a writer whose saves are the same before and after the journal's activation (boards'
     // TimeTravel until 2c-1b, plan-sync-slice2-client r4 §2): its phase is the fence's when it was first read,
     // "journal" or "ok", and stays that: a store bound before the activation is refused after it, as any other)
@@ -685,14 +783,16 @@ export class IdbPatchStore {
     this.stopSaid = true;
     for (const f of refusedSubs) try { f(HISTORY_STOPPED); } catch {}
   }
-  /** A journal store's append's outcome, once its transaction has completed: {j} or {refused}. */
+  /** An append's outcome, once its transaction has ended: a journal store's {j} or {refused}, any other's {kept: true}
+   * or {refused} (the fence, the workspace's word or the database said no, after the append was queued).  Asked for
+   * right after the append returned true: an append refused at once (false), or one whose outcome was already had,
+   * is {refused}. */
   appended(time) {
     const t = this.t1s.get(time);
     return t ? t.p : Promise.resolve({ refused: "that version wasn't kept" });
   }
   // (the promise of an append's outcome, made when it is asked for, settled when its transaction ends)
   expect(time) {
-    if (!this.journal) return null;
     let settle;
     const p = new Promise((ok) => { settle = ok; });
     const t = { p, settle: (v) => { if (this.t1s.get(time) === t) this.t1s.delete(time); settle(v); } };
@@ -700,7 +800,7 @@ export class IdbPatchStore {
     return t;
   }
   // (one queue, in the order they were asked for, for append, clear and drop: none overtakes another, and each
-  // tells the other tabs at its turn, so they hear them in that order too: astra's CORR-511-1)
+  // tells the other tabs at its turn, so they hear them in that order too: the correctness review's CORR-511-1)
   queue(f) {
     const p = (this.appending ?? Promise.resolve()).then(f);
     this.appending = p.catch(() => {});
@@ -713,7 +813,63 @@ export class IdbPatchStore {
     const why = refusal() || (await primaryRefusal(this.db, this.fence)) || fenceRefusal((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence, this.fence, this.phase);
     if (why) throw new Error(`not done: ${why}`);
   }
-  range() { return IDBKeyRange.bound([this.id, ""], [this.id, "\uffff"]); }
+  // Read a single revision at a time. A queue of notebooks with outputs
+  // and attachments can be much larger than the editor's working set.
+  async pending(main, through) {
+    return idb(main, "pendingHistory", "readonly", st => st.get(pendingRange(this.id, through)));
+  }
+  // An opener must observe both the end of replay and the record at
+  // that point in one snapshot. Otherwise a newer save can jump the queue.
+  // Read the full record only when no unprocessed revision remains.
+  pendingOrRecord(main, after) {
+    return new Promise((resolve, reject) => {
+      const tx = main.transaction(["pendingHistory", "notebooks"], "readonly");
+      const range = IDBKeyRange.bound([this.id, after], [this.id, Infinity], true);
+      const next = tx.objectStore("pendingHistory").get(range);
+      let record;
+      next.onsuccess = () => {
+        if (!next.result) record = tx.objectStore("notebooks").get(this.id);
+      };
+      tx.oncomplete = () => resolve({ row: next.result, record: record?.result });
+      tx.onabort = () => reject(tx.error ?? new Error("history snapshot stopped"));
+    });
+  }
+  // A crash after the history commit leaves an already-kept id. Delete
+  // only the same entry: a recreated notebook can reuse a revision.
+  async acknowledge(main, entry) {
+    await new Promise((resolve, reject) => {
+      const tx = main.transaction("pendingHistory", "readwrite");
+      const st = tx.objectStore("pendingHistory"), key = [this.id, entry.rev], r = st.get(key);
+      r.onsuccess = () => { if (r.result?.autosaveId === entry.autosaveId) st.delete(key); };
+      tx.oncomplete = () => resolve(undefined);
+      tx.onabort = () => reject(tx.error ?? new Error("history acknowledgement stopped"));
+    });
+  }
+  range(id = this.id) { return IDBKeyRange.bound([id, ""], [id, "\uffff"]); }
+  /** The versions in `ids` (a Set) are in the project: their marks go (after any append still queued). */
+  saved(ids) {
+    if (!this.db || !this.owner) return;
+    this.queue(() => idb(this.db, "history", "readwrite", (st) => {
+      const r = st.getAllKeys(this.range(UNSAVED + this.id));
+      r.onsuccess = () => { for (const k of r.result) if (ids.has(k[1])) st.delete(k); };
+    })).catch(() => {});
+  }
+  /** The latest version's id stored here (any tab's; the journal's own patches, which aren't versions, passed
+   * over), or null (S6: the state before an agent's change, not kept again when it is that version's). */
+  async latestVersionTime() {
+    if (!this.db) return null;
+    return new Promise((ok) => {
+      const r = this.db.transaction("history", "readonly").objectStore("history").openCursor(this.range(), "prev");
+      r.onsuccess = () => { const c = r.result; if (!c) return ok(null); if (c.value?.env?.meta?.journal) return c.continue(); ok(c.value?.time ?? null); };
+      r.onerror = () => ok(null);
+    });
+  }
+  /** Whether the patch `time` is stored here (S6: a classic append's outcome, read back once `appending` settles: its
+   * write is refused, by the fence or the workspace, without an answer). */
+  async has(time) {
+    if (!this.db) return false;
+    return (await idb(this.db, "history", "readonly", (st) => st.getKey([this.id, time])).catch(() => undefined)) !== undefined;
+  }
   async loadInitial() {
     // (the rows and the fence they belong with, in one transaction)
     const both = this.db ? await new Promise((ok, no) => {
@@ -725,7 +881,7 @@ export class IdbPatchStore {
     const rows = both.rows ?? [];
     return { patches: rows.map((r) => r.env), hasMore: false };
   }
-  append(env) {
+  append(env, earliest = "") {
     // (not while the page refuses saves, nor when the fence says no, checked in the write's own transaction)
     if (!this.db || (this.owned && refusal())) return false;
     // (a journal store's: one at a time per version)
@@ -734,7 +890,7 @@ export class IdbPatchStore {
     // (kept while it waits as its JSON text alone, made now: what is charged is what is held, however the caller
     // changes the envelope later, and whatever its shape; parsed only at its turn.  Plain JSON data only: one
     // that isn't (a buffer, a Map, a class's object) would be kept as something else, or cost more than its
-    // text: refused.  daybreak2's LIMIT-9D7-2 and LIMIT-5B7-1)
+    // text: refused.  the hardening review's LIMIT-9D7-2 and LIMIT-5B7-1)
     // (its text's length known first, without writing it: no larger than what the backlog can still take; said,
     // as too large for TimeTravel at all, or as the files being busy)
     const alone = Math.floor((HISTORY_BACKLOG.bytes - ENTRY_OVERHEAD) / 2);
@@ -752,11 +908,11 @@ export class IdbPatchStore {
     }
     // (the copy written, which no hook can change; its text as long as measured, or not kept)
     // (the copy written by this module's own writer, not JSON.stringify, so that no hook can run, whatever was put
-    // on a prototype while it was read, and the text is what was measured (astra's CORR-C05-2); the prototypes'
+    // on a prototype while it was read, and the text is what was measured (the correctness review's CORR-C05-2); the prototypes'
     // check before the walk stays as a defence)
     const text = writeJson(inert.snap);
     if (text.length !== inert.size) return false;
-    const time = env.time, intent = this.intent;
+    const time = env.time, intent = this.intent, owner = this.owner?.() ?? null;
     env = undefined;
     let size = 0;
     if (this.owned) {
@@ -769,7 +925,7 @@ export class IdbPatchStore {
       backlog.bytes += size;
     }
     // (a journal store's: its outcome expected only once it is admitted, so every refusal before is said by the
-    // return alone, and nothing waits on an outcome that never comes (daybreak3's LIMIT-208-DAYBREAK3-1)); its T1
+    // return alone, and nothing waits on an outcome that never comes (the hardening review's LIMIT-208, item 1)); its T1
     // in journalTx, with the save's intent ({srev, value}, journal.js: set by the store for the one append a save makes)
     if (this.journal) {
       const t1 = this.expect(time);
@@ -783,30 +939,59 @@ export class IdbPatchStore {
       return true;
     }
     // (in order, each after the workspace's word on it, for an owned record, the word and the write in one hold
-    // of the workspace's lock)
+    // of the workspace's lock (held already by a caller inside heldFor); its outcome settled when its transaction
+    // ends: {kept: true} once the row is written, else {refused}, never left waiting)
+    const t = this.expect(time);
     this.queue(async () => {
       const env = JSON.parse(text);
-      getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
       if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
-      await underLock(!this.owned, async () => {
-      if (this.owned && (await primaryRefusal(this.db, this.fence))) return;
+      await underLock(!this.owned || lockedUpdates.has(this), async () => {
+      const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
+      if (why) { t.settle({ refused: why }); return; }
       await new Promise((ok) => {
         const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
+        let out = null;
         f.onsuccess = () => {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
-          if (this.owned && fenceRefusal(f.result?.fence, this.fence, this.phase)) return this.stopped(f.result?.fence);
-          st.put({ nb: this.id, time: env.time, env });
+          const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
+          if (refused) { out = { refused }; return this.stopped(f.result?.fence); }
+          const put = () => {
+            st.put({ nb: this.id, time: env.time, env });
+            if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
+            out = { kept: true };
+          };
+          // The ready editor and a loader can both offer this save before
+          // either hears a broadcast. Claim it inside the append transaction.
+          const id = env.meta?.autosaveId;
+          if (!id || typeof id !== "string") return put();
+          // A generated save cannot precede its creation clock, even
+          // when another writer advanced it to follow a later parent.
+          // Older callers provide no lower bound, so check the full range.
+          const range = IDBKeyRange.bound([this.id, earliest], [this.id, "\uffff"]);
+          const r = st.openCursor(range, "prev");
+          r.onsuccess = () => {
+            const c = r.result;
+            if (!c) return put();
+            if (c.value.env?.meta?.autosaveId === id) out = { duplicate: c.value.env };
+            else c.continue();
+          };
         };
-        tx.oncomplete = () => ok(undefined);
-        tx.onerror = () => { console.warn("history:", tx.error); ok(undefined); };
+        tx.oncomplete = () => {
+          t.settle(out ?? { refused: "that version wasn't kept" });
+          ok(undefined);
+          // A subscriber can immediately base its next edit on this patch.
+          if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
+        };
+        tx.onabort = () => { t.settle({ refused: `not kept: ${tx.error?.message ?? "the write was stopped"}` }); ok(undefined); };
+        tx.onerror = () => { console.warn("history:", tx.error); };
       });
       });
-    }).catch((e) => console.warn("history:", e)).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
+    }).catch((e) => { t.settle({ refused: `not kept: ${e?.message ?? e}` }); console.warn("history:", e); }).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
     return true;
   }
   /** A journal store's write (T1: an append's, or a pending value's, web/notebook/journal.js): `fn(st)` in a history
    * transaction of its own, after the workspace's word, the two in one hold of the workspace's lock, and only if the
-   * fence, read in that same transaction, is this store's in the phase "journal" (daybreak3's CORR-208-DAYBREAK3-2).
+   * fence, read in that same transaction, is this store's in the phase "journal" (the hardening review's CORR-208, item 2).
    * Resolves `fn`'s outcome once the transaction has committed ({j}), or {refused}/{conflict} with nothing written. */
   async journalTx(fn) {
     if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
@@ -865,11 +1050,11 @@ export class IdbPatchStore {
   }
   // (in the queue, in the order asked for; its deadline from when it was asked: refused once it passes, even
   // while still queued behind appends waiting for the lock, and its turn then does nothing, so it can never
-  // delete afterwards: daybreak2's LIMIT-9D7-1)
+  // delete afterwards: the hardening review's LIMIT-9D7-1)
   deleteQueued(opts, tell, dropping = false) {
-    // (a journal store's history is cleared or dropped only by the notebook's writer here (daybreak3): a read-only tab's
+    // (a journal store's history is cleared or dropped only by the notebook's writer here (the hardening review): a read-only tab's
     // never, whatever its page does)
-    // (asked when it is asked for, and again at its turn in the queue: it may have changed meanwhile (daybreak3's P2))
+    // (asked when it is asked for, and again at its turn in the queue: it may have changed meanwhile (the hardening review's P2))
     const notWriter = () => this.journal && (this.mutateOK ?? this.writerOK)?.() === false;
     const NOT = "not done: this notebook is open for editing in another tab of this browser";
     if (notWriter()) return Promise.reject(new Error(NOT));
@@ -879,7 +1064,11 @@ export class IdbPatchStore {
       if (d?.ctl.signal.aborted) return;
       if (notWriter()) throw new Error(NOT);
       const released = await this.deleteAllowed(opts, d ?? false, dropping);
-      if (tell) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, clear: true });
+      if (tell) {
+        const m = { from: tabId, id: this.id, clear: true };
+        getHistoryChannel()?.postMessage(m);
+        for (const f of clearedHere) f(m);
+      }
       return released;
     }).then(async (released) => {
       // (after commit, outside the lock and the queue: a rebuilding history can itself await the queue)
@@ -911,6 +1100,7 @@ export class IdbPatchStore {
         refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
         if (refused) return;
         st.delete(this.range());
+        st.delete(this.range(UNSAVED + this.id));
         // (a journal store's drop takes the document's journal rows with it, charges and all, or nothing goes; a clear
         // keeps them: its jseq only ever rises)
         if (this.journal && dropping) this.journal.drop(st).then((freed) => { released = freed; }, (e) => {
@@ -919,7 +1109,7 @@ export class IdbPatchStore {
         });
       };
       tx.oncomplete = () => ok(refused);
-      // (stopped: nothing of it done, said (daybreak3's CORR-208-DAYBREAK3-3))
+      // (stopped: nothing of it done, said (the hardening review's CORR-208, item 3))
       tx.onabort = () => ok(refused ?? `the deletion was stopped (${tx.error?.message ?? "aborted"})`);
       tx.onerror = () => {};
     });

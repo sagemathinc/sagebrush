@@ -182,7 +182,7 @@ def manifest_cases():
 
 
 def membership_cases():
-    # astra2's a/b/k: a batch registers a and b but deletes k's entry, k's hash in the seed baseline: the count is unchanged, k is named
+    # the correctness review's a/b/k: a batch registers a and b but deletes k's entry, k's hash in the seed baseline: the count is unchanged, k is named
     r = Repo()
     try:
         ok(r.sweep() == [], "the fixture is clean at M: %s" % r.sweep())
@@ -495,7 +495,7 @@ def apply_cases():
 
 
 def after_m_cases():
-    # an entry registered after M is no batch's item: its disposition is needed at once (daybreak2, #181)
+    # an entry registered after M is no batch's item: its disposition is needed at once (the hardening review, #181)
     import contextlib
     import io
     r = Repo()

@@ -1906,7 +1906,7 @@ pub(crate) mod tests {
         lattice(b, f, &m, &lifted, &mut 0).map(|o| o.map(|fs| fs.len()))
     }
 
-    /// The VM rows deferred from rank-3 PR 2 to PR 4 (delta 1 r2; astra2's
+    /// The VM rows deferred from rank-3 PR 2 to PR 4 (delta 1 r2; the correctness review's
     /// requirement 4): `cargo test --release -p sagebrush-poly --lib --
     /// --ignored vm_` on the VM.
     #[test]

@@ -36,8 +36,9 @@ const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebugge
 await new Promise((r) => (ws.onopen = r));
 let n = 0; const waiting = new Map(); const errors = []; const consoleLines = [];
 let servedWorker = 0;
+let onTrace = null, traceEnded = null; // (readTimes': the trace's events, and its end)
 const chunk = process.env.CHUNK ? readFileSync(process.env.CHUNK) : null, chunkWorker = process.env.CHUNK_WORKER ? readFileSync(process.env.CHUNK_WORKER) : null;
-// (r2c "identity", grader's P-5: the reference is b00fb43f's chunk and worker as campaign 3 shipped them (its
+// (r2c "identity", the test review's P-5: the reference is b00fb43f's chunk and worker as campaign 3 shipped them (its
 // SHIPPED.sha256), kept beside this test and pinned here; served in place of the built ones while `serve.ref` is set)
 const REF_DIR = join(dirname(fileURLToPath(import.meta.url)), "export-ref-b00fb43f");
 const REF_SHA = { chunk: "052bce74768979feaf9f95210a014bb9367036b90d5dbd5384018ca0b94fd278", worker: "bb991e310357b21d5f4b14859964887aab5433dab330b7f46e5aa5be98ea7d1d" };
@@ -46,6 +47,8 @@ let REF = null;
 ws.onmessage = (ev) => {
   const m = JSON.parse(ev.data);
   if (m.id && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); w.ok(m.result ?? m.error); }
+  if (m.method === "Tracing.dataCollected") onTrace?.(m.params.value);
+  if (m.method === "Tracing.tracingComplete") traceEnded?.();
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   if (m.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
   if (m.method === "Runtime.consoleAPICalled") consoleLines.push(m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
@@ -91,7 +94,7 @@ let checks = 0;
 const check = (ok, what) => { checks++; console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) fails.push(what); };
 
 const W = "window.sagebrush?.workspace";
-/** The no-OPFS refusal, word for word (r2c P-8, @sagebrush's condition). */
+/** The no-OPFS refusal, word for word (r2c P-8, the coordinator's condition). */
 const NO_OPFS = "This workspace is too large to export in this browser without its file storage. Use a browser with file storage (Chrome, Edge) or the desktop app. Nothing was saved.";
 const S = "document.querySelector('#wssidebar')";
 const P = "document.querySelector('.sbfprev')";
@@ -123,20 +126,59 @@ const openFiles = async () => {
 // which 1.5 times passed and this fails; CI's slow runners: 210 ms against 244)
 const readBound = (plain) => Math.max(plain, 50) + 50;
 // (the long tasks over 50 ms of the last export, each inside a record's read (a capture) or not)
+const PROBE = `probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); if (what === "capture") performance.mark("sb-read:" + edge); }, readHeld: (p) => { performance.mark("sb-read:path:" + p); }`;
 const ATTRIBUTE = `(() => { const iv = [], open = {}; for (const [w, e, t] of window.__probe) { if (w !== "capture") continue; if (e === 0) open.c = t; else if (open.c !== undefined) { iv.push([open.c, t]); delete open.c; } } const out = [], inside = []; for (const [s, d] of window.__tasks) { if (d <= 50 || (window.__handT && s >= window.__handT)) continue; (iv.some(([a, b]) => s >= a - 1 && s + d <= b + 1) ? inside : out).push(Math.round(d)); } return { inside, outside: out }; })()`;
-// (the two timing checks of a near-cap export (no task of the export's own over 50 ms; each record's read within its
-// plain read's bound) are one sample each, and a host's hiccup during the export (an outlier GC, a busy neighbour) can
-// fail either with nothing of the export's in it: CI, a near-cap read of 274 ms against a 146 ms plain read, and a 67 ms
-// task beside it, on a slowed runner (run 47959714377); a wide read of 223 against 171 (run 47963710804); healthy runs
-// show the export's reads at or under the plain read.  So a measurement that fails either is taken once more, plain
-// reads and export both, and only the second decides: an export that adds work (an extra copy in a read: 252 ms against
-// 158) fails both times)
+/** Each document read plainly `times` times, one after another, as the export's capture reads it; its longest task and,
+ * by its marks, its CPU time in the round's trace. */
+const readPlainly = async (paths, times, watch) => {
+  for (let k = 0; k < times; k++) for (const p of paths) {
+    await ev(watch);
+    await ev(`(async () => { performance.mark("sb-plain:0"); await ${W}.read(${JSON.stringify(p)}); performance.mark("sb-plain:path:" + ${JSON.stringify(p)}); performance.mark("sb-plain:1"); return 1; })()`);
+    await sleep(300);
+    console.log("(evidence: a plain read of " + p + ": the longest task " + Math.round(await ev(`window.__long`)) + " ms)");
+  }
+};
+/** The CPU time of the page's main thread in each read, from a trace of f's marks (their thread clock, `tts`): `plain`,
+ * by document, and `reads`, the export's in order.  Not the wall clock's: a busy machine makes a read wait, and only
+ * work done in the read, a copy too, takes CPU time. */
+async function readTimes(f) {
+  const events = [];
+  onTrace = (e) => events.push(...e);
+  await send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["blink.user_timing"] } });
+  let r;
+  try { r = await f(); } finally { const end = new Promise((ok, no) => { traceEnded = ok; setTimeout(() => no(new Error("the trace's end never came")), 60_000).unref(); }); await send("Tracing.end"); await end; onTrace = null; }
+  return { ...r, ...readsOf(events) };
+}
+function readsOf(events) {
+  const plain = {}, reads = [], open = {};
+  for (const e of events.filter((e) => /^sb-(read|plain):/.test(e.name)).sort((a, b) => a.ts - b.ts)) {
+    const [, kind, what] = /^sb-(read|plain):(0|1|path:.*)$/s.exec(e.name);
+    if (!Number.isFinite(e.tts)) throw new Error("a mark without its thread's clock: " + JSON.stringify(e).slice(0, 200));
+    if (what === "0") open[kind] = { t: e.tts, p: "" };
+    else if (what !== "1") { if (open[kind]) open[kind].p = what.slice(5); }
+    else if (open[kind]) { const x = { p: open[kind].p, d: Math.round((e.tts - open[kind].t) / 1000) }; delete open[kind]; if (kind === "read") reads.push(x); else (plain[x.p] ??= []).push(x.d); }
+  }
+  return { plain, reads };
+}
+// (the two timing checks of a near-cap export, no task of the export's own over 50 ms and each record's read within its
+// plain read's bound, are single samples on a shared machine, whose speed changes within seconds. CI's master runs show
+// the same code reading in 150 ms or in 235, and a plain read taken in a fast phase against an export in a slow one
+// failed twice in a row (178 ms plain, 236 in the export: run 51249414934).  So a measurement over a bound is taken
+// again, plain reads and export both, up to ROUNDS in all.  A read is measured in CPU time (readTimes): by the wall clock,
+// one read of the export stayed 3 times slower than the others in every round of a loaded machine.  What the
+// machine still adds (cold caches, a shared core) the minima take out: each read of the
+// export by its own fastest round (a busy machine spoils a different read each time) against the fastest read of the SAME
+// document: its plain reads (two before the export and one after it, in each round) and the export's other reads of it.
+// The machine only adds time, so the minima approach the code's own cost; an extra copy in a read is in every round and
+// stays in that read's minimum (252 ms against 158).  A slower document can't lend its bound to a faster one (a notebook
+// read in 106 ms beside a board in 210), and one slow plain read can't excuse a copy, in the first round either.  A task
+// of the export's own must be absent from one round)
 // (the measurement again is cold: the page reloaded first, so no cache in its memory survives, whatever its key; then
 // each fixture removed and made again, a new record and revision, from its own content with every large string (1000
-// characters or more: a picture's data URL, an output's text) changed in its last character, the same size and kind,
+// characters or more: a picture's data URL, an output's text) changed in its last character (another one in each round), the same size and kind,
 // so no cache keyed by content survives either (Codex #6212 r1, 1; final round, 1). A warm one would hide a first
 // export's stall. And an export measured again that stops proves nothing: it fails, naming the stop (Codex #6212 r1, 2))
-const BUMP = `const bump = (v) => typeof v === "string" ? (v.length >= 1000 ? v.slice(0, -1) + (v.endsWith("A") ? "B" : "A") : v) : Array.isArray(v) ? v.map(bump) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bump(x)])) : v;`;
+const BUMP = `const bump = (v) => typeof v === "string" ? (v.length >= 1000 ? v.slice(0, -1) + "ABCDEFGH"[("ABCDEFGH".indexOf(v.at(-1)) + 1) % 8] : v) : Array.isArray(v) ? v.map(bump) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bump(x)])) : v;`;
 const renew = async (paths) => {
   await go(base);
   if (!(await until(`!!${W}`, 90000))) throw new Error("the page's workspace never came back after the reload before measuring again");
@@ -150,10 +192,77 @@ const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.s
   const got = stoppedAgain({ stopped: (panel + "The export stopped: /Wide.board.json is larger than 1 bytes. Nothing was saved.Export again CloseSyncCan't check sync right nowLearn more about storage").slice(-600) })[0];
   check(/is larger than 1 bytes\. Nothing was saved\./.test(got), "an export measured again that stops is named with its reason, not the panel's first lines (#6521): " + got);
 }
-async function measuredTwice(label, first, again) {
-  if (first.outside.length === 0 && first.inside.every((d) => d <= readBound(first.plain))) return first;
-  console.log("(" + label + ": over a timing bound once, " + JSON.stringify(first.inside) + " inside the reads against " + readBound(first.plain) + " ms, " + JSON.stringify(first.outside) + " elsewhere: measured again)");
-  return again();
+const ROUNDS = 6;
+/** The rounds' result.  A round: `plain`, each document's plain reads ({path: [ms]}); `reads`, the export's reads in order
+ * ({p, d}); `outside`, its own tasks.  The result: `inside`, each read's fastest round; `bounds`, by document; `over`, the
+ * reads over theirs; `outside`, the fewest own tasks. */
+function bestOf(rounds) {
+  const last = rounds.at(-1), order = (r) => JSON.stringify(r.reads.map((x) => x.p));
+  // (the same export reads the same records in the same order; if a round didn't, reads can't be matched up)
+  const odd = rounds.findIndex((r) => order(r) !== order(rounds[0]));
+  if (odd > 0) return { ...last, inside: [], bounds: {}, over: [], outside: ["(round " + (odd + 1) + " read " + order(rounds[odd]) + ", the first " + order(rounds[0]) + ")"] };
+  const reads = rounds[0].reads.map(({ p }, i) => ({ p, d: Math.min(...rounds.map((r) => r.reads[i].d)) }));
+  const bounds = {};
+  for (const { p, d } of reads) if (d > 50 || last.plain[p]?.length) bounds[p] ??= readBound(Math.min(...rounds.flatMap((r) => r.plain[p] ?? []), ...reads.filter((x) => x.p === p).map((x) => x.d)));
+  const own = rounds.reduce((a, b) => (b.outside.length < a.outside.length ? b : a));
+  // (the small documents beside them aren't measured, unless one takes long: with no plain read to compare it, it is over)
+  const counts = (x) => x.d > 50 || !!last.plain[x.p]?.length;
+  const over = reads.filter((x) => counts(x) && (x.d > bounds[x.p] || !last.plain[x.p]?.length));
+  // (no read seen is no pass: the documents read plainly are the export's, so each was read in it, and there are some)
+  const plain = Object.keys(last.plain), unread = plain.length ? plain.filter((p) => !reads.some((x) => x.p === p)) : ["(any)"];
+  over.push(...unread.map((p) => ({ p, d: "no read of it seen" })));
+  return { ...last, inside: reads.filter(counts), bounds, over, outside: own.outside };
+}
+const withinBounds = (m) => m.outside.length === 0 && m.over.length === 0;
+async function measured(label, first, again) {
+  const rounds = [first];
+  if (first.stopped) return { ...first, bounds: {}, over: [] };
+  let m = bestOf(rounds);
+  while (!withinBounds(m) && rounds.length < ROUNDS) {
+    if (label) console.log("(" + label + ": over a timing bound after " + rounds.length + " of at most " + ROUNDS + " rounds, " + JSON.stringify(m.inside) + " inside the reads against " + JSON.stringify(m.bounds) + " ms, " + JSON.stringify(m.outside) + " elsewhere: measured again)");
+    const next = await again(rounds.length);
+    if (next.stopped) return { ...next, bounds: {}, over: [] };
+    rounds.push(next);
+    m = bestOf(rounds);
+  }
+  return m;
+}
+{
+  // (the rule on fixed numbers, no clock.  plain: one document's plain reads or [notebook's, board's]; reads: the
+  // export's, notebook and board in turn, or one document's; fewer rounds than ROUNDS come round again)
+  const play = async (...rounds) => { let n = 0; const m = await measured("", rounds[0], async () => rounds[++n % rounds.length]); return { ok: withinBounds(m), n: n + 1, over: m.over, outside: m.outside }; };
+  const two = (nb, bd, reads, outside = []) => ({ plain: { nb: [nb].flat(), bd: [bd].flat() }, reads: reads.map((d, i) => ({ p: i % 2 ? "bd" : "nb", d })), outside });
+  const x = (plain, reads, outside = []) => ({ plain: { nb: [plain].flat() }, reads: reads.map((d) => ({ p: "nb", d })), outside });
+  const says = (name, r, ok, n) => check(r.ok === ok && r.n === n, "rounds: " + name + ": " + JSON.stringify(r));
+  says("a slow phase of the machine that spoils other reads in the second round passes", await play(two(297, 297, [187, 227, 156, 233], [56]), two(178, 178, [236, 130, 201, 131])), true, 2);
+  says("a busy machine's spikes, on another read each round, pass", await play(two(92, 92, [67, 93, 268, 81]), two(71, 71, [178, 72, 63, 311])), true, 2);
+  says("an extra copy in every read fails, one slow plain read or not", await play(x(158, [252, 250]), x(160, [255, 259]), x(290, [310, 300]), x(162, [251, 253])), false, ROUNDS);
+  says("an extra copy in every read fails, the first round's first plain read slow", await play(x([290, 158, 161], [252, 250]), x(160, [255, 259]), x(159, [310, 300]), x(162, [251, 253])), false, ROUNDS);
+  says("an extra copy in one read only fails", await play(x(158, [150, 252]), x(160, [152, 255]), x(290, [160, 310]), x(162, [149, 251])), false, ROUNDS);
+  says("an extra copy in one read only fails, the slow round first", await play(x(290, [160, 310]), x(158, [150, 252]), x(160, [152, 255]), x(162, [149, 251])), false, ROUNDS);
+  const nbOnly = () => two(106, 210, [224, 205, 224, 207]);
+  says("an extra copy in the notebook's reads fails beside a slower board", await play(nbOnly(), nbOnly(), nbOnly(), nbOnly()), false, ROUNDS);
+  says("a board slower than the notebook, both read as plainly, passes at once", await play(two(106, 210, [104, 205, 110, 207])), true, 1);
+  const own = () => x(170, [160], [64]);
+  says("a task of the export's own in every round fails", await play(own(), own(), own(), own()), false, ROUNDS);
+  says("a long read of a document never read plainly fails", await play(...Array.from({ length: ROUNDS }, () => ({ plain: {}, reads: [{ p: "nb", d: 90 }], outside: [] }))), false, ROUNDS);
+  says("a round whose reads weren't seen fails", await play(x(100, [])), false, ROUNDS);
+  says("a round with no read seen at all fails", await play({ plain: {}, reads: [], outside: [] }), false, ROUNDS);
+  const other = await play(x(100, [153, 89]), x(100, [90]), x(100, [90, 80]), x(100, [80, 80]));
+  says("a round that read another number of records fails", other, false, ROUNDS);
+  check(/^\(round 2 read \["nb"\], the first \["nb","nb"\]\)$/.test(other.outside[0]), "rounds: …and the round is named: " + other.outside[0]);
+}
+{
+  // (the reads of a trace: CPU time between each one's marks, whatever the wall clock says; another mark is no read)
+  const e = (name, ts, tts) => ({ name, ts: ts * 1000, tts: tts * 1000 });
+  const got = readsOf([e("sb-read:1", 900, 330), e("sb-plain:0", 0, 0), e("sb-plain:path:/a", 300, 70), e("sb-plain:1", 301, 71), e("app", 350, 90), e("sb-read:0", 400, 100), e("sb-read:path:/a", 800, 180), e("sb-plain:1", 950, 340)]);
+  check(JSON.stringify(got) === '{"plain":{"/a":[71]},"reads":[{"p":"/a","d":230}]}', "reads: the CPU time between a read's marks: " + JSON.stringify(got));
+}
+{
+  // (the rounds' contents all different, whatever the first's last character)
+  const bump = new Function(BUMP + " return bump;")();
+  const same = [..."ABCDEFGHZ=\n"].filter((c) => { const all = ["x".repeat(999) + c]; while (all.length < ROUNDS) all.push(bump(all.at(-1))); return new Set(all).size !== ROUNDS || all.some((v) => v.length !== 1000); });
+  check(same.length === 0, "rounds: every round's fixture has a content of its own: " + JSON.stringify(same));
 }
 const hooks = (extra = "") => ev(`(() => { window.__exp = null; window.__handT = 0; window.__SB_EXPORT_TEST__ = { noPicker: true, onHand: (blob, name, then) => { window.__handT = performance.now(); window.__exp = { blob, name, then }; }, stats: {}, ${extra} }; return 1; })()`);
 /** The handoff's cleanup let run (the test has read the archive), then its end awaited: no export's lock left. */
@@ -573,7 +682,7 @@ try {
   });
 
   await scenario("zipnames", async () => {
-    // (EXPORT-ZIPNAME-1, astra's evidence: workspace names a .zip can't hold safely, a file's backslash-parent name
+    // (EXPORT-ZIPNAME-1, the correctness review's evidence: workspace names a .zip can't hold safely, a file's backslash-parent name
     // last in path order and a folder's colon; the export refuses as a whole, naming them, before any body is read
     // (preflight's capture and the writer's alike), and hands nothing over)
     await ev(`(async () => { await ${W}.create("/zz/..\\\\..\\\\outside.txt", { content: "SEC probe" }); await ${W}.mkdir("/bad:dir"); return 1; })()`);
@@ -584,7 +693,7 @@ try {
     const reads = await ev(`window.__bodyReads`);
     check(listed && !!r.stopped && /2 files' names can't go safely into a \.zip/.test(r.stopped) && r.stopped.includes("bad:dir") && r.stopped.includes("zz/..\\..\\outside.txt") && /Rename them, then export again/.test(r.stopped), "unsafe names (a backslash parent, last in path order; a folder's colon): the export refuses, naming both: " + (r.stopped ?? "not stopped").slice(-400));
     check(reads === 0 && !(await ev(`!!window.__exp`)), "…before any body is read (" + reads + " reads), and nothing is handed over");
-    // (daybreak3's and astra's TOCTOU-1: an entry made after preflight's name check, as a sync or another tab could, an
+    // (the hardening review's and the correctness review's TOCTOU-1: an entry made after preflight's name check, as a sync or another tab could, an
     // unsafe notebook last in path order: the measuring pass reads the checked entries' spool, never the live workspace,
     // so it is never measured; the tree check at the end stops the export, and nothing is handed over)
     await ev(`(async () => { await ${W}.rename("/zz/..\\\\..\\\\outside.txt", "/zz/early.txt"); await ${W}.rename("/bad:dir", "/bad-early"); return 1; })()`);
@@ -636,7 +745,7 @@ try {
     check((await lastAt()) === before, "…and the status line is unchanged");
   });
 
-  // ---- astra's E1 code review R1: one export at a time in a tab.  (a) the Storage panel closed and opened again while
+  // ---- the correctness review's E1 code review R1: one export at a time in a tab.  (a) the Storage panel closed and opened again while
   // an export is written: that export is cancelled, and a second Export meanwhile is refused in words; (b) Export
   // again's export running, the panel's own Export button is refused in words.  Every archive made is a valid one.
   // (Held between members by the test, so the second Export lands while the first owns the page's export state)
@@ -718,7 +827,7 @@ try {
     check(await until(`!!window.__bp`, 30000), "own e: an export is past the page's own saves, before preflight");
     await ev(`(() => { ${P}.sbClose(); window.__bp?.(); return 1; })()`);
     check(await settledFree(), "own e: the panel closed before preflight: the export ends, no owner, no lock, no scratch file left");
-    // (f) closed while the save picker is open, its AbortError coming after the close (astra3's R1a): back at Ready the
+    // (f) closed while the save picker is open, its AbortError coming after the close (the correctness review's R1a): back at Ready the
     // export is cancelled, never left waiting on a panel no one can see
     await ev(`(() => { window.__realPicker ??= window.showSaveFilePicker; window.__pickerNo = null; window.showSaveFilePicker = () => new Promise((_, no) => { window.__pickerNo = () => no(new DOMException("The user aborted a request.", "AbortError")); }); window.__exp = null; window.__SB_EXPORT_TEST__ = { stats: {} }; return 1; })()`);
     await startFlow();
@@ -738,7 +847,7 @@ try {
     await handed();
   });
 
-  // ---- astra's E1 code review R2: the OPFS handoff failing before the download starts: the export stops, said as
+  // ---- the correctness review's E1 code review R2: the OPFS handoff failing before the download starts: the export stops, said as
   // such; nothing committed or stamped; its scratch removed, its lock let go; no unhandled rejection
   await scenario("handfail", async () => {
     await ev(`(() => { if (!window.__unhOn) { window.__unhOn = 1; window.__unh = []; addEventListener("unhandledrejection", (e) => window.__unh.push(String(e.reason?.message ?? e.reason).slice(0, 120))); } window.__unh.length = 0; return 1; })()`);
@@ -759,7 +868,7 @@ try {
     await closeFlow();
   });
 
-  // ---- astra's E1 code review R3: (a) the worker's module doesn't load: the export stops at once, in words, and the
+  // ---- the correctness review's E1 code review R3: (a) the worker's module doesn't load: the export stops at once, in words, and the
   // page's next export runs; (b) the worker crashes during an append: the export stops within its bound, its cleanup
   // settles and its lock is let go; what the worker couldn't remove, the next export's stale sweep does.  (A live
   // worker refusing OPFS still falls back to Blobs: "scratch", the probe's failures)
@@ -905,7 +1014,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
   };
 
   // ---- r2c §2, the direct writer's own test: against JSON.stringify and TextEncoder in this browser, byte for byte;
-  // with grader's P-1 numbers and P-3's optional fields through the record and its lines
+  // with the test review's P-1 numbers and P-3's optional fields through the record and its lines
   await scenario("writer", async () => {
     const r = await ev(`(async () => {
       const m = await import(new URL("sagebrush-export.js", location.href).href);
@@ -927,7 +1036,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(r.bad.length === 0, `writer: the direct writer is JSON.stringify and TextEncoder byte for byte over ${r.n[0]} strings (BMP, astral, lone surrogates, controls, U+2028/9), ${r.n[1]} numbers (NaN, ±Infinity, -0, 1.5, 1e21, -1e-7, past 2^53, random) and ${r.n[2]} entries' records and lines (with and without fid and mode, NaN, ±Infinity and -0 times): ` + JSON.stringify(r.bad.slice(0, 3)));
   });
 
-  // ---- r2c "identity" (grader's P-1, P-2, P-3, P-5; H-A2's stale tails through each sink): the same workspace
+  // ---- r2c "identity" (the test review's P-1, P-2, P-3, P-5; H-A2's stale tails through each sink): the same workspace
   // exported by the reference and by this build, through OPFS, the picker and the Blob sink, compared byte for byte
   await scenario("identity", async () => {
     // (P-1: times written straight into IndexedDB, as no API writes them; P-3: folders with and without fid and mode;
@@ -1105,7 +1214,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await ev(`${W}.remove("/sc-big.zip").then(() => 1)`);
   });
 
-  // ---- r2c "rows" (grader's P-7, O-2; astra's obligations): the rows spool removed on every exit, before any panel
+  // ---- r2c "rows" (the test review's P-7, O-2; the correctness review's obligations): the rows spool removed on every exit, before any panel
   // is shown; kept through Ready and a closed picker; its faults leave nothing
   await scenario("rows", async () => {
     const shows = (re) => until(`[...(${P}?.querySelectorAll("button") ?? [])].some((b) => ${re}.test(b.textContent))`, 120000);
@@ -1181,7 +1290,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     }
   });
 
-  // ---- r2c P-9 (astra's ruling r1a) and grader's O-3: a folder's metadata and captured as preflight observed them
+  // ---- r2c P-9 (the correctness review's ruling r1a) and the test review's O-3: a folder's metadata and captured as preflight observed them
   await scenario("metadata", async () => {
     await ev(`${W}.mkdir("/meta").then(() => 1)`);
     const old = await ev(`${W}.stat("/meta")`);
@@ -1213,7 +1322,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await ev(`${W}.remove("/meta").then(() => 1, () => 0)`);
   });
 
-  // ---- r2c "rows-framing" (astra's H-A1, grader's addendum) and P-8 (the no-OPFS threshold), in a workspace of only
+  // ---- r2c "rows-framing" (the correctness review's H-A1, the test review's addendum) and P-8 (the no-OPFS threshold), in a workspace of only
   // their fixtures (the others' rows kept aside and put back)
   await scenario("framing", async () => {
     const saved = await idb("sagebrush-workspace", "entries", `(s) => s.getAll()`);
@@ -1282,7 +1391,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       await reload();
       await only(P8);
       // (the page writes after its reload, at a time of its own: with no last document to open, it opens and saves its
-      // Welcome notebook (index.html's openHostMade), sometimes after any one only() (master a2fd6363's red, the grader's
+      // Welcome notebook (index.html's openHostMade), sometimes after any one only() (master a2fd6363's red, the test review's
       // repro on #601: /Welcome.ipynb, 13 bytes).  So each P-8 export is checked for entries the test didn't put there
       // (in its archive, or, for a refused one, in the workspace as it ran) and, with any, named and made again after
       // only(), at most 3 times; the verdicts are the clean attempt's)
@@ -1314,7 +1423,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
         if (ok) check(!p.stopped, `P-8: without OPFS, ${P8.length} folders needing ${need} bytes of in-memory spools, the records counted, with the cap at ${cap}: exported: ` + (p.stopped ?? p.name));
         else check(!!p.stopped && p.stopped.includes(NO_OPFS) && !(await ev(`!!window.__exp`)), `P-8: without OPFS, the same with the cap at ${cap} (${label}): refused in preflight, in plain words, nothing written: ` + String(p.stopped ?? "not stopped").slice(-200));
       }
-      // (X9, the grader's pin: the name check's spool alone past a small cap is refused in the name loop itself, not
+      // (X9, the test review's pin: the name check's spool alone past a small cap is refused in the name loop itself, not
       // after it: the measuring pass never starts (afterNameCheck not called), and the spool then holds at most the cap
       // and one record.  The cap read once per record spooled (a getter counts the reads); refused at the 21st record)
       const r0 = bytes(JSON.stringify(P8[0])) + 1, r = bytes(JSON.stringify(P8[1])) + 1;
@@ -1331,7 +1440,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
 
   // (r2a: these three load pages (a second tab, the board page): they run before "structure", whose log-trim cases
   // leave the workspace in a state a newly loaded page quarantines)
-  // ---- astra's E1-R2-A2: scratch ownership.  (1) This tab's export starts, its sweep paused before its listing (a test
+  // ---- the correctness review's E1-R2-A2: scratch ownership.  (1) This tab's export starts, its sweep paused before its listing (a test
   // hook); meanwhile another tab's export starts after it and reaches its OPFS handoff; then this sweep lists and
   // removes: the other export's archive survives (its lock is held), an abandoned file (no lock) is removed.  (2) The
   // probe's write or flush failing, and a scratch file's open failing, leave no file behind.
@@ -1383,7 +1492,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     }
   });
 
-  // ---- astra's E1-R2-A3 (E1-A4): Cancel while the export waits for the workspace's lock, held by another tab, in
+  // ---- the correctness review's E1-R2-A3 (E1-A4): Cancel while the export waits for the workspace's lock, held by another tab, in
   // preflight and while writing: within 250 ms, timed in the page; this tab's request for the lock withdrawn at once;
   // and once the other tab lets the lock go, nothing late: no archive, no stamp, no scratch file, no lock.
   await scenario("lockwait", async () => {
@@ -1447,7 +1556,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await b.close();
   });
 
-  // ---- astra's E1-A5 (r2: the evidence asked for): an export from the board page while that board's own save is
+  // ---- the correctness review's E1-A5 (r2: the evidence asked for): an export from the board page while that board's own save is
   // paused (the workspace's lock held by another tab), then let go: the export waits for it, and its member has the
   // edit; and a save refused (this origin's storage quota put below its use): the export stops, saying the board's
   // last changes aren't kept, nothing handed over, the status unchanged.  (The refusal: IndexedDB's put failing as a
@@ -1498,7 +1607,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await openFiles();
   });
 
-  // ---- rule 1 (§2, astra's E1-A1): every structural change during an export stops it, naming it
+  // ---- rule 1 (§2, the correctness review's E1-A1): every structural change during an export stops it, naming it
   await scenario("structure", async () => {
     const before = await lastAt();
     const stops = async (label, hook, re) => {
@@ -1525,7 +1634,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await stops("a server-applied rename", inject({ op: "rename", path: "/data/primes.csv", to: "/data/p2.csv", kind: "file", fid: csv.fid, origin: "server", after: { id: csv.fid, parent: data.fid, name: "p2.csv", kind: "file", trashed: false } }), /primes\.csv/);
     await stops("a write that changed the file's identity", inject({ op: "write", path: "/data/primes.csv", kind: "file", fid: "other", origin: "server", after: { id: "someone-else", parent: data.fid, name: "primes.csv", kind: "file", trashed: false } }), /primes\.csv/);
     await stops("a write that changed the file's folder", inject({ op: "write", path: "/data/primes.csv", kind: "file", fid: csv.fid, after: { id: csv.fid, parent: "another-folder", name: "primes.csv", kind: "file", trashed: false } }), /primes\.csv/);
-    // (astra's E1-R2-A1: the op's own kind and its after's agree, but not with what was captured at that path and id)
+    // (the correctness review's E1-R2-A1: the op's own kind and its after's agree, but not with what was captured at that path and id)
     await stops("a write that changed the file's kind", inject({ op: "write", path: "/data/primes.csv", kind: "notebook", fid: csv.fid, after: { id: csv.fid, parent: data.fid, name: "primes.csv", kind: "notebook", trashed: false } }), /primes\.csv/);
     // (the log trimmed past S0: before the scan, and while the scan runs)
     const trim = `const m = await ${IDB}("sagebrush-workspace", "meta", (s) => s.get("opsFloor")); await ${IDB}("sagebrush-workspace", "meta", (s) => s.put(1e12, "opsFloor"));`;
@@ -1537,7 +1646,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     // (the trim probe's floor, 1e12, was the workspace's counter while it stood: a save then (and the OPFS witness's
     // 10 s writer) recorded it in the loss witnesses, which never go down, so with opsFloor back to 0 the next page
     // load found "changes missing (it has up to change N; it had 1e12)" and quarantined the workspace. That load
-    // came only from the near-cap timing retry (measuredTwice's renew), so the later scenarios failed or not by
+    // came only from the near-cap timing retry (measured's renew), so the later scenarios failed or not by
     // timing (#7491). The fixture's own state is put back: both witnesses lowered to the real counter, under the
     // workspace's lock, the one the page writes them under (api.ts flushOpfs, publish), so an OPFS write already
     // sampled at 1e12 finishes before the lowering, and any later one samples the counter as it is now.)
@@ -1571,12 +1680,16 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       "a page loaded after the trim cases isn't quarantined (the witnesses put back): " + JSON.stringify(reopened));
   });
 
-  // ---- 10. the caps, in preflight: refused before Save…, nothing written
+  // ---- 10. the caps, in preflight: refused before Save…, nothing written. The total's and the manifest's refusals are
+  // test-export-unit.mjs's; here, through the panel, a notebook's, and a board over the cap only with its pictures
+  // inlined (they are this browser's store's). "In preflight": no plan was reached (onPlan never ran)
   await scenario("capspre", async () => {
     const refusedPre = async (label, extra, re) => {
-      await hooks(extra);
+      await hooks(extra + ", onPlan: () => { window.__planned = 1; }");
+      await ev(`(() => { window.__planned = 0; return 1; })()`);
       const r = await exportOnce(join(out, "cp.zip"));
-      check(!!r.stopped && re.test(r.stopped) && !(await ev(`!!window.__exp`)), label + ": " + (r.stopped ?? "not stopped").slice(-160));
+      const planned = await ev(`!!window.__planned`);
+      check(!!r.stopped && re.test(r.stopped) && !planned && !(await ev(`!!window.__exp`)), label + ": " + (r.stopped ?? "not stopped").slice(-160) + (planned ? " (a plan was reached: not refused in preflight)" : ""));
     };
     const sz = await docSizes();
     await refusedPre("a notebook over the document cap is refused in preflight", `caps: { doc: ${sz["/Algebra.ipynb"] - 1} }`, /Algebra\.ipynb is larger than/);
@@ -1586,11 +1699,10 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     const cut = Math.max(others, bdStored) + 1000;
     check(sz["/Plan.board.json"] > cut, "(the board's member, " + sz["/Plan.board.json"] + " bytes, is over a cap of " + cut + " only with its picture)");
     await refusedPre("a board over the cap only with its pictures inlined is refused in preflight", `caps: { doc: ${cut} }`, /Plan\.board\.json is larger than/);
-    await refusedPre("a total over the cap is refused in preflight", `caps: { total: 50000 }`, /more than/);
-    await refusedPre("a manifest over its cap is refused in preflight (no growth hook)", `caps: { manifest: 1200 }`, /manifest/);
   });
 
-  // ---- 11. the caps on the actual output, after preflight: no partial output, status unchanged
+  // ---- 11. the caps on the actual output, after preflight: no partial output, status unchanged. The total grown and a
+  // manifest cap lowered are test-export-unit.mjs's; here, through the panel and the real OPFS, a document grown
   await scenario("capsgrow", async () => {
     const grows = async (label, extra, re) => {
       await hooks(extra);
@@ -1600,10 +1712,6 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     const sz = await docSizes(), docCap = Math.max(...Object.values(sz)) + 1000;
     const before = await lastAt();
     await grows("a document grown past its cap after preflight stops the export", `caps: { doc: ${docCap} }, beforeCapture: async (p) => { if (p === "/Small.ipynb") { const r = await window.sagebrush.workspace.read(p); await window.sagebrush.workspace.write(p, { ...r.content, cells: [...r.content.cells, { id: "big", code: "x".repeat(${docCap}) }] }, { base: r.rev }); } }`, /larger than/);
-    // (grown by far more than the room the plan keeps for the manifest, so the file's own member stops it: a board's
-    // pictures copied as files add manifest lines, and so that room)
-    await grows("the total grown past its cap after preflight stops the export", `onPlan: (plan) => { window.__SB_EXPORT_TEST__.caps = { total: plan.bytes + 100 }; }, beforeCapture: async (p) => { if (p === "/data/primes.csv") await window.sagebrush.workspace.write(p, "y".repeat(50000)); }`, /passed .* GiB while it was written/);
-    await grows("a manifest past a cap lowered after preflight (test-only) stops at its actual size", `onPlan: (plan) => { window.__SB_EXPORT_TEST__.caps = { manifest: 600 }; }`, /manifest/);
     await ev(`${W}.write("/data/primes.csv", "n,p\\n1,2\\n").then(() => 1)`);
   });
 
@@ -1618,7 +1726,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(!!s2.stopped && /scratch file couldn't be written/.test(s2.stopped) && !(await ev(`!!window.__exp`)) && (await scratchCount()) === 0 && (await lastAt()) === before, "an OPFS scratch write failing midway stops visibly, nothing handed over, scratch removed, status unchanged: " + (s2.stopped ?? "not stopped").slice(-160));
   });
 
-  // ---- §6, daybreak2's E1-D2-1: near-cap documents are written in bounded pieces of work, and Cancel stops them within
+  // ---- §6, the hardening review's E1-D2-1: near-cap documents are written in bounded pieces of work, and Cancel stops them within
   // 250 ms while they are being serialized (in preflight, and while written).  First the instrument's own check (C8).
   await scenario("nearcap", async () => {
     const watch = `(() => { window.__long = 0; window.__tasks = []; window.__hb = []; clearInterval(window.__hbt); window.__hbt = setInterval(() => window.__hb.push(performance.now()), 10); window.__lto?.disconnect(); (window.__lto = new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__long = Math.max(window.__long, e.duration); window.__tasks.push([e.startTime, e.duration]); } })).observe({ type: "longtask", buffered: false }); return 1; })()`;
@@ -1638,48 +1746,36 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     })()`);
     // (evidence, information only: the longest task while the workspace merely reads each near-cap record, as the
     // export's capture does: IndexedDB hands back one value, deserialized in one piece of work)
-    const plainOfNear = async () => {
-      let m = 0;
-      for (const p of ["/Near.ipynb", "/Near.board.json"]) {
-        await ev(watch);
-        await ev(`${W}.read(${JSON.stringify(p)}).then(() => 1)`);
-        await sleep(300);
-        const pw = await ev(readWatch);
-        m = Math.max(m, pw.long);
-        console.log("(evidence: a plain read of " + p + ": " + JSON.stringify(pw) + ")");
-      }
-      return m;
-    };
-    const plainNear = await plainOfNear();
-    await ev(watch);
-    await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
-    await ev(`(() => { window.__probe = []; return 1; })()`);
-    const nc = await exportOnce(join(out, "nc.zip"));
-    const wn = await ev(readWatch);
+    const NEAR = ["/Near.ipynb", "/Near.board.json"];
+    let wn, att;
+    const nearRound = (name) => readTimes(async () => {
+      await readPlainly(NEAR, 2, watch);
+      await ev(watch);
+      await hooks(PROBE);
+      await ev(`(() => { window.__probe = []; return 1; })()`);
+      const x = await exportOnce(join(out, name));
+      wn = await ev(readWatch);
+      att = x.stopped ? { inside: [], outside: stoppedAgain(x) } : await ev(ATTRIBUTE);
+      await readPlainly(NEAR, 1, watch);
+      return { x, ...att, stopped: x.stopped, wn };
+    });
+    const first = await nearRound("nc.zip"), nc = first.x;
     // (each long task over 50 ms: inside a record's read (a capture, the workspace's IndexedDB read of one value), or
     // not; none may be outside one)
-    const att = await ev(ATTRIBUTE);
     console.log("(long tasks over 50 ms during the near-cap export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
     check(!nc.stopped, "near-cap documents export: " + (nc.stopped ?? nc.name));
     if (!nc.stopped) { const z = inspect(join(out, "nc.zip")); check(!z.error && z.bad === null && z.mismatch.length === 0, "…valid, every hash right"); }
-    const nb = await measuredTwice("near-cap", { inside: att.inside, outside: att.outside, plain: plainNear, wn }, async () => {
-      await renew(["/Near.ipynb", "/Near.board.json"]);
-      const plain = await plainOfNear();
-      await ev(watch);
-      await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
-      await ev(`(() => { window.__probe = []; return 1; })()`);
-      const x = await exportOnce(join(out, "nc-again.zip"));
-      const wn2 = await ev(readWatch);
-      if (x.stopped) return { inside: [], outside: stoppedAgain(x), plain, wn: wn2 };
-      const a2 = await ev(ATTRIBUTE);
-      console.log("(the near-cap export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
-      return { inside: a2.inside, outside: a2.outside, plain, wn: wn2 };
+    const nb = await measured("near-cap", first, async (n) => {
+      await renew(NEAR);
+      const r = await nearRound(`nc-again-${n}.zip`);
+      if (!r.stopped) console.log("(the near-cap export again: inside a record read " + JSON.stringify(r.inside) + ", elsewhere " + JSON.stringify(r.outside) + ")");
+      return r;
     });
     check(nb.outside.length === 0, "…with no main-thread task over 50 ms of the export's own: every one is a near-cap record's read from IndexedDB (" + JSON.stringify(nb.inside) + " ms" + (nb.outside.length ? ", elsewhere " + JSON.stringify(nb.outside) : "") + "; the longest task " + nb.wn.long + " ms, heartbeat " + nb.wn.heartbeat + " ms)");
     // (the bound is this machine's own plain read of the same records, measured just above, with a margin: the task is
     // IndexedDB handing back one value in one piece, whose time is the host's, not the export's (CI: 203 to 210 ms on
     // busy 4-vCPU runners, the plain read there 244 ms); an export that added work to a read would still show)
-    check(nb.inside.every((d) => d <= readBound(nb.plain)), "…and each record's read no longer than this machine's plain read of it allows, " + readBound(nb.plain) + " ms (D-3's exception; plain read " + nb.plain + " ms): " + JSON.stringify(nb.inside));
+    check(nb.over.length === 0, "…and each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(nb.bounds) + " ms of CPU time (D-3's exception; plain reads " + JSON.stringify(nb.plain) + " ms): " + JSON.stringify(nb.inside) + (nb.over.length ? ", over: " + JSON.stringify(nb.over) : ""));
     const cancelIn = async (label, hook) => {
       await hooks(`${hook}: (p) => { if (!/^\\/Near\\./.test(p) || window.__clickAt) return; setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 150); }`);
       await ev(`(() => { window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);
@@ -1702,7 +1798,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await ev(`Promise.all([${W}.remove("/Near.ipynb"), ${W}.remove("/Near.board.json")]).then(() => 1)`);
   });
 
-  // ---- daybreak2's and astra's r2 finding: near-cap documents WITHOUT pictures (a board of many notes, long text, a long
+  // ---- the hardening review's and the correctness review's r2 finding: near-cap documents WITHOUT pictures (a board of many notes, long text, a long
   // stroke, an extension value; a notebook of many cells and a text in many pieces) are written in bounded work too:
   // no task of the export's own over 50 ms, each record's read at most 200 ms, Cancel within 250 ms in preflight and
   // while written; and their members are byte for byte Download's (a separate run: the reference is computed there)
@@ -1723,44 +1819,32 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       return 1;
     })()`);
     const watch = `(() => { window.__long = 0; window.__tasks = []; window.__lto?.disconnect(); (window.__lto = new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__long = Math.max(window.__long, e.duration); window.__tasks.push([e.startTime, e.duration]); } })).observe({ type: "longtask", buffered: false }); return 1; })()`;
-    const plainOfWide = async () => {
-      let m = 0;
-      for (const p of ["/Wide.board.json", "/Many.ipynb"]) {
-        await ev(watch);
-        await ev(`${W}.read(${JSON.stringify(p)}).then(() => 1)`);
-        await sleep(300);
-        const pl = Math.round(await ev(`window.__long`));
-        m = Math.max(m, pl);
-        console.log("(evidence: a plain read of " + p + ": the longest task " + pl + " ms)");
-      }
-      return m;
-    };
-    const plainWide = await plainOfWide();
-    await ev(watch);
-    await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
-    await ev(`(() => { window.__probe = []; return 1; })()`);
-    const r = await exportOnce(join(out, "nc2.zip"));
+    const WIDE = ["/Wide.board.json", "/Many.ipynb"];
+    const wideRound = (name) => readTimes(async () => {
+      await readPlainly(WIDE, 2, watch);
+      await ev(watch);
+      await hooks(PROBE);
+      await ev(`(() => { window.__probe = []; return 1; })()`);
+      const x = await exportOnce(join(out, name));
+      const att = x.stopped ? { inside: [], outside: stoppedAgain(x) } : await ev(ATTRIBUTE);
+      await readPlainly(WIDE, 1, watch);
+      return { x, ...att, stopped: x.stopped };
+    });
+    const first = await wideRound("nc2.zip"), r = first.x;
     check(!r.stopped, "near-cap documents without pictures export: " + (r.stopped ?? r.name));
     if (!r.stopped) { const z = inspect(join(out, "nc2.zip")); check(!z.error && z.bad === null && z.mismatch.length === 0, "…valid, every hash right"); }
     // (E1 r2e, r11: the compressor fed at most DEFLATE_FEED = 256 KiB a write; /Wide.board.json, near the cap and
     // compressible, activates it)
     check(!r.stopped && r.stats?.maxDeflateWrite > 0 && r.stats.maxDeflateWrite <= 256 * 1024, `…the largest write to a member's compressor ${r.stats?.maxDeflateWrite} bytes (at most 262144)`);
-    const att = await ev(ATTRIBUTE);
-    console.log("(long tasks over 50 ms during the export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
-    const wb = await measuredTwice("wide", { inside: att.inside, outside: att.outside, plain: plainWide }, async () => {
-      await renew(["/Wide.board.json", "/Many.ipynb"]);
-      const plain = await plainOfWide();
-      await ev(watch);
-      await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
-      await ev(`(() => { window.__probe = []; return 1; })()`);
-      const x = await exportOnce(join(out, "nc2-again.zip"));
-      if (x.stopped) return { inside: [], outside: stoppedAgain(x), plain };
-      const a2 = await ev(ATTRIBUTE);
-      console.log("(the export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
-      return { inside: a2.inside, outside: a2.outside, plain };
+    console.log("(long tasks over 50 ms during the export: inside a record read " + JSON.stringify(first.inside) + ", elsewhere " + JSON.stringify(first.outside) + ")");
+    const wb = await measured("wide", first, async (n) => {
+      await renew(WIDE);
+      const r = await wideRound(`nc2-again-${n}.zip`);
+      if (!r.stopped) console.log("(the export again: inside a record read " + JSON.stringify(r.inside) + ", elsewhere " + JSON.stringify(r.outside) + ")");
+      return r;
     });
     check(wb.outside.length === 0, "…no main-thread task over 50 ms of the export's own (the clone, cleanDoc, the board's text, the cells, the lines): " + JSON.stringify(wb.outside));
-    check(wb.inside.every((d) => d <= readBound(wb.plain)), "…each record's read no longer than this machine's plain read of it allows, " + readBound(wb.plain) + " ms (plain read " + wb.plain + " ms): " + JSON.stringify(wb.inside));
+    check(wb.over.length === 0, "…each record's read no longer than this machine's plain read of it allows, " + JSON.stringify(wb.bounds) + " ms of CPU time (plain reads " + JSON.stringify(wb.plain) + " ms): " + JSON.stringify(wb.inside) + (wb.over.length ? ", over: " + JSON.stringify(wb.over) : ""));
     const cancelIn = async (label, hook) => {
       await hooks(`${hook}: (p) => { if (!/^\\/(Wide|Many)\\./.test(p) || window.__clickAt) return; setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 150); }`);
       await ev(`(() => { window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);
@@ -1786,7 +1870,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     await ev(`Promise.all([${W}.remove("/Wide.board.json"), ${W}.remove("/Many.ipynb")]).then(() => 1)`);
   });
 
-  // ---- E1 r2a (daybreak2's and grader's buffering controls): the capture log's lines go into its spool's 1 MiB slice
+  // ---- E1 r2a (the hardening review's and the test review's buffering controls): the capture log's lines go into its spool's 1 MiB slice
   // and are written out a slice at a time; the tree check's lookup settles the slice first.  Accepted writes whose file
   // and folder lines are still in the unflushed tail, below the first flush and after one; the log as the lookup reads
   // it, byte for byte the unbuffered reference (the order across slice boundaries); Cancel and a structural stop before

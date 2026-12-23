@@ -11,13 +11,24 @@ export const LATEX_LAZY = {
   COMMENTS: "dist/sagebrush-latex-comments.js",
   COMMENTS_DOC: "dist/sagebrush-latex-comments-doc.js",
   AGENT: "dist/sagebrush-latex-agent.js",
+  TABLES: "dist/sagebrush-latex-tables.js",
   TOOLS: "dist/sagebrush-latex-tools.js",
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
+  ALGORITHMS: "dist/sagebrush-latex-algorithms.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  MATH: "dist/sagebrush-latex-math.js",
+  FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
+  GEOMETRY: "dist/sagebrush-latex-geometry.js",
+  JOURNALS: "dist/sagebrush-latex-journals.js",
+  DOCNAMES: "dist/sagebrush-latex-docnames.js",
+  NATBIB: "dist/sagebrush-latex-natbib.js",
+  REFNAMES: "dist/sagebrush-latex-refnames.js",
+  SAGESHOW: "dist/sagebrush-latex-sageshow.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
+  NAMES: "dist/sagebrush-latex-names.js",
   RUN: "dist/sagebrush-latex-run.js",
   INTERACT: "dist/sagebrush-latex-interact.js",
   VIEW: "dist/sagebrush-latex-view.js",
@@ -143,7 +154,9 @@ export const LATEX_LAZY_CAPS = {
   //  71,755 / 24,480, + 64)
   // (71,996 / 24,544: Dec 16 2026, #16907 the Agents page's composer and steering in agent-chat: CI's 71,932 / 24,527 on
   //  train auto-1216-0909, + 64; was 71,819 / 24,544)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71996, gzip: 24544 },
+  // (71,996 / 24,576: Dec 21 2026, the agent link ignoring a query that carries a host's pairing fields (a review fix in
+  //  the page side of host pairing): CI's 71,978 / 24,550; the gzip cap raised by the coordinator's ruling on that PR)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71996, gzip: 24576 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -168,7 +181,22 @@ export const LATEX_LAZY_CAPS = {
   //  + 64)
   // (18,682 / 7,776: Dec 16 2026, the TeX Live class names check merged with master after #5907 and #5734: 18,618 / 7,712
   //  measured on the shipped build, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18682, gzip: 7776 },
+  // (20,871 / 8,719: Dec 14 2026, the source's marks (diags.ts's place, decorate and markers) here, out of the page
+  //  module, fetched when a check has a mark (#15468): 20,807 / 8,655 measured, + 64)
+  // (21,318 / 8,852: Dec 17 2026, #5837 (the source's marks, diags.ts) merged with master after #10220 and #10779:
+  //  21,254 / 8,788 measured on the shipped build, + 64)
+  // (22,566 / 9,316: Dec 17 2026, the source marks' styles and their drawing (diags.ts sourceMarks) here too, out of the
+  //  page module, to keep the LaTeX group within the +8% line (the coordinator's ruling): +1,248 / +460 measured over the
+  //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
+  // (22,566 / 9,306: Dec 18 2026, merged with master after the figures chunk: 22,502 / 9,242 measured, + 64)
+  // Dec 20, theorem alert steps in rendered slides (22,557 / 9,265 measured, + 64 each)
+  // Dec 20, the local .sty bound fallback's checks merged with master (23,071 / 9,412 measured, + 64 each)
+  // Dec 21, #19470 (pages.ts's measurePage and pageSlices) merged with master after #19573 (25,331 / 10,247 measured, + 64 each)
+  // (#22072: shipped CI job 157451435565 measured 25,401 raw; TESTS's packaged build measured 10,279 gzip, + 64 each)
+  // Dec 22, #21953 (page cuts between text lines, pages.ts) merged with master after #22072 (25,954 raw in CI's size-gate,
+  // job 157775502457; 10,526 gzip by Node 24 on the shipped build; + 64 each)
+  // (Dec 23 2026: #19379's check lines and #22889's, 26,388 / 10,663 measured + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 26452, gzip: 10727 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
@@ -182,7 +210,12 @@ export const LATEX_LAZY_CAPS = {
   //  on each; lazy: no growth for other documents)
   //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
   //  measured, + 64; lazy: a document without slides never pays for it)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
+  //  Dec 19, theorem and proof blocks with overlays (13,335 / 5,548 measured, + 64 each)
+  // Dec 20, theorem templates, overlay normalization and labels; one step per relative specification (14,508 / 6,038
+  //  measured, + 64 each)
+  //  Dec 23, \subtitle's notes, no \thanks mark in the furniture, and each frame's title page and footer with the date of
+  //  its own place (14,713 / 6,135 measured, + 64 each)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 14777, gzip: 6199 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
   //  tikzpicture (Dec 18 2026: moved out of the worker, whose bundle shrank by the same, 253,263 / 86,239 -> 203,381 /
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)
@@ -192,7 +225,62 @@ export const LATEX_LAZY_CAPS = {
   //  51,514 / 19,602: Dec 18, use as bounding box (51,450 / 19,538 as CI's web-artifacts measures it + 64)
   //  51,920 / 19,764: Dec 18, \par where a path reads its next operation, a blank line lexed as \par, an unbraced
   //  \foreach body's \par named (#18035; 51,856 / 19,700 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 51920, gzip: 19764 },
+  //  52,139 / 19,876: Dec 18, legacy arrow tips never widen the box, the default tip read as the path is drawn
+  //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
+  //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
+  //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
+  //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
+  //  measured + 64)
+  //  71,293 / 26,959: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive; a node's text
+  //  measured and LaTeX's picture environment, moved here from the main group (71,229 / 26,895 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 71293, gzip: 26959 },
+  // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
+  //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
+  //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
+  // (Dec 22 2026: 9,399 / 3,673 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 9463, gzip: 3737 },
+  // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
+  //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
+  //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
+  //  3,313 / 1,489: Dec 18, the Codex review's fixes (only what keeps a formula's meaning, bounded repeats, the
+  //  document's own commands, \ensuremath in text, the double-struck digits): 3,249 / 1,425 measured + 64)
+  //  3,363 / 1,511: Dec 18, Codex round 2 (an \ensuremath in nested text once; \cmidrule a \relax): 3,299 / 1,447
+  //  measured + 64)
+  //  3,363 / 1,521: Dec 22, gzip by Node's zlib, as the budget test measures (1,457 + 64; 1,447 was Bun's)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 3363, gzip: 1521 },
+  // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
+  //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
+  //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
+  //  5,366 / 2,386: Dec 22 2026, lengths that are a factor of a register (0.8\paperwidth), the marginal notes on both
+  //  sides in two columns (5,302 raw (bun 1.4.5 build) / 2,322 gzip (Node v26 zlib, level 9) measured + 64)
+  //  6,648 / 2,995: Dec 23 2026, each option's registers as geometry reads them, more of the class's, nohead and the like
+  //  (6,584 / 2,931 measured the same way + 64)
+  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 6648, gzip: 2995 },
+  // (the astronomy journal abbreviations' text, engine/journals.mjs, the worker's, fetched when a document uses one:
+  //  \apj, \aap, \mnras and 46 more, in mnras's and AASTeX's forms. Dec 20 2026: a first cap, 2 KiB / 1 KiB, above a
+  //  minified build's 1,783 / 709; set to CI's measurement + 64 once its size gate has run)
+  // (JOURNALS: Dec 20 2026, its measurement + 64: 1,783 raw in CI's size gate, 714 gzip in the TESTS budget run (a
+  //  shipped build, the budget script under Node); was a provisional 2,048 / 1,024)
+  // (Dec 22 2026: 2,000 / 794 measured + 64)
+  JOURNALS: { label: "the LaTeX journal abbreviations chunk", raw: 2064, gzip: 858 },
+  // (the names a document prints, redefined or in babel's languages: engine/docnames.mjs, the worker's, fetched when a
+  //  document uses one, loads babel, or gives caption a name=; 13,598 raw / 5,908 gzip measured + 64)
+  //  17,269 / 7,312: Dec 23, a title's names as they are where \maketitle prints it, \autoref's own next choice of a name,
+  //  run only for its label's kind (17,205 / 7,248 measured + 64)
+  //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
+  DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
+  // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
+  //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
+  //  level 9) measured + 64)
+  // (Dec 22 2026: 7,391 / 3,362 measured + 64)
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 7523, gzip: 3467 },
+  // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
+  //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
+  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
+  SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
+  // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
+  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 23 2026: 10,706 / 4,595 measured + 64)
+  TABLES: { label: "the LaTeX tables chunk", raw: 10770, gzip: 4659 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
@@ -219,6 +307,10 @@ export const LATEX_LAZY_CAPS = {
   // (14,158 / 5,765: Dec 15 2026, 14,094 / 5,701 measured on the shipped build of #5734 merged with master after #5733
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   BIB: { label: "the LaTeX .bib chunk", raw: 14158, gzip: 5765 },
+  // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
+  //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
+  //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
+  NAMES: { label: "the LaTeX names chunk", raw: 96791, gzip: 36027 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master
@@ -265,6 +357,9 @@ export const LATEX_LAZY_CAPS = {
   //  chunk, Nov 10: 4,410 / 2,355 measured on master e0b7306c,
   //  + 64 B each)
   HL: { label: "the LaTeX highlighting chunk", raw: 4474, gzip: 2419 },
+  // (#22138: shipped CI job 157771831320 at 5db4ce1b measured 7,699 raw / 3,043 gzip; each cap is measured + 64)
+  // (Dec 22 2026: 8,982 / 3,548 measured + 64)
+  ALGORITHMS: { label: "the LaTeX algorithms chunk", raw: 9046, gzip: 3612 },
 };
 
 /** Each lazy chunk of `files`, measured against its own cap; one not in this tree: present false (and not ok). */

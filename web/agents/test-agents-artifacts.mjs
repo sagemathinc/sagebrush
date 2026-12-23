@@ -183,7 +183,7 @@ const t0 = Date.now();
 const stamps = [];
 const stamp = (what) => stamps.push(`${what} +${Date.now() - t0}ms`);
 const profile = mkdtempSync(join(tmpdir(), "sb-agents-art-"));
-// (--password-store=basic: no OS keyring, whose absence can stall Chrome's first load; c1's F1, the grader's hypothesis)
+// (--password-store=basic: no OS keyring, whose absence can stall Chrome's first load; c1's F1, the test review's hypothesis)
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 stamp("spawned");
 const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
@@ -211,7 +211,7 @@ const logs = []; // (the page's errors and warnings: shown when something fails)
 const urls = new Map(); // (request id -> URL, to name a failed request)
 const bad = []; // (the failed requests and non-2xx responses: shown when something fails)
 let loads = 0; // (the page's load events so far)
-// (logging only, A14 r2.8 per @sagebrush's ruling: each request's start, status and end, ms after the spawn, printed
+// (logging only, A14 r2.8 per the coordinator's ruling: each request's start, status and end, ms after the spawn, printed
 // once for the first pairing load, so a slow first load names the request that held it)
 const timing = new Map();
 let firstLoadLogged = false;
@@ -660,6 +660,30 @@ try {
     await until(`!document.body.classList.contains('has-artifact')`, 10000);
     await pair();
     await converse();
+  }
+
+  // ======================================================================== another runtime's notebook: said, never run as Python
+  if (want("octave")) for (const [mode, name] of [["octave", "MATLAB (GNU Octave)"], ["gnur", "R (GNU R)"], ["cpython", "Python (CPython)"]]) {
+    const path = `/notes/${mode}.ipynb`, n = workerCount();
+    await call("workspace.create", { path, content: docFor(path, [{ code: "disp(6 * 7)" }, { code: "disp(8)" }]), mode: "matlab" });
+    // (an agent can only ask for Sagebrush's own languages: the notebook page saves this one, as here)
+    const made = await record(await refOf(path));
+    await putRecord({ ...made, mode, cells: made.cells.map((c, i) => ({ ...c, n: 5 + i, outputs: [{ output_type: "stream", name: "stdout", text: `SAVED-${i}\n` }] })) });
+    await openNotebook(path);
+    await until(`/SAVED-1/.test(${cellJs(1)}?.querySelector('.out')?.textContent ?? '')`, 30000);
+    // (a Run, then a Run all: said once, in the pane; the cells and the saved notebook as they were, byte for byte)
+    const saved = async () => JSON.stringify([await record(await refOf(path)), (await call("workspace.read", { path })).content]);
+    const before = await saved(), shownOuts = await outs();
+    const said = () => ev(`[...document.querySelectorAll('${PANE} .nb-refusal')].filter((e) => !e.hidden && e.getBoundingClientRect().height > 0).map((e) => e.textContent)`);
+    const why = name + " can't run here, so nothing was run.";
+    for (const [how, js] of [["Run", `${cellJs(0)}.querySelector('.runb').click()`], ["Run all", `(__sbTestPaneRunAll(), 1)`]]) {
+      await ev(js);
+      await until(`/can't run here/.test(document.querySelector('${PANE}').textContent)`, 30000);
+      await sleep(1500); // (past the component's save after a change)
+      const s = await said(), o = await outs(), all = await ev(`document.querySelector('${PANE}').textContent.split("can't run here").length - 1`);
+      ok(s.length === 1 && s[0].startsWith(why) && all === 1 && workerCount() === n, `${how} on a ${name} notebook: the pane says once that it can't run here, and nothing runs it as Python`, { s, all, o });
+      ok(o === shownOuts && /SAVED-0[^]*SAVED-1/.test(o) && (await saved()) === before, `${how} on a ${name} notebook: its outputs and the saved notebook are unchanged`, { o, shownOuts });
+    }
   }
 
   // ======================================================================== Open in Sagebrush: the file's own page
@@ -1665,15 +1689,43 @@ try {
   // ======================================================================== LaTeX: the editor where the build has it
   if (want("latex")) {
     const path = "/notes/paper.tex";
-    await call("workspace.create", { path, content: { text: "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n" } });
+    const source = "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n";
+    await call("workspace.create", { path, content: { text: source } });
     const before = requested.length;
     await artifactTurn(path);
-    await until(`!!document.querySelector('${PANE} .file-body')`, 10000);
-    await sleep(2500);
-    const got = await ev(`({ editor: !!document.querySelector('${PANE} .tex-embed') || !!document.querySelector('${PANE} iframe.tex-frame')?.contentDocument?.querySelector('.tex-page'), text: !!document.querySelector('${PANE} textarea.code-edit, ${PANE} pre.code-view'), open: !!document.querySelector('${HEAD} a.open-full:not([hidden])') })`);
+    // The previous artifact can still have a file body. Wait for this file and its renderer.
+    const frame = `document.querySelector('${PANE} iframe.tex-frame')`;
+    const code = `document.querySelector('${PANE} textarea.code-edit, ${PANE} pre.code-view')`;
+    const open = `document.querySelector('${HEAD} a.open-full')`;
+    await until(`document.querySelector('${PANE} .file-path')?.firstChild?.textContent.trim() === ${JSON.stringify(path)}`);
+    await until(LATEX ? `!!${frame}?.contentDocument?.querySelector('.tex-page')` : `!!${code}`);
+    // The head's file lookup is separate from the pane's view.
+    await until(`${open}?.hidden === false`).catch(() => {});
+    const got = await ev(`(() => {
+      const f = ${frame}, c = ${code}, a = ${open};
+      return { editor: !!document.querySelector('${PANE} .tex-embed') || !!f?.contentDocument?.querySelector('.tex-page'),
+        src: f?.getAttribute('src'), text: c?.value ?? c?.textContent, hidden: a?.hidden, href: a?.getAttribute('href') };
+    })()`);
     const asked = requested.slice(before).some((u) => u.includes("sagebrush-latex.js"));
-    if (LATEX) ok(got.editor && !got.text && asked, `a .tex artifact opens in the LaTeX editor (this build has it${TEXFRAME ? ": its own page, framed" : ""})`, { got, asked });
-    else ok(!got.editor && got.text && got.open && !asked, "a .tex artifact is its source, with Open in Sagebrush, and no LaTeX module is asked for (this build has none)", { got, asked });
+    if (LATEX) ok(got.editor && got.text === undefined && asked && got.hidden === false && /^\/\?tex=[^&]+$/.test(got.href) && got.src === got.href + "&latex=1&embed=1",
+      "a .tex artifact opens in the framed editor and Open in Sagebrush targets the same file", { got, asked });
+    else {
+      ok(!got.editor && !got.src && got.text === source && got.hidden === false && /^\/\?code=[^&]+$/.test(got.href) && !asked,
+        "without LaTeX a .tex artifact shows its source, Open in Sagebrush goes to its source's own page, and no LaTeX is requested", { got, asked });
+      // (that page, in a tab of its own, as the link opens it)
+      const { targetId } = await send("Target.createTarget", { url: site + got.href }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+      const there = () => new Promise((r) => {
+        waiting.set(++n, (x) => r(x?.result?.value ?? null));
+        cdp.send(JSON.stringify({ id: n, sessionId, method: "Runtime.evaluate", params: { returnByValue: true, expression: `({ name: document.querySelector(".code-name")?.textContent, text: document.querySelector(".code-src")?.textContent })` } }));
+      });
+      let page = null;
+      for (const end = Date.now() + 20000; Date.now() < end && page?.text?.trim() !== source.trim(); await sleep(200)) page = await there();
+      await send("Target.closeTarget", { targetId });
+      ok(page?.name === "paper.tex" && page.text?.trim() === source.trim(), "…and that page shows the file", page);
+      // (nor do the scripts that give an agent files' links, here and on the notebook page, know the editor's address)
+      const dead = ["sagebrush-agent.js", join("agents", "agents.js")].filter((f) => readFileSync(join(here, "..", "dist", f), "utf8").includes("/?tex="));
+      ok(dead.length === 0, "…and an agent's links in a site without LaTeX never go to the editor", { dead });
+    }
   }
 
   // ======================================================================== LaTeX: the editor's own page, framed (embed)
@@ -2018,7 +2070,7 @@ try {
     const closed = !(await ev(`document.body.classList.contains('has-artifact')`));
     ok(stayed.open && /couldn't be saved or kept/.test(stayed.bar) && stayed.text === "h = 0  # held" && rec === "h = 0" && copy === "h = 0  # held" && closed, "closing while the workspace is busy: the notebook stays with its edit, the waiting save is refused where it would write, Try again keeps the edit as a copy", { stayed, rec, copy, closed });
 
-    // (a2, astra's r5 item) a Markdown cell's editor already open when a close fails: Alt+ArrowUp/Down in it change
+    // (a2, the correctness review's r5 item) a Markdown cell's editor already open when a close fails: Alt+ArrowUp/Down in it change
     // nothing (the order stays), the download has the order shown, and Try again copies that order
     const O2 = "/notes/held-md.ipynb";
     await call("workspace.create", { path: O2, content: docFor(O2, [{ type: "markdown", code: "# first" }, { code: "second = 2" }]), mode: "python" });
@@ -2414,7 +2466,7 @@ try {
   }
 
   // ======================================================================== A12 step 1: an agent's edit by cell
-  // (cases E1-E20 of /scratch/sagebrush-reviews/agents-panel/a12-step1-r2.1 + r2.2; whole JSON read from the store)
+  // (cases E1-E20 of a review evidence folder + r2.2; whole JSON read from the store)
   if (want("edit")) {
     // E17 (page, an old helper): no notebook.edit in its hello, so notebooks are written whole as before, and the page
     // takes no notebook.edit from it
@@ -2702,7 +2754,7 @@ try {
       await ev(`(delete window.__sbTestApplyEdits, true)`);
       ok(!res2.ok && /another connection/.test(res2.msg) && !JSON.stringify(after2.cells[0]).includes("x = 99"), "E31: the branch's owner changed while the edit waited: refused, nothing changed", res2);
     }
-    // E21 (astra's C1): the authority lost while the edit waits, at each of its waits W1-W4 (r2.6), by the turn
+    // E21 (the correctness review's C1): the authority lost while the edit waits, at each of its waits W1-W4 (r2.6), by the turn
     // finishing (a) or the person revoking the grant (b); E21c: another turn started meanwhile. Refused, nothing changed.
     const lose = async (how) => {
       if (how === "a") event(turn, { type: "turn_finished", outcome: "completed" });
@@ -2796,7 +2848,7 @@ try {
       const cs = (await rec(path)).cells;
       ok(!res.ok && cs[2].code === "# other tab" && /# mine/.test(cs[1].code) && cs[0].code === "x = 1", `${during ? "E23b" : "E23"}: after a rollback, another tab's change (made ${during ? "during the apply" : "after it"}) and the person's next edit both survive`, { res, cs: cs.map((c) => c.code) });
     }
-    // E25 (grader's D-1): an edit that changes nothing (each cell set to what it is) is answered ok, the record and its
+    // E25 (the test review's D-1): an edit that changes nothing (each cell set to what it is) is answered ok, the record and its
     // revision unchanged, and nothing saved
     {
       const { path, ids } = await mk(null, { form: true });
@@ -2838,7 +2890,7 @@ try {
         results.push({ hidden, res: res.ok, st, changedTab, stored });
       }
       ok(results.every((x) => x.res && x.st.tab === draft && x.st.inDraft && x.st.caret === 3 && x.changedTab && x.stored), "E24: the agent's edit of a notebook (not open, then in a hidden tab) leaves the shown tab, the focus and the caret as they were; its tab says it changed; the edit is stored", results);
-      // E26-E28 (astra's A12-R2-F1, board's ruling): the person's own choice while the edit waits (W1: a notebook not
+      // E26-E28 (the correctness review's A12-R2-F1, board's ruling): the person's own choice while the edit waits (W1: a notebook not
       // open, its mount; W4: one in a hidden tab, the document's stat) is kept: E26 they move to input B and put its
       // caret at 2, the edit ok; E27 the same, the edit refused (the turn finished); E28 they move A's caret 3 -> 5, ok
       await ev(`(() => { const b = document.createElement('input'); b.id = 'sbtest-b'; b.value = 'bbbbbb'; document.body.append(b); return true; })()`);

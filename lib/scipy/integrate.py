@@ -1,5 +1,5 @@
 """scipy.integrate for Sagebrush: ordinary differential equations (odeint,
-solve_ivp with RK45, RK23 and DOP853), integrals of functions (quad, dblquad,
+solve_ivp with RK45, RK23, DOP853, Radau and BDF), integrals of functions (quad, dblquad,
 nquad, tplquad) and of samples (trapezoid, cumulative_trapezoid, simpson).
 
 Where things come from:
@@ -10,6 +10,8 @@ Where things come from:
   (1980) with Shampine's (1986) interpolant, Bogacki and Shampine (1989), and
   Hairer's DOP853 (Hairer, Norsett and Wanner, "Solving Ordinary Differential
   Equations I", 2nd ed., II.10), whose coefficients are SciPy's table.
+- Radau IIA and BDF port SciPy 1.18.1's implicit solvers. The Newton
+  systems use dense LU with partial pivoting. See scipy/_ivp.py and NOTICE.md.
 - odeint ports SciPy 1.18.1's LSODA C rewrite of ODEPACK, including
   automatic Adams/BDF switching, counts and partial-output return paths.
   See scipy/_lsoda.py and NOTICE.md for provenance and deliberate differences.
@@ -18,7 +20,8 @@ Where things come from:
   Kahaner, 1983; public domain), keeping their structure, 1-based work
   arrays, control flow and constants, as SciPy's C translation of the same
   code does: 21- and 15-point Gauss-Kronrod rules, the epsilon algorithm,
-  and QUADPACK's error estimates (see NOTICE.md).
+  and QUADPACK's error estimates. Breakpoints and weights follow SciPy
+  1.18.1's __quadpack.c (BSD-3-Clause, see _quadpack.py and NOTICE.md).
 - simpson and the trapezoid rules follow SciPy's formulas.
 
 Options that are not implemented raise NotImplementedError; none is ignored.
@@ -31,11 +34,11 @@ from operator import index as _odeint_index
 
 import numpy as np
 import _numpy
-from scipy import _lsoda
+from scipy import _ivp, _lsoda
 from _numpy import _rk_stage, _rk_bcomb, _rk_error_norm, _rk_scale, _rk_interp_q
 
 __all__ = ["odeint", "ODEintWarning", "solve_ivp", "OdeSolution", "OdeSolver", "DenseOutput",
-           "RK23", "RK45", "DOP853", "quad", "dblquad", "tplquad", "nquad", "IntegrationWarning",
+           "RK23", "RK45", "DOP853", "Radau", "BDF", "quad", "dblquad", "tplquad", "nquad", "IntegrationWarning",
            "trapezoid", "cumulative_trapezoid", "simpson", "ode", "complex_ode"]
 
 _EPS = 2.220446049250313e-16
@@ -197,34 +200,43 @@ _MAX_FACTOR = 10.0
 
 # ---------------------------------------------------------------- the solvers' arithmetic, on lists
 
-def _rk_step(fun, t, y, f, h, tab, K):
+def _rk_step(fun, t, y, f, h, tab, K, last=None, live=None):
     """One explicit Runge-Kutta step: K[0..s] are the stages (K[s] = f(t+h, y_new)). The arithmetic is
     native (_numpy._rk_*: the same float operations in the same order); None from it means an input it
-    does not take (an int, a complex, a non-finite float), and the Python loop below computes it."""
-    n = len(y)
+    does not take (an int, a complex, a non-finite float), and the Python loop below computes it.
+    last: what calls fun at the new state, instead of fun, when changes fun makes in place there are kept.
+    y is a list, or the state's own float64 array, which is read at each use, since fun may have kept it and change
+    it. live: what lists a state of another kind again, for the same reason."""
+    n = len(f)
     K[0] = f
     C, A = tab["C"], tab["A"]
     for s in range(1, len(C)):
         terms = A[s]
+        if live is not None and s > 1:
+            y = live()
         yi = _rk_stage(y, K, terms, h)
         if yi is None:
             yi = [0.0] * n
+            yl = y if type(y) is list else y.tolist()
             for j in range(n):
                 acc = 0.0
                 for k, a in terms:
                     acc += K[k][j] * a
-                yi[j] = y[j] + acc * h
+                yi[j] = yl[j] + acc * h
         K[s] = fun(t + C[s] * h, yi)
+    if live is not None:
+        y = live()
     B = tab["B"]
     y_new = _rk_bcomb(y, K, B, h)
     if y_new is None:
         y_new = [0.0] * n
+        yl = y if type(y) is list else y.tolist()
         for j in range(n):
             acc = 0.0
             for k in range(len(B)):
                 acc += K[k][j] * B[k]
-            y_new[j] = y[j] + h * acc
-    f_new = fun(t + h, y_new)
+            y_new[j] = yl[j] + h * acc
+    f_new = last(t + h, y_new) if last else fun(t + h, y_new)
     K[len(C)] = f_new
     return y_new, f_new
 
@@ -233,6 +245,7 @@ def _rk_weights(atol, rtol, y, y_new):
     """The step's error weights, atol[j] + max(|y[j]|, |y_new[j]|) * rtol[j]."""
     scale = _rk_scale(atol, rtol, y, y_new)
     if scale is None:
+        y, y_new = (v if type(v) is list else v.tolist() for v in (y, y_new))
         scale = [atol[j] + _nanmax(abs(y[j]), abs(y_new[j])) * rtol[j] for j in range(len(y))]
     return scale
 
@@ -333,22 +346,23 @@ class _RkInterp:
         self.e, self.Qs = e, Qs
 
     def at(self, t):
-        x = (t - self.t_old) / self.h
+        x = _ivp.interp_x(t, self.t_old, self.h)
         h = self.h
+        y_old = _values(self.y_old, len(self.Q))
         out = []
         for j, row in enumerate(self.Q):
-            v = self.y_old[j] + h * _rk_poly(row, x)
+            v = y_old[j] + h * _rk_poly(row, x)
             if self.Qs is not None and not cmath.isfinite(v):
                 if isinstance(v, complex):   # part by part: scaling would flush a tiny finite part
-                    v = complex(self._part(j, x, "real"), self._part(j, x, "imag"))
+                    v = complex(self._part(y_old, j, x, "real"), self._part(y_old, j, x, "imag"))
                 else:
-                    v = _rk_ldexp(_rk_ldexp(self.y_old[j], -self.e) + h * _rk_poly(self.Qs[j], x), self.e)
+                    v = _rk_ldexp(_rk_ldexp(y_old[j], -self.e) + h * _rk_poly(self.Qs[j], x), self.e)
             out.append(v)
         return out
 
-    def _part(self, j, x, part):
+    def _part(self, y_old, j, x, part):
         """The real or imaginary part of component j: unscaled where finite, else scaled."""
-        y = getattr(self.y_old[j], part)
+        y = getattr(y_old[j], part)
         v = y + self.h * _rk_poly([getattr(q, part) for q in self.Q[j]], x)
         if math.isfinite(v):
             return v
@@ -386,14 +400,15 @@ class _Dop853Interp:
         self.t_old, self.t, self.h, self.y_old, self.F = t_old, t, t - t_old, y_old, F
 
     def at(self, t):
-        x = (t - self.t_old) / self.h
-        n = len(self.y_old)
+        x = _ivp.interp_x(t, self.t_old, self.h)
+        n = len(self.F[0])
+        y_old = _values(self.y_old, n)
         y = [0.0] * n
         for i, f in enumerate(reversed(self.F)):
             m = x if i % 2 == 0 else 1 - x
             for j in range(n):
                 y[j] = (y[j] + f[j]) * m
-        return [y[j] + self.y_old[j] for j in range(n)]
+        return [y[j] + y_old[j] for j in range(n)]
 
 
 class _ConstInterp:
@@ -401,12 +416,34 @@ class _ConstInterp:
         self.t_old, self.t, self.y_old = t_old, t, y
 
     def at(self, t):
-        return list(self.y_old)
+        return self.y_old.ravel().tolist()
 
 
-def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
-    """The dense output of the step from (t_old, y_old) to (t, y), whose stages are K."""
-    n = len(y)
+def _values(a, n):
+    """The list of n values that a solver's array (a state or a derivative) broadcasts to, leading axes of length 1
+    dropped."""
+    if type(a) is np.ndarray and a.shape == (n,) and a.dtype.kind in "fc":
+        return a.tolist()
+    if n == 0:
+        return []
+    if not isinstance(a, np.ndarray):
+        # (what a user put in the array's place: NumPy's sum of it and a step gives its values, or its TypeError)
+        a = a + np.zeros(n)
+    while a.ndim > 1 and a.shape[0] == 1:
+        a = a[0]
+    if a.dtype.kind not in "fc":
+        a = a.astype(float)
+    if a.ndim > 1 or (a.ndim and a.shape[0] not in (1, n)):
+        raise ValueError("could not broadcast input array from shape (%s) into shape (%d,)"
+                         % (",".join(map(str, a.shape)) + ("," if a.ndim == 1 else ""), n))
+    return np.broadcast_to(a, (n,)).tolist()
+
+
+def _interpolant(tab, fun, t_old, t, y_old, state, h, K, start):
+    """The dense output of the step from (t_old, y_old) to t, whose stages are K. state(): the lists y and f at t, read
+    after the calls of fun made here. start: the array that y_old lists, which the interpolant reads at each
+    evaluation, as SciPy's does."""
+    n = len(y_old)
     if "D" not in tab:
         P = tab["P"]
 
@@ -427,8 +464,8 @@ def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
             e = max([max(ek or [0]) + _rk_exp(max(1.0, abs(h)))] + ey) - 1000
         if e > 0:
             Ks = [[_rk_ldexp(v, -e) for v in K[k]] for k in range(len(P))]
-            return _RkInterp(t_old, t, y_old, Q, e, q_of(Ks))
-        return _RkInterp(t_old, t, y_old, Q)
+            return _RkInterp(t_old, t, start, Q, e, q_of(Ks))
+        return _RkInterp(t_old, t, start, Q)
     ns = tab["n_stages"]
     for s, c in enumerate(tab["C_EXTRA"]):
         idx = ns + 1 + s
@@ -436,6 +473,7 @@ def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
         yi = [y_old[j] + sum(K[k][j] * a for k, a in terms) * h for j in range(n)]
         K[idx] = fun(t_old + c * h, yi)
     f_old = K[0]
+    y, f = state()
     F = [[0.0] * n for _ in range(7)]
     for j in range(n):
         dy = y[j] - y_old[j]
@@ -445,7 +483,7 @@ def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
     for i, drow in enumerate(tab["D"]):
         for j in range(n):
             F[3 + i][j] = h * _comb(K, drow, j)
-    return _Dop853Interp(t_old, t, y_old, F)
+    return _Dop853Interp(t_old, t, start, F)
 
 
 def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
@@ -458,7 +496,10 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
     fast = not vectorized and not is_complex
     # (lead[0]: the leading axes of length 1 that the last return had beyond one, which SciPy's initial step keeps in
     # y0 + h0 * f0, the state its second call of fun gets)
-    lead = [0]
+    # (lead[1]: solve_ivp's derivative at a live state, when fun returned an array: that array itself, as SciPy keeps it.
+    # It may be the state, a view of it, or a buffer fun fills at every call, and then changes with that. None for ode's
+    # integrators, which copy the values)
+    lead = [0, None]
     # (every rule but solve_ivp's takes a 0-d return only for a one-value state)
     strict = who != "solve_ivp"
 
@@ -467,17 +508,26 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         return not vectorized and type(r) is list and len(r) == n and all(
             isinstance(v, (complex, float, int)) or (isinstance(v, np.ndarray) and v.ndim == 0) for v in r)
 
-    def g(t, y, shape=None):
-        ya = np.array(y, dtype=dtype)
+    def g(t, y, shape=None, live=None):
+        # (live: the state's own array, given to fun itself, as SciPy gives it, so that a change fun makes in place is
+        # a change of the state; every other call gets a fresh array of y)
+        ya = np.array(y, dtype=dtype) if live is None else live
         if vectorized:
-            ya = ya.reshape(n, 1)
+            ya = ya[:, None] if shape is None else ya.reshape(shape)[:, None]
         elif shape is not None:
             ya = ya.reshape(shape)
         lead[0] = 0
+        lead[1] = None
         r = fun(ya, t, *args) if y_first else fun(t, ya, *args)
+        if live is not None and not strict and isinstance(r, np.ndarray):
+            # (SciPy's asarray, and for vectorized its ravel: a copy only when the dtype or the layout needs one)
+            a = r if r.dtype == dtype else r.astype(dtype)
+            lead[1] = a if not vectorized else a.reshape(-1) if a.flags.c_contiguous else a.ravel()
         if fast:
             out = _numpy.rhs_floats(r, n, strict)
             if out is not None:
+                if live is not None and not strict and lead[1] is None and type(r) is not list:
+                    lead[1] = np.asarray(r, dtype=dtype)
                 return out
         # (convert's list path, here too: a list's conversion costs no further call)
         if scalars(r):
@@ -485,7 +535,12 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                 return [conv(v) for v in r]
             except TypeError:
                 pass
-        return convert(r, True)
+        out = convert(r, True)
+        if live is not None and not strict and lead[1] is None:
+            lead[1] = np.asarray(r, dtype=dtype)
+            if vectorized:
+                lead[1] = lead[1].ravel()
+        return out
 
     def convert(r, tried=False):
         """What fun returned, as the list of n values: g's conversion (tried: after g's fast and list paths), which
@@ -569,11 +624,19 @@ class DenseOutput:
         t = np.asarray(t)
         if t.ndim > 1:
             raise ValueError("`t` must be a float or a 1-D array.")
+        if getattr(self, "_impl", None) is None:
+            return self._call_impl(t)
         if t.ndim == 0:
             return np.array(self._impl.at(float(t)), dtype=self._dtype)
+        if isinstance(self._impl, _ivp.RadauInterp):
+            return self._impl.at_many(np.asarray(t, dtype=float))
         cols = [self._impl.at(float(v)) for v in t.tolist()]
         n = len(self._impl.y_old)
         return np.array(cols, dtype=self._dtype).reshape(len(cols), n).T
+
+    def _call_impl(self, t):
+        """The values at t, a 0-d or 1-d array: what a user's own subclass defines."""
+        raise NotImplementedError
 
 
 class OdeSolver:
@@ -581,6 +644,7 @@ class OdeSolver:
     TOO_SMALL_STEP = "Required step size is less than spacing between numbers."
     # (_wrap_fun's rule for what fun returns; ode sets its integrator's on the instance before __init__)
     _fun_rule = "solve_ivp"
+    _keep_first = False
 
     def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
         self._set_state(t0, y0, t_bound, support_complex)
@@ -588,11 +652,46 @@ class OdeSolver:
         g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, self._fun_rule)
         self._conv = g.convert
 
-        def counted(t, y, shape=None):
+        def counted(t, y, shape=None, live=None):
             self.nfev += 1
-            return g(t, y, shape)
-        self._fun = counted
-        self._fun_lead = g.lead
+            return g(t, y, shape, live)
+        self._counted = counted
+        counted.lead = g.lead
+        dtype = complex if self._complex else float
+
+        # SciPy's three forms of fun, for a user's solver: fun counts its calls in nfev, fun_vectorized takes one state
+        # per column. Each gives the array fun returned, not a copy.
+        def wrapped(t, y):
+            return np.asarray(fun(t, y), dtype=dtype)
+
+        if vectorized:
+            def fun_single(t, y):
+                return wrapped(t, y[:, None]).ravel()
+            fun_vectorized = wrapped
+        else:
+            fun_single = wrapped
+
+            def fun_vectorized(t, y):
+                f = np.empty_like(y)
+                for i, yi in enumerate(y.T):
+                    f[:, i] = wrapped(t, yi)
+                return f
+
+        def fun_public(t, y):
+            self.nfev += 1
+            return self.fun_single(t, y)
+
+        self.fun = self._own_fun = fun_public
+        self.fun_single = self._own_single = fun_single
+        self.fun_vectorized = fun_vectorized
+
+    def _stage_fun(self):
+        """What the steps call for fun: a function of (t, list), counted in nfev. That of __init__'s fun, unless a user
+        put another one in its place (s.fun or s.fun_single)."""
+        if self.fun is self._own_fun and self.fun_single is self._own_single:
+            return self._counted
+        g = _wrap_fun(lambda t, y: self.fun(t, y), self.n, self._complex, False, (), False, self._fun_rule)
+        return g
 
     def _set_state(self, t0, y0, t_bound, support_complex):
         """The part of __init__ that depends on t0, y0 and t_bound (ode.integrate's restart redoes only this)."""
@@ -605,11 +704,13 @@ class OdeSolver:
         if y0.ndim != 1:
             raise ValueError("`y0` must be 1-dimensional.")
         conv = complex if is_complex else float
-        self._y = [conv(v) for v in y0.tolist()]
-        if not all(math.isfinite(abs(v)) for v in self._y):
+        values = [conv(v) for v in y0.tolist()]
+        if not all(cmath.isfinite(v) for v in values):
             raise ValueError("All components of the initial state `y0` must be finite.")
+        # (SciPy's solvers start from the caller's own array when it has the state's dtype; ode's integrators copy it)
         self._complex = is_complex
-        self.n = len(self._y)
+        self.n = len(values)
+        self.y = y0 if self._fun_rule == "solve_ivp" and y0.dtype == np.dtype(conv) else np.array(values, dtype=conv)
         self.t_bound = float(t_bound)
         self.direction = (1.0 if t_bound > t0 else -1.0) if t_bound != t0 else 1.0
         self.status = "running"
@@ -617,12 +718,14 @@ class OdeSolver:
         self.njev = 0
         self.nlu = 0
 
-    @property
-    def y(self):
-        return np.array(self._y, dtype=complex if self._complex else float)
-
-    def fun(self, t, y):
-        return np.array(self._fun(float(t), np.asarray(y).tolist()), dtype=complex if self._complex else float)
+    # The state is the array y, an ordinary attribute, as in SciPy: user code may write to it, replace it, keep it, or
+    # define it as a property. The steps read its values each time they need them (_state) and hold no other copy.
+    def _state(self, y):
+        """The list of n values of the state y."""
+        if isinstance(y, np.ndarray) and y.dtype.kind == "c" and not self._complex:
+            raise NotImplementedError("%s: a complex state for a solver that started from a real one is not supported "
+                                      "in Sagebrush; start it from a complex y0" % type(self).__name__)
+        return _values(y, self.n)
 
     @property
     def step_size(self):
@@ -651,12 +754,17 @@ class OdeSolver:
     def dense_output(self):
         if self.t_old is None:
             raise RuntimeError("Dense output is available after a successful step was made.")
-        return DenseOutput(self.t_old, self.t, self._interp(), self._complex)
-
-    def _interp(self):
         if self.n == 0 or self.t == self.t_old:
-            return _ConstInterp(self.t_old, self.t, self._y)
-        return self._interp_impl()
+            return DenseOutput(self.t_old, self.t, _ConstInterp(self.t_old, self.t, self.y), self._complex)
+        return self._dense_output_impl()
+
+    def _step_impl(self):
+        """One step, (success, message): what a user's own solver defines."""
+        raise NotImplementedError
+
+    def _dense_output_impl(self):
+        """The last step's DenseOutput: what a user's own solver defines, if it has one."""
+        raise NotImplementedError
 
 
 class _RungeKutta(OdeSolver):
@@ -685,12 +793,18 @@ class _RungeKutta(OdeSolver):
 
     def _begin(self, t0, t_bound):
         first_step = self._first_step
-        self._f = self._fun(self.t, self._y)
+        self._class_f = hasattr(type(self), "f")
+        # (vode and lsoda keep only what the very first call of f after set_initial_value changes in place)
+        self._keep = self._fun_rule in ("solve_ivp", "dopri")
+        fun = self._stage_fun()
+        y = self.y
+        self._set_f(fun, fun(self.t, self._state(y), None, y if self._keep or self._keep_first else None))
         tab = self._tab
         if first_step is None:
-            self.h_abs = _initial_step(self._fun, self.t, self._y, self._f, self.direction, tab["err_order"],
+            f = self._f_list()
+            self.h_abs = _initial_step(fun, self.t, self._state(self.y), f, self.direction, tab["err_order"],
                                        self._rtol, self._atol, abs(self.t_bound - self.t), self.max_step,
-                                       self._fun_lead[0])
+                                       fun.lead[0])
         else:
             if first_step <= 0:
                 raise ValueError("`first_step` must be positive.")
@@ -700,10 +814,58 @@ class _RungeKutta(OdeSolver):
         self._K = [None] * (len(tab["C"]) + 1 + len(tab.get("C_EXTRA", ())))
         self._error_exponent = -1 / (tab["err_order"] + 1)
         self.h_previous = None
-        self._y_old = None
+
+    # The derivative at the state: the list _f, and the array f that users see. f is an attribute of the solver only, as
+    # in SciPy (a class that has one, a property of a subclass or a mixin, is given each new f). When fun returned an
+    # array (_fa), f is that array and the steps read it (_f_list); otherwise it is made when asked for.
+    def _set_f(self, fun, values):
+        self._f = values
+        self._fa = fun.lead[1]
+        self.__dict__.pop("f", None)
+        if self._class_f:
+            self.f = self._f_array()
+
+    def _f_array(self):
+        return np.array(self._f, dtype=complex if self._complex else float) if self._fa is None else self._fa
+
+    def _f_list(self):
+        f = self.f if self._class_f else self.__dict__.get("f", self._fa)
+        return self._f if f is None else _values(f, self.n)
+
+    def __getattr__(self, name):
+        if name == "f" and "_fa" in self.__dict__ and not self._class_f:
+            f = self.f = self._f_array()
+            return f
+        other = getattr(super(), "__getattr__", None)
+        if other is not None:
+            return other(name)
+        raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
 
     def _step_impl(self):
-        t, y, tab = self.t, self._y, self._tab
+        t, y, tab, n = self.t, self.y, self._tab, self.n
+        fun, dtype, keep = self._stage_fun(), complex if self._complex else float, self._keep
+        shape = None
+        read = None
+        if type(y) is np.ndarray and y.shape == (n,) and y.dtype == dtype:
+            yl = y
+        else:
+            yl = self._state(y)
+            if keep:
+                def read():
+                    return self._state(y)
+                if isinstance(y, np.ndarray) and y.ndim > 1:
+                    # (a state a user gave leading axes: the stages have them too)
+                    shape = np.broadcast_shapes(y.shape, (n,))
+        stage = fun if shape is None else lambda t, y: fun(t, y, shape)
+        box = [None]
+
+        def last(t, y):
+            """fun at a step's new state: fun gets the array that s.y is after the step (ode's vode and lsoda: a copy),
+            and what it changes there in place is the state's."""
+            box[0] = a = np.array(y, dtype=dtype) if shape is None else np.array(y, dtype=dtype).reshape(shape)
+            f = fun(t, y, shape, a if keep else None)
+            return f
+
         rtol, atol = self._rtol, self._atol
         min_step = 10 * abs(math.nextafter(t, self.direction * math.inf) - t)
         if self.h_abs > self.max_step:
@@ -722,8 +884,10 @@ class _RungeKutta(OdeSolver):
                 t_new = self.t_bound
             h = t_new - t
             h_abs = abs(h)
-            y_new, f_new = _rk_step(self._fun, t, y, self._f, h, tab, self._K)
-            scale = _rk_weights(atol, rtol, y, y_new)
+            _, f_new = _rk_step(stage, t, yl, self._f_list(), h, tab, self._K, last, read)
+            if read is not None:
+                yl = read()
+            scale = _rk_weights(atol, rtol, yl, box[0] if shape is None else self._state(box[0]))
             err = _error_norm(tab, self._K, h, scale)
             if err < 1:
                 factor = _MAX_FACTOR if err == 0 else min(_MAX_FACTOR, _SAFETY * err ** self._error_exponent)
@@ -735,24 +899,18 @@ class _RungeKutta(OdeSolver):
                 h_abs *= max(_MIN_FACTOR, _SAFETY * err ** self._error_exponent)
                 rejected = True
         self.h_previous = h
-        self._y_old = y
+        self.y_old = y
         self.t = t_new
-        self._y = y_new
+        self.y = box[0]
         self.h_abs = h_abs
-        self._f = f_new
+        self._set_f(fun, f_new)
         return True, None
 
-    @property
-    def y_old(self):
-        return None if self._y_old is None else np.array(self._y_old, dtype=complex if self._complex else float)
-
-    @y_old.setter
-    def y_old(self, v):
-        self._y_old = v
-
-    def _interp_impl(self):
-        return _interpolant(self._tab, self._fun, self.t_old, self.t, self._y_old, self._y, self._f,
-                            self.h_previous, self._K)
+    def _dense_output_impl(self):
+        return DenseOutput(self.t_old, self.t,
+                           _interpolant(self._tab, self._stage_fun(), self.t_old, self.t, self._state(self.y_old),
+                                        lambda: (self._state(self.y), self._f_list()), self.h_previous, self._K,
+                                        self.y_old), self._complex)
 
 
 class RK45(_RungeKutta):
@@ -780,6 +938,461 @@ class DOP853(_RungeKutta):
     order = 8
     error_estimator_order = 7
     n_stages = 12
+
+
+class _Implicit(OdeSolver):
+    """Shared setup for SciPy's dense implicit solvers (see scipy._ivp)."""
+
+    def __init__(self, fun, t0, y0, t_bound, max_step=math.inf, rtol=1e-3, atol=1e-6,
+                 jac=None, jac_sparsity=None, vectorized=False, first_step=None, **extraneous):
+        if jac_sparsity is not None:
+            _unsupported(type(self).__name__, "jac_sparsity", "requires scipy.sparse")
+        if extraneous:
+            warnings.warn("The following arguments have no effect for a chosen solver: %s."
+                          % ", ".join("`%s`" % x for x in extraneous), stacklevel=3)
+        self._set_state(t0, y0, t_bound, self._support_complex)
+        # solve_ivp supplies Python floats. Standalone solvers also accept
+        # NumPy times, whose precision controls the minimum usable step.
+        self.t, self.t_bound = t0, t_bound
+        self.direction = np.sign(t_bound - t0) if t_bound != t0 else 1
+        self.vectorized = vectorized
+        dtype = complex if self._complex else float
+
+        # Calls used for finite differences are excluded from nfev. Only
+        # these calls can pass more than one column to a vectorized RHS.
+        def single(t, y):
+            if vectorized:
+                return np.asarray(fun(t, y[:, None]), dtype=dtype).ravel()
+            return np.asarray(fun(t, y), dtype=dtype)
+
+        def batch(t, y):
+            if vectorized:
+                return np.asarray(fun(t, y), dtype=dtype)
+            f = np.empty_like(y)
+            for i, yi in enumerate(y.T):
+                col = single(t, yi)
+                shape = col.shape
+                while len(shape) > 1 and shape[0] == 1:
+                    shape = shape[1:]
+                if col.ndim > 1 and (len(shape) > 1 or (shape and shape[0] not in (1, self.n))):
+                    raise ValueError("could not broadcast input array from shape %s into shape (%d,)"
+                                     % (str(shape).replace(" ", ""), self.n))
+                f[:, i] = col
+            return f
+
+        def counted(t, y):
+            self.nfev += 1
+            return self.fun_single(t, y)
+
+        self.fun = counted
+        self.fun_single = single
+        self.fun_vectorized = batch
+        if max_step <= 0:
+            raise ValueError("`max_step` must be positive.")
+        self.max_step = float(max_step)
+        r = self.rtol = np.asarray(rtol)
+        if r.dtype.kind == "U":
+            _ivp.string_comparison("Float64DType", reverse=not isinstance(rtol, np.ndarray))
+        if rtol is None:
+            raise TypeError("'>' not supported between instances of 'float' and 'NoneType'")
+        if np.any(_ivp.less(r, 100 * _EPS)):
+            warnings.warn("At least one element of `rtol` is too small. Setting `rtol = np.maximum(rtol, %s)`."
+                          % (100 * _EPS), stacklevel=3)
+            self.rtol = np.maximum(self.rtol, 100 * _EPS)
+        self.atol = np.asarray(atol)
+        if self.atol.ndim > 0 and self.atol.shape != (self.n,):
+            raise ValueError("`atol` has wrong shape.")
+        if self.atol.dtype.kind == "U":
+            _ivp.string_comparison("_PyLongDType")
+        if np.any(_ivp.less(self.atol, 0)):
+            raise ValueError("`atol` must be positive.")
+        y = self.y
+        f = self.fun(self.t, y)
+        if self._reuse_f:
+            # (Radau: the first step size and Jacobian read s.f, which a property may have changed)
+            self.f = f
+            f = self.f
+        if first_step is None:
+            self.h_abs = _ivp.initial_step(self.fun, self.t, y, f, self.direction, self._initial_order,
+                                           self.rtol, self.atol, abs(self.t_bound - self.t), self.max_step)
+        else:
+            if first_step <= 0:
+                raise ValueError("`first_step` must be positive.")
+            if first_step > abs(self.t_bound - self.t):
+                raise ValueError("`first_step` exceeds bounds.")
+            self.h_abs = float(first_step)
+        self.h_abs_old = None
+        self.error_norm_old = None
+        # SciPy uses the original argument for this scalar comparison,
+        # even when validate_tol raised the relative tolerance.
+        if self.rtol.size == 0:
+            raise ValueError("The truth value of an empty array is ambiguous. "
+                             "Use `array.size > 0` to check that an array is not empty.")
+        if np.any(r == 0):
+            op = "divide" if isinstance(rtol, (np.ndarray, list, tuple)) else "scalar divide"
+            _ivp.divide_by_zero(op)
+        if isinstance(rtol, (np.ndarray, np.generic)) and np.any(_ivp.less(r, 0)):
+            op = "sqrt" if isinstance(rtol, np.ndarray) else "scalar power"
+            np.linalg._fp_error("invalid", "power" if r.dtype.kind == "i" else op)
+        root = rtol ** 0.5
+        self.newton_tol = max(np.float64(10 * _EPS) / rtol, min(0.03, root))
+
+        self.jac_factor = None
+        if jac is None:
+            def numerical(t, y, f=None):
+                self.njev += 1
+                if f is None:
+                    f = single(t, y)
+                J, self.jac_factor = _ivp.num_jac(batch, t, y, f, self.atol, self.jac_factor)
+                return J
+            self.jac = numerical
+            self.J = numerical(self.t, y, f if self._reuse_f else None)
+        else:
+            def as_matrix(value):
+                try:
+                    return np.asarray(value, dtype=dtype)
+                except TypeError as exc:
+                    if str(exc) == "can't convert complex to float":
+                        raise TypeError("float() argument must be a string or a real number, not 'complex'") from exc
+                    raise
+
+            def supplied(t, y, f=None):
+                self.njev += 1
+                return as_matrix(jac(t, y))
+            self.jac = supplied if callable(jac) else None
+            self.J = supplied(self.t, y) if callable(jac) else as_matrix(jac)
+            if self.J.shape != (self.n, self.n):
+                raise ValueError("`jac` is expected to have shape %s, but actually has %s."
+                                 % ((self.n, self.n), self.J.shape))
+        self.I = np.eye(self.n, dtype=dtype)
+        self._start(y, f)
+
+    def lu(self, a):
+        self.nlu += 1
+        return _ivp.lu_factor(a)
+
+
+class Radau(_Implicit):
+    """Fifth-order Radau IIA with embedded third-order error control and
+    cubic dense output. Accepts a constant, callable or numerical Jacobian."""
+    _support_complex = False
+    _initial_order = 3
+    _reuse_f = True
+
+    def _start(self, y, f):
+        self.y_old = None
+        self.f = f
+        self.sol = None
+        self.current_jac = True
+        self.LU_real = None
+        self.LU_complex = None
+        self.Z = None
+
+    def _step_impl(self):
+        t = self.t
+        y = self.y
+        f = self.f
+
+        max_step = self.max_step
+        atol = self.atol
+        rtol = self.rtol
+
+        min_step = 10 * abs(np.nextafter(t, self.direction * np.inf) - t)
+        if self.h_abs > max_step:
+            h_abs = max_step
+            h_abs_old = None
+            error_norm_old = None
+        elif self.h_abs < min_step:
+            h_abs = min_step
+            h_abs_old = None
+            error_norm_old = None
+        else:
+            h_abs = self.h_abs
+            h_abs_old = self.h_abs_old
+            error_norm_old = self.error_norm_old
+
+        J = self.J
+        LU_real = self.LU_real
+        LU_complex = self.LU_complex
+
+        current_jac = self.current_jac
+        jac = self.jac
+
+        rejected = False
+        while True:
+            if h_abs < min_step:
+                return False, self.TOO_SMALL_STEP
+
+            h = h_abs * self.direction
+            t_new = t + h
+
+            if self.direction * (t_new - self.t_bound) > 0:
+                t_new = self.t_bound
+
+            h = t_new - t
+            h_abs = abs(h)
+
+            if self.sol is None:
+                Z0 = np.zeros((3, y.shape[0]))
+            else:
+                Z0 = self.sol(t + h * _ivp.C).T - y
+
+            scale = atol + np.abs(y) * rtol
+
+            converged = False
+            while not converged:
+                if LU_real is None or LU_complex is None:
+                    LU_real = self.lu(_ivp.MU_REAL / h * self.I - J)
+                    LU_complex = self.lu(_ivp.MU_COMPLEX / h * self.I - J)
+
+                converged, n_iter, Z, rate = _ivp.solve_collocation_system(
+                    self.fun, t, y, h, Z0, scale, self.newton_tol,
+                    LU_real, LU_complex)
+
+                if not converged:
+                    if current_jac:
+                        break
+
+                    J = self.jac(t, y, f)
+                    current_jac = True
+                    LU_real = None
+                    LU_complex = None
+
+            if not converged:
+                h_abs *= 0.5
+                LU_real = None
+                LU_complex = None
+                continue
+
+            y_new = y + Z[-1]
+            ZE = Z.T.dot(_ivp.E) / h
+            error = _ivp.solve_lu(LU_real, f + ZE)
+            scale = atol + np.maximum(np.abs(y), np.abs(y_new)) * rtol
+            error_norm = _ivp.norm(error / scale)
+            safety = 0.9 * (2 * _ivp.RADAU_MAXITER + 1) / (2 * _ivp.RADAU_MAXITER + n_iter)
+
+            if rejected and error_norm > 1:
+                error = _ivp.solve_lu(LU_real, self.fun(t, y + error) + ZE)
+                error_norm = _ivp.norm(error / scale)
+
+            if error_norm > 1:
+                factor = _ivp.predict_factor(h_abs, h_abs_old, error_norm, error_norm_old)
+                h_abs *= max(_MIN_FACTOR, safety * factor)
+
+                LU_real = None
+                LU_complex = None
+                rejected = True
+            else:
+                break
+
+        recompute_jac = jac is not None and n_iter > 2 and rate > 1e-3
+
+        factor = _ivp.predict_factor(h_abs, h_abs_old, error_norm, error_norm_old)
+        factor = min(_MAX_FACTOR, safety * factor)
+
+        if not recompute_jac and factor < 1.2:
+            factor = 1
+        else:
+            LU_real = None
+            LU_complex = None
+
+        f_new = self.fun(t_new, y_new)
+        if recompute_jac:
+            J = jac(t_new, y_new, f_new)
+            current_jac = True
+        elif jac is not None:
+            current_jac = False
+
+        self.h_abs_old = self.h_abs
+        self.error_norm_old = error_norm
+
+        self.h_abs = h_abs * factor
+
+        self.y_old = y
+
+        self.t = t_new
+        self.y = y_new
+        self.f = f_new
+
+        self.Z = Z
+
+        self.LU_real = LU_real
+        self.LU_complex = LU_complex
+        self.current_jac = current_jac
+        self.J = J
+
+        self.t_old = t
+        self.sol = DenseOutput(t, self.t, _ivp.RadauInterp(t, self.t, y, Z))
+        return True, None
+
+    def _dense_output_impl(self):
+        return self.sol
+
+
+class BDF(_Implicit):
+    """Variable-order (1 to 5) backward differentiation with NDF accuracy
+    enhancement and quasi-constant steps. Supports complex initial states."""
+    _support_complex = True
+    _initial_order = 1
+    _reuse_f = False
+
+    def _start(self, y, f):
+        kappa = np.array([0, -0.1850, -1/9, -0.0823, -0.0415, 0])
+        self.gamma = np.hstack((0, np.cumsum(1 / np.arange(1, _ivp.MAX_ORDER + 1))))
+        self.alpha = (1 - kappa) * self.gamma
+        self.error_const = kappa * self.gamma + 1 / np.arange(1, _ivp.MAX_ORDER + 2)
+
+        D = np.zeros((_ivp.MAX_ORDER + 3, self.n), dtype=y.dtype)
+        D[0] = y
+        D[1] = f * self.h_abs * self.direction
+        self.D = D
+
+        self.order = 1
+        self.n_equal_steps = 0
+        self.LU = None
+
+    def _step_impl(self):
+        t = self.t
+        D = self.D
+
+        max_step = self.max_step
+        min_step = 10 * abs(np.nextafter(t, self.direction * np.inf) - t)
+        if self.h_abs > max_step:
+            h_abs = max_step
+            _ivp.change_D(D, self.order, max_step / self.h_abs)
+            self.n_equal_steps = 0
+        elif self.h_abs < min_step:
+            h_abs = min_step
+            _ivp.change_D(D, self.order, min_step / self.h_abs if self.h_abs else math.inf)
+            self.n_equal_steps = 0
+        else:
+            h_abs = self.h_abs
+
+        atol = self.atol
+        rtol = self.rtol
+        order = self.order
+
+        alpha = self.alpha
+        gamma = self.gamma
+        error_const = self.error_const
+
+        J = self.J
+        LU = self.LU
+        current_jac = self.jac is None
+
+        while True:
+            if h_abs < min_step:
+                return False, self.TOO_SMALL_STEP
+
+            h = h_abs * self.direction
+            t_new = t + h
+
+            if self.direction * (t_new - self.t_bound) > 0:
+                t_new = self.t_bound
+                _ivp.change_D(D, order, abs(t_new - t) / h_abs)
+                self.n_equal_steps = 0
+                LU = None
+
+            h = t_new - t
+            h_abs = abs(h)
+
+            y_predict = np.sum(D[:order + 1], axis=0)
+
+            scale = atol + rtol * np.abs(y_predict)
+            psi = np.dot(D[1: order + 1].T, gamma[1: order + 1]) / alpha[order]
+
+            converged = False
+            c = h / alpha[order]
+            while not converged:
+                if LU is None:
+                    LU = self.lu(self.I - c * J)
+
+                converged, n_iter, y_new, d = _ivp.solve_bdf_system(
+                    self.fun, t_new, y_predict, c, psi, LU,
+                    scale, self.newton_tol)
+
+                if not converged:
+                    if current_jac:
+                        break
+                    J = self.jac(t_new, y_predict)
+                    LU = None
+                    current_jac = True
+
+            if not converged:
+                factor = 0.5
+                h_abs *= factor
+                _ivp.change_D(D, order, factor)
+                self.n_equal_steps = 0
+                LU = None
+                continue
+
+            safety = 0.9 * (2 * _ivp.BDF_MAXITER + 1) / (2 * _ivp.BDF_MAXITER + n_iter)
+
+            scale = atol + rtol * np.abs(y_new)
+            error = error_const[order] * d
+            error_norm = _ivp.norm(error / scale)
+
+            if error_norm > 1:
+                factor = max(_MIN_FACTOR,
+                             safety * error_norm ** (-1 / (order + 1)))
+                h_abs *= factor
+                _ivp.change_D(D, order, factor)
+                self.n_equal_steps = 0
+                # As we didn't have problems with convergence, we don't
+                # reset LU here.
+            else:
+                break
+
+        self.n_equal_steps += 1
+
+        self.t = t_new
+        self.y = y_new
+
+        self.h_abs = h_abs
+        self.J = J
+        self.LU = LU
+
+        # d is the new difference of order k+1. Accumulate it down the
+        # table using D^{j+1} y_n = D^j y_n - D^j y_{n-1}.
+        D[order + 2] = d - D[order + 1]
+        D[order + 1] = d
+        for i in reversed(range(order + 1)):
+            D[i] += D[i + 1]
+
+        if self.n_equal_steps < order + 1:
+            return True, None
+
+        if order > 1:
+            error_m = error_const[order - 1] * D[order]
+            error_m_norm = _ivp.norm(error_m / scale)
+        else:
+            error_m_norm = np.inf
+
+        if order < _ivp.MAX_ORDER:
+            error_p = error_const[order + 1] * D[order + 2]
+            error_p_norm = _ivp.norm(error_p / scale)
+        else:
+            error_p_norm = np.inf
+
+        error_norms = (error_m_norm, error_norm, error_p_norm)
+        factors = [math.inf if v == 0 else v ** (-1 / (order + i))
+                   for i, v in enumerate(error_norms)]
+
+        delta_order = factors.index(max(factors)) - 1
+        order += delta_order
+        self.order = order
+
+        factor = min(_MAX_FACTOR, safety * max(factors))
+        self.h_abs *= factor
+        _ivp.change_D(D, order, factor)
+        self.n_equal_steps = 0
+        self.LU = None
+
+        return True, None
+
+    def _dense_output_impl(self):
+        return DenseOutput(self.t_old, self.t,
+                           _ivp.BdfInterp(self.t, self.h_abs * self.direction, self.order, self.D), self._complex)
 
 
 def _tolerances(rtol, atol, n):
@@ -836,7 +1449,19 @@ class OdeSolution:
             return self.interpolants[self._segment(float(t))](float(t))
         if t.ndim > 1:
             raise ValueError("`t` must be a float or a 1-D array.")
+        if not t.size:
+            raise ValueError("need at least one array to concatenate")
         ip = self.interpolants
+        if any(getattr(v, "_impl", None) is None for v in ip):
+            # (a user's own DenseOutput: called once per segment, with that segment's times)
+            where = {}
+            for i, v in enumerate(t.tolist()):
+                where.setdefault(self._segment(float(v)), []).append(i)
+            parts = [(ix, np.asarray(ip[k](t[ix]))) for k, ix in where.items()]
+            out = np.empty((parts[0][1].shape[0], t.size), dtype=np.result_type(*[v for _, v in parts]))
+            for ix, v in parts:
+                out[:, ix] = v
+            return out
         cols = [ip[self._segment(v)]._impl.at(v) for v in [float(x) for x in t.tolist()]]
         dt = ip[0]._dtype if ip else float
         n = len(cols[0]) if cols else 0
@@ -967,16 +1592,45 @@ def _fmt_array(a, width, prefix, sep):
 
 # ---------------------------------------------------------------- solve_ivp
 
-_METHODS = {"RK23": RK23, "RK45": RK45, "DOP853": DOP853}
+_METHODS = {"RK23": RK23, "RK45": RK45, "DOP853": DOP853, "Radau": Radau, "BDF": BDF}
 _MESSAGES = {0: "The solver successfully reached the end of the integration interval.",
              1: "A termination event occurred."}
+
+
+def _event_value(v):
+    # (a float of its own, as SciPy's compiled root finder reads each value: a 0-d array would be changed in place
+    # through its other names in _brentq; a NumPy complex scalar gives its real part)
+    if isinstance(v, (str, bytes)):
+        raise TypeError("must be real number, not %s" % type(v).__name__)
+    return float(v)
+
+
+def _event_sign(v):
+    # (a float with the value's own sign, as SciPy compares the values themselves with 0: a Decimal too small for a
+    # float is not a zero, and a complex number with real part 0 is ordered by its imaginary part)
+    if isinstance(v, np.ndarray) and v.size == 1:
+        v = v.item()
+    f = _event_value(v)
+    cplx = isinstance(v, (complex, np.complexfloating))
+    if cplx and v.imag != v.imag:
+        return math.nan
+    if f == 0:
+        w = v.imag if cplx else v
+        if w != 0:
+            return 5e-324 if w > 0 else -5e-324 if w < 0 else math.nan
+    return f
 
 
 def _brentq(f, a, b, xtol, rtol, maxiter=100):
     """A root of f in [a, b], where f changes sign: Brent's method (Brent,
     "Algorithms for Minimization without Derivatives", 1973, ch. 4)."""
     fpre, fcur = f(a), f(b)
-    if fpre * fcur > 0:
+    # Brent needs real signs. NumPy's lexicographic complex ordering
+    # would let an imaginary component create a spurious event.
+    product = fpre * fcur
+    if isinstance(product, np.complexfloating) or (isinstance(product, np.ndarray) and product.dtype.kind == "c"):
+        raise TypeError("ufunc 'greater' not supported for complex input")
+    if product > 0:
         raise ValueError("f(a) and f(b) must have different signs")
     if fpre == 0:
         return a
@@ -1019,8 +1673,10 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
     """Solve the initial value problem y' = fun(t, y), y(t0) = y0, for t in
     t_span = (t0, tf).
 
-    method is "RK45" (the default), "RK23" or "DOP853" (or a solver class);
-    the implicit methods "Radau", "BDF" and "LSODA" are not implemented.
+    method is "RK45" (the default), "RK23", "DOP853", "Radau", "BDF"
+    or a solver class. Radau and BDF accept a dense jac (matrix or callable)
+    or estimate it by finite differences. LSODA and non-None jac_sparsity
+    are not implemented.
     t_eval gives the times at which to store the solution (by default, the
     steps taken); dense_output=True adds sol, the solution as a function;
     events are functions event(t, y) whose zeros are located (attributes
@@ -1034,11 +1690,11 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
     >>> sol.y[:, -1]
     """
     if isinstance(method, str):
-        if method in ("Radau", "BDF", "LSODA"):
+        if method == "LSODA":
             _unsupported("solve_ivp", "method=%r (an implicit method for stiff problems)" % method,
-                         "use RK45, RK23 or DOP853")
+                         "use Radau or BDF for stiff problems")
         if method not in _METHODS:
-            raise ValueError("`method` must be one of %s or OdeSolver class." % {**_METHODS, "Radau": None, "BDF": None, "LSODA": None})
+            raise ValueError("`method` must be one of %s or OdeSolver class." % {**_METHODS, "LSODA": None})
         method = _METHODS[method]
     elif not (isinstance(method, type) and issubclass(method, OdeSolver)):
         raise ValueError("`method` must be one of %s or OdeSolver class." % list(_METHODS))
@@ -1058,27 +1714,48 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             options["jac"] = lambda t, x: jac(t, x, *args)
     te = None
     if t_eval is not None:
-        te = np.asarray(t_eval, dtype=float)
+        te = np.asarray(t_eval)
         if te.ndim != 1:
             raise ValueError("`t_eval` must be 1-dimensional.")
-        te = [float(v) for v in te.tolist()]
-        if any(v < min(t0, tf) or v > max(t0, tf) for v in te):
-            raise ValueError("Values in `t_eval` are not within `t_span`.")
-        d = [b - a for a, b in zip(te, te[1:])]
-        if (tf > t0 and any(x <= 0 for x in d)) or (tf < t0 and any(x >= 0 for x in d)):
-            raise ValueError("Values in `t_eval` are not properly sorted.")
+        # Preserve the explicit solvers' float-convertible grids when
+        # native comparison fails (e.g. strings or wrapped integer diffs).
+        # DOP853 also accumulates in the state dtype in place.
+        explicit = issubclass(method, _RungeKutta)
+        legacy = (method is DOP853 and te.dtype.kind in "Oc" or
+                  explicit and te.dtype.kind == "c" and isinstance(t_eval, np.ndarray) and np.any(te.imag))
+        if not legacy:
+            try:
+                _ivp.validate_grid(te, t0, tf)
+            except (TypeError, ValueError):
+                if not explicit or te.dtype.kind not in "biuOU":
+                    raise
+                legacy = True
+        if legacy:
+            te = np.asarray(t_eval, dtype=float)
+            _ivp.validate_grid(te, t0, tf)
+        te_dtype = te.dtype
+        te = te.tolist()
         if tf > t0:
             te_i = 0
         else:
             te = te[::-1]
             te_i = len(te)
+        # NumPy searchsorted places NaN after all finite times.
+        te_keys = te
+        if not legacy and any(v != v for v in te):
+            te_keys = [math.inf if v != v else v for v in te]
+        if te_dtype.kind == "c":
+            te_keys = [(v.real, v.imag) for v in te_keys]
     solver = method(fun, t0, y0, tf, vectorized=vectorized, **options)
-    y0l = list(solver._y)
+    # (what SciPy reports as the first state and gives the events there: the caller's y0, which is the state's own array
+    # when the caller gave an array of the state's dtype. For a list, an array of it, which events can calculate with)
+    start = y0 if isinstance(y0, np.ndarray) else np.array(y0, dtype=complex if solver._complex else float)
     if te is None:
-        ts, ys = [t0], [y0l]
+        ts, ys = [t0], [None]
     else:
         ts, ys = [], []
         ti = [t0]
+        own_ys = []  # (the values of a user's own DenseOutput, an array per step)
     interpolants = []
     if events is not None:
         if callable(events):
@@ -1097,7 +1774,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             events = [(lambda t, x, ev=ev: ev(t, x, *args)) for ev in events]
         event_count = [0] * len(events)
         # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
-        g = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t0, solver.y) for ev in events)]
+        g = [_event_sign(v) for v in (ev(t0, start) for ev in events)]
         t_events = [[] for _ in events]
         y_events = [[] for _ in events]
     else:
@@ -1112,14 +1789,13 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             status = -1
             break
         t_old, t = solver.t_old, solver.t
-        y = solver._y
+        y = solver.y
         sol = solver.dense_output() if dense_output else None
         if dense_output:
             interpolants.append(sol)
         if events is not None:
-            ya = solver.y
             # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
-            g_new = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t, ya) for ev in events)]
+            g_new = [_event_sign(v) for v in (ev(t, y) for ev in events)]
             active = []
             for i in range(len(events)):
                 up = g[i] <= 0 <= g_new[i]
@@ -1132,7 +1808,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
                     sol = solver.dense_output()
                 for i in active:
                     event_count[i] += 1
-                roots = [_brentq(lambda tt, ev=events[i]: ev(tt, sol(tt)), t_old, t, 4 * _EPS, 4 * _EPS)
+                roots = [_brentq(lambda tt, ev=events[i]: _event_value(ev(tt, sol(tt))), t_old, t, 4 * _EPS, 4 * _EPS)
                          for i in active]
                 terminate = False
                 if any(event_count[i] >= max_events[i] for i in active):
@@ -1148,40 +1824,71 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
                 if terminate:
                     status = 1
                     t = roots[-1]
-                    y = sol(t).tolist()
+                    y = sol(t)
             g = g_new
         if te is None:
             if not (len(ts) > 1 and ts[-1] == t and dense_output):
                 ts.append(t)
-                ys.append(list(y))
+                # (the state's own array, as SciPy: its values are read at the end, so a solver that updates one array
+                # in place gives the last ones at every time)
+                ys.append(y)
             elif interpolants:
                 interpolants.pop()
         else:
+            key = (t, 0) if te_dtype.kind == "c" else t
             if solver.direction > 0:
-                new_i = bisect_right(te, t)
+                new_i = bisect_right(te_keys, key)
                 step_ts = te[te_i:new_i]
             else:
-                new_i = bisect_left(te, t)
+                new_i = bisect_left(te_keys, key)
                 step_ts = te[new_i:te_i][::-1]
             if step_ts:
-                ip = sol._impl if sol is not None else solver._interp()
+                if sol is None:
+                    sol = solver.dense_output()
+                ip = getattr(sol, "_impl", None)
+                if ip is None:
+                    if ys:
+                        own_ys.append(np.array(ys).T)
+                        ys = []
+                    ts.extend(step_ts)
+                    own_ys.append(sol(np.array(step_ts, dtype=te_dtype)))
+                    step_ts = ()
                 for v in step_ts:
                     ts.append(v)
+                    # On the first interval t_old is a Python float. NumPy
+                    # subtracts it in the grid dtype before dividing by h.
+                    if t_old == t0 and te_dtype in (np.float32, np.complex64):
+                        v = te_dtype.type(v)
                     ys.append(ip.at(v))
                 te_i = new_i
         if te is not None and dense_output:
             ti.append(t)
     message = _MESSAGES.get(status, message)
     dt = complex if solver._complex else float
+    if te is None:
+        ys[0] = start
+        if all(type(v) is np.ndarray and v.shape == (solver.n,) and v.dtype.kind in "biufc" for v in ys):
+            ys = [v.tolist() for v in ys]
+        else:
+            ys = np.vstack(ys).tolist()
     if t_events is not None:
         t_events = [np.array(x, dtype=float) for x in t_events]
-        y_events = [np.array([v.tolist() for v in x], dtype=dt) if x else np.zeros((0,), dtype=dt) for x in y_events]
-    t_arr = np.array(ts, dtype=float)
+        y_events = [np.array([v.tolist() for v in x], dtype=dt) if x else np.zeros((0,)) for x in y_events]
+    t_arr = np.array(ts, dtype=float if te is None else te_dtype)
+    if te is not None and te_dtype.kind in "Oc" and t0 != tf:
+        dt = object if te_dtype.kind == "O" else complex
     y_arr = np.array(ys, dtype=dt).reshape(len(ys), solver.n).T if ys else np.zeros((solver.n, 0), dtype=dt)
     if te is not None and not ts:
-        t_arr = np.array([], dtype=float)
+        t_arr, y_arr = [], []
+    elif te is not None and own_ys:
+        if ys:
+            own_ys.append(np.array(ys).T)
+        y_arr = np.hstack(own_ys)
+    elif te is None and len(ys) == 1:
+        # No successful step. SciPy stacks only the original y0.
+        y_arr = np.asarray(y0).reshape(solver.n, 1)
     if dense_output:
-        sol = OdeSolution(ts if te is None else ti, interpolants)
+        sol = OdeSolution(ts if te is None else ti, interpolants, alt_segment=method is BDF)
     else:
         sol = None
     return OdeResult(t=t_arr, y=y_arr, sol=sol, t_events=t_events, y_events=y_events, nfev=solver.nfev,
@@ -1206,9 +1913,37 @@ _ODE_CODES = {"vode": (2, -1, "vode: Excess work done on this call. (Perhaps wro
 # operations in the same order as this module's _restart, step and their helpers, through _numpy) or "python" (this
 # module, the reference; test/ode-rk-native-core.test.ts compares the two).
 _ODE_CORE = "native"
-_ODE_PARAMS = {"rtol", "atol", "nsteps", "method", "with_jacobian", "lband", "uband", "order", "min_step", "max_step",
-               "first_step", "ixpr", "max_hnil", "max_order_ns", "max_order_s", "safety", "ifactor", "dfactor",
-               "beta", "verbosity"}
+
+
+# The options each integrator takes, as SciPy 1.18.1's constructors: calling one refuses another integrator's
+# option with SciPy's TypeError. All four accept method, which only vode reads.
+class vode:
+    def __init__(self, method="adams", with_jacobian=False, rtol=None, atol=None, lband=None, uband=None, order=None,
+                 nsteps=None, max_step=None, min_step=None, first_step=None):
+        pass
+
+
+class lsoda:
+    def __init__(self, with_jacobian=False, rtol=None, atol=None, lband=None, uband=None, nsteps=None, max_step=None,
+                 min_step=None, first_step=None, ixpr=None, max_hnil=None, max_order_ns=None, max_order_s=None,
+                 method=None):
+        pass
+
+
+class dopri5:
+    def __init__(self, rtol=None, atol=None, nsteps=None, max_step=None, first_step=None, safety=None, ifactor=None,
+                 dfactor=None, beta=None, method=None, verbosity=None):
+        pass
+
+
+class dop853:
+    def __init__(self, rtol=None, atol=None, nsteps=None, max_step=None, first_step=None, safety=None, ifactor=None,
+                 dfactor=None, beta=None, method=None, verbosity=None):
+        pass
+
+
+_ODE_OPTIONS = {"vode": vode, "lsoda": lsoda, "dopri5": dopri5, "dop853": dop853}
+del vode, lsoda, dopri5, dop853
 
 
 def _ode_options(it):
@@ -1282,6 +2017,7 @@ class ode:
         self._y = y
         self.t = t
         self._solver = None
+        self._first = True
         if self._integrator is None:
             self.set_integrator("")
         self._success = True
@@ -1297,12 +2033,7 @@ class ode:
             # (SciPy's: a warning, and the integrator unchanged)
             warnings.warn("No integrator name match with %r or is not available." % (name,), UserWarning, stacklevel=2)
             return self
-        unknown = sorted(set(integrator_params) - _ODE_PARAMS)
-        if unknown:
-            from difflib import get_close_matches
-            near = get_close_matches(unknown[0], sorted(_ODE_PARAMS), n=1)
-            raise TypeError("%s.__init__() got an unexpected keyword argument %r%s"
-                            % (name, unknown[0], ". Did you mean %r?" % near[0] if near else ""))
+        _ODE_OPTIONS[name](**integrator_params)
         method = integrator_params.get("method", "adams")
         if name == "vode" and method not in ("adams", "bdf"):
             raise ValueError("Unknown integration method %s" % (method,))
@@ -1312,6 +2043,7 @@ class ode:
                             "nsteps": int(p.get("nsteps", nsteps)), "max_step": p.get("max_step", 0.0) or math.inf,
                             "first_step": p.get("first_step", 0.0) or None}
         self._solver = None
+        self._first = True
         self._success = True
         return self
 
@@ -1349,6 +2081,7 @@ class ode:
             warnings.warn("scipy.integrate.ode: %s is integrated with a non-stiff Runge-Kutta solver in Sagebrush, "
                           "not SciPy's stiff/multistep method" % what, RuntimeWarning, stacklevel=2)
         f, args = self.f, self.f_params
+        first, self._first = getattr(self, "_first", True), False
         # (the solver of the last call is restarted at (self.t, self.y) when nothing it was built from has changed:
         # f, f_params, the integrator and its options, y's kind and shape. A restart is a new solver's every step,
         # the fresh first step included, so the values are a new solver's; only the wrapping of f and the
@@ -1378,6 +2111,7 @@ class ode:
                 same = False
             if same:
                 solver = cached[2]
+                solver._keep_first = first
                 phase = [0]
                 try:
                     if native:
@@ -1400,6 +2134,7 @@ class ode:
                 # (f's return checked by the integrator's own rule, not solve_ivp's: lsoda's is odeint's)
                 solver = cls.__new__(cls)
                 solver._fun_rule = {"vode": "vode", "lsoda": "odeint"}.get(it["name"], "dopri")
+                solver._keep_first = first
                 call = lambda tt, yy: f(tt, yy, *args)  # noqa: E731
                 solver.__init__(call, self.t, self._y, t, max_step=max_step, rtol=rtol, atol=atol,
                                 first_step=first_step)
@@ -1515,13 +2250,18 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
     # Short ordinary grids stay lists: constructing several temporary NumPy
     # arrays for each two-time restart dominates its setup cost. Subclasses
     # and general arrays retain the original conversion/validation route.
-    short = type(t) in (list,tuple) and len(t) <= 8 and all(type(v) in (float,int) for v in t)
+    # A short grid of floats and np.float64s (a delay solver's [a, b] from a
+    # grid array) is the floats np.asarray(t, dtype=float) holds: their diffs
+    # are float64's, so it takes this route too (without ints, whose NumPy
+    # dtype could be object).
+    short = type(t) in (list,tuple) and len(t) <= 8 and (all(type(v) in (float,int) for v in t)
+                                                         or all(type(v) in (float,np.float64) for v in t))
     if short:
         # Diff as np.diff(t) would, in the dtype NumPy infers for the list:
         # each int is int64, uint64 beyond 2**63-1, or object beyond uint64;
         # int64 with uint64 (or any float) is float64. Integer diffs wrap,
         # object diffs are exact. Only then convert to float (#5013).
-        kinds = {'f' if type(v) is float else 'i' if -2**63 <= v < 2**63
+        kinds = {'f' if type(v) in (float,np.float64) else 'i' if -2**63 <= v < 2**63
                  else 'u' if 0 <= v < 2**64 else 'O' for v in t}
         if 'O' in kinds:
             tc,wrap = t,None
@@ -1635,7 +2375,7 @@ _XGK21 = [0.995657163025808080735527280689003, 0.9739065285171717200779640120844
 _WGK21 = [0.011694638867371874278064396062192, 0.032558162307964727478818972459390,
           0.054755896574351996031381300244580, 0.075039674810919952767043140916190,
           0.093125454583697605535065465083366, 0.109387158802297641899210590325805,
-          0.123491976262065851077208980457029, 0.134709217311473325928054001771707,
+          0.123491976262065851077958109831074, 0.134709217311473325928054001771707,
           0.142775938577060080797094273138717, 0.147739104901338491374841515972068,
           0.149445554002916905664936468389821]
 _WG10 = [0.066671344308688137593568809893332, 0.149451349150580593145776339657697,
@@ -1643,7 +2383,7 @@ _WG10 = [0.066671344308688137593568809893332, 0.14945134915058059314577633965769
          0.295524224714752870173892994651338]
 _XGK15 = [0.991455371120812639206854697526329, 0.949107912342758524526189684047851,
           0.864864423359769072789712788640926, 0.741531185599394439863864773280788,
-          0.586087235467691130294144845693013, 0.405845151377397166906606412076961,
+          0.586087235467691130294144838258730, 0.405845151377397166906606412076961,
           0.207784955007898467600689403773245, 0.0]
 _WGK15 = [0.022935322010529224963732008058970, 0.063092092629978553290700663189204,
           0.104790010322250183839876322541518, 0.140653259715525918745189590510238,
@@ -1663,38 +2403,45 @@ def _qk_err(abserr, resabs, resasc):
 
 def _qk21(f, a, b):
     """QUADPACK's dqk21: (result, abserr, resabs, resasc)."""
+    return _qk(f, a, b, _XGK21, _WGK21, _WG10)
+
+
+def _qk(f, a, b, xgk, wgk, wg):
+    # dqk21 and dqk15w visit Gauss nodes first. Only the latter includes
+    # the centre in the Gauss sum.
+    n = len(xgk) - 1
     centr = 0.5 * (a + b)
     hlgth = 0.5 * (b - a)
     dhlgth = abs(hlgth)
-    resg = 0.0
     fc = f(centr)
-    resk = _WGK21[10] * fc
+    resg = wg[-1] * fc if n % 2 else 0.0
+    resk = wgk[n] * fc
     resabs = abs(resk)
-    fv1 = [0.0] * 10
-    fv2 = [0.0] * 10
-    for j in range(5):
+    fv1 = [0.0] * n
+    fv2 = [0.0] * n
+    for j in range(n // 2):
         jtw = 2 * j + 1
-        absc = hlgth * _XGK21[jtw]
+        absc = hlgth * xgk[jtw]
         f1 = f(centr - absc)
         f2 = f(centr + absc)
         fv1[jtw], fv2[jtw] = f1, f2
         fsum = f1 + f2
-        resg += _WG10[j] * fsum
-        resk += _WGK21[jtw] * fsum
-        resabs += _WGK21[jtw] * (abs(f1) + abs(f2))
-    for j in range(5):
+        resg += wg[j] * fsum
+        resk += wgk[jtw] * fsum
+        resabs += wgk[jtw] * (abs(f1) + abs(f2))
+    for j in range((n + 1) // 2):
         jtwm1 = 2 * j
-        absc = hlgth * _XGK21[jtwm1]
+        absc = hlgth * xgk[jtwm1]
         f1 = f(centr - absc)
         f2 = f(centr + absc)
         fv1[jtwm1], fv2[jtwm1] = f1, f2
         fsum = f1 + f2
-        resk += _WGK21[jtwm1] * fsum
-        resabs += _WGK21[jtwm1] * (abs(f1) + abs(f2))
+        resk += wgk[jtwm1] * fsum
+        resabs += wgk[jtwm1] * (abs(f1) + abs(f2))
     reskh = resk * 0.5
-    resasc = _WGK21[10] * abs(fc - reskh)
-    for j in range(10):
-        resasc += _WGK21[j] * (abs(fv1[j] - reskh) + abs(fv2[j] - reskh))
+    resasc = wgk[n] * abs(fc - reskh)
+    for j in range(n):
+        resasc += wgk[j] * (abs(fv1[j] - reskh) + abs(fv2[j] - reskh))
     result = resk * hlgth
     resabs *= dhlgth
     resasc *= dhlgth
@@ -1826,8 +2573,9 @@ def _qelg(n, epstab, res3la, nres):
         delta3 = e1 - e0
         err3 = abs(delta3)
         tol3 = max(e1abs, abs(e0)) * _EPS
-        if err2 <= tol2 and err3 <= tol3:
-            # e0, e1 and e2 are equal to within machine accuracy: converged
+        # Keep the strict comparisons: an unordered difference propagates
+        # through the error estimate instead of extending the epsilon table.
+        if not (err2 > tol2 or err3 > tol3):
             result = res
             abserr = err2 + err3
             return n, result, max(abserr, 5 * _EPS * abs(result)), nres
@@ -1873,71 +2621,125 @@ def _qelg(n, epstab, res3la, nres):
     return n, result, max(abserr, 5 * _EPS * abs(result)), nres
 
 
-def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
-    """QUADPACK's dqagse (and, with the 15-point transformed rule, dqagie).
-    Returns (result, abserr, neval, ier, last, alist, blist, rlist, elist, iord),
-    the lists 1-based."""
+def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, extra=None):
+    """QUADPACK dqagse/dqagie, dqagpe (pts) and dqawoe (omega).
+    They share the error ordering, bisection and epsilon table. The initial
+    partition and the test for when to extrapolate differ. Arrays are 1-based.
+    """
     alist = [0.0] * (limit + 1)
     blist = [0.0] * (limit + 1)
     rlist = [0.0] * (limit + 1)
     elist = [0.0] * (limit + 1)
     iord = [0] * (limit + 1)
-    level = None
-    alist[1], blist[1] = a, b
-    npts = 15 if infinite else 21
-
-    def neval_of(last):
-        return (30 * last - 15) * (2 if infinite == 2 else 1) if infinite else 42 * last - 21
-
-    if limit < 1 or (epsabs <= 0 and epsrel < max(50 * _EPS, 0.5e-28)):
-        return 0.0, 0.0, 0, 6, 0, alist, blist, rlist, elist, iord
-    ierro = 0
-    ier = 0
-    result, abserr, defabs, resabs = rule(a, b)
+    oscillatory = omega is not None
+    level = [0] * (limit + 1) if oscillatory or pts is not None else None
+    ierro = ier = 0
+    if pts is None:
+        alist[1], blist[1] = a, b
+        if oscillatory:
+            result, abserr, defabs, resasc, neval = rule(a, b, 0, False)
+            extra["nnlog"] = level
+        else:
+            result, abserr, defabs, resasc = rule(a, b)
+            neval = 21 if not infinite else 30 if infinite == 2 else 15
+        nint = 1
+        rlist[1], elist[1], iord[1] = result, abserr, 1
+        errsum = abserr
+    else:
+        # dqagpe inflates saturated local errors for prioritization, but
+        # tests the unmodified estimate for convergence on the first pass.
+        nint = len(pts) - 1
+        ndin = [0] * (nint + 1)
+        extra.update(pts=pts, ndin=ndin, level=level)
+        neval = 21 * nint
+        result = abserr = defabs = errsum = 0.0
+        for i in range(1, nint + 1):
+            u, v = pts[i - 1], pts[i]
+            val, err, mag, resasc = rule(u, v)
+            result += val
+            abserr += err
+            defabs += mag
+            if err == resasc and err != 0:
+                ndin[i - 1] = 1
+            alist[i], blist[i], rlist[i], elist[i], iord[i] = u, v, val, err, i
+        for i in range(1, nint + 1):
+            if ndin[i - 1]:
+                elist[i] = abserr
+            errsum += elist[i]
+        for i in range(1, nint):
+            k = i
+            for j in range(i + 1, nint + 1):
+                if elist[iord[k]] <= elist[iord[j]]:
+                    k = j
+            iord[i], iord[k] = iord[k], iord[i]
     dres = abs(result)
     errbnd = max(epsabs, epsrel * dres)
-    last = 1
-    rlist[1] = result
-    elist[1] = abserr
-    iord[1] = 1
     if abserr <= 100 * _EPS * defabs and abserr > errbnd:
         ier = 2
-    if limit == 1:
+    if limit == nint and (pts is None or nint > 1):
         ier = 1
-    if ier != 0 or (abserr <= errbnd and abserr != resabs) or abserr == 0:
-        return result, abserr, neval_of(last), ier, last, alist, blist, rlist, elist, iord
+    if ier or (abserr <= errbnd and (level is not None or abserr != resasc)) or abserr == 0:
+        last = 0 if oscillatory else nint
+        return result, abserr, neval, ier, last, alist, blist, rlist, elist, iord
+    last = nint
     rlist2 = [0.0] * 53
     res3la = [0.0] * 4
     rlist2[1] = result
-    errmax = abserr
-    maxerr = 1
+    maxerr = iord[1]
+    errmax = elist[maxerr]
     area = result
-    errsum = abserr
     abserr = _HUGE
     nrmax = 1
     nres = 0
-    numrl2 = 2
+    numrl2 = 1
+    extall = True
+    small = (b - a) * 0.75 if oscillatory else 0.0
+    if oscillatory:
+        # Start extrapolating only once the interval is short enough
+        # for dqk15w. Longer intervals use modified Clenshaw-Curtis.
+        extall = 0.25 * (b - a) * omega <= 2
+        if 0.5 * (b - a) * omega > 2:
+            numrl2 = 0
+    levmax = 1
+
+    def large(i):
+        if pts is not None:
+            return level[i] < levmax
+        return abs(blist[i] - alist[i]) > small
+
     ktmin = 0
     extrap = False
     noext = False
     iroff1 = iroff2 = iroff3 = 0
-    ksgn = 1 if dres >= (1 - 50 * _EPS) * defabs else -1
-    small = erlarg = ertest = correc = 0.0
+    threshold = (1 - 50 * _EPS) * defabs
+    ksgn = 1 if dres > threshold or (not infinite and dres == threshold) else -1
+    erlarg, ertest, correc = errsum, errbnd, 0.0
     sum_all = False
-    for last in range(2, limit + 1):
+    for last in range(nint + 1, limit + 1):
         a1 = alist[maxerr]
         b1 = 0.5 * (alist[maxerr] + blist[maxerr])
         a2 = b1
         b2 = blist[maxerr]
         erlast = errmax
-        area1, error1, resabs, defab1 = rule(a1, b1)
-        area2, error2, resabs, defab2 = rule(a2, b2)
+        if level is not None:
+            levcur = level[maxerr] + 1
+            level[maxerr] = level[last] = levcur
+        if oscillatory:
+            area1, error1, _, defab1, nev1 = rule(a1, b1, levcur, False)
+            area2, error2, _, defab2, nev2 = rule(a2, b2, levcur, True)
+            neval += nev1 + nev2
+        else:
+            area1, error1, _, defab1 = rule(a1, b1)
+            area2, error2, _, defab2 = rule(a2, b2)
+            neval += 42 if not infinite else 60 if infinite == 2 else 30
         area12 = area1 + area2
         erro12 = error1 + error2
         errsum = errsum + erro12 - errmax
         area = area + area12 - rlist[maxerr]
         if defab1 != error1 and defab2 != error2:
-            if abs(rlist[maxerr] - area12) <= 1e-5 * abs(area12) and erro12 >= 0.99 * errmax:
+            # Keep QUADPACK's rejection tests in their original direction.
+            # With NaN samples neither strict comparison is true.
+            if not (abs(rlist[maxerr] - area12) > 1e-5 * abs(area12) or erro12 < 0.99 * errmax):
                 if extrap:
                     iroff2 += 1
                 else:
@@ -1953,7 +2755,7 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
             ierro = 3
         if last == limit:
             ier = 1
-        if max(abs(a1), abs(b2)) <= (1 + 100 * _EPS) * (abs(a2) + 1000 * _TINY):
+        if max(abs(a1), abs(b2)) <= (1 + 100 * _EPS) * (abs(a2) + 1000 * (_EPS if oscillatory else _TINY)):
             ier = 4
         if error2 > error1:
             alist[maxerr] = a2
@@ -1975,25 +2777,34 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
             break
         if ier != 0:
             break
-        if last == 2:
-            small = 0.375 if infinite else abs(b - a) * 0.375
+        if last == 2 and pts is None and extall:
+            small = small * 0.5 if oscillatory else (b - a) * 0.375
             erlarg = errsum
             ertest = errbnd
-            rlist2[2] = area
+            numrl2 += 1
+            rlist2[numrl2] = area
             continue
         if noext:
             continue
+        if not extall:
+            width = abs(blist[maxerr] - alist[maxerr])
+            if width <= small:
+                small *= 0.5
+                if 0.25 * width * omega <= 2:
+                    extall = True
+                    erlarg, ertest = errsum, errbnd
+            continue
         erlarg -= erlast
-        if abs(b1 - a1) > small:
+        if (pts is not None and levcur < levmax) or (pts is None and abs(b1 - a1) > small):
             erlarg += erro12
         if not extrap:
             # is the interval to bisect next the smallest one?
-            if abs(blist[maxerr] - alist[maxerr]) > small:
+            if large(maxerr):
                 continue
             extrap = True
             nrmax = 2
         skip = False
-        if ierro != 3 and erlarg > ertest:
+        if ierro != 3 and not erlarg <= ertest:
             # the smallest interval has the largest error: before bisecting,
             # decrease the error over the larger intervals (erlarg), and extrapolate
             jupbnd = last
@@ -2002,7 +2813,7 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
             for _ in range(nrmax, jupbnd + 1):
                 maxerr = iord[nrmax]
                 errmax = elist[maxerr]
-                if abs(blist[maxerr] - alist[maxerr]) > small:
+                if large(maxerr):
                     skip = True
                     break
                 nrmax += 1
@@ -2010,28 +2821,30 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
             continue
         numrl2 += 1
         rlist2[numrl2] = area
-        numrl2, reseps, abseps, nres = _qelg(numrl2, rlist2, res3la, nres)
-        ktmin += 1
-        if ktmin > 5 and abserr < 1e-3 * errsum:
-            ier = 5
-        if abseps < abserr:
-            ktmin = 0
-            abserr = abseps
-            result = reseps
-            correc = erlarg
-            ertest = max(epsabs, epsrel * abs(reseps))
-            if abserr <= ertest:
+        if numrl2 >= 3:
+            numrl2, reseps, abseps, nres = _qelg(numrl2, rlist2, res3la, nres)
+            ktmin += 1
+            if ktmin > 5 and abserr < 1e-3 * errsum:
+                ier = 5
+            if not abseps >= abserr:
+                ktmin = 0
+                abserr = abseps
+                result = reseps
+                correc = erlarg
+                ertest = max(epsabs, epsrel * abs(reseps))
+                if abserr < ertest or (pts is None and abserr == ertest):
+                    break
+            if numrl2 == 1:
+                noext = True
+            if ier == 5:
                 break
         # prepare to bisect the smallest interval
-        if numrl2 == 1:
-            noext = True
-        if ier == 5:
-            break
         maxerr = iord[1]
         errmax = elist[maxerr]
         nrmax = 1
         extrap = False
         small *= 0.5
+        levmax += 1
         erlarg = errsum
     if not sum_all:
         # the final result and error estimate (label 100)
@@ -2042,26 +2855,15 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
                 abserr += correc
             if ier == 0:
                 ier = 3
-            goto = None
             if result != 0 and area != 0:
-                goto = 115 if abserr / abs(result) > errsum / abs(area) else 110
-            elif abserr > errsum:
-                goto = 115
-            elif area == 0:
-                goto = 130
+                sum_all = abserr / abs(result) > errsum / abs(area)
             else:
-                goto = 110
-            if goto == 115:
-                sum_all = True
-            elif goto == 110:
-                if not (ksgn == -1 and max(abs(result), abs(area)) <= defabs * 0.01):
-                    if 0.01 > result / area or result / area > 100 or errsum > abs(area):
-                        ier = 6
-        else:
-            # label 110: the test on divergence
-            if not (ksgn == -1 and max(abs(result), abs(area)) <= defabs * 0.01):
-                if 0.01 > result / area or result / area > 100 or errsum > abs(area):
-                    ier = 6
+                sum_all = abserr > errsum
+        # Divergence test (dqawoe uses >= for the error comparison).
+        if not sum_all and area != 0 and not (ksgn == -1 and max(abs(result), abs(area)) <= defabs * 0.01):
+            ratio = result / area
+            if ratio < 0.01 or ratio > 100 or errsum > abs(area) or (oscillatory and errsum == abs(area)):
+                ier = 6
     if sum_all:
         result = 0.0
         for k in range(1, last + 1):
@@ -2069,7 +2871,7 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite):
         abserr = errsum
     if ier > 2:
         ier -= 1
-    return result, abserr, neval_of(last), ier, last, alist, blist, rlist, elist, iord
+    return result, abserr, neval, ier, last, alist, blist, rlist, elist, iord
 
 
 _QUAD_MSGS = {
@@ -2099,14 +2901,12 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
     subintervals; otherwise it warns (IntegrationWarning).  With
     full_output=True it also returns an infodict (neval, last, alist, blist,
     rlist, elist, iord).  complex_func=True integrates the real and imaginary
-    parts.  points and weight are not implemented.
+    parts.  points gives interior breakpoints.  weight selects 'cos', 'sin',
+    'alg' (also 'alg-loga', 'alg-logb', 'alg-log') or 'cauchy', with wvar
+    giving the frequency, endpoint exponents or pole respectively.
 
     >>> quad(lambda x: x**2, 0, 1)
     """
-    if points is not None:
-        _unsupported("quad", "points (QUADPACK's QAGP)", "split the interval at the points and add the integrals")
-    if weight is not None:
-        _unsupported("quad", "weight=%r (QUADPACK's weighted rules)" % (weight,))
     if not isinstance(args, tuple):
         args = (args,)
     if a == b:
@@ -2116,17 +2916,19 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
         if not full_output:
             return 0.0, 0.0
         return (0j, 0j, {"real": info, "imag": info}) if complex_func else (0.0, 0.0, info)
-    if complex_func:
-        re = quad(lambda x, *ar: complex(func(x, *ar)).real, a, b, args, full_output, epsabs, epsrel, limit)
-        im = quad(lambda x, *ar: complex(func(x, *ar)).imag, a, b, args, full_output, epsabs, epsrel, limit)
-        r = (re[0] + 1j * im[0], re[1] + 1j * im[1])
-        if full_output:
-            r = r + ({"real": re[2:], "imag": im[2:]},)
-        return r
     a = float(a)
     b = float(b)
     flip = b < a
     a, b = min(a, b), max(a, b)
+    if complex_func:
+        re = quad(lambda x, *ar: complex(func(x, *ar)).real, a, b, args, full_output, epsabs, epsrel, limit,
+                  points, weight, wvar, wopts, maxp1, limlst)
+        im = quad(lambda x, *ar: complex(func(x, *ar)).imag, a, b, args, full_output, epsabs, epsrel, limit,
+                  points, weight, wvar, wopts, maxp1, limlst)
+        r = (re[0] + 1j * im[0], re[1] + 1j * im[1])
+        if full_output:
+            r = r + ({"real": re[2:], "imag": im[2:]},)
+        return r
 
     def f(x):
         v = func(x, *args)
@@ -2136,10 +2938,37 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
             raise TypeError("quad: the integrand must return a real number (got %s); for complex values use "
                             "complex_func=True" % type(v).__name__) from None
 
-    inf = 0
-    if b != math.inf and a != -math.inf:
-        r = _qags(lambda u, v: _qk21(f, u, v), a, b, epsabs, epsrel, limit, 0)
+    extra = {}
+    infinite = b == math.inf or a == -math.inf
+    if limit < 1:
+        if weight is not None:
+            raise ValueError("The input is invalid.")
+        raise ValueError("Invalid 'limit' argument. There must be at least one subinterval")
+    if epsabs <= 0 and epsrel < max(50 * _EPS, 5e-29):
+        raise ValueError("If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon).")
+    if weight is not None:
+        from scipy import _quadpack
+        if points is not None:
+            warnings.warn("Break points cannot be specified when using weighted integrand.\n"
+                          "Continuing, ignoring specified points.", IntegrationWarning, stacklevel=2)
+        r = _quadpack.weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
+                               full_output, flip, extra)
+        if infinite:
+            return r
+    elif not infinite:
+        pts = None
+        if points is not None:
+            interior = [float(x) for x in np.unique(points) if a < x < b]
+            if len(interior) >= limit:
+                if min(points) < a or max(points) > b:
+                    raise ValueError("All break points in 'points' must lie within the integration limits.")
+                raise ValueError("Number of break points (%d) must be less than subinterval limit (%d)" %
+                                 (len(points), limit))
+            pts = [a] + interior + [b]
+        r = _qags(lambda u, v: _qk21(f, u, v), a, b, epsabs, epsrel, limit, 0, pts, extra=extra)
     else:
+        if points is not None:
+            raise ValueError("Infinity inputs cannot be used with break points.")
         if b == math.inf and a != -math.inf:
             inf, bound = 1, a
         elif b == math.inf and a == -math.inf:
@@ -2148,19 +2977,20 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
             inf, bound = -1, b
         r = _qags(lambda u, v: _qk15i(f, bound, inf, u, v), 0.0, 1.0, epsabs, epsrel, limit, inf)
     result, abserr, neval, ier, last, alist, blist, rlist, elist, iord = r
-    if ier == 6:
-        if epsabs <= 0 and epsrel < max(50 * _EPS, 5e-29):
-            raise ValueError("If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon).")
-        raise ValueError("Invalid 'limit' argument. There must be at least one subinterval")
     if flip:
         result = -result
     out = (result, abserr)
     if full_output:
-        def pad(v, fill):
-            return np.array(v[1:last + 1] + [fill] * (limit - last))
-        info = {"neval": neval, "last": last, "alist": pad(alist, 0.0), "blist": pad(blist, 0.0),
-                "rlist": pad(rlist, 0.0), "elist": pad(elist, 0.0),
-                "iord": np.array([max(v - 1, 0) for v in iord[1:last + 1]] + [0] * (limit - last), dtype=np.int32)}
+        info = {"neval": neval, "last": last, "alist": np.array(alist[1:]), "blist": np.array(blist[1:]),
+                "rlist": np.array(rlist[1:]), "elist": np.array(elist[1:]),
+                "iord": np.array([max(v - 1, 0) for v in iord[1:]], dtype=np.int32)}
+        for key in ("level", "nnlog"):
+            if key in extra:
+                extra[key] = np.array(extra[key][1:], dtype=np.int32)
+        if "pts" in extra:
+            extra["pts"] = np.array(extra["pts"])
+            extra["ndin"] = np.array(extra["ndin"], dtype=np.int32)
+        info.update(extra)
         out = out + (info,)
     if ier == 0:
         return out

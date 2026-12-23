@@ -1,0 +1,67 @@
+{
+ "lib/_sage_quadrature.py :: _adaptive :: def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EPS): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: if limit == 1: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: if not extrapolate and limit > 1 and math.isinf(area): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: if use_table and len(parts) < limit: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: status = 1 if extrapolate and len(parts) == limit else 0 #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: stop = n if n <= limit // 2 + 2 else limit + 3 - n #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _adaptive :: while len(parts) < limit: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm, checked=False): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: if limit > 2 and (algorithm == \"qags\" or infinite): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: limit -= 1 #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: result = _adaptive(f, a, b, eps_abs, eps_rel, limit, _RULES[rule - 1]) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: result = _adaptive(g, 0.0, 1.0, eps_abs, eps_rel, limit, _GK15, True) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+ },
+ "lib/_sage_quadrature.py :: _integrate :: return _adaptive(f, a, b, eps_abs, eps_rel, limit, _GK21, True)[:2] #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ }
+}

@@ -15,6 +15,8 @@ pub mod ec;
 pub mod fp;
 pub mod height;
 pub mod lcert;
+pub mod fball;
+pub mod lfun;
 pub mod quartic;
 pub mod search;
 
@@ -43,7 +45,7 @@ impl EllipticCurve {
     pub fn new(a: [i64; 5]) -> Result<Self, String> {
         let [a1, a2, a3, a4, a6] = a.map(|x| x as i128);
         // every operation checked: a release build would wrap silently
-        // (Astra's audit, F2: -54 c6 wrapped, and a_p came out wrong)
+        // (the correctness review's audit, F2: -54 c6 wrapped, and a_p came out wrong)
         let ovf = || format!("coefficients of {:?} are too large", a);
         let m = |x: i128, y: i128| x.checked_mul(y).ok_or_else(ovf);
         let s = |x: i128, y: i128| x.checked_add(y).ok_or_else(ovf);
@@ -290,7 +292,7 @@ pub fn moments(e: &EllipticCurve, n: u64, kmax: usize) -> (u64, Vec<f64>) {
 mod audit_tests {
     use super::*;
 
-    // Astra's audit, F2: on y^2 + 2000000 xy = x^3 + x, -54 c6 overflowed
+    // the correctness review's audit, F2: on y^2 + 2000000 xy = x^3 + x, -54 c6 overflowed
     // before reduction mod p, so a_p at p >= 1000 (the BSGS path) was that of
     // another curve.  The expected values are direct point counts.
     #[test]

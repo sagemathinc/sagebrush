@@ -1,7 +1,9 @@
 # Modular symbols: Hecke matrices, basis, dimension, Sturm bound, sign (Sage mode), as Sage gives them.
-M = ModularSymbols(11, 2)
-M37 = ModularSymbols(37, 2, sign=1)
-M37m = ModularSymbols(37, 2, sign=-1)
+# Request the reference basis only in Sagebrush.
+options = {"sagemath_basis": True} if hasattr(ModularSymbols, "_key") else {}
+M = ModularSymbols(11, 2, **options)
+M37 = ModularSymbols(37, 2, sign=1, **options)
+M37m = ModularSymbols(37, 2, sign=-1, **options)
 M33 = ModularSymbols(33, 2)
 M4 = ModularSymbols(1, 12)
 M23 = ModularSymbols(23, 2, sign=1)
@@ -46,7 +48,7 @@ show('M.T(2).matrix()', lambda: M.T(2).matrix())
 show('M.hecke_operator(2).matrix() == M.hecke_matrix(2)', lambda: M.hecke_operator(2).matrix() == M.hecke_matrix(2))
 show('ModularSymbols(11, 4).dimension()', lambda: ModularSymbols(11, 4).dimension())
 show('ModularSymbols(11, 4).hecke_matrix(2).charpoly()', lambda: ModularSymbols(11, 4).hecke_matrix(2).charpoly())
-show('ModularSymbols(11, 2, sign=1).hecke_matrix(2)', lambda: ModularSymbols(11, 2, sign=1).hecke_matrix(2))
+show('ModularSymbols(11, 2, sign=1).hecke_matrix(2)', lambda: ModularSymbols(11, 2, sign=1, **options).hecke_matrix(2))
 show('M.weight()', lambda: M.weight())
 show('M.level()', lambda: M.level())
 show('M37.hecke_polynomial(2)', lambda: M37.hecke_polynomial(2))
@@ -60,4 +62,4 @@ show('ModularSymbols(11, 2).hecke_matrix(121).charpoly()', lambda: ModularSymbol
 show('ModularSymbols(2, 8).hecke_matrix(2)', lambda: ModularSymbols(2, 8).hecke_matrix(2))
 show('ModularSymbols(49, 2, sign=1).eisenstein_submodule().hecke_matrix(3).charpoly()', lambda: ModularSymbols(49, 2, sign=1).eisenstein_submodule().hecke_matrix(3).charpoly())
 show('ModularSymbols(25, 4).cuspidal_submodule().hecke_matrix(2).charpoly()', lambda: ModularSymbols(25, 4).cuspidal_submodule().hecke_matrix(2).charpoly())
-show('ModularSymbols(11, 2).T(3).matrix()', lambda: ModularSymbols(11, 2).T(3).matrix())
+show('ModularSymbols(11, 2).T(3).matrix()', lambda: ModularSymbols(11, 2, **options).T(3).matrix())

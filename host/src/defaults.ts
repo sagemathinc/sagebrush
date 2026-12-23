@@ -1,0 +1,67 @@
+// Every default limit and time of the transport (P1), in one table: the relay's, the host's link, its connections and
+// its devices. Each can be set where it's used (tests use shorter ones); a change here is a change for everyone.
+const MIN = 60_000, DAY = 86400_000;
+
+export const DEFAULTS = {
+  // ---- the person's devices (sessions.ts)
+  /** how long a pairing code works after the host shows it: long enough to open the link on another computer */
+  codeTtlMs: 5 * MIN,
+  /** wrong codes (from any keys) before pairing locks until a new code is made on the host */
+  maxWrongCodes: 5,
+  /** a device unused this long is let go and pairs again (sessions have an idle limit) */
+  deviceIdleMs: 90 * DAY,
+  /** how long a device.add request waits for its confirmation with the fingerprint */
+  addTtlMs: 10 * MIN,
+  /** device.add requests waiting at once */
+  maxWaitingAdds: 8,
+  /** devices a host keeps; then pairing and adding are refused, saying why (never by forgetting one) */
+  maxDevices: 40,
+  /** removed keys remembered (and refused); the oldest are forgotten past this */
+  maxRemembered: 1000,
+  /** a device's last use is written at most this often (it's noted in memory on every call) */
+  lastUsedWriteMs: 10 * MIN,
+
+  // ---- each connection to the host (transport.ts)
+  /** time from a connection's channel to its hello */
+  helloMs: 10_000,
+  /** the largest message taken before hello (a hello is small) */
+  helloBytes: 8192,
+  /** a connection that sends nothing this long is closed (the client reconnects) */
+  connIdleMs: 30 * MIN,
+  /** calls in flight at once on one connection */
+  maxInflight: 64,
+  /** loopback connections at once (link/loopback.ts) */
+  loopbackConns: 64,
+  /** pipes the host takes from the relay at once (link/relaylink.ts; the relay has its own limit per id) */
+  linkPipes: 64,
+
+  // ---- the relay (relay/relay.ts)
+  relay: {
+    /** WebSocket connections open at once from one IP address */
+    connsPerIp: 256,
+    /** WebSocket connections open at once in all */
+    conns: 20_000,
+    /** /v1/host connections from one IP address per minute */
+    registrationsPerMinute: 30,
+    /** pipes open or waiting at once to one host id */
+    pipesPerId: 64,
+    /** pipe opens to one host id per minute, refilled steadily (a token bucket): each makes the host do a handshake */
+    pipeOpensPerMinute: 120,
+    /** …and at most this many at once after a quiet spell (the bucket's size) */
+    pipeOpenBurst: 30,
+    /** the largest WebSocket message, in bytes: one Noise message is at most 65,535 */
+    maxFrame: 65_535,
+    /** ms for a host to register, a client to say connect, or a pipe's host side to accept, after its socket opens */
+    registerMs: 10_000,
+    /** ms for a host to take a client's pipe */
+    acceptMs: 10_000,
+    /** ms a pipe may pass nothing either way before it's closed (a client keeps a quiet pipe with calls) */
+    pipeIdleMs: 10 * MIN,
+    /** seconds with nothing received (answered pings count) before any socket is dropped */
+    socketIdleS: 120,
+    /** bytes a client may send before the host accepts */
+    heldBytes: 256 << 10,
+    /** bytes waiting to be sent to one side of a pipe (a reader that stopped reading) before the pipe is closed */
+    bufferedBytes: 1 << 20,
+  },
+} as const;

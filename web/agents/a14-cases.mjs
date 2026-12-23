@@ -5,17 +5,15 @@
 // load state, the bar's text, whether the record is there, the Connect control); the record's secret is never printed.
 // The expiry cases run on a fixed clock: the page's Date.now reads localStorage "__sbclock", and timers over 60 s fire
 // only when the test advances it (window.__sbAdvance), so no case depends on the wall clock.
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
 
 const KEY = "sb-agent-reload-v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const canon = (g) => JSON.stringify({ folders: g?.folders, write: g?.write, run: g?.run, expires: g?.expires });
+// Every comparison resumes one grant, including the remembered grant moved between tabs.
+// Its id owns the branches even when all the permissions match.
+const canon = (g) => JSON.stringify({ id: g?.id, folders: g?.folders, write: g?.write, run: g?.run, expires: g?.expires });
 
 // The copies (page.ts CONN; board's FINAL merged copy, c388b836), compared by full-string equality.
 export const COPY = {
@@ -38,7 +36,7 @@ export const COPY = {
 // gets 409 before the upgrade while a page is paired, :136); the session secret from a code hello, a session hello
 // checked against it; a refused hello answered, then the socket closed (:192-193); chats by conversation. Unlike it,
 // the code here stays valid (it's single use there, :188): the cases that pair again use the same one.
-export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", features } = {}) {
+export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", features, log } = {}) {
   const A = { secret: randomBytes(32).toString("base64url"), live: new Set(), rejected: 0, upgrades: 0, hellos: 0, notes: [], resume: new Map(), silent: false, port: 0, server: null, pending: new Map(), n: 0, page: null, delay: 0, busyHello: false, busied: 0, hold: false };
   const start = (port) => {
     A.server = Bun.serve({
@@ -71,7 +69,7 @@ export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", featur
               return void ws.close(1008, "refused");
             }
             A.page = ws;
-            const answer = () => ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocol: 1, agent: { name, client, version: "0.3.0" }, wants: { folders: ["/"], write: true, run: false }, ...(features ? { features } : {}), ...(typeof p.code === "string" ? { session: A.secret } : {}) } }));
+            const answer = () => ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocol: 1, agent: { name, client, version: "0.3.0" }, wants: { folders: ["/"], write: true, run: false }, ...(features ? { features } : {}), ...(log ? { log: { instance: log } } : {}), ...(typeof p.code === "string" ? { session: A.secret } : {}) } }));
             // (an answer held for A.delay ms: the attempt lasts past a rendering update, so focus effects are seen)
             if (A.delay > 0) setTimeout(answer, A.delay); else answer();
           } else if (m.id && A.pending.has(m.id)) {
@@ -79,6 +77,10 @@ export function fakeAgent({ name = "Claude", client = "claude-agent-sdk", featur
             A.pending.delete(m.id);
           } else if (m.method) {
             A.notes.push(m);
+            // (A.script: a test answers the chats' messages itself)
+            if (A.script && m.method.startsWith("chat.")) return void A.script(m, (method, params) => ws.send(JSON.stringify({ jsonrpc: "2.0", method, params })));
+            // (`log`: the run its log is of, in which it has nothing yet)
+            if (m.method === "chat.resume" && log) ws.send(JSON.stringify({ jsonrpc: "2.0", method: "chat.replay", params: { conversation: m.params.conversation, instance: log, last: 0, running: [], reset: true, events: [], done: true } }));
             if (m.method === "chat.message") {
               const c = m.params.conversation;
               if (!A.resume.has(c)) A.resume.set(c, "resume-" + randomBytes(4).toString("hex"));
@@ -182,7 +184,7 @@ const STAGES = `(() => {
 // (test-only: the page's FIRST `n` opens of the workspace store each answered `ms` later: the real open is made then
 // and its events passed on; the forced form of a slow first open, A14-22..24. window.__slowWs counts the delayed opens
 // made, answered (success or error) and settled (an error, or its database closed), so a test waits for a late open
-// to be over instead of assuming it is: the grader's 0bc37cc7, K14-e's A14-24 on a loaded host)
+// to be over instead of assuming it is: the test review's 0bc37cc7, K14-e's A14-24 on a loaded host)
 const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
   const open = indexedDB.open.bind(indexedDB);
   const st = (window.__slowWs = { made: 0, answered: 0, settled: 0 });
@@ -211,9 +213,9 @@ const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
 const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace";
 
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
-export async function browser() {
-  const profile = mkdtempSync(join(tmpdir(), "sb-a14-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+// (Chrome ended on every way out, a signal included: launchChrome, web/test-port.mjs)
+export async function browser({ args = [] } = {}) {
+  const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", ...args, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let ws;
   try {
     const port = await devtoolsPort(profile, undefined, { child: chrome });
@@ -237,13 +239,11 @@ export async function browser() {
     B.attach = (targetId, o) => attach(B, targetId, o);
     /** A new tab (about:blank), attached, with its scripts, ready to navigate. */
     B.tab = async (o = {}) => B.attach((await B.send("Target.createTarget", { url: "about:blank" })).targetId, o);
-    B.close = async () => { try { ws.close(); } catch {} chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); };
+    B.close = async () => { try { ws.close(); } catch {} await close(); };
     return B;
   } catch (error) {
     try { ws?.close(); } catch {}
-    chrome.kill("SIGKILL");
-    await sleep(200);
-    rmSync(profile, { recursive: true, force: true });
+    await close();
     throw error;
   }
 }
@@ -407,6 +407,9 @@ export async function runA14({ site, ok, want = () => true }) {
     const label = await pair(P, A, site, "page", false, false);
     const conv = await chat(P, A);
     const g1 = A.grants().at(-1);
+    const { id, ...permissions } = g1;
+    const other = (id?.startsWith("0") ? "1" : "0").repeat(32);
+    ok(/^[0-9a-f]{32}$/.test(id) && canon(g1) !== canon(permissions) && canon(g1) !== canon({ ...permissions, id: other }), "A14-1: neither a missing nor a different branch owner is the same grant");
     const pre = await recordFacts(P);
     ok(label === "while this page is open (a reload, or coming back within 10 minutes, keeps it)" && g1?.write === false && pre && pre.write === false && pre.keys === RECORD_KEYS.replace("leftAt,", "") && pre.leftAt === null, "A14-1 precondition: the grant chosen explicitly ('while this page is open (a reload, or coming back within 10 minutes, keeps it)'); the record is written, exactly its keys, no leftAt while the page lives", { label, pre });
     const inputs = B.inputs, grants = A.grants().length, resume = A.resume.get(conv);
@@ -428,7 +431,7 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(connectedAt !== null && nav === "reload" && B.inputs === inputs, "A14-1: after the reload, 'Connected' within 10 s with no input event sent between the reload and it", { connectedAt, nav, inputs: B.inputs - inputs });
     ok(!seen.demo && seen.other.length === 0 && [...seen.status].every((t) => t === COPY.restoring), "A14-1: no bar ever shown (only the 'Reconnecting to Claude…' line, if any), and the scripted demo never shown", { demo: seen.demo, alerts: seen.other, status: [...seen.status] });
     const g2 = A.grants().at(-1);
-    ok(g1 && g2 && canon(g1) === canon(g2) && A.grants().length === grants + 1, "A14-1: the full grant (folders, write, run, expires) is equal before and after", { g1, g2 });
+    ok(g1 && g2 && canon(g1) === canon(g2) && A.grants().length === grants + 1, "A14-1: the full grant (id, folders, write, run, expires) is equal before and after", { g1, g2 });
     // the same chat's next message: Send, focused, Enter (the composer's own path), reaches the same conversation
     await P.draft("after the reload");
     await P.ev(`document.querySelector('#send').focus()`);
@@ -574,12 +577,12 @@ export async function runA14({ site, ok, want = () => true }) {
     const offered = await Q.until(`document.querySelector('#conn-act').textContent === 'Use Claude here' && !document.querySelector('#conn-act').hidden`, 15000).then(() => true, () => false);
     const bar0 = await Q.bar();
     ok(offered && bar0.status === COPY.otherTab && (await P.connected()) && !(await Q.connected()), "A14-3e: a remembered local connection in the first tab: the second offers 'Use Claude here' (and nothing connects before the click)", { offered, bar0 });
-    const h0 = A.hellos;
+    const h0 = A.hellos, n0 = A.grants().length;
     await Q.ev(`(document.querySelector('#conn-act').click(), true)`);
     const moved = await Q.until(`document.querySelector('#connect').textContent === 'Connected'`, 15000).then(() => true, () => false);
     await P.until(`document.querySelector('#conn-status').textContent !== ''`, 10000).catch(() => {});
     const pb = await P.bar(), who = await Q.ev(`document.querySelector('#who-status').textContent`);
-    const g2 = A.grants().at(-1);
+    const g2 = await A.newGrant(n0);
     ok(moved && !(await P.connected()) && pb.status === COPY.released && A.live.size === 1 && g2 && canon(g1) === canon(g2) && who.startsWith("connected with remembered access: "), "A14-3e: after the click the second tab is connected with exactly the remembered grant; the first let go and says it was asked (not that another tab connected)", { moved, pb, live: A.live.size, g1, g2, who });
     // (no reclaim: the first never connects again by itself, nor the agent sees another hello from it)
     await sleep(6000);
@@ -686,6 +689,189 @@ export async function runA14({ site, ok, want = () => true }) {
     await sleep(4000);
     ok(moved && !(await P.connected()) && (await P.users()) === users && users >= 1 && P.errors.length === 0 && A.live.size === 1, "A14-3e: released during a running turn: the first tab keeps its chat and throws nothing late, and stays let go; the second is connected", { moved, users, now: await P.users(), errors: P.errors.slice(0, 3), live: A.live.size });
     A.hold = false;
+  });
+  await run("A14-unsent", async (B, plain) => {
+    // (a message that waited as the page closed, and an agent whose log no longer says whether it went: it stays, marked,
+    //  and goes when the person presses its Send, once)
+    const A = fakeAgent({ features: ["chat.resume"], log: "bbbbbbbbbbbbbbbb" });
+    try {
+      const P = await B.tab({ retry: true });
+      const kept = { threads: [{ id: "c1", title: "Kept", entries: [{ kind: "user", id: "u1", text: "first", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, started: 1, agent: "Claude" }, { kind: "user", id: "u2", text: "the waiting one", mode: "queued", time: 2 }], artifacts: [], applied_seq: 3, agent: true, agent_instance: "aaaaaaaaaaaaaaaa", agent_seq: 9, queue: ["u2"] }], current: "c1" };
+      // (written as the next load begins, after this page's own save)
+      await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.__kept) { sessionStorage.__kept = "1"; localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify(kept))}); }` });
+      await pair(P, A, site, "3600000", true);
+      const row = `[...document.querySelectorAll('.user')].find((e) => /the waiting one/.test(e.textContent))`;
+      await P.until(`/Not sent/.test(${row}?.textContent ?? '')`, 10000);
+      await sleep(500);
+      ok(A.messages().length === 0 && !(await P.ev(`/Queued/.test(${row}.textContent)`)), "A14-unsent: a message the agent can't say it has stays, marked not sent, and isn't sent by itself", A.messages());
+      await P.ev(`[...${row}.querySelectorAll('button')].find((b) => b.textContent === 'Send').click()`);
+      await sleep(1000);
+      ok(A.messages().length === 1 && A.messages()[0].id === "u2" && !(await P.ev(`/Not sent|Queued/.test(${row}.textContent) || [...${row}.querySelectorAll('button')].some((b) => b.textContent === 'Send')`)), "A14-unsent: its Send sends it, once", { sent: A.messages(), row: await P.ev(`${row}.textContent`) });
+    } finally { A.stop(); }
+  });
+  await run("A14-stop-touch", async (B, A) => {
+    // (after a phone's stray Stop ended a turn: on a touch screen, Stop asks first; Keep going, or a tap elsewhere, stops
+    //  nothing; Stop in the question stops the turn it was asked about, and no other)
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "3600000", true);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    ok(await P.ev(`matchMedia("(pointer: coarse)").matches`), "A14-stop-touch: a touch screen (coarse pointer)");
+    A.hold = true;
+    const start = async () => {
+      await P.ev(`document.querySelector('#new').click()`);
+      await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
+      await P.ev(`document.querySelector('[data-try]').click()`);
+      await P.until(`!document.querySelector('#stop').hidden && document.querySelectorAll('.turn').length === 1`, 10000);
+    };
+    await start();
+    const stops = () => A.notes.filter((m) => m.method === "chat.interrupt").length;
+    const open = () => P.ev(`!!document.querySelector('.stop-confirm')`), running = () => P.ev(`!document.querySelector('#stop').hidden`);
+    const ask = async () => { await P.ev(`document.querySelector('#stop').click()`); await P.until(`!!document.querySelector('.stop-confirm')`, 5000); };
+    const press = (text) => P.ev(`[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`);
+    const focus = () => P.ev(`document.activeElement?.id || document.activeElement?.tagName`);
+    const n0 = stops();
+    await ask();
+    const asked = await P.ev(`(() => { const b = document.querySelector('.stop-confirm'); return { text: b.textContent, buttons: [...b.querySelectorAll('button')].map((x) => x.textContent) }; })()`);
+    await sleep(300);
+    ok(/Stop this turn\?/.test(asked.text) && JSON.stringify(asked.buttons) === JSON.stringify(["Keep going", "Stop"]) && stops() === n0 && (await running()), "A14-stop-touch: Stop asks \"Stop this turn?\" (Keep going / Stop), and nothing is stopped yet", asked);
+    // (Enter on the focused Keep going)
+    await P.key("Enter");
+    await sleep(300);
+    const back = await focus();
+    ok(!(await open()) && stops() === n0 && (await running()) && back === "stop", "A14-stop-touch: Keep going, by the keyboard: the question goes, nothing is sent, and the focus is on Stop again", { back, stops: stops() - n0 });
+    await ask();
+    await P.ev(`document.querySelector('#who')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+    await sleep(300);
+    ok(!(await open()) && stops() === n0, "A14-stop-touch: a tap elsewhere: the question goes, nothing sent");
+    // (Escape held until it repeats: the first press closes the question, the repeats stop nothing)
+    await ask();
+    for (const autoRepeat of [false, true, true]) await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, autoRepeat });
+    await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    ok(!(await open()) && stops() === n0 && (await focus()) === "stop", "A14-stop-touch: Escape held down closes the question and stops nothing", { stops: stops() - n0, focus: await focus() });
+    // (the window turned, then as narrow as a phone, with the question open: all of it stays in the window)
+    const size = (width, height) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await size(1024, 768);
+    await ask();
+    const seen = [];
+    for (const [w, h] of [[1024, 768], [768, 1024], [390, 844], [320, 568]]) {
+      await size(w, h);
+      await sleep(200);
+      seen.push(await P.ev(`(() => { const b = document.querySelector('.stop-confirm'); if (!b) return "gone"; const off = [b, ...b.children].filter((x) => { const r = x.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !r.width || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || !b.contains(top); }); return innerWidth + "x" + innerHeight + (off.length ? " out: " + off.map((x) => x.textContent).join("|") : " ok"); })()`));
+    }
+    ok(JSON.stringify(seen) === JSON.stringify(["1024x768 ok", "768x1024 ok", "390x844 ok", "320x568 ok"]), "A14-stop-touch: the window turned or narrowed with the question open: the question and both choices stay in it", seen);
+    await press("Keep going");
+    await size(1280, 900);
+    // (another message queued; the turn ends with the question open, and the queued one's turn starts at once: the
+    //  question was about the first turn, so it goes)
+    const turnEvent = (conversation, turn_id, event) => A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id, event } }));
+    const first = A.messages().at(-1).conversation;
+    A.turns = await P.ev(`JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => { try { return Array.isArray(JSON.parse(localStorage.getItem(k)).threads); } catch { return false; } }))).threads.find((t) => t.id === ${JSON.stringify(first)}).entries.filter((e) => e.kind === "turn").map((e) => e.turn_id)`);
+    await P.draft("and then this");
+    await P.key("Enter", { modifiers: 1 });
+    await P.until(`document.querySelector('#queued').textContent === '1 queued'`, 5000);
+    await ask();
+    const sent0 = A.messages().length;
+    turnEvent(first, A.turns.at(-1), { type: "turn_finished", outcome: "completed" });
+    await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
+    await sleep(300);
+    ok(A.messages().length === sent0 + 1 && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: the turn ends and a queued message's starts: the question about the first goes, and the second runs on", { sent: A.messages().length - sent0, open: await open(), stops: stops() - n0 });
+    // (two chats running: the question asked in one goes when the other is shown, by the keyboard, no tap)
+    await start();
+    const second = A.messages().at(-1).conversation;
+    await ask();
+    await P.ev(`(document.querySelector('#threads .thread:not(.on)').focus(), document.activeElement.click(), true)`);
+    await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
+    ok(second !== first && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: another chat shown: the question about the first chat's turn goes", { open: await open(), stops: stops() - n0 });
+    await ask();
+    await sleep(500);
+    await press("Stop");
+    for (const end = Date.now() + 5000; Date.now() < end && stops() === n0;) await sleep(50);
+    await sleep(200);
+    const sent = A.notes.filter((m) => m.method === "chat.interrupt").slice(n0).map((m) => m.params.conversation);
+    ok(JSON.stringify(sent) === JSON.stringify([first]) && !(await open()), "A14-stop-touch: Stop in the question: the turn it asked about is stopped (one chat.interrupt, for its chat)", sent);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    A.hold = false;
+  });
+  await run("A14-stop-double", async (B, plain) => {
+    // (a phone, where the row of buttons takes one line or two: the question never opens under the finger that tapped
+    //  Stop, and a double tap there stops nothing)
+    const steerable = fakeAgent({ features: ["chat.steer"] });
+    try {
+      for (const [who, A] of [["an agent that can't be steered", plain], ["one that can", steerable]]) {
+        const P = await B.tab({ retry: true });
+        const size = (width, height) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+        await pair(P, A, site, "3600000", true);
+        await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+        A.hold = true;
+        await P.ev(`document.querySelector('#new').click()`);
+        await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
+        await P.ev(`document.querySelector('[data-try]').click()`);
+        await P.until(`!document.querySelector('#stop').hidden && document.querySelectorAll('.turn').length === 1`, 10000);
+        // (the clicks the taps make, so a tap that made none doesn't pass for one that did nothing)
+        await P.ev(`(window.__clicks = [], addEventListener('click', (e) => __clicks.push(e.target.closest('.stop-confirm') ? 'question' : e.target.id), true), true)`);
+        const stops = () => A.notes.filter((m) => m.method === "chat.interrupt").length;
+        const center = (sel) => P.ev(`(() => { const r = ${sel}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        const tap = async (at) => { await P.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }); await P.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+        const red = `[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === 'Stop')`;
+        for (const queued of [0, 1]) {
+          if (queued) {
+            await P.draft("and then this");
+            await P.key("Enter", { modifiers: 1 });
+            await P.until(`document.querySelector('#queued').textContent === '1 queued'`, 5000);
+          }
+          for (const [w, h] of [[390, 844], [360, 740], [320, 568]]) {
+            await size(w, h);
+            await sleep(200);
+            const n0 = stops(), at = await center(`document.querySelector('#stop')`);
+            await P.ev(`(__clicks.length = 0, true)`);
+            await tap(at);
+            const open = await P.until(`!!document.querySelector('.stop-confirm')`, 3000).then(() => true, () => false);
+            const box = open && (await P.ev(`(() => { const b = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }; const s = b(document.querySelector('#stop')), y = b(${red}), q = b(document.querySelector('.stop-confirm')); const meet = (a, c) => a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b; return { apart: !meet(s, y) && !meet(s, q), inside: q.l >= 0 && q.t >= 0 && q.r <= innerWidth && q.b <= innerHeight, stop: s, red: y }; })()`));
+            const what = `A14-stop-double: ${w}x${h}, ${who}, ${queued} queued`;
+            ok(open && box.apart && box.inside, `${what}: the question opens clear of the Stop that opened it, in the window`, box);
+            await P.ev(`document.querySelector('.stop-confirm button')?.click()`);
+            await sleep(500);
+            await P.ev(`(__clicks.length = 0, true)`);
+            await tap(at);
+            await sleep(60);
+            await tap(at);
+            await sleep(500);
+            const clicks = await P.ev(`__clicks`);
+            ok(stops() === n0 && clicks.length === 2, `${what}: a double tap on Stop stops nothing`, { stops: stops() - n0, clicks });
+            await P.ev(`document.querySelector('.stop-confirm button')?.click()`);
+          }
+        }
+        // (its Stop, pressed as soon as it is there: nothing yet; a moment later, by a tap: one stop. Its Enter key held
+        //  down says nothing either)
+        const n1 = stops();
+        await P.ev(`(document.querySelector('#stop').click(), ${red}.click(), true)`);
+        await sleep(500);
+        const early = stops() - n1;
+        await P.ev(`${red}?.focus()`);
+        await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", autoRepeat: true });
+        await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+        await sleep(200);
+        const held = stops() - n1, still = await P.ev(`!!${red}`);
+        ok(early === 0 && held === 0 && still, `A14-stop-double: ${who}: the question's Stop takes no press as it opens, nor a key held down`, { early, held, still });
+        if (still) await tap(await center(red));
+        await sleep(500);
+        ok(stops() - n1 === 1, `A14-stop-double: ${who}: a tap on it a moment later stops the turn, once`, { stops: stops() - n1 });
+        // (an artifact shown over the whole page while the question is open: the question is under it)
+        await P.ev(`document.querySelector('#stop').click()`);
+        await P.until(`!!document.querySelector('.stop-confirm')`, 3000);
+        const q = await center(`document.querySelector('.stop-confirm')`), m = A.messages().at(-1);
+        const turn_id = await P.ev(`(() => { for (const k of Object.keys(localStorage)) { try { const t = JSON.parse(localStorage.getItem(k)).threads.find((t) => t.id === ${JSON.stringify(m.conversation)}); return t.entries.filter((e) => e.kind === "turn").at(-1).turn_id; } catch {} } })()`);
+        A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation: m.conversation, turn_id, event: { type: "artifact", id: "a1", kind: "markdown", title: "Notes", body: "# Notes" } } }));
+        await P.until(`document.body.classList.contains('has-artifact')`, 5000);
+        await sleep(200);
+        const over = await P.ev(`(() => { const e = document.elementFromPoint(${q.x}, ${q.y}); return e?.closest('#artifacts') ? "pane" : e?.closest('.stop-confirm') ? "question" : e?.tagName; })()`);
+        ok(over === "pane", `A14-stop-double: ${who}: an artifact that covers the page covers the question too`, over);
+        await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+        A.hold = false;
+        A.stop();
+      }
+    } finally { try { steerable.stop(); } catch {} }
   });
   await run("A14-3e-two", async (B, A) => {
     // (two remembered agents in this browser: the second tab says which one it connected; the first only that it let go)
@@ -916,19 +1102,30 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(quiet && A.hellos === h0 && bar.status === COPY.kept && bar.act === "Reconnect", "A14-9: no silent attempt; the not-restored bar offers [Reconnect]", { quiet, bar });
   });
 
+  // The stand-in rejects a second connection with 409 while the old socket is still paired. Loading the
+  // destination (including the board's pairing UI) and receiving that close are independent.
+  const leaveFor = async (P, A, path) => {
+    await P.send("Page.navigate", { url: site + path });
+    const ready = `location.pathname === ${JSON.stringify(path)} && document.readyState === 'complete'` +
+      (path === "/board/" ? ` && document.querySelector('#board [data-sbb="agent"]')?.hidden === false` : "");
+    try {
+      await waitFor(curCase, `arrived at ${path} and the old socket closed`, (ms) => !A.page && P.ev(ready, {}, ms));
+    } catch (e) {
+      const page = await P.ev(`({ path: location.pathname, state: document.readyState, ready: ${ready} })`, {}, 2000).catch(() => null);
+      throw new Error(`${e.message}, paired=${!!A.page}, page=${JSON.stringify(page)}`);
+    }
+  };
+
   // A14-11 (A5 item 2, design r3, SEC-cleared Nov 20 2026): leaving the page by a navigation (Files) and coming back to
   // it in this tab within RETURN_MS reconnects by itself, with the same grant: no new Allow, no code
   await run("A14-11", async (B, A) => {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const g1 = A.grants().at(-1);
-    const n0 = A.grants().length;
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
     // (out through the Files page itself, "/", which loads its own pairing code (index.html's reloadRecorded) and must
     //  leave this page's record alone, then back)
-    await P.send("Page.navigate", { url: `${site}/` });
-    await P.until(`location.pathname === '/' && document.readyState === 'complete'`);
-    await sleep(1500);
+    await leaveFor(P, A, "/");
     const kept = await P.ev(`sessionStorage.getItem('sb-agent-reload-v1') !== null`);
     ok(kept, "A14-11: the Files page (/) leaves the Agents page's record where it is");
     const h0 = A.hellos;
@@ -936,7 +1133,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const seen = await P.seen(), nav = await P.nav();
     ok(seen.present && seen.keys === RECORD_KEYS && seen.now - seen.leftAt >= 0 && seen.now - seen.leftAt <= 600000 && nav === "navigate" && seen.page === new URL(site).origin + "/agents/", "A14-11 precondition: the record present, exact, fresh (within 10 min), the same scope; the navigation is 'navigate'", { keys: seen.keys, age: seen.now - seen.leftAt, nav });
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    const g2 = A.grants().at(-1);
+    const g2 = await A.newGrant(n0);
     ok(A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1 && (await P.ev(`document.querySelectorAll('.sbag-dlg').length`)) === 0, "A14-11: a navigation back within 10 min reconnects by itself, with the same grant (given again exactly, never widened), and no dialog", { hellos: A.hellos - h0, g1: canon(g1), g2: canon(g2) });
   });
 
@@ -945,10 +1142,8 @@ export async function runA14({ site, ok, want = () => true }) {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const n0 = A.grants().length;
-    await P.send("Page.navigate", { url: `${site}/` });
-    await P.until(`location.pathname === '/' && document.readyState === 'complete'`);
-    await sleep(1500);
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
+    await leaveFor(P, A, "/");
     const h0 = A.hellos;
     const r0 = await P.send("Page.getNavigationHistory");
     const hist = r0?.result ?? r0;
@@ -956,7 +1151,8 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.load(() => P.send("Page.navigateToHistoryEntry", { entryId: back.id }));
     const nav = await P.nav();
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    ok(nav === "back_forward" && A.hellos > h0 && A.grants().length === n0 + 1, "A14-11d: Back from the Files page (back_forward) reconnects by itself, the same grant", { nav, hellos: A.hellos - h0 });
+    const g2 = await A.newGrant(n0);
+    ok(nav === "back_forward" && A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1, "A14-11d: Back from the Files page (back_forward) reconnects by itself, the same grant", { nav, hellos: A.hellos - h0 });
   });
 
   // A14-11c: out through a board page, which takes only its own record (takeReloadRecord's scope), then back: the
@@ -965,16 +1161,15 @@ export async function runA14({ site, ok, want = () => true }) {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const n0 = A.grants().length;
-    await P.send("Page.navigate", { url: `${site}/board/` });
-    await P.until(`location.pathname === '/board/' && document.readyState === 'complete'`);
-    await sleep(2500);
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
+    await leaveFor(P, A, "/board/");
     const kept = await P.ev(`sessionStorage.getItem('sb-agent-reload-v1') !== null`);
     ok(kept, "A14-11c: a board page leaves the Agents page's record where it is");
     const h0 = A.hellos;
     await P.navigate(`${site}/agents/`);
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    ok(A.hellos > h0 && A.grants().length === n0 + 1, "A14-11c: back from the board, it reconnects by itself, the same grant", { hellos: A.hellos - h0 });
+    const g2 = await A.newGrant(n0);
+    ok(A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1, "A14-11c: back from the board, it reconnects by itself, the same grant", { hellos: A.hellos - h0 });
   });
 
   // A14-11e (A5, SEC): out through a board page, staying there past RETURN_MS (fixed clock), then back: the board's
@@ -986,9 +1181,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.clock(site, T);
     await pair(P, A, site, "page");
     await chat(P, A);
-    await P.send("Page.navigate", { url: `${site}/board/` });
-    await P.until(`location.pathname === '/board/' && document.readyState === 'complete'`);
-    await sleep(2500);
+    await leaveFor(P, A, "/board/");
     const onBoard = await P.ev(`(() => { const r = JSON.parse(sessionStorage.getItem(${JSON.stringify(KEY)}) ?? "null"); return r && { leftAt: r.leftAt, page: r.page }; })()`);
     ok(onBoard?.leftAt === T && onBoard.page === new URL(site).origin + "/agents/", "A14-11e precondition: on the board, the Agents page's record, left at T", { onBoard });
     await P.ev(`(localStorage.setItem('__sbclock', '${T + 600001}'), true)`);
@@ -1175,7 +1368,7 @@ export async function runA14({ site, ok, want = () => true }) {
     });
   }
 
-  // A14-19 (astra S1): a record the page may not use (malformed; or exact but not removable) beside a remembered grant:
+  // A14-19 (the correctness review S1): a record the page may not use (malformed; or exact but not removable) beside a remembered grant:
   // no silent attempt with either; "unusable", [Connect], and the remembered grant only offered, used on its click
   for (const [id, kind] of [["A14-19.malformed", "malformed"], ["A14-19.remove", "remove"]]) {
     await run(id, async (B, A) => {
@@ -1214,7 +1407,7 @@ export async function runA14({ site, ok, want = () => true }) {
     });
   }
 
-  // A14-20 (astra S2): A lost (its record kept for [Reconnect]), then B connected with a remembered grant, then B lost:
+  // A14-20 (the correctness review S2): A lost (its record kept for [Reconnect]), then B connected with a remembered grant, then B lost:
   // the bar offers [Connect], never A's [Reconnect]; A is never contacted again
   await run("A14-20", async (B, A) => {
     const A2 = fakeAgent();
@@ -1240,7 +1433,7 @@ export async function runA14({ site, ok, want = () => true }) {
     }
   });
 
-  // A14-21 (astra S2, revoke): A lost; B connected (this page only), then B revoked: no bar, no [Reconnect]; A untouched
+  // A14-21 (the correctness review S2, revoke): A lost; B connected (this page only), then B revoked: no bar, no [Reconnect]; A untouched
   await run("A14-21", async (B, A) => {
     const A2 = fakeAgent();
     try {
@@ -1272,7 +1465,7 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(Date.now() - t >= 4000 && !st.err && !st.connectHidden, "A14-22: a first workspace open slower than 3 s (4 s, forced) still opens: the pairing dialog comes, no storage message", { ms: Date.now() - t, ...st });
   });
 
-  // A14-23 (@sagebrush's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
+  // A14-23 (the coordinator's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
   // [Retry], never a silent demo. The first three opens answer after 16 s (past the 15 s deadline): the message; a
   // [Retry] by keyboard that fails again says so anew (the prefix: the text changes, so role=alert re-announces; focus
   // stays on [Retry]); a second failed [Retry] (the same prefixed text: cleared, then set again) re-announces too; a

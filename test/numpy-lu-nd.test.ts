@@ -201,7 +201,7 @@ test("below n = 256 the older LU runs, without loading the module: a session of 
 });
 
 // The same calls warm (the module compiled ahead by ndWarm, as the notebook's worker does at idle) and cold (compiled
-// at the first call): the same bits (@sagebrush's R1: the warm-up changes the time, never the result). Each in a
+// at the first call): the same bits (the coordinator's R1: the warm-up changes the time, never the result). Each in a
 // fresh process, the module's state being per process.
 const WARM_CALLS = [
   "import hashlib, numpy as np",
@@ -315,7 +315,7 @@ test("a module memory that can't grow: inv, det and solve each a MemoryError nam
 test("the backend functions refuse a non-square matrix before admitting or loading anything (a fresh session stays undecided)", () => {
   const code = [
     "import numpy as np, _nplinalg as _L",
-    // (slogdet too: it had no check of its own, so a 3 x 4 matrix gave a log-determinant; grader's r684d probe)
+    // (slogdet too: it had no check of its own, so a 3 x 4 matrix gave a log-determinant; the test review's r684d probe)
     "for f in (_L.det, _L.slogdet, _L.inv, lambda x: _L.solve(x, np.ones((len(x), 1)))):",
     "    for x in (np.zeros((1024, 1)), np.zeros((1, 1024)), np.zeros((1024, 1000)), np.arange(1.0, 13).reshape(3, 4), np.eye(256, 257), np.eye(257, 256)):",
     "        try:",

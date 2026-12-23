@@ -261,8 +261,8 @@ class FakeRelay:
         self.upgrade_status = 101
         self.extension = False
         self.connection = "Upgrade"
-        self.accept = None  # (grader's U1: a wrong Sec-WebSocket-Accept, when set)
-        self.extra_head = ""  # (grader's U5: more header lines, a repeated one)
+        self.accept = None  # (the test review's U1: a wrong Sec-WebSocket-Accept, when set)
+        self.extra_head = ""  # (the test review's U5: more header lines, a repeated one)
         self.window = None
         self.legs = asyncio.Queue()
         self.upgrades = []
@@ -1041,7 +1041,7 @@ async def test_cli_revoked_exits_quietly():
 
 
 
-# ================= grader's #768 pins (r768 at 3c75e0af)
+# ================= the test review's #768 pins (r768 at 3c75e0af)
 
 def test_control_refusal_reasons():
     """C1-C3: each refusal says its own reason (the runner's log says it: "a malformed relay control (<reason>)"), and

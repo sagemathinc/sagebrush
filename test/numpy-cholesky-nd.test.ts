@@ -8,7 +8,7 @@ import { join } from "node:path";
 // np.linalg.cholesky on engine/nd's blocked Cholesky (CHOL-1 step 2, src/runtime/nd.ts): where the module runs,
 // the public call gives the module's bits (engine/nd/src/chol.rs POTRF_FNV, the no-FMA family: Wasm SIMD128);
 // where it can't (SAGEBRUSH_NO_WASM here), the TypeScript loop runs. Either path is chosen once, at the first call,
-// and kept for the session (@sagebrush's ruling R1), and np.linalg._kernels() says which, and why. Both paths
+// and kept for the session (the coordinator's ruling R1), and np.linalg._kernels() says which, and why. Both paths
 // meet the oracle and give NumPy's errors, shapes and upper=True.
 const CLI = join(__dirname, "..", "src", "cli.js");
 const POTRF_FNV = 0x3c1e8bf25e29f991n;

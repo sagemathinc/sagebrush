@@ -73,7 +73,7 @@ try {
   await rename("fresh");
   ok(await until(`location.pathname === "/nb/fresh.ipynb/"`, 15000) && read("stats (2).ipynb") === null && (read("fresh.ipynb") ?? "").includes("mine, edited"), "a free name: stats (2).ipynb renamed to fresh.ipynb");
 
-  // (astra's LOCAL-RENAME-2) the rename's answer held back while the notebook is edited: the edit's save waits for the
+  // (the correctness review's LOCAL-RENAME-2) the rename's answer held back while the notebook is edited: the edit's save waits for the
   // rename and goes to the new name; the old name is never written again, the new file has the newest edit
   await send("Fetch.enable", { patterns: [{ urlPattern: "*api/rename*", requestStage: "Request" }] });
   await rename("held");
@@ -87,7 +87,7 @@ try {
   ok(await until(`location.pathname === "/nb/held.ipynb/"`, 15000), "the rename lands: /nb/held.ipynb/");
   ok(await (async () => { for (let i = 0; i < 100; i++) { if ((read("held.ipynb") ?? "").includes("during the rename")) return true; await sleep(100); } return false; })() && read("fresh.ipynb") === null, "…the edit made during it is saved to held.ipynb, and fresh.ipynb isn't made again");
 
-  // (astra's LOCAL-RENAME-3 recovery) a rename answered "exists" tries the next name; one answered "kept" (another program
+  // (the correctness review's LOCAL-RENAME-3 recovery) a rename answered "exists" tries the next name; one answered "kept" (another program
   // made both names meanwhile; the file as it was left at its staging name) stops there: no other name tried, the
   // staging name said, and nothing more saved from this page
   const fulfill = (id, status, body) => send("Fetch.fulfillRequest", { requestId: id, responseCode: status, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
@@ -105,7 +105,7 @@ try {
   await rename("kept here");
   for (let i = 0; i < 100 && !paused.length; i++) await sleep(100);
   // (a second title edit while the first rename is held: its rename task is queued behind it, and must refuse when it
-  // runs after "kept": astra on e9d8a754)
+  // runs after "kept": the correctness review on e9d8a754)
   await rename("queued behind");
   await sleep(1500);
   await fulfill(paused.shift(), 409, { code: "kept", message: "kept as .again (2).ipynb.sagebrush-rename-0123456789ab", stage: ".again (2).ipynb.sagebrush-rename-0123456789ab" });
@@ -115,7 +115,7 @@ try {
   await setCode("x = 'after kept'");
   await sleep(2500);
   ok(read("again (2).ipynb") === before && !(read("kept here.ipynb") ?? "").length && /not saved/.test(await ev(`document.querySelector("#saved").textContent`)), "…and saves nothing more (an edit after it isn't written anywhere)");
-  // (astra on e9d8a754) another title edit after "kept", and a rename already queued when it came: no rename request
+  // (the correctness review on e9d8a754) another title edit after "kept", and a rename already queued when it came: no rename request
   // more, the address and every file left as they are
   const filesNow = () => readdirSync(dir).filter((f) => f.endsWith(".ipynb")).sort().join(",");
   const filesBefore = filesNow();
@@ -130,7 +130,7 @@ try {
   const taken = await fetch(`${base}/api/rename?path=c.ipynb&to=d.ipynb`, { method: "POST", headers: { Cookie: cookie } });
   ok(taken.status === 409 && (await taken.json()).code === "exists", "api/rename: a taken name answers code \"exists\"");
 
-  // (astra's LOCAL-RENAME-1) a folder that is a symbolic link out of DIR, or a notebook that is one: refused, nothing moved
+  // (the correctness review's LOCAL-RENAME-1) a folder that is a symbolic link out of DIR, or a notebook that is one: refused, nothing moved
   const outside = mkdtempSync(join(tmpdir(), "sb-local-rename-outside-"));
   writeFileSync(join(outside, "a.ipynb"), "OUTSIDE");
   symlinkSync(outside, join(dir, "jump"));
@@ -138,7 +138,7 @@ try {
   const post = (q) => fetch(`${base}/api/rename?${q}`, { method: "POST", headers: { Cookie: cookie } }).then((r) => r.status);
   ok((await post("path=jump/a.ipynb&to=jump/b.ipynb")) === 400 && readFileSync(join(outside, "a.ipynb"), "utf8") === "OUTSIDE" && !existsSync(join(outside, "b.ipynb")), "api/rename: in a folder that is a symbolic link out of DIR: 400, the file outside untouched");
   ok((await post("path=link.ipynb&to=link2.ipynb")) === 400 && existsSync(join(dir, "link.ipynb")) && !existsSync(join(dir, "link2.ipynb")), "…a notebook that is a symbolic link: 400, left as it is");
-  // (grader's F3/F4) those two are refused by inside() already; these reach the guards after it
+  // (the test review's F3/F4) those two are refused by inside() already; these reach the guards after it
   writeFileSync(join(dir, "tgt.ipynb"), "{}"); symlinkSync(join(dir, "tgt.ipynb"), join(dir, "inlink.ipynb"));
   // a symbolic link to a notebook INSIDE DIR: inside() passes it, only isLink(from) refuses
   ok((await post("path=inlink.ipynb&to=inlink2.ipynb")) === 400 && existsSync(join(dir, "inlink.ipynb")) && !existsSync(join(dir, "inlink2.ipynb")), "…a symbolic link to a notebook inside DIR: 400, the link left as it is, no inlink2.ipynb");

@@ -288,7 +288,7 @@ test("nd_solve refuses every bad layout before writing anything: each region pai
   refused("MATLAB mode with gesv's work", with_(9, workLen(n, r, GESV)));
   // (the arena, the descriptor, the caller's stack)
   refused("the report outside the arena", with_(11, g[4] + 8));
-  // (grader T3: B, ipiv or work alone outside the arena, past its end, at an 8-aligned place so that only the arena
+  // (the test review T3: B, ipiv or work alone outside the arena, past its end, at an 8-aligned place so that only the arena
   // refuses it (#621 G-T3); the control: the same place with the arena extended over it runs)
   const out8 = Math.ceil((L.hi + 64) / 8) * 8;
   for (const [i, what] of [[1, "B"], [2, "ipiv"], [3, "work"]] as const) {
@@ -352,7 +352,7 @@ test("nd_solve: audit B157's overflow, range and singular witnesses", () => {
   }
 });
 
-// The sign of a zero sum on the Wasm SIMD128 kernel (grader's #630 follow-up; engine/nd/src/lu.rs
+// The sign of a zero sum on the Wasm SIMD128 kernel (the test review's #630 follow-up; engine/nd/src/lu.rs
 // tests::signed_zero_system, where every native kernel, the FMA reference ScalarFma included, factors it to itself):
 // n = 128, so getrf's GEMM update A22 := A22 - A21 A12 runs with A21 = +0 against a negative A12 (every product -0).
 // A correct sum is +0, which leaves A22's -0s as they are; a kernel whose sums start at -0 turns them to +0.

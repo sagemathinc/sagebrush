@@ -249,7 +249,7 @@ def partition(work, rules):
             cur.append(f)
             n += f[1]
         if cur:
-            # (a tail never joins an oversize batch, a single file over the target, which keeps its own: astra2, #181)
+            # (a tail never joins an oversize batch, a single file over the target, which keeps its own: the correctness review, #181)
             if n < rules["tail"] and out and out[-1][0] == o and not (len(out[-1][1]) == 1 and out[-1][2] > rules["target"]):
                 _, f0, n0 = out.pop()
                 out.append((o, f0 + cur, n0 + n))
@@ -557,7 +557,7 @@ def problems(found, reg, base, active):
             errs.append("%s: its batch %r isn't the manifest's" % (k, v["batch"]))
         item = m["items"].get(k)
         # (a class-1/2/3 entry the manifest doesn't know was registered, or reclassified, after M: it is no
-        # batch's, so it needs its disposition now, from whichever change registers it (daybreak2, #181))
+        # batch's, so it needs its disposition now, from whichever change registers it (the hardening review, #181))
         swept = every or "batch" in v or (item is not None and item[1] in done)
         errs += entry_problems(k, v, ctx, swept or item is None, swept)
     errs += followup_problems(reg, now, ctx)

@@ -66,9 +66,9 @@ test("web/notebook/worker-kernel.js (loaded from its text, so it imports nothing
   const sent = src.match(/sage: (?:opts\.)?mode === "sage", magma: (?:opts\.)?mode === "magma", matlab: (?:opts\.)?mode === "matlab", r: (?:opts\.)?mode === "r"/g) ?? [];
   assert.equal(sent.length, 3);
   // (and the notebook's setMode, whose text test/remote-approval-census.test.ts plants a fault in)
-  // (the notebook's own languages, and the fallback runtimes' (web/notebook/fallback-kernel.js): Python (CPython) and R
-  //  (GNU R), notebook languages that are never a worker's mode: their cells run in their own runtimes)
-  assert.match(text("web/notebook/notebook.js"), /^    mode = \["python", "sage", "magma", "matlab", "r", "cpython", "gnur"\]\.includes\(m\) \? m : "python";$/m);
+  // (the notebook's own languages, and the fallback runtimes' (web/notebook/fallback-kernel.js): CPython, GNU R and
+  //  GNU Octave, notebook languages that are never a worker's mode: their cells run in their own runtimes)
+  assert.match(text("web/notebook/notebook.js"), /^    mode = \["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"\]\.includes\(m\) \? m : "python";$/m);
   assert.deepEqual(MODE_NAMES, ["python", "sage", "magma", "matlab", "r"]);
   assert.deepEqual(FLAG_MODES, ["sage", "magma", "matlab", "r"]);
 });
@@ -176,7 +176,7 @@ test("the board format: its mode, Python by default and not written; a code item
   const modes = [...BOARD_MODES, "cpython", "gnur"];
   assert.deepEqual(ITEM_MODES, modes);
   // (any import form: `from "../../src/…"`, a bare `import "../../src/…"`, or a dynamic `import("../../src/…")`;
-  // grader's #842 note, widened in Rill A1.1)
+  // the test review's #842 note, widened in Rill A1.1)
   for (const f of readdirSync(join(repo, "web", "board")).filter((f) => f.endsWith(".ts")))
     assert.doesNotMatch(text(`web/board/${f}`), /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](?:\.\.\/)+src\//, f);
   // (R is a notebook's mode, not a board's: a board's answer checks have no R form yet)

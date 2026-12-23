@@ -426,7 +426,7 @@ fn sorted_terms(e: &Expr) -> Vec<Expr> {
 
 // ------------------------------------------------------------------ Sage's print order
 // One total order for the terms of a sum and the factors of a product, as Sage prints
-// them (lane 4p; rules P0-P5 in sage2's spec, set by the counted Sage probe counted-3):
+// them (lane 4p; rules P0-P5 in the engine review's spec, set by the counted Sage probe counted-3):
 // Ordering::Greater = printed first.
 
 fn p_pure(e: &Expr) -> bool {

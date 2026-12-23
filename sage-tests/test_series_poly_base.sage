@@ -56,7 +56,7 @@ for name, B, h in [('NF', K, c), ('GF4', F, z), ('GF25', G, w), ('CyclotomicFiel
 L.<x> = LaurentSeriesRing(QQ)
 for f in [x, 3*x^2 + x^5, x^-2 + 1, 1 + x, x + O(x^4), L(0), x^-3*(1 + x)]:
     print(f, '|', f.list(), '|', f.valuation())
-# The base ring's variable named as the series variable (daybreak3's review of #757): an element of the
+# The base ring's variable named as the series variable (the hardening review's review of #757): an element of the
 # base, or of a ring that coerces into it, is a constant (x*x, not x^2); one that does not coerce is
 # read as a polynomial in the series variable.
 for kind in ['Power', 'Laurent']:

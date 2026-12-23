@@ -1228,7 +1228,7 @@ try {
         // X10: a merge whose base this device can't give completely (a version its journal records that its live history
         // doesn't hold) waits: the real store's mergeRemote reaches mergeBaseOf's refusal and says so ("a change from
         // elsewhere waits"); nothing written, nothing sent; once the version is here, the next arrival merges (BASE-1;
-        // the grader's R-XO-1: a phantom journal row stopped B's history before the merge, so this hides a held version
+        // the test review's R-XO-1: a phantom journal row stopped B's history before the merge, so this hides a held version
         // from the graph for B's merges instead)
         const ND = "33333333-2222-4333-8444-5555555555fa";
         await A.call("open", ND, [["da", "D0"], ["db", "E0"]]);

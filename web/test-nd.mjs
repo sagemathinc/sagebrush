@@ -7,7 +7,7 @@
 // it (np.linalg._kernels() says so); a copy of the
 // module that is not the one the page was built with is refused (its SHA-256,
 // src/runtime/nd.ts), and that session runs the TypeScript code instead,
-// saying why (CHOL-1 step 2; @sagebrush's ruling R1: one path per session).
+// saying why (CHOL-1 step 2; the coordinator's ruling R1: one path per session).
 //
 //   bun web/build.ts && node web/test-nd.mjs      (CHROME=... for the browser)
 import { spawn } from "node:child_process";

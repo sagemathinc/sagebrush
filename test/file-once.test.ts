@@ -511,7 +511,7 @@ test("the native step's error precedence: an open error alone; a write error, wi
 
 // The web build's fs (web/shims/fs.ts, run here with its types stripped and
 // its SHA-256 import stubbed) under the site's handles: a handle is on the
-// file, not its path (astra2's CORR-FV-R3-1)
+// file, not its path (the correctness review's CORR-FV-R3-1)
 function shimRun(script: string): any {
   const d = mkdtempSync(join(tmpdir(), "file-once-shim-"));
   try {

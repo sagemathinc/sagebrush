@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 // without the inspect module.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("scipy.optimize: methods, bounds and constraints not ported raise NotImplementedError", () => {
+test("scipy.optimize: methods and constraints not ported raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
 from scipy.optimize import minimize
@@ -19,8 +19,15 @@ cases = [
     lambda: minimize(f, [0.0, 0.0], constraints=[{"type": "eq", "fun": lambda x: x[0] - x[1]}]),
     lambda: minimize(f, [0.0, 0.0], method="trust-constr"),
     lambda: minimize(f, [0.0, 0.0], method="Powell"),
-    lambda: minimize(f, [0.0, 0.0], method="Newton-CG", jac=lambda x: 2 * (x - 1.0)),
-    lambda: minimize(f, [0.0, 0.0], method="Nelder-Mead", bounds=[(0, 1), (0, 1)]),
+    lambda: minimize(f, [0.0, 0.0], method="trust-krylov", jac=lambda x: 2 * (x - 1.0), hess=lambda x: 2 * np.eye(2)),
+    lambda: minimize(f, [0.0], method="Newton-CG", jac=lambda x: 2 * (x - 1.0), hess="3-point"),
+    lambda: minimize(f, np.zeros(3), method="trust-exact", jac=lambda x: x - 1, hess=lambda x: np.eye(3) + 1.0),
+    lambda: minimize(f, np.ones(2, dtype=np.float32), method="trust-ncg", jac=lambda x: x, hessp=lambda x, p: p),
+    lambda: minimize(f, np.zeros(2), method="Newton-CG", jac=lambda x: (x - 1).astype(np.float32)),
+    lambda: minimize(f, np.zeros(2), method="trust-exact", jac=lambda x: x - 1 + 0j, hess=lambda x: np.eye(2)),
+    lambda: minimize(f, np.zeros(2), method="trust-ncg", jac=lambda x: x - 1, hess=lambda x: np.eye(2) + 0j),
+    lambda: minimize(f, np.zeros(2), method="trust-ncg", jac=lambda x: x - 1, hessp=lambda x, p: p + 0j),
+    lambda: minimize(f, np.zeros(2), method="Newton-CG", jac=lambda x: x - 1, hessp=lambda x, p: p + 0j),
 ]
 for c in cases:
     try:
@@ -35,8 +42,15 @@ for c in cases:
     "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'trust-constr'",
     "NotImplementedError scipy.optimize: minimize's method 'Powell'",
-    "NotImplementedError scipy.optimize: minimize's method 'Newton-CG'",
-    "NotImplementedError scipy.optimize: Nelder-Mead with bounds",
+    "NotImplementedError scipy.optimize: minimize's method 'trust-krylov'",
+    "NotImplementedError scipy.optimize: Newton-CG with hess='3-point'",
+    "NotImplementedError scipy.optimize: trust-exact with a non-tridiagonal hess",
+    "NotImplementedError scipy.optimize: trust-ncg with x0 dtype float32",
+    "NotImplementedError scipy.optimize: Newton-CG with jac dtype float32",
+    "NotImplementedError scipy.optimize: trust-exact with jac dtype complex128",
+    "NotImplementedError scipy.optimize: trust-ncg with hess dtype complex128",
+    "NotImplementedError scipy.optimize: trust-ncg with hessp dtype complex128",
+    "NotImplementedError scipy.optimize: Newton-CG with hessp dtype complex128",
     "",
   ].join("\n"));
 });
@@ -114,7 +128,7 @@ for w in (1, 0):
   assert.equal(out, [...each("BFGS"), ...each("CG"), "True True", "[-4.0, -2.0]", "[-4.0, -2.0]", ""].join("\n"));
 });
 
-// OPT671-WORK-1 (astra): what an optimizer step keeps at once is admitted
+// OPT671-WORK-1 (the correctness review): what an optimizer step keeps at once is admitted
 // together against the array limit, before its first array (_numpy's
 // _admit_work, admitWork's message). Each pair: one byte under the step's
 // admission it is refused, with the function never called; at the admission
@@ -122,7 +136,7 @@ for w in (1, 0):
 // they are made, so one n x m array is its peak, charged with the vectors
 // beside it (scipy-tests/test_optimize_memory.py traces the true peak under
 // CPython against the same charge); a long input with one output, one-sided,
-// is astra's second case.
+// is the correctness review's second case.
 test("scipy.optimize: each step's working memory is admitted at once, refused one byte under it", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const np = require("../src/runtime/numpy");
@@ -153,6 +167,9 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
       "    '3-point': lambda: _dense_difference(sq, X32, F32, H32, ONE, '3-point', map),",
       "    'cs': lambda: _dense_difference(sq, X32, F32, H32, ONE, 'cs', map),",
       "    '3-point one-sided 128 x 1': lambda: _dense_difference(first_sq, X128, F1, H128, SIDED, '3-point', map),",
+      "    'Newton-CG': lambda: minimize(ros, X16, method='Newton-CG', jac=lambda x: x, hess=rosen_hess),",
+      "    'trust-ncg': lambda: minimize(ros, X16, method='trust-ncg', jac=lambda x: x, hessp=lambda x, p: p),",
+      "    'trust-exact': lambda: minimize(ros, X16, method='trust-exact', jac=lambda x: x, hess=rosen_hess),",
       "    'BFGS': lambda: minimize(ros, X16, method='BFGS', options={'maxiter': 2}),",
       "    'Nelder-Mead': lambda: minimize(ros, X16, method='Nelder-Mead', options={'maxiter': 2}),",
       "    'L-BFGS-B': lambda: minimize(ros, X16, method='L-BFGS-B', options={'maxiter': 2}),",
@@ -175,6 +192,9 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     ["3-point", 8 * 32 * 32 + 16 * (16 * 32 + 8 * 32), "approx_derivative"],
     ["cs", 8 * 32 * 32 + 16 * (16 * 32 + 8 * 32), "approx_derivative"],
     ["3-point one-sided 128 x 1", 8 * 128 * 1 + 16 * (16 * 128 + 8 * 1), "approx_derivative"],
+    ["Newton-CG", 16384 + 8 * (32 * 16 + 2 * 16 * 16), "Newton-CG's working memory"],
+    ["trust-ncg", 16384 + 8 * 32 * 16, "trust-ncg's working memory"],
+    ["trust-exact", 16384 + 8 * (32 * 16 + 12 * 16 * 16), "trust-exact's working memory"],
     ["BFGS", 8 * 8 * 16 * 16, "BFGS's inverse Hessian"],
     ["Nelder-Mead", 8 * 5 * 17 * 16, "Nelder-Mead's simplex"],
     // (L-BFGS-B's whole working memory, n = 16 and m = 10: the work lists and steps' temporaries at 32 bytes an

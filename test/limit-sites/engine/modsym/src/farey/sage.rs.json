@@ -1,0 +1,12 @@
+{
+ "engine/modsym/src/farey/sage.rs :: eliminate :: let &(x, u) = row.get(i).unwrap_or(&(usize::MAX, 0)); #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "The end sentinel sorts after every column in a sparse row."
+ },
+ "engine/modsym/src/farey/sage.rs :: eliminate :: let &(y, v) = pivot.get(j).unwrap_or(&(usize::MAX, 0)); #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "The end sentinel sorts after every column in a sparse row."
+ }
+}

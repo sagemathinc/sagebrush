@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 // cap is restored, and a product with a factor proven 0 is 0 without building
 // the rest (the reviews' EXACT-WORK-1); I counts as degree 2 in the bound, a Gaussian
 // rational's conversion runs under the armed cap, and a constant past 4000 characters is
-// refused before any factor is converted (the grader's r802b Z2, Z9 and Z15).
+// refused before any factor is converted (the test review's r802b Z2, Z9 and Z15).
 const TEST = __dirname + "/../../test/";
 test("_exact_sign refuses a constant past its degree cap before building it, and restores the cap", () => {
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", TEST + "exact_sign_cap_cases.sage"], { encoding: "utf8", timeout: 120000 });

@@ -57,7 +57,7 @@ test("a question as a reader without controls shows it: its text, its options ma
   assert.equal(askMarkdown(radio), "Q?\n\n- ○ Plan A\n- ◉ b\n\n_required_");
   assert.equal(askMarkdown(ask({ input: "check", options: ["x", "y"], answer: ["y", "zz"] })), "Q?\n\n- ☐ x\n- ☑ y\n- ☑ `zz` (not one of the options)");
   assert.equal(askMarkdown(ask({ input: "check" })), "Q?\n\n☐ _(not answered yet)_");
-  // (answered with nothing, and not answered: not the same, astra's 7383b15c note)
+  // (answered with nothing, and not answered: not the same, the correctness review's 7383b15c note)
   assert.equal(askMarkdown(ask({ input: "check", options: ["x"], answer: [] })), "Q?\n\n- ☐ x\n\n_(answered: none chosen)_");
   assert.equal(askMarkdown(ask({ input: "check", options: ["x"] })), "Q?\n\n- ☐ x\n\n_(not answered yet)_");
   assert.equal(askMarkdown(ask({ input: "text", answer: " " })), "Q?\n\n_(answered: left empty)_");
@@ -99,10 +99,10 @@ test("an answer each input takes, and why not", () => {
     [{ input: "scale", min: 0, max: 10 }, 2.5, "its answer is a whole number"],
   ];
   for (const [q, ans, want] of cases) assert.equal(answerProblem(ask(q), ans), want, JSON.stringify([q, ans]));
-  // (off its step however many steps away; decimal steps still taken; steps that can't be counted refused: astra's CORR-738-1)
+  // (off its step however many steps away; decimal steps still taken; steps that can't be counted refused: the correctness review's CORR-738-1)
   assert.equal(answerProblem(ask({ input: "number", min: 0, step: 1 }), 1000000000.5), "its answer 1000000000.5 is not on its step, 1");
   assert.equal(answerProblem(ask({ input: "number", min: 0, step: 1 }), 100000000.1), "its answer 100000000.1 is not on its step, 1");
-  // (exactly, each number the decimal it is written as, at any size: astra's bd46e6df and 5d768676)
+  // (exactly, each number the decimal it is written as, at any size: the correctness review's bd46e6df and 5d768676)
   const ok = (v: number, from: number, step: number) => stepProblem(v, from, step);
   for (const [v, from, step] of [[1e9, 0, 1], [2 ** 53 - 1, 0, 1], [2 ** 53 - 2, 0, 2], [-(2 ** 53 - 1), 2 ** 53 - 1, 1], [9007199254740990, 10, 5], [0.3, 0, 0.1], [12345.7, 0, 0.1], [0.75, 0, 0.25],
     [-0.2, -1, 0.1], [0, 0, 0.1], [1.5, 0.5, 1], [2 ** 53 + 2, 0, 1], [2 ** 50 + 0.5, 0, 0.5], [1e308, -1e308, 1e300], [5, 0, 1e-320], [0, -1.2e18, 3e17]] as [number, number, number][])
@@ -429,7 +429,7 @@ test("checkSubmission: a host's check, against the board posted on the channel; 
   assert.match(no({ ...m, page: { number: 2, a: { b: { c: { d: 1 } } } } }).message, /4 deep/);
   const cyc: any = { ...m }; cyc.self = cyc;
   assert.match(no(cyc).message, /more than 10000 values|4 deep/);
-  // (wide or long: refused as found, before its values are taken: daybreak2's HARD-A6E-1)
+  // (wide or long: refused as found, before its values are taken: the hardening review's HARD-A6E-1)
   const wide = new Proxy(new Array(20_000).fill("a"), { get: (t, k) => { if (typeof k === "string" && /^\d+$/.test(k) && Number(k) > 10) throw new Error("read past the budget"); return (t as any)[k]; } });
   assert.match(no({ ...m, answers: { plan: wide } }).message, /more than 10000 values/);
   const many: Record<string, string> = {};

@@ -4,7 +4,7 @@
 // them (picker.ts, shared with Download's), each with why, and an upload of an
 // immutable snapshot of the checks, reading only the checked files.
 //
-// One open belongs to one notebook (#172 r2's review, CORR-172-ASTRA-2): its
+// One open belongs to one notebook (#172 r2's review, CORR-172, item 2): its
 // identity is taken when it opens, checked after every wait and at Upload, and
 // a switch of notebooks closes the dialog (the page waits for an upload to end
 // first: idle(), invalidate()).  While uploading, the dialog can't be closed:
@@ -152,7 +152,7 @@ export function createShareDialog(h: ShareDialogHost) {
     showButton();
     for (const id of ["#shareall", "#sharenone", "#sharetitlein", "#shareauthor", "#sharelicense", "#shareaddfiles", "#sharesearch"]) ($(d, id) as HTMLInputElement).disabled = b;
     if (hist) hist.disabled = b;
-    // (Copy link closes the dialog: not while uploading, CORR-172-ASTRA-4)
+    // (Copy link closes the dialog: not while uploading, CORR-172, item 4)
     if (linkBtn) linkBtn.disabled = b;
     if (closeBtn) {
       closeBtn.disabled = b;
@@ -227,12 +227,12 @@ export function createShareDialog(h: ShareDialogHost) {
 
   btn.addEventListener("click", async () => {
     if (!picker.selection || busy) return;
-    // (the selection is this notebook's: never another's bytes with its files, CORR-172-ASTRA-2)
+    // (the selection is this notebook's: never another's bytes with its files, CORR-172, item 2)
     if (!picker.mine()) {
       out.textContent = "The notebook changed since Share was opened: open Share again.";
       return;
     }
-    // (its images read again first, then the notebook as it is now, bounded like any file, CORR-172-ASTRA-3; the publish
+    // (its images read again first, then the notebook as it is now, bounded like any file, CORR-172, item 3; the publish
     //  is reserved before that read, so a second click meanwhile does nothing, and every way out before it starts lets it go)
     setBusy(true);
     // (a read that fails lets the reservation go, as every other way out before the start does)

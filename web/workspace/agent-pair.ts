@@ -710,7 +710,7 @@ export class AgentPairing {
         if (!verbs?.holdChange) throw new AgentError("invalid", "this page can't check a notebook's branch");
         hold = () => verbs.holdChange!(np);
       }
-      // (with the check of this very grant, for the page to make right before it changes anything: astra's C1)
+      // (with the check of this very grant, for the page to make right before it changes anything: the correctness review's C1)
       const result = await this.opts.notebookEdit!(e, () => this.current(g, verbs), hold, turnId);
       if (!this.current(g, verbs)) return this.fail(id, "invalid", CHANGED_WHILE_RUNNING);
       g!.lastUsed = this.now();

@@ -64,7 +64,7 @@ show("linspace 2**60", lambda: np.linspace(0, 1, 2**60))
 show("zeros 2**61 complex", lambda: np.zeros(2**61, complex))
 show("linspace retstep", lambda: np.linspace(0, 1, 5, retstep=True))
 show("linspace float num", lambda: np.linspace(0, 1, 2.5))
-# num as a NumPy scalar: an integer one taken, the others refused by their NumPy names (astra's CORR-PR55-1)
+# num as a NumPy scalar: an integer one taken, the others refused by their NumPy names (the correctness review's CORR-PR55-1)
 for v in (np.float32(5), np.float64(5), np.complex64(5), np.complex128(5), np.bool_(True), np.int8(5), np.int64(5), np.uint16(5), True):
     show("linspace num %s" % type(v).__name__, lambda: np.linspace(0, 1, v))
 # axis: the samples' axis moved there (scalar endpoints: 0 and -1 the same, any other an AxisError, retstep too)

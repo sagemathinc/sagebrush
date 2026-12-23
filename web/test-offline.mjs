@@ -165,7 +165,7 @@ st = (await api({ offline: "status", build }, 10000)).last;
 ok(st.present.length === inv.totals.files && st.verified.length >= inv.totals.files, `B: after download all, every LAZY file is present and verified: ${st.present.length}/${inv.totals.files}` + (st.present.length < inv.totals.files ? ` (not present: ${JSON.stringify((await (await fetch(`http://127.0.0.1:${port}/offline-inventory.json`)).json()).lazy?.filter?.((p) => !st.present.includes(p)) ?? "(no list)")})` : ""));
 ok(st.present.includes("sagebrush-plotly.js"), "Plotly: explicit download all fetches the lazy renderer");
 
-// (the MyST documents item, @sagebrush's ruling (a): download all fetched the renderer; removing the item removes
+// (the MyST documents item, the coordinator's ruling (a): download all fetched the renderer; removing the item removes
 // only it, and fetching it brings it back)
 {
   ok(st.present.includes("sagebrush-myst.js"), "myst: download all fetched sagebrush-myst.js");

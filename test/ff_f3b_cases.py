@@ -112,7 +112,7 @@ def main():
     attempt("Sage splitting_field y^20 + y^3 + 1", lambda: s.PolynomialRing_ff(s.GF(2), "y")([1, 0, 0, 1] + [0] * 16 + [1]).splitting_field("z"))
     # exactly k - 1 conjugate powers (S.frobenius) for each nonlinear
     # factor of degree k, none past the last conjugate: what split_cost
-    # charges (daybreak2 LIMIT-SPLIT92-1); multiplicities add none
+    # charges (the hardening review LIMIT-SPLIT92-1); multiplicities add none
     powers = [0]
     f0 = S.frobenius
 

@@ -1,5 +1,5 @@
 // ci: web-sync.1 order=17
-// The variant check, both ways (grader's PR 1 conditions): web/share/serve-dev.mjs's startDev refuses to run the core
+// The variant check, both ways (the test review's PR 1 conditions): web/share/serve-dev.mjs's startDev refuses to run the core
 // server when the hosted variant is expected and the reverse, on the instance itself; and run-mit-suite.mjs's verdict
 // fails a run that didn't start the hosted server with exactly the merged migrations, or didn't finish.
 //   node web/cloud/share/test-dev-variant.mjs

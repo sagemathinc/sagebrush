@@ -30,10 +30,17 @@ test("_erh.unproven drops a Baillie-PSW assumption that Miller's test to Bach's 
     "[]\nTrue\nFalse\n");
 });
 
-test("an order's probable prime below 2^128 is proven (2^89 - 1), one above it stays an assumption (2^521 - 1)", () => {
+test("an order's probable prime is proven within the work allowance (2^89 - 1), and stays an assumption past it (2^521 - 1)", () => {
+  // (the engine's Miller test proves an order's probable prime within the session's work allowance; 2^521 - 1 takes
+  // minutes under the default one, so a finite allowance shows the refusal: the assumption stays and proof=True
+  // names it)
   assert.equal(sage(
     "x = polygen(QQ, 'x')\n" +
-    "print(NumberField(x^2 - 2*(2^89 - 1)^2, 'a').class_number(proof=True))\n" +
-    "try:\n    NumberField(x^2 - 2*(2^521 - 1)^2, 'a').class_number(proof=True)\nexcept NotImplementedError as e:\n    print('NotImplementedError', '(2^521 - 1 is prime' in str(e).replace(str(2^521 - 1), '(2^521 - 1'))\n"),
-    "1\nNotImplementedError True\n");
+    "print(NumberField(x^2 - 2*(2^89 - 1)^2, 'a').class_number(proof=True))\n"),
+    "1\n");
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "--limits", __dirname + "/../../magma-tests/test_stdin_erh_error.limits.json", "-c",
+    "x = polygen(QQ, 'x')\n" +
+    "try:\n    NumberField(x^2 - 2*(2^521 - 1)^2, 'a').class_number(proof=True)\nexcept NotImplementedError as e:\n    print('NotImplementedError', '(2^521 - 1 is prime' in str(e).replace(str(2^521 - 1), '(2^521 - 1'))\n"],
+    { encoding: "utf8", timeout: 300000 }),
+    "NotImplementedError True\n");
 });

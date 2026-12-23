@@ -341,7 +341,7 @@ pub fn total() -> Total {
 /// host (tests; a total set directly); with one, answered within
 /// TOTAL_REFRESH.  A read on a thread that could not ask its source
 /// (HostAnswer::NotAsked) leaves it stale: then nothing is certified on it,
-/// and a certification-dependent chain refuses (astra2's #164 r3 gate).
+/// and a certification-dependent chain refuses (the correctness review's #164 r3 gate).
 #[cfg(not(target_arch = "wasm32"))]
 fn total_fresh(s: &State) -> bool {
     TOTAL_HOST.get().is_none() || s.total_at.is_some_and(|t| t.elapsed() < TOTAL_REFRESH)
@@ -362,7 +362,7 @@ pub fn certified() -> bool {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        // every row must have opened AND read freshly now (astra2's
+        // every row must have opened AND read freshly now (the correctness review's
         // CORR-C2A-1: an opened file whose contents are unreadable or
         // invalid doesn't certify; admissions re-check at their own read)
         #[cfg(any(test, feature = "test-hooks"))]
@@ -793,7 +793,7 @@ impl Operation {
     }
 
     /// Enter an operation that DEPENDS on certification: a caller that
-    /// lifts a cap on the ledger's strength (no-cliffs C r17; astra2's
+    /// lifts a cap on the ledger's strength (no-cliffs C r17; the correctness review's
     /// CORR-C2A-1 refresh case).  None unless `certified()` holds now; then,
     /// for as long as it lasts, every admission on its chain needs a fresh
     /// measured read of every applicable row, and refuses otherwise.  A total
@@ -1215,7 +1215,7 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
     #[allow(unused_mut)]
     let mut unmeasurable = protected && (fault || !total_fresh(&s));
     // a measure that opened but can't be read now fails closed at this
-    // admission (astra2's CORR-C2A-1): no residents-only fallback that
+    // admission (the correctness review's CORR-C2A-1): no residents-only fallback that
     // would admit past an unmeasured row
     #[allow(unused_mut)]
     let mut unreadable = false;

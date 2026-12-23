@@ -11,6 +11,8 @@ export function previewResult(r: any, text: string) {
     const { items, groups, pos, cut } = boundRender(r.chunks, r.chunkPos, text, (g, why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g])));
     if (cut) tooLarge.push({ kind: "toolong", name: "the rest of the document", at: cut.at });
     return { ok: true, items, groups, pos, imageRefs: r.imageRefs || [], inputRefs: r.inputRefs || [], stats: r.stats, tooLarge: !!cut,
+      // (the document's page: paper and margins in mm, text width and font size in pt, engine/page.mjs; null for beamer)
+      page: r.page ?? null,
       // (what latex_check reports, check.ts: small, the problems bounded by the renderer)
       check: { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: (r.problems || []).concat(tooLarge), frames: r.frames || [], sage: (r.sageItems || []).map((it: any, k: number) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(r.sageStates?.[k] ? { s: r.sageStates[k].s, msg: r.sageStates[k].msg } : {}),
         // (and what the editor's Run needs, run-core.mjs: the item's key, its code, a refused one's name; the code

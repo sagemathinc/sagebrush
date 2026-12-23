@@ -1,6 +1,6 @@
 // ci: checks.3 order=146
 // Which runner each job takes (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci, the repository variable
-// SB_CI_RUNNER their switch; @sagebrush's ruling on astra4's review of the runner plan).  Every workflow is read as
+// SB_CI_RUNNER their switch; the coordinator's ruling on the correctness review's review of the runner plan).  Every workflow is read as
 // GitHub reads it, and every job's runs-on evaluated for every event:
 // - with SB_CI_RUNNER set, exactly the jobs scripts/ci-runner-jobs.json names take it, and only for a merge-queue group
 //   or a push to master (not a track: track branches have no ruleset, SEC Nov 28 2026); the schedule and a dispatch stay
@@ -13,8 +13,10 @@
 //   pull requests to GitHub's runners; a fork's batch/* branch, pull_request_target and a push never do;
 // - a pull request (or pull_request_target) whose head is another repository's, a fork's or a deleted fork's, always
 //   takes GitHub's literal label, never a variable's, CI_RUNNER included (the coordinator, Dec 12 2026, issue 13154);
-// - checks and web-browser (Q7, William, Dec 14 2026) take the PR pool only for a train's pull request and only under
-//   SB_CI_Q7_SPOT == 'on'; the hook admits them for pull_request only from a batch/ head (pr_head_prefix);
+// - checks and web-browser take the PR pool for a train's pull request under SB_CI_Q7_SPOT == 'on' (William, Dec 14
+//   2026), and for any pull request of this repository's own under SB_CI_Q7_PR_SPOT == 'on' while SB_CI_RUNNER_PR is
+//   sagebrush-spot-pr (William, Dec 15 2026); with neither on, their routing is as before.  The hook admits them for any
+//   own pull request, whatever the switches say (pr_head_prefix is empty), and for no other;
 // - no named job holds a secret, an environment, an OIDC token or a write permission; the jobs not named (wasm-publish,
 //   wasm-pins, macOS, Windows) don't move; no other workflow names the variable;
 // - with SB_CI_RUNNER unset, every job runs where it ran before (vars.CI_RUNNER, else GitHub's).
@@ -24,6 +26,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SHARDS } from "./node-test-shards.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const dir = join(root, ".github", "workflows");
@@ -36,15 +39,16 @@ assert.equal(spec.repository, "sagemathinc/sagebrush");
 assert.equal(spec.workflow, ".github/workflows/ci.yml");
 assert.deepEqual(spec.events, ["merge_group", "push refs/heads/master", "pull_request"]);
 assert.deepEqual(spec.not_for, { "wasm-modules": ["push refs/heads/master"] });
-// (pr_head_prefix: the hook admits these jobs for a pull_request only from a head branch with one of the prefixes; ci.yml
-// routes them to the PR pool only for a train's batch/* pull request, under SB_CI_Q7_SPOT == 'on': William, Dec 14 2026)
+// (pr_head_prefix: the hook admits a job listed there for a pull_request only from a head branch with one of its prefixes)
 const Q7_SPOT = ["checks", "web-browser"];
-assert.deepEqual(spec.pr_head_prefix, { checks: ["batch/"], "web-browser": ["batch/"] });
+// (Dec 15 2026: no job carries a head prefix any more, so the hook admits checks and web-browser for any pull request of
+//  this repository's own; ci.yml sends an ordinary one there only under SB_CI_Q7_PR_SPOT == 'on' with SB_CI_RUNNER_PR =
+//  sagebrush-spot-pr)
+assert.deepEqual(spec.pr_head_prefix, {});
 for (const [job, prefixes] of Object.entries(spec.pr_head_prefix)) {
   assert.ok(spec.jobs.includes(job), `pr_head_prefix ${job}: a listed job`);
   assert.ok(Array.isArray(prefixes) && prefixes.length > 0 && prefixes.every((x) => typeof x === "string" && x.length > 1 && x.endsWith("/")), `pr_head_prefix ${job}: non-empty, each a branch prefix ending in /`);
 }
-assert.deepEqual(Object.keys(spec.pr_head_prefix).sort(), Q7_SPOT, "exactly the Q7 spot jobs carry a head prefix");
 // (the runners' hook admits pull_request only for this repository's own pull requests, from the payload; ci.yml routes
 // them only under SB_CI_RUNNER_PR)
 assert.deepEqual(Object.keys(spec.workflows ?? {}), [".github/workflows/app.yml"], "policy v2: app.yml is the one further workflow");
@@ -73,7 +77,16 @@ const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || ${F}
 // (checks and web-browser: a train's pull request under SB_CI_Q7_SPOT == 'on' takes the PR pool's label; everything else
 //  where it ran before; SB_CI_RUNNER and SB_CI_RUNNER_PR don't move them)
 const Q7 = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
-const Q7RULE = `\${{ ${Q7} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}`;   // (and the fork clause: #13154)
+// (and this repository's own pull request, whatever its branch, under SB_CI_Q7_PR_SPOT == 'on' while SB_CI_RUNNER_PR is the
+//  PR pool's label; a fork's never: its head repository isn't this one)
+const Q7PR = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_PR_SPOT == 'on' && vars.SB_CI_RUNNER_PR == 'sagebrush-spot-pr' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'sagebrush-spot-pr'";
+const Q7RULE = `\${{ ${Q7} || ${Q7PR} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}`;   // (and the fork clause: #13154)
+// (checks on master's push: the main pool's label when SB_CI_RUNNER is set, before the Q7 clause; the hook already admits
+//  it there (ci-runner-jobs.json lists checks and the push refs/heads/master event).  Master's hosted queue was the
+//  bottleneck, checks about 14-17 hosted minutes a push: the coordinator, Dec 20 2026.  Rollback: clear SB_CI_RUNNER)
+const QM = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER != '' && vars.SB_CI_RUNNER";
+const Q7_MASTER = ["checks"];
+const Q7RULE_OF = (name) => Q7_MASTER.includes(name) ? `\${{ ${QM} || ${Q7} || ${Q7PR} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}` : Q7RULE;
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
 function runner(expr, ctx) {
@@ -95,6 +108,18 @@ function runner(expr, ctx) {
   const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
   const eq = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
   return Function("c", "v", "sw", "eq", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, head_ref: "", ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", SB_CI_RUNNER_TRAIN: "", CI_RUNNER: "", ...ctx.vars }, sw, eq);
+}
+// ---- the runners' admission hook, as far as the policy decides it (its own copy is in the runner image): the event is one
+// of the workflow's, the job is listed and not excluded for that event, a pull request's head repository is this one (as
+// GitHub's API spells it, so exact here but for the case GitHub's own comparison forgives), and a pr_head_prefix holds
+function admits(policy, job, ev, workflow = policy.workflow) {
+  const sec = workflow === policy.workflow ? policy : policy.workflows?.[workflow];
+  const event = ev.event_name === "push" ? `push ${ev.ref}` : ev.event_name;
+  if (!sec || !sec.events.includes(event) || !sec.jobs.includes(job) || (sec.not_for?.[job] ?? []).includes(event)) return false;
+  if (ev.event_name !== "pull_request") return true;
+  if (String(ev.head_repo ?? "").toLowerCase() !== policy.repository) return false;
+  const prefixes = sec.pr_head_prefix?.[job];
+  return !prefixes || prefixes.some((x) => String(ev.head_ref ?? "").startsWith(x));
 }
 const EVENTS = {
   "merge_group": [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-1-abc" }, "trusted"],
@@ -133,7 +158,7 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
   const wf = `.github/workflows/${file}`;
   // (only ci.yml may name the Q7 switch: checked before any workflow's own branch, app.yml's included, so a copy of the
   //  Q7 runs-on into another workflow can't move an unlisted job: Codex round 1 on #15618)
-  if (wf !== spec.workflow) assert.ok(!/SB_CI_Q7_SPOT/i.test(text), `${file} doesn't name SB_CI_Q7_SPOT`);
+  if (wf !== spec.workflow) assert.ok(!/SB_CI_Q7_(PR_)?SPOT/i.test(text), `${file} doesn't name SB_CI_Q7_SPOT or SB_CI_Q7_PR_SPOT`);
   // (policy v2, batch 2b: a further workflow of spec.workflows routes exactly its listed jobs to SB_CI_RUNNER_APP, a
   //  variable of its own, set once the runner image whose hook admits it is live; only for its events (merge_group, and
   //  this repository's own pull requests under SB_CI_RUNNER_PR, as ci.yml's); its jobs hold no secret, environment,
@@ -238,15 +263,17 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       const json = JSON.stringify(job);
       assert.ok(!json.includes("secrets.") && job.environment === undefined, `${file} ${name}: holds a secret or an environment`);
       for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${file} ${name}: ${scope}: ${level}`);
-      assert.equal(on, Q7RULE, `${file} ${name}: its runs-on is the Q7 rule, exactly`);
+      assert.equal(on, Q7RULE_OF(name), `${file} ${name}: its runs-on is the Q7 rule, exactly`);
       // (a BATCH/x or Batch/x head: Actions' startsWith is case-insensitive, so the switch routes it to the PR pool, where
-      //  the hook's pr_head_prefix check (case-sensitive "batch/") refuses it: it fails closed, never runs on the pool;
+      //  the hook admits it as any other pull request of this repository's own since pr_head_prefix is empty (before, its
+      //  case-sensitive "batch/" check refused it).  This holds with SB_CI_Q7_PR_SPOT off too: the policy widens admission
+      //  whatever the switches say, and only the routing is switched;
       //  a SageMathInc/Sagebrush head repository is this one, as GitHub compares it)
       for (const head_ref of ["BATCH/x", "Batch/auto-1"]) for (const head_repo of ["sagemathinc/sagebrush", "SageMathInc/Sagebrush"]) {
         const ev = { event_name: "pull_request", ref: "refs/pull/1/merge", head_repo, head_ref };
         assert.equal(runner(on, { ...ev, vars: { SB_CI_Q7_SPOT: "ON" } }), "sagebrush-spot-pr", `${name}, ${head_ref} from ${head_repo}, ON`);
         assert.equal(runner(on, { ...ev, vars: { SB_CI_Q7_SPOT: "off" } }), "ubuntu-24.04", `${name}, ${head_ref} from ${head_repo}, off`);
-        assert.ok(!spec.pr_head_prefix[name].some((x) => head_ref.startsWith(x)), `${name}: the hook's prefix check refuses ${head_ref} (case-sensitive)`);
+        assert.ok(admits(spec, name, ev), `${name}: the hook admits ${head_ref} from ${head_repo}`);
         n += 3;
       }
       // (a lookalike repository in other case is still not this one)
@@ -257,13 +284,21 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
         const train = repository === "sagemathinc/sagebrush" && kind === "train";
         for (const vars of [{}, { CI_RUNNER: "other" }, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr", CI_RUNNER: "other" }]) {
           // (Actions compares case-insensitively: ON and On are on too)
-          for (const q7 of ["on", "ON", "On", "off", "", "onn"]) {
+          for (const q7 of ["on", "ON", "On", "off", "", "onn"]) for (const q7pr of ["on", "ON", "off", "", "onn"]) for (const prLabel of ["as is", "ubuntu-24.04", "sagebrush-spot"]) {
+            // (SB_CI_RUNNER_PR as the set has it, GitHub's label, or another pool's: only the PR pool's own label counts)
+            const v = prLabel === "as is" ? vars : { ...vars, SB_CI_RUNNER_PR: prLabel };
             // (a pull request whose head isn't the repository running the workflow takes GitHub's label before CI_RUNNER: #13154)
             const cross = (ev.event_name === "pull_request" || ev.event_name === "pull_request_target") && String(ev.head_repo ?? "").toLowerCase() !== repository.toLowerCase();
-            const want = train && q7.toLowerCase() === "on" ? "sagebrush-spot-pr" : cross ? "ubuntu-24.04" : vars.CI_RUNNER || "ubuntu-24.04";
-            assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_Q7_SPOT: q7 } }), want, `${name}, ${label}, ${repository}, ${JSON.stringify(vars)}, SB_CI_Q7_SPOT=${q7}`);
+            // (checks on this repository's master push: SB_CI_RUNNER's label when set, whatever the Q7 switch says)
+            const master = Q7_MASTER.includes(name) && repository === "sagemathinc/sagebrush" && kind === "master" && !!vars.SB_CI_RUNNER;
+            const ownPr = repository === "sagemathinc/sagebrush" && ev.event_name === "pull_request" && !cross;
+            const prOn = ownPr && q7pr.toLowerCase() === "on" && v.SB_CI_RUNNER_PR === "sagebrush-spot-pr";
+            const want = master ? vars.SB_CI_RUNNER : (train && q7.toLowerCase() === "on") || prOn ? "sagebrush-spot-pr" : cross ? "ubuntu-24.04" : vars.CI_RUNNER || "ubuntu-24.04";
+            assert.equal(runner(on, { ...ev, vars: { ...v, SB_CI_Q7_SPOT: q7, SB_CI_Q7_PR_SPOT: q7pr } }), want, `${name}, ${label}, ${repository}, ${JSON.stringify(v)}, SB_CI_Q7_SPOT=${q7}, SB_CI_Q7_PR_SPOT=${q7pr}`);
             // (SB_CI_RUNNER_TRAIN doesn't reach the Q7 jobs)
-            assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_Q7_SPOT: q7, SB_CI_RUNNER_TRAIN: "train-label" } }), want, `${name}, ${label}, ${repository}, SB_CI_RUNNER_TRAIN set, SB_CI_Q7_SPOT=${q7}`);
+            assert.equal(runner(on, { ...ev, vars: { ...v, SB_CI_Q7_SPOT: q7, SB_CI_Q7_PR_SPOT: q7pr, SB_CI_RUNNER_TRAIN: "train-label" } }), want, `${name}, ${label}, ${repository}, SB_CI_RUNNER_TRAIN set, SB_CI_Q7_SPOT=${q7}, SB_CI_Q7_PR_SPOT=${q7pr}`);
+            // (what the PR pool is asked to run, its hook admits, and nothing else is a fork's)
+            if (want === "sagebrush-spot-pr") assert.ok(admits(spec, name, ev), `${name}, ${label}: routed to the PR pool, so the hook admits it`);
             n += 2;
           }
         }
@@ -320,6 +355,14 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
   assert.deepEqual(routed.sort(), spec.jobs, `${file}: exactly the named jobs follow the switch`);
   n++;
 }
+// (the hook's side for every listed job, whatever the variables say: no fork's, lookalike's or deleted fork's pull request
+//  is admitted, an own one is, from any branch, and pull_request_target, a schedule or a dispatch never)
+for (const job of spec.jobs) for (const [label, [ev]] of Object.entries(EVENTS)) {
+  const own = ev.event_name === "pull_request" && String(ev.head_repo ?? "").toLowerCase() === "sagemathinc/sagebrush";
+  if (ev.event_name === "pull_request") assert.equal(admits(spec, job, ev), own && !(spec.not_for[job] ?? []).includes("pull_request"), `the hook, ${job}, ${label}`);
+  if (/^(pull_request_target|schedule|workflow_dispatch|workflow_run)$/.test(ev.event_name)) assert.ok(!admits(spec, job, ev), `the hook, ${job}, ${label}: refused`);
+  n++;
+}
 // (the publisher and the platforms stay where they are)
 const ci = parse(join(dir, "ci.yml"));
 assert.equal(ci.jobs["wasm-publish"]["runs-on"], "ubuntu-24.04");
@@ -339,8 +382,11 @@ assert.equal(ci.jobs["engine-native"]["runs-on"], UNROUTED);
 // (cloud-core, the browser cloud core's native tests, .wasm build and interface checks (sagebrush#14525): GitHub's
 // runners until it has passed a canary on the one-job spot VMs and is on the runner list)
 assert.equal(ci.jobs["cloud-core"]["runs-on"], UNROUTED);
+// (magma-gates, the Magma consistency gates on a pull request touching Magma (the coordinator's ruling (b), Dec 20 2026):
+// GitHub's runners, a few minutes on a pull request only; off the runner list)
+assert.equal(ci.jobs["magma-gates"]["runs-on"], UNROUTED);
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
-// they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
+// they pass on the one-job spot VMs; the partial return of the pool, the coordinator's approval, Dec 1 2026. Batch 1, the
 // plain node jobs, moved once the one-job VMs gave node GitHub's default heap (the coordinator, Dec 1 2026); checks and
 // web-browser: GitHub's runners but for a train's pull request under SB_CI_Q7_SPOT == 'on', the canary switch, Dec 14 2026;
 // web-browser's canary passes only with Chrome layout parity shown.)
@@ -352,7 +398,7 @@ for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], UNROUTED, `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && !spec.jobs.includes("cloud-core") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 12 - NEWEST.length - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && !spec.jobs.includes("cloud-core") && !spec.jobs.includes("magma-gates") && !spec.jobs.includes("size-totals") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 14 - NEWEST.length - Q7_HOSTED.length);
 // (master's Core API stamp, as wasm-modules and wasm-pins on master's push: GitHub's runner, never the pool)
 for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[name]["runs-on"], "ubuntu-24.04", `${name}: GitHub's runner`);
 // (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
@@ -556,22 +602,16 @@ for (const [text, want] of [
         left++;
         continue;
       }
-      // (the one exception, for now: cloud-selfhost.yml's compare runs for pull requests, but its workflow is under code
-      //  owner review, so its fork clause lands in a separate code-owner pull request (issue 13154); until then its
-      //  runs-on is pinned exactly as it is, and that pull request removes this exception)
-      if (file === "cloud-selfhost.yml" && name === "compare") {
-        assert.equal(on, "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${file} ${name}: as it is, until its code-owner pull request`);
-        excepted++;
-        continue;
-      }
+      // (no exceptions: every job that names CI_RUNNER in a workflow a pull request can start carries the fork clause,
+      //  cloud-selfhost.yml's compare included since #15952)
       assert.equal(on, UNROUTED, `${file} ${name}: names CI_RUNNER, so it carries the fork clause, exactly`);
       routedJobs.push([`${file} ${name}`, on, "ubuntu-24.04"]);
       unrouted++;
     }
   }
-  // (ci.yml's 6 off the lists, optional.yml's packages and sync-slowed.yml's job, cloud-selfhost.yml's compare excepted;
+  // (ci.yml's 6 off the lists, optional.yml's packages, sync-slowed.yml's job and cloud-selfhost.yml's compare;
   //  checks and web-browser moved to the Q7 rule on master, which carries the fork clause too and is checked above)
-  assert.ok(unrouted >= 8 && excepted === 1 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
+  assert.ok(unrouted >= 9 && excepted === 0 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
   for (const name of ["webkit", "engine-cpython", "records", "engine-native", ...Q7_HOSTED]) assert.ok(!spec.jobs.includes(name), `${name}: off the runner list`);
   const forks = ["pull_request", "pull_request_target"].flatMap((event_name) =>
     ["someone/sagebrush", "sagemathinc/sagebrush-x", "sagemathinc/sagebrus", "sagemathinc-x/sagebrush", null].flatMap((head_repo) =>
@@ -579,7 +619,7 @@ for (const [text, want] of [
   const VALUES = ["", "sagebrush-spot", "sagebrush-spot-pr", "ubuntu-24.04"];
   for (const [what, on, hostedLabel] of routedJobs) for (const ev of forks) {
     for (const a of VALUES) for (const b of VALUES) for (const c of VALUES) for (const d of VALUES) {
-      const vars = { SB_CI_RUNNER: a, SB_CI_RUNNER_PR: b, SB_CI_RUNNER_APP: c, CI_RUNNER: d };
+      const vars = { SB_CI_RUNNER: a, SB_CI_RUNNER_PR: b, SB_CI_RUNNER_APP: c, CI_RUNNER: d, SB_CI_Q7_SPOT: "on", SB_CI_Q7_PR_SPOT: "on" };
       const got = runner(on, { ...ev, vars });
       assert.ok(!/^sagebrush-/.test(got) && /^(ubuntu|windows|macos)-/.test(got), `${what}, ${ev.event_name} from ${ev.head_repo} (${ev.head_ref}), ${JSON.stringify(vars)}: a fork on the non-hosted ${got}`);
       assert.equal(got, hostedLabel, `${what}, ${ev.event_name} from ${ev.head_repo}, ${JSON.stringify(vars)}: GitHub's label`);
@@ -672,6 +712,25 @@ for (const w of ["ci", "app"]) {
 for (const w of ["ci", "app"]) {
   assert.equal(String((w === "ci" ? ci : app).concurrency["cancel-in-progress"]), "${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}");
   n++;
+}
+// ---- node-tests' shards, every file in exactly one: the matrix is the changes job's list alone (nothing included or
+// excluded), a full run's list is 1..N, and the step's name and its one --shard are over the same N, which is also the
+// planner's (scripts/node-test-shards.mjs SHARDS).  Checked here, in checks, not only by a Node test
+// (test/ci-paths.test.ts): that is itself one shard's file, so a wrong N (/8) or a short list ([1, 2]) can leave it out
+// of the run, among the files it would have missed.
+{
+  const job = ci.jobs["node-tests"];
+  assert.deepEqual(job.strategy.matrix, { shard: "${{ fromJSON(needs.changes.outputs.node_tests_shards) }}" }, "node-tests' matrix is the changes job's shard list alone, with no include or exclude");
+  assert.equal(ci.jobs.changes.outputs.node_tests_shards, "${{ steps.paths.outputs.node_tests_shards }}", "the changes job passes ci-paths' shard list on");
+  const env = { ...process.env, GITHUB_EVENT_NAME: "merge_group", GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-1-x", CI_PATHS_FILES: "/dev/null", CI_PATHS_PINS: "current" };
+  for (const k of ["CI_PR_LABELS", "CI_PR_FAST_FILE", "GITHUB_BASE_REF", "GITHUB_HEAD_REF", "GITHUB_REF_NAME", "GITHUB_OUTPUT"]) delete env[k];
+  const out = execFileSync(process.execPath, [join(root, "scripts", "ci-paths.mjs")], { cwd: root, encoding: "utf8", env, stdio: "pipe" });
+  const all = Array.from({ length: SHARDS }, (_, i) => i + 1);
+  assert.deepEqual(JSON.parse(/^node_tests_shards=(.*)$/m.exec(out)[1]), all, `a merge group runs node-tests' shards 1..${SHARDS}`);
+  const steps = job.steps.filter((s) => /quarantine\.mjs run\b|--(test-)?shard\b/.test(s.run ?? ""));
+  assert.deepEqual(steps.map((s) => s.name), [`Node tests, shard \${{ matrix.shard }}/${SHARDS}`], "node-tests has one test step, named over the same N");
+  assert.deepEqual([...steps[0].run.matchAll(/--(?:test-)?shard[= ](\$\{\{[^}]*\}\}\S*|\S+)/g)].map((m) => m[1]), [`\${{ matrix.shard }}/${SHARDS}`], "the test step's one --shard is over the same N");
+  n += 5;
 }
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched

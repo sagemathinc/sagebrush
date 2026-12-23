@@ -1,5 +1,5 @@
 // ci: web-browser/notebook order=185
-// Live data's page side (design-data-access r3.1, grader's bridge controls B1-B8): WorkerKernel's admission
+// Live data's page side (design-data-access r3.1, the test review's bridge controls B1-B8): WorkerKernel's admission
 // (web/notebook/worker-kernel.js) with LiveCalls (web/notebook/live-data.js) and a synthetic adapter that holds a
 // canary reader key, against fake workers posting {liveData} messages as a compromised interpreter could; and the
 // runner frame's forwarding (web/runner/index.html's script, run against a fake Worker and port).  No browser, no
@@ -196,7 +196,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   }
 }
 
-// grader's r691 pins
+// the test review's r691 pins
 // R4: the highest count advances with each key: t.1, t.2, then t.2 again, the third refused (no fetch, no answer)
 {
   const ad = adapter();
@@ -261,7 +261,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   ok(answerOf(q.buffer)?.error === "unavailable", "a piece that isn't bytes: unavailable");
 }
 
-// astra's LIVE691-PARTS-1: the pieces a stream gives are bounded too, empty ones counted: a stream of empty or tiny
+// the correctness review's LIVE691-PARTS-1: the pieces a stream gives are bounded too, empty ones counted: a stream of empty or tiny
 // pieces is cut, its fetch aborted, as one over the bytes is; the same answer in at most maxPieces pieces passes
 {
   const dates = Array.from({ length: 12 }, (_, m) => `2020-${String(m + 1).padStart(2, "0")}-01`);
@@ -289,7 +289,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   }
 }
 
-// astra's LIVE691-SEEN-1: a worker's replay state is its tag and highest count, a fixed size however many keys it
+// the correctness review's LIVE691-SEEN-1: a worker's replay state is its tag and highest count, a fixed size however many keys it
 // sends (refused ones, with no adapter, too); past them, an old count or another tag is refused, a higher count asked
 {
   const t = kernel(null);
@@ -386,7 +386,7 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
   ok(answerOf(m2.buffer) === null, "after a Stop: none written");
 }
 
-// astra's LIVE691-REPLAY-1: a request whose key is already open in the frame changes nothing there and isn't
+// the correctness review's LIVE691-REPLAY-1: a request whose key is already open in the frame changes nothing there and isn't
 // forwarded, so the first request's answer, late, still goes to the first buffer and never to the duplicate's; a
 // new key of the same run is forwarded (and replaces the run's earlier one), and the run's end retires it
 {

@@ -51,7 +51,7 @@ if (!hasSite) console.log("site absent: llms.txt and board-format.md are not che
 else for (const file of ["llms.txt", "board-format.md"]) {
   check(existsSync(join(pub, file)), `${file} is built into the site`);
   const text = readFileSync(join(here, file), "utf8");
-  // (links are relative to the site serving the file, so DEV's name DEV's files: @sagebrush, Nov 2. An absolute
+  // (links are relative to the site serving the file, so DEV's name DEV's files: the coordinator, Nov 2. An absolute
   // https://sagebrush.space link stays only where another site must use it, and says so: "absolute")
   for (const line of text.split("\n")) if (/https:\/\/sagebrush\.space\//.test(line)) check(/absolute/.test(line), `${file}: an absolute sagebrush.space link says why it is absolute: ${line.slice(0, 100)}`);
   const links = new Set([

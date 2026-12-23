@@ -51,12 +51,12 @@ NOT_GRANTED_TEXT = ("The person's Sagebrush page is connected but hasn't allowed
 
 
 _SCHEMA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "workspace_schema.json")
-#: the verbs, their parameters and the protocol's limits: board's
+#: the verbs, their parameters and the protocol's limits, from
 #: web/workspace/schema.json (written by web/workspace/verbs.ts), copied here
 #: by scripts/sync-python-package.sh, whose --check fails when they differ
 #: the JSON Schema keywords _check enforces, and those that only describe;
 #: a schema with any other keyword is refused when it is loaded, so that an
-#: assertion this server doesn't know is never silently skipped (daybreak2)
+#: assertion this server doesn't know is never silently skipped (the hardening review)
 ASSERTIONS = {"type", "properties", "required", "additionalProperties", "minLength", "maxLength", "pattern", "minimum", "oneOf", "enum", "items", "minItems", "maxItems"}
 METADATA = {"description", "title", "$comment", "$schema", "default", "examples"}
 TYPES = {"object", "string", "integer", "boolean", "array"}

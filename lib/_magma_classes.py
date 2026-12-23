@@ -32,9 +32,8 @@ def _curve_ff_refusals(cls, what):
 
 
 class _MEllFF:
-    """An elliptic curve over GF(q) that ChangeRing made from one over the
-    rationals (CrvEll[FldFin]): its a-invariants in the prime field, printed
-    and counted as Magma's."""
+    """An elliptic curve over GF(q) with a-invariants in the prime field
+    (CrvEll[FldFin]), printed and counted as Magma's."""
 
     _lazy_magma_type = "CrvEll"
 
@@ -106,12 +105,25 @@ _curve_ff_refusals(_MEllFF, "an elliptic curve over a finite field")
 _curve_ff_refusals(_MPlaneCubic, "a plane curve")
 
 
+def finite_curve(F, coeffs):
+    """Only prime-field coefficients admit the trace recurrence above."""
+    import _sage_ec_ff as _ecff
+    a = [_m._ffsub.prime_value(F._magma_coerce(c)) for c in coeffs]
+    if None in a:
+        raise MagmaError("EllipticCurve with coefficients outside the prime field is not supported yet", "'EllipticCurve'")
+    if len(a) == 2:
+        a = [0, 0, 0] + a
+    if not _ecff._Curve(a, F.p).discriminant():
+        raise MagmaError("EllipticCurve of a singular model is not supported yet", "'EllipticCurve'")
+    return _MEllFF(F, a)
+
+
 def change_ring_curve(E, F):
-    """An elliptic curve over the rationals (its coefficients integers, as
-    EllipticCurve takes them so far) with its coefficients mapped into
-    GF(q): an elliptic curve over GF(q), or the singular plane cubic when
-    the model's discriminant is 0 there, as Magma's."""
+    """Extend from a subfield, or reduce an integral model over the
+    rationals (a plane cubic when the discriminant vanishes)."""
     if isinstance(E, _MEllFF):
+        if E.F.p == F.p and F.n % E.F.n == 0:
+            return _MEllFF(F, E.a)
         raise MagmaError("ChangeRing of an elliptic curve over a finite field is not supported yet", "'ChangeRing'")
     p = F.p
     a = [int(c) % p for c in E.a_invariants()]

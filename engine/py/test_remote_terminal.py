@@ -64,7 +64,7 @@ def script(name, body):
     return path
 
 
-# (daybreak3's TERM-SESSION-GROUP-RACE-1: a job in its own group that, on SIGHUP, makes a NEW group in the same
+# (the hardening review's TERM-SESSION-GROUP-RACE-1: a job in its own group that, on SIGHUP, makes a NEW group in the same
 # session 0.3 s later (after the first census), records its pid, and ignores SIGTERM: only a census that repeats
 # catches it)
 TRAPPER = script("trapper.py", """import os, signal, subprocess, sys, time
@@ -81,7 +81,7 @@ while True:
 """)
 LATE_PID = os.path.join(TMP, "late.pid")
 LATE = shell("late.sh", "%s -I -S %s %s &\nwhile :; do sleep 0.05; done\n" % (sys.executable, TRAPPER, LATE_PID))
-# (astra's T1-DRAIN-WORK-1: a producer in its own group that floods the PTY and ignores HUP and TERM (only SIGKILL,
+# (the correctness review's T1-DRAIN-WORK-1: a producer in its own group that floods the PTY and ignores HUP and TERM (only SIGKILL,
 # or the PTY's close, ends it); the shell exits at once)
 FLOODER = script("flood.py", """import os, signal
 os.setpgid(0, 0)
@@ -226,7 +226,7 @@ async def test_not_served_and_hello():
         g, r = await recv(leg)
         assert g == 2 and r["error"]["data"]["code"] == "refused" and r["error"]["message"] == "this page is paired for a kernel, not a terminal", r
         assert await until(lambda: {"relay": "close", "gen": 1} in leg.controls and {"relay": "close", "gen": 2} in leg.controls)
-        # (any other purpose, or none: the plain form, naming only this page's channel (grader's P4))
+        # (any other purpose, or none: the plain form, naming only this page's channel (the test review's P4))
         for gen, purpose in ((3, "files"), (4, None)):
             leg.control(relay="page-open", conn="c%d" % gen, kind="runner", chan="terminal", gen=gen)
             leg.send(pair_hello(sg, purpose=purpose), gen=gen)

@@ -20,12 +20,26 @@ export function needsMore(src: string, opts: { sage?: boolean } = {}): boolean {
   const blank = (l: string) => l.trim() === "" || BLANK_LINE.test(l);
   // (a bracket or triple-quoted string still open goes on past a blank line, as CPython's prompt and IPython's
   //  check_complete read it: `def f():`, `    return (` and an empty line wants more)
+  // (and so does a first statement whose code ends where a statement or a block must follow: a header with no body,
+  //  `try:` with no except, a decorator alone. Reading that one statement, the error is then past the last line of
+  //  code. A line of any other blank character, U+0085, is code: the statement's own error; so is a line continued by
+  //  its backslash into the blank one, as codeop's compile_command has it)
   const open = () => {
     try {
       parse(ipythonSyntax(src, !!opts.sage) + "\n", "<stdin>", "exec", opts);
       return false;
     } catch (e: any) {
-      return e instanceof PySyntaxError && /was never closed|unterminated triple-quoted/.test(e.msg);
+      if (!(e instanceof PySyntaxError)) return false;
+      if (/was never closed|unterminated triple-quoted/.test(e.msg)) return true;
+    }
+    let code = lines.length;
+    while (code > 0 && /^[ \t\f\r]*(#.*)?$/.test(lines[code - 1])) code--;
+    if (/\\\r?$/.test(lines[code - 1] ?? "")) return false;
+    try {
+      parse(ipythonSyntax(src, !!opts.sage) + "\n", "<stdin>", "single", opts);
+      return false;
+    } catch (e: any) {
+      return e instanceof PySyntaxError && e.lineno > code;
     }
   };
   // A compound statement (or decorated definition) ends with a blank line.
@@ -77,7 +91,7 @@ export function complete(main: any, line: string, moduleNames: () => string[]): 
  * [matches, the text they replace]. */
 export function completeIn(mode: string, main: any, line: string, moduleNames: () => string[]): [string[], string] {
   if (mode === "matlab") return matlabCompletions(main, line);
-  // (Magma's names: src/magma-complete.ts, @sagebrush-magma's, joins here; until then nothing, as before)
+  // (Magma's names: src/magma-complete.ts, the magma agent's, joins here; until then nothing, as before)
   if (mode === "magma") return magmaCompletions(main, line);
   // (R's names, lib/_rill: the session's and Rill's, never Python's)
   if (mode === "r") return rillCompletions(line);

@@ -59,7 +59,7 @@ import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
 import { boardFromText, toMermaid, toMermaidMarkdown } from "./mermaid";
 import { canvasLeftOut, toCanvas } from "./canvas";
-import { render as markdown } from "../markdown";
+import { render, type Options } from "../markdown";
 import { IMAGE_TYPES, prepare, type ImageStore } from "./images";
 import { COLORS } from "./colors";
 import type { Version } from "./history";
@@ -67,6 +67,9 @@ import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { keepView, viewToRestore, type View, type ViewKey } from "../workspace/view-state";
 import css from "./board.css" with { type: "text" };
+
+// (a board's text: \(...\) is math in it, as in CoCalc's)
+const markdown = (s: string, o: Options = {}) => render(s, { texParens: true, ...o });
 
 /** Where a board's document comes from, and where its edits go. */
 export interface BoardStore {
@@ -391,7 +394,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   offs.push(track(root));
   // (and none of its dialogs open, Help, Print…: that one has the keys, the
   // board's shortcuts waiting until it closes, and Esc is the browser's,
-  // closing it; astra's UI-D74-1)
+  // closing it; the correctness review's UI-D74-1)
   const mine = () => active(root) && !root.querySelector("dialog[open]");
   let doc: BoardDoc | null = null;
   // (a note's drawer, its whole content beside the board (drawer.ts), and the room it takes from the camera)
@@ -446,7 +449,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (each decision's question as it was asked: its page, its id and askSig then)
   // (`choice`: Something else, the reader's own words chosen, bound to the
   // question as defined (its page and all of it but the reader's answers),
-  // not to their words: astra's CORR-E29-2, CORR-548-1)
+  // not to their words: the correctness review's CORR-E29-2, CORR-548-1)
   const decidedSigs = new Map<string, { page: number; id: string; sig: string | null; choice?: boolean }>();
   // (each Check's question as it was checked, the same way: its page's
   // identity and the question's definition; done, its answer and verdict
@@ -572,7 +575,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         // diff against on approval. Never sync held code. Retire a language
         // when its last item goes, even if there's no Run button left.
         if (code) {
-          code.hold(sameBoard && !stoppedHere ? order : []);
+          code.hold(sameBoard && !stoppedHere ? order : [], d.seed);
           board.setCode(board.code);
         }
         return holdCode(stoppedHere ? "stopped" : "unconfined", any);
@@ -1018,7 +1021,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (a reader's choice, or their asking for the options again: bound to the
   // question as it is now and to their words, as a host's decision is;
   // Something else, their own words chosen, to the question only, as it
-  // stands while they write them: astra's CORR-548-1)
+  // stands while they write them: the correctness review's CORR-548-1)
   board.onChoose = (id) => {
     const page = pageIx + 1, key = askKey(page, id);
     if (!doc || viewing) return;
@@ -1390,10 +1393,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const back = () => (at > -1 ? step(at - 1) : pageIx > 0 ? page(pageIx - 1, true) : undefined);
   // The reader's moves (the arrows, keys, the page picker), one after
   // another: one asked for while a page is still being drawn is made from
-  // where that page lands, never from the old page's step (astra's
+  // where that page lands, never from the old page's step (the correctness review's
   // UI-118-1); one still waiting as another document loads (or a file is
   // opened, or dropped) is dropped, and a new document's moves don't wait
-  // for the last one's (astra, on 3df6006)
+  // for the last one's (the correctness review, on 3df6006)
   let moving: Promise<unknown> = Promise.resolve(), waiting = 0, movesOf = 0;
   function go(move: () => unknown) {
     const g = loadGen;
@@ -2106,7 +2109,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     writtenHere = host.store?.writtenHere?.(false) ?? false;
     // (another document: what the last one was still drawing (a page, an
     // edit) not shown over it, its reader's moves dropped, as for a load;
-    // astra, on 3df6006)
+    // the correctness review, on 3df6006)
     loadGen++;
     pageGen++;
     await editor.commit((cur) => { for (const k of Object.keys(cur)) delete (cur as any)[k]; Object.assign(cur, d); }, false, true, "page", "elsewhere");
@@ -2172,7 +2175,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     say("This board's code waits for Run again.");
   };
   // (what is being written kept first, and kept by the host: else this board stays, nothing uploaded
-  // and why said, as New board's (astra's CORR-4B3-2))
+  // and why said, as New board's (the correctness review's CORR-4B3-2))
   async function uploadToHost(files: File[]) {
     await editor.keepWriting();
     elsewhereNot("Not uploaded", async () => {
@@ -2795,10 +2798,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     board,
     bench,
     /** What is being written where it is, ended and kept in the document (the host saves it): before
-     * the host leaves the board, whichever way (astra's CORR-BCD-1). */
+     * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepWriting(),
     writing: () => editor.writing,
-    /** Nothing written or changed by the person while the page makes where it goes (astra's CORR-134-1). */
+    /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */
     freeze: (on: boolean) => editor.holdForLeaving(on),
     /** The board's title made `t` if it is `was` (its file renamed by the
      * page, CORR-0B0-2): saved as a change of this page's, not a step to undo. */

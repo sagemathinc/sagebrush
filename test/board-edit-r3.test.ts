@@ -17,9 +17,9 @@ import { editRecords } from "../web/board/lossless";
 // - CORR-153-R2-2 (all three reviewers): a tombstoned tab's POST never makes a live record or a rate bucket
 //   without an event stream of its own, through HTTP, churned past TAB_TOMBSTONES, with aborted requests, and a
 //   later reconnection that works;
-// - CORR-153-R2-1 (astra): GET /changes is routed by the production server, src/board-open.ts;
-// - daybreak2's CORR-153-R2-2: a tab that connects after batches were dropped is told so in its first event;
-// - CORR-153-1 on Windows (astra): a save whose directory can't be synced is written, never Saved.
+// - CORR-153-R2-1 (the correctness review): GET /changes is routed by the production server, src/board-open.ts;
+// - the hardening review's CORR-153-R2-2: a tab that connects after batches were dropped is told so in its first event;
+// - CORR-153-1 on Windows (the correctness review): a save whose directory can't be synced is written, never Saved.
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const B = (nodes: any[]) => ({ format: "sagebrush-board", version: 1, title: "t", nodes, edges: [] });
 const text = (d: any) => JSON.stringify(d, null, 2) + "\n";

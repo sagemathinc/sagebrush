@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 // simulated frames: the document a frame was loaded with gets one answer
 // channel; a document it is navigated to (the same window: a WindowProxy
 // outlives navigation) gets none, with the nonce or without; a second
-// load closes the channel; a new board is a new frame (astra's SEC-596-1).
+// load closes the channel; a new board is a new frame (the correctness review's SEC-596-1).
 const repo = join(__dirname, "..", "..");
 const md = readFileSync(join(repo, "web", "board-host-protocol.md"), "utf8");
 const code = /```js\n(const FRAME[\s\S]*?)```/.exec(md)![1];

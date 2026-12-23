@@ -68,7 +68,7 @@ function fixture({ pages, prunes = 0, hang = new Set() }) {
   return { env: { SHARE_DB: db, SHARE_BUCKET: bucket, SYNC_ACCOUNT: account }, ops: () => ops, log, cursor };
 }
 
-// ---- the call budget, with the production constants (astra's schedule on e062ef02): 20 prune
+// ---- the call budget, with the production constants (the correctness review's schedule on e062ef02): 20 prune
 // statements, then full pages of 100 objects with 100, 100, 61 and 100 live accounts.  Pages cost
 // 105, 105 and 66, 296 in all; a fourth page could cost 105 more, 401 > 400, so it is not begun
 {

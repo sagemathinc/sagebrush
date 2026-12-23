@@ -82,7 +82,7 @@ test("importlib.metadata.version() calls the registry reader once per call (dayb
   assert.deepEqual(cli(["-c", code]).trim().split("\n"), ["2.4.0 1", "not found 2", "no registry: not found"]);
 });
 
-// (astra's CORR-C0F-1..3, each in a fresh process on both sides, compared
+// (the correctness review's CORR-C0F-1..3, each in a fresh process on both sides, compared
 // with CPython: __import__'s fromlist imports a package's children; a
 // replaced importlib.__import__ or builtins.__import__ is not what
 // import_module uses (with builtins.__import__ replaced, only cached

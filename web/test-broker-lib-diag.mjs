@@ -1,5 +1,5 @@
 // ci: web-runner order=21 chrome
-// The broker harness's CDP call that gets no answer (web/test-broker-lib.mjs; grader's flake log: runner-broker P1's
+// The broker harness's CDP call that gets no answer (web/test-broker-lib.mjs; the test review's flake log: runner-broker P1's
 // Network.setCookie, no answer within 30 s, twice under load, Nov 4), in headless Chromium: the call still fails,
 // naming its method, and its error says what the browser looked like then (the target list, whether the same session
 // still answers, whether the browser does, the sessions and the other calls waiting), each step bounded; the harness

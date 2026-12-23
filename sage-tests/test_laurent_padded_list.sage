@@ -1,4 +1,4 @@
-# padded_list of a Laurent series of positive valuation, as Sage 10.9 (the grader's r757 S11 follow-up):
+# padded_list of a Laurent series of positive valuation, as Sage 10.9 (the test review's r757 S11 follow-up):
 # the list starts at t^0, so t^2 + O(t^5) padded to 5 has two leading zeros
 L.<t> = LaurentSeriesRing(QQ)
 for f in [t^2 + O(t^5), t^2 + 3*t^3 + O(t^6), 2*t + O(t^4), t^3, t^2 + O(t^5), 5 + t + O(t^3), t^-1 + 2 + O(t^2)]:

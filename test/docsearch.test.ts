@@ -90,7 +90,7 @@ test("the capability map has every language, and each area's sample search finds
 });
 
 // On an equal score, a catalog entry (reviewed, with its examples) ranks before an auto-extracted one (catalog false:
-// a docstring's summary, a curated PyPI package's), then the shorter name; no score changes (@sagebrush's ruling, Nov 9,
+// a docstring's summary, a curated PyPI package's), then the shorter name; no score changes (the coordinator's ruling, Nov 9,
 // when mpmath's functions joined the Python index). Both mirrors: lib/_pyjs_docsearch.py and web/docsearch.ts.
 test("docsearch: on an equal score, a catalog entry before an auto-extracted one, then the shorter name (both mirrors)", async () => {
   const entries = [

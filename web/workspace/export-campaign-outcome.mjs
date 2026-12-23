@@ -1,5 +1,5 @@
 // Campaign 3's outcome from its runs' logs (the scale test's trace pass prints one "(campaign: run record …)" line per
-// run), by the frozen gate (export-campaign-check.mjs).  r2 (daybreak2's R4, grader's G-2): a log that is missing, has
+// run), by the frozen gate (export-campaign-check.mjs).  r2 (the hardening review's R4, the test review's G-2): a log that is missing, has
 // no record, says the run wasn't run, or says the runner killed it (a cap or the deadline) counts as an errored run, so
 // the outcome is INVALID (or FIX, from what an available measure saw), never a parser error.
 //   node web/workspace/export-campaign-outcome.mjs out/run1.log … out/run5.log

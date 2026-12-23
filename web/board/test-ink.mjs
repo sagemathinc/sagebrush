@@ -177,7 +177,7 @@ if (process.env.SVG) {
   const paths = strokes.map((o, i) => `<path transform="translate(20 ${40 + i * 70})" d="${inkPath(o)}" fill="#1d241a"/>`).join("");
   writeFileSync(process.env.SVG, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="${80 + strokes.length * 70}" style="background:#fff">${paths}</svg>`);
 }
-// ---- E1 r2e (daybreak2's bounds review): the long stroke's work in steps of at most INK_STEP numbers
+// ---- E1 r2e (the hardening review's bounds review): the long stroke's work in steps of at most INK_STEP numbers
 {
   // (a 200,000-point stroke: 600,000 numbers, irregular values; its node by inkNode and by its steps are the same)
   const N = 200000, p = new Array(3 * N);

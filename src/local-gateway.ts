@@ -1,5 +1,5 @@
 // The local gateway: this computer's side of "Your computer (paired)" after the pairing (local kernel phase 3a; the
-// frozen cases: /scratch/sagebrush-reviews/remote-compute/local-kernel-p3a-cases-v3).  The page's RemoteClient
+// frozen cases: a review evidence folder).  The page's RemoteClient
 // speaks the compute gateway's HTTP API; its requests come here as frames on the paired socket (src/notebook-pair.ts),
 // each authenticated as the gateway authenticates them (DPoP, RFC 9449, bound to this socket's token and the page's
 // key), and run on one binding: the session Worker of `sagebrush notebook` (src/notebook-session.ts), one notebook.

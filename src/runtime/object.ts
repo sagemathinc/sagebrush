@@ -537,7 +537,7 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       kwonly[m] = values[i];
       continue;
     }
-    // (a str subclass's key as the call was given it, index.ts's kwDone)
+    // (a str subclass key from a ** mapping kept as it was: kwDone's $keys)
     if (kwdict !== undefined) dictSet(kwdict, (names as any).$keys?.[i] ?? k, values[i]);
     else {
       // (a keyword no parameter takes: CPython's error names every positional-only parameter passed as a keyword, in
@@ -779,9 +779,26 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
   return o;
 }
 
-export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+function checkObjectInit(self: any, excess: boolean): null {
+  if (self === undefined) raise(T.TypeError, "descriptor '__init__' of 'object' object needs an argument");
+  if (excess) {
+    const cls = typeOf(self);
+    const init = dunderOf(lookupType(cls, "__init__"));
+    const nw = tpNew(cls);
+    // (as CPython's object_init: object's own name for an overridden __init__, else the class's)
+    if (init !== objectInit) noArgs(cls, T.object);
+    // (a builtin type object.__new__ refuses ($ctor null: CPython's has its own tp_new, or none, as
+    // string.templatelib.TemplateIter's) is not one whose tp_new is object_new)
+    if ((nw === undefined || nw === objectNew) && cls.$ctor !== null) noArgs(cls, cls);
+  }
   return null;
+}
+
+export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+  return checkObjectInit(self, args.length !== 0);
 }, "__init__");
+objectInit.$kw = (pos: any[], names: string[]) => checkObjectInit(pos[0], pos.length > 1 || names.length !== 0);
+objectInit.$kwPos = true;
 // (an abstract class, one whose own __abstractmethods__ is set and true (type's getset sets $abstract), is not
 // instantiated, as CPython's object_new: Py_TPFLAGS_IS_ABSTRACT; `excess`, arguments object_new refuses (its class's
 // __new__ not object's own, or its __init__ object's), refused first, as object_new's order)
@@ -1409,6 +1426,7 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
+    if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
     detachInstanceDict(o);
     for (const k of attrNames(o)) delete o[k];
     return;
@@ -1513,11 +1531,12 @@ function getattrMiss(o: any, name: string, S: any): any {
           S.val = d;
           return d;
         }
-      } else if ((cls as any).$slotted === true && d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner)) {
+      } else if ((cls as any).$slotted === true && d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && d.readOnly !== true) {
         // A __slots__ member of the class (member_descriptor is a builtin type: its __get__ never changes): the
         // value is the instance's own property under the member's key. Cached only for an object with its
         // class's own layout, as above; a version bump (a class attribute set over the name) drops it, and an
-        // unset slot takes the slow path, for the AttributeError or __getattr__.
+        // unset slot takes the slow path, for the AttributeError or __getattr__. Never a read-only one (types.ts's
+        // cTypeMember): a site that reads and stores it shares this cache, and its store must raise.
         if (Object.getPrototypeOf(o) === instanceProto(cls)) {
           S.mc = cls;
           S.mv = cls.$ver;
@@ -1548,7 +1567,7 @@ function setattrMiss(o: any, name: string, v: any, S: any): void {
     }
     if ((cls as any).$slotted === true && !cls.$customSet && !reservedName(name) && !(cls.$impl !== undefined && cls.$impl.has(name))) {
       const d = lookupType(cls, name);
-      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && Object.getPrototypeOf(o) === instanceProto(cls)) {
+      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && d.readOnly !== true && Object.getPrototypeOf(o) === instanceProto(cls)) {
         S.mc = cls;
         S.mv = cls.$ver;
         S.mk = d.key;
@@ -1982,6 +2001,9 @@ export class PyDict {
   // equal to a number (e.g. mpmath's mpf(1) == 1) finds its entry.
   $nidx: Map<number, any[]> | null = null;
   $hasNum = false;
+  // (the keys deleted since the dict was made, cleared or copied compactly:
+  // CPython's deleted entries, which dict.copy counts, ops.ts's dictCopy)
+  $dead = 0;
   // (what its iterators need, made by the first one, or by a Map shared
   // with something else: until then, no change to the dict counts anything)
   $it: DictMeta | null = null;
@@ -2072,7 +2094,7 @@ export class AttrMap {
   // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
   frozen: Map<string, any> | null = null;
   constructor(public o: any) {}
-  private names(): string[] {
+  protected names(): string[] {
     return attrNames(this.o);
   }
   get(k: any): any {
@@ -2157,8 +2179,12 @@ function forgetKeyObject(o: any, name: string): void {
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {
-    d = new PyDict();
-    (d as any).$m = new AttrMap(o);
+    // (a module's: the one dict its code's globals() gives, as CPython's)
+    if (isinstance(o, T.module) && o[NS_DICT] === undefined && o[NS_GLOBALS] === undefined) d = globalsDict(o);
+    else {
+      d = new PyDict();
+      (d as any).$m = new AttrMap(o);
+    }
     instanceDicts.set(o, d);
   }
   return d;
@@ -2182,7 +2208,7 @@ export function detachInstanceDict(o: any): void {
 export function adoptInstanceDict(o: any, d: PyDict): string | null {
   if (instanceDicts.get(o) === d) return null;
   if (typeOf(d) !== T.dict) return "it is a dict subclass";
-  if (d.$m instanceof AttrMap) return "it is already another object's attribute dict";
+  if (d.$m instanceof AttrMap && !((d.$m as any) instanceof ObjMap)) return "it is already another object's attribute dict";
   if (d.$m.constructor !== Map) return "it is a namespace's dict";
   if (d.$it !== null && d.$it.shared) return "it is already another object's attribute dict";
   if (d.$it !== null) return "it has been iterated (an iterator over it would not follow the attributes)";
@@ -2413,6 +2439,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     d.$orig?.delete(p);
     if (d.$m.delete(p)) {
       d.$nidx = null;
+      d.$dead++;
       return true;
     }
     if (p === null || d.$buckets === null) return false;
@@ -2433,7 +2460,9 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     if (a !== undefined) {
       d.$orig?.delete(a);
       d.$nidx = null;
-      return d.$m.delete(a);
+      const gone = d.$m.delete(a);
+      if (gone) d.$dead++;
+      return gone;
     }
     return false;
   }
@@ -2442,6 +2471,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   const list = d.$buckets?.get(e.h);
   if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
+  d.$dead++;
   return d.$m.delete(e);
 }
 
@@ -2482,6 +2512,7 @@ export function dictClear(d: PyDict) {
   }
   d.$orig = null;
   d.$buckets = null;
+  d.$dead = 0;
 }
 
 // bytes and bytearray share a byte buffer; only bytearray's length changes.
@@ -2577,48 +2608,30 @@ export function checkArity(f: any, name: string, self: boolean, range?: [number,
   return w;
 }
 
+/** Marks a module one of whose attributes is a getter, made at its first read (src/limits.ts). */
+export const LAZY_ATTR = Symbol("a module attribute made at its first read");
 // A Map-like view over an object's own properties, so a PyDict can be a
 // live view of a module namespace (globals()).
-export class ObjMap {
-  constructor(public o: any) {}
-  get size(): number {
-    return this.names().length;
-  }
-  names(): string[] {
-    return Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
-  }
-  keys(): IterableIterator<string> {
-    return this.names().values();
+export class ObjMap extends AttrMap {
+  protected names(): string[] {
+    // (a module with an attribute made at its first read, sys's: listing its names doesn't read it)
+    if (this.o[LAZY_ATTR] === true) return attrNames(this.o);
+    const own = Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
+    // (an instance of a module subclass: no slot of its layout is a name)
+    return this.o.$cls === undefined || this.o.$cls === T.module ? own : own.filter((k) => isAttrKey(this.o, k));
   }
   // (the runtime's own slots, `$...`, are no names: design/security.md rule 6)
   get(k: any): any {
     return typeof k === "string" && !reservedName(k) && Object.prototype.hasOwnProperty.call(this.o, k) ? this.o[k] : undefined;
   }
   has(k: any): boolean {
-    return this.get(k) !== undefined;
+    return this.o[LAZY_ATTR] === true ? super.has(k) : this.get(k) !== undefined;
   }
   set(k: any, v: any): this {
     if (typeof k !== "string") raise(T.TypeError, "module namespace keys must be strings");
     if (reservedName(k)) raise(T.TypeError, `namespace key '${k}' is reserved: names starting with '$' belong to the runtime`);
     putAttr(this.o, k, v);
     return this;
-  }
-  delete(k: any): boolean {
-    if (!this.has(k)) return false;
-    delete this.o[k];
-    return true;
-  }
-  clear() {
-    for (const k of this.names()) delete this.o[k];
-  }
-  values(): IterableIterator<any> {
-    return this.names().map((k) => this.o[k]).values();
-  }
-  entries(): IterableIterator<any[]> {
-    return this.names().map((k) => [k, this.o[k]]).values();
-  }
-  [Symbol.iterator]() {
-    return this.entries();
   }
 }
 export function globalsDict(g: any): PyDict {

@@ -1,5 +1,5 @@
 // The app self-test's checks of the Terminal's shell worker in the real app (plan-native-checks r2.2, after
-// #380; astra's R-NC-1..3, the grader's A/B/AM-1/AM-2), part of sagebrush-selftest.js (imported only when the
+// #380; the correctness review's R-NC-1..3, the test review's A/B/AM-1/AM-2), part of sagebrush-selftest.js (imported only when the
 // self-test runs).  Three checks, each a REQUIRED report key (app/selftest/run.mjs, android-report.py):
 //   1 "the shell worker's policy (lib.rs)": worker-boot.js, 200, not redirected, at its exact URL, JavaScript,
 //     with exactly the site's shell worker policy (web/csp-policy.mts shellWorkerPolicy, as lib.rs sends it);
@@ -26,7 +26,7 @@ export function policyVerdict(r, expectedUrl, policy = shellWorkerPolicy()) {
   return [bad.length === 0, bad.length ? bad.join("; ") : JSON.stringify(r.csp)];
 }
 
-// The engine family, from a closed table of the user agent (the grader's condition: fixed by the engine, never by
+// The engine family, from a closed table of the user agent (the test review's condition: fixed by the engine, never by
 // what a run observed; the judges outside the page cross-check it with the platform they run on): "chromium"
 // (Chrome, Edge/WebView2, Android's WebView), "webkit" (Safari, WKWebView, WebKitGTK), else "unknown" (a FAIL).
 export function engineOf(ua) {
@@ -41,7 +41,7 @@ export function engineOf(ua) {
 export const REQUESTS = ["ipc-scheme", "ipc-localhost", "own-origin"];
 export const requestUrls = (ownUrl) => ({ "ipc-scheme": "ipc://localhost/app_log", "ipc-localhost": "http://ipc.localhost/app_log", "own-origin": ownUrl });
 
-// The forms a violation event's blockedURI may take for a request to `url` from a worker of `origin` (astra's
+// The forms a violation event's blockedURI may take for a request to `url` from a worker of `origin` (the correctness review's
 // NC-R1-A1: explicit normalization rules, nothing looser):
 //   not HTTP(S): its scheme alone (CSP 3, "strip URL for use in reports"), or the URL without fragment/credentials;
 //   HTTP(S), same origin: the URL without fragment or credentials, only;
@@ -76,7 +76,7 @@ export function matchEvents(events, urls, origin) {
 // URLs and origin the events are matched against (ctx.ownUrl, ctx.origin).
 //   chromium: every route unavailable; the three fetches refused; for EACH request exactly one matching enforced
 //     connect-src violation and no other event (3 events, matched one to one); and the differential.
-//   webkit (astra's narrow amendment): every route unavailable; the own-origin fetch refused while the control
+//   webkit (the correctness review's narrow amendment): every route unavailable; the own-origin fetch refused while the control
 //     fetched the asset (the differential); events: none at all, or the full set matched one to one as chromium's;
 //     the two IPC fetches information only (their refusal not attributed to the policy).
 //   Either: any other event set FAILS (partial, duplicated, unrelated, report-only); a control that failed or timed
@@ -163,7 +163,7 @@ export async function terminalChecks(invoke, base = location.href) {
     try { worker?.terminate(); } catch {}
     try { control?.terminate(); } catch {}
   }
-  // The capture's end (sage2's sentinel, astra's placement): with every probe worker terminated above and before
+  // The capture's end (the engine review's sentinel, the correctness review's placement): with every probe worker terminated above and before
   // the page reports (selftest_report exits the desktop app), the page logs "done" once, whatever the checks found.
   // probe-log.py requires it exactly once, after this run's page markers, with no probe marker after it: proof
   // that the native log was read through the self-test's end.  (It is not an ordering barrier for IPC sent

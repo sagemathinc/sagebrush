@@ -64,7 +64,7 @@ test("board run: what fails, says why, and what reads it is not run; the others 
   assert.equal(item(report, "j").stdout, "43\n", "a last expression's value, as the board shows it");
 });
 
-// (Codex's friction P11a, python's reproduction /scratch/codex-friction/recheck/repro/P11/w.board.json: an @interact
+// (Codex's friction P11a, python's reproduction in a review evidence folder: an @interact
 // item reported ok with only "[interactive controls]", its function's run at its defaults (Sage's text mode prints
 // 5/3 for this one) not shown, and a function that raises passing)
 test("board run: an @interact item reports its function's run at its defaults; one whose function raises fails, saying so", () => {
@@ -93,7 +93,7 @@ test("board run: an @interact item reports its function's run at its defaults; o
 });
 
 // (what is kept of an @interact's own output area is the item's, under its caps: no copy of it beside them, a
-// traceback past them still failing the item, and a clear_output() there giving back exactly what it kept; astra's
+// traceback past them still failing the item, and a clear_output() there giving back exactly what it kept; the correctness review's
 // INTERACT-BUFFER-1 on #788)
 test("board run: an @interact's output: under the item's caps, a traceback past them still fails it, a clear there clears that interact's only", () => {
   const MB = 2 ** 20, tb = "Traceback (most recent call last):\n  File \"<cell>\", line 3, in bad\nZeroDivisionError: x\n";
@@ -129,7 +129,7 @@ test("board run: an @interact's output: under the item's caps, a traceback past 
   collect(l, { stream: "stdout", text: "z".repeat(3 * MB) }, k3);
   assert.ok(!textOf(l).includes("[output cut"), "3 MB after the clear is kept: its bytes were given back");
   // (the cell's own clear_output() after an interact raised: the item's whole output and what it knew of its interacts
-  // go; no error left; astra on r2)
+  // go; no error left; the correctness review on r2)
   const w: any[] = [], k5 = { run: 0 };
   collect(w, { target: 1, stream: "stderr", text: tb }, k5);
   collect(w, { clear: true }, k5);
@@ -137,7 +137,7 @@ test("board run: an @interact's output: under the item's caps, a traceback past 
   assert.equal(interactFlags(w), 0);
   collect(w, { target: 1, stream: "stdout", text: "5/3\n" }, k5);
   assert.equal(interactError(w), null, "…and its run after succeeding: no error");
-  // (an interact's clear after the item's cut: what it gave back can be written again; astra on r2)
+  // (an interact's clear after the item's cut: what it gave back can be written again; the correctness review on r2)
   const c: any[] = [], k6 = { run: 0 };
   for (let i = 0; i < 5; i++) collect(c, { target: 1, stream: "stdout", text: "y".repeat(MB) }, k6);
   assert.ok(textOf(c).includes("[output cut"), "(cut)");
@@ -145,7 +145,7 @@ test("board run: an @interact's output: under the item's caps, a traceback past 
   collect(c, { stream: "stdout", text: "after the clear\n" }, k6);
   assert.ok(textOf(c).endsWith("after the clear\n"), "output after an interact's clear past the cut is kept: " + JSON.stringify(textOf(c).slice(-60)));
   // (interacts past the cut, many, each raising: at most ITEM_DISPLAYS_MAX of their flags kept, and the item still fails;
-  // astra's INTERACT-META-1)
+  // the correctness review's INTERACT-META-1)
   const many: any[] = [], k7 = { run: 0 };
   for (let i = 0; i < 5; i++) collect(many, { target: 0, stream: "stdout", text: "y".repeat(MB) }, k7);
   for (let t = 1; t <= ITEM_DISPLAYS_MAX + 50; t++) collect(many, { target: t, stream: "stderr", text: tb }, k7);
@@ -155,7 +155,7 @@ test("board run: an @interact's output: under the item's caps, a traceback past 
   for (let t = 1; t <= ITEM_DISPLAYS_MAX + 50; t++) collect(many, { target: t, clear: true }, k7);
   assert.ok(REASON.test(String(interactError(many))), "…its interacts' clears can't take back the ones it could not keep track of");
   // (cut, refilled and cleared again and again: the cut said once, by the item's own caps or the worker's cut alike;
-  // astra's INTERACT-CUT-NOTE-1)
+  // the correctness review's INTERACT-CUT-NOTE-1)
   const notes = (l: any[]) => l.filter((o) => o.output_type === "stream" && o.text.includes("[output cut")).length;
   const rep1: any[] = [], k8 = { run: 0 };
   for (let i = 0; i < 200; i++) {

@@ -1,7 +1,7 @@
 // sagebrush board try FILE [--cases CASES.json | --case 'ID=JSON' ...] [--json]
 // [--timeout S]: a board's questions tried with given answers, as a reader
 // would answer them, for an evaluator (the teaching boards' grader:
-// /scratch/sagebrush-eval/teaching/FORMAT.md).  The board is validated and
+// a review evidence folder).  The board is validated and
 // its code items run as `board run` runs them; then each case's answer is
 // checked by its question's check (lib/_sb_check.py: the board's names,
 // `answer` bound), each hint rendered, and each sequence of answers applied
@@ -191,7 +191,7 @@ export async function boardTry(argv: string[]): Promise<number> {
     // Every evaluation (a case's check, a hint, a sequence's answer) runs in
     // an interpreter of its own, the board's code run in it first: what one
     // check does to the board's values never reaches another (the
-    // coordinator's rule for CORR-A19-1; astra2's CORR-A19-2).
+    // coordinator's rule for CORR-A19-1; the correctness review's CORR-A19-2).
     type Session = { ev: Evaluate; run: BoardRun; close: () => Promise<void> };
     const open = () => new Promise<Session>((ready, fail) => {
       let release!: () => void;

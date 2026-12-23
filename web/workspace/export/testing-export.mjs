@@ -15,7 +15,7 @@ const zip = await import("./zip.ts");
 
 /**
  * Exports `ws`. Options: `quota` (the OPFS stand-in's), `noOpfs` (the Blob path), `hooks` (more __SB_EXPORT_TEST__
- * hooks: caps and the rest), `onRoot` (told the stand-in's directory: a row can see it removed). Resolves to { stopped, plan, result, name, sink, bytes, scratchLeft, root } with `stopped`
+ * hooks: caps and the rest), `onRoot` (told the stand-in's directory: a row can see it removed). Resolves to { stopped, plan, result, name, sink, bytes, handed, scratchLeft, root } with `stopped`
  * the ExportStopped's words when the export stopped, else null, and `sink` "opfs" or "blob" (the sink that handed it).
  */
 export async function exportNow(ws, { quota = 2 ** 34, noOpfs = false, hooks = {}, maxFileBytes = 200 * 2 ** 20, onRoot } = {}) {
@@ -47,7 +47,10 @@ export async function exportNow(ws, { quota = 2 ** 34, noOpfs = false, hooks = {
     const rows = new zip.Spool(`${id}-rows`, started.opfs ? worker : null, Number.MAX_SAFE_INTEGER, true, ac.signal);
     const meta = new zip.Spool(`${id}-meta`, started.opfs ? worker : null, Number.MAX_SAFE_INTEGER, false, ac.signal);
     try {
+      // (the test hooks entry.ts's openExport calls around preflight: beforePreflight, then onPlan with the plan)
+      await globalThis.__SB_EXPORT_TEST__?.beforePreflight?.();
       plan = await run.preflight(ws, ac.signal, () => {}, rows, started.opfs, meta);
+      await globalThis.__SB_EXPORT_TEST__?.onPlan?.(plan);
       result = await run.write(ws, plan, { worker, opfs: started.opfs, id, picked: null, signal: ac.signal, progress: () => {}, site: "https://sagebrush.test", app: "unit", after: (p) => { after = p; }, rows });
     } catch (e) {
       await meta.remove().catch(() => {});
@@ -56,11 +59,10 @@ export async function exportNow(ws, { quota = 2 ** 34, noOpfs = false, hooks = {
     }
     const bytes = handed ? new Uint8Array(await handed.bytes) : null;
     await after;
-    const scratch = join(root, "sagebrush-export");
-    const scratchLeft = (() => { try { return readdirSync(scratch); } catch { return []; } })();
-    return { stopped: null, plan, result, name: handed?.name ?? null, sink: handed?.sink ?? null, bytes, scratchLeft, root };
+    return { stopped: null, plan, result, name: handed?.name ?? null, sink: handed?.sink ?? null, bytes, handed: !!handed, scratchLeft: scratchOf(root), root };
   } catch (e) {
-    if (e instanceof zip.ExportStopped) return { stopped: e.why, plan, result, name: null, sink: null, bytes: null, scratchLeft: null, root };
+    // (a stopped export: what is left in the scratch folder once its own cleanup has run, and whether anything was handed)
+    if (e instanceof zip.ExportStopped) { await after.catch(() => {}); return { stopped: e.why, plan, result, name: null, sink: null, bytes: null, handed: !!handed, scratchLeft: scratchOf(root), root }; }
     // (anything else is thrown, its stand-in directory removed first: no handle comes back to clean it)
     rmSync(root, { recursive: true, force: true });
     throw e;
@@ -70,6 +72,9 @@ export async function exportNow(ws, { quota = 2 ** 34, noOpfs = false, hooks = {
     globalThis.__SB_EXPORT_TEST__ = undefined;
   }
 }
+
+/** The export's scratch files left in the stand-in (its "sagebrush-export" folder; none when the folder isn't there). */
+const scratchOf = (root) => { try { return readdirSync(join(root, "sagebrush-export")); } catch { return []; } };
 
 /** Removes an export's OPFS stand-in directory. */
 export const cleanup = (r) => { if (r?.root) rmSync(r.root, { recursive: true, force: true }); };

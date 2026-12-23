@@ -29,7 +29,7 @@ test("numeric_protocol_cases.out is what CPython 3.14.10 prints", (t) => {
   let got = execFileSync("python3", ["-I", CASES], { encoding: "utf8" }), want = readFileSync(OUT, "utf8");
   if (!X86_64) {
     // (off x86-64, a complex power with a non-integer real exponent is left out: log, atan2 and exp amplify the
-    //  other glibc's last bit, 6 ulps on aarch64, so no honest ulp bound fits; numeric-lead, Dec 4 2026. The same
+    //  other glibc's last bit, 6 ulps on aarch64, so no honest ulp bound fits; the numeric review, Dec 4 2026. The same
     //  number of lines must go from each side, so the filter can't hide a missing line)
     const [g, gn] = withoutComplexPow(got), [w, wn] = withoutComplexPow(want);
     assert.equal(gn, wn, "the complex-pow lines left out of each side");

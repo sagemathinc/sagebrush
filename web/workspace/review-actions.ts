@@ -5,11 +5,11 @@
 //                 changes", with a reason, and a note for the whole.  Accepted files are applied to main first
 //                 (acceptFiles), then the decisions recorded.
 //
-// Bound to what was reviewed (astra's point 3): every call names the branch's root fid and name, the reviewed commit
+// Bound to what was reviewed (the correctness review's point 3): every call names the branch's root fid and name, the reviewed commit
 // (its head) and its review seq; a branch that has moved on since (a new commit, or a decision already made) is
 // refused, so a decision never lands on another commit.
 //
-// Accepting a file, per file (astra's point 4, daybreak3's E2):
+// Accepting a file, per file (the correctness review's point 4, the hardening review's E2):
 //   - what is written is the document the commit captured (branch-store.ts's fullAt: a notebook with its outputs,
 //     which the canonical bytes leave out), never the branch's live file: nothing changed after the review lands;
 //   - main's file must be as the branch's base had it (by canonical hash, and of the same kind), or not exist if the

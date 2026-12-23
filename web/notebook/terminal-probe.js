@@ -41,7 +41,7 @@ export async function probe(scope, marker, ms = 5000) {
   return out;
 }
 
-// The own-origin fetch, the SAME code in the shell worker and in the policy-free control worker (astra's
+// The own-origin fetch, the SAME code in the shell worker and in the policy-free control worker (the correctness review's
 // differential): a known public asset of the app's own origin, shell/preview-set.json, whose content must be the
 // set's id.  "fetched-ok", "fetched-<status>" or "fetched-bad" (a response, not the asset), "refused" (rejected),
 // "timeout".

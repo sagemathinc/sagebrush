@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { fakeSession } from "./fake-session.js";
-import { HistoryRecorder } from "./history-recorder.js";
+import { HistoryRecorder, holdHistories, sealHistories } from "./history-recorder.js";
+import { toIpynb } from "../notebook/ipynb.js";
 import { CocalcProjectStore } from "./store.js";
 import { ENTRY_WRITES } from "./entry-boot.js";
 
@@ -385,6 +386,200 @@ for (const mode of ["strict seal", "retire"]) {
   });
 }
 
+await row("#16381 waitForSave waits for a save queued behind another, through the gap between them", async () => {
+  const listeners = new Set();
+  const store = { pending: null, inflight: {}, queuedDoc: null, onState(f) { listeners.add(f); return () => listeners.delete(f); } };
+  const notify = () => { for (const f of [...listeners]) f(); };
+  const t = setup({ store, initial: [envelope(0)] });
+  let settled = false;
+  t.r.waitForSave(new Promise(() => {})).then(() => { settled = true; });
+  store.queuedDoc = {}; // save B queued behind A (the notebook's queueSave -> noteQueued)
+  store.inflight = null; notify(); // A lands; B hasn't started
+  for (let i = 0; i < 3; i++) await Promise.resolve();
+  assert.equal(settled, false);
+  store.queuedDoc = null; store.pending = {}; notify(); // B starts
+  for (let i = 0; i < 3; i++) await Promise.resolve();
+  assert.equal(settled, false);
+  store.pending = null; notify(); // B lands
+  for (let i = 0; i < 3; i++) await Promise.resolve();
+  assert.equal(settled, true);
+});
+await row("#16381 retire waits for a queued save before its final seal", async () => {
+  const listeners = new Set();
+  const store = { pending: null, inflight: null, queuedDoc: {}, onState(f) { listeners.add(f); return () => listeners.delete(f); } };
+  const t = setup({ store, initial: [envelope(0)] });
+  let seals = 0;
+  const seal = t.r.seal.bind(t.r);
+  t.r.seal = () => { seals++; return seal(); };
+  const done = t.r.retire();
+  await t.env.advance(10);
+  assert.equal(seals, 0);
+  store.queuedDoc = null; for (const f of [...listeners]) f();
+  await done;
+  assert.equal(seals, 1);
+});
+await row("#16381 a confirmed discard never seals ahead of a save still queued", async () => {
+  const f = fakeSession(), env = clock();
+  env.historyDiscardMs = 50;
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+  store.attachHistory(Promise.resolve(historyOf(envelope(0))));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  let seals = 0;
+  const seal = r.seal.bind(r);
+  r.seal = () => { seals++; return seal(); };
+  store.noteQueued({ name: "a", mode: "python", cells: [{ id: "c1", type: "code", code: "x = 1" }] }, store.stamp());
+  assert.ok(store.queuedDoc != null);
+  let done = false;
+  store.sealHistory().then(() => { done = true; });
+  await env.advance(49);
+  assert.equal(seals, 0);
+  await env.advance(1);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(done, true);
+  assert.equal(seals, 0);
+  store.close();
+});
+// (the real store: a queued duplicate answered with nothing to send still tells its listeners, a Codex review)
+await row("#16381 a queued save answered with nothing to send settles waitForSave", async () => {
+  const f = fakeSession(), env = clock();
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+  store.attachHistory(Promise.resolve(historyOf(envelope(0))));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  const doc = { name: "a", mode: "python", cells: [{ id: "c1", type: "code", code: "x = 1" }] };
+  store.noteQueued(doc, store.stamp());
+  let settled = false;
+  r.waitForSave(new Promise(() => {})).then(() => { settled = true; });
+  assert.equal(await store.save(doc), "saved");
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(store.queuedDoc, null);
+  assert.equal(settled, true);
+  store.close();
+});
+// (a disk conflict outstanding: the state stays the question's, and the queued duplicate's answer is still heard, so a
+//  confirmed discard seals before it lets history go, a Codex review)
+await row("#16381 a confirmed discard during a disk conflict seals once a queued duplicate is answered", async () => {
+  const f = fakeSession(), env = clock();
+  env.historyDiscardMs = 50;
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+  store.attachHistory(Promise.resolve(historyOf(envelope(0))));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  let seals = 0;
+  const seal = r.seal.bind(r);
+  r.seal = () => { seals++; return seal(); };
+  store.ask("diskChanged", "This file changed on disk.", { doc: null });
+  const doc = { name: "a", mode: "python", cells: [{ id: "c1", type: "code", code: "x = 1" }] };
+  store.noteQueued(doc, store.stamp());
+  let done = false;
+  const sealing = store.sealHistory().then(() => { done = true; });
+  // (the discard is waiting on the queued save before it is answered)
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  await env.advance(10);
+  assert.equal(seals, 0);
+  assert.equal(await store.save(doc), "saved");
+  assert.equal(store.state, "diskChanged");
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(seals, 1);
+  await sealing; await r.queue.done;
+  assert.equal(done, true);
+  store.close();
+});
+// (the page's order: detachHistory, then the notebook's detach, whose flush queues the last edit behind a save still
+//  out: the final seal waits for it, a Codex review)
+await row("#16381 a switch seals after the edit the notebook's detach queues", async () => {
+  const f = fakeSession(), env = clock();
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+  store.attachHistory(Promise.resolve(historyOf(envelope(0))));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  let seals = 0;
+  const seal = r.seal.bind(r);
+  r.seal = () => { seals++; return seal(); };
+  const doc = { name: "a", mode: "python", cells: [{ id: "c1", type: "code", code: "x = 1" }] };
+  store.detachHistory();
+  store.noteQueued(doc, store.stamp()); // (the notebook's detach: flush -> queueSave -> noteQueued)
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  await env.advance(10);
+  assert.equal(seals, 0);
+  await store.save(doc); // (the queued save, answered)
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(seals, 1);
+  store.close();
+});
+// (the real store with its file open; `order` is what reached the project, a save or a segment, as each landed)
+async function opened(...items) {
+  const env = Object.assign(clock(), { hidden: () => false, onVisibility: () => () => {} });
+  const docOf = (code) => ({ name: "lab: α", mode: "python", cells: [{ id: "c1", type: "code", code }] });
+  const f = fakeSession({ now: env.now, files: { [path]: toIpynb(docOf("x = 0")) } }), order = [];
+  const wire = { held: null }, { create, writeIfUnchanged } = f.files;
+  f.files.create = async (p, b) => { const v = await create(p, b); if (p.startsWith(dir + "seg-")) order.push("segment"); return v; };
+  f.files.writeIfUnchanged = async (p, b, base) => {
+    if (p === path) await wire.held;
+    const v = await writeIfUnchanged(p, b, base);
+    if (p === path) order.push("save");
+    return v;
+  };
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true }), history = historyOf(...items);
+  await store.load();
+  store.attachHistory(Promise.resolve(history));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  await r.queue.done;
+  const ids = () => [...f.disk].filter(([p]) => p.startsWith(dir + "seg-")).map(([, { bytes }]) => JSON.parse(gunzipSync(bytes)).envs.map((e) => e.time));
+  return { ...f, env, store, history, r, order, wire, docOf, ids };
+}
+// (the page's order: detachHistory, then the notebook's detach, whose flush makes the last edit's version and starts
+//  its save, with no other out)
+for (const sealed of [false, true]) await row("#18293 a switch within the autosave delay seals the last edit after its save" + (sealed ? ", all before it sealed" : ""), async () => {
+  const t = await opened(envelope(0));
+  if (sealed) await t.r.seal();
+  t.order.length = 0;
+  t.store.detachHistory();
+  t.history.add(envelope(1)); t.store.markEdited(); // (the notebook's "change")
+  const saved = t.store.save(t.docOf("x = 1"));
+  await Promise.resolve(); await Promise.resolve();
+  t.history.add(envelope(2)); // (after the switch: not this recorder's)
+  assert.equal(await saved, "saved");
+  await t.r.queue.done;
+  assert.deepEqual(t.order, ["save", "segment"]);
+  assert.deepEqual(t.ids(), sealed ? [["id0"], ["id1"]] : [["id0", "id1"]]);
+  t.store.close();
+});
+// (waiting loses nothing: a seal takes several replies from the project, which a page that is going never gets, and the
+//  history stays in this browser, where the next opening seals it)
+for (const gone of [false, true]) await row("#18292 a pagehide seal waits for a queued save" + (gone ? "; the page gone, the next opening seals" : ""), async () => {
+  const t = await opened(envelope(0)), held = Promise.withResolvers();
+  t.wire.held = held.promise;
+  t.store.markEdited();
+  const first = t.store.save(t.docOf("x = 1"));
+  t.store.markEdited(); t.store.noteQueued(t.docOf("x = 2"));
+  t.store.sealHistory();
+  await t.env.events.get("pagehide")();
+  held.resolve(); await first;
+  await t.env.advance(0); await t.r.queue.done;
+  assert.ok(t.store.queuedDoc != null);
+  assert.deepEqual(t.order, ["save"]);
+  if (gone) {
+    t.store.close();
+    const next = new HistoryRecorder({ files: { ...t.files }, session: t.session, env: t.env, path, history: t.history });
+    await next.seal(); next.close();
+    assert.deepEqual(t.order, ["save", "segment"]);
+  } else {
+    const second = t.store.save(t.store.queuedDoc);
+    await t.env.advance(5000); await second;
+    await t.env.advance(0); await t.r.queue.done;
+    assert.deepEqual(t.order, ["save", "save", "segment"]);
+    t.store.close();
+  }
+  assert.deepEqual(t.ids(), [["id0"]]);
+});
 await row("retire gives up a stuck pending save and releases its listener", async () => {
   const listeners = new Set();
   const store = { pending: {}, onState(f) { listeners.add(f); return () => listeners.delete(f); } };
@@ -1215,6 +1410,44 @@ await row("retire when the seal can't land: the next writer preserves the existi
   assert.deepEqual(ids, []);
   assert.deepEqual(t.open().data.envs.map((e) => e.time), ["id1"]);
   r2.close();
+});
+// (another tab's sign-out deletes this browser's history: holdHistories)
+const holding = (t) => {
+  const store = { env: t.env, recorder: t.r, historyReady: Promise.resolve(t.history), closed: false, path, sealHistory: () => t.r.seal() }, said = [];
+  return { store, said, hold: () => { holdHistories(t.session, store, (saved) => said.push(saved)); } };
+};
+const real = async (done) => { for (let i = 0; i < 400 && !done(); i++) await new Promise((r) => setTimeout(r, 5)); return done(); };
+await row("history held while a write is under way: the write goes on in the notebook's own folder", async () => {
+  const t = setup({ initial: [envelope(1)] }), h = holding(t), { list } = t.files;
+  t.touch("null/x", "x"); // (a project folder of that name)
+  let release, at;
+  const held = new Promise((r) => { release = r; }), reached = new Promise((r) => { at = r; });
+  t.files.list = async (d) => { const e = await list(d); if (t.calls.mkdir) { at(); await held; } return e; };
+  const seal = t.r.seal();
+  await reached;
+  h.hold();
+  release(); await seal;
+  assert.ok(await real(() => h.said.at(-1) === true));
+  assert.deepEqual([...t.disk.keys()].filter((p) => /(seg|open)-/.test(p) && !p.startsWith(dir)), []);
+  assert.deepEqual(t.sealed().flatMap((f) => f.data.envs.map((e) => e.time)), ["id1"]);
+  h.store.closed = true;
+});
+await row("history held: another account's versions, found by an earlier sign-out here, are not waited for", async () => {
+  const t = setup(), h = holding(t);
+  const local = async () => [{ id: "cocalc:other.ipynb", envs: [{ time: "b", wall: 1 }], marks: [{ time: "b", owner: { project: t.session.projectId, account: "b" } }] }];
+  await assert.rejects(sealHistories(t.session, h.store, { strict: true, files: t.files, local }), /kept by another account/);
+  h.hold();
+  assert.deepEqual(h.said, [true]);
+  await assert.rejects(sealHistories(t.session, h.store, { strict: true, files: t.files, local }), /kept by another account/);
+});
+await row("history held and the project refusing it: tried again after 5 s, 10 s, 20 s …, at most a minute apart", async () => {
+  const t = setup({ initial: [envelope(1)] }), h = holding(t), waits = [], { setTimeout: set } = t.env;
+  t.env.setTimeout = (f, ms) => { if (ms >= 5000 && ms <= 60_000) waits.push(ms); return set.call(t.env, f, ms); };
+  t.r.seal = t.r.flush = async () => {}; // (nothing lands)
+  h.hold();
+  for (let i = 0; i < 7; i++) { await real(() => waits.length > i); await t.env.advance(waits[i] ?? 0); }
+  h.store.closed = true;
+  assert.deepEqual(waits.slice(0, 6), [5000, 10_000, 20_000, 40_000, 60_000, 60_000]);
 });
 console.log((checks - failed) + "/" + checks + " passed");
 if (failed) process.exit(1);

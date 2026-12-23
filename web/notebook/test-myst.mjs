@@ -198,7 +198,8 @@ async function browser() {
     const tx = (f) => readFileSync(join(here, "../../test/myst/" + f), "utf8");
     const made = await b.ev(`(async () => {
       const w = ${W}, e = (t) => new TextEncoder().encode(t);
-      for (const d of ["/book", "/solo", "/elsewhere", "/book/fold.md", "/bad"]) await w.mkdir(d);
+      for (const d of ["/book", "/solo", "/elsewhere", "/book/fold.md", "/book/inc", "/bad"]) await w.mkdir(d);
+      await w.create("/book/inc/defs.txt", { content: e("defs\\n") });
       // (a book whose TOC names a file outside its folder, which it must never read)
       await w.create("/bad/_toc.yml", { content: e("format: jb-book\\nchapters:\\n- file: 09-Improving_DL\\n- file: /elsewhere/secret\\n") });
       await w.create("/bad/09-Improving_DL.md", { content: e(${JSON.stringify(tx("09-Improving_DL.md"))}) });
@@ -267,11 +268,16 @@ async function browser() {
       const t = async (what, f) => { const c0 = window.__sbIO.content; let r; try { r = await f(); } catch (e) { r = { threw: String(e) }; } out.push([what, r && r.bytes ? { bytes: r.bytes.length } : r, window.__sbIO.content - c0]); };
       for (const n of ["/elsewhere/secret.md", "../elsewhere/secret.md", "a/../../elsewhere/secret.md", "https://x/y.md", "//h/x.md", "file:x.md", "a\\u0000.md", "x".repeat(300) + ".md", "d/d/d/d/d/d/d/d/x.md", "fold.md", "notes.txt", "none.md"]) await t("read " + n.slice(0, 40), () => c.read(n, 1e6));
       for (const n of ["/elsewhere/secret", "../elsewhere/secret", "https://x/y", "notes.txt", "fold"]) await t("open " + n, () => c.open(n, {}));
+      // (part: a file a chapter includes; any extension, the same folder's rules)
+      for (const n of ["/elsewhere/secret.md", "../elsewhere/secret.md", "a/../../elsewhere/secret.md", "..\\\\elsewhere\\\\secret.md", "https://x/y.md", "//h/x.md", "file:x.md", "a\\u0000.md", "fold.md", "none.txt"]) await t("part " + n, () => c.part(n, 1e6));
+      await t("part small inc/defs.txt", () => c.part("inc/defs.txt", 3));
+      await t("part inc/defs.txt", () => c.part("inc/defs.txt", 1e6));
       await t("read _toc.yml", () => c.read("_toc.yml", 65536));
       return out;
     })()`);
-    const want = { "read /elsewhere/secret.md": "absolute", "read ../elsewhere/secret.md": "dot-segment", "read a/../../elsewhere/secret.md": "dot-segment", "read https://x/y.md": "scheme", "read //h/x.md": "authority", "read file:x.md": "scheme", "read a\u0000.md": "control", "read fold.md": "kind", "read notes.txt": "extension", "read none.md": "missing", "open /elsewhere/secret": "(absolute)", "open ../elsewhere/secret": "(dot-segment)", "open https://x/y": "(scheme)", "open notes.txt": "(missing)", "open fold": "(kind)" };
+    const want = { "read /elsewhere/secret.md": "absolute", "read ../elsewhere/secret.md": "dot-segment", "read a/../../elsewhere/secret.md": "dot-segment", "read https://x/y.md": "scheme", "read //h/x.md": "authority", "read file:x.md": "scheme", "read a\u0000.md": "control", "part /elsewhere/secret.md": "absolute", "part ../elsewhere/secret.md": "dot-segment", "part a/../../elsewhere/secret.md": "dot-segment", "part ..\\elsewhere\\secret.md": "absolute", "part https://x/y.md": "scheme", "part //h/x.md": "authority", "part file:x.md": "scheme", "part a\u0000.md": "control", "part fold.md": "kind", "part none.txt": "missing", "part small inc/defs.txt": "large", "read fold.md": "kind", "read notes.txt": "extension", "read none.md": "missing", "open /elsewhere/secret": "(absolute)", "open ../elsewhere/secret": "(dot-segment)", "open https://x/y": "(scheme)", "open notes.txt": "(missing)", "open fold": "(kind)" };
     for (const [what, r, reads] of direct) {
+      if (what === "part inc/defs.txt") { C(r?.bytes === 5 && reads === 1, `the capability's own read of an included file: ${JSON.stringify(r)}, ${reads} read`); continue; }
       if (what === "read _toc.yml") { C(r?.bytes === tx("_toc.yml").length && reads === 1, `the capability's own read of _toc.yml: ${JSON.stringify(r)}, ${reads} read`); continue; }
       const code = what.startsWith("read x") ? "length" : what.startsWith("read d/") ? "segments" : want[what];
       const got = typeof r?.refused === "string" ? r.refused : JSON.stringify(r);
@@ -380,7 +386,7 @@ async function browser() {
     await row("/bad/09-Improving_DL.ipynb");
     await wait("window.__sagebrushMystBook().then((c) => c?.book === '/bad')", 20000, "the book capability for /bad");
     await sleep(2500);
-    // (and the other way (grader's TESTS988-1): asked while plain.ipynb, not a MyST copy, attaches in /book (a book's
+    // (and the other way (the test review's TESTS988-1): asked while plain.ipynb, not a MyST copy, attaches in /book (a book's
     //  folder), the last notebook's (/bad's, MyST) metadata still there: that early answer isn't kept for plain, which
     //  gets no book and no book line)
     await b.ev(`(window.sagebrush.shareTest.beforeAttach = () => { window.sagebrush.shareTest.beforeAttach = null; window.__earlyPlain = window.__sagebrushMystBook(); }, true)`);

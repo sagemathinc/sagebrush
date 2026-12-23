@@ -1,0 +1,538 @@
+[
+  {
+    "name": "scipy.spatial.KDTree",
+    "kind": "class",
+    "signature": "(data, leafsize=10, compact_nodes=True, copy_data=False, balanced_tree=True, boxsize=None)",
+    "summary": "A k-d tree with a default leaf size of ten and NumPy scalar indices.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import KDTree\nKDTree([[0, 0], [1, 1]]).query([0, 0])",
+        "expected": "(0.0, np.int64(0))\n"
+      }
+    ],
+    "differs": [
+      "Searches run serially for all valid workers settings.",
+      "sparse_distance_matrix supports output_type='dict'. Sparse matrices and structured arrays are unavailable.",
+      "Node inspection through tree is unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.cKDTree",
+    "kind": "class",
+    "signature": "(data, leafsize=16, compact_nodes=True, copy_data=False, balanced_tree=True, boxsize=None)",
+    "summary": "A binary space partition for nearest-neighbour and radius searches.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import cKDTree\ncKDTree([[0, 0], [1, 1]]).query([0, 0])",
+        "expected": "(0.0, 0)\n"
+      }
+    ],
+    "differs": [
+      "Searches run serially for all valid workers settings.",
+      "sparse_distance_matrix supports output_type='dict'. Sparse matrices and structured arrays are unavailable.",
+      "Node inspection through tree is unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.braycurtis",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Sum of absolute differences divided by the sum of absolute sums.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import braycurtis\nbraycurtis([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(0.5)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.canberra",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Sum of absolute differences relative to the magnitudes of each pair.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import canberra\ncanberra([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(2.0)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.cdist",
+    "kind": "function",
+    "signature": "(XA, XB, metric='euclidean', *, out=None, **kwargs)",
+    "summary": "Distances between all pairs of rows of two matrices.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import cdist\ncdist([[1, 1], [0, 0]], [[2, 1]])",
+        "expected": "array([[1.        ],\n       [2.23606798]])\n"
+      }
+    ],
+    "differs": [
+      "Real and boolean inputs.",
+      "The last bit can differ for estimated inverse covariance and callable metrics."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.chebyshev",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Largest absolute difference over coordinates with positive weight.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import chebyshev\nchebyshev([1, 1, 0], [0, 1, 1])",
+        "expected": "np.int64(1)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.cityblock",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Sum of absolute differences.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import cityblock\ncityblock([1, 1, 0], [0, 1, 1])",
+        "expected": "np.int64(2)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.correlation",
+    "kind": "function",
+    "signature": "(u, v, w=None, centered=True)",
+    "summary": "One minus the correlation of two vectors.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import correlation\ncorrelation([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(1.5)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.cosine",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "One minus cosine similarity.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import cosine\ncosine([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(0.5)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.dice",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Dice dissimilarity.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import dice\ndice([1, 1, 0], [0, 1, 1])",
+        "expected": "0.5\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.directed_hausdorff",
+    "kind": "function",
+    "signature": "(u, v, rng=0, *, seed=None)",
+    "summary": "Directed Hausdorff distance and indices of a realizing pair.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import directed_hausdorff\ndirected_hausdorff([[0], [1]], [[2]])",
+        "expected": "(2.0, 0, 0)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.euclidean",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Euclidean distance, optionally weighted.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import euclidean\neuclidean([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(1.4142135623730951)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.hamming",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Proportion of unequal components.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import hamming\nhamming([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(0.6666666666666666)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.is_valid_dm",
+    "kind": "function",
+    "signature": "(D, tol=0.0, throw=False, name='D', warning=False)",
+    "summary": "Check symmetry and a zero diagonal within tolerance.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import is_valid_dm\nis_valid_dm([[0, 3], [3, 0]])",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.is_valid_y",
+    "kind": "function",
+    "signature": "(y, warning=False, throw=False, name=None)",
+    "summary": "Check the length of a condensed distance vector.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import is_valid_y\nis_valid_y([1, 2, 3])",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.jaccard",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Fraction of the union outside the intersection.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import jaccard\njaccard([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(0.6666666666666666)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.jensenshannon",
+    "kind": "function",
+    "signature": "(p, q, base=None, *, axis=0, keepdims=False)",
+    "summary": "Square root of the Jensen-Shannon divergence between distributions.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import jensenshannon\njensenshannon([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(0.5887050112577373)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.mahalanobis",
+    "kind": "function",
+    "signature": "(u, v, VI)",
+    "summary": "Mahalanobis distance with inverse covariance VI.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import mahalanobis\nmahalanobis([0, 1], [1, 0], [[1, 0], [0, 1]])",
+        "expected": "np.float64(1.4142135623730951)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.minkowski",
+    "kind": "function",
+    "signature": "(u, v, p=2, w=None)",
+    "summary": "Weighted p-norm of the difference along the last axis.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import minkowski\nminkowski([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(1.4142135623730951)\n"
+      }
+    ],
+    "differs": [
+      "For fractional powers the last bit can differ from vectorized NumPy power."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.num_obs_dm",
+    "kind": "function",
+    "signature": "(d)",
+    "summary": "Number of observations in a redundant distance matrix.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import num_obs_dm\nnum_obs_dm([[0, 3], [3, 0]])",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.num_obs_y",
+    "kind": "function",
+    "signature": "(Y)",
+    "summary": "Number of observations in a condensed distance vector.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import num_obs_y\nnum_obs_y([1, 2, 3])",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.pdist",
+    "kind": "function",
+    "signature": "(X, metric='euclidean', *, out=None, **kwargs)",
+    "summary": "Distances between rows in condensed upper triangle order.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import pdist\npdist([[0, 0], [1, 0], [0, 1]])",
+        "expected": "array([1.        , 1.        , 1.41421356])\n"
+      }
+    ],
+    "differs": [
+      "Real and boolean inputs.",
+      "The last bit can differ for estimated inverse covariance and callable metrics."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.rogerstanimoto",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Rogers-Tanimoto dissimilarity.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import rogerstanimoto\nrogerstanimoto([1, 1, 0], [0, 1, 1])",
+        "expected": "0.8\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.russellrao",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Russell-Rao dissimilarity.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import russellrao\nrussellrao([1, 1, 0], [0, 1, 1])",
+        "expected": "0.6666666666666666\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.seuclidean",
+    "kind": "function",
+    "signature": "(u, v, V)",
+    "summary": "Euclidean distance scaled by the variances V.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import seuclidean\nseuclidean([0, 1], [1, 0], [1, 4])",
+        "expected": "np.float64(1.118033988749895)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.sokalsneath",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Sokal-Sneath dissimilarity.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import sokalsneath\nsokalsneath([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(0.8)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.sqeuclidean",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Squared Euclidean distance, optionally weighted.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import sqeuclidean\nsqeuclidean([1, 1, 0], [0, 1, 1])",
+        "expected": "np.float64(2.0)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.squareform",
+    "kind": "function",
+    "signature": "(X, force='no', checks=True)",
+    "summary": "Convert between a condensed vector and a symmetric distance matrix.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import squareform\nsquareform([1, 2, 3])",
+        "expected": "array([[0, 1, 2],\n       [1, 0, 3],\n       [2, 3, 0]])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance.yule",
+    "kind": "function",
+    "signature": "(u, v, w=None)",
+    "summary": "Yule dissimilarity.",
+    "examples": [
+      {
+        "code": "from scipy.spatial.distance import yule\nyule([1, 1, 0], [0, 1, 1])",
+        "expected": "2.0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.distance_matrix",
+    "kind": "function",
+    "signature": "(x, y, p=2, threshold=1000000)",
+    "summary": "Pairwise distances between rows, limiting the intermediate array size.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import distance_matrix\ndistance_matrix([[0, 0], [1, 1]], [[1, 0]])",
+        "expected": "array([[1.],\n       [1.]])\n"
+      }
+    ],
+    "differs": [
+      "For fractional powers the last bit can differ from vectorized NumPy power."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.geometric_slerp",
+    "kind": "function",
+    "signature": "(start, end, t, tol=1e-07)",
+    "summary": "Interpolate along a great circle between two points on the unit sphere.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import geometric_slerp\ngeometric_slerp([1, 0], [0, 1], 0.5)",
+        "expected": "array([0.70710678, 0.70710678])\n"
+      }
+    ],
+    "differs": [
+      "Floating-point rounding may differ in the matrix factorization."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.minkowski_distance",
+    "kind": "function",
+    "signature": "(x, y, p=2)",
+    "summary": "Minkowski distances, broadcasting over all but the last dimension.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import minkowski_distance\nminkowski_distance([[0, 0], [0, 1]], [1, 1])",
+        "expected": "array([1.41421356, 1.        ])\n"
+      }
+    ],
+    "differs": [
+      "For fractional powers the last bit can differ from vectorized NumPy power."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.minkowski_distance_p",
+    "kind": "function",
+    "signature": "(x, y, p=2)",
+    "summary": "Sum of powered absolute differences along the last dimension.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import minkowski_distance_p\nminkowski_distance_p([[0, 0], [0, 1]], [1, 1])",
+        "expected": "array([2., 1.])\n"
+      }
+    ],
+    "differs": [
+      "For fractional powers the last bit can differ from vectorized NumPy power."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.procrustes",
+    "kind": "function",
+    "signature": "(data1, data2)",
+    "summary": "Centre and scale two point sets, then fit an orthogonal transformation.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import procrustes\nprocrustes([[0, 0], [1, 0]], [[0, 0], [0, 1]])[0]",
+        "expected": "array([[-0.70710678,  0.        ],\n       [ 0.70710678,  0.        ]])\n"
+      }
+    ],
+    "differs": [
+      "Floating-point rounding may differ in the matrix factorization."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

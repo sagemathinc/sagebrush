@@ -61,7 +61,7 @@ try {
   await fileNew();
 
   // 1. no warm-up without a user's action: opening a new notebook, a programmatic setMode, a real element.focus();
-  // then a saved Sage notebook hydrated and restored by a reload (daybreak2's row as frozen)
+  // then a saved Sage notebook hydrated and restored by a reload (the hardening review's row as frozen)
   const w0 = await warms();
   await toSage();
   await ev("sagebrush.notebook.setInput(sagebrush.notebook.cells()[0], 'factor(12)'); sagebrush.notebook.cells()[0].ta.focus(); true");
@@ -75,7 +75,7 @@ try {
   ok((await ev("sagebrush.notebook.mode")) === "sage" && (await ev("sagebrush.notebook.cells()[0].ta.value")) === "factor(12)", "the Sage notebook is restored after the reload");
   ok((await warms()) === 0, `hydrating and restoring a saved Sage notebook sends no warm-up (${await warms()})`);
 
-  // 2. the storm (daybreak2): 20 code cells, 50 trusted actions (clicks and keys) across them while the first warm-up is
+  // 2. the storm (the hardening review): 20 code cells, 50 trusted actions (clicks and keys) across them while the first warm-up is
   // pending: one warm-up message; the trigger path under the 50 ms long-task rule; then ready
   await ev("(() => { const nb = sagebrush.notebook; while (nb.cells().length < 20) nb.addCell('', null, false); return nb.cells().length; })()");
   await ev(LONG);

@@ -153,7 +153,7 @@ BA = bytearray(b"ba")
 n = open(P("d6"), "wb").write(BA)
 print("32 a bytearray:", n, rd(P("d6")))
 
-# --- the canonical open running user code (astra2's CORR-IO-R6-1 probes)
+# --- the canonical open running user code (the correctness review's CORR-IO-R6-1 probes)
 class FsRebind:
     def __fspath__(self):
         global S1

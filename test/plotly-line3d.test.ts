@@ -506,19 +506,12 @@ print(json.dumps([f._figure() for f in figures]))
   assert.equal(observed.length, fixture.results.length);
   for (let i = 0; i < observed.length; i++) {
     const expected = structuredClone(fixture.results[i].to_dict);
-    // These four paths are defaults filled by plotly.py (marker.symbol, also
-    // a default, is emitted since update_traces can set markers). Every remaining
-    // key, value and binary dtype/bdata container is compared without coercion.
+    // Only the template is left out (marker.symbol, a default, is emitted since
+    // update_traces can set markers); the layout is plotly express's whole, its
+    // scene domain, legend tracegroupgap and an untitled figure's top margin
+    // included (#16301). Every key, value and binary dtype/bdata container is
+    // compared without coercion.
     delete expected.layout.template;
-    assert.deepEqual(expected.layout.scene.domain, { x: [0, 1], y: [0, 1] });
-    delete expected.layout.scene.domain;
-    assert.equal(expected.layout.legend.tracegroupgap, 0);
-    delete expected.layout.legend.tracegroupgap;
-    if (!Object.keys(expected.layout.legend).length) delete expected.layout.legend;
-    if (expected.layout.margin) {
-      assert.deepEqual(expected.layout.margin, { t: 60 });
-      delete expected.layout.margin;
-    }
     for (const t of expected.data) {
       assert.deepEqual(t.marker, { symbol: "circle" });
     }

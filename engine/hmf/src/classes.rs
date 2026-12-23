@@ -51,7 +51,7 @@
 //! (with a safety margin, on the exactly reduced basis). If it missed an
 //! isomorphism, a class would be added twice. A sum above the mass is an
 //! error, but that does not catch every miss: a duplicate can fill the
-//! remaining mass exactly (@sagebrush-astra's review of 06f0def).
+//! remaining mass exactly (the correctness review agent's review of 06f0def).
 //! Isomorphisms that are found are checked exactly.
 //!
 //! The starting order may be any certified maximal order (a left order of
@@ -258,7 +258,7 @@ fn inverse(alg: &QuatAlg, ideal: &RightIdeal, m0: &BigInt) -> Result<Lattice, St
 }
 
 /// The work budget of one computation (a class set, or a Hecke operator),
-/// shared by all its lattice searches (@sagebrush-daybreak's HARD-06F-1):
+/// shared by all its lattice searches (the hardening review agent's HARD-06F-1):
 /// Fincke-Pohst search nodes, decremented as they are visited. Running out is
 /// an error, never a partial result.
 #[derive(Debug)]
@@ -979,7 +979,7 @@ mod tests {
 
     #[test]
     fn caps_before_work() {
-        // HARD-06F-1 (daybreak): over Q(sqrt 10001) the mass 123904/3 exceeds
+        // HARD-06F-1 (the hardening review): over Q(sqrt 10001) the mass 123904/3 exceeds
         // the class cap, so the class set is refused at once
         let f = QuadField::new(10001).unwrap();
         let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap();
@@ -1054,7 +1054,7 @@ mod tests {
 
     #[test]
     fn any_maximal_order_starts() {
-        // CORR-06F-1 (astra): the left orders need not contain Lambda; the
+        // CORR-06F-1 (the correctness review): the left orders need not contain Lambda; the
         // class set computed from each of them has the same weights
         for d in [3i64, 6, 10, 21, 29] {
             let f = QuadField::new(d).unwrap();

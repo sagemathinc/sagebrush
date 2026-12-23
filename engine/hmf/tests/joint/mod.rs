@@ -3,7 +3,7 @@
 //! lmfdb_eigen.rs and eigen_magma.rs.
 //!
 //! Equal characteristic polynomials of each a_P separately would not show
-//! that the a_P are conjugated together (daybreak TEST-796-1). So the
+//! that the a_P are conjugated together (the hardening review TEST-796-1). So the
 //! comparison finds an isomorphism between the two fields and maps every
 //! a_P through it:
 //!
@@ -296,7 +296,7 @@ pub fn theirs(field: &str, aps: &[&str]) -> (Field, Vec<Vec<Q>>) {
 
 #[test]
 fn counterexample_is_rejected() {
-    // daybreak (TEST-656-1), in Q(sqrt 2): a = (2 sqrt 2, -sqrt 2, 1 + sqrt 2)
+    // the hardening review (TEST-656-1), in Q(sqrt 2): a = (2 sqrt 2, -sqrt 2, 1 + sqrt 2)
     // and b = (-2 sqrt 2, sqrt 2, 1 + sqrt 2) have the same characteristic
     // polynomial at every prime and the same z_1 = a1 + 2 a2 + 3 a3
     // = 3 + 3 sqrt 2, which generates the field; but no one automorphism

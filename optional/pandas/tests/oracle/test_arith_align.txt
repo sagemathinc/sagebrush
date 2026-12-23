@@ -7441,6 +7441,200 @@ Index([0], dtype='int64', name='r')
 ((4, 1), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('NoneType', None)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
 == missing-labels-float-nan-nan
 ((3,), [('float', 1.0), ('float', 2.0), ('float', nan)], None, [nan, nan, 3.0])
+== missing-grid-none-none-alone
+((1,), [('NoneType', None)], None, [-58.0])
+== missing-grid-frame-none-none-alone
+((1, 1), [('NoneType', None)], [('str', 'v')], [[-58.0]])
+== missing-grid-none-none-shared
+((2,), [('NoneType', None), ('str', 'a')], None, [-58.0, -58.0])
+== missing-grid-frame-none-none-shared
+((2, 1), [('NoneType', None), ('str', 'a')], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-none-none-apart
+((3,), [('str', 'a'), ('str', 'b'), ('NoneType', None)], None, [nan, nan, -58.0])
+== missing-grid-frame-none-none-apart
+((3, 1), [('str', 'a'), ('str', 'b'), ('NoneType', None)], [('str', 'v')], [[nan], [nan], [-58.0]])
+== missing-grid-none-none-twice
+((2,), [('NoneType', None), ('NoneType', None)], None, [-58.0, -58.0])
+== missing-grid-frame-none-none-twice
+((2, 1), [('NoneType', None), ('NoneType', None)], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-none-nan-alone
+((1,), [('NoneType', None)], None, [-58.0])
+== missing-grid-frame-none-nan-alone
+((1, 1), [('NoneType', None)], [('str', 'v')], [[-58.0]])
+== missing-grid-none-nan-shared
+((2,), [('NoneType', None), ('str', 'a')], None, [-58.0, -58.0])
+== missing-grid-frame-none-nan-shared
+((2, 1), [('NoneType', None), ('str', 'a')], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-none-nan-apart
+((4,), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('float', nan)], None, [nan, nan, nan, nan])
+== missing-grid-frame-none-nan-apart
+((4, 1), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('float', nan)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
+== missing-grid-none-nan-twice
+((2,), [('NoneType', None), ('NoneType', None)], None, [-58.0, -58.0])
+== missing-grid-frame-none-nan-twice
+((2, 1), [('NoneType', None), ('NoneType', None)], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-none-nat-alone
+((2,), [('NoneType', None), ('NaTType', NaT)], None, [nan, nan])
+== missing-grid-frame-none-nat-alone
+((2, 1), [('NoneType', None), ('NaTType', NaT)], [('str', 'v')], [[nan], [nan]])
+== missing-grid-none-nat-shared
+((3,), [('str', 'a'), ('NoneType', None), ('NaTType', NaT)], None, [-58.0, nan, nan])
+== missing-grid-frame-none-nat-shared
+((3, 1), [('str', 'a'), ('NoneType', None), ('NaTType', NaT)], [('str', 'v')], [[-58.0], [nan], [nan]])
+== missing-grid-none-nat-apart
+((4,), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('NaTType', NaT)], None, [nan, nan, nan, nan])
+== missing-grid-frame-none-nat-apart
+((4, 1), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('NaTType', NaT)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
+== missing-grid-none-nat-twice
+((4,), [('NoneType', None), ('NoneType', None), ('NoneType', None), ('NoneType', None)], None, [-58.0, -58.0, -58.0, -58.0])
+== missing-grid-frame-none-nat-twice
+((4, 1), [('NoneType', None), ('NoneType', None), ('NoneType', None), ('NoneType', None)], [('str', 'v')], [[-58.0], [-58.0], [-58.0], [-58.0]])
+== missing-grid-nan-none-alone
+((1,), [('float', nan)], None, [-58.0])
+== missing-grid-frame-nan-none-alone
+((1, 1), [('float', nan)], [('str', 'v')], [[-58.0]])
+== missing-grid-nan-none-shared
+((2,), [('float', nan), ('str', 'a')], None, [-58.0, -58.0])
+== missing-grid-frame-nan-none-shared
+((2, 1), [('float', nan), ('str', 'a')], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-nan-none-apart
+((4,), [('str', 'a'), ('str', 'b'), ('float', nan), ('NoneType', None)], None, [nan, nan, nan, nan])
+== missing-grid-frame-nan-none-apart
+((4, 1), [('str', 'a'), ('str', 'b'), ('float', nan), ('NoneType', None)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
+== missing-grid-nan-none-twice
+((2,), [('float', nan), ('float', nan)], None, [-58.0, -58.0])
+== missing-grid-frame-nan-none-twice
+((2, 1), [('float', nan), ('float', nan)], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-nan-nan-alone
+((1,), [('float', nan)], None, [-58.0])
+== missing-grid-frame-nan-nan-alone
+((1, 1), [('float', nan)], [('str', 'v')], [[-58.0]])
+== missing-grid-nan-nan-shared
+((2,), [('float', nan), ('str', 'a')], None, [-58.0, -58.0])
+== missing-grid-frame-nan-nan-shared
+((2, 1), [('float', nan), ('str', 'a')], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-nan-nan-apart
+((3,), [('str', 'a'), ('str', 'b'), ('float', nan)], None, [nan, nan, -58.0])
+== missing-grid-frame-nan-nan-apart
+((3, 1), [('str', 'a'), ('str', 'b'), ('float', nan)], [('str', 'v')], [[nan], [nan], [-58.0]])
+== missing-grid-nan-nan-twice
+((2,), [('float', nan), ('float', nan)], None, [-58.0, -58.0])
+== missing-grid-frame-nan-nan-twice
+((2, 1), [('float', nan), ('float', nan)], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-nan-nat-alone
+((2,), [('float', nan), ('NaTType', NaT)], None, [nan, nan])
+== missing-grid-frame-nan-nat-alone
+((2, 1), [('float', nan), ('NaTType', NaT)], [('str', 'v')], [[nan], [nan]])
+== missing-grid-nan-nat-shared
+((3,), [('str', 'a'), ('float', nan), ('NaTType', NaT)], None, [-58.0, nan, nan])
+== missing-grid-frame-nan-nat-shared
+((3, 1), [('str', 'a'), ('float', nan), ('NaTType', NaT)], [('str', 'v')], [[-58.0], [nan], [nan]])
+== missing-grid-nan-nat-apart
+((4,), [('str', 'a'), ('str', 'b'), ('float', nan), ('NaTType', NaT)], None, [nan, nan, nan, nan])
+== missing-grid-frame-nan-nat-apart
+((4, 1), [('str', 'a'), ('str', 'b'), ('float', nan), ('NaTType', NaT)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
+== missing-grid-nan-nat-twice
+((4,), [('float', nan), ('float', nan), ('float', nan), ('float', nan)], None, [-58.0, -58.0, -58.0, -58.0])
+== missing-grid-frame-nan-nat-twice
+((4, 1), [('float', nan), ('float', nan), ('float', nan), ('float', nan)], [('str', 'v')], [[-58.0], [-58.0], [-58.0], [-58.0]])
+== missing-grid-nat-none-alone
+((2,), [('NaTType', NaT), ('NoneType', None)], None, [nan, nan])
+== missing-grid-frame-nat-none-alone
+((2, 1), [('NaTType', NaT), ('NoneType', None)], [('str', 'v')], [[nan], [nan]])
+== missing-grid-nat-none-shared
+((3,), [('str', 'a'), ('NaTType', NaT), ('NoneType', None)], None, [-58.0, nan, nan])
+== missing-grid-frame-nat-none-shared
+((3, 1), [('str', 'a'), ('NaTType', NaT), ('NoneType', None)], [('str', 'v')], [[-58.0], [nan], [nan]])
+== missing-grid-nat-none-apart
+((4,), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('NoneType', None)], None, [nan, nan, nan, nan])
+== missing-grid-frame-nat-none-apart
+((4, 1), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('NoneType', None)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
+== missing-grid-nat-none-twice
+((4,), [('NaTType', NaT), ('NaTType', NaT), ('NaTType', NaT), ('NaTType', NaT)], None, [-58.0, -58.0, -58.0, -58.0])
+== missing-grid-frame-nat-none-twice
+((4, 1), [('NaTType', NaT), ('NaTType', NaT), ('NaTType', NaT), ('NaTType', NaT)], [('str', 'v')], [[-58.0], [-58.0], [-58.0], [-58.0]])
+== missing-grid-nat-nan-alone
+((2,), [('NaTType', NaT), ('float', nan)], None, [nan, nan])
+== missing-grid-frame-nat-nan-alone
+((2, 1), [('NaTType', NaT), ('float', nan)], [('str', 'v')], [[nan], [nan]])
+== missing-grid-nat-nan-shared
+((3,), [('str', 'a'), ('NaTType', NaT), ('float', nan)], None, [-58.0, nan, nan])
+== missing-grid-frame-nat-nan-shared
+((3, 1), [('str', 'a'), ('NaTType', NaT), ('float', nan)], [('str', 'v')], [[-58.0], [nan], [nan]])
+== missing-grid-nat-nan-apart
+((4,), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('float', nan)], None, [nan, nan, nan, nan])
+== missing-grid-frame-nat-nan-apart
+((4, 1), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('float', nan)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
+== missing-grid-nat-nan-twice
+((4,), [('NaTType', NaT), ('NaTType', NaT), ('NaTType', NaT), ('NaTType', NaT)], None, [-58.0, -58.0, -58.0, -58.0])
+== missing-grid-frame-nat-nan-twice
+((4, 1), [('NaTType', NaT), ('NaTType', NaT), ('NaTType', NaT), ('NaTType', NaT)], [('str', 'v')], [[-58.0], [-58.0], [-58.0], [-58.0]])
+== missing-grid-nat-nat-alone
+((1,), [('NaTType', NaT)], None, [-58.0])
+== missing-grid-frame-nat-nat-alone
+((1, 1), [('NaTType', NaT)], [('str', 'v')], [[-58.0]])
+== missing-grid-nat-nat-shared
+((2,), [('NaTType', NaT), ('str', 'a')], None, [-58.0, -58.0])
+== missing-grid-frame-nat-nat-shared
+((2, 1), [('NaTType', NaT), ('str', 'a')], [('str', 'v')], [[-58.0], [-58.0]])
+== missing-grid-nat-nat-apart
+((3,), [('str', 'a'), ('str', 'b'), ('NaTType', NaT)], None, [nan, nan, -58.0])
+== missing-grid-frame-nat-nat-apart
+((3, 1), [('str', 'a'), ('str', 'b'), ('NaTType', NaT)], [('str', 'v')], [[nan], [nan], [-58.0]])
+== missing-grid-nat-nat-twice
+((2,), [('NaTType', NaT), ('NaTType', NaT)], None, [-58.0, -58.0])
+== missing-grid-frame-nat-nat-twice
+((2, 1), [('NaTType', NaT), ('NaTType', NaT)], [('str', 'v')], [[-58.0], [-58.0]])
+== index-equals-none-nan
+(True, True)
+== index-equals-nan-nan
+(True, True)
+== index-equals-none-nat
+(False, False)
+== index-equals-nan-nat
+(False, False)
+== index-equals-nat-nat
+(True, True)
+== index-equals-float-object
+(True, True)
+== index-equals-float-float
+(True, True)
+== index-equals-float32-none
+(True, True)
+== index-equals-decimal-none
+(False, False)
+== self-labels-decimal-nan-equals
+True
+== self-labels-decimal-nan-sub
+[0, 0]
+== self-labels-complex-nan-equals
+True
+== self-labels-complex-nan-sub
+[0, 0]
+== self-labels-array-equals
+True
+== self-labels-array-sub
+[0, 0]
+== self-labels-snan-equals
+True
+== self-labels-snan-sub
+[0, 0]
+== apart-labels-decimal-nan-equals
+True
+== apart-labels-decimal-nan-sub
+[1, 4]
+== apart-labels-complex-nan-equals
+True
+== apart-labels-complex-nan-sub
+[1, 4]
+== none-complex-nan-equals
+(True, False)
+== none-complex-nan-sub
+[-58]
+== concat-equal-repeated-inner
+'InvalidIndexError'
+== concat-equal-repeated-sort
+'InvalidIndexError'
 == object-missing-rpow-1
 ('object', [('nan', 'float'), ('nan', 'float')])
 == object-missing-op-rpow-1

@@ -158,7 +158,7 @@ test("Zmod(n)[t]: long equal, opposite and neither generators, charged before an
 test("Zmod(n)[t]: exact ideal equality, units and zero divisors (CORR-SAGE102-1)", () => {
   const r = sage([
     both,
-    // (astra's vectors, as Sage 10.10: sage-tests/test_ideal_zmod_eq has the table)
+    // (the correctness review's vectors, as Sage 10.10: sage-tests/test_ideal_zmod_eq has the table)
     "R.<t> = Zmod(4)[]; both(R.ideal(t), t + 1); both(R.ideal(t), 2*t); both(R.ideal(1), 1 + 2*t)",
     "S.<s> = Zmod(6)[]; both(S.ideal(s), s + 1); both(S.ideal(2*s), 4*s); both(S.ideal(2), 3)",
     // (deliberately not as Sage, which says False: t + 2t^2 = t (1 + 2t)

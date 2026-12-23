@@ -2,7 +2,7 @@
 
 *Status: design, for review by a reviewer (correctness), a reviewer (limits) and William. Nothing here is built yet. When it is built, it stays behind a flag that is off in production (§11). No private user data is stored in production until William says so.*
 
-**Changes for the client** (newest first; for the coordinator-board's `sync-client.ts`):
+**Changes for the client** (newest first; for the board agent's `sync-client.ts`):
 
 | Date | Commit | What changed for the client |
 |---|---|---|
@@ -22,7 +22,7 @@
 | Oct 19 | cdbf420d (rebased: 5c247c5b) | `Op` gains `ref`, `fid`, `base`, and `sha256` and `size` for a data file's create or write. The device's versions stay local. `forget` and `dropVersions` are accepted from a person's session only. (§3) |
 | Oct 19 | d817bede (rebased: cf06bf48) | First draft. |
 
-This is the server side of design/workspace-files.md §7 (backup and sync) and §9 steps 8 and 9. The agent endpoint built on it is in web/cloud/design/agent-endpoint.md. The client is the coordinator-board's, written against the protocol in §5, which we agree on together.
+This is the server side of design/workspace-files.md §7 (backup and sync) and §9 steps 8 and 9. The agent endpoint built on it is in web/cloud/design/agent-endpoint.md. The client is the board agent's, written against the protocol in §5, which we agree on together.
 
 **What it reuses from sharing** (web/cloud/design/sharing.md, web/share/server.ts):
 - the sign-in and session: CoCalc OAuth with PKCE, and a `__Host-` cookie stored only as its SHA-256;
@@ -152,7 +152,7 @@ grants(...), access_log(...)                         (web/cloud/design/agent-end
 ```
 
 **The operation log is the index's history** (§7.2).
-- The client's log (`Op` in web/workspace/api.ts on the `workspace-index` branch: `{seq, t, device, by, op, path, to, kind}`) is uploaded as it is, plus the contents' identity, which the coordinator-board adds to `Op` with the sync client:
+- The client's log (`Op` in web/workspace/api.ts on the `workspace-index` branch: `{seq, t, device, by, op, path, to, kind}`) is uploaded as it is, plus the contents' identity, which the board agent adds to `Op` with the sync client:
   - `ref`: a document's own id (a notebook's UUID, or a board's 12 hex), or a data file's key;
   - for a data file, also its `fid` (16 hex), its `sha256` and `size`, and for a `write` its `base`, the `sha256` it replaced. `base` is how the reducer tells two devices' changes to one file apart: §7.2's `name (conflict, <device>).ext`;
   - `parent` (optional, 16 lowercase hex, Oct 20): the fid of the folder the op puts something in, on `create`, `mkdir`, `adopt`, `write`, `restore`, and on `rename` and `duplicate` the destination's. It is refused on `remove`, `forget` and `dropVersions`. The server checks only its form, then stores and echoes it. What it means is the reducer's: an absent `parent`, or one naming a folder the index doesn't have, means "go by the path", so a create after another device renamed the folder lands in that folder, not in a rebuilt old path (a reviewer's review of the reducer). An object made before the field gains the column when it next starts.
@@ -169,7 +169,7 @@ grants(...), access_log(...)                         (web/cloud/design/agent-end
 - The server keeps `entries`, the result, because it needs paths: for quota, for an agent's scope (web/cloud/design/agent-endpoint.md), and to answer `list` while every device is closed. §10 says what this means for end-to-end encryption.
 - **Checked when applied:** the path (`normPath`'s rules, with the same tests as the client), the kind, the size, and that a referenced blob is held (`refs` + 1 in the same transaction) or a document is the account's. An op that fails a check is refused with its code, and is never in the log. The ops after it still apply, each as the reducer would apply it if the refused op had never been sent (a rename of a path that isn't there changes nothing). The client then takes the server's log as the truth, and rebuilds its index from it.
 
-**Data files' versions (§2.5): the device's own versions stay on the device** in phase 1 (the coordinator-board): they aren't uploaded. **The server keeps versions of its own:**
+**Data files' versions (§2.5): the device's own versions stay on the device** in phase 1 (the board agent): they aren't uploaded. **The server keeps versions of its own:**
 - An overwrite the server sees (a `write` that replaces a data file's `sha256`) keeps the old blob as a version, in the same transaction.
 - Without this, the old blob would lose its last reference and be deleted. An agent's overwrite through the endpoint, while every device is closed, would then lose bytes, which §8.3 rules out.
 - Overwrites made between two syncs on one device have their versions only on that device.
@@ -330,7 +330,7 @@ Snapshots bound the replay for a new device (§7.2).
 
 ## 5. The protocol
 
-Version 1: JSON messages over WebSockets, plus HTTP for blobs and for the case where a socket can't be used. The client is the coordinator-board's.
+Version 1: JSON messages over WebSockets, plus HTTP for blobs and for the case where a socket can't be used. The client is the board agent's.
 - Every field is listed here, and nothing else is accepted. An unknown field is a 400, because a field the server ignores today could change meaning tomorrow.
 - **Every collection has a hard bound** on items and encoded bytes, with a cursor and `more` (LIMIT-D817-4), as listed in §8.
 
@@ -351,7 +351,7 @@ Version 1: JSON messages over WebSockets, plus HTTP for blobs and for the case w
 Client to server:
 
 ```
-{t: "hello", v: 1, device, name, index_after: seq, docs: [{owner, doc, after: seq}], account?, generation?}   docs: at most 1,000
+{t: "hello", v: 3, device, name, index_after: seq, docs: [{owner, doc, after: seq}], account?, generation?, marks?: [{seq, digest}]}   docs: at most 1,000; marks: 40
 {t: "ops", req, ops: [{dseq, t, by, op, path, to?, kind, ref?, fid?, sha256?, size?, base?}]}
 {t: "pull_index", req, after: seq}
 {t: "doc_claim", req, owner?, doc, epoch, client}                          r9 §5.8: before any batch of the client
@@ -366,7 +366,7 @@ Client to server:
 Server to client:
 
 ```
-{t: "welcome", v: 1, state, limits, used_bytes, index_head, next_dseq, server_time}
+{t: "welcome", v: 3, state, limits, used_bytes, index_head, next_dseq, server_time, common?, place?}
 {t: "ack", req, ops?: [{dseq, seq} | {dseq, code}], batch?: {seq, new, resent, head},
         claim?: {client, fgen, next_cseq}, fence?: {clients: [{client, fgen, next_cseq} | {client, absent: true}]}}
 {t: "index", req?, ops: [... with seq], more}        at most 1,000 ops and 1 MiB; then pull_index
@@ -381,6 +381,14 @@ Server to client:
 ```
 
 - **The client's binding** (CORR-PR58-1): `hello`'s `account` (the account's hash) and `generation` name the namespace whose outbox the client sends. If either isn't this account object's, hello is refused (`forbidden`, reason `account`; `conflict`, reason `generation`) and nothing is sent on the socket. A socket whose session switched to another account between the page's discovery and the upgrade is refused this way. Blob requests carry the same binding as headers (§5.4). **Both are optional in v1: absent means unbound** (accepted, as before the binding). The step-3 client always sends both. A later version can make them mandatory once no unbound client remains.
+- **The marks: has the server gone back to older data?** A restore from a backup, or a machine's snapshot, leaves a log that is shorter, or that has given the same seqs to other ops. A client can't see that from `index_head` alone.
+  - `hello` may carry `marks`: up to 40 places of the log that the device has read, `{seq, digest}`, the newest first. The digest covers the log from its first entry up to that one, each entry's taking in the one before (web/sync-protocol/marks.ts). `welcome` then has `common`: the seq of the newest one this log has with the same digest, or 0.
+  - `common` is the device's place: this is the log it read. Anything less: it isn't, however the server went back, also when the log is longer again, and also when a device sent a change again and it got its old seq.
+  - `place` in `welcome` is the digest at `index_after`: a device with a place and no marks yet (`marks: []`) starts from it, and computes the later ones from the pages.
+  - The digest covers every field of an entry but a sealed op's envelope, which its signature covers.
+  - The account's object keeps the digest after every 64 entries (`log_digests`), computed when a hello with marks first needs it, so appending costs nothing. One hello adds at most 16,384 entries to it; until the log is caught up, `welcome` has no `common` and no `place`, and nothing follows from that.
+  - All of these fields are optional. A client that sends no marks sees no change. A server from before them refuses a hello that has them, as any unknown field; so `GET /api/sync/v1/status` says `marks`, how many it takes, and a client sends them only then.
+  - The marks say nothing on why. For an encrypted account `common` is only a claim, as everything the server says.
 - **`index_changed`** (plan-sync-index-changed r1): after an `ops` message that added to the index log, the account's other sockets past `hello` are told the log's head, so a device sees another's changes without waiting for its next pull.
   - It carries no ops: a client that wants them pulls (`pull_index`) through its own pacing. It is advisory: a lost notice costs nothing, since the next notice, any pull or the next `hello` carries the log.
   - Each socket's known head is kept in the object's memory: set by its `welcome` and its own accepted ops, and by each notice sent to it. A socket is told only a head it doesn't know (so of two devices committing in one window, each is told the other's), and one with no entry (after a hibernation) is told.
@@ -842,7 +850,7 @@ The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Obj
   - ~~the order of the plan notice~~ (removed with the notice, Dec 2026);
   - the outbox.
 
-**The client's tests are the coordinator-board's.** Two are shared:
+**The client's tests are the board agent's.** Two are shared:
 - `sync-reduce`'s, run on both sides;
 - a protocol conformance suite that runs the client's encoder against this server in Miniflare.
 
@@ -864,14 +872,14 @@ Those about grants and agents are answered in full in web/cloud/design/agent-end
 - Should sync's storage count separately from sharing's, or share one number? The code reads `sync.storage_bytes` (separate), so either answer is a change to CoCalc's limits, not to this server.
 - *Answered* (the coordinator, Oct 19): try it on dev.sagebrush.space, restricted to `SYNC_ACCOUNTS` (§11).
 
-**Agreed with the coordinator-board (Oct 19):**
-- the coordinator-board owns `sync-reduce.ts`, its JSON test vectors (loaded by both sides) and `web/workspace/sync-client.ts`, with fixtures this server replays in Miniflare.
+**Agreed with the board agent (Oct 19):**
+- the board agent owns `sync-reduce.ts`, its JSON test vectors (loaded by both sides) and `web/workspace/sync-client.ts`, with fixtures this server replays in Miniflare.
 - `ref`, `fid` and `base` are added to `Op`.
 - Journal patches (`meta.journal`) are ordinary patches.
 - A board's snapshot is its JSON; a notebook's is its document without outputs.
 - The device's versions stay local (§3).
 
-**Still open with the coordinator-board:**
+**Still open with the board agent:**
 - the `Env` fields (§5.2);
 - `meta.blob` for large patches;
 - who sends snapshots, and when;

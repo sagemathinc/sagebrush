@@ -29,7 +29,6 @@ from the following separate results (natural logarithms).
   multiple h*R* is strictly below twice that lower bound.
 """
 
-import math
 import re
 
 PROVEN_HYPOTHESES = frozenset({"GRH"})
@@ -47,8 +46,10 @@ MILLER_DISCHARGE_LIMIT = 2 ** 128
 def miller_proves_prime(n):
     """Whether Miller's test proves n prime under ERH: no witness among the
     bases 2 through 2 ln(n)^2 (Bach, Math. Comp. 55 (1990), Theorem 3; see
-    ERH_THEOREM). The bound is taken one past its float floor, so a rounding
-    error can only add a base. A composite n gives False.
+    ERH_THEOREM). The test is the engine's (is_prime_proven, with miller_bound),
+    the one the primality proofs and maximal orders share, within the session's
+    work allowance: past it, or for a composite n, the answer is False, and an
+    assumption that n is prime stays.
 
     EXAMPLES::
 
@@ -65,36 +66,48 @@ def miller_proves_prime(n):
         return False
     r = _MILLER_PROVEN.get(n)
     if r is None:
-        d, s = n - 1, 0
-        while d % 2 == 0:
-            d //= 2
-            s += 1
-        r = True
-        for a in range(2, min(int(2 * math.log(n) ** 2) + 1, n - 1) + 1):
-            x = pow(a, d, n)
-            if x == 1 or x == n - 1:
-                continue
-            for _ in range(s - 1):
-                x = x * x % n
-                if x == n - 1:
-                    break
-            else:
-                r = False
-                break
+        from _sagebrush_lib._engine import call
+        try:
+            r = bool(call("is_prime_proven", n=hex(n)[2:]))
+        except (MemoryError, RuntimeError):
+            # (the allowance refused the work: not proven here, and not cached, as a larger allowance may prove it)
+            return False
         _MILLER_PROVEN[n] = r
     return r
 
 
 def unproven(assumes):
     """Return the outstanding assumptions in engine order: not those ERH
-    proves, GRH itself and a probable prime below MILLER_DISCHARGE_LIMIT that
-    Miller's test to Bach's bound proves prime (miller_proves_prime)."""
+    proves, GRH itself and, with no finite work limit in the session, a
+    probable prime below MILLER_DISCHARGE_LIMIT that Miller's test to Bach's
+    bound proves prime (miller_proves_prime).  (Under a finite limit the
+    engine's own proof within it, a maximal order's, is the answer: a fresh
+    allowance here would spend the limit twice.)"""
+    import _limits
+    discharge = _limits.finalize()["poly.work"] == float("inf")
     out = []
     for a in assumes:
         if a in PROVEN_HYPOTHESES:
             continue
         m = _PROBABLE_PRIME.fullmatch(a)
-        if m and int(m.group(1)) < MILLER_DISCHARGE_LIMIT and miller_proves_prime(int(m.group(1))):
+        if discharge and m and int(m.group(1)) < MILLER_DISCHARGE_LIMIT and miller_proves_prime(int(m.group(1))):
             continue
         out.append(a)
     return out
+
+
+def miller_bound(n):
+    """Return the inclusive last base for Miller's test on positive n.
+
+    Under GRH (see ERH_THEOREM), every composite n has a Miller-Rabin
+    witness at most 2 ln(n)^2. Testing every base from 2 through the exact
+    floor of 2 ln(n)^2, capped at n - 1, therefore suffices to prove primality.
+    E. Bach, Explicit bounds for primality testing and related problems,
+    Math. Comp. 55 (1990). The one implementation is the engine's
+    (engine/classgroup/src/nf/miller.rs), which the primality proofs share.
+    """
+    from _sagebrush_lib._engine import call
+    n = int(n)
+    if n < 1:
+        raise ValueError("miller_bound requires a positive integer")
+    return int(call("miller_bound", n=hex(n)[2:]))

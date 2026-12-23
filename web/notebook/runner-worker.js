@@ -20,7 +20,7 @@
 // Nothing asked of the runner runs in the fallback by itself: what was
 // waiting for it (a run, a question) is answered as not run, saying so, and
 // only what is asked after that, as the person runs it again, runs there
-// (astra's CORR-CAP-4).  What isn't code (the files, the libraries) is
+// (the correctness review's CORR-CAP-4).  What isn't code (the files, the libraries) is
 // given to it as it was to the runner.
 
 /** What a run waiting for the runner is told when the runner is given up. */
@@ -53,8 +53,8 @@ export function swControlled() {
 let RUNNER_FETCH;
 try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], tzIndex: null }; }
 
-/** The zone data's index (web/tzdata-chunks.mts), read by a closed grammar: the set of its zone files' paths
- * (lib/tzdata/<sha>.tzif), or null for anything else. Each bound is its own check (G-10 plan r2.3). */
+/** The zone data's index (web/tzdata-chunks.mts), read by a closed grammar: the set of its packs' paths
+ * (lib/tzdata/<sha>.tzif, each some zones' files), or null for anything else. Each bound is its own check (G-10 plan r2.3). */
 export function parseTzIndex(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > 262144) return null;
   let o;

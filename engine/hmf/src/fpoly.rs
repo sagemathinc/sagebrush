@@ -205,7 +205,7 @@ impl PairCrt {
 }
 
 /// The largest recovery this module undertakes, in bits per coefficient:
-/// a request whose proven bound needs more is refused (daybreak
+/// a request whose proven bound needs more is refused (the hardening review
 /// HARD-DDD-1), before any modular work. About 4300 pairs of places.
 pub const MAX_BITS: u64 = 1 << 18;
 
@@ -241,7 +241,7 @@ pub fn pairs_for_bits(bits: u64) -> Result<Vec<(Place, Place)>, String> {
 /// An integer upper bound for log2 of the coefficient bound of a monic
 /// polynomial of degree d whose roots have absolute value at most b under
 /// every embedding: binom(d, i) b^i <= (1 + b)^d < 2^(d bitlen(1 + b)).
-/// Exact integer arithmetic (daybreak PROOF-DDD-2).
+/// Exact integer arithmetic (the hardening review PROOF-DDD-2).
 pub fn coefficient_bits(d: usize, b: &BigInt) -> u64 {
     d as u64 * bitlen(&(b + BigInt::one()))
 }

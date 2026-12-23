@@ -54,7 +54,7 @@ check(bad === 0, `rawLiteral reads back every string, ${cases.length} of them ($
   check(rawLiteral("a\\b") === JSON.stringify("a\\b") && lit === "String.raw`" + "\\x".repeat(20) + '${"\u00e9"}`' && rawLiteral("Gr\u00f6bner") === JSON.stringify("Gr\u00f6bner"), "the shorter form: a raw template for many backslashes, JSON for a short string or a word beyond ASCII: " + lit + " " + rawLiteral("Gr\u00f6bner"));
 }
 // (long backslash-heavy texts, where the raw template is the shorter form, each ending in what a template can't hold
-// as it is: a backtick, "${", a carriage return, a trailing backslash; grader's G2 and G3)
+// as it is: a backtick, "${", a carriage return, a trailing backslash; the test review's G2 and G3)
 for (const [what, end] of [["a backtick", "`"], ['"${"', "${"], ["a carriage return", "\r"], ["a trailing backslash", "\\"], ["a backslash before a backtick", "\\`"]]) {
   const t = "\\x".repeat(20) + end;
   const lit = rawLiteral(t);

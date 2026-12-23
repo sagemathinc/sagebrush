@@ -228,7 +228,7 @@ for label, data, target, words in [
         report(False, label, "was read")
     except _sbx.SbxError as err:
         report(words in str(err), label, "refused:", err)
-# ---- Magma's sequences: one universe, exact coercions, or refused as Magma refuses (astra's CORR-695-3)
+# ---- Magma's sequences: one universe, exact coercions, or refused as Magma refuses (the correctness review's CORR-695-3)
 def seq(items):
     return _sbx.decode(_sbx.encode(items), "magma")
 for label, items in [("an integer and a string", [1, "a"]), ("a bool and an integer", [True, 1]), ("an integer and a double", [1, 2.5]), ("a rational and a double", [Fraction(1, 2), 0.5]), ("sequences of an integer and of a string", [[1], ["a"]])]:
@@ -244,7 +244,7 @@ report([str(M.Type(z)) for z in a[0]] == ["FldRatElt", "FldRatElt"] and len(a[2]
 a = seq([2.5, 0.125])
 report(all(isinstance(z, M.MReal) for z in a), "a sequence of doubles in Magma: reals")
 
-# ---- each sequence keeps its universe, an empty one's too, as Magma does (astra's CORR-695-3 at 9b49a99f)
+# ---- each sequence keeps its universe, an empty one's too, as Magma does (the correctness review's CORR-695-3 at 9b49a99f)
 U = lambda q: str(M.Universe(q))
 a = seq([[1, 2], [Fraction(1, 3)], []])
 report([U(z) for z in a] == ["Rational Field"] * 3, "[[1, 2], [1/3], []]: each inner sequence's universe the Rational Field, the empty one's too:", [U(z) for z in a])
@@ -274,7 +274,7 @@ except _sbx.SbxError as err:
     report("can't keep that universe" in str(err), "an empty float64 array into Magma: refused:", err)
 
 # ---- linear in the checked data: universes found once, bottom-up, each
-# node built once (daybreak2's HARD-9B4-1).  A depth-32 nest: at its bottom
+# node built once (the hardening review's HARD-9B4-1).  A depth-32 nest: at its bottom
 # 10^5 integers (32 lists deep, the most _check admits), beside another of one rational, so that every
 # level unifies Z with Q and the integers are coerced into Q, once each.
 import time
@@ -307,7 +307,7 @@ windows = []
 
 # (each window encloses its bounded interval, sampled before it starts and
 # after it ends: the bound's took and base are timed as before these
-# diagnostics, daybreak2's MEAS-PR151-1; test/sbx.test.ts pins it)
+# diagnostics, the hardening review's MEAS-PR151-1; test/sbx.test.ts pins it)
 def mark():
     return time.perf_counter(), _fs.cpu_times()
 
@@ -395,7 +395,7 @@ try:
 except _sbx.SbxError as err:
     report("valid universe" in str(err) and _sbx._magma_work <= 4, "[1, \"a\", 10^5 integers] refused after %d node visits:" % _sbx._magma_work, err)
 
-# ---- empty matrices: their shape and parent kept, or refused (astra's CORR-695-2)
+# ---- empty matrices: their shape and parent kept, or refused (the correctness review's CORR-695-2)
 for data in [{"t": "matrix", "ring": "QQ", "shape": [0, 3], "v": []}, {"t": "matrix", "ring": "ZZ", "shape": [3, 0], "v": []}, {"t": "array", "dtype": "int64", "shape": [0, 3], "v": []}, {"t": "array", "dtype": "float64", "shape": [0, 0], "v": []}, {"t": "array", "dtype": "float64", "shape": [2, 0], "v": []}]:
     try:
         _sbx.decode(data, "magma")

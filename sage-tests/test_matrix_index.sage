@@ -287,7 +287,7 @@ except Exception as e:
     print('B[0, 0] = 1.5; B', '!!', type(e).__name__, '')
 
 # entries are converted, not truncated: a non-integral real is refused by
-# ZZ, an integral one or an integer mod n is its integer (astra's CORR-552-1)
+# ZZ, an integral one or an integer mod n is its integer (the correctness review's CORR-552-1)
 def entries(A): return [str(x) for row in A.rows() for x in row]
 values = [('float-half', lambda: float(1.5)), ('float-negative', lambda: float(-1.5)), ('RR-half', lambda: RR(1.5)), ('RDF-half', lambda: RDF(1.5)), ('RF-half', lambda: RealField(100)(1.5)), ('QQ-half', lambda: QQ(3)/2), ('float-integral', lambda: float(2)), ('RR-integral', lambda: RR(2)), ('GF-two', lambda: GF(5)(2)), ('mod-two', lambda: Mod(2, 5))]
 for R in [ZZ, QQ]:

@@ -23,8 +23,31 @@ test("farey wrappers refuse non-integral levels and signs (Sage 10.10's errors)"
   assert.deepEqual(cli("-c", code).trim().split("\n"), [
     "NotImplementedError computation of requested space of modular symbols not defined or implemented",
     "NotImplementedError computation of requested space of modular symbols not defined or implemented",
-    "TypeError Attempt to coerce non-integral RealNumber to Integer",
-    "TypeError no conversion of this rational to integer",
+    "TypeError cannot convert non-integral float to integer",
+    "TypeError unable to coerce <class 'fractions.Fraction'> to an integer",
     "True 2",
+  ]);
+});
+
+test("farey wrappers test a real number's integrality at its own precision (Sage 10.10's errors)", () => {
+  // 1 - 2^-100 rounds to 1.0 as a double: it must still be refused.
+  const code = [
+    "from sagebrush import modsym as m",
+    "R = RealField(160)",
+    "for f, args in [(m.farey_space, (11, R(1) - R(2)**-100)), (m.farey_space, (11, RR('+infinity'))),",
+    "                (m.farey_space, (11, RR(1.5))), (m.farey_hecke, (11, -1, R(2) + R(2)**-100))]:",
+    "    try:",
+    "        f(*args)",
+    "        print('accepted')",
+    "    except Exception as e:",
+    "        print(type(e).__name__, e)",
+    "print(m.farey_space(11, RR(1))['dim'], m.farey_hecke(11, -1, R(2)))",
+  ].join("\n");
+  assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
+    "TypeError Attempt to coerce non-integral RealNumber to Integer",
+    "TypeError Attempt to coerce non-integral RealNumber to Integer",
+    "TypeError Attempt to coerce non-integral RealNumber to Integer",
+    "TypeError Attempt to coerce non-integral RealNumber to Integer",
+    "2 [[-2]]",
   ]);
 });

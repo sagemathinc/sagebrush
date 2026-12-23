@@ -92,9 +92,212 @@ def labels_of(r):
 xo = pd.DataFrame({"x": [1, 2]}, index=pd.Index([None, "a"], dtype=object))
 yo = pd.DataFrame({"y": [3, 4]}, index=pd.Index([np.nan, "b"], dtype=object))
 to = pd.DataFrame({"t": [5, 6]}, index=pd.Index([pd.NaT, "c"], dtype=object))
-case("columns-none-nan", lambda: pd.concat([xo, yo], axis=1))
-case("columns-none-nan.labels", lambda: labels_of(pd.concat([xo, yo], axis=1)))
-case("columns-none-nan-sort", lambda: labels_of(pd.concat([xo, yo], axis=1, sort=True)))
 case("columns-none-nan-inner", lambda: labels_of(pd.concat([xo, yo], axis=1, join="inner")))
 case("columns-nat-nan", lambda: labels_of(pd.concat([yo, to], axis=1)))
-case("columns-series-none-nan", lambda: pd.concat([xo["x"], yo["y"]], axis=1))
+# (indexes pandas' Index.equals finds equal, a None matching a float NaN, the first index asked: an unsorted concat
+# keeps the first and lines the values up by position, named as all of them; an inner join of equal indexes whose
+# labels differ with a repeated one refuses it, a ValueError for Series and InvalidIndexError for frames)
+O = lambda labs, name=None: pd.Index(labs, dtype=object, name=name)
+eq_rows = [("none-nan", [None], [np.nan]), ("nan-none", [np.nan], [None]), ("none-a-nan-a", [None, "a"], [np.nan, "a"]),
+           ("a-none-a-nan", ["a", None], ["a", np.nan]), ("none-1-nan-1", [None, 1], [np.nan, 1])]
+for name, left, right in eq_rows:
+    sl = pd.Series([2 + i for i in range(len(left))], index=O(left, "k"))
+    sr = pd.Series([60 + i for i in range(len(right))], index=O(right, "k"))
+    case("columns-equal-%s" % name, lambda sl=sl, sr=sr: (labels_of(pd.concat([sl, sr], axis=1)), pd.concat([sl, sr], axis=1).to_numpy().tolist()))
+    case("columns-equal-%s-inner" % name, lambda sl=sl, sr=sr: (labels_of(pd.concat([sl, sr], axis=1, join="inner")), pd.concat([sl, sr], axis=1, join="inner").to_numpy().tolist()))
+    fl = pd.DataFrame([[2 + i for i in range(len(left))]], columns=O(left))
+    fr = pd.DataFrame([[60 + i for i in range(len(right))]], columns=O(right))
+    case("rows-equal-columns-%s" % name, lambda fl=fl, fr=fr: (pd.concat([fl, fr]).columns.tolist(), pd.concat([fl, fr]).to_numpy().tolist()))
+case("columns-equal-names-differ", lambda: pd.concat([pd.Series([1, 2], index=O([None, "a"], "x")), pd.Series([3, 4], index=O([np.nan, "a"], "y"))], axis=1).index.name)
+case("columns-equal-complex-nan-left", lambda: (lambda r: (r.index.tolist(), r.to_numpy().tolist()))(pd.concat([pd.Series([1, 2], index=O([complex(0, np.nan), 1])), pd.Series([3, 4], index=O([None, 1]))], axis=1, join="inner")))
+
+
+def refusal(f):
+    try:
+        r = f()
+        return labels_of(r), r.to_numpy().tolist()
+    except Exception as ex:
+        return type(ex).__name__
+
+
+for join in ("inner", "outer"):
+    case("columns-equal-repeated-frames-%s" % join, lambda join=join: refusal(lambda: pd.concat(
+        [pd.DataFrame({"x": [2, 7, 5]}, index=O([None, "a", "a"])), pd.DataFrame({"y": [60, 3, 9]}, index=O([np.nan, "a", "a"]))], axis=1, join=join)))
+    case("columns-equal-repeated-series-%s" % join, lambda join=join: refusal(lambda: pd.concat(
+        [pd.Series([2, 7], index=O([None, None])), pd.Series([60, 3], index=O([np.nan, np.nan]))], axis=1, join=join)))
+case("columns-same-unhashable-inner", lambda: (lambda x: pd.concat([x, x], axis=1, join="inner").to_numpy().tolist())(pd.Series([1, 2], index=O([[1], [2]]))))
+
+
+# (issue #19254: concat side by side of pieces that all have a DatetimeIndex, as pandas 3's union of times: each label
+# as often as the index that has it most, sorted (NaT last) unless sort=False is given, and when sort=True even for
+# equal indexes; an empty index adds nothing to the union but empties an inner join; a piece whose index is the
+# result's keeps its rows by position; an inner join with a repeated label, or a repeated label to reindex, is
+# refused: ValueError for Series, InvalidIndexError for frames)
+def times_concat(shapes, frames=False, **kw):
+    def piece(i, x):
+        idx = pd.DatetimeIndex(x) if x else pd.DatetimeIndex([])
+        vals = [float(10 * (i + 1) + k) for k in range(len(x))]
+        return pd.DataFrame({"x%d" % i: vals}, index=idx) if frames else pd.Series(vals, index=idx, name="s%d" % i)
+
+    def run():
+        try:
+            r = pd.concat([piece(i, x) for i, x in enumerate(shapes)], axis=1, **kw)
+        except Exception as ex:
+            return type(ex).__name__
+        return [str(v) for v in r.index.tolist()], r.to_numpy().tolist()
+    return run
+
+
+TU, TT, NT, TW = "2024-01-02", "2024-01-01", None, "2024-01-03"
+for name, shapes, kw in [
+        ("unsorted", [[TU, TT], [TT]], {}), ("unsorted-sort-false", [[TU, TT], [TT]], {"sort": False}),
+        ("unsorted-sort-true", [[TU, TT], [TT]], {"sort": True}), ("nat-twice-once", [[NT, NT], [NT]], {}),
+        ("nat-once-twice", [[NT], [NT, NT]], {}), ("t-twice-once", [[TT, TT], [TT]], {}),
+        ("nat-last", [[NT, TT], [TT, NT]], {}), ("equal-unsorted", [[TU, TT], [TU, TT]], {}),
+        ("equal-sort-true", [[TU, TT], [TU, TT]], {"sort": True}), ("equal-and-empty", [[TU, TT], [TU, TT], []], {}),
+        ("repeats-and-empty", [[TT, NT, NT], []], {}), ("t-twice-and-empty", [[TT, TT], []], {}),
+        ("empty-sort-true", [[TU, TT], []], {"sort": True}), ("inner-nat-twice-once", [[NT, NT], [NT]], {"join": "inner"}),
+        ("inner-empty", [[TU, TT], []], {"join": "inner"}), ("inner-empty-repeats", [[], [NT, NT]], {"join": "inner"}),
+        ("reindex-repeats", [[NT, NT], [TT]], {}), ("reindex-repeats-sorted", [[NT, TT, NT], [TT]], {}),
+        ("repeats-in-place", [[NT, TT, NT], [TT]], {"sort": False}), ("repeats-sort-true-empty", [[NT, TT, NT], []], {"sort": True})]:
+    case("times-%s" % name, times_concat(shapes, **kw))
+    case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))
+# (the union is pandas' Index.union of each index in turn: where the next repeats a label, each label together as
+# often as the side that has it most, in order of first appearance; with sort not given, unsorted where each
+# non-empty index next to a non-empty one is increasing and ends at or before the next one starts and the last index
+# is increasing (an empty index between two others breaks the chain, NaT is in no order), else each union in turn
+# sorted, but for an equal or empty operand; a frame without columns is checked for repeats too; verify_integrity's
+# columns come first)
+for name, shapes, kw in [
+        ("grouped-repeat-sort-false", [[TT, TU], [TT, TT, TU]], {"sort": False}),
+        ("interleaved-repeat-sort-false", [[TT, TU], [TT, TU, TT]], {"sort": False}),
+        ("equal-third-sort-false", [[TT, TU, TT], [TT], [TT, TU, TT]], {"sort": False}),
+        ("empty-between", [[TU, TT], [], [TT]], {}), ("empty-between-new", [[TU, TT], [], ["2024-01-03"]], {}),
+        ("empty-last", [[TU, TT], [TT], []], {}), ("empty-first", [[], [TU, TT], [TT]], {}),
+        ("empty-between-nat", [[TU, TT], [], [NT]], {}), ("nat-empty-between", [[NT], [], [TU, TT]], {}),
+        ("nat-empty-between-later", [[NT], [], [TT]], {}), ("empty-between-repeats", [[TT, TU, TT], [], [TU, TT]], {}),
+        ("empty-between-out-of-order", [[TW], [], [TW], [TT]], {}), ("empty-after-out-of-order", [[TW], [TW], [], [TT]], {}),
+        ("empty-around-unsorted", [[TW], [], [TU, TT], []], {})]:
+    case("times-%s" % name, times_concat(shapes, **kw))
+    case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))
+
+
+def _no_columns_repeats():
+    try:
+        r = pd.concat([pd.DataFrame(index=pd.DatetimeIndex([TT, TT])), pd.DataFrame({"y": [20.0, 21.0]}, index=pd.DatetimeIndex([TT, TU]))], axis=1)
+        return [str(v) for v in r.index], r.to_numpy().tolist()
+    except Exception as ex:
+        return type(ex).__name__
+
+
+def _integrity_first():
+    try:
+        pd.concat([pd.DataFrame({"x": [1, 2]}, index=pd.DatetimeIndex([TT, TT])), pd.DataFrame({"x": [3]}, index=pd.DatetimeIndex([TU]))],
+                  axis=1, join="inner", verify_integrity=True)
+        return "joined"
+    except Exception as ex:
+        return type(ex).__name__, str(ex).split(":")[0]
+
+
+case("times-no-columns-repeats", _no_columns_repeats)
+case("times-integrity-before-rows", _integrity_first)
+# (a sorted concat of indexes pandas' Index.equals finds equal (None against a float NaN), where the sort leaves the
+# first index's order: pandas reindexes no piece whose index equals the sorted one, so the values stay by position)
+def sorted_pair(a, b):
+    def run():
+        r = pd.concat([pd.Series([2.0 + i for i in range(len(a))], index=a), pd.Series([60.0 + i for i in range(len(b))], index=b)],
+                      axis=1, sort=True)
+        return [(type(v).__name__, v) for v in r.index], r.to_numpy().tolist()
+    return run
+
+
+case("sorted-equal-none-nan", sorted_pair([None], [np.nan]))
+case("sorted-equal-object-none-nan", sorted_pair(O([None]), O([np.nan])))
+case("sorted-equal-object-nan-none", sorted_pair(O([np.nan]), O([None])))
+case("sorted-equal-a-none-a-nan", sorted_pair(O(["a", None]), O(["a", np.nan])))
+case("sorted-equal-1-none-1-nan", sorted_pair(O([1, None]), O([1, np.nan])))
+case("sorted-equal-frames-columns", lambda: pd.concat([pd.DataFrame([[1, 2]], columns=O(["a", None])),
+                                                       pd.DataFrame([[3, 4]], columns=O(["a", np.nan]))], sort=True).to_numpy().tolist())
+# (the same check on numbers: [1, nan] inferred float against object [1, None])
+case("sorted-equal-float-object", lambda: (lambda r: (r.index.tolist(), r.to_numpy().tolist()))(
+    pd.concat([pd.Series([1, 2], index=[1, np.nan]), pd.Series([3, 4], index=O([1, None]))], axis=1, sort=True)))
+case("sorted-equal-float-object-inner", lambda: (lambda r: (r.index.tolist(), r.to_numpy().tolist()))(
+    pd.concat([pd.Series([1, 2], index=[1, np.nan]), pd.Series([3, 4], index=O([1, None]))], axis=1, sort=True, join="inner")))
+case("sorted-equal-float-object-axis0", lambda: pd.concat([pd.DataFrame([[1, 2]], columns=[1, np.nan]),
+                                                          pd.DataFrame([[3, 4]], columns=O([1, None]))], sort=True).to_numpy().tolist())
+# (float64 indexes with NaN labels, as lists with None or NaN make them: a NaN matches a NaN in an inner join and is
+# one label in an outer one, on both axes and with any sort; pandas' intersection keeps the indexes' common dtype,
+# float64 for integers with floats and object for numbers with an object or str index)
+def nan_pair(a, b, axis=1, **kw):
+    def run():
+        if axis == 1:
+            r = pd.concat([pd.Series([10.0 + k for k in range(len(a))], index=a),
+                           pd.Series([20.0 + k for k in range(len(b))], index=b)], axis=1, **kw)
+            return [str(v) for v in r.index], str(r.index.dtype), r.to_numpy().tolist()
+        r = pd.concat([pd.DataFrame([[10.0 + k for k in range(len(a))]], columns=a),
+                       pd.DataFrame([[20.0 + k for k in range(len(b))]], columns=b)], **kw)
+        return [str(v) for v in r.columns], str(r.columns.dtype), r.to_numpy().tolist() if r.shape[1] else r.shape
+    return run
+
+
+for name, a, b, kw in [
+        ("nan-inner", [np.nan, 1], [1, np.nan], {"join": "inner"}),
+        ("nan-inner-sort", [np.nan, 1], [1, np.nan], {"join": "inner", "sort": True}),
+        ("nan-equal-inner-sort", [np.nan, 1], [np.nan, 1], {"join": "inner", "sort": True}),
+        ("none-nan-inner", [None, 1], [1, np.nan], {"join": "inner"}),
+        ("nan-only-inner", [np.nan, 1], [np.nan], {"join": "inner"}),
+        ("nan-outer", [1, np.nan], [2, None], {}), ("nan-outer-sort", [np.nan, 1], [2, None], {"sort": True}),
+        ("nan-numbers-inner", [1, 2], [np.nan, 1], {"join": "inner"}),
+        ("nan-str-inner", [np.nan, 1], [None, "a"], {"join": "inner"}),
+        ("numbers-none-inner", [1, 2], [None], {"join": "inner"})]:
+    case("float-%s" % name, nan_pair(a, b, **kw))
+    case("float-%s-axis0" % name, nan_pair(a, b, axis=0, **kw))
+
+
+# (pandas' intersection of each index in turn, its equal-index shortcut keeping the result (None against a NaN too)
+# and its dtype; NaN labels matched as its hash tables do: every Python float NaN one label, any other NaN object
+# only itself, None only None; a piece whose index equals the joined one kept by position; an object index sorted
+# as numpy's argsort leaves a NaN; a NaT column found by the sort's lookup)
+O = lambda v: pd.Index(v, dtype=object)
+
+
+def side(*ixs, join="inner", sort=False, axis=1):
+    def run():
+        if axis == 1:
+            r = pd.concat([pd.Series([10.0 * (k + 1) + i for i in range(len(x))], index=x) for k, x in enumerate(ixs)],
+                          axis=1, join=join, sort=sort)
+            ix = r.index
+        else:
+            r = pd.concat([pd.DataFrame([[10.0 * (k + 1) + i for i in range(len(x))]], columns=x) for k, x in enumerate(ixs)],
+                          join=join, sort=sort)
+            ix = r.columns
+        return [str(v) for v in ix], str(ix.dtype), r.to_numpy().tolist() if r.shape[0] and r.shape[1] else r.shape
+    return run
+
+
+for name, ixs, kw in [
+        ("float32-nans", (O([np.float32("nan"), 1]), O([np.float32("nan"), 2])), {}),
+        ("float64-nan-objects", (O([np.float64("nan"), 1]), O([np.float64("nan"), 2])), {}),
+        ("three-way-none-nan", (O([None]), O([np.nan]), O([None, 1])), {}),
+        ("three-way-none-nan-sort", (O([None]), O([np.nan]), O([None, 1])), {"sort": True}),
+        ("none-nan-with-float-nan", (O([None, np.nan]), [np.nan]), {"join": "outer"}),
+        ("equal-object-sorted", (O([None, np.nan, 1]), O([1, np.nan, None])), {"sort": True}),
+        ("empty-float-intersection", ([np.nan], [1.5]), {}), ("object-nan-intersection", (O([np.nan, 1]), O([np.nan, 2])), {}),
+        ("str-nan-intersection", ([np.nan, "a"], [np.nan, "b"]), {}),
+        ("equal-sorted-keeps-dtype", ([np.nan, 1], O([np.nan, 1])), {"sort": True}),
+        ("object-argsort", (O([2, 1, np.nan]), O([2, 1, np.nan])), {"sort": True}),
+        ("object-argsort-nan-first", ([np.nan, 1], O([np.nan, 1, 2])), {"sort": True})]:
+    case("missing-%s" % name, side(*ixs, **kw))
+    case("missing-%s-axis0" % name, side(*ixs, axis=0, **kw))
+nat_columns = pd.DataFrame([[10, 11]], columns=pd.to_datetime([None, "2024-01-01"]))
+case("nat-columns-sorted", lambda: pd.concat([nat_columns], sort=True).to_numpy().tolist())
+case("nat-columns-sorted-inner", lambda: pd.concat([nat_columns], sort=True, join="inner").to_numpy().tolist())
+# (equal object indexes sorted: the union is the first index, dtype and all; numpy's argsort partitions labels past
+# 16, so the sorted order of more shared labels isn't an insertion sort's)
+for name, ixs, kw in [
+        ("equal-object-outer-sorted", (O([np.nan, 2, 1]), O([np.nan, 2, 1])), {"sort": True, "join": "outer"}),
+        ("object-argsort-17", (O([17, np.nan] + list(range(16, 0, -1)) + ["a"]), O([17, np.nan] + list(range(16, 0, -1)) + ["b"])),
+         {"sort": True}),
+        ("object-argsort-32", (O([32, np.nan] + list(range(31, 0, -1))), O([32, np.nan] + list(range(31, 0, -1)))), {"sort": True})]:
+    case("missing-%s" % name, side(*ixs, **kw))
+    case("missing-%s-axis0" % name, side(*ixs, axis=0, **kw))

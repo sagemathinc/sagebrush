@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 // the real harness that, on request, fail a test with a known error, exit
 // nonzero or write to stderr after printing every record. A known
 // difference passes only as exactly its recorded line, and a child's run
-// counts only if it exits 0 with nothing on stderr (astra's TEST-DB4-1, -2).
+// counts only if it exits 0 with nothing on stderr (the correctness review's TEST-DB4-1, -2).
 const repo = join(__dirname, "..", "..");
 const top = mkdtempSync(join(tmpdir(), "sb-pypi-runner-"));
 const tests = join(top, "tests"), packages = join(top, "packages"), up = join(tests, "demo", "upstream");
@@ -202,7 +202,7 @@ test("pypi-tests/run.py --fetch: the pinned files from the pinned archive, a mem
 
 // A package whose suite another per-PR runner gates (SOURCE.json's "gate", README.md "Two exceptions", mpmath's
 // is bench/mpmath): the default run checks its pinned files and skips its suite, and a tampered pinned file, a
-// wrong pinned sha or a malformed gate still fails the run (grader's G3 and G1 on #927); named, its suite runs.
+// wrong pinned sha or a malformed gate still fails the run (the test review's G3 and G1 on #927); named, its suite runs.
 function setGate(gate: unknown) {
   const p = join(tests, "demo", "SOURCE.json"), src = JSON.parse(readFileSync(p, "utf8"));
   if (gate === undefined) delete src.gate;
@@ -254,7 +254,7 @@ test("pypi-tests/run.py: a gated package's pinned files are still checked, and a
 });
 
 // A known difference whose message is empty: the harness's record has no trailing space ("FAIL AttributeError",
-// not "FAIL AttributeError: "), and run.py compares it the same way, so it passes as known (grader's H1 on #927).
+// not "FAIL AttributeError: "), and run.py compares it the same way, so it passes as known (the test review's H1 on #927).
 test("pypi-tests/run.py: a known difference with an empty message passes as exactly its record (#927)", () => {
   writeFileSync(expected, cleanExpected);
   known("");

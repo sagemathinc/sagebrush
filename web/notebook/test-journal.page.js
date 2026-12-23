@@ -76,7 +76,7 @@ async function persisted(w, hdb, id) {
   return { codes: codes(rec), hashOk: rec.hash === (await N.docHash(rec)), jOk: rec.j === js.J, intents: js.intents.length, rec, js };
 }
 const pause = async (st) => { st.history.refused("refused-for-the-test"); await st.history.rebuilding; };
-// (the outputs-only save that takes the record to revision 2 at its first load (astra's repro))
+// (the outputs-only save that takes the record to revision 2 at its first load (the correctness review's repro))
 async function outputsOnly(st, d) {
   const out = await st.save({ ...d, cells: d.cells.map((c) => ({ ...c, outputs: [{ text: "o" }] })), baseRev: d.rev });
   return { ...d, cells: d.cells.map((c) => ({ ...c, outputs: [{ text: "o" }] })), rev: out.rev };
@@ -128,6 +128,58 @@ async function saves() {
   hdb.close();
 }
 
+// (heldFor: a writer's save made by a caller holding the workspace's lock (the workspace's own verbs, inside lockedFor), with
+// another tab's exclusive request (Empty Trash) waiting behind it: its T1 and T2 written without asking for the lock again,
+// which would wait behind that request.  heldFor alone says so, the save given no `lockHeld` (#21705), and both stores are
+// needed: with the document's store alone its T1 waits, with its patches alone its T2 does, and with neither the save
+// waits, each until the hold ends; and heldFor lets go of the stores when it's done: the next save on them, given none,
+// waits as any other)
+async function heldForSave() {
+  const { w, hdb } = await active();
+  const LOCK = "sagebrush-workspace", race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r("timeout"), ms))]);
+  const made = {};
+  for (const k of ["both", "store", "patches", "neither"]) {
+    const { id, st } = await loadNew(w, hdb, [["a", "1"]]);
+    made[k] = { id, st, rec: await rawGet(w.main, "notebooks", id), rows: (await histRows(hdb, id)).length };
+  }
+  const save = ({ st, rec }) => st.save({ ...rec, cells: [{ id: "a", code: "held" }], baseRev: rec.rev });
+  // (what is on disk now: whether the save's T1 (its version) and its T2 (the record) are written)
+  const wrote = async ({ id, rows }) => ({ t1: (await histRows(hdb, id)).length > rows, t2: (await rawGet(w.main, "notebooks", id)).cells[0].code === "held" });
+  const outs = {}, at = {}, saves = {};
+  await navigator.locks.request(LOCK, { mode: "shared" }, async () => {
+    void navigator.locks.request(LOCK, { mode: "exclusive" }, () => {});
+    await sleep(20);
+    const { both, store, patches, neither } = made;
+    outs.both = await race((saves.both = W.heldFor([both.st, both.st.patches], () => save(both))), 5000);
+    saves.store = W.heldFor([store.st], () => save(store));
+    saves.patches = W.heldFor([patches.st.patches], () => save(patches));
+    saves.neither = save(neither);
+    for (const k of ["store", "patches", "neither"]) outs[k] = await race(saves[k], 300);
+    // (the patches' T1 isn't blocked: given as long as a slow machine needs)
+    for (let i = 0; i < 100 && !(await wrote(patches)).t1; i++) await sleep(50);
+    for (const k of Object.keys(made)) at[k] = await wrote(made[k]);
+    // (the same stores again, heldFor over)
+    const rec = await rawGet(w.main, "notebooks", both.id);
+    saves.after = both.st.save({ ...rec, cells: [{ id: "a", code: "after" }], baseRev: rec.rev });
+    outs.after = await race(saves.after, 300);
+    at.after = (await rawGet(w.main, "notebooks", both.id)).j;
+  });
+  const told = (k) => J({ out: outs[k] === "timeout" ? "timeout" : !!outs[k]?.saved, ...at[k] });
+  check(!!outs.both?.saved && at.both.t1 && at.both.t2, "heldFor: a save inside the caller's hold of the workspace lock, an exclusive request waiting: T1 and T2 written: " + told("both"));
+  check(outs.store === "timeout" && !at.store.t1 && !at.store.t2, "…the store held without its patches: the save waits at its T1, nothing written: " + told("store"));
+  check(outs.patches === "timeout" && at.patches.t1 && !at.patches.t2, "…the patches held without the store: T1 written, the save waits at its T2: " + told("patches"));
+  check(outs.neither === "timeout" && !at.neither.t1 && !at.neither.t2, "…neither held: the save waits, nothing written: " + told("neither"));
+  check(outs.after === "timeout" && at.after === 2, "…heldFor over, the next save on the same stores waits too, nothing of it written: " + J({ out: outs.after === "timeout" ? "timeout" : !!outs.after?.saved, j: at.after }));
+  // (the hold ended: every save finishes, its history and its record consistent)
+  for (const [k, { id, st }] of Object.entries(made)) {
+    const out = await race(k === "both" ? saves.after : saves[k], 10000), code = k === "both" ? "after" : "held", j = k === "both" ? 3 : 2;
+    await st.settle();
+    const p = await persisted(w, hdb, id);
+    check(!!out?.saved && p.rec.cells[0].code === code && p.rec.j === j && p.jOk && p.hashOk && p.intents === 0, `…once the hold has ended (${k}): saved, the history and the record consistent at j ${j}: ` + J({ saved: !!out?.saved, j: p.rec.j, jOk: p.jOk, hashOk: p.hashOk, intents: p.intents }));
+  }
+  await close(...Object.values(made).map((m) => m.st), w);
+  hdb.close();
+}
 async function replayModel() {
   // design r4 §3.1's replay, pure: the traces of §5
   const it = (j, srev, value) => ({ j, srev, value });
@@ -174,7 +226,7 @@ async function traces(paused) {
     await close(st);
     await check2(id, J([["a", "A"]]), "stamped", "repeated stale saves");
   }
-  // an isolated interrupted save: the whole B written (astra's 1c)
+  // an isolated interrupted save: the whole B written (the correctness review's 1c)
   {
     const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
     if (paused) await pause(st);
@@ -282,7 +334,7 @@ async function atCapacity() {
 }
 
 async function noIntentProducers() {
-  // after an interrupted save X, every producer of history rows that isn't a save decides nothing (daybreak3)
+  // after an interrupted save X, every producer of history rows that isn't a save decides nothing (the hardening review)
   const { w, hdb } = await active();
   const make = async () => { const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]); await t1Only(st, { ...d, cells: [{ id: "a", code: "X" }], baseRev: d.rev }); return { id, st, d }; };
   // an execution-journal patch
@@ -450,7 +502,7 @@ async function budgetsAndDrop() {
 
 async function backlogFull() {
   // the bounded backlog full (entries, then bytes): a journal save neither hangs nor loses T1/T2's agreement
-  // (daybreak3's LIMIT-208-DAYBREAK3-1): its patch refused at once, its intent written alone
+  // (the hardening review's LIMIT-208, item 1): its patch refused at once, its intent written alone
   const { w, hdb } = await active();
   for (const which of ["entries", "bytes"]) {
     const { id, st, d } = await loadNew(w, hdb, [["a", "1"]]);
@@ -467,8 +519,8 @@ async function backlogFull() {
 }
 
 async function fencedWrites() {
-  // a journal write under the workspace's lock, the fence read in its own transaction (daybreak3's
-  // CORR-208-DAYBREAK3-2): the fence changed after the workspace's word refuses it, and nothing changes
+  // a journal write under the workspace's lock, the fence read in its own transaction (the hardening review's
+  // CORR-208, item 2): the fence changed after the workspace's word refuses it, and nothing changes
   const { w, hdb } = await active();
   const was = await fenceRow(hdb);
   const moveFence = () => { W.JOURNAL_TX_HOOK.beforeTx = async () => { W.JOURNAL_TX_HOOK.beforeTx = undefined; await rawPut(hdb, "history", { ...was, fence: { ...was.fence, generation: was.fence.generation + 1 } }); }; };
@@ -488,7 +540,7 @@ async function fencedWrites() {
 }
 
 async function dropRefused() {
-  // a drop whose journal rows can't be dropped (daybreak3's CORR-208-DAYBREAK3-3): it ends at once, refused, and
+  // a drop whose journal rows can't be dropped (the hardening review's CORR-208, item 3): it ends at once, refused, and
   // nothing of it is done
   const { w, hdb } = await active();
   const { id, st } = await loadNew(w, hdb, [["a", "1"]]);
@@ -644,7 +696,7 @@ async function noWebLocks() {
 
 
 async function lockOrderings() {
-  // astra's three orderings, with real Web Locks and IndexedDB
+  // the correctness review's three orderings, with real Web Locks and IndexedDB
   const { w, hdb } = await active();
   // CORR-215-1: the same store reattached at a takeover (the page's switchJournal) keeps its lock and saves
   {
@@ -774,7 +826,7 @@ async function kindLaw() {
 }
 
 // (the notebook page's own functions, the ones index.html runs (web/page/session.ts), with what they use given to them:
-// startHistory and takeOver (astra's CORR-215-4, board's C))
+// startHistory and takeOver (the correctness review's CORR-215-4, board's C))
 async function pageFunctions(deps) {
   const { startHistory, takeOver } = G.pageSession(deps);
   return { startHistory, takeOver };
@@ -800,7 +852,7 @@ async function pageStartHistory() {
 }
 
 async function viewerHistoryWrites() {
-  // daybreak3: a read-only store's TimeTravel can't be cleared or dropped (the storage refuses, whatever the page does);
+  // the hardening review: a read-only store's TimeTravel can't be cleared or dropped (the storage refuses, whatever the page does);
   // the writer's can
   const { w, hdb } = await active();
   const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
@@ -838,7 +890,7 @@ async function takeoverFails() {
 
 
 async function takeoverFailsInRecovery() {
-  // astra's CORR-215-5: a reload that fails during recovery leaves the store writing nothing (no save, no version) at
+  // the correctness review's CORR-215-5: a reload that fails during recovery leaves the store writing nothing (no save, no version) at
   // once, before any release; and the page's takeOver then lets the lock go to the next tab
   const { w, hdb } = await active();
   const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
@@ -864,7 +916,7 @@ async function takeoverFailsInRecovery() {
 
 
 async function releaseWaitsForLoad() {
-  // astra's CORR-215-5: a release while the load's recovery is still writing lets go only once those writes are done
+  // the correctness review's CORR-215-5: a release while the load's recovery is still writing lets go only once those writes are done
   const { w, hdb } = await active();
   const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
   await t1Only(st, { ...d, cells: [{ id: "a", code: "B" }], baseRev: d.rev });
@@ -886,7 +938,7 @@ async function releaseWaitsForLoad() {
 
 async function lifetimeP1P2() {
   const { w, hdb } = await active();
-  // daybreak3's P2: while a load's recovery is pending, an ordinary save, a TimeTravel clear and a drop are refused, and
+  // the hardening review's P2: while a load's recovery is pending, an ordinary save, a TimeTravel clear and a drop are refused, and
   // a recovery that then fails leaves the notebook, its versions and its journal rows byte for byte as they were
   {
     const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
@@ -906,7 +958,7 @@ async function lifetimeP1P2() {
     check(/failed recovery/.test(l) && said === "not saved: this notebook is open for editing in another tab of this browser" && /open for editing/.test(c) && /open for editing/.test(dr) && J(await rawGet(w.main, "notebooks", id)) === rec0 && J(await histRows(hdb, id)) === rows0 && J(await syncRows(hdb)) === sync0, "P2: during a pending recovery a save, a clear and a drop are refused; the recovery then fails: the notebook, its versions and journal rows byte for byte unchanged: " + J({ said: said.slice(0, 20), c: c.slice(0, 20), dr: dr.slice(0, 20) }));
     await close(v);
   }
-  // astra's P1: one drain for every unlock: a save of the load's own (a new notebook's first) finishing while the store
+  // the correctness review's P1: one drain for every unlock: a save of the load's own (a new notebook's first) finishing while the store
   // is released and its load is still pending doesn't let the lock go; the next store gets it only after the load
   {
     const id = newId(), v = store(w, hdb, id, doc([["a", "first"]])), recover = v.recover.bind(v);
@@ -937,7 +989,7 @@ async function lifetimeP1P2() {
 
 
 async function clearCheckedAtItsTurn() {
-  // daybreak3's P2: a TimeTravel clear asked for by the writer, queued, and the store released before its turn: refused at
+  // the hardening review's P2: a TimeTravel clear asked for by the writer, queued, and the store released before its turn: refused at
   // its turn, nothing deleted
   const { w, hdb } = await active();
   const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
@@ -962,7 +1014,7 @@ async function clearCheckedAtItsTurn() {
 
 
 async function reloadFails() {
-  // astra's CORR-215-5: a writer already loaded that loads again: not ready while that recovery runs, and a recovery that
+  // the correctness review's CORR-215-5: a writer already loaded that loads again: not ready while that recovery runs, and a recovery that
   // fails leaves it writing nothing more
   const { w, hdb } = await active();
   const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
@@ -1224,7 +1276,7 @@ async function lifetimeWithMarks() {
 
 
 async function clearAgainstTheProof() {
-  // astra's CORR-229-1: a TimeTravel clear deletes the versions a mark's proof rests on.  It waits for a save between
+  // the correctness review's CORR-229-1: a TimeTravel clear deletes the versions a mark's proof rests on.  It waits for a save between
   // its proof and its T2, marks the record before it deletes anything, and so, whatever its re-record does, the record
   // is never unmarked without a version holding its value: before reopening and after
   const { w, hdb } = await active();
@@ -1333,7 +1385,7 @@ async function clearAgainstTheProof() {
 
 
 async function reloadDuringClear() {
-  // astra's CORR-229-2: a reload while a clear has marked the record and not yet deleted: the reload's recovery waits for
+  // the correctness review's CORR-229-2: a reload while a clear has marked the record and not yet deleted: the reload's recovery waits for
   // the clear (now refused at its turn, nothing deleted), and the record is never left unmarked without its value as
   // the history's head; the same for a drop
   const { w, hdb } = await active();
@@ -1457,7 +1509,7 @@ async function syncStartAtomic() {
 
 async function syncDebt() {
   // r9 §3.8 at its bound: the version refused for room (sync's debt), the save kept (intent, marked); an ack frees the
-  // room and the history resumes (astra's pin 3): the next save is a version with its l row, unmarked
+  // room and the history resumes (the correctness review's pin 3): the next save is a version with its l row, unmarked
   const { w, hdb } = await active();
   await synced(async () => {
     const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
@@ -1682,7 +1734,7 @@ async function syncPausedRemote() {
 }
 
 async function syncRotation() {
-  // astra's pin 2: a rotation keeps the old client's rows addressable by its generation and id; marks and acks of one
+  // the correctness review's pin 2: a rotation keeps the old client's rows addressable by its generation and id; marks and acks of one
   // client never touch another's, and acks are idempotent
   const { w, hdb } = await active();
   await synced(async () => {
@@ -1708,7 +1760,7 @@ async function syncRotation() {
 
 
 async function syncIdentity() {
-  // astra's CORR-2C2-1: once a notebook's history key is its synced one (<id>:s1), every journal row stays the notebook's
+  // the correctness review's CORR-2C2-1: once a notebook's history key is its synced one (<id>:s1), every journal row stays the notebook's
   // own: one registry, one rising J, its intents pruned; an intent-only save (unchanged, or paused) recovered after a
   // crash before its T2
   const { w, hdb } = await active();
@@ -1743,7 +1795,7 @@ async function syncIdentity() {
 }
 
 async function syncGrantDuringLoad() {
-  // astra's CORR-2C2-2: B loads read-only while A holds the lock; A starts the synced history (and, the second time,
+  // the correctness review's CORR-2C2-2: B loads read-only while A holds the lock; A starts the synced history (and, the second time,
   // rotates its client) and lets go while B's first load still reads; B, granted then, takes the persisted key and
   // the current client, and its first edit is one l row of that client
   const { w, hdb } = await active();
@@ -1783,7 +1835,7 @@ async function syncGrantDuringLoad() {
 }
 
 // ---- 2c-3: what the wire writes into the journal (journal-rows.js): acks bound to their request, the pull cursor's
-// compare and swap (astra's A2), a received patch skipped only when the exact patch is there, claims for the slot's own
+// compare and swap (the correctness review's A2), a received patch skipped only when the exact patch is there, claims for the slot's own
 // client
 async function syncWireRows() {
   const { w, hdb } = await active();
@@ -1826,7 +1878,7 @@ async function syncWireRows() {
   hdb.close();
 }
 
-// ---- DEV's switch on the notebook page (astra's DEVSW-2, daybreak3): the page's own reopenJournaled, shownReadOnly and
+// ---- DEV's switch on the notebook page (the correctness review's DEVSW-2, the hardening review): the page's own reopenJournaled, shownReadOnly and
 // docSyncReload (web/page/session.ts, the ones index.html runs), with what they use given to them; and the switch over a
 // real workspace
 async function switchFunctions(deps) {
@@ -1931,7 +1983,7 @@ async function switchReloadState() {
 }
 
 async function switchReplayOwns() {
-  // astra's DEVSW-2-R2: the page's own shownReadOnly and ownNotebook, as index.html has them, with a session being
+  // the correctness review's DEVSW-2-R2: the page's own shownReadOnly and ownNotebook, as index.html has them, with a session being
   // recreated (replaying): read-only whatever else holds; the switch (enableDocSync with the page's functions) waits to
   // own the notebook until the recreation ends: nothing read-only, flushed, activated or reopened meanwhile, and its
   // restore never unlocks the recreation's read-only; a recreation asked while the switch owns it waits for the switch
@@ -1984,7 +2036,7 @@ async function switchReplayOwns() {
 // (f() true within ms)
 const until = async (f, ms) => { for (const end = Date.now() + ms; ; await sleep(20)) { if (await f()) return true; if (Date.now() > end) return false; } };
 async function switchReloadQueued() {
-  // astra's DEVSW-2-R3: a recreation queued behind the switch while the switch ends in `reload` doesn't run, and can't
+  // the correctness review's DEVSW-2-R3: a recreation queued behind the switch while the switch ends in `reload` doesn't run, and can't
   // unlock the notebook; the page's own ownNotebook, reopenJournaled, docSyncReload, shownReadOnly and recreating, with
   // enableDocSync, over real stores.  Two ways to reload: (a) the activation done, the reopen failing (no store left
   // attached); (b) the activation begun then refused (the old store kept attached)
@@ -2137,7 +2189,7 @@ async function arrivingStarted() {
     const saved = await st.save({ name: "t", mode: "python", cells: [{ id: "x", code: "1" }] }).then((r) => (typeof r === "string" ? r : "saved"), (e) => "threw: " + e?.message);
     check(saved !== "saved" && (await lrows(hdb, id)).length === 0 && (await rawGet(w.main, "notebooks", id)) == null, "…a save through it is refused, still nothing written: " + J(saved));
     // (the refused store holds the writer's lock until it is let go: a retry meanwhile loads read-only, an empty notebook
-    // (astra3's A-SAG-1, the grader's G-SAG-1); the page now lets it go at once, as here)
+    // (the correctness review's A-SAG-1, the test review's G-SAG-1); the page now lets it go at once, as here)
     const early = store(w, hdb, id);
     const eDoc = await early.load().catch((e) => ({ threw: e?.message }));
     check(early.recovered?.row === "read-only" && (eDoc?.cells ?? []).length === 0, "a retry while the refused store still holds the lock: read-only, empty: " + J({ row: early.recovered?.row }));
@@ -2156,13 +2208,13 @@ async function arrivingStarted() {
   await close(w);
   hdb.close();
 }
-// ---- astra3's A-SA-1 on #353: the root patch measured as doc-sync sends it, under the writer's lock.  Empty code cells:
+// ---- the correctness review's A-SA-1 on #353: the root patch measured as doc-sync sends it, under the writer's lock.  Empty code cells:
 // what the history keeps (versionedOf) is under the bound, but the root patch's payload is over it, so the start is
 // refused as too large, the notebook kept and saved here; a small notebook still starts (the control).  The bound is
 // sync-protocol's LIMITS.batchBytes, the one object store.js and doc-sync read, lowered for this case to what the
 // notebook's versionedOf takes (2000 cells, not the 16000 that 1 MiB needs: the case runs in seconds, not minutes in
 // the web-runner's 20).
-// astra3's A-SA-2 on #353 r2: refused before anything is committed or appended (the session's preview measured): the
+// the correctness review's A-SA-2 on #353 r2: refused before anything is committed or appended (the session's preview measured): the
 // whole history database (the old key's rows, J, the registry, slots, debt, l rows, the synced key's) exactly as it was
 // before the refused start, with the store still open as the writer (its appends drained: released first, a queued
 // T1 would be refused as not the writer's, and the check would pass by its timing) and after it is let go; again after
@@ -2434,7 +2486,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {

@@ -18,7 +18,7 @@ def show(label, f):
         print(label, "->", type(e).__name__, repr(msg), len(op))
 
 
-# the grammar (astra2's probes, plan r4)
+# the grammar (the correctness review's probes, plan r4)
 for s, b in [
     ("0x_Ab", 0), ("0x__Ab", 0), ("0x_Ab", 16), ("0xAb", 16), ("0xAb", 10), ("0b10", 16), ("0o17", 8), ("0O17", 0),
     ("_1", 10), ("1_", 10), ("1__0", 10), ("1_0", 10), ("1_0_0", 0),
@@ -96,7 +96,7 @@ show("int(bytes 60 \\xff + x)", lambda: int(b"\xff" * 60 + b"x"))
 
 # memoryviews: CPython's int() takes a C-contiguous one's bytes (a stride of
 # one item, or one item), and refuses any other, or a released one, as not
-# bytes-like (daybreak2 PR134-MEM-1, astra2 CORR-PR134-2)
+# bytes-like (the hardening review PR134-MEM-1, the correctness review CORR-PR134-2)
 def released(m):
     m.release()
     return m

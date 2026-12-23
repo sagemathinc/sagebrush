@@ -341,6 +341,12 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
     return column_from(out) if out else col.copy()
 
 
+def _plain_numbers(col, none=True):
+    # (an object column whose values are all Python numbers (bool, int, float; NaN among them), or None too)
+    return col.dtype == "object" and all(
+        (isinstance(v, (bool, int, float)) and not isinstance(v, np.generic)) or (v is None and none) for v in col.tolist())
+
+
 def _object_op(col, kind, rv, op, reflected, owner, masked=True):
     """col op rv (rv op col when reflected) where one is of object dtype, as
     pandas computes it: Python's operator value by value (numpy's object
@@ -405,6 +411,9 @@ def unary(col, op):
         v = col._pd_values
         out = -v if op == "neg" else v.copy() if op == "pos" else np.abs(v)
         return Column(d, out)
+    if d == "object" and _plain_numbers(col, False):
+        # (Python numbers, NaN among them: Python's -, + and abs of each, as pandas' object arrays)
+        return Column("object", [{"neg": operator.neg, "pos": operator.pos, "abs": abs}[op](v) for v in col.tolist()])
     if d == "object":
         raise _unsupported("Series.__%s__ of an object column" % op)
     f = {"neg": operator.neg, "pos": operator.pos, "abs": abs}[op]

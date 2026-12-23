@@ -1,6 +1,6 @@
 """Modular symbols for Gamma_0(N), weight 2, sign +1 or a specified sign (sagebrush.modsym)."""
 
-import operator
+from ._farey import _integer, _level
 
 from ._engine import call
 
@@ -57,34 +57,14 @@ def rational_newforms(n, bound=1000, threads=0, details=False):
     return [[tuple(t) for t in f] for f in r]
 
 
-def _level(n):
-    """The level as an exact integer: like Sage's ModularSymbols, nothing
-    else names a space (not 11.5, 11/2 or 11.0)."""
-    try:
-        return operator.index(n)
-    except TypeError:
-        raise NotImplementedError("computation of requested space of modular symbols not defined or implemented") from None
+def _farey_inverse(n, sign, kept, budget):
+    return call("_farey_inverse", n=n, sign=sign, kept=kept, budget=budget)
 
 
-def _integer(x):
-    """x converted as Sage converts to an Integer: an exact integer, or an
-    integral float or rational; refused otherwise, with Sage's message."""
-    try:
-        return operator.index(x)
-    except TypeError:
-        pass
-    if isinstance(x, float) or hasattr(x, "is_integer") and not hasattr(x, "denominator"):
-        if float(x).is_integer():
-            return int(x)
-        raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
-    den = getattr(x, "denominator", None)
-    if den is not None:
-        den = den() if callable(den) else den
-        num = x.numerator() if callable(x.numerator) else x.numerator
-        if den == 1:
-            return int(num)
-        raise TypeError("no conversion of this rational to integer")
-    raise TypeError("unable to convert %r to an integer" % (x,))
+def _farey_sage(n, sign):
+    f = call("_farey_sage", n=n, sign=sign)
+    f["points"] = [tuple(t) for t in f["points"]]
+    return f
 
 
 def farey_space(n, sign):
@@ -102,5 +82,8 @@ def farey_coordinates(n, sign):
 
 
 def farey_hecke(n, sign, p):
-    """Exact T_p or U_p, with rows in farey_coordinates basis order."""
+    """Exact T_p or U_p, with rows in farey_coordinates basis order.
+
+    Deliberately refuse non-integral p. Sage's hecke_matrix may truncate it.
+    """
     return call("farey_hecke", n=_level(n), sign=_integer(sign), p=_integer(p))

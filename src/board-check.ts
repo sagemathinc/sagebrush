@@ -425,7 +425,7 @@ function itemPaths(d: any): Map<string, string> {
 // spelling, other pad bits, isn't a reason: svgDataUrl reads it in its one form.)
 function svgWhy(src: string): string {
   // (past the length svgDataUrl reads, it is past 2 MB however written: said before anything is decoded,
-  // daybreak3's SVG-DIAGNOSTIC-BOUND-1; base64 is 4 characters for 3 bytes, percent-encoding at most 3 for 1)
+  // the hardening review's SVG-DIAGNOSTIC-BOUND-1; base64 is 4 characters for 3 bytes, percent-encoding at most 3 for 1)
   if (src.length > 3 * SVG_MAX_BYTES + 64) return "it's over 2 MB of text";
   const m = /^data:image\/svg\+xml(?:;charset=utf-8)?(;base64)?,([\s\S]*)$/i.exec(src);
   const b64 = m?.[1] ? m[2].replace(/\s/g, "") : null;

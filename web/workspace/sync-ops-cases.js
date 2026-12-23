@@ -58,7 +58,7 @@ async function createAndWrite() {
 }
 
 // the caller's bytes copied by the engine, at the call: no method or getter of a subclass of Uint8Array runs,
-// so the bytes kept are the ones given then, and their hash theirs (astra's CORR-9C2-1, residual)
+// so the bytes kept are the ones given then, and their hash theirs (the correctness review's CORR-9C2-1, residual)
 async function copies() {
   const w = await fresh();
   const evil = {
@@ -185,7 +185,7 @@ async function others() {
   check(wv?.base === (await H("2")) && wv.sha256 === (await H("3")), "a file whose hash wasn't kept: its write based on its old bytes' hash: " + J({ base: wv?.base }));
   // (a data file whose hash isn't kept and whose size says less than its bytes, as a record changed by other
   // means: the migrator's reservation trusts the size, but it hashes the bytes all the same, once, and sets
-  // the size from them (daybreak2))
+  // the size from them (the hardening review))
   const big = new Uint8Array(2 ** 20).map((_, i) => i & 255);
   await w.create("/big.bin", { content: big });
   const eb = await w.stat("/big.bin");
@@ -194,7 +194,7 @@ async function others() {
   const fixed = await w.stat("/big.bin");
   check(fixed.sha256 === (await H(big)) && fixed.size === big.byteLength && (await W.migrationState(w)).done, "a file whose size says less than its bytes: hashed all the same, its size set from them, the migration done: " + J({ size: fixed.size }));
   // (old-way bytes adopted: read and hashed first (reserved before the lock), never a data file's op without
-  // its hash (astra's CORR-9C2-2))
+  // its hash (the correctness review's CORR-9C2-2))
   await new Promise((ok, no) => { const tx = w.main.transaction("files", "readwrite"); tx.objectStore("files").put(enc("leg"), "/leg.bin"); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
   // (adopted directly, its hash not given: read and hashed by adopt, under a reservation it takes without
   // waiting; when that can't be had now (the page's whole reservation held), refused, nothing made)
@@ -225,7 +225,7 @@ async function others() {
   const lg = (await since(w, s3)).find((o) => o.op === "adopt" && o.path === "/leg2.bin");
   check(lg && lg.sha256 === (await H("leg2")) && lg.after?.sha256 === lg.sha256 && lg.size === 4 && lr.files === 1 && (await w.stat("/leg2.bin"))?.migrated === true, "old-way bytes with no entry, adopted by reconcile: read and hashed first, so the adopt's op carries the hash and what it left: " + J(lg));
   // (a moved data file whose hash isn't kept: hashed first, its bytes read inside the page's reservation,
-  // taken before the lock (daybreak2's rule, as a migration's))
+  // taken before the lock (the hardening review's rule, as a migration's))
   await w.create("/r.bin", { content: big });
   const er = await w.stat("/r.bin");
   await new Promise((ok, no) => { const tx = w.ws.transaction("entries", "readwrite"); const { sha256: _s, ...rest } = er; tx.objectStore("entries").put(rest); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
@@ -244,8 +244,8 @@ async function others() {
   w.close();
 }
 
-// bytes read whole only inside the page's reservation (daybreak2's LIMIT-6B7-1), and old copies' marks cleaned
-// up, a bounded number of rounds at a time (astra's CORR-6B7-1 and limits note)
+// bytes read whole only inside the page's reservation (the hardening review's LIMIT-6B7-1), and old copies' marks cleaned
+// up, a bounded number of rounds at a time (the correctness review's CORR-6B7-1 and limits note)
 async function reservations() {
   const w = await fresh();
   const tput = (k, b) => new Promise((ok, no) => { const tx = w.ws.transaction("trash", "readwrite"); tx.objectStore("trash").put(b, k); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
@@ -268,7 +268,7 @@ async function reservations() {
   await run;
   check(!during.finished && !during.listed && (await w.list("/Recovered")).some((e) => e.path.endsWith("later.bin")), "…with the reservation busy: it waits, nothing made meanwhile, then recovers them: " + J(during));
   // (adopt given bytes without the reservation they were read in: refused loudly, nothing made, even while an
-  // unrelated holder has the page's whole reservation (whose it is, not the page's total: daybreak2))
+  // unrelated holder has the page's whole reservation (whose it is, not the page's total: the hardening review))
   const unrelated = await W.reserve(W.LEGACY_MAX * W.COPIES);
   let loud = false;
   try { await w.locked(() => w.adopt("/", "x", ".bin", { kind: "file", ref: "/x.bin", rev: 0 }, { bytes: { bytes: enc("x") } })); } catch (e) { loud = !(e instanceof W.WorkspaceError) && /reservation/.test(String(e)); } finally { unrelated(); }
@@ -281,7 +281,7 @@ async function reservations() {
   check(deadDrop, "an old copy looked at in the name of a released reservation: an error, nothing read");
   check(loud && dead && !(await w.stat("/x.bin")) && W.reserved().held === 0, "adopt given bytes without their reservation (an unrelated one held), or with one released: an error, nothing made");
   // (a pending Trash recovery's destination checked with the Trash bytes let go: at most two copies at once,
-  // the reservation's (daybreak2's LIMIT-AC1-1): the order of its reads and hashes, and, never failed on, whether
+  // the reservation's (the hardening review's LIMIT-AC1-1): the order of its reads and hashes, and, never failed on, whether
   // the first copy is collected by then)
   if (typeof globalThis.gc === "function") {
     const tb = enc("recover me, once"), tsha = await H(tb);
@@ -330,7 +330,7 @@ async function reservations() {
 }
 
 // old copies that can't go, more than a batch of them: the migrator still ends, its work bounded, and the index's
-// migration goes on (daybreak2's LIMIT-1F3-1: old copies are the start's cleanup alone, never a batch's work)
+// migration goes on (the hardening review's LIMIT-1F3-1: old copies are the start's cleanup alone, never a batch's work)
 async function stuckMarks() {
   const w = await fresh();
   const raw = (db, store, f) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"); f(tx.objectStore(store)); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
@@ -429,7 +429,7 @@ async function staleCounts() {
   // (a full lap again: the figure from what it found, paths cut to STUCK_CHARS)
   const long = "/" + "n".repeat(400) + ".bin";
   await mark(long, { fails: 5, why: "storage" });
-  // (a lap spans starts (daybreak2): one already under way when the mark was made may have passed its place, so
+  // (a lap spans starts (the hardening review): one already under way when the mark was made may have passed its place, so
   // the next whole lap is the one sure to count it)
   await W.startMigrator(w);
   await W.startMigrator(w);
@@ -458,7 +458,7 @@ async function staleRounds() {
 }
 
 async function staleLapSpans() {
-  // (daybreak2: more failing marks (1,100) than a start looks at (MIGRATE.stalePages × MIGRATE.files, 1,024): the lap
+  // (the hardening review: more failing marks (1,100) than a start looks at (MIGRATE.stalePages × MIGRATE.files, 1,024): the lap
   // spans starts, kept in meta; said once it is whole; a partial lap never lowers what is shown; a lap with every
   // mark gone clears it)
   localStorage.clear();
@@ -489,7 +489,7 @@ async function staleLapSpans() {
 }
 
 async function staleLapReload() {
-  // (daybreak2, astra: the tab gone (its database closed under it, no write after) at a mark, then a reload: the
+  // (the hardening review, the correctness review: the tab gone (its database closed under it, no write after) at a mark, then a reload: the
   // lap goes on from the last mark the cursor is past, so the next whole lap counts every mark, none passed over
   // uncounted and none counted twice.  Cut: in the middle of a page; right after the wrap to the first mark; right
   // after a whole lap was said and the next begun)
@@ -536,7 +536,7 @@ async function staleLapReload() {
   // first mark, said, and the next lap begun there; cut at that mark's attempt; then the next lap whole again)
   const said = await cut({ pages: 2, at: n + 1, starts: 3, after: 3 });
   check(said.tries === n + 1 && said.seen.length === 3 && said.seen.every((c) => c === n), `cut right after a whole lap is said and the next begun: said again whole, ${n}, never fewer: ` + J(said));
-  // (the cursor's write refused once after the 43rd mark, the database still writable (daybreak2): that mark tried
+  // (the cursor's write refused once after the 43rd mark, the database still writable (the hardening review): that mark tried
   // again by the next start, and counted once)
   const refused = await cut({ pages: 32, starts: 1, failPut: 43 });
   check(refused.puts >= 43 && refused.tries >= 43 && J(refused.seen) === J([n, n]), `the cursor's write refused once, the database writable: the mark tried again, counted once, all ${n}: ` + J(refused));

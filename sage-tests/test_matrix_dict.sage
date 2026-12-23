@@ -86,7 +86,7 @@ show("bare, negative, then a float", lambda: matrix({(-1, 0): 1, (0, 0.5): 1}))
 show("bare, a float, then negative", lambda: matrix({(0, 0.5): 1, (-1, 0): 1}))
 
 # the ring inferred from finite-field values, bare and with dimensions
-# (astra2's CORR-PR107-1: they gave a matrix over the Symbolic Ring)
+# (the correctness review's CORR-PR107-1: they gave a matrix over the Symbolic Ring)
 F5 = GF(5)
 show("GF(5), bare", lambda: matrix({(0, 0): F5(2)}))
 show("GF(5), 2 x 2", lambda: matrix(2, 2, {(0, 1): F5(3)}))
@@ -99,7 +99,7 @@ show("GF(4), 2 x 3", lambda: matrix(2, 3, {(0, 2): a + 1}))
 # a position given twice (a negative index and its positive one): the ring
 # is inferred from every value, the overwritten one too; the default
 # (sparse) constructor converts every value, and a zero does not
-# overwrite; sparse=False keeps the last value as given (astra2's
+# overwrite; sparse=False keeps the last value as given (the correctness review's
 # CORR-PR107-2)
 def show_type(label, f):
     # (the error's type only: Sagebrush's wording for a value ZZ refuses
@@ -135,7 +135,7 @@ show("QQ, a zero, sparse=True", lambda: matrix(QQ, 2, 2, {(-1, 0): 3, (1, 0): 0}
 show("two positions twice", lambda: matrix(2, 2, {(-1, 0): 3, (1, 0): 0, (-1, -1): 4, (1, 1): 7}))
 
 # keys iterable by the sequence protocol (__getitem__ only), as Sage reads
-# them (astra2's CORR-PR107-3), with the same errors for too few or too
+# them (the correctness review's CORR-PR107-3), with the same errors for too few or too
 # many items
 class Seq:
     def __init__(self, n, v):

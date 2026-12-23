@@ -58,7 +58,7 @@ test("PR CI fast: a mapped path's shard is selected beside shard 1, for every ru
 });
 
 test("PR CI fast: an unmapped path keeps shard 1 alone; a train, a push and full-ci keep all five", () => {
-  assert.equal(classify(["src/compile.ts"], FAST).node_tests_shards, "[1]");
+  assert.equal(classify(["lib/_sage_ec.py"], FAST).node_tests_shards, "[1]");
   assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }).node_tests_shards, "[1,2,3,4,5]");
   assert.equal(classify(["lib/matplotlib/pyplot.py"], { GITHUB_BASE_REF: "master" }).node_tests_shards, "[1,2,3,4,5]");
   assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, CI_PR_LABELS: "full-ci" }).node_tests_shards, "[1,2,3,4,5]");

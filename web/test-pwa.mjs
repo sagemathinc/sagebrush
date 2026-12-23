@@ -135,7 +135,7 @@ ok(out.includes("[1, 2]"), "offline, a library module imported online (its chunk
 out = await runCode("import _matlab_sparse");
 // (the server is down but the browser isn't told it is offline: the error says the fetch failed, not "offline", plan-b8-offline
 // §10; the offline wording, with navigator.onLine false, is web/test-offline.mjs's)
-ok(/Could not fetch the Python library's matlab modules/.test(out) && !/offline/.test(out), "offline (the server down), a module of a part never fetched is an error saying so: " + JSON.stringify(out.slice(0, 300)));
+ok(/Could not fetch the Python library's matlab-sparse modules/.test(out) && !/offline/.test(out), "offline (the server down), a module of a part never fetched is an error saying so: " + JSON.stringify(out.slice(0, 300)));
 ok(await ev(`fetch("docs-index-python.json").then((r) => r.ok, () => false)`), "offline, the documentation index used online is served");
 ok(await ev(`fetch("docs-index-magma.json").then(() => "served", () => "refused")`) === "refused", "offline, a documentation index never used is not there (a fetch error, as for any file offline)");
 // offline, a rewritten worker is not served (it would run without the server to correct it)
@@ -163,7 +163,7 @@ const putPage = (init) => ev(`(async () => {
 const pageDropped = () => ev(`(async () => { const name = (await caches.keys()).find((k) => k.startsWith("sagebrush-")); const c = await caches.open(name); return !(await c.keys()).some((r) => new URL(r.url).pathname === "/"); })()`);
 async function openTab(path) {
   // (opened blank, its HTTP cache off, then sent to the page: so nothing but
-  // the service worker can answer; sagebrush-daybreak's suggestion)
+  // the service worker can answer; the hardening review's suggestion)
   const t = await (await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" })).json();
   const tws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (tws.onopen = r));
@@ -230,7 +230,7 @@ for (const [what, init] of [["without its security headers", { headers: { "Conte
 }
 ok(await putPage({ headers: { "Content-Type": "text/html" } }), "(the page's kept copy: its bytes, without its security headers)");
 let seen = await openTab("/");
-// (plan-b8-offline §14 S1, astra's ruling: the right bytes under the page's key are kept and served with the build's
+// (plan-b8-offline §14 S1, the correctness review's ruling: the right bytes under the page's key are kept and served with the build's
 // status and headers only; a kept copy's own headers are never served)
 ok(!(seen.loaded && !seen.isolated), "offline, the page is never served without its headers (cross-origin isolation, policy): " + JSON.stringify(seen));
 ok(await putPage({ status: 302, headers: { Location: "/redirect-proof" } }), "(the page's kept copy: its bytes, as a redirect)");

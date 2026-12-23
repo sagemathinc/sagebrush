@@ -67,7 +67,7 @@ export function install(proto, CMDS, deps) {
       // (the frame a group: a \setbeamercolor in it is its own; its furniture drawn in the colours at its end)
       const bctx = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, so ? { size: "sz-Large", b: true } : {}) });
       this.walk(body, bctx, flow);
-      this.bfr[n - 1].col = bctx.bcol;
+      this.bfr[n - 1].col = bctx.bcol; this.bfr[n - 1].f = this.fields();
       const steps = Math.min(OV_STEPS_MAX, Math.max(1, this.ov.max));
       this.ov = saved;
       b.attrs += ' data-steps="' + steps + '"';
@@ -84,6 +84,8 @@ export function install(proto, CMDS, deps) {
       if (so) { bg = nt?.fg; fg = nt?.bg; }
       return flow.open("section", ' class="slide' + (this.bmetro ? " th-metro" : "") + cls + '" data-frame="' + n + '" id="frame-' + n + '" style="' + slideStyle(this.clsOpt) + (bg ? ";background:" + bg : "") + (fg ? ";color:" + fg : "") + '"', "\u0001Bs" + n + "\u0002\u0001Bh" + n + "\u0002" + head + "\u0001Bp" + n + "\u0002");
     },
+    // (a frame's furniture prints the fields as they are when its slide is done)
+    fields() { return Object.fromEntries(["title", "author", "institute", "date"].map((k) => [k, this.bshort?.[k] ?? this.meta[k] ?? ""])); },
     // \maketitle outside a frame: a frame of its own, the title page (beamer's user guide); under metropolis not counted
     // and without furniture, as its title page is drawn
     titleFrame(flow, ctx) {
@@ -94,7 +96,7 @@ export function install(proto, CMDS, deps) {
       const b = this.slideOpen(flow, n, " titlesl" + (side ? " sbar" : ""), "", ctx.bcol); b.attrs += ' data-steps="1"';
       b.tail = "\u0001Bf" + n + "\u0002";
       const inner = flow.open("div", ' class="slide-body"');
-      this.titleSeen = true; flow.block("\u0001TITLE\u0002");
+      this.titleSeen = true; this.titleMark(flow); this.bfr[n - 1].f = this.fields();
       flow.close(inner); flow.close(b);
     },
     // (metropolis' title page: a rule between the title and the author, the progress bar's colour)
@@ -115,6 +117,41 @@ export function install(proto, CMDS, deps) {
       const no = fr.app || fr.so || M.num === "none" ? "" : '<div class="mfoot">' + fr.num + (M.num === "fraction" ? "/" + N : "") + "</div>";
       return no + (M.bar === "foot" ? pb() : "");
     },
+    // An alert can be the only action, or independent of visibility (<2-| alert@3>).
+    overlaySpec(k, t) {
+      const [show, alert] = t.split(/\|\s*alert@/), act = /^\s*([a-z]+)@/i.exec(show)?.[1];
+      // Every "+" in one specification is the same step: the counter advances once for the whole of it.
+      const once = {}, spec = this.ovNorm(show, once);
+      return [k, spec, act, alert ? this.ovNorm(alert, once) : act === "alert" ? spec : null];
+    },
+    ovNorm(t, once) {
+      const ov = this.ov;
+      const parts = [];
+      for (let p of String(t).replace(/\s+/g, "").replace(/^[a-z]+@/i, "").split(",")) {
+        // (+ and . : the frame's counter, + advancing it first; +(d) and .(d) offset it)
+        p = p.replace(/([+.])(?:\((-?\d+)\))?/g, (_, c, d) => { if (c === "+" && !once?.done) { ov.plus++; if (once) once.done = true; } return String(Math.max(1, Math.max(1, ov.plus) + (d ? +d : 0))); });
+        const m = /^(\d*)(?:(-)(\d*))?$/.exec(p);
+        if (!m || (!m[1] && !m[3])) continue;
+        const a = m[1] ? Math.min(+m[1], OV_STEPS_MAX) : 1, z = m[2] ? (m[3] ? Math.min(+m[3], OV_STEPS_MAX) : null) : a;
+        ov.max = Math.max(ov.max, a, z || 0);
+        parts.push(m[2] ? a + "-" + (z ?? "") : String(a));
+      }
+      return parts.length ? parts.join(",") : null;
+    },
+    // A bare \label is written on step one. An only action skips the whole body on
+    // excluded steps, whereas a covered theorem still executes its labels.
+    overlayLabel(spec, ctx) {
+      const steps = spec ? this.ovNorm(spec) : "1";
+      if (!steps || !ctx.only) return !!steps;
+      const only = ctx.only.split(",");
+      return steps.split(",").some((part) => {
+        const [a, b = a] = part.split("-");
+        return only.some((p) => {
+          const [x, y = x] = p.split("-");
+          return +a <= +(y || OV_STEPS_MAX) && +x <= +(b || OV_STEPS_MAX);
+        });
+      });
+    },
     // a frame's content shown on some steps only: mode only (no room otherwise), uncover (its room kept), invisible (hidden
     // on those steps), onlynot (shown on the others); a block's content in a div, an inline one in a span
     ovWrap(a, spec, mode, ctx, flow) {
@@ -129,12 +166,49 @@ export function install(proto, CMDS, deps) {
       this.ovWrap(a, spec, mode, ctx, flow);
       return j;
     },
-    // beamer's block, alertblock and exampleblock: {title}, then the body
-    bblock(n, ctx, flow) {
-      const j0 = this.spec(n.kids, -1); const [t, j] = this.arg(n.kids, j0);
-      const b = flow.open("div", ' class="bblock ' + n.env + '"', '<div class="bblock-title">' + this.inline(t, ctx) + "</div>");
-      const inner = flow.open("div", ' class="bblock-body"');
-      this.walk(n.kids.slice(j + 1), ctx, flow); flow.close(inner); flow.close(b);
+    // Beamer User Guide §12.4. The English environments share a counter even though the default
+    // template omits it. Register them before the preamble's own \newtheorem declarations.
+    beamerTheorems() {
+      const opts = optList(this.clsOpt).map(([k]) => k);
+      this.noamsthm = opts.includes("noamsthm");
+      if (this.noamsthm || opts.includes("notheorems")) return;
+      const within = opts.includes("envcountsect") ? "section" : null;
+      for (const name of ["theorem", "corollary", "fact", "lemma", "problem", "solution", "definition", "definitions", "example", "examples"]) {
+        const style = name.startsWith("example") ? "example" : name.startsWith("definition") ? "definition" : "plain";
+        this.thms[name] = { title: name[0].toUpperCase() + name.slice(1), style, shared: "theorem", within };
+      }
+    },
+    // A block takes {title}, a theorem [additional text], a proof [replacement name]. A single overlay
+    // can precede or follow the note and applies to the whole block (User Guide §§9.4, 12.4).
+    bblock(n, ctx, flow, th) {
+      let [j, spec, act, alert] = this.ovSpec(n.kids, -1);
+      const [t, end] = th ? this.opt(n.kids, j) : this.arg(n.kids, j);
+      if (j < 0 && t) [j, spec, act, alert] = this.ovSpec(n.kids, end);
+      else j = end;
+      const mode = act === "only" || act === "invisible" ? act : "uncover";
+      const ov = spec && act !== "alert" && act !== "structure" ? ' data-ov="' + esc(spec) + '" data-ovm="' + mode + '"' : "";
+      if (mode === "only" && spec) ctx.only = spec;
+      // A \label in the note already belongs to this theorem.
+      const target = th && !th.proof ? this.theoremTarget(n, th) : null;
+      let title = t ? this.inline(t, ctx) : "", kind = th ? "block" : n.env, id = "";
+      if (target) {
+        if (th.style === "example") kind = "exampleblock";
+        id = ' id="' + target.id + '"';
+        const template = ctx.btpl?.theorems, ams = template === "ams style";
+        const number = (ams || template === "numbered") && target.num ? " " + esc(target.num) : "";
+        title = esc(th.title) + number + (title ? " (" + title + ")" : "") + (ams ? "." : "");
+        ctx.st.i = th.style === "plain";
+      } else if (th?.proof) {
+        if (!t) title = this.name(n, "proof", "Proof");
+        // TeX's space factor after a capital suppresses the punctuation's usual increase.
+        if (!/(?<![A-Z])[.!?:;,]$/.test(title.replace(/<[^>]*>/g, ""))) title += ".";
+      }
+      const b = flow.open("div", ' class="bblock ' + kind + (ov ? " ov" : "") + '"' + ov + id, '<div class="bblock-title">' + title + "</div>");
+      const attrs = alert ? ' class="bblock-body ov" data-ov="' + esc(alert) + '" data-ovm="alert"' : ' class="bblock-body"';
+      const inner = flow.open("div", attrs), body = n.kids.slice(j + 1);
+      if (th?.proof) this.proofBody(body, ctx, flow, '<span class="qed" style="float:right">□</span>', "\\square");
+      else this.walk(body, ctx, flow);
+      flow.close(inner); flow.close(b);
     },
     // the furniture of frame n: its sidebar (w "s"), headline ("h") or footline ("f"), as the theme draws it (THEMES),
     // from the short title, author, institute and date, the sections and the frame's number; none where the document
@@ -160,7 +234,7 @@ export function install(proto, CMDS, deps) {
       const z = this.bz === undefined ? (this.bz = this.furnBudget()) : this.bz, S = this.bsec ?? [], cur = S[fr.s];
       // (in the short form: names and fields as their text, cut to z characters)
       const cut = (h) => { if (!z) return h; const t = h.replace(/<[^>]*>/g, "").replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[e]); return t.length > z ? esc(t.slice(0, z - 1) + "\u2026") : h; };
-      const sh = (k) => { const h = this.bshort?.[k] ?? this.meta[k] ?? "", c = cut(h); if (c === h) used.add(k); return c; }, now = cut(cur?.subs[fr.u] ?? "");
+      const sh = (k) => { const h = (fr.f ?? this.fields())[k], c = cut(h); if (c === h) used.add(k); return c; }, now = cut(cur?.subs[fr.u] ?? "");
       const span = (t, on) => "<span" + (on ? ' class="cur"' : "") + ">" + t + "</span>", cells = (...c) => c.map((x) => "<div>" + x + "</div>").join("");
       // (the names spaced, not only apart: a reader, a copy, the page's text read them as words; in the short form, the
       //  frame's own section and subsection only)
@@ -181,7 +255,7 @@ export function install(proto, CMDS, deps) {
     furnBudget() {
       const S = this.bsec ?? [], frames = this.bfr.length;
       const per = 400 + S.reduce((t, x) => t + x.t.length + 32 + x.subs.reduce((u, y) => u + y.length + 32, 0), 0)
-        + ["title", "author", "institute", "date"].reduce((t, k) => t + String(this.bshort?.[k] ?? this.meta[k] ?? "").length, 0);
+        + this.bfr.reduce((m, fr) => Math.max(m, Object.values(fr.f ?? {}).reduce((t, x) => t + String(x).length, 0)), 0);
       if (fitsFurniture(per, frames)) return null;
       this.problems.push({ kind: "furniture", name: "the theme's headline, footline and sidebar shortened to each frame's own section (" + frames + " frames, " + S.length + " sections)", at: -1 });
       return 80;
@@ -206,7 +280,9 @@ export function install(proto, CMDS, deps) {
         for (const k of used) for (const x of this.bshort?.[k] !== undefined ? this.bshortSage[k] : this.metaSage[k]) this.sageShown.add(x);
       }
     },
-    furnish(w, n) { return this.bcache?.get(w + n) ?? ""; },
+    // (a title's or an author's \thanks mark: on the title page only, not in the furniture)
+    // eslint-disable-next-line no-control-regex
+    furnish(w, n) { return (this.bcache?.get(w + n) ?? "").replace(/<sup>\ufdd0\d+\ufdd0<\/sup>/g, ""); },
   });
   Object.assign(CMDS, {
     // (beamer's overlays: every step is shown, so \only, \uncover, \visible and \onslide show their content; \alt its first)
@@ -257,7 +333,7 @@ export function install(proto, CMDS, deps) {
     const [a, j0] = this.arg(nodes, i), nm = this.str(a).trim();
     let [o, j] = this.opt(nodes, j0); if (!o) [, j] = this.arg(nodes, j0);
     // (kept in the group's context, as colours are: a template set in a group or frame is its own)
-    if (nm === "headline" || nm === "footline" || nm === "sidebar left") ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: o ? this.str(o) : "own" });
+    if (nm === "theorems" || nm === "headline" || nm === "footline" || nm === "sidebar left") ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: o ? this.str(o) : "own" });
     return j;
   };
   // \setbeamercolor*{name}{fg=..,bg=..}: kept for what the preview draws in those colours (the frame title, metropolis'
@@ -297,7 +373,7 @@ export function install(proto, CMDS, deps) {
   };
   CMDS.subtitle = function (nodes, i, ctx) {
     const [, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
-    [this.meta.subtitle, this.metaSage.subtitle] = this.captured(() => this.inline(a, ctx)); return j;
+    this.field("subtitle", a, ctx); return j;
   };
   // \title, \author, \institute and \date in beamer: a [short] form first, for the furniture; the long one as before
   for (const k of ["title", "author", "institute", "date"]) {
@@ -306,6 +382,7 @@ export function install(proto, CMDS, deps) {
       if (this.cls !== "beamer") return core.call(this, nodes, i, ctx, flow);
       const [o, j] = this.opt(nodes, i);
       if (o) [(this.bshort ??= {})[k], (this.bshortSage ??= {})[k]] = this.captured(() => this.inline(o, ctx));
+      else { delete this.bshort?.[k]; delete this.bshortSage?.[k]; }
       return core.call(this, nodes, j, ctx, flow);
     };
   }

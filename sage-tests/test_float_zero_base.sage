@@ -1,4 +1,4 @@
-# A float zero base, as Sage 10.10 (the grader's r776b E3 and E8): the power is exact, 1 to the exponent 0 (a float
+# A float zero base, as Sage 10.10 (the test review's r776b E3 and E8): the power is exact, 1 to the exponent 0 (a float
 # 0.0 or -0.0 too), 0 to a positive or NaN exponent (or one with a positive real part), and a negative real part is
 # division by zero, a purely imaginary exponent "pow(0,I) is undefined"; over RDF, RR, CDF and CC, the zero's sign
 # either way.

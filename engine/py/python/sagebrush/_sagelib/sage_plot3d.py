@@ -16,7 +16,7 @@ import json as _json
 from types import MethodType as _MethodType
 import math
 
-from _graphics import _esc, _fmt, nice_ticks, _num, show as _show, describe_svg, to_color, colormap, CSS_COLORS as _CSS
+from _graphics import _esc, _fmt, shift_text as _shift_text, nice_ticks, _num, show as _show, describe_svg, to_color, colormap, CSS_COLORS as _CSS
 
 __all__ = ["Graphics3d", "plot3d", "parametric_plot3d", "implicit_plot3d", "spherical_plot3d",
            "cylindrical_plot3d", "revolution_plot3d", "sphere", "point3d", "line3d", "text3d",
@@ -671,9 +671,9 @@ class Graphics3d:
 
             sage: sphere().save('/tmp/s.svg')  # not tested
         """
+        from _graphics import save_name
+        name, ext = save_name(filename)
         g = self._with(options)
-        name = str(filename)
-        ext = name.rsplit(".", 1)[-1].lower() if "." in name else "svg"
         if ext == "html":
             text = g._html(standalone=True)
         elif ext == "svg":
@@ -959,7 +959,7 @@ def _write_page(path, text):
             pass
         raise
     # (published: tmp's name is free, and another writer may have it already, so
-    # nothing from here removes it (astra's PLOT694-OWNERSHIP-2).  The
+    # nothing from here removes it (the correctness review's PLOT694-OWNERSHIP-2).  The
     # temporary's directories, if empty: .sagebrush holds only the pages; an
     # rmdir of a directory another writer uses fails)
     for d in (os.path.dirname(tmp), os.path.dirname(os.path.dirname(tmp))):
@@ -1223,7 +1223,7 @@ def _render_svg(g, edges=None):
     out.append("</g>")
     out.extend(labels)
     out.append("</svg>")
-    return "".join(out)
+    return _shift_text("".join(out))
 
 
 _SVG_FACES = 4000  # more polygons than this are simplified in the SVG

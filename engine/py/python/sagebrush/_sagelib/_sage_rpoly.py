@@ -452,6 +452,15 @@ class PolynomialRingInexact:
         """
         return 0
 
+    def __getitem__(self, names):
+        return _sa().PolynomialRing(self, names)
+
+    def fraction_field(self):
+        if type(self._base).__name__ not in ("_RealField", "RealField_"):
+            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self,))
+        from _sage_frac import FractionField_
+        return FractionField_(self)
+
     def __call__(self, x=0):
         """Convert a list of coefficients (constant first), a number, a polynomial
         (by its coefficients) or a polynomial expression into the ring.
@@ -491,6 +500,9 @@ class PolynomialRingInexact:
             sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
         """
         B = self._base
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _mpoly_coeffs
+            x = _mpoly_coeffs(x, self._name)
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
             return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
@@ -663,6 +675,9 @@ class PolynomialInexact:
         return self._c[0] if self._c else self._ring._base(0)
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
     def __iter__(self):
@@ -855,7 +870,8 @@ class PolynomialInexact:
         if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial":
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
-            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self._ring,))
+            a, b = self._operands(other, False, "/")
+            return a.parent().fraction_field()(a, b)
         _refuse_foreign(self, other, False, "/")
         s = _scalar(other)
         if s is None:
@@ -877,7 +893,25 @@ class PolynomialInexact:
         if type(other).__name__ == "Polynomial" and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
         _refuse_foreign(self, other, True, "/")
-        raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self._ring,))
+        p = self._operands(other, True, "/")
+        if p is None:
+            return NotImplemented
+        a, b = p
+        return a.parent().fraction_field()(a, b)
+
+    def _quo_rem(self, divisor):
+        """Long division at the coefficient precision, dropping the
+        leading slot at each step even if its inverse was rounded."""
+        if not divisor:
+            raise ZeroDivisionError("polynomial division by zero")
+        r = self.list()
+        n = len(divisor._c)
+        q = [None] * (len(r) - n + 1)
+        for i in reversed(range(len(q))):
+            q[i] = r.pop() / divisor._c[-1]
+            for j in range(n - 1):
+                r[i+j] -= q[i] * divisor._c[j]
+        return PolynomialInexact(self._ring, q), PolynomialInexact(self._ring, r)
 
     def _scale(self, c):
         return PolynomialInexact(self._ring, [x * c for x in self._c])
@@ -903,7 +937,7 @@ class PolynomialInexact:
             raise NotImplementedError("a power of a polynomial over %r by %r is not available in sagebrush yet" % (self._ring._base, n))
         n = int(n)
         if n < 0:
-            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self._ring,))
+            return self._ring.fraction_field()(1, self ** -n)
         R = self._ring
         if n == 0:
             return PolynomialInexact(R, [R._base(1)])
@@ -998,7 +1032,7 @@ class PolynomialInexact:
         if not cs:
             if s is None:
                 # (a matrix or a polynomial: the zero of its codomain, times x^0 as Sage's,
-                # the zero matrix, or 0 in CDF['u'], not a number; the daybreak3 EVAL-1)
+                # the zero matrix, or 0 in CDF['u'], not a number; the hardening review EVAL-1)
                 return self._ring._base(0) * x ** 0
             return (F if s != "I" else self._ring._base)(0)
         if s is None and hasattr(x, "nrows"):
@@ -1061,7 +1095,7 @@ class PolynomialInexact:
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
 
     def roots(self, ring=None, multiplicities=True):
-        """Roots in RR or CC, using the stored coefficients exactly.
+        """Roots in RR, CC or CDF. CDF uses numerical roots.
 
         EXAMPLES::
 
@@ -1070,12 +1104,28 @@ class PolynomialInexact:
             [(-2.00000000000000, 1), (1.00000000000000, 2)]
             sage: (t^2 + 1).roots(CC, multiplicities=False)
             [-1.00000000000000*I, 1.00000000000000*I]
+            sage: u, v = QQ['u,v'].gens()
+            sage: CDF['v'](3*v^2+2).list()
+            [2.0, 0.0, 3.0]
+            sage: CDF['v'](0).roots(), [m for z,m in CDF['v']((v-1)^2).roots()]
+            ([], [1, 1])
         """
         sa = _sa()
         base = self.base_ring()
         R = base if ring is None else ring
+        if base is sa.CDF and R is sa.CDF:
+            # CDF uses numerical companion roots. Count equal doubles,
+            # including exact zeroes, after rounding, not before solving.
+            import numpy as np
+            counts = {}
+            for z in np.roots([complex(c) for c in reversed(self._c)]).tolist():
+                z = complex(z)
+                counts[z] = counts.get(z, 0) + 1
+            order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))
+            out = [(R(z.real, z.imag), sa.Integer(counts[z])) for z in order]
+            return out if multiplicities else [z for z, _ in out]
         if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
-            raise NotImplementedError("roots of inexact polynomials are available only over RR and CC")
+            raise NotImplementedError("roots of inexact polynomials require RR or CC, or CDF over CDF")
         from _sage_matrix import numeric_roots
         re = [c.real().exact_rational() for c in self._c]
         im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []

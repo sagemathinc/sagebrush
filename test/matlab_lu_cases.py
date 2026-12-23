@@ -155,7 +155,7 @@ c2 = sp._condest_b(1, S2)
 assert abs(c1 / c2 - 1) < 1e-9, (c1, c2)
 ok("condest of n = 4500, natural and permuted: the same estimate through A and A' solves")
 
-# -- the work limit's categories (r6 section 2.3), exact on the duplicate-frontier family (astra2)
+# -- the work limit's categories (r6 section 2.3), exact on the duplicate-frontier family (the correctness review)
 m = 20
 ent = []
 for j in range(m):
@@ -240,7 +240,7 @@ try:
     except MemoryError as e:
         assert e.unmeasured is None and "allows almost no memory" in str(e)
     ok("admission: no figure, or one without js-arraybuffer, refuses as unmeasured with the record; zero, as almost no memory")
-    # (the interim, @sagebrush's ruling (d): where the record lacks the JS domains, as the
+    # (the interim, the coordinator's ruling (d): where the record lacks the JS domains, as the
     # browser worker's does today, _sparse_lu keeps master's LU and its caps;
     # _matlab_sparse holds the check, unmeasured_reason, and _matlab_lu imports it)
     assert L.unmeasured_reason is sp.unmeasured_reason
@@ -357,7 +357,7 @@ finally:
     LG._recorder = None
     L.E, L.A_SAFE = min(L.E_TIME, (1 << 31) // 32), 1 << 31
 
-# -- the solve's two-axis chunks (daybreak2, LIMIT-MATLAB-PR1-1): k = E and
+# -- the solve's two-axis chunks (the hardening review, LIMIT-MATLAB-PR1-1): k = E and
 # E + 1 right-hand sides, both directions, no kernel over E elements and no
 # work charge over E units; a mutant taking all k columns as one block fails
 class LogWork(L.Work):
@@ -424,7 +424,7 @@ finally:
     L.E, L.A_SAFE = min(L.E_TIME, (1 << 31) // 32), 1 << 31
 ok("solve: k = E, E + 1 and 2E + 1 in blocks of E columns, both directions, no kernel or charge over E; the one-block mutant fails")
 
-# (astra2, CORR-MATLAB-SEG-RHS-1: a real flat factor with a complex
+# (the correctness review, CORR-MATLAB-SEG-RHS-1: a real flat factor with a complex
 # right-hand side segments b; the scalar path is taken only when b is one
 # array; the old condition, the factor's flatness alone, fails)
 keep_ok = L._scalar_ok
@@ -455,7 +455,7 @@ finally:
     L.E, L.A_SAFE = min(L.E_TIME, (1 << 31) // 32), 1 << 31
 ok("solve: a real factor, a segmented complex right-hand side, both directions; the mutant guarding on the factor alone fails")
 
-# -- factor's Python lists, reserved before they exist (daybreak2,
+# -- factor's Python lists, reserved before they exist (the hardening review,
 # LIMIT-MATLAB-PR1-2): the ordering's q until its typed copy replaces it,
 # and the nine outer lists of n pointers in B_0's ptr part, exactly
 C_PTR0, C_ENT0, C_LIST0, C_IDX0, C_HDR0 = 13, 64, 53, 8, 534

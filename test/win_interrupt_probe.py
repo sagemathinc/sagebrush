@@ -140,10 +140,10 @@ def main():
     for how in HOWS:
         for work in WORKS:
             print("%-14s %-6s %s" % (how, work, one(how, work)), flush=True)
-    # (astra2: a Ctrl-Break during the child's own exit, with sagebrush's routine installed: it must exit 0)
+    # (the correctness review: a Ctrl-Break during the child's own exit, with sagebrush's routine installed: it must exit 0)
     if os.name == "nt":
         print("%-14s %-6s %s" % ("break@exit", "-", at_exit()), flush=True)
-    # (grader's N2: a child with no console, CREATE_NO_WINDOW; Windows only)
+    # (the test review's N2: a child with no console, CREATE_NO_WINDOW; Windows only)
     if os.name == "nt":
         for how in ("break", "break+handler"):
             print("%-14s %-6s %s" % (how + "/nowin", "sleep", one(how, "sleep", no_window=True)), flush=True)

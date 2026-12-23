@@ -556,6 +556,38 @@ async function purgeStatus(rid) {
   ok(row.n === 0 && sts.length === 2 && sts.every((s) => s === "done"), `a purge finishing with a tombstone present removes the account row: ${row.n} rows, ${JSON.stringify(sts)}`);
 }
 
+{
+  // a sharing-only purge finishing doesn't finish an account deletion of the same account that another run is still
+  // running (its lease held): that one finishes itself, once its lease ends
+  const K = "66666666-6666-4666-8666-66666666666b";
+  const hK = sha("sagebrush-account\n" + K), t = Math.floor(Date.now() / 1000);
+  await db.batch([
+    db.prepare("INSERT INTO accounts (account_id, created, last_login, deleting) VALUES (?1, ?2, ?2, ?2)").bind(K, t),
+    db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('self-beside', ?1, ?2, 'self', 'files', ?3)").bind(hK, K, t),
+    db.prepare("INSERT INTO r2_deletes (key, prefix, account_id, created) VALUES (?1, 1, ?2, ?3)").bind(`a/${hK.slice(0, 32)}/`, K, t),
+    db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created, lease) VALUES ('admin-beside', ?1, ?2, 'admin', 'running', ?3, ?4)").bind(hK, K, t, t + 300),
+  ]);
+  const both = async () => Object.fromEntries((await db.prepare("SELECT request_id, status FROM purges WHERE request_id IN ('self-beside', 'admin-beside')").all()).results.map((r) => [r.request_id, r.status]));
+  await tick();
+  const held = await both();
+  await db.prepare("UPDATE purges SET lease = 1 WHERE request_id = 'admin-beside'").run();
+  await tick();
+  const after = await both();
+  const tomb = await db.prepare("SELECT 1 AS x FROM tombstones WHERE account_hash = ?1").bind(hK).first();
+  ok(held["self-beside"] === "done" && held["admin-beside"] === "running" && after["admin-beside"] === "done" && !!tomb,
+    "a sharing-only purge finishing leaves a running account deletion to finish itself after its lease: " + JSON.stringify({ held, after, tomb: !!tomb }));
+}
+{
+  // sync unbound (this Worker binds no SYNC_ACCOUNT), a row of sync's left in D1 from when it was bound: there is no
+  // account object to wait for, so an account deletion still finishes
+  const H = "66666666-6666-4666-8666-66666666666a";
+  const hH = sha("sagebrush-account\n" + H);
+  await db.prepare("INSERT INTO sync_accounts (account_hash, prefix, state, created, generation) VALUES (?1, substr(?1, 1, 32), 'active', 1, 1)").bind(hH).run();
+  await adminPurge(H, "9b2d6c1e-0000-4000-8000-0000000000b1");
+  const st = await purgeStatus("9b2d6c1e-0000-4000-8000-0000000000b1");
+  ok(st.status === "done", "with sync unbound, an account deletion finishes, whatever sync's old row says: " + JSON.stringify(st));
+}
+
 // ---- link previews: sharePreview, D1 only (share-ux-plan r2 §6.1-6.2)
 {
   const preview = async (id, at) => (await fetchSite(`/__preview/${id}${at ? "@" + at : ""}`)).json();
@@ -760,7 +792,7 @@ async function purgeStatus(rid) {
     ok(wrong.status === 400 && (await rows(R2)) === n, "S6 a first upload's form sent to the older path is refused (400), making no collection: " + wrong.status);
   }
 
-  // S9 (daybreak3's S1): deleted shares' receipts are bounded per account, however fast shares are made and deleted
+  // S9 (the hardening review's S1): deleted shares' receipts are bounded per account, however fast shares are made and deleted
   {
     const X = owner("7");
     await plan(X, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
@@ -802,7 +834,7 @@ async function purgeStatus(rid) {
     ok(JSON.stringify(views) === JSON.stringify([v2]) && JSON.stringify(targets) === JSON.stringify(["h3"]), `S12 the admin log past 365 days goes with its targets; a younger view keeps its own (${JSON.stringify({ views, targets })})`);
   }
 
-  // S11 (daybreak3's S2): a Worker rolled back to before this change (07b50cf5's share server, from git history),
+  // S11 (the hardening review's S2): a Worker rolled back to before this change (07b50cf5's share server, from git history),
   // and this change's page client (uploadCollection, bundled as the page is): the upload fails, and the old server
   // never makes an empty collection, as nothing reaches the path that would.  Without that history (a shallow
   // clone, as in CI) it is skipped, saying so; test-upload.mjs's U5 checks the same against the old routes' answers.

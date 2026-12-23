@@ -9,19 +9,16 @@
 // notebook's metadata (and removed); the template PDF has no outputs and exactly the students' page count.
 //   (cd web/dist && python3 ../serve.py 8765) &   node web/notebook/gradescope/test-gradescope-print.mjs
 // (GS_SHOTS=dir: also the dialogs as PNG and the PDFs, for a look)
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { devtoolsPort } from "../../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../../test-port.mjs";
 
 const url = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
-const profile = mkdtempSync(join(tmpdir(), "sb-gradescope-"));
 let cdpPort = Number(process.env.CDP_PORT) || 0;
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`, "--window-size=1200,900", "about:blank"], { stdio: "ignore" });
+const { profile, close } = launchChrome("sb-gradescope-", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${cdpPort}`, "--window-size=1200,900", "about:blank"]);
 if (!cdpPort) cdpPort = await devtoolsPort(profile);
 let targets;
 for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json(); break; } catch { await sleep(100); } }
@@ -32,7 +29,7 @@ ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) console.log("  (threw)", r.exceptionDetails.exception?.description?.slice(0, 300)); return r.result?.value; };
 const until = async (expr, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await ev(expr)) return true; await sleep(100); } return false; };
-const done = () => { try { ws.close(); } catch {} chrome.kill(); setTimeout(() => rmSync(profile, { recursive: true, force: true }), 500).unref(); };
+const done = async () => { try { ws.close(); } catch {} await close(); };
 
 // ---------------------------------------------------------------- synthetic notebooks
 const md = (id, code) => ({ id, type: "markdown", code });
@@ -874,8 +871,8 @@ try {
       }
     }
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
-    // (the same through the notebook's own save queue and stores: A's write held, then B's queued behind it, C shown; A's
-    // times out, then B's times out too or is written. saved() names only A, the first left that failed, to both
+    // (the same through the notebook's own save queue and stores: A's write held, then B's (each notebook's its own), C shown;
+    // A's times out, then B's times out too or is written. saved() names only A, the first left that failed, to both
     // templates: A's says A's timeout, B's its own timeout, or Saved when B's outline was written)
     const docOfName = (n) => ({ ...notebook({}), name: `Homework ${n}` });
     await ev(`(() => {
@@ -898,7 +895,7 @@ try {
         await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
       }
       await ev(`(async () => { await sagebrush.notebook.attach(window.__gsMk("qC", ${JSON.stringify(docOfName("C"))})); return 1; })()`);
-      await ev(`(async () => { const s = window.__gsStores; s.qB.mode = ${bOk ? `"ok"` : `"fail"`}; s.qA.release("fail"); await sagebrush.notebook.saved().catch(() => {}); await new Promise((r) => setTimeout(r, 50)); return 1; })()`);
+      await ev(`(async () => { const s = window.__gsStores; s.qA.release("fail"); s.qB.release(${bOk ? `"ok"` : `"fail"`}); await sagebrush.notebook.saved().catch(() => {}); await new Promise((r) => setTimeout(r, 50)); return 1; })()`);
       for (const n of ["A", "B"]) {
         await ev(`(async () => { await sagebrush.notebook.attach(window.__gsStores.q${n}); return 1; })()`);
         await openT();
@@ -944,7 +941,8 @@ try {
     const docA = { ...notebook(outline([1, 2, 1])), name: "Homework A" }, docB = { ...notebook(outline([4, 4, 4], "a4")), name: "Homework B" };
     await ev(`(() => {
       window.__gsRs = {};
-      window.__gsMkR = (id, doc) => (window.__gsRs[id] = { id, readOnly: false, doc, hold: false, held: [], subs: new Set(),
+      // (as a browser's store, whose saves are applied to the notebook shown when they land: it opens before they do)
+      window.__gsMkR = (id, doc) => (window.__gsRs[id] = { id, appliesSaves: true, readOnly: false, doc, hold: false, held: [], subs: new Set(),
         load() { return JSON.parse(JSON.stringify(this.doc)); },
         subscribe(f) { this.subs.add(f); return () => this.subs.delete(f); },
         save(d) {
@@ -1060,7 +1058,7 @@ try {
 } catch (e) {
   ok(false, `threw: ${e?.stack ?? e}`);
 } finally {
-  done();
+  await done();
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

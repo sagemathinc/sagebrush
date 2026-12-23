@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 // The decision-tree kernel's datasets (src/runtime/skltree.ts, the builtin `_skltree` behind sagebrush.skltree;
-// the design note sklearn-trees r3 §3 and §6), in process: the module is made only at the first dataset; X, y
+// the the decision-tree design note r3 §3 and §6), in process: the module is made only at the first dataset; X, y
 // and the mask are copied in and checked there; a release, a second release and a released token's use; the
 // admission against B (refused before anything is made, explained, and charged page-rounded, the heap bound to
 // exactly that); a memory far above a new need replaced by a fresh instance; and Stop, both between the copy's

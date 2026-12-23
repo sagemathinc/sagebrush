@@ -109,7 +109,7 @@ pub struct Measure {
     /// each check's readings, reused: allocated with one slot per row when
     /// the rows are set (outside the ledger's lock), filled under it without
     /// growing (no fixed row table, no cutoff on the number of rows:
-    /// daybreak2's LIMIT-C2A-1)
+    /// the hardening review's LIMIT-C2A-1)
     scratch: Vec<(u64, u64, Option<u64>)>,
     /// a row this build cannot measure (fail-closed)
     unmeasured: bool,
@@ -169,7 +169,7 @@ impl Measure {
 
     /// Whether every row has a measure that OPENED (structure only: a
     /// fresh read can still fail, so certification also needs
-    /// `read_each` to succeed: astra2's CORR-C2A-1).
+    /// `read_each` to succeed: the correctness review's CORR-C2A-1).
     pub fn available(&self) -> bool {
         !self.none && !self.unmeasured
     }

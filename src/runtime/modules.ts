@@ -6,6 +6,7 @@ import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
+import { codecOf } from "./unicodecs";
 import { badArgument, strArg } from "./argconv";
 import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
@@ -27,9 +28,9 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
   graded: (name: string, m: any) => void;
-  astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
+  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
   nsPath: (m: any) => any;
@@ -329,9 +330,9 @@ newBuiltinModule("_pyjs_import", (m) => {
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
 // positions), or the SyntaxError compile() gives
 newBuiltinModule("_pyjs_ast", (m) => {
-  m.tree = builtin((src: any, filename: any, mode: any) => {
-    if (typeof src !== "string" || typeof filename !== "string" || (mode !== "exec" && mode !== "eval")) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec' or 'eval')");
-    return loader.astTree(src, filename, mode);
+  m.tree = builtin((src: any, filename: any, mode: any, version: any) => {
+    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
+    return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
   }, "tree");
 });
 
@@ -543,7 +544,9 @@ function hasattr(o: any, name: string): boolean {
 export function importStar(m: any, g: any) {
   const all = getattr(m, "__all__", null);
   let names: any[];
-  if (all !== null) names = O.toArray(all);
+  // (__all__ indexed, as CPython's import_all_from reads it with PySequence_GetItem: a list's stored items, a
+  // subclass's own __iter__ not called)
+  if (all !== null) names = Array.isArray(all) ? all.slice() : O.toArray(all);
   else {
     const d = getattr(m, "__dict__", null);
     if (d === null) raise(T.ImportError, "from-import-* object has no __dict__ and no __all__");
@@ -673,6 +676,9 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (lib/_typing.py's C types' descriptors: types.ts's cTypeMember)
+  m._sagebrush_c_member = builtin(Ty.cTypeMember, "_sagebrush_c_member");
+  m._sagebrush_c_getset = builtin(Ty.cTypeGetset, "_sagebrush_c_getset");
   // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
   // TypeError for anything else)
   m._sagebrush_member_none = builtin((d: any) => {
@@ -740,7 +746,19 @@ newBuiltinModule("sys", (m) => {
   fn(m, "getrecursionlimit", () => limit);
   fn(m, "setrecursionlimit", (n: any) => ((limit = Number(n)), null));
   fn(m, "exit", (code: any = undefined) => {
-    throw markRaised(code === undefined ? T.SystemExit() : T.SystemExit(code));
+    // (as CPython's PyErr_SetObject(SystemExit, code), by code's own type and not a __class__ it claims: a SystemExit
+    // instance, or a subclass's, is raised as it is; None is no argument; a tuple, or a tuple subclass's instance, is
+    // itself the exception's args; anything else, another exception too, is its one argument. Raised as `raise`
+    // raises: its context the exception being handled, its traceback from here)
+    const mro = code === undefined || code === null ? [] : typeOf(code).$mro;
+    if (mro.includes(T.SystemExit)) throw raiseExc(code);
+    const e = code === undefined || code === null || mro.includes(T.tuple) ? T.SystemExit() : T.SystemExit(code);
+    if (mro.includes(T.tuple)) {
+      // (set, not spread into a call: a long tuple is past the JavaScript engine's argument limit)
+      e.args = code;
+      e.code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
+    }
+    throw raiseExc(e);
   });
   // (sys._getframe and _getframemodulename: index.ts)
   Object.assign(m, sysExtras);
@@ -1126,6 +1144,21 @@ newBuiltinModule("_time", (m) => {
 
 // ------------------------------------------------------------------ math
 
+// Installed by engine.ts, which itself imports this module: the engine's gcd,
+// or null where Euclid is to do it.
+export const mathHooks: { gcd?: (a: bigint, b: bigint) => bigint | null } = {};
+// Warm Node 24.21 / wasm, median of five batches over 32 seeded random pairs
+// per size, including hex and JSON: Euclid and the engine tie from 256 to 288
+// bits (18/17 us at 288); take the clear win at 320 (20/13 us), requiring
+// both operands to be at least that wide.
+// (After one remainder, and more while they differ much in length: most
+// large gcds are settled there, and the engine's time and memory follow
+// the longer operand.)
+// (An engine not loaded yet is worth loading only later: engine.ts.)
+const GCD_MIN = 1n << 319n;
+// (below this, no difference in length is worth measuring)
+const GCD_NEAR = 1n << 1024n;
+
 newBuiltinModule("math", (m) => {
   // (PyFloat_AsDouble, Ty.asDouble: an int subclass's __float__ too)
   const F = (x: any): number => {
@@ -1305,7 +1338,11 @@ newBuiltinModule("math", (m) => {
   fn(m, "trunc", intOr("__trunc__", Math.trunc));
   fn(m, "isfinite", (x: any) => Number.isFinite(F(x)));
   fn(m, "isinf", (x: any) => Math.abs(F(x)) === Infinity);
-  fn(m, "isnan", (x: any) => F(x) !== F(x));
+  // (x converted once: a __float__ with side effects is called once, as CPython's PyFloat_AsDouble)
+  fn(m, "isnan", (x: any) => {
+    const v = F(x);
+    return v !== v;
+  });
   // (CPython's math_isclose_impl: rel_tol and abs_tol keyword-only)
   const isclose = (a: any, b: any, relTol = 1e-9, absTol = 0.0) => {
     if (relTol < 0.0 || absTol < 0.0) raise(T.ValueError, "tolerances must be non-negative");
@@ -1480,8 +1517,21 @@ newBuiltinModule("math", (m) => {
   const gcd2 = (a: bigint, b: bigint): bigint => {
     a = a < 0n ? -a : a;
     b = b < 0n ? -b : b;
-    while (b) [a, b] = [b, a % b];
+    for (let k = 1; b; k++) {
+      if ((k & 255) === 0) O.pollInterrupt();
+      [a, b] = [b, a % b];
+    }
     return a;
+  };
+  const gcdLarge = (a: bigint, b: bigint): bigint => {
+    if (a < b) [a, b] = [b, a];
+    for (;;) {
+      [a, b] = [b, a % b];
+      if (b < GCD_MIN) return gcd2(a, b);
+      // (as close as 3 to 2)
+      if (a < GCD_NEAR || 3 * O.bitLength(b) >= 2 * O.bitLength(a)) break;
+    }
+    return mathHooks.gcd?.(a, b) ?? gcd2(a, b);
   };
   // (each also as an array of its arguments, for gcd(*xs) of any length: BIG_CALL)
   // (streamed, no mapped copy, and Stop polled over a long list)
@@ -1489,7 +1539,9 @@ newBuiltinModule("math", (m) => {
     let g = 0n;
     for (let i = 0; i < xs.length; i++) {
       if ((i & 1023) === 1023) O.pollInterrupt();
-      g = gcd2(g, bigOf(xs[i]));
+      const x = bigOf(xs[i]);
+      const b = x < 0n ? -x : x;
+      g = g >= GCD_MIN && b >= GCD_MIN && g !== b ? gcdLarge(g, b) : gcd2(g, b);
     }
     return O.normBig(g);
   };
@@ -1665,7 +1717,7 @@ newBuiltinModule("math", (m) => {
   fn(m, "fsum", (it: any) => {
     const p: number[] = [];
     let n = 0, specialSum = 0.0, infSum = 0.0;
-    O.forEach(it, (v) => {
+    O.forEachIterated(it, (v) => {
       let x = F(v);
       const xsave = x;
       let i = 0;
@@ -1962,7 +2014,10 @@ newBuiltinModule("math", (m) => {
     return O.mkfloat(up - v);
   });
   fn(m, "dist", (p: any, q: any) => {
-    const a = O.toArray(p).map(F), b = O.toArray(q).map(F);
+    // (as CPython's math_dist: a tuple, a subclass's too, by its stored items; anything else through
+    // PySequence_Tuple, which iterates)
+    const items = (x: any) => (Array.isArray(x) && (x as any).$t === true ? x.slice() : O.toArray(x));
+    const a = items(p).map(F), b = items(q).map(F);
     if (a.length !== b.length) raise(T.ValueError, "both points must have the same number of dimensions");
     return O.mkfloat(CR.hypotN(a.map((v, i) => v - b[i])));
   });
@@ -2067,6 +2122,13 @@ newBuiltinModule("_not_yet", (m) => {
   }, "install");
 });
 
+// The runtime's Unicode codecs as lib/_codecs.py needs them: the canonical name an encoding names (the codec
+// str.encode and bytes.decode use), a LookupError for an unknown one, as CPython's codec lookup.
+newBuiltinModule("_unicodecs", (m) => {
+  // (what: the function whose argument it is, for the TypeError on a non-str encoding)
+  m.codec_name = builtin((encoding: any, what: any = "lookup") => codecOf(encoding, String(what)).name, "codec_name");
+});
+
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
 // own MRO and dicts, raw, with no descriptor, metaclass property or
 // __getattribute__ consulted (lib/io.py's special-method lookup).
@@ -2130,10 +2192,20 @@ newBuiltinModule("_pyjs_types", (m) => {
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are;
-  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s)
-  m.as_builtin = builtin((f: any, module: any, textSig: any = null) => {
+  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s; positional_only: a C function that takes
+  // no keywords, as _operator.index)
+  m.as_builtin = builtin((f: any, module: any, textSig: any = null, positionalOnly: any = false) => {
     standsForC(f);
-    return asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
+    const w = asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
+    // (a C function that takes no keywords, as _operator.index: METH_O's refusal, by its module and name)
+    if (positionalOnly) {
+      const name = String(getattr(f, "__name__")), kw = w.$kw;
+      w.$kw = (pos: any[], names: string[], values: any[]) => {
+        if (names.length) raise(T.TypeError, `${module}.${name}() takes no keyword arguments`);
+        return kw(pos, names, values);
+      };
+    }
+    return w;
   }, "as_builtin");
 });
 

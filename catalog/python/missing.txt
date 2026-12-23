@@ -344,7 +344,7 @@ scipy.integrate.RK45
 scipy.integrate.nquad
 scipy.integrate.tplquad
 scipy.io.MatReadError
-scipy.io.whosmat
+scipy.io.wavfile.WavFileWarning
 time.asctime
 time.ctime
 time.gmtime

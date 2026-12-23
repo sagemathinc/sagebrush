@@ -13,7 +13,7 @@
 //
 // An answer that has no body (1xx, 204, 205, 304) is returned as it came.
 //
-// And a user-content host never sets a cookie (sec2 U1, C3): an answer from files., run., render. or a project page
+// And a user-content host never sets a cookie (the security review U1, C3): an answer from files., run., render. or a project page
 // p-<26 base32> (web/cocalc-entry-worker) that carries a Set-Cookie throws, when redirects aren't followed (redirect
 // "manual" or "error"), so that the answer is surely the host's own; the share suites read files that way.  When
 // Miniflare follows a redirect its answer says nothing of where it came from (no url, redirected false), so a followed

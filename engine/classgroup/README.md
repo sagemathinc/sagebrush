@@ -265,10 +265,12 @@ The field-specific GRH bound made bnfinit 3–10× faster than with the uniform
 quartics and beyond, most time goes into ideal products P_i P_j for
 relations (BigInt HNF), the next thing to speed up.
 
-### Without GRH (`nf/proof.rs`, `nf/zimmert.rs`)
+### Independent certificate (`nf/proof.rs`, `nf/zimmert.rs`)
 
-`proof::certify(f)` proves the class group and the regulator unconditionally,
-from bnfinit's relations. In Sage mode request this with `proof=True,
+Given the maximal order, `proof::certify(f)` proves the class group and
+regulator from bnfinit's relations without GRH. The maximal order check
+itself can use Miller's test under GRH and refuses if work or memory
+limits leave a factor unproven. In Sage mode request this with `proof=True,
 unconditional=True`. Its role is that of PARI's
 `bnfcertify`, but it is implemented from the literature, not from PARI.
 

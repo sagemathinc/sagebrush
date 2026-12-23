@@ -1,0 +1,152 @@
+{
+ "engine/classgroup/src/nf/miller.rs ::  :: use sagebrush_poly::budget::{Budget, FactorLimit, Op}; #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Budget types, error conversions and regression tests."
+ },
+ "engine/classgroup/src/nf/miller.rs :: allowance :: Budget::new(policy) #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: allowance :: Limit(FactorLimit), #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Budget types, error conversions and regression tests."
+ },
+ "engine/classgroup/src/nf/miller.rs :: allowance :: impl From<FactorLimit> for Error { #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Budget types, error conversions and regression tests."
+ },
+ "engine/classgroup/src/nf/miller.rs :: allowance :: let b = Budget::default(); #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: allowance :: let mut policy = *b.limits(); #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: allowance :: pub(super) fn allowance() -> Budget { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: bound :: fn bound(n: &BigInt, b: &Budget) -> Result<u64, Error> { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: bound :: let overflow = || b.refuse(\"work (overflow)\", u64::MAX, b.work_left()); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: from :: Error::Limit(e) => e.message(&PRIME).into(), #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: from :: fn from(e: FactorLimit) -> Self { Self::Limit(e) } #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Budget types, error conversions and regression tests."
+ },
+ "engine/classgroup/src/nf/miller.rs :: miller_bound :: Error::Limit(e) => e.message(&BOUND).into(), #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: prove :: pub(super) fn prove(n: &BigInt, b: &Budget) -> Result<bool, Error> { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "number theory"
+ },
+ "engine/classgroup/src/nf/miller.rs :: refusal_and_release :: assert!(matches!(prove(&n, &Budget::new(policy)), Err(Error::Limit(e)) if e.what == \"memory\")); #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Budget types, error conversions and regression tests."
+ },
+ "engine/classgroup/src/nf/miller.rs :: refusal_and_release :: assert!(work(u64::MAX, 2).is_none()); #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Budget types, error conversions and regression tests."
+ },
+ "engine/classgroup/src/nf/miller.rs :: refusal_and_release :: let assumptions = || super::super::order::maximal_order_assuming(&f).unwrap().2; #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Regression test of maximal-order assumptions."
+ },
+ "engine/classgroup/src/nf/miller.rs :: refusal_and_release :: let mut policy = *b.limits(); #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Budget types, error conversions and regression tests."
+ },
+ "engine/classgroup/src/nf/miller.rs :: refusal_and_release :: with_work(used - 1, || assert!(matches!(prove(&n, &allowance()), Err(Error::Limit(_))))); #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Budget types, error conversions and regression tests."
+ }
+}

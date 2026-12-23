@@ -1,8 +1,8 @@
 // A file's new contents put in place whole or not at all (`sagebrush notebook`'s api/file PUT, src/notebook.ts):
 //   - written to a temporary file of a fresh random name beside it, made exclusively ("wx": never an entry that is
-//     there, a link to elsewhere included: astra's LOCAL-CONTAIN-1);
+//     there, a link to elsewhere included: the correctness review's LOCAL-CONTAIN-1);
 //   - every byte written (a write may take fewer than asked: the rest is written, and one that makes no progress is a
-//     failure: astra's LOCAL-CONTAIN-3), then flushed to the disk;
+//     failure: the correctness review's LOCAL-CONTAIN-3), then flushed to the disk;
 //   - only then renamed over the file. On any failure the temporary file, and only it, is removed: the file is as it was.
 // `io` is the file system's calls, a test's own to inject a short write or a failure.
 import * as fs from "fs";

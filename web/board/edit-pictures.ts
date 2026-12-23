@@ -66,7 +66,7 @@ export class PictureChannel {
       return true;
     }
     if (get && (m.sagebrush === "images" || m.sagebrush === "refused")) {
-      // (answered: its place kept, as processing, until what it brought is checked and kept: daybreak2's LIMIT-BPR-1)
+      // (answered: its place kept, as processing, until what it brought is checked and kept: the hardening review's LIMIT-BPR-1)
       this.gets.delete(m.id);
       this.processing++;
       clearTimeout(get.timer);
@@ -172,7 +172,7 @@ export class PictureChannel {
   }
 }
 
-/** An `images` answer to an imageGet of `batch`, admitted whole or not at all (daybreak2's LIMIT-BPR-1): at most one
+/** An `images` answer to an imageGet of `batch`, admitted whole or not at all (the hardening review's LIMIT-BPR-1): at most one
  * picture for each name asked, each name asked at most once, each picture of a type it may be and at most 2,000,000
  * bytes, 8 MiB of them in all; `more`, if given, at most the names asked, each once.  null: refused. */
 export function admitImages(m: any, batch: readonly string[]): { images: { name: string; type: string; bytes: ArrayBuffer }[]; more: string[] } | null {
@@ -200,7 +200,7 @@ export function admitImages(m: any, batch: readonly string[]): { images: { name:
  * edit naming it is sent (the action taken when it is made: edit-channel.ts).  A picture refused for the user's
  * quota, or as too large, takes that action out (web/board-host-protocol.md, Pictures, Order).  Busy, or no answer:
  * tried again after `retryAfter`, at most `retries` times after the first attempt (4: five attempts in all; each wait
- * at most `maxWaitMs`) (astra's CORR-PICREF-3); still not saved, or refused for another reason: the action kept for
+ * at most `maxWaitMs`) (the correctness review's CORR-PICREF-3); still not saved, or refused for another reason: the action kept for
  * download, its text and all, never dropped. */
 export function byReference(p: PictureChannel, retry = { retries: 4, maxWaitMs: 60_000 }): PicturePrep {
   return {

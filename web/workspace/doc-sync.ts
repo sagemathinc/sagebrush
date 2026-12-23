@@ -1,4 +1,4 @@
-// Notebooks' contents on the account socket (sync 2c-3; design-2c3 r1, with sync-docs' server answers and astra's A1-A5).
+// Notebooks' contents on the account socket (sync 2c-3; design-2c3 r1, with sync-docs' server answers and the correctness review's A1-A5).
 // DEV-only, behind the docsync switch: the early version, without 2c-4's rebase and conflict copies.
 //
 // Sending: a started notebook's local patches (its l rows, 2c-2) go up one notebook a batch, its client claimed first
@@ -123,11 +123,11 @@ export class DocSync {
         if (!link) return;
         try {
           // (each request admitted by live(): a pull that held or stopped the notebook, or a dropped connection, ends
-          // the flight before anything more is asked (astra's CORR-2C3-1))
+          // the flight before anything more is asked (the correctness review's CORR-2C3-1))
           if (await this.pull(id, startHere, link, conn)) await this.send(id, link, conn);
         } catch (e) {
           // (a failure of a flight whose connection is gone (a write that failed after a reconnect) is that flight's: the
-          // newer connection's flight is not stopped by it (astra's r2 CORR-2C3-1))
+          // newer connection's flight is not stopped by it (the correctness review's r2 CORR-2C3-1))
           this.stop(id, "invalid", (e as Error)?.message ?? String(e), conn);
         }
       } while (this.again.has(id));
@@ -219,12 +219,12 @@ export class DocSync {
       const upTo = envs[envs.length - 1].cseq as number, req = link.reserve();
       await this.tx(id, js.start.n, (st) => markSent(st, id, { gen: slot.gen, client: slot.client, upTo, fgen: slot.fgen, epoch, req }));
       // (admitted again after the write: the connection may have gone, or the notebook been held or stopped, while it
-      // committed; the marked rows are sent again by a later flight (astra's r2 CORR-2C3-1))
+      // committed; the marked rows are sent again by a later flight (the correctness review's r2 CORR-2C3-1))
       if (!this.live(id, conn)) return;
       const a = await this.ask(link, req, { t: "batch", owner: link.owner, doc: id, epoch, kind: "notebook", patches: envs, body: toB64(body), fgen: { [slot.client]: slot.fgen } });
       if (a.t === "ack") {
         const n = await this.tx(id, js.start.n, (st) => acked(st, id, { gen: slot.gen, client: slot.client, upTo, epoch, req }));
-        // (debt released: the writer's history, paused for want of room, resumes (astra's CORR-2C3-3))
+        // (debt released: the writer's history, paused for want of room, resumes (the correctness review's CORR-2C3-3))
         if (n) tellAcked(key);
         this.events.push({ t: "ack", doc: id, patch: envs[envs.length - 1].id, seq: (a.batch as any)?.seq, n });
         continue;
@@ -287,7 +287,7 @@ export class DocSync {
         return false;
       }
       if (a.t !== "batches" || a.owner !== link.owner || a.doc !== id || !Array.isArray(a.items)) return this.stop(id, "invalid", "a pull's answer", conn);
-      // (a snapshot: keeping the local root, debt and mark across one needs 2c-4: stopped here on DEV (astra's A5))
+      // (a snapshot: keeping the local root, debt and mark across one needs 2c-4: stopped here on DEV (the correctness review's A5))
       if (a.snapshot) return this.stop(id, "snapshot", "a snapshot start is 2c-4's", conn);
       const items = a.items as Record<string, unknown>[];
       if (!items.length) return true;

@@ -87,7 +87,7 @@ try {
     await sleep(500);
     ok(posts.length === 0, `a script's ${what} sends nothing`);
   }
-  // (the window's user activation isn't consent to Send: astra's SUPPORT-DRAFT-1. After the person clicks the title
+  // (the window's user activation isn't consent to Send: the correctness review's SUPPORT-DRAFT-1. After the person clicks the title
   // field, a script's requestSubmit() or send.click() still sends nothing, nor does Enter in the field)
   await click("title");
   for (const [js, what] of [["form.requestSubmit()", "requestSubmit()"], ['document.getElementById("send").click()', "send.click()"]]) {

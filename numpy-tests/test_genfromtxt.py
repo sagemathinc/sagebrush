@@ -70,7 +70,7 @@ show(39, lambda: np.genfromtxt(S("1,2;3\n"), delimiter=","))
 show(40, lambda: np.genfromtxt(S("1\t2\n3\t4\n"), delimiter="\t"))
 show(41, lambda: np.genfromtxt(["1,2", "3,4"], delimiter=","))
 show(42, lambda: np.genfromtxt(S("1.5e3,-2\n inf,nan\n"), delimiter=","))
-# the boundaries of the arguments (daybreak3's GENFROMTXT-ENG-1)
+# the boundaries of the arguments (the hardening review's GENFROMTXT-ENG-1)
 show(43, lambda: np.genfromtxt(S("1,x\n"), delimiter=",", dtype=int, loose=False))
 show(44, lambda: np.genfromtxt(S("1,x\n"), delimiter=",", dtype=float, loose=False))
 show(45, lambda: np.genfromtxt(S("1,x\n"), delimiter=",", dtype=complex, loose=False))
@@ -97,7 +97,7 @@ show(65, lambda: np.genfromtxt(S("NA,-\n"), delimiter=",", missing_values={1: ["
 for k, mv in enumerate([{1: "2"}, {1: ["2"]}, ["2"], {None: ["2"]}, {1: "x,2"}]):
     show(66 + k, lambda: np.genfromtxt(S("1,2\n"), delimiter=",", missing_values=mv))
 # a dictionary key's column, as NumPy's: through usecols (normalized), else a
-# position in the selected columns (daybreak3's case: S71)
+# position in the selected columns (the hardening review's case: S71)
 show(71, lambda: np.genfromtxt(S("1,NA\n"), delimiter=",", usecols=-1, missing_values={1: "NA"}, loose=False))
 c5 = lambda s: 5.0
 for k, (uc, key) in enumerate([(None, -1), (1, -1), (-1, 1), (-1, -1), ((0, -1), 1), ((0, -1), -1)]):
@@ -129,7 +129,7 @@ show(109, lambda: np.genfromtxt(S("#c\n12#x\n34"), delimiter=[1, 1]))
 show(110, lambda: np.genfromtxt(S("123\n"), delimiter=3))
 show(111, lambda: np.genfromtxt(["12", "", "34"], delimiter=[1, 1]))
 show(112, lambda: np.genfromtxt(["12\n", "\n", "34\n"], delimiter=[1, 1]))
-# grader's C1-C4: a skipped empty first line; bytes and non-string missing_values (loose=False:
+# the test review's C1-C4: a skipped empty first line; bytes and non-string missing_values (loose=False:
 # the default fills any unconvertible field anyway); a filling dict for its own column only
 show(113, lambda: np.genfromtxt(["", "1 2"], skip_header=1))
 show(114, lambda: np.genfromtxt(S("1,x\n"), delimiter=",", missing_values=b"x", loose=False))

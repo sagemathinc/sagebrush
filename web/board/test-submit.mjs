@@ -265,7 +265,7 @@ try {
   check(ownOk, "Something else: said, the reader's own words open and focused" + (ownOk ? "" : ": " + JSON.stringify(await frame(ownState).catch((e) => String(e?.message ?? e)))));
   await shot("submit-5d-own.png");
   check((await sent("decide")).length === 1, "...and nothing more asked of the host");
-  // (other words written: Something else stands; then Choose again: the options, whatever the host said of the words before, astra's UI-E29-1)
+  // (other words written: Something else stands; then Choose again: the options, whatever the host said of the words before, the correctness review's UI-E29-1)
   await setWords("Each $x$ goes to each $y$ under some $g \\in G$.");
   await sleep(800);
   check(await frame(`${fb}.textContent.includes("Something else: your own words stand")`), "...it stands as other words are written");
@@ -294,7 +294,7 @@ try {
   await sleep(300);
   // a confirmation is of the words it was proposed for: they changed by
   // any path (the API's here, as the store and Undo do), it is gone, and
-  // stays gone when they change back (astra's CORR-548-1)
+  // stays gone when they change back (the correctness review's CORR-548-1)
   const note2 = (v) => frame(`window.sagebrush.board.edit((d) => { d.pages[0].nodes.find((n) => n.id === "q2").note = ${JSON.stringify(v)}; }).then(() => 1)`);
   const words0 = await frame(`document.querySelector('[data-ask="q2"] details textarea').value`);
   const yes = async () => {
@@ -320,7 +320,7 @@ try {
   await note2("API words to undo");
   await until(() => frame(`document.querySelector('[data-ask="q2"] details textarea').value === "API words to undo"`), 5000);
   // (undo: in Edit only, answers included, and this frame's host doesn't let edit: Ctrl+Z takes nothing back, the
-  // verdict stays gone (@sagebrush's ruling on #658); the words then put back as the reader would, for what follows)
+  // verdict stays gone (the coordinator's ruling on #658); the words then put back as the reader would, for what follows)
   await frame(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })), 1`);
   await sleep(500);
   check(await frame(`document.querySelector('[data-ask="q2"] details textarea').value === "API words to undo" && !${fb}.textContent.includes("You chose")`), "...the words changed, then Ctrl+Z (View): nothing taken back, the verdict still gone");
@@ -376,7 +376,7 @@ try {
 
   // (the document changed by any path, the API's here, as Undo and Redo do:
   // a decision kept only while the question, as defined, has the words it
-  // was asked about; astra's CORR-B21-1 at 8e31c0a2)
+  // was asked about; the correctness review's CORR-B21-1 at 8e31c0a2)
   const words = `document.querySelector('[data-ask="q2"] details textarea')`;
   const editQ2 = (body) => frame(`window.sagebrush.board.edit((d) => { const n = d.pages[0].nodes.find((x) => x.id === "q2"); ${body} }).then(() => 1)`);
   // (only the choice changed: the decision stays)

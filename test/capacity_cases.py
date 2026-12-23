@@ -488,7 +488,7 @@ for label, files in (("finite", {"/proc/self/status": status(2 * GiB, GiB)}), ("
           [(r["source"], r["joint"]) for r in C.engine_rows()["rows"] if r["source"].startswith("RLIMIT")])
 C._resource_mod = had_res
 
-# 22. freshness (astra2's H1 on #231): /proc/self/limits is read once per
+# 22. freshness (the correctness review's H1 on #231): /proc/self/limits is read once per
 # observation and never kept past it, so a snapshot over capacity() is no
 # older than its own stamp; a fake clock and the file's reads counted
 reads = [0]

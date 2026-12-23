@@ -112,7 +112,7 @@ test("board try: with no cases, each question's example", () => {
   assert.deepEqual(j.checks.map((c: any) => [c.case_id, c.ask_id, c.outcome]), [["example-q", "q", "right"], ["example-w", "w", "wrong"]], why(j));
 });
 
-// astra2's CORR-A19-1, -2: every evaluation starts from the board's state just after its code ran
+// the correctness review's CORR-A19-1, -2: every evaluation starts from the board's state just after its code ran
 const one = (code: string, check: string, extra: any = {}) => ({ format: "sagebrush-board", version: 1, nodes: [{ id: "c", code }, { id: "q", kind: "ask", text: "Q", input: "number", check, ...extra }] });
 const tryCases = (name: string, board: unknown, cases: unknown) => {
   const r = run(["board", "try", file(name + ".board.json", board), "--cases", file(name + ".cases.json", cases), "--json"]);
@@ -122,18 +122,18 @@ const tryCases = (name: string, board: unknown, cases: unknown) => {
 
 test("board try: a check's checkMs is its own, from its start: a fresh interpreter's one-time costs (its warm-up, the checks' first import) are not counted", () => {
   // (each case in an interpreter of its own: before, each one's first check paid _sb_check's import and
-  // its first compile within checkMs, and a loaded machine made that past 300 ms; @sagebrush-sage's trace)
+  // its first compile within checkMs, and a loaded machine made that past 300 ms; the Sage agent's trace)
   const q = (id: string) => ({ id, kind: "ask", text: id, input: "number", check: "answer == n", checkMs: 300 });
   const b = { format: "sagebrush-board", version: 1, nodes: [{ id: "c", code: "n = 2" }, q("q"), q("s")] };
   const j = tryCases("fresh-start", b, { checks: [{ case_id: "a", ask_id: "q", answer: 2 }, { case_id: "b", ask_id: "q", answer: 2 }, { case_id: "c", ask_id: "s", answer: 2 }, { case_id: "d", ask_id: "s", answer: 3 }] });
   assert.deepEqual(j.checks.map((c: any) => [c.case_id, c.outcome]), [["a", "right"], ["b", "right"], ["c", "right"], ["d", "wrong"]], why(j));
   // (the warm-up before any of the board's code: a board that makes the checks' first run slow, once,
-  // pays it in its check's checkMs, never in the warm-up's 60 s; daybreak2's HARD-AE0-1)
+  // pays it in its check's checkMs, never in the warm-up's 60 s; the hardening review's HARD-AE0-1)
   const slow = { format: "sagebrush-board", version: 1, nodes: [{ id: "c", code: "import _sb_check, time\n_prep = _sb_check.prepare\n_once = []\ndef _slow(a):\n    if not _once:\n        _once.append(1)\n        t = time.time()\n        while time.time() - t < 1.5:\n            pass\n    return _prep(a)\n_sb_check.prepare = _slow" }, { id: "q", kind: "ask", text: "Q", input: "number", check: "answer == 2", checkMs: 300 }] };
   const t = tryCases("fresh-start-tamper", slow, { checks: [{ case_id: "a", ask_id: "q", answer: 2 }] });
   assert.deepEqual(t.checks.map((c: any) => [c.case_id, c.outcome, c.timed_out]), [["a", "error", true]], why(t));
   // (the board's names as the check sees them: j and json, the name the evaluator imports, the board's own;
-  // _j is its cell's own, as names starting with _ are, so no check sees it, as before; astra's CORR-AE0-1 repro)
+  // _j is its cell's own, as names starting with _ are, so no check sees it, as before; the correctness review's CORR-AE0-1 repro)
   const names = { format: "sagebrush-board", version: 1, nodes: [{ id: "c", code: "_j = 42\nj = 42\njson = 7" }, { id: "q", kind: "ask", text: "Q", input: "number", check: "j == 42 and json == 7 and answer == 1", checkMs: 3000 }, { id: "p", kind: "ask", text: "P", input: "number", check: "_j == 42", checkMs: 3000 }] };
   const nj = tryCases("fresh-start-names", names, { checks: [{ case_id: "a", ask_id: "q", answer: 1 }, { case_id: "b", ask_id: "q", answer: 2 }, { case_id: "local", ask_id: "p", answer: 1 }] });
   assert.deepEqual(nj.checks.map((c: any) => [c.case_id, c.outcome]), [["a", "right"], ["b", "wrong"], ["local", "error"]], why(nj));

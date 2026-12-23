@@ -25,7 +25,7 @@ v = symbolic_equal(exp(x), 1 + x)
 print(v.ok, v.__sagebrush_verdict__() if v.ok is not False else v.reason)
 try: bool(Verdict(None, "hard"))
 except CannotDecide as e: print("CannotDecide:", e)
-# --- astra2's categories: exact rational boundaries
+# --- the correctness review's categories: exact rational boundaries
 from fractions import Fraction
 show(close(Fraction(11, 10), 1, abs=Fraction(1, 10)))
 show(close(1.1, 1, abs=0.1))
@@ -55,7 +55,7 @@ for bad in ['__import__("os")', 'x.__class__', '2^(10^10)', '(' * 200 + 'x' + ')
     try: parse_expression(bad); print("not refused", bad[:20])
     except ValueError as e: print("ValueError:", str(e)[:70])
 print(parse_expression('x^(10^10)'))
-# astra2's CORR-230: exact through complex values; a tiny negative tolerance
+# the correctness review's CORR-230: exact through complex values; a tiny negative tolerance
 # refused; reasons for tiny and huge differences
 show(close(9007199254740993, complex(9007199254740992), abs=0))
 show(close(Fraction(1, 10**400), 0j, abs=0))
@@ -67,7 +67,7 @@ except ValueError as e: print("ValueError:", e)
 show(close(Fraction(1, 10**400), 0, abs=0)); show(close(10**400, 0, abs=0)); show(close(10**400, 10**400 + 1, rel=10**-401))
 # inexact comparisons that floats can't resolve: undecided, not right
 show(close(2^60 + 1, 2^60 + RR(0), abs=0)); show(close(pi, 3.141592653589793, abs=0)); show(close(10^400, pi, abs=1))
-# astra's: never right from a lossy difference or from infinity
+# the correctness review's: never right from a lossy difference or from infinity
 show(close(pi + QQ(1)/10^20, pi, abs=QQ(1)/10^30)); show(close(RealField(200)(1) + 2^-100, 1, abs=1e-40))
 show(close(complex(-1e308, 1e308), complex(1e308, -1e308), rel=1.5))
 # scientific literals read alike by both parsers; an ambiguous one refused
@@ -80,12 +80,12 @@ print(bool(parse_expression('9' * 30) == 10^30 - 1), bool(parse_expression('1.' 
 for bad in ['9' * 31, '1.' + '0' * 29 + '1', '1' * 31 + 'e2', '.' + '1' * 31]:
     try: parse_expression(bad); print("not refused", len(bad))
     except ValueError as e: print("ValueError:", e)
-# astra2's CORR-502: a Sage real is exact (its dyadic rational); an inexact
+# the correctness review's CORR-502: a Sage real is exact (its dyadic rational); an inexact
 # value too near the boundary, or overflowing a float, is undecided
 R = RealField(200)
 show(close(R(1) + R(2)^(-100), 0, abs=1)); show(close(pi, 0, abs=float(pi))); x = R(10)^400; show(close(x, 2*x, abs=0))
 show(close(R(1)/3, QQ(1)/3, abs=0)); show(close(pi, 3.14159, abs=1e-5)); show(close(pi, 3, abs=1)); show(close(CC(1, 2), CC(1, 2), abs=0))
-# astra's: a tiny Sage real is not 0; a tiny negative Sage-real tolerance is refused (CORR-502-3)
+# the correctness review's: a tiny Sage real is not 0; a tiny negative Sage-real tolerance is refused (CORR-502-3)
 show(close(R(2)^-2000, R(0), abs=0))
 try: close(R(0), R(0), abs=-R(2)^-2000)
 except ValueError as e: print("ValueError:", e)

@@ -392,13 +392,22 @@ def stirling_number2(n, k):
     n, k = _nonneg(n), _int(k)
     if k < 0 or k > n:
         return _Z(0)
-    row = [1] + [0] * k
-    for i in range(1, n + 1):
-        new = [0] * (k + 1)
-        for j in range(1, min(i, k) + 1):
-            new[j] = j * row[j] + row[j - 1]
-        row = new
-    return _Z(row[k])
+    if k == 0:
+        return _Z(1 if n == 0 else 0)
+    # S(j + d, j) = S(j - 1 + d, j - 1) + j S(j + d - 1, j), for d <= n - k:
+    # k (n - k) steps, few on either side of the triangle, keeping one row
+    # of it, along its shorter side
+    if k <= n - k:
+        row = [0] + [1] * k
+        for d in range(n - k):
+            for j in range(1, k + 1):
+                row[j] = row[j - 1] + j * row[j]
+        return _Z(row[k])
+    row = [1] + [0] * (n - k)
+    for j in range(1, k + 1):
+        for d in range(1, n - k + 1):
+            row[d] += j * row[d - 1]
+    return _Z(row[n - k])
 
 
 def stirling_number1(n, k):
@@ -442,7 +451,21 @@ def bell_number(n):
 
 # --------------------------------------------------------------- partitions
 
-class Partition:
+class _Element:
+    """An element that knows the family it was made in."""
+
+    # the family; an integer n for the whole family of that size (made when
+    # asked for); None for the family of every size
+    _parent = None
+
+    def parent(self):
+        P = self._parent
+        if P is None:
+            return _AllOf(self._family()) if hasattr(self, "_family") else type(self)
+        return self._family()(P) if isinstance(P, int) else P
+
+
+class Partition(_Element):
     """An integer partition, weakly decreasing parts.
 
     EXAMPLES::
@@ -451,9 +474,17 @@ class Partition:
         [3, 1]
         sage: p.conjugate(), p.size(), p.length(), p.hook_lengths()
         ([2, 1, 1], 4, 2, [[4, 2, 1], [1]])
+        sage: p.parent(), Partitions(4)([3, 1]).parent()
+        (Partitions, Partitions of the integer 4)
     """
 
+    @staticmethod
+    def _family():
+        return Partitions
+
     def __init__(self, parts):
+        if isinstance(parts, Partition):
+            self._parent = parts._parent
         parts = [_int(v) for v in parts]
         while parts and parts[-1] == 0:
             parts.pop()
@@ -468,6 +499,8 @@ class Partition:
         # (a list of the same parts, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Partition):
             return self._p == other._p
+        if isinstance(other, Permutation):
+            return self._p == other._l
         if isinstance(other, list):
             return self._p == other
         return NotImplemented
@@ -496,7 +529,9 @@ class Partition:
         return _Z(len(self._p))
 
     def conjugate(self):
-        return Partition([sum(1 for v in self._p if v > j) for j in range(self._p[0])] if self._p else [])
+        c = Partition([sum(1 for v in self._p if v > j) for j in range(self._p[0])] if self._p else [])
+        c._parent = sum(self._p)
+        return c
 
     def hook_lengths(self):
         c = self.conjugate()._p
@@ -527,28 +562,119 @@ def _admit_depth(depth, what):
             raise _memguard.memory_guard(what, need, limit, "one enumeration")
 
 
-def _partitions(n, maxp, length=None, minp=1):
-    """The partitions of n with parts in [minp, maxp] (and length parts),
-    in decreasing lexicographic order, by an explicit stack (one level per
-    part: recursion stopped near a thousand parts, B71-F20)."""
-    if n == 0:
-        if length is None or length == 0:
+def _power_of_two(bits):
+    # The exponent can itself be a powerset cardinality.
+    import _capacity
+    need = bits // 8 + 1
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("The cardinality", need, limit, "one integer")
+    return 1 << bits
+
+
+class EmptySetError(ValueError):
+    """An empty family has no distinguished element."""
+
+
+class _Family:
+    """A family, equal to every family made from the same data."""
+
+    def _key(self):
+        raise TypeError("%s has no key" % type(self).__name__)
+
+    def __eq__(self, other):
+        if self is other:
+            return True
+        if not isinstance(other, _Family) or type(self) is not type(other):
+            return NotImplemented
+        return self._key() == other._key()
+
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
+
+    def __hash__(self):
+        key = self._key()
+        try:
+            return hash((type(self).__name__, key))
+        except TypeError:
+            # (entries without a hash, such as lists)
+            return hash((type(self).__name__, len(key)))
+
+
+class _FiniteFamily(_Family):
+    """Iterator fallbacks for finite families in their enumeration order."""
+
+    def _own(self, x):
+        x._parent = self
+        return x
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            if i.stop is not None and i.stop >= 0 and (i.start or 0) >= 0 and (i.step or 1) > 0:
+                return list(_it.islice(self, i.start, i.stop, i.step))
+            return [self._iteration_at(j) for j in range(*i.indices(int(self.cardinality())))]
+        i = int(_Z(i))
+        if i < 0:
+            i += int(self.cardinality())
+            if i < 0:
+                raise IndexError("index out of range")
+        return self.unrank(i)
+
+    def _iteration_at(self, i):
+        # Slices use enumeration order even when scalar positions do not.
+        return self.unrank(i)
+
+    def rank(self, x):
+        return next((i for i, y in enumerate(self) if y == x), None)
+
+    def unrank(self, i):
+        i = _int(i)
+        if i < 0:
+            raise ValueError("the rank must be greater than or equal to 0")
+        for j, x in enumerate(self):
+            if i == j:
+                return x
+        raise ValueError("the rank must be in the range from 0 to %s" % (self.cardinality() - 1))
+
+    def an_element(self):
+        try:
+            return next(iter(self))
+        except StopIteration:
+            raise EmptySetError()
+
+    def random_element(self):
+        import random
+        return self.unrank(random.randrange(int(self.cardinality())))
+
+
+def _integer_lists(n, minp, maxp, lo, hi, slope, min_slope=None):
+    """Positive parts in decreasing lexicographic order. A partition has
+    slope <= 0. A composition can start afresh at maxp after each part.
+    Bound the next part using the number of slots still available. Keep
+    one iterator per part on an explicit stack (B71-F20)."""
+    if not n:
+        if lo <= 0 <= hi:
             yield []
         return
 
-    def options(remaining, top, slots):
-        bottom = minp
-        if slots is not None:
-            if slots <= 0:
-                return iter(())
-            top = min(top, remaining - minp * (slots - 1))
+    def options(remaining, top, depth):
+        slots = hi - depth
+        if slots <= 0:
+            return iter(())
+        top = min(top, remaining - minp * max(0, lo - depth - 1))
+        bottom = max(minp, remaining - maxp * (slots - 1))
+        if depth and min_slope is not None:
+            bottom = max(bottom, parts[-1] + min_slope)
+        if slope is not None and slope <= 0:
             bottom = max(bottom, (remaining + slots - 1) // slots)
-        return iter(range(min(remaining, top), bottom - 1, -1))
+        return iter(range(top, bottom - 1, -1))
 
     parts = []
-    stack = [(n, length, options(n, maxp, length))]
+    stack = [(n, options(n, maxp, 0))]
     while stack:
-        remaining, slots, choices = stack[-1]
+        remaining, choices = stack[-1]
         k = next(choices, None)
         if k is None:
             stack.pop()
@@ -557,15 +683,213 @@ def _partitions(n, maxp, length=None, minp=1):
         elif remaining == k:
             yield parts + [k]
         else:
-            slots = None if slots is None else slots - 1
-            remaining -= k
             parts.append(k)
-            stack.append((remaining, slots, options(remaining, k, slots)))
-            _admit_depth(len(stack), "The partitions of %d (a stack %d parts deep)" % (n, len(stack)))
+            top = maxp if slope is None else min(maxp, k + slope)
+            stack.append((remaining - k, options(remaining - k, top, len(parts))))
+            _admit_depth(len(stack), "The integer lists of %d (a stack %d parts deep)" % (n, len(stack)))
 
 
-class Partitions:
-    """The partitions of n (keywords length, max_part, min_part).
+class _AllOf(_FiniteFamily):
+    """The partitions, compositions or standard permutations of every size:
+    the parent of one made on its own."""
+
+    def __init__(self, family):
+        self._of = family
+
+    def _key(self):
+        return (self._of.__name__,)
+
+    def __repr__(self):
+        return {"Partitions": "Partitions", "Compositions": "Compositions of nonnegative integers",
+                "Permutations": "Standard permutations"}[self._of.__name__]
+
+    def __iter__(self):
+        for n in _it.count():
+            for x in self._of(n):
+                x._parent = None
+                yield x
+
+    def first(self):
+        return next(iter(self))
+
+    an_element = first
+
+    def cardinality(self):
+        return _sa().oo
+
+    def list(self):
+        raise NotImplementedError("cannot list an infinite set")
+
+    def random_element(self):
+        raise NotImplementedError("no uniform random element of an infinite set")
+
+    def __contains__(self, x):
+        if not isinstance(x, (list, tuple, _Element)):
+            return False
+        try:
+            n = len(x) if self._of is Permutations else sum(_int(v) for v in x)
+            return n >= 0 and x in self._of(n)
+        except (TypeError, ValueError, OverflowError):
+            return False
+
+    def __call__(self, x):
+        if self._of is Partitions:
+            return Partition(list(x))  # (list: the parent is this family, not x's)
+        if self._of is Permutations:
+            return Permutation(list(x) if isinstance(x, Permutation) else x)
+        x = _Composition(_Z(v) for v in x)
+        if any(v < 0 for v in x):
+            raise ValueError("not a composition")
+        return x
+
+
+def _table_fits(n):
+    # (a table of n + 1 integers, one machine word each at least; without it
+    # the lists are counted one at a time, which keeps none of them)
+    import _capacity
+    return 32 * (n + 1) <= _capacity.heap_figure() // 4
+
+
+def _single_shape(n, small, large, lo, hi):
+    """The number of lists when the bounds (already reduced to what n allows)
+    leave no choice: one part, equal parts, or the least part throughout;
+    None otherwise."""
+    if hi == 1 or lo * small == n:
+        return 1
+    if small == large:
+        return int(n % small == 0 and lo <= n // small)
+    return None
+
+
+def _divide(T, k):
+    # T / (1 - q^k), in place, to the length of T
+    for i in range(k, len(T)):
+        T[i] += T[i - k]
+
+
+def _times(T, k):
+    # T (1 - q^k)
+    for i in range(len(T) - 1, k - 1, -1):
+        T[i] -= T[i - k]
+
+
+def _count_partitions(n, small, large, lo, hi, slope, min_slope):
+    """How many lists _integer_lists gives with slope <= 0, from generating
+    functions; None for a min_slope with a bound on the parts, and for a
+    table too large for the memory."""
+    if not n:
+        return int(lo <= 0 <= hi)
+    large, lo, hi = min(large, n), max(lo, 1), min(hi, n // small)
+    if lo > hi or small > large or lo * small > n or hi * large < n:
+        return 0
+    if min_slope is None and not slope:
+        c = _single_shape(n, small, large, lo, hi)
+        if c is not None:
+            return c
+    if min_slope is not None and large < n:
+        return None
+    any_length = lo * large <= n + large - 1 and hi == n // small
+    if min_slope is None and not slope and any_length:
+        if small == 1 and large == n:
+            return int(number_of_partitions(n))
+        if large - small < 2 * hi:
+            # one part size at a time
+            if not _table_fits(n):
+                return None
+            T = [1] + [0] * n
+            for v in range(small, large + 1):
+                _divide(T, v)
+            return T[n]
+    if not _table_fits(n):
+        return None
+    total, t = 0, -slope
+    if min_slope is not None:
+        # k parts: k times the least one, and i times the i-th difference
+        # from the top, each of these from t to -min_slope
+        T = [1] + [0] * (n - small)
+        for k in range(1, hi + 1):
+            if k > 1:
+                if -min_slope < t:
+                    break
+                i, new = k - 1, [0] * len(T)
+                first, past = i * t, i * (1 - min_slope)
+                for d in range(first, len(T)):
+                    new[d] = T[d - first] + (new[d - i] if d >= i else 0) - (T[d - past] if d >= past else 0)
+                T = new
+            if k * small + t * k * (k - 1) // 2 > n:
+                break
+            if k >= lo:
+                total += sum(T[d] for d in range(n - k * small, -1, -k))
+        return total
+    # k parts, less small and a staircase of steps t: a partition of r in a
+    # box of k rows and D columns, the coefficient of q^r in the Gaussian
+    # binomial prod_(i <= k) (1 - q^(D + i)) / (1 - q^i)
+    T = [1] + [0] * (n - lo * small)
+    for k in range(1, hi + 1):
+        r = n - k * small - t * k * (k - 1) // 2
+        D = large - small - t * (k - 1)
+        if r < 0 or D < 0:
+            break
+        _divide(T, k)
+        if not t:
+            # (D is the same for every k: the numerator is kept in T)
+            _times(T, D + k)
+            if k >= lo:
+                total += T[r]
+        elif k >= lo and r <= k * D:
+            box = T
+            if D < r:
+                box = T[:r + 1]
+                for i in range(1, k + 1):
+                    _times(box, D + i)
+            total += box[r]
+    return total
+
+
+def _count_compositions(n, small, large, lo, hi):
+    """How many lists _integer_lists gives with slope None; None for a table
+    too large for the memory."""
+    if not n:
+        return int(lo <= 0 <= hi)
+    large, lo, hi = min(large, n), max(lo, 1), min(hi, n // small)
+    if lo > hi or small > large or hi * large < n:
+        return 0
+    c = _single_shape(n, small, large, lo, hi)
+    if c is not None:
+        return c
+    if large == n:
+        return sum(_binom(n - k * small + k - 1, k - 1) for k in range(lo, hi + 1))
+    if not _table_fits(n):
+        return None
+    if lo * large <= n + large - 1 and hi == n // small:
+        # any length: c(s) = c(s - small) + ... + c(s - large)
+        c, window = [1] + [0] * n, 0
+        for s in range(small, n + 1):
+            window += c[s - small]
+            if s > large:
+                window -= c[s - large - 1]
+            c[s] = window
+        return c[n]
+    total, c = 0, [1] + [0] * n
+    for k in range(1, hi + 1):
+        new, window = [0] * (n + 1), 0
+        for s in range(small, n + 1):
+            window += c[s - small]
+            if s > large:
+                window -= c[s - large - 1]
+            new[s] = window
+        c = new
+        if k >= lo:
+            total += c[n]
+    return total
+
+
+def _constraints(bounds):
+    return ", ".join("%s=%s" % (key, bounds[key]) for key in sorted(bounds))
+
+
+class Partitions(_FiniteFamily):
+    """The partitions of n, optionally bounded by length, part size and slope.
 
     EXAMPLES::
 
@@ -575,31 +899,81 @@ class Partitions:
         [[5], [4, 1], [3, 2], [3, 1, 1], [2, 2, 1], [2, 1, 1, 1], [1, 1, 1, 1, 1]]
         sage: Partitions(6, length=2).list(), Partitions(100).cardinality()
         ([[5, 1], [4, 2], [3, 3]], 190569292)
+        sage: Partitions(3) == Partitions(3), Partitions(3).first().parent() == Partitions(3)
+        (True, True)
+        sage: Partitions(100, max_part=100).cardinality(), Partitions(200, length=20).cardinality()
+        (190569292, 87438760128)
+        sage: Partitions(), [2, 1] in Partitions(), Partitions()[:4]
+        (Partitions, True, [[], [1], [2], [1, 1]])
     """
 
-    def __init__(self, n, length=None, max_part=None, min_part=None):
+    def __new__(cls, n=None, *args, **bounds):
+        if n is None:
+            if args or bounds:
+                raise TypeError("Partitions with constraints needs the integer n")
+            return _AllOf(Partitions)
+        return object.__new__(cls)
+
+    def __getnewargs__(self):
+        return (self._n,)
+
+    def _key(self):
+        # (a bound that is no condition does not count, as in Sage: parts
+        # from 1 on, slopes to 0)
+        return self._n, tuple(sorted((key, v) for key, v in self._bounds.items()
+                                     if (key, v) not in (("min_part", 1), ("max_slope", 0))))
+
+    def __init__(self, n, length=None, max_part=None, min_part=None, max_slope=None, *,
+                 min_length=None, max_length=None, min_slope=None):
+        if length is not None and (min_length is not None or max_length is not None):
+            raise ValueError("do not specify the length together with the minimal or maximal length")
+        self._bounds = {key: _int(v) for key, v in (("length", length), ("max_part", max_part),
+                        ("min_part", min_part), ("max_slope", max_slope), ("min_slope", min_slope),
+                        ("min_length", min_length), ("max_length", max_length)) if v is not None}
+        self._min_slope = self._bounds.get("min_slope")
+        if self._min_slope is not None and self._min_slope > 0:
+            raise ValueError("the minimum slope must be nonpositive")
+        self._slope_bounds = min_slope is not None or max_slope is not None
+        self._slope = min(0, self._bounds.get("max_slope", 0))
         self._n = _nonneg(n)
         self._length = None if length is None else _nonneg(length, "length")
         self._max = self._n if max_part is None else _nonneg(max_part, "max_part")
         min_part = 1 if min_part is None else _int(min_part)
         self._min = max(1, min_part)
         self._part_bounds = max_part is not None or min_part != 1
-        self._plain = length is None and not self._part_bounds
+        self._lo = self._bounds.get("length", self._bounds.get("min_length", 0))
+        self._hi = self._bounds.get("length", self._bounds.get("max_length", self._n))
+        self._plain = (length is None and not self._part_bounds and not self._slope_bounds
+                       and min_length is None and max_length is None)
 
     def __repr__(self):
         r = "Partitions of the integer %d" % self._n
+        if self._slope_bounds:
+            return r + " satisfying constraints " + _constraints(self._bounds)
         conds = []
+        if "min_length" in self._bounds and "max_length" in self._bounds:
+            conds.append("having length between %d and %d" % (self._lo, self._hi))
+        elif "min_length" in self._bounds:
+            conds.append("having length at least %d" % self._lo)
+        elif "max_length" in self._bounds:
+            conds.append("having length at most %d" % self._hi)
+        length_range = bool(conds)
         if self._length is not None:
             conds.append("of length %d" % self._length)
         if self._max != self._n:
             conds.append("whose parts are at most %d" % self._max)
         if self._min != 1:
             conds.append("whose parts are at least %d" % self._min)
+        if length_range:
+            return "Partitions of %d " % self._n + " and ".join(conds)
         return r + (" satisfying constraints " + ", ".join(conds) if conds else "")
 
+    def _parts(self):
+        return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, self._min_slope)
+
     def __iter__(self):
-        for p in _partitions(self._n, self._max, self._length, self._min):
-            yield Partition(p)
+        for p in self._parts():
+            yield self._own(Partition(p))
 
     def list(self):
         return list(self)
@@ -607,7 +981,8 @@ class Partitions:
     def cardinality(self):
         if self._plain:
             return number_of_partitions(self._n)
-        return _Z(sum(1 for _ in _partitions(self._n, self._max, self._length, self._min)))
+        c = _count_partitions(self._n, self._min, self._max, self._lo, self._hi, self._slope, self._min_slope)
+        return _Z(sum(1 for _ in self._parts()) if c is None else c)
 
     def __len__(self):
         return int(self.cardinality())
@@ -615,14 +990,42 @@ class Partitions:
     def __contains__(self, p):
         if isinstance(p, Partition) and getattr(p, "_empty_parent", None) is self:
             return True
-        if not isinstance(p, (Partition, list, tuple)):
+        if not isinstance(p, (Partition, list, tuple)) and not (
+                self._slope_bounds and isinstance(p, (_ListElement, Permutation))):
             return False
         try:
-            p = Partition(p)
+            return self._accepts(Partition(p)._p)
         except (ValueError, TypeError):
             return False
-        return (sum(p._p) == self._n and (self._length is None or len(p._p) == self._length)
-                and all(self._min <= v <= self._max for v in p._p))
+
+    def _accepts(self, parts):
+        return (sum(parts) == self._n and self._lo <= len(parts) <= self._hi
+                and all(self._min <= v <= self._max for v in parts)
+                and all(b - a <= self._slope and (self._min_slope is None or b - a >= self._min_slope)
+                        for a, b in zip(parts, parts[1:])))
+
+    def __call__(self, p):
+        if self._slope_bounds:
+            # For slope-constrained families construction just strips
+            # trailing zeros. Membership still checks the constraints.
+            parts = list(p[:])
+            while parts and parts[-1] == 0:
+                parts.pop()
+            result = object.__new__(Partition)
+            result._p = parts
+            return self._own(result)
+        try:
+            result = Partition(p)
+        except TypeError:
+            raise ValueError("all parts of %s should be nonnegative integers" % (p,))
+        if not self._accepts(result._p):
+            raise ValueError("%s is not an element of %s" % (p, self))
+        return self._own(result)
+
+    def an_element(self):
+        if self._plain and self._n >= 2:
+            return self._own(Partition([self._n - 1, 1]))
+        return super().an_element()
 
     def first(self):
         if self._part_bounds and (
@@ -634,15 +1037,87 @@ class Partitions:
             p = object.__new__(Partition)
             p._p = [-1]
             p._empty_parent = self
-            return p
+            return self._own(p)
         return next(iter(self))
 
-    def random_element(self):
-        import random
-        return random.choice(self.list())
+
+class _ListElement(_Element):
+    """Immutable sequence with list display, as for Sage's combinatorial elements."""
+
+    def __init__(self, entries, parent_key=None):
+        self._entries = tuple(entries)
+        self._parent_key = parent_key
+
+    def __len__(self):
+        return len(self._entries)
+
+    def __iter__(self):
+        return iter(self._entries)
+
+    def __getitem__(self, i):
+        value = self._entries[i]
+        return list(value) if isinstance(i, slice) else value
+
+    def __repr__(self):
+        return repr(list(self._entries))
+
+    def count(self, value):
+        return self._entries.count(value)
+
+    def index(self, value, *bounds):
+        return self._entries.index(value, *bounds)
+
+    def _other_entries(self, other):
+        if type(self) is type(other) and self._parent_key == other._parent_key:
+            return other._entries
+        return NotImplemented
+
+    def __eq__(self, other):
+        entries = self._other_entries(other)
+        return NotImplemented if entries is NotImplemented else self._entries == entries
+
+    def __lt__(self, other):
+        entries = self._other_entries(other)
+        return NotImplemented if entries is NotImplemented else self._entries < entries
+
+    def __le__(self, other):
+        entries = self._other_entries(other)
+        return NotImplemented if entries is NotImplemented else self._entries <= entries
+
+    def __gt__(self, other):
+        entries = self._other_entries(other)
+        return NotImplemented if entries is NotImplemented else self._entries > entries
+
+    def __ge__(self, other):
+        entries = self._other_entries(other)
+        return NotImplemented if entries is NotImplemented else self._entries >= entries
+
+    def __hash__(self):
+        return hash(self._entries)
 
 
-class Compositions:
+class _Composition(_ListElement):
+    @staticmethod
+    def _family():
+        return Compositions
+
+    # Combinatorial objects compare by entries, independently of the parent.
+    def _other_entries(self, other):
+        if isinstance(other, (list, Partition, Permutation)):
+            return tuple(other)
+        return super()._other_entries(other)
+
+    def index(self, value):
+        return self._entries.index(value)
+
+    def __add__(self, other):
+        tail = tuple(other)
+        if any(not isinstance(v, int) or v < 0 for v in tail):
+            raise ValueError("not a composition")
+        return _Composition(self._entries + tail)
+
+
+class Compositions(_FiniteFamily):
     """The compositions (ordered partitions) of n.
 
     EXAMPLES::
@@ -653,13 +1128,56 @@ class Compositions:
         [[1, 1, 1], [1, 2], [2, 1], [3]]
     """
 
-    def __init__(self, n):
+    def __init__(self, n, *, length=None, min_part=None, max_part=None, min_length=None,
+                 max_length=None, max_slope=None):
         self._n = _nonneg(n)
+        self._bounds = {key: _int(v) for key, v in (
+            ("length", length), ("min_part", min_part), ("max_part", max_part),
+            ("min_length", min_length), ("max_length", max_length), ("max_slope", max_slope)
+        ) if v is not None}
+        if self._bounds:
+            self._min = self._bounds.get("min_part", 1)
+            if self._min == 0:
+                raise ValueError("setting min_part=0 is not allowed for Compositions")
+            if self._min < 0:
+                raise NotImplementedError("strictly negative min_part")
+            self._max = self._bounds.get("max_part", self._n)
+            self._lo = self._bounds.get("length", self._bounds.get("min_length", 0))
+            self._hi = self._bounds.get("length", self._bounds.get("max_length", self._n))
+            self._slope = self._bounds.get("max_slope")
+            self.cardinality = self._cardinality_from_iterator
+
+    def _key(self):
+        # (length=2 is min_length=2 with max_length=2, and an absent bound its
+        # default; the unconstrained family is a family of its own, as in Sage)
+        if not self._bounds:
+            return (self._n,)
+        given = self._bounds.get
+        return (self._n, given("length", given("min_length", 0)), given("length", given("max_length")),
+                self._min, given("max_part"), self._slope)
 
     def __repr__(self):
+        if self._bounds:
+            return "Compositions of the integer %d satisfying constraints %s" % (self._n, _constraints(self._bounds))
         return "Compositions of %d" % self._n
 
+    def _parts(self):
+        return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope)
+
+    def _cardinality_from_iterator(self):
+        c = _count_compositions(self._n, self._min, self._max, self._lo, self._hi) if self._slope is None else None
+        return _Z(sum(1 for _ in self._parts()) if c is None else c)
+
+    _cardinality_from_iterator.__qualname__ = "FiniteEnumeratedSets.ParentMethods._cardinality_from_iterator"
+
+    def _element(self, parts):
+        return self._own(_Composition(_Z(v) for v in parts))
+
     def __iter__(self):
+        if self._bounds:
+            for parts in self._parts():
+                yield self._element(parts)
+            return
         # Each composition is specified by the cuts between consecutive units.
         # Start with every cut and clear cuts in the order of increasing parts.
         # (n parts at once: admitted against the memory figure before they
@@ -667,7 +1185,7 @@ class Compositions:
         _admit_depth(self._n & ~1023, "The compositions of %d (%d parts)" % (self._n, self._n))
         parts = [1] * self._n
         while True:
-            yield [_Z(v) for v in parts]
+            yield self._element(parts)
             if len(parts) < 2:
                 return
             last = parts.pop()
@@ -678,16 +1196,117 @@ class Compositions:
         return list(self)
 
     def cardinality(self):
-        return _Z(2 ** (self._n - 1) if self._n > 0 else 1)
+        return _Z(_power_of_two(max(0, self._n - 1)))
+
+    def __len__(self):
+        return int(self.cardinality())
+
+    def __call__(self, c):
+        if self._bounds:
+            parts = [_Z(v) for v in c]
+            if any(v < 0 for v in parts):
+                raise ValueError("elements must be nonnegative integers")
+        else:
+            parts = list(c)
+            if any(not isinstance(v, int) or v < 0 for v in parts):
+                raise ValueError("not a composition")
+            if sum(parts) != self._n:
+                raise ValueError("%s not in %s" % (parts, self))
+        return self._own(_Composition(parts))
+
+    def rank(self, c):
+        if self._bounds:
+            return super().rank(c)
+        # Standard permutations compare equal by entries even though they
+        # are not members of the unconstrained composition family.
+        if isinstance(c, Permutation):
+            c = list(c)
+        if c not in self or 0 in c:
+            return None
+        # The n-1 gaps, most significant first. A missing cut is a 1.
+        r = 0
+        for part in c:
+            r = (r << int(part)) + (1 << (int(part) - 1)) - 1
+        return r
+
+    def unrank(self, i):
+        if self._bounds:
+            return super().unrank(i)
+        i = _int(i)
+        if not 0 <= i < self.cardinality():
+            raise ValueError("rank out of range")
+        if not self._n:
+            return self._element([])
+        _admit_depth(self._n & ~1023, "The compositions of %d" % self._n)
+        parts = [1]
+        for bit in range(self._n - 2, -1, -1):
+            if (i >> bit) & 1:
+                parts[-1] += 1
+            else:
+                parts.append(1)
+        return self._element(parts)
 
     def __contains__(self, c):
-        if not isinstance(c, list):
+        if not isinstance(c, (list, _Composition, Partition)) and not (
+                self._bounds and isinstance(c, (tuple, Permutation, _ListElement))):
             return False
         try:
             parts = [_int(v) for v in c]
         except (TypeError, ValueError, OverflowError):
             return False
-        return all(v >= 0 for v in parts) and sum(parts) == self._n
+        if sum(parts) != self._n:
+            return False
+        if not self._bounds:
+            return all(v >= 0 for v in parts)
+        return (self._lo <= len(parts) <= self._hi and all(self._min <= v <= self._max for v in parts)
+                and (self._slope is None or all(b - a <= self._slope for a, b in zip(parts, parts[1:]))))
+
+
+class IntegerListsLex(Compositions):
+    """Integer lists of a fixed sum with positive parts in decreasing lex order."""
+
+    def __init__(self, n, *, min_part=0, **bounds):
+        if min_part < 1:
+            raise NotImplementedError("IntegerListsLex requires positive parts in Sagebrush")
+        super().__init__(n, min_part=min_part, **bounds)
+
+    def _element(self, parts):
+        key = (self._n, self._min, self._max, self._lo, self._hi, self._slope)
+        return self._own(_ListElement((_Z(v) for v in parts), key))
+
+    def __call__(self, c):
+        return self._element(c)
+
+    def __repr__(self):
+        return "Integer lists of sum %d satisfying certain constraints" % self._n
+
+
+class _AttrCall:
+    def __init__(self, name, args, kwds):
+        self._name = name
+        self._args = args
+        self._kwds = kwds
+
+    def __call__(self, obj, *args):
+        return getattr(obj, self._name)(*self._args, *args, **self._kwds)
+
+    def __eq__(self, other):
+        if not isinstance(other, _AttrCall):
+            return NotImplemented
+        return self._name == other._name and self._args == other._args and self._kwds == other._kwds
+
+    def __hash__(self):
+        return hash((self._name, self._args, frozenset(self._kwds.items())))
+
+    def __repr__(self):
+        args = [repr(x) for x in self._args]
+        args.extend("%s=%r" % (key, v) for key, v in self._kwds.items())
+        return "*.%s(%s)" % (self._name, ", ".join(args))
+
+
+def attrcall(name, *args, **kwds):
+    """A callable applying a named method, for example map(attrcall("length"), P)."""
+    return _AttrCall(name, args, kwds)
 
 
 # -------------------------------------------------------------- posets
@@ -709,6 +1328,9 @@ class Poset:
         if isinstance(data, Poset):
             data = data._graph
         if isinstance(data, (DiGraph, dict)) or data is None:
+            if isinstance(data, dict):
+                # (a relation given twice is one relation)
+                data = {v: list(dict.fromkeys(nb)) for v, nb in data.items()}
             graph = DiGraph(data)
         elif isinstance(data, (list, tuple)) and len(data) == 2:
             vertices, relations = data
@@ -763,6 +1385,39 @@ class Poset:
 
 # --------------------------------------------------------------- sets
 
+def _frozenset_order(values):
+    """Integer and nested sets print in frozenset iteration order. The CLI keeps
+    insertion order, so replay CPython's 64-bit set slot placement for
+    this display (distinct entries, no deletions)."""
+    import sys
+    if not hasattr(sys, "_sagebrush_heap_limit"):
+        return list(values)
+
+    def place(table, v):
+        mask = len(table) - 1
+        h = hash(v) & ((1 << 64) - 1)
+        i = h & mask
+        while True:
+            for j in range(i, i + (10 if i + 9 <= mask else 1)):
+                if table[j] is None:
+                    table[j] = v
+                    return
+            h >>= 5
+            i = (5 * i + 1 + h) & mask
+
+    table = [None] * 8
+    for used, v in enumerate(values, 1):
+        place(table, v)
+        if used * 5 >= (len(table) - 1) * 3:
+            old = table
+            target = used * (4 if used <= 50000 else 2)
+            table = [None] * (1 << target.bit_length())
+            for x in old:
+                if x is not None:
+                    place(table, x)
+    return [v for v in table if v is not None]
+
+
 class Set_object_enumerated:
     """A finite set, as Sage's Set([...]).
 
@@ -779,6 +1434,8 @@ class Set_object_enumerated:
         self._s = frozenset(elts)
 
     def _sorted(self):
+        if self._s and all(isinstance(v, (int, Set_object_enumerated)) for v in self._s):
+            return _frozenset_order(self._s)
         try:
             return sorted(self._s, key=_key)
         except (TypeError, ArithmeticError):
@@ -883,7 +1540,7 @@ def Set(X=()):
     return Set_object_enumerated(X)
 
 
-class Subsets:
+class Subsets(_FiniteFamily):
     """The subsets of a finite set (or of {1, ..., n}), optionally of a
     given size.
 
@@ -902,24 +1559,42 @@ class Subsets:
     def __init__(self, s, k=None, submultiset=False):
         if submultiset:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
+        self._k = None if k is None else _nonneg(k, "k")
+        self._counted = _is_int(s)
+        if isinstance(s, Subsets):
+            # Preserve the inner indexing. Even the ground set can be far
+            # too large to materialize.
+            self._elts = s
+            self._n = int(s.cardinality())
+            return
         if _is_int(s):
             s = range(1, _nonneg(s) + 1)
-        # (an ordered input keeps its first-occurrence order, as Sage's; a
-        # Python set or frozenset is sorted, since its own order follows
-        # string hashing, which changes from run to run)
+        # An ordered input keeps first-occurrence order. Sort Python sets
+        # because string hashing changes their order from run to run.
         if isinstance(s, (set, frozenset)):
-            self._set = _set(s)
-            self._elts = tuple(self._set._sorted())
-        else:
-            self._elts = tuple(dict.fromkeys(s))
-            self._set = _set(self._elts)
-        self._k = None if k is None else _nonneg(k, "k")
+            s = _set(s)._sorted()
+        self._indices = {v: i for i, v in enumerate(dict.fromkeys(s))}
+        self._elts = tuple(self._indices)
+        self._n = len(self._elts)
+
+    def _key(self):
+        # (Subsets(3) and Subsets([1, 2, 3]) are two families, as in Sage)
+        return self._elts, self._k, self._counted
 
     def __repr__(self):
-        return "Subsets of {" + ", ".join(repr(v) for v in self._elts) + "}" + ("" if self._k is None else " of size %d" % self._k)
+        base = (repr(self._elts) if isinstance(self._elts, Subsets) else
+                "{" + ", ".join(repr(v) for v in self._elts) + "}")
+        return "Subsets of " + base + ("" if self._k is None else " of size %d" % self._k)
 
     def __iter__(self):
-        sizes = range(len(self._elts) + 1) if self._k is None else [self._k]
+        if isinstance(self._elts, Subsets):
+            for i in range(int(self.cardinality())):
+                yield self.unrank(i)
+            return
+        yield from self._by_size()
+
+    def _by_size(self):
+        sizes = range(self._n + 1) if self._k is None else [self._k]
         for k in sizes:
             for c in _it.combinations(self._elts, k):
                 yield Set_object_enumerated(c)
@@ -928,10 +1603,9 @@ class Subsets:
         return list(self)
 
     def cardinality(self):
-        n = len(self._set)
         if self._k is None:
-            return _Z(2 ** n)
-        return _Z(_binom(n, self._k))
+            return _Z(_power_of_two(self._n))
+        return _Z(_binom(self._n, self._k))
 
     def __len__(self):
         return int(self.cardinality())
@@ -939,7 +1613,101 @@ class Subsets:
     def __contains__(self, v):
         if not isinstance(v, (Set_object_enumerated, set, frozenset)):
             return False
-        return _set(v)._s <= self._set._s and (self._k is None or len(v) == self._k)
+        if self._k is not None and len(v) != self._k:
+            return False
+        base = self._elts if isinstance(self._elts, Subsets) else self._indices
+        return all(x in base for x in v)
+
+    def __call__(self, v):
+        if isinstance(v, int):
+            raise ValueError("underlying object cannot be an integer")
+        v = Set(v)
+        if v not in self:
+            raise ValueError("%s not in %s" % (v, self))
+        return v
+
+    def rank(self, x):
+        v = Set(x)
+        k, n = len(v), self._n
+        if self._k is None:
+            if len(x) != k:
+                raise ValueError("repeated elements in %s" % (x,))
+            if v not in self:
+                raise ValueError("%s not in %s" % (v, self))
+        elif k != self._k:
+            raise ValueError("%s is not a subset of length %s" % (v, self._k))
+        try:
+            positions = [int(self._elts.rank(t)) if isinstance(self._elts, Subsets)
+                         else self._indices[t] for t in v]
+        except KeyError as e:
+            raise IndexError("%s not in self" % e.args[0])
+        r = sum(_binom(n, j) for j in range(k)) if self._k is None else 0
+        # Subtract the blocks after each chosen position from the last rank.
+        after = sum(_binom(n - 1 - pos, k - j) for j, pos in enumerate(sorted(positions)))
+        return _Z(r + _binom(n, k) - 1 - after)
+
+    def unrank(self, i):
+        n, k = self._n, self._k
+        if k is None:
+            i = int(_Z(i))
+        elif hasattr(i, "__index__"):
+            i = i.__index__()
+        elif not 0 <= i < _binom(n, k):
+            raise IndexError("index out of range")
+        else:
+            raise TypeError("rank must be an integer")
+        if i < 0 or (k is None and i.bit_length() > n):
+            raise IndexError("index out of range")
+        if k is None:
+            k, count = 0, 1
+            while i >= count and k < n:
+                i -= count
+                k += 1
+                count = count * (n - k + 1) // k
+        else:
+            count = _binom(n, k)
+        if i >= count:
+            raise IndexError("index out of range")
+        # Combinatorial number system in reverse order: skip whole
+        # lexicographic blocks without visiting earlier subsets.
+        remainder = count - 1 - i
+        result = []
+        top = n
+        while k:
+            lo, hi = k - 1, top
+            while lo + 1 < hi:
+                mid = (lo + hi) // 2
+                if _binom(mid, k) <= remainder:
+                    lo = mid
+                else:
+                    hi = mid
+            result.append(self._elts[n - 1 - lo])
+            remainder -= _binom(lo, k)
+            top = lo
+            k -= 1
+        return Set(result)
+
+    def an_element(self):
+        # Middle rank. For odd n it starts the middle size block. For
+        # even n it starts its half that omits the first ground element.
+        if self._k is not None:
+            return self.unrank(int(self.cardinality()) // 2)
+        start = 1 - self._n % 2
+        stop = self._n // 2 + 1
+        _admit_depth((stop - start) & ~1023, "A subset of %d elements" % (stop - start))
+        base = self._elts
+        if isinstance(base, Subsets) and base._k is None:
+            base = base._by_size()
+        return Set(_it.islice(base, start, stop))
+
+    def random_element(self):
+        import random
+        if self._k is None:
+            _admit_depth(self._n & ~1023, "A random subset of %d elements" % self._n)
+            return Set(x for x in self._elts if random.getrandbits(1))
+        if self._k > self._n:
+            raise EmptySetError()
+        return super().random_element()
 
 
 def _falling(n, k):
@@ -954,12 +1722,12 @@ def _binom(n, k):
     if k < 0 or k > n:
         return 0
     r = 1
-    for i in range(k):
+    for i in range(min(k, n - k)):
         r = r * (n - i) // (i + 1)
     return r
 
 
-class Combinations:
+class Combinations(_Family):
     """The combinations of the elements of a list (or of range(n)), of a
     given length or of every length.
 
@@ -977,6 +1745,12 @@ class Combinations:
         self._m = list(mset)
         self._k = None if k is None else _nonneg(k, "k")
         self._reps, self._counts = _groups(self._m)
+
+    def _key(self):
+        return tuple(self._m), self._k
+
+    # (as in Sage: equal, and no keys of a dictionary)
+    __hash__ = None
 
     def __repr__(self):
         return "Combinations of %s" % (self._m,) + ("" if self._k is None else " of length %d" % self._k)
@@ -1006,7 +1780,7 @@ class Combinations:
 
 # --------------------------------------------------------------- permutations
 
-class Permutation:
+class Permutation(_Element):
     """A permutation of {1, ..., n} in one-line notation (or from cycles).
 
     EXAMPLES::
@@ -1017,13 +1791,29 @@ class Permutation:
         ([(1, 2), (3,)], [2, 1, 3], -1, 2)
         sage: Permutation('(1,3)(2,4)')
         [3, 4, 1, 2]
+        sage: Permutation((1, 2, 3)), Permutation([1, 2, 3])
+        ([2, 3, 1], [1, 2, 3])
+        sage: p.parent(), Permutations(3)([2, 1, 3]).parent()
+        (Standard permutations, Standard permutations of 3)
     """
+
+    @staticmethod
+    def _family():
+        return Permutations
 
     def __init__(self, l):
         if isinstance(l, str):
             l = _from_cycle_string(l)
+            self._parent = len(l)
         elif isinstance(l, (list, tuple)) and l and all(isinstance(c, tuple) for c in l):
             l = _from_cycles(l)
+            self._parent = len(l)
+        elif isinstance(l, tuple) and l:
+            # (a tuple of integers is one cycle)
+            l = _from_cycles([l])
+            self._parent = len(l)
+        elif isinstance(l, Permutation):
+            self._parent = l._parent
         l = [_int(v) for v in l]
         if sorted(l) != list(range(1, len(l) + 1)):
             raise ValueError("%s is not a permutation of {1, ..., %d}" % (l, len(l)))
@@ -1069,7 +1859,9 @@ class Permutation:
         inv = [0] * len(self._l)
         for i, v in enumerate(self._l):
             inv[v - 1] = i + 1
-        return Permutation(inv)
+        inv = Permutation(inv)
+        inv._parent = self._parent
+        return inv
 
     def cycle_tuples(self, singletons=True):
         seen, out = set(), []
@@ -1091,6 +1883,8 @@ class Permutation:
     def number_of_inversions(self):
         l = self._l
         return _Z(sum(1 for i in range(len(l)) for j in range(i + 1, len(l)) if l[i] > l[j]))
+
+    length = number_of_inversions
 
     def inversions(self):
         l = self._l
@@ -1153,7 +1947,27 @@ def _from_cycle_string(s):
     return _from_cycles(cycles)
 
 
-class Permutations:
+class _Arrangement(_ListElement):
+    """A nonstandard permutation, compared within its parent."""
+
+
+class _SetPermutation(_Arrangement):
+    pass
+
+
+class _SetArrangement(_Arrangement):
+    pass
+
+
+class _MultisetPermutation(_Arrangement):
+    pass
+
+
+class _MultisetArrangement(_Arrangement):
+    pass
+
+
+class Permutations(_FiniteFamily):
     """Permutations(n): the permutations of {1, ..., n}; Permutations(list)
     or Permutations(list, k): the arrangements of a list's elements (a
     multiset gives each distinct arrangement once).
@@ -1169,26 +1983,45 @@ class Permutations:
     """
 
     def __init__(self, n, k=None):
-        self._standard = False
         if _is_int(n):
-            self._standard = k is None
-            n = list(range(1, _nonneg(n) + 1))
+            n = range(1, _nonneg(n) + 1)
         self._m = list(n)
+        self._natural = all(_same(v, i) for i, v in enumerate(self._m, 1))
+        self._standard = self._natural and k is None
         self._k = None if k is None else _nonneg(k, "k")
-        self._reps, self._counts = _groups(self._m)
+        if self._natural:
+            self._reps, self._counts = self._m, [1] * len(self._m)
+        else:
+            self._reps, self._counts = _groups(self._m)
+        if self._natural:
+            self._kind = _Arrangement
+        elif len(self._reps) == len(self._m):
+            self._kind = _SetPermutation if k is None else _SetArrangement
+        else:
+            self._kind = _MultisetPermutation if k is None else _MultisetArrangement
+        self._parent_key = (self._m, self._k)
+        # These are operations on the enumerated parent, in iterator order.
+        self.first = self._first
+        self.last = self._last
+
+    def _key(self):
+        return tuple(self._m), self._k
 
     def __repr__(self):
         if self._standard:
             return "Standard permutations of %d" % len(self._m)
         if self._k is None:
             return "Permutations of the set %s" % (self._m,) if len(self._reps) == len(self._m) else "Permutations of the multi-set %s" % (self._m,)
-        return "Permutations of the set %s of length %d" % (self._m, self._k)
+        if self._natural:
+            return "Permutations of {1,...,%d} of length %d" % (len(self._m), self._k)
+        kind = "set" if len(self._reps) == len(self._m) else "multi-set"
+        return "Permutations of the %s %s of length %d" % (kind, self._m, self._k)
 
     def __iter__(self):
         k = len(self._m) if self._k is None else self._k
         for seq in _arrangements(self._counts, k):
             p = [self._reps[g] for g in seq]
-            yield Permutation(p) if self._standard else p
+            yield self._element(p)
 
     def list(self):
         return list(self)
@@ -1202,3 +2035,162 @@ class Permutations:
 
     def __len__(self):
         return int(self.cardinality())
+
+    def _element(self, values):
+        return self._own(Permutation(values) if self._standard else self._kind(values, self._parent_key))
+
+    def __contains__(self, p):
+        k = len(self._m) if self._k is None else self._k
+        if self._standard and not isinstance(p, (list, Permutation, Partition, _Composition)):
+            return False
+        if not isinstance(p, (list, tuple, Permutation, Partition, _ListElement)) or len(p) != k:
+            return False
+        pool = self._m[:]
+        try:
+            for x in p:
+                pool.remove(x)
+        except ValueError:
+            return False
+        return True
+
+    def __call__(self, p):
+        values = list(p)
+        if self._standard:
+            p = Permutation(values + list(range(len(values) + 1, len(self._m) + 1)))
+            if len(p._l) == len(self._m):
+                p._parent = self
+            return p
+        if values not in self:
+            raise ValueError("Invalid permutation")
+        return self._element(values)
+
+    def an_element(self):
+        if self._standard:
+            return self._element(self._m[-1:] + self._m[:-1])
+        return super().an_element()
+
+    def random_element(self):
+        import random
+        k = len(self._m) if self._k is None else self._k
+        return self._element(random.sample(self._m, k))
+
+    def _first(self):
+        return next(iter(self))
+
+    def _last(self):
+        k = len(self._m) if self._k is None else self._k
+        if k > len(self._m):
+            raise UnboundLocalError("cannot access local variable 'i' where it is not associated with a value")
+        # Fill the last word from the last group first, even for a prefix.
+        values = [x for x, c in zip(reversed(self._reps), reversed(self._counts)) for _ in range(c)]
+        return self._element(values[:k])
+
+    def _iteration_at(self, i):
+        if self._kind is _MultisetPermutation:
+            pool = [x for x, c in zip(self._reps, self._counts) for _ in range(c)]
+            return self._from_pool(pool, i, int(self.cardinality()))
+        return self.unrank(i)
+
+    def unrank(self, i):
+        # With an explicit k, fresh Sage uses the iterator for both rank
+        # and unrank. Only full permutations without k use sorted values.
+        if self._kind is _MultisetArrangement:
+            if self._k > len(self._m) and _int(i) >= 0:
+                raise UnboundLocalError("cannot access local variable 'counter' where it is not associated with a value")
+            return super().unrank(i)
+        if self._kind is _MultisetPermutation:
+            count = int(self.cardinality())
+            # A Sage real literal is not an index, even above the upper bound.
+            index = hasattr(i, "__index__")
+            if i < 0 or ((index or type(i) is float) and i >= count):
+                raise ValueError("r must be between 0 and %s inclusive" % (count - 1))
+            if not index:
+                raise TypeError("rank must be an integer")
+            return self._from_pool(sorted(self._m), i.__index__(), count)
+        try:
+            i = _int(i)
+        except ValueError:
+            raise TypeError("rank must be an integer")
+        count = int(self.cardinality())
+        if not 0 <= i < count:
+            raise ValueError("rank out of range")
+        return self._from_pool(self._m[:], i, count)
+
+    def _from_pool(self, pool, i, count):
+        k = len(pool) if self._k is None else self._k
+        result = []
+        for _ in range(k):
+            if self._kind is _MultisetPermutation:
+                # The block for a value occupies its fraction of the
+                # remaining pool. Skip all preceding blocks.
+                x = pool[i * len(pool) // count]
+                j = pool.index(x)
+                i -= count * j // len(pool)
+                count = count * pool.count(x) // len(pool)
+            else:
+                count //= len(pool)
+                j, i = divmod(i, count)
+            result.append(pool.pop(j))
+        return self._element(result)
+
+    def rank(self, p):
+        repeated = len(self._reps) != len(self._m)
+        if self._standard:
+            if p not in self:
+                raise ValueError("p not in self")
+        elif repeated and self._k is None:
+            if p not in self:
+                raise ValueError("Invalid permutation")
+            # Sage ranks full multiset permutations by value, even when
+            # the iterator uses a different order of first occurrences.
+            pool = sorted(self._m)
+            count = int(self.cardinality())
+            r = 0
+            for x in p:
+                r += count * pool.index(x) // len(pool)
+                count = count * pool.count(x) // len(pool)
+                pool.remove(x)
+            return _Z(r)
+        elif not isinstance(p, self._kind) or p._parent_key != self._parent_key or p not in self:
+            return None
+        elif repeated:
+            return super().rank(p)
+        pool, r = self._m[:], 0
+        for x in p:
+            r = r * len(pool) + pool.index(x)
+            pool.remove(x)
+        return _Z(r) if self._standard else r
+
+
+class DisjointUnionEnumeratedSets:
+    """Concatenate an ordered finite family, retaining repeated elements."""
+
+    def __init__(self, family, facade=True, keepkey=False, category=None):
+        if not facade or category is not None or not isinstance(family, (list, tuple)):
+            raise NotImplementedError("only finite lists of enumerated sets with facade=True are supported")
+        from _sage_matrix import _bounded_list
+        self._family = tuple(_bounded_list(family))
+        self._keepkey = keepkey
+
+    def __repr__(self):
+        return "Disjoint union of Family %r" % (self._family,)
+
+    def __iter__(self):
+        for i, part in enumerate(self._family):
+            for x in part:
+                yield (i, x) if self._keepkey else x
+
+    def cardinality(self):
+        return _Z(sum(part.cardinality() for part in self._family))
+
+    def list(self):
+        from _sage_matrix import _allocation_allowance, _check_allocation, _SLOT_BYTES
+        room = _allocation_allowance()
+        out, used = [], 0
+        for x in self:
+            item = x[1] if self._keepkey else x
+            size = len(item) if isinstance(item, (list, tuple, Permutation)) else 1
+            used += _STACK_LEVEL_BYTES + size * _SLOT_BYTES
+            _check_allocation("Listing a disjoint union", used, room, "one enumeration")
+            out.append(x)
+        return out

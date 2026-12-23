@@ -1,0 +1,62 @@
+{
+ "engine/sym/src/zero.rs ::  :: const MAX_POWER: u64 = 315; #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "The power of a sum of two exponentials that already takes the whole work budget: a larger one answers unknown before it is built."
+ },
+ "engine/sym/src/zero.rs ::  :: const MAX_WORK: u64 = 200_000; #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "The work of one whole test, a count and not a time; past it the zero test answers unknown (is_zero() is False, as Sage's is for what it can't prove), never an error."
+ },
+ "engine/sym/src/zero.rs :: build :: let large = matches!(&x.kind, Kind::Num(Num::Float(re, im, _)) if re.abs().max(im.abs()) > MAX_POWER as f64); #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A large rounded exponent stays rounded, so that no huge power is built; the test then answers from simplify_full alone."
+ },
+ "engine/sym/src/zero.rs :: collect :: if has_kernel(b) && x.as_int()?.abs() > BigInt::from(MAX_POWER) { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A power past the work budget answers unknown before it is built."
+ },
+ "engine/sym/src/zero.rs :: collect :: if ks.len() < 2 || ks.len() > MAX_KERNELS { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "With one opaque kernel, or too many to compare pairwise, the kernels are left as they are; the test may answer unknown, never an error."
+ },
+ "engine/sym/src/zero.rs :: cost :: if c > BigInt::from(MAX_WORK) { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "Stops the estimate itself once it is past the budget."
+ },
+ "engine/sym/src/zero.rs :: expand :: const MAX_DEPTH: usize = 12; #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A constant nested deeper is not enclosed numerically (the enclosure's cost doubles with each level); the test may answer unknown, never an error."
+ },
+ "engine/sym/src/zero.rs :: finite_constant :: if depth(k) > MAX_DEPTH { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A constant nested deeper is not enclosed; the test may answer unknown, never an error."
+ },
+ "engine/sym/src/zero.rs :: kernel :: const MAX_KERNELS: usize = 12; #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "Bounds the pairwise comparisons of opaque kernels (66 pairs); past it they are left as they are, never an error."
+ },
+ "engine/sym/src/zero.rs :: new :: Work(std::cell::Cell::new(MAX_WORK)) #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "Starts the work count of one test."
+ },
+ "engine/sym/src/zero.rs :: nonzero_at_a_point :: if !analytic(e) || depth(e) > MAX_DEPTH { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A constant or a function nested deeper is not enclosed at a point; the test may answer unknown, never an error."
+ },
+ "engine/sym/src/zero.rs :: nonzero_constant :: _ => depth(e) <= MAX_DEPTH && crate::domain::certified_nonzero(e), #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A constant nested deeper is not enclosed; the test may answer unknown, never an error."
+ }
+}

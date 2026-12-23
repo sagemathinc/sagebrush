@@ -288,7 +288,7 @@ test("the leak control (L1c): PASS only on measured heap+external growth over it
   const ok = run(`leakControlOutcome(${pass}, ${JSON.stringify(grown)}, undefined)`);
   assert.equal(ok.outcome, "PASS");
   assert.match(ok.why, /caught \(growth \d+ KB > allowed \d+ KB\)/);
-  // astra2's negative: no growth, a thread change only -> leakCheck ok:false, but NOT the control's leak
+  // the correctness review's negative: no growth, a thread change only -> leakCheck ok:false, but NOT the control's leak
   const threadOnly = run(`leakCheck(${ser([150, 150, 150, 150, 150], [8, 8, 8, 8, 9])}, 20, "heap+external")`);
   assert.equal(threadOnly.ok, false);
   assert.equal(threadOnly.growth_kb, 0);
@@ -467,7 +467,7 @@ test("a calibration with no size in the band takes the attempt closest to it wit
 test("the interpreter's worker: the /runner/ iframe's (or a top-level sagebrush-worker.js), never the analyzer (astra CORR-168-R4-1)", () => {
   const analyzer = { targetId: "A", url: "http://h/sagebrush-analyze.js", parent: null };
   const runnerW = { targetId: "R", url: "blob:http://h:1/84ed", parent: "S-iframe" };
-  // the analyzer alone (astra's event-filter probe): no interpreter, so the heap is unmeasured
+  // the analyzer alone (the correctness review's event-filter probe): no interpreter, so the heap is unmeasured
   const a = run(`workerRoles(${JSON.stringify([analyzer])}, {})`);
   assert.equal(a.interpreter, null);
   assert.equal(a.workers[0].role, "analyzer");
@@ -610,7 +610,7 @@ test("G5: a synthetic end-to-end row (classify -> rowOutcome -> againstBaseline)
   assert.deepEqual(r, ["FAIL", "FAIL"]);
 });
 
-// ---- #225 r2 (astra2 R1, R2): malformed evidence and the waiver's complete-evidence rule, through the CI exit
+// ---- #225 r2 (the correctness review R1, R2): malformed evidence and the waiver's complete-evidence rule, through the CI exit
 const BROAD = `{ entries: [{ case: "E13g", host: "cli", signature: "." }, { case: "P1", host: "cli", signature: "." }] }`;
 // the matrix's composition, then the CI exit: [own, final, waiver id, failing in --ci]
 const ci = (trials: string[], o: Parameters<typeof pipe>[1] = {}) => {
@@ -620,7 +620,7 @@ const ci = (trials: string[], o: Parameters<typeof pipe>[1] = {}) => {
 
 test("R1: every marker and the send time are validated before any difference: null, string, NaN, infinite or negative times are malformed (INVALID), never PASS", () => {
   const bad = [
-    `{ t_send: 0, marks: { ENTER: { t: 0 }, KI: { t: null, rest: "1" } }, probe: "ok" }`, // astra2's: was latency 0, PASS
+    `{ t_send: 0, marks: { ENTER: { t: 0 }, KI: { t: null, rest: "1" } }, probe: "ok" }`, // the correctness review's: was latency 0, PASS
     `{ t_send: 0, marks: { ENTER: { t: 0 }, KI: { t: "120", rest: "1" } }, probe: "ok" }`,
     `{ t_send: "0", marks: { ENTER: { t: 0 }, KI: { t: 120, rest: "1" } }, probe: "ok" }`,
     `{ t_send: -100, marks: { ENTER: { t: 0 }, KI: { t: 50, rest: "1" } }, probe: "ok" }`, // a positive difference from a negative time
@@ -676,7 +676,7 @@ test("R2: WAIVED needs every cell eligible, the leak measured and ok, and each l
   assert.equal(out2.outcome, "FAIL");
 });
 
-// ---- #225 r3 (astra2 S1 XK kind, S4)
+// ---- #225 r3 (the correctness review S1 XK kind, S4)
 test("S4: the waiver checks the row's required cell count from the caller: a shortened cells array, or no count, is never waived", () => {
   const ws = { xk: WIN, waivers: JSON.stringify([E13G]), call: "_sbraster.render" };
   assert.deepEqual(ci([xkw(300), xkw(40)], { ...ws, expected: 2 }), ["FAIL", "WAIVED", E13G.id, false]); // (control)

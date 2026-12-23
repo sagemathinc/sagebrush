@@ -296,7 +296,7 @@ fn the_piece_ledger_overflow_is_none() {
     assert!(plan_powers(u64::MAX, 2, &[2]).is_none());
 }
 
-/// Every PieceCost field against an independent scalar oracle (astra2's
+/// Every PieceCost field against an independent scalar oracle (the correctness review's
 /// values for (4, 3, 4096, 1); the second by hand): a term dropped inside
 /// piece_cost changes the preflight and the debits together, which the
 /// preflight >= used audit cannot see, but this can.

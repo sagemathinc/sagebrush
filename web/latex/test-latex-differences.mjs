@@ -33,7 +33,7 @@ const S = {
   "\\part": "\\part{P}", "\\subparagraph": "\\subparagraph{S}", "\\maketitle": "\\title{T}\\author{A}\\maketitle", "\\tableofcontents": "\\tableofcontents",
   abstract: "\\begin{abstract}x\\end{abstract}", "\\appendix": "\\appendix",
   "\\textbf": "\\textbf{x}", "\\textit": "\\textit{x}", "\\emph": "\\emph{x}", "\\texttt": "\\texttt{x}", "\\textsc": "\\textsc{x}", "\\underline": "\\underline{x}",
-  "\\footnote": "\\footnote{x}\\footnote[7]{y}", "\\marginpar": "\\marginpar{x}", "\\verb": "\\verb|x|", verbatim: "\\begin{verbatim}\nx\n\\end{verbatim}",
+  "\\footnote": "\\footnote{x}\\footnote[7]{y}", "\\footnotemark": "x\\footnotemark{} y\\footnotemark[7]", "\\footnotetext": "\\footnotetext{x}\\footnotetext[7]{y}", "\\marginpar": "\\marginpar{x}", "\\verb": "\\verb|x|", verbatim: "\\begin{verbatim}\nx\n\\end{verbatim}",
   itemize: "\\begin{itemize}\\item x\\end{itemize}", enumerate: "\\begin{enumerate}\\item x\\end{enumerate}", description: "\\begin{description}\\item[a] x\\end{description}",
   equation: "\\begin{equation}x\\end{equation}", align: "\\begin{align}x&=1\\tag{A}\\\\\\intertext{and}y&=\\text{t}\\boxed{z}\\cancel{w}\\end{align}", gather: "\\begin{gather}x\\end{gather}",
   multline: "\\begin{multline}x\\\\y\\end{multline}", split: "\\[\\begin{split}x\\end{split}\\]", aligned: "\\[\\begin{aligned}x\\end{aligned}\\]", cases: "\\[\\begin{cases}x\\end{cases}\\]",
@@ -77,7 +77,7 @@ for (const cls of CLASSES) {
 
 // ---- Not supported: a snippet for every name, each reported (by its name), or, for BibTeX, its line shown
 const U = {
-  "\\multirow": "\\multirow{2}{*}{x}", "\\addlinespace": "\\begin{tabular}{l}a\\\\\\addlinespace b\\end{tabular}", "\\footnotetext": "\\footnotetext{x}",
+  "\\multirow": "\\multirow{2}{*}{x}", "\\addlinespace": "\\begin{tabular}{l}a\\\\\\addlinespace b\\end{tabular}",
   "\\rotatebox": "\\rotatebox{90}{x}", "\\mintinline": "\\mintinline{python}|x|", "\\resizebox": "\\resizebox{1cm}{!}{x}", "\\scalebox": "\\scalebox{2}{x}", "\\reflectbox": "\\reflectbox{x}",
   "\\SI": "\\SI{3}{m}", "\\si": "\\si{m}", "\\num": "\\num{3}", "\\qty": "\\qty{3}{m}", "\\unit": "\\unit{m}", "\\ang": "\\ang{30}",
   "\\autocite": "\\autocite{k}", "\\textcite": "\\textcite{k}", "\\parencite": "\\parencite{k}", "\\footcite": "\\footcite{k}", "\\citeauthor": "\\citeauthor{k}", "\\citeyear": "\\citeyear{k}",
@@ -85,7 +85,7 @@ const U = {
   subfigure: "\\begin{subfigure}{3cm}x\\end{subfigure}", subequations: "\\begin{subequations}\\begin{equation}x\\end{equation}\\end{subequations}",
   algorithm: "\\begin{algorithm}x\\end{algorithm}", algorithmic: "\\begin{algorithmic}x\\end{algorithmic}", tcolorbox: "\\begin{tcolorbox}x\\end{tcolorbox}",
   mdframed: "\\begin{mdframed}x\\end{mdframed}", framed: "\\begin{framed}x\\end{framed}", landscape: "\\begin{landscape}x\\end{landscape}",
-  tikzpicture: "\\begin{tikzpicture}\\clip (0,0) rectangle (1,1);\\end{tikzpicture}",
+  tikzpicture: "\\begin{tikzpicture}\\pic {x};\\end{tikzpicture}",
 };
 const UNOT = new Set(["\\bibliography", ".bib", "\\cite", "\\usepackage"]);
 const uns = rows(section("Not supported, and what you see instead")).flatMap((l) => ticks(l.split(" | ")[0])).filter((t) => !UNOT.has(t));
@@ -95,7 +95,7 @@ for (const [name, snip] of Object.entries(U)) {
   const f = "u-" + name.replace(/\W/g, "") + ".tex";
   writeFileSync(join(dir, f), "\\documentclass{article}\n\\begin{document}\n" + snip + "\n\\end{document}\n");
   const r = latex("check", "--json", f), nm = name.replace(/^\\/, "");
-  // (a picture's problem names what it needs: "tikzpicture (\\clip isn't drawn by the preview yet)")
+  // (a picture's problem names what it needs: "tikzpicture (\\pic isn't drawn by the preview yet)")
   ok(r.json?.problems?.some((p) => (p.name === nm || p.name.startsWith(nm + " (")) && ["command", "environment", "not-rendered"].includes(p.kind)), "Not supported: " + name + " reported by check", r.json?.problems);
 }
 writeFileSync(join(dir, "bib.tex"), "\\documentclass{article}\n\\begin{document}\n\\cite{knuth84}\n\\bibliography{refs}\n\\end{document}\n");

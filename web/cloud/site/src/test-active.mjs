@@ -7,7 +7,7 @@
 // Each control is one fixed set of text substitutions (each asserted to match once) in a copy of the sources, built and
 // started afresh; the cases that fail must EQUAL its closed set.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -38,14 +38,32 @@ const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "clo
 // (site/src/relay-token.ts: the admin page's labels import its inDomain)
 // (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
 // route table they read)
-const EXTRA = ["cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts"];
+// (linux/src/ticket.ts: relay-token.ts's Linux pass tickets, #16718)
+// (cloud/hostrelay: the relay for agent hosts, which cloud/share/server.ts imports for the purge)
+// (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
+const EXTRA = ["cloud/hostrelay/server.ts", "cloud/hostrelay/tokens.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts"];
 function build(subs = []) {
-  const dir = mkdtempSync(join(tmpdir(), "sb-active-"));
+  const root = mkdtempSync(join(tmpdir(), "sb-active-")), dir = join(root, "web");
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
+  // (the build entry's module graph resolves inside the copy: a module that starts importing another file is named here,
+  //  at once, instead of bun build failing to resolve it later (#16718's relay-token.ts -> linux/src/ticket.ts). Only
+  //  what the entry reaches is walked; other copied files, read as text or by the controls, may import more)
+  const missing = [], seen = new Set(), todo = [join(dir, FILES.E)];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const m of readFileSync(f, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+      const to = join(dirname(f), m[1]);
+      if (!existsSync(to)) missing.push(`${relative(dir, f)} imports ${m[1]}`);
+      else if (/\.[cm]?[jt]s$/.test(to)) todo.push(to);
+    }
+  }
+  if (missing.length) throw new Error(`test-active.mjs: EXTRA is missing what the entry's modules import: ${missing.join("; ")}`);
   for (const { name, path } of shareMigrations()) if (!name.startsWith("0008")) { const to = join(dir, relative(web, path)); mkdirSync(dirname(to), { recursive: true }); cpSync(path, to); }
   // (and the packages they import, jose for WorkOS tokens, resolve from core's own node_modules, as in place; rmSync
   // removes the link, never what it points to)
-  symlinkSync(join(web, "..", "node_modules"), join(dir, "node_modules"), "dir");
+  symlinkSync(join(web, "..", "node_modules"), join(root, "node_modules"), "dir");
   for (const [k, find, repl] of subs) {
     const p = join(dir, FILES[k] ?? k), s = readFileSync(p, "utf8"), n = s.split(find).length - 1;
     if (n !== 1) throw new Error(`a control's substitution in ${FILES[k] ?? k} matched ${n} times: ${find.slice(0, 80)}`);
@@ -271,12 +289,19 @@ async function cases() {
     const conf = readFileSync(join(R.dir, "cloud/site/cloudflare.config.ts"), "utf8");
     c("T-B4", logged.length === 0 && !/observability/.test(conf), `logged ${J(logged).slice(0, 200)}; observability ${/observability/.test(conf)}`); }
 
-  // T-B5: with D1 failing the answer is 503, never 200; with D1 delayed, the 200 comes only after the row exists
-  { await wipe(); await site("/__test/d1?mode=fail"); const r1 = await ping(); await site("/__test/d1?mode=delay");
-    let seenRow = null; const p = ping().then((r) => { seenRow = r; return r; });
+  // T-B5: with D1 failing the answer is 503, never 200; with D1 delayed, the 200 comes only after the row exists: for a
+  // browser's ping and for a signed-in one, which are written apart (every other case gets its answer after the
+  // handler's late work, ./test-active-entry.ts, so the order is checked only here)
+  for (const pop of ["browser", "account"]) {
+    await wipe(); const o = pop === "account" ? { cookie: (await devSession(randomUUID())).cookie } : {}, counted = async () => (await row(ymd(T0), pop))?.first_day === 1;
+    await site("/__test/d1?mode=fail"); const r1 = await ping(o); const none = !(await counted()); await site("/__test/d1?mode=delay");
+    let seenRow = null; const p = ping(o).then((r) => { seenRow = r; return r; });
     await sleep(500); const early = seenRow; const r2 = await p; await site("/__test/d1?mode=ok");
-    const b = await row(ymd(T0), "browser");
-    c("T-B5", r1.status === 503 && !early && r2.status === 200 && b?.first_day === 1, `failing ${r1.status}; delayed: answered early ${!!early}, ${r2.status}, ${J(b)}`); }
+    const b = await row(ymd(T0), pop);
+    c("T-B5", r1.status === 503 && none && !early && r2.status === 200 && JSON.parse(r2.text).as === pop[0] && b?.first_day === 1, `${pop}: failing ${r1.status}; delayed: answered early ${!!early}, ${r2.status} ${r2.text}, ${J(b)}`);
+    // (a write that came after its answer (K-12) lands up to 1.5 s later: here, not in the next case's empty tables)
+    for (let i = 0; i < 60 && !(await counted()); i++) await sleep(50);
+  }
 
   // T-B7 (a reviewer's R2): a cookie-bearing ping whose session read fails (D1 failing at every statement, "readfail") is 503 and counts nothing: no account
   // row and no browser row (no fallback to the browser count), in either table
@@ -442,11 +467,13 @@ const CONTROLS = [
   ["K-7v", [["A", "  if (!(o.v === 1 && o.day === 1 && (o.week === 0 || o.week === 1) && (o.month === 0 || o.month === 1))) return no(400); // M-values\n", ""]], ["T-B1.values", "T-B1.version.zero", "T-B1.version.two", "T-B1.version.str"]],
   ["K-7ver", [["A", "  if (!(o.v === 1 && o.day === 1 &&", "  if (!(o.day === 1 &&"]], ["T-B1.version.zero", "T-B1.version.two", "T-B1.version.str"]],
   ["K-7l", [["A", '  if (o.client !== "web") return no(400); // M-client\n', ""]], ["T-B1.client"]],
-  ["K-8", [["A", "    who = await sessionOf(req, env);\n", "    who = (await sessionOf(req, env)) && null;\n"]], ["T-B2"]],
+  ["K-8", [["A", "    who = await sessionOf(req, env);\n", "    who = (await sessionOf(req, env)) && null;\n"]], ["T-B2", "T-B5"]],
   ["K-9", [["A", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return no(429); // M-rate\n", ""]], ["T-B3"]],
   ["K-10", [["A", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return no(429); // M-rate\n", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return Response.json({ as: \"b\", nd: 1, nw: 1, nm: 1 }); // M-rate\n"]], ["T-B3"]],
   ["K-11", [["A", "  let v: unknown;\n", "  console.log(\"ping\", text);\n  let v: unknown;\n"]], ["T-B4"]],
   ["K-12", [["A", "    if (who) await db.batch(activityBatch(db, who.id, who.session, ms, cty));\n    else await db.batch([db.prepare(BROWSER).bind(p.day, o.week, o.month), db.prepare(BROWSER_C).bind(p.day, cty, o.week, o.month)]);", "    _ctx.waitUntil((who ? db.batch(activityBatch(db, who.id, who.session, ms, cty)) : db.batch([db.prepare(BROWSER).bind(p.day, o.week, o.month), db.prepare(BROWSER_C).bind(p.day, cty, o.week, o.month)])).catch(() => {}));"]], ["T-B5"]],
+  // (the signed-in ping's write alone after its answer: T-B5's second half)
+  ["K-12s", [["A", "    if (who) await db.batch(activityBatch(db, who.id, who.session, ms, cty));", "    if (who) _ctx.waitUntil(db.batch(activityBatch(db, who.id, who.session, ms, cty)).catch(() => {}));"]], ["T-B5"]],
   ["K-13", [["A", "nw: p.nextWeek - s,", "nw: p.nextDay - s,"]], ["T-B6", "T-CLOCK.pinned"]],
   ["K-14", [["H", '  await db.prepare("DELETE FROM sessions WHERE expires < ?1").bind(t).run();\n', '  await db.prepare("DELETE FROM sessions WHERE expires < ?1").bind(t).run();\n  await db.prepare("DELETE FROM activity_days WHERE day < ?1").bind("2020-01-01").run();\n']], ["T-R1"]],
   ["K-15", [["Q", "  ACT1: `SELECT day, population,", "  ACT1: `SELECT 1 AS extra, day, population,"]], ["T-P1"]],
@@ -464,7 +491,7 @@ const CONTROLS = [
 // ---- run
 if (process.env.CHECK_SUBS) {
   let n = 0;
-  for (const [name, subs] of CONTROLS) { try { const b = build(subs); rmSync(b.dir, { recursive: true, force: true }); n++; } catch (e) { console.log(`FAIL ${name}: ${String(e.message).slice(0, 200)}`); } }
+  for (const [name, subs] of CONTROLS) { try { const b = build(subs); rmSync(dirname(b.dir), { recursive: true, force: true }); n++; } catch (e) { console.log(`FAIL ${name}: ${String(e.message).slice(0, 200)}`); } }
   console.log(`substitutions: ${n} of ${CONTROLS.length} build`); process.exit(n === CONTROLS.length ? 0 : 1);
 }
 let bad = 0;
@@ -475,7 +502,7 @@ async function runWith(subs) {
   R = { mf, db, dir: b.dir };
   results.clear(); failNotes = [];
   try { await cases(); } catch (e) { c("threw", false, String(e?.stack ?? e).slice(0, 500)); }
-  await mf.dispose(); rmSync(b.dir, { recursive: true, force: true });
+  await mf.dispose(); rmSync(dirname(b.dir), { recursive: true, force: true });
   return [...results].filter(([, v]) => !v).map(([k]) => k).sort();
 }
 const t0 = Date.now();

@@ -1,4 +1,6 @@
 # Dimensions and Hecke polynomials over Gamma_0(N), any weight and sign
+# Request the reference basis only in Sagebrush.
+options = {"sagemath_basis": True} if hasattr(ModularSymbols, "_key") else {}
 for N in range(1, 80):
     for k in (2, 4):
         G = Gamma0(N)
@@ -20,11 +22,11 @@ print(ModularSymbols(Gamma0(37), 2, sign=1).T(37).charpoly())
 print(CuspForms(389, 2), CuspForms(11, 2).new_subspace(), ModularForms(1, 12))
 
 # Copies of the basis symbols: changing one leaves the space unchanged.
-m = ModularSymbols(11)
+m = ModularSymbols(11, **options)
 s = m.manin_symbols_basis()[0]
 s.u = 2
 print(s, m.basis(), m.manin_symbols_basis())
 print(m.manin_symbols_basis()[0] is m.manin_symbols_basis()[0], m.basis() is m.basis())
-m = ModularSymbols(37, sign=1)
+m = ModularSymbols(37, sign=1, **options)
 L = m.manin_symbols_basis(); L[0].v = 5; L.append(L[0])
 print(m.manin_symbols_basis(), len(m.basis()))

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-// X1 (design r3, astra2 + daybreak2 CLEAR): the language's environment is
+// X1 (design r3, the correctness review + the hardening review CLEAR): the language's environment is
 // loaded by Tab, check and a warm-up as it is by a run (ensureMode), each
 // such request admitted by one handshake (the Stop's cutoff read, the stale
 // Ctrl-C cleared, the cutoff read again) and answered by exactly one

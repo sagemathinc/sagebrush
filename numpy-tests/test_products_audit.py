@@ -371,7 +371,7 @@ for s, x, y in lay_ops:
 def chain_show(r):
     return [str(float(v)) for v in np.asarray(r, float).ravel()]
 # (optimized chains of two to four operands: each intermediate and the result laid out as NumPy's path makes them;
-# numeric-review's witness first)
+# the numeric review's witness first)
 def chain_lay(x, how):
     if how == 'T':
         return x.T.copy().T

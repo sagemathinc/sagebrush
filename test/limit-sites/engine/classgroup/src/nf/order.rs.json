@@ -14,6 +14,11 @@
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
  },
+ "engine/classgroup/src/nf/order.rs :: maximal_order_assuming :: Err(Error::Limit(_) | Error::Engine(sagebrush_ledger::EngineError::Memory(_))) => assumed.push(p.clone()), #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "An unavailable optional proof keeps the probable-prime assumption."
+ },
  "engine/classgroup/src/nf/order.rs :: maximal_order_assuming :: pub fn maximal_order_assuming(f: &[BigInt]) -> Result<(Order, Vec<(BigInt, u32)>, Vec<BigInt>), FactorError> { #0": {
   "class": "none",
   "owner": "class group/number fields",

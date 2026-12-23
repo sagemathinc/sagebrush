@@ -1,5 +1,5 @@
-// astra's probes on sync-ops 9c224981 (CORR-9C2-1/2), verbatim from
-// /scratch/astra-sync-ops-9c2/web/workspace/astra-sync-ops-cases.js
+// the correctness review's probes on sync-ops 9c224981 (CORR-9C2-1/2), verbatim from
+// a review evidence folder
 import * as W from './ws.js';
 const defer=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve}};
 const nativeDigest=crypto.subtle.digest.bind(crypto.subtle),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),hash=async b=>hex(await nativeDigest('SHA-256',b));

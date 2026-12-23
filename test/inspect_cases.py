@@ -134,6 +134,39 @@ class Plain:
 
 
 show("isabstract", lambda: [inspect.isabstract(Shape), inspect.isabstract(Square), inspect.isabstract(Plain)])
+
+
+# (a class rebased onto an abstract one stays concrete: isabstract reads the class's own __abstractmethods__, as
+# CPython's flag does, never a base's; and one set by hand counts, an empty one doesn't. Audit B2018 item 1)
+class RBase:
+    pass
+
+
+class RAbstract(RBase, abc.ABC):
+    @abc.abstractmethod
+    def f(self): ...
+
+
+class Rebased(RBase):
+    pass
+
+
+Rebased.__bases__ = (RAbstract,)
+
+
+class HandAbstract:
+    pass
+
+
+HandAbstract.__abstractmethods__ = frozenset({"g"})
+
+
+class HandEmpty:
+    pass
+
+
+HandEmpty.__abstractmethods__ = frozenset()
+show("isabstract rebased", lambda: [inspect.isabstract(RAbstract), inspect.isabstract(Rebased), inspect.isabstract(HandAbstract), inspect.isabstract(HandEmpty)])
 show("getdoc(A)", lambda: inspect.getdoc(A))
 show("getdoc(f)", lambda: inspect.getdoc(f))
 show("cleandoc", lambda: inspect.cleandoc("  a\n    b\n  c"))

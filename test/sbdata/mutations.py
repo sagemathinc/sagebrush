@@ -84,7 +84,7 @@ mut("M-head-from-get", RQ, '        e = entries.get(k)\n', '        e = entries.
 mut("M-spy-not-in-worker", TEST, 'workerData: { sagebrushCli: { argv: ${JSON.stringify(argv)} } } });', 'execArgv: [], workerData: { sagebrushCli: { argv: ${JSON.stringify(argv)} } } });')
 mut("M-forbidden-import", SB, '\nimport _fs\n', '\nimport _fs\ntry:\n    import socket\nexcept ImportError:\n    pass\n')
 # (the review fixes: RP-SEC-1/RP-CODE-1, RP-SEC-2/RP-CODE-2, RP-CODE-3,
-# LIMIT-M1-1, and the grader's runRow exit-status ruling)
+# LIMIT-M1-1, and the test review's runRow exit-status ruling)
 mut("M-lstat-enoent-dropped", MOD, 'e?.code === "ENOENT" ? "none" : "error"', '"none"')
 for mid, digit in (("M-isdigit-restored", ".isdigit()"), ("M-isdecimal", ".isdecimal()")):
     mut(mid, SB, '    if (last and all(c in DIGITS for c in last)) or', '    if last%s or' % digit)

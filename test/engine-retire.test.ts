@@ -315,7 +315,7 @@ test("the creation precondition: an open host handle, a call or another creation
   H.retire();
   assert.throws(() => E.engineCall('{"fn":"progress_tables"}'), /outer boundary \(open host handles 1/);
   assert.equal(H.state().liveId, 0, "nothing created");
-  // astra2's equality case: M0 + R_ret exactly at E / phi with an open host
+  // the correctness review's equality case: M0 + R_ret exactly at E / phi with an open host
   // obligation: refused by the precondition, not admitted
   const m0 = E.initialMemory(readFileSync(join(__dirname, "../../wasm/sagebrush-engine.wasm")));
   const r = H.state().retired;
@@ -642,7 +642,7 @@ test("C r16b: absent is not zero, unreadable or malformed: no shared row pushes 
   });
 });
 
-// LIMIT-C2BII-1 (astra2, daybreak2): absence comes only from an explicit
+// LIMIT-C2BII-1 (the correctness review, the hardening review): absence comes only from an explicit
 // None shared record beside a VALID instance record; anything else is the
 // nominal shared total, refused before allocation beyond its boundary.  A
 // 1600-page module (100 MiB) needs ceil(21/8 * 100 MiB) > 256 MiB, a quarter
@@ -658,7 +658,7 @@ for (const [what, totals] of [
   ["a valid instance record with a malformed shared record", `{"instance": ${OBS}, "shared": {"bytes": "x", "status": "observed"}}`],
   ["a valid instance record with a shared record missing its status", `{"instance": ${OBS}, "shared": {"bytes": 1 << 32}}`],
   ["the instance key missing beside shared None", `{"shared": None}`],
-  // (inherited names of a plain object are no status: astra2's r2 finding)
+  // (inherited names of a plain object are no status: the correctness review's r2 finding)
   ...["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf"].map(
     (st) => [`an instance status "${st}" beside shared None`, `{"instance": {"bytes": 1 << 32, "status": "${st}"}, "shared": None}`] as const,
   ),

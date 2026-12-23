@@ -1,5 +1,5 @@
 # Polynomials over inexact fields against other rings, and board's #784 COPY rows (C1-C5) and the three
-# behaviour rows (@sagebrush's rulings): Sage's exact errors, a call with keywords or no value, the zero's monic,
+# behaviour rows (the coordinator's rulings): Sage's exact errors, a call with keywords or no value, the zero's monic,
 # and the mixed-ring refusals (wrong answers before: RR[t] / GF(7)[u] was 1) for one ring of each class family
 # Sage names in p / q (GF(2), GF(p) and Zmod(n) below 2^64, GF(p) from 2^64, composite Zmod(n) from 2^64 "(using
 # NTL)", GF(p^k), a number field without an embedding).

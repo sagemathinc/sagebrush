@@ -47,7 +47,7 @@ export function makeRealFs(n: typeof fs = fs, platform: string = process.platfor
     // (every error is the caller's: a directory that wasn't fsynced isn't saved, CORR-153-1.  On Windows a
     // directory can't be flushed from Node (FlushFileBuffers needs a handle with write access, which opening a
     // directory doesn't give): tried, and where it can't be done, false: the save is written but not confirmed
-    // durable, and is never shown as Saved, astra's CORR-153-1 on r2)
+    // durable, and is never shown as Saved, the correctness review's CORR-153-1 on r2)
     fsyncDir: (dir) => {
       if (platform === "win32") {
         try {

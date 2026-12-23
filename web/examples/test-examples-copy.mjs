@@ -68,7 +68,7 @@ example("notebook/main-kind", "Main kind", [["a.txt", t("a")]]);
 example("notebook/too-big", "Too big", [["main.ipynb", nb("13")], ["big.bin", Buffer.alloc(2 * 1024 * 1024 + 1)]]);
 example("notebook/not-ipynb", "Not ipynb", [["main.ipynb", t("{}")]]);
 example("notebook/redirect", "Redirect", [["main.ipynb", nb("14")]], { redirect: true });
-// (grader's r549 guards, one case each: deeper than 4, a dotfile, an escape, a file that is also a folder, 41 files,
+// (the test review's r549 guards, one case each: deeper than 4, a dotfile, an escape, a file that is also a folder, 41 files,
 // files.json naming another id, a files.json over its cap with no content-length (streamed), an id the ID rule refuses)
 example("notebook/deep5", "Deep5", [["main.ipynb", nb("15")], ["a/b/c/d/e.txt", t("e")]]);
 example("notebook/dotfile", "Dotfile", [["main.ipynb", nb("16")], [".env", t("x")]]);

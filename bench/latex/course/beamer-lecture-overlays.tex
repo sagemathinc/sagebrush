@@ -1,0 +1,87 @@
+\documentclass{beamer}
+\usetheme{Madrid}
+\usepackage{amsmath}
+
+\title[Lecture 7]{Lecture 7: The Fundamental Theorem of Calculus}
+\subtitle{Math 101}
+\author{Course Staff}
+\institute{Department of Mathematics}
+\date{Week 4}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+\section{Motivation}
+
+\begin{frame}{Where we are}
+  \begin{itemize}
+    \item Last time: Riemann sums and the definite integral.
+    \pause
+    \item Today: how integrals and derivatives undo each other.
+    \pause
+    \item Next time: substitution.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Area under a curve}
+  \begin{itemize}[<+->]
+    \item Split $[a,b]$ into $n$ pieces of width $\Delta x$.
+    \item Approximate each strip by a rectangle.
+    \item Let $n\to\infty$.
+  \end{itemize}
+  \onslide<4->{
+  \[
+    \int_a^b f(x)\,dx = \lim_{n\to\infty} \sum_{i=1}^n f(x_i)\,\Delta x
+  \]}
+\end{frame}
+
+\section{The theorem}
+
+\begin{frame}{Statement}
+  \begin{theorem}[Fundamental Theorem, part 1]
+    If $f$ is continuous on $[a,b]$ and $F(x) = \int_a^x f(t)\,dt$, then $F'(x) = f(x)$.
+  \end{theorem}
+  \pause
+  \begin{theorem}[Fundamental Theorem, part 2]
+    If $F' = f$ on $[a,b]$, then $\int_a^b f(x)\,dx = F(b) - F(a)$.
+  \end{theorem}
+\end{frame}
+
+\begin{frame}{An example}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Problem}
+        Compute $\displaystyle\int_0^2 x^2\,dx$.
+      \end{block}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \only<2->{
+      \begin{exampleblock}{Solution}
+        $F(x) = x^3/3$, so the integral is $8/3$.
+      \end{exampleblock}}
+    \end{column}
+  \end{columns}
+  \uncover<3>{
+  \begin{alertblock}{Common mistake}
+    Forgetting to evaluate at the lower limit.
+  \end{alertblock}}
+\end{frame}
+
+\section{Practice}
+
+\begin{frame}{Check your understanding}
+  \begin{enumerate}
+    \item<1-> $\int_1^e \frac{1}{x}\,dx = $ \alert<2>{?}
+    \item<1-> $\frac{d}{dx}\int_0^{x^2} \sin t\,dt = $ \alert<3>{?}
+  \end{enumerate}
+  \visible<4>{Answers: $1$ and $2x\sin(x^2)$.}
+\end{frame}
+
+\end{document}

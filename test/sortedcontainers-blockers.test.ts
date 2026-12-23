@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// Runtime gaps that blocked sortedcontainers (sage2's report), compared with
+// Runtime gaps that blocked sortedcontainers (the engine review's report), compared with
 // CPython 3.14: type.__call__ initializing a __new__ result by
 // type(obj).__init__ (test/new_init_cases.py), and traceback.format_exc()
 // formatting the exception being handled (test/traceback_exc_cases.py;
@@ -144,7 +144,7 @@ test("traceback.format_exc refuses frames it can't know: caught by the runtime, 
   ]);
 });
 
-// The runtime's remaining direct raises are marked raised too (astra's sweep
+// The runtime's remaining direct raises are marked raised too (the correctness review's sweep
 // on acc13bfb): a built-in iterator's __next__, sys.exit, PEP 479's
 // RuntimeError, a filesystem error, numpy.linalg's LinAlgError, a throw()
 // into a generator; and a cause made by Python code and never raised isn't

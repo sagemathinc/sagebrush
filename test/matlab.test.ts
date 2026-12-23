@@ -574,7 +574,7 @@ test("rank-deficient least squares: the published examples' tolerances and basic
 test("magic(8) \\ ones(8,1): MATLAB's singular-matrix warning, on stderr, and its answer (the oracle William ran on 2026-11-04)", () => {
   // Real MATLAB (scratch oracle matlab-magic8-2026-11-04.txt): for A = magic(8), min(abs(diag(U))) and rcond(A) are 0;
   // A\ones(8,1) warns "Matrix is singular to working precision." and gives NaN x5, Inf, -Inf, -0.0312. The pins, per
-  // the grader's notes: x(1:5) NaN only (their order is the elimination's), x(6) and x(7) exactly +-Inf, x(8) in
+  // the test review's notes: x(1:5) NaN only (their order is the elimination's), x(6) and x(7) exactly +-Inf, x(8) in
   // [-0.03125, -0.03115); the warning's text, that it goes to stderr, once, and its identifier.
   const { spawnSync } = require("node:child_process");
   const cli = require("node:path").join(__dirname, "..", "src", "cli.js");
@@ -831,7 +831,7 @@ test("fzero reproduces its published examples: results, output structures and it
   assert.ok(zero.includes("    5          -0.004        -1.004         0.004        -0.996               search"));
 });
 
-test("fzero's other exits: no sign change, overflow, a sign change at a pole (never -5), and its refusals", () => {
+test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5), and its refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "o = optimset('Display', 'off');",
@@ -855,7 +855,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
     "x = fzero(@(x) x.^2 + 1, 1);",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
+    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 -5]", "[0 0 1 1]",
     "fzero: the function values at the interval endpoints must differ in sign.",
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",
@@ -1383,7 +1383,8 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "try, eig([1 1i; 2 3]), catch e, disp(e.message), end",
     "try, eig(eye(2), 'bogus'), catch e, disp(e.message), end",
     "try, eig(eye(2), 'chol'), catch e, disp(e.message), end",
-    "try, eig([1 NaN; 0 1]), catch e, disp(e.message), end",
+    // (one output: NaN for each eigenvalue, the page's result for an Inf or NaN since R2021b; eigenvectors are refused)
+    "disp(mat2str(eig([1 NaN; 0 1]))); disp(mat2str(eig([Inf 0; 0 1])));", "try, [V, D] = eig([1 NaN; 0 1]); catch e, disp(e.message), end",
     "try, eig([1 2;3 4],[1 1;1 1+1e-12]), catch e, disp(e.message), end",
     // (single inputs give single outputs; a symmetric but indefinite pencil's W is not V)
     "disp(class(eig(single([1 2;3 4])))); disp(class(eig(single([1 0;0 2]), single(eye(2)))));",
@@ -1399,7 +1400,7 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "eig: the QZ algorithm is not supported in Sagebrush.",
     "eig: complex matrices are not supported in Sagebrush.",
     "eig: invalid option 'bogus'.", "eig: invalid option 'chol'.",
-    "eig: the input must not contain Inf or NaN.",
+    "[NaN;NaN]", "[NaN;NaN]", "eig: the input must not contain Inf or NaN.",
     "eig: B is badly conditioned (cond(B)*eps > 1e-8, Sagebrush's limit for solving through B \\ A), and the QZ algorithm it needs is not supported in Sagebrush.",
     "single", "single", "single single single", "0", "1",
     ...Array(2).fill("eig: the \"chol\" algorithm needs a symmetric A and a symmetric positive definite B; Sagebrush does not fall back to another algorithm when it is asked for."),
@@ -1479,6 +1480,19 @@ test("ellipke, ellipj and legendre keep their documented domains", () => {
     "ellipj: U must be finite in Sagebrush.",
     "single", "single",
   ]);
+});
+
+test("MATLAB stem keeps its series color, markers and legend without a pyplot baseline", async () => {
+  const { notebookSession } = require("../src/notebook-session");
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  await s.handle({ id: 1, code: "close all; stem([1 2], [-1 2]); legend('samples')", matlab: true });
+  const svg = msgs.find((m) => m.id === 1 && m.display).display["image/svg+xml"];
+  assert.doesNotMatch(svg, /stroke="#d62728"/);
+  assert.match(svg, /<path d="M[\d. ]+L[\d. ]+M[\d. ]+L[\d. ]+" fill="none" stroke="#0072bd" stroke-width="1\.2"/);
+  assert.equal((svg.match(/<circle [^>]*r="4" fill="#0072bd"/g) ?? []).length, 2);
+  assert.match(svg, /<g class="sb-legend">.*>samples<\/text>/);
 });
 
 test("a legend in 3-D axes is drawn: surfaces' swatches (colormapped at the middle of CLim), lines, markers, stems", async () => {
@@ -2150,6 +2164,18 @@ test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dyn
     "refused", "refused", "axa", "refused", "[2 3 5 7]", "logical", "[false true true false]", "double", "5"]);
 });
 
+test("regexp: a token name in several alternatives takes the one that matched; two tokens of one match with one name are refused", () => {
+  const { execFileSync } = require("node:child_process");
+  const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
+    { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
+  const tryIt = (e: string) => `try, ${e}; disp('ran'), catch, disp('refused'), end`;
+  assert.deepEqual(run([
+    "n = regexp('a1b2c3', 'a(?<d>\\d)|b(?<d>\\d)|c(?<d>\\d)', 'names'); disp([n.d])",
+    "t = regexp('a1b2', 'a(?<d>\\d)|b(?<d>\\d)', 'match'); disp([t{:}])",
+    tryIt("regexp('12', '(?<x>\\d)(?<x>\\d)', 'names')"),
+  ].join("\n")), ["123", "a1b2", "refused"]);
+});
+
 test("abs of an integer class's minimum saturates, as MATLAB's; int64's is refused (CORR-D265-ABS-1)", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
@@ -2214,7 +2240,7 @@ test("sum and prod 'native' of logical, sprintf's %s of character codes, strspli
     "disp(sprintf('%s', [72 105]))", "disp(sprintf('%s|', [65 66 67]))", "disp(sprintf('%s', 65.5))", "disp(sprintf('%c', 65.5))",
     "disp(sprintf('%c%c', 72, 105))", "disp(sprintf('%s:%d', [72 105], 7))", "disp(sprintf('%s-%s', 65, 66))", "disp(sprintf('[%3s|%d]', 65, 66))", "disp(sprintf('%s and %d', [72 105], 3.5))", "disp(sprintf('[%5s]', 65))", "disp(sprintf('%d %s', 1, 'x'))",
     tryIt("sprintf('%s', -1)"), tryIt("sprintf('%a', 1)"), tryIt("sprintf('%bx', 1)"), tryIt("sprintf('%y')"),
-  ].join("\n")), ["Hi", "ABC|", "6.550000e+01", "6.550000e+01", "Hi", "Hi:7", "A-B", "[  A|66]", "Hi and 3.500000e+00", "[    A]", "1 x", "refused", "refused", "refused", "refused"]);
+  ].join("\n")), ["Hi", "ABC|", "6.550000e+01", "6.550000e+01", "Hi", "Hi:7", "A-B", "[  A|66]", "Hi and 3.500000e+00", "[    A]", "1 x", "refused", "refused", "ran", "refused"]);
   assert.deepEqual(run([
     "disp(strjoin(strsplit('a,,b', ',', 'DelimiterType', 'Simple'), '|'))",
     "disp(strjoin(strsplit('a,,b', ',', 'CollapseDelimiters', false), '|'))",
@@ -2223,11 +2249,12 @@ test("sum and prod 'native' of logical, sprintf's %s of character codes, strspli
     tryIt("strsplit('a b', ' ', 'Foo', 1)"), tryIt("strsplit('a b', ' ', 'CollapseDelimiters')"), tryIt("strsplit('a b', ' ', 'DelimiterType', 'glob')"),
   ].join("\n")), ["a|b", "a||b", "refused", "refused", "refused", "refused", "refused"]);
   assert.deepEqual(run([
-    "disp(interp1([1 2 3], [10 20 30], 2.5))", "disp(interp1([1 2 3 4], [1 4 9 16], 2.5, 'cubic') == interp1([1 2 3 4], [1 4 9 16], 2.5, 'pchip'))",
+    "disp(interp1([1 2 3], [10 20 30], 2.5))", "disp(interp1([1 2 3 4], [1 4 9 16], 2.5, 'cubic'))",
+    // ('cubic' is cubic convolution since R2020b, exact for a parabola, not pchip's value; makima is documented)
     tryIt("interp1([1 2 3 4], [1 4 9 16], 2.5, 'makima')"), tryIt("interp1([1 2 3], [1 4 9], 'linear', 'pp')"), tryIt("interp1([1 2 3], [1 2 3], 1.5, 'linaer')"),
     tryIt("interp1([1 2 2], [1 2 3], 1.5)"), tryIt("interp1([1 2 3], [1 2], 1.5)"), tryIt("interp1(1, 2, 1)"), tryIt("interp1([1 NaN 3], [1 2 3], 2)"),
     tryIt("interp1([1 2 3], [1 2 3], 2, 'linear', 'nearest')"),
-  ].join("\n")), ["25", "1", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused"]);
+  ].join("\n")), ["25", "6.2500", "ran", "refused", "refused", "refused", "refused", "refused", "refused", "refused"]);
   assert.deepEqual(run([
     tryIt("rand(2, 'like', 1i)"), tryIt("rand(2, 'int8')"), tryIt("rand(2, 'like', sparse(1))"), tryIt("randn(1, 'like', 1i)"), tryIt("rand(1, 'like', true)"),
     tryIt("randi(10, 1, 'like', 1i)"), tryIt("randi([3 2])"), tryIt("randi(0)"), tryIt("randi(2.5)"), tryIt("randi(2^60)"),
@@ -2299,11 +2326,11 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trim()).filter((s: string) => s !== "");
   const msg = (e: string) => `try, ${e}; disp('ran'), catch err, disp(err.message), end`;
-  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = datenum(2026, 11, 21)"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
+  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = readtable('a.csv')"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
   assert.match(out[0], /^Unrecognized function or variable 'sym'\. sym is not in Sagebrush; instead: Sage mode .*rat\(X\)/);
   assert.match(out[1], /^Unrecognized function or variable 'graph'\. graph is not in Sagebrush; instead: Sage mode's Graph/);
   // (containers.Map was the example of a dotted name; Sagebrush has it now)
-  assert.match(out[2], /^Unrecognized function or variable 'datenum'\. datenum is not in Sagebrush; instead: No serial dates/);
+  assert.match(out[2], /^Unrecognized function or variable 'readtable'\. readtable is not in Sagebrush; instead: load reads a n/);
   assert.match(out[3], /^Unrecognized function or variable 'rats'\. rats is not in Sagebrush; instead: \[N, D\] = rat\(X\)/);
   assert.equal(out[4], "Unrecognized function or variable 'not_a_function_at_all'.");
   const show = (e: string) => `x = ${e}; disp([class(x) ' ' mat2str(x, 6)])`;
@@ -2524,7 +2551,7 @@ test("interp1's pchip and spline methods with single values are refused (their s
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [msg("pchip"), msg("spline"), "single", "4"]);
 });
 
-test("polyval, conv and interp1 in single: a double query distance stays double, the work is capped before the loops start (a large double interp1 is not), cubic setups are bounded, and makima's refusal points only at methods that work", () => {
+test("polyval, conv and interp1 in single: a double query distance stays double, the work is capped before the loops start (a large double interp1 is not), cubic setups are bounded, and makima gives its page's value", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "y = interp1([0 2], single([0 3]), 1+2^-24); disp(sprintf('%s %.17g', class(y), y))",
@@ -2533,7 +2560,7 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
     "try, y = polyval(single(ones(1, 5000)), single(ones(1, 5000))); catch e, disp(e.message), end",
     "try, y = interp1([1 2], single(ones(2, 5000)), ones(1, 5000)); catch e, disp(e.message), end",
     "try, y = interp1([1 2], ones(2, 1000), ones(1, 1001), 'pchip'); catch e, disp(e.message), end",
-    "try, y = interp1([1 2 3], [4 5 7], 1.5, 'makima'); catch e, disp(e.message), end",
+    "disp(sprintf('%.6f', interp1([1 2 3], [4 5 7], 1.5, 'makima')))",
     "try, y = interp1([1:1000 Inf], 1:1001, 1.5, 'spline'); catch e, disp(e.message), end",
     "try, y = interp1([1:999 Inf], complex(1:1000, 1), 2.5, 'spline'); catch e, disp(e.message), end",
     "try, y = interp1(1:1000001, 1:1000001, 2.5, 'pchip'); catch e, disp(e.message), end",
@@ -2546,7 +2573,7 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
     "polyval of a single polynomial with 5000 coefficients at 5000 points is not supported in Sagebrush: too much work.",
     "interp1 at 5000 query points for 5000 columns of values is not supported in Sagebrush: too much work.",
     "interp1's 'pchip' method at 1001 query points for 1000 columns of values is not supported in Sagebrush: too much work.",
-    "interp1: the 'makima' method is not supported in Sagebrush; for double values, 'pchip' and 'spline' are.",
+    "4.384375"  /* the page's formula: slopes 0.375 and 1.3, so 4.5 + (0.375 - 1.3)/8 */,
     "interp1's 'spline' method with 1001 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "interp1's 'spline' method with 1000 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "interp1's 'pchip' method with 1000001 sample points for 1 column of values is not supported in Sagebrush: too much work.",
@@ -2643,6 +2670,19 @@ test("trapz with a scalar spacing X is X*trapz(Y), as MathWorks documents, where
     "4.9406564584124657e-24 1", "0 1", "single 1.40129842e-07 1", "single 0 1"]);
 });
 
+test("trapz returns Inf and NaN without NumPy reduction warnings", () => {
+  const { spawnSync } = require("node:child_process");
+  const cli = require("node:path").join(__dirname, "..", "src", "cli.js");
+  const r = spawnSync(process.execPath, [cli, "--matlab", "-c", [
+    "disp(trapz([1e308 0 1e308]))", // test_sweep50.matlab.out
+    "disp(trapz([0 1 2 3], [8e307 8e307 8e307 8e307]))",
+    "disp(trapz([Inf 0 -Inf]))",
+  ].join("\n")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "");
+  assert.deepEqual(r.stdout.trim().split(/\s+/), ["Inf", "Inf", "NaN"]);
+});
+
 test("trapz in single admits its steps' work before making them: refused in words past the budget, made below it", () => {
   const { execFileSync } = require("node:child_process");
   const path = require("node:path");
@@ -2650,13 +2690,13 @@ test("trapz in single admits its steps' work before making them: refused in word
   // (the bound itself, and its two sides with the budget lowered, on small arrays: an 11-by-10
   // single array is (11 - 1) * 10 = 100 steps, a 12-by-10 one 110; stored transposed)
   const unit = execFileSync(process.execPath, [cli, "-c", [
-    "import numpy as np, _matlab as m",
-    "print(m._SINGLE_STEPS_WORK)",
-    "m._SINGLE_STEPS_WORK = 100",
-    "q = m.trapz_n(m._finish(np.ones((10, 11)), 'single'))",
+    "import numpy as np, _matlab as m, _matlab_poly as p",
+    "print(p._SINGLE_STEPS_WORK)",
+    "p._SINGLE_STEPS_WORK = 100",
+    "q = p.trapz_n(m._finish(np.ones((10, 11)), 'single'))",
     "print(m.class_(q), m._dims(q), float(m._farr(q).reshape(-1)[0]))",
     "try:",
-    "    m.trapz_n(m._finish(np.ones((10, 12)), 'single'))",
+    "    p.trapz_n(m._finish(np.ones((10, 12)), 'single'))",
     "except m.MatlabError as e:",
     "    print(e)",
   ].join("\n")], { encoding: "utf8" });
@@ -2690,7 +2730,7 @@ test("complex .^ past the floating-point range gives each part's true value (Oct
     "C = sparse([1 2 4], [1 3 4], [1+2i, -3, 2i], 4, 4);",
     "try, w = C .^ -3; p(full(w(2, 1))), catch e, disp(e.message), end",
     "try, p((1e300+1e-10i) .^ 2), catch e, disp(e.message), end",
-    // (astra's probes: a part that the scaling would turn into 0, a log-modulus that rounds to 0
+    // (the correctness review's probes: a part that the scaling would turn into 0, a log-modulus that rounds to 0
     // under a huge imaginary exponent, an angle that underflows to 0 under a large power)
     "try, p(complex(1e300, 5e-324) .^ 2), catch e, disp(e.message), end",
     "try, p(complex(-1e300, 5e-324) .^ 2), catch e, disp(e.message), end",
@@ -2736,7 +2776,7 @@ test("complex .^ recomputes at most _RESCUE_MAX out-of-range elements, counted b
 
 test("empty mean median std and var retain NaN with missing-value flags (MCF-11)", () => {
   const { execFileSync } = require("node:child_process");
-  // Real MATLAB R2026b Update 1: /scratch/matlab-tmp/mcf11/transcript.txt.
+  // Real MATLAB R2026b Update 1: a review evidence folder.
   // SHA256 c3b4b49ad0e9cd05239f1c6cf1c2e59a781ca267fddafb101a9d2f182e47a2ff.
   const expressions = [
     "mean([],'omitnan')", "median([],'omitnan')", "std([],'omitnan')", "var([],'omitnan')",
@@ -2751,7 +2791,7 @@ test("empty mean median std and var retain NaN with missing-value flags (MCF-11)
 
 test("median and movmedian preserve infinite middle values without finite overflow (MCF-09)", () => {
   const { execFileSync } = require("node:child_process");
-  // Real MATLAB R2026b Update 1: /scratch/matlab-tmp/mcf09/transcript.txt.
+  // Real MATLAB R2026b Update 1: a review evidence folder.
   // SHA256 33232a341ba37a60ae62e7950c1200e0189c31d5c488998656a45a9447fd7030.
   const expressions = [
     "median([Inf Inf])", "median([-Inf 1])", "median([-Inf -Inf])",
@@ -2773,7 +2813,7 @@ test("median and movmedian preserve infinite middle values without finite overfl
 
 test("nthroot preserves zero roots, infinities and single class (MCF-13)", () => {
   const { execFileSync } = require("node:child_process");
-  // Real MATLAB R2026b Update 1: /scratch/matlab-tmp/o3/transcript.txt,
+  // Real MATLAB R2026b Update 1: a review evidence folder,
   // SHA256 9c5b8c0c9932b9c3720bc70c44a48d69132ed33b6e131c17b2e691c5a790e094. K1-K6.
   const calls = ["nthroot(0,-1)", "nthroot([0 0 0],[-1 -2 2])", "nthroot([-8 8],3)",
     "nthroot(0,0)", "nthroot(single(0),single(-1))"];
@@ -2790,10 +2830,10 @@ test("nthroot preserves zero roots, infinities and single class (MCF-13)", () =>
 
 test("str2num preserves character-array rows (MCF-30)", () => {
   const { execFileSync } = require("node:child_process");
-  // MATLAB R2026b Update 1, frozen /scratch/matlab-tmp/mcf30/transcript.txt:
+  // MATLAB R2026b Update 1, frozen in a review evidence folder:
   // SHA256 f3eee5c037f55905b2a6374da7d752da7e428afcf8abb461af6a4eb2669d22c0.
   // Pin dimensions as well as values: flattening used to turn case 1 into 1234.
-  // Extra bracket cases: MATLAB differs from Octave; /scratch/matlab-tmp/mcf32b/transcript.txt,
+  // Extra bracket cases: MATLAB differs from Octave; a review evidence folder,
   // SHA256 c5b40ef5bd08fe2532d2bb98962d26398157a6519f10a1cedef5ff888a99e701.
   const inputs = ["['12';'34']", "['1 2';'3 4']", "['1 ';' 2']", "['[1 2';'3 4]']", "['1 2';'3  ']",
     "['[1 2]';'[3 4]']", "'[1 2;3 4]'", "['[1 2]';'[3  ]']"];
@@ -2814,7 +2854,7 @@ test("str2num preserves character-array rows (MCF-30)", () => {
 
 test("str2num evaluates [text] as MATLAB does, in a workspace of its own: [] and false where that errors", () => {
   const { execFileSync } = require("node:child_process");
-  // MATLAB R2026b Update 1, frozen /scratch/matlab-tmp/o19 (results.md, rows 7-15; SHA256SUMS sha256
+  // MATLAB R2026b Update 1, frozen in a review evidence folder (results.md, rows 7-15; SHA256SUMS sha256
   // d1c4de9f74f1403763c4149cb0d213b480c3e1a80f68f2b97aeac3520f92527e): unknown names and syntax errors give
   // [] and false, expressions evaluate, and the caller's variable xv is not seen
   const pinned = ["'hello world'", "'abc'", "'pi*2'", "'sin(1)'", "'1+'", "'[1 2] hello'", "'2*xq_undefined'", "'xv'"];
@@ -2839,13 +2879,13 @@ test("str2num evaluates [text] as MATLAB does, in a workspace of its own: [] and
 
 test("histc counts along the requested dimension (MCF-32)", () => {
   const { execFileSync } = require("node:child_process");
-  // Real MATLAB R2026b Update 1, frozen /scratch/matlab-tmp/mcf32/transcript.txt:
+  // Real MATLAB R2026b Update 1, frozen in a review evidence folder:
   // SHA256 aed0a2b033a35fe955410f4f89f944091af6e7888d0ea4fab44ff456b2f05422.
   const calls = ["[0 1;2 3],[0 1 2],2", "0,[0 1],1", "[0 1;2 3],[0 1],2", "[0 1;2 3],[0 1 2],1", "[0 1;2 3],[0 1 2]"];
-  // Vector/default/singleton-axis controls: /scratch/matlab-tmp/mcf32b/transcript.txt,
+  // Vector/default/singleton-axis controls: a review evidence folder,
   // SHA256 c5b40ef5bd08fe2532d2bb98962d26398157a6519f10a1cedef5ff888a99e701.
   calls.push("[0 1 2],[0 1 2]", "[0;1;2],[0 1 2]", "0,[0 1]");
-  // Empty axes differ from Octave: frozen /scratch/matlab-tmp/o1/transcript.txt,
+  // Empty axes differ from Octave: frozen in a review evidence folder,
   // SHA256 71d71687659ad5b07e16cad8101c3c026963d1447a8e05be2527542962167f4d.
   calls.push("[],[0 1]", "zeros(0,3),[0 1]", "zeros(1,0),[0 1]");
   const code = calls.map((s) => `[n,b]=histc(${s}); disp(mat2str(size(n))); disp(mat2str(n)); disp(mat2str(size(b))); disp(mat2str(b));`).join("\n") +

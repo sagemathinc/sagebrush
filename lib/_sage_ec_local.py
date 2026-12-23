@@ -97,12 +97,121 @@ def _cubic_roots_mod(c2, c1, c0, p):
                 rem = q[:-1]
                 roots[x] = roots.get(x, 0) + 1
         return roots
+    if p >> 32:
+        return _cubic_roots_big(c2, c1, c0, p)
     from _sagebrush_lib._engine import call
     out = {}
     for g, e in call("factor_mod", f=[str(c0), str(c1), str(c2), "1"], p=int(p)):
         if len(g) == 2:  # monic linear: g0 + T
             out[(-int(g[0])) % p] = out.get((-int(g[0])) % p, 0) + e
     return out
+
+
+def _cubic_roots_big(c2, c1, c0, p):
+    """The same for a prime p > 3 of any size (the engine factors modulo
+    p < 2^32): the discriminant finds a repeated root, else gcd(T^p - T, f)
+    is 1, T - r or f, and f is split by (T + a)^((p-1)/2) - 1."""
+    from _sage_ff import _sqrt_mod_prime
+    s = -c2 * _inv(3, p) % p
+    # f(X + s) = X^3 + A X + B
+    A = (c1 + (3 * s + 2 * c2) * s) % p
+    B = (((s + c2) * s + c1) * s + c0) % p
+    if A == 0 and B == 0:
+        return {s: 3}
+    if (4 * A ** 3 + 27 * B * B) % p == 0:
+        # (X - d)^2 (X + 2d): A = -3d^2, B = 2d^3
+        d = -3 * B * _inv(2 * A, p) % p
+        return {(s + d) % p: 2, (s - 2 * d) % p: 1}
+
+    def power(f, e):
+        r = (1, 0, 0)
+        for bit in bin(e)[2:]:
+            r = mul(r, r)
+            if bit == "1":
+                r = mul(r, f)
+        return r
+
+    def mul(f, g):
+        h = [f[0] * g[0], f[0] * g[1] + f[1] * g[0], f[0] * g[2] + f[1] * g[1] + f[2] * g[0],
+             f[1] * g[2] + f[2] * g[1], f[2] * g[2]]
+        # X^3 = -A X - B, X^4 = -A X^2 - B X
+        return ((h[0] - B * h[3]) % p, (h[1] - A * h[3] - B * h[4]) % p, (h[2] - A * h[4]) % p)
+
+    def root(w):
+        """A root from gcd(w, f) when that has degree 1 or 2, else None."""
+        w = list(w)
+        while w and w[-1] == 0:
+            w.pop()
+        f = [B, A, 0, 1]
+        while w:
+            while len(f) >= len(w):
+                q = f[-1] * _inv(w[-1], p) % p
+                k = len(f) - len(w)
+                for i, c in enumerate(w):
+                    f[k + i] = (f[k + i] - q * c) % p
+                while f and f[-1] == 0:
+                    f.pop()
+            f, w = w, f
+        c = _inv(f[-1], p)
+        if len(f) == 2:
+            return -f[0] * c % p
+        # (the three roots sum to 0: a quadratic factor X^2 + u X + v
+        # leaves the root u)
+        return f[1] * c % p if len(f) == 3 else None
+
+    x = power((0, 1, 0), p)
+    if x == (0, 1, 0):
+        # three roots: each a splits off one or two of them for about 3/4
+        # of the values
+        a, r = 0, None
+        while r is None:
+            h = power((a, 1, 0), (p - 1) // 2)
+            r = root(((h[0] - 1) % p, h[1], h[2]))
+            a += 1
+    else:
+        r = root((x[0], (x[1] - 1) % p, x[2]))
+        if r is None:
+            return {}
+    # the others are the roots of X^2 + r X + (A + r^2)
+    h = _inv(2, p)
+    rest = _sqrt_mod_prime((-3 * r * r - 4 * A) % p, p)
+    return {(s + t) % p: 1 for t in [r] + [(y - r) * h % p for y in rest]}
+
+
+def engine_model(a):
+    """Whether the engine takes this model: its coefficients are 64-bit
+    integers, and its invariants, term by term, 128-bit."""
+    if any(abs(int(c)) >> 63 for c in a):
+        return False
+    a1, a2, a3, a4, a6 = (abs(int(c)) for c in a)
+    b2, b4, b6 = a1 * a1 + 4 * a2, 2 * a4 + a1 * a3, a3 * a3 + 4 * a6
+    b8 = a1 * a1 * a6 + 4 * a2 * a6 + a1 * a3 * a4 + a2 * a3 * a3 + a4 * a4
+    return not max(b2 * b2 * b8 + 8 * b4 ** 3 + 27 * b6 * b6 + 9 * b2 * b4 * b6,
+                   b2 ** 3 + 36 * b2 * b4 + 216 * b6, b2 * b2 + 24 * b4) >> 127
+
+
+def big_ap(a, p):
+    """a_p at a prime p of good reduction of an integral model a of any size
+    (None if p divides its discriminant): the reduction mod p is counted."""
+    if _disc(a) % p == 0:
+        return None
+    from _sagebrush_lib import ap as _ap
+    if p < 5:
+        return _ap.ap([c % p for c in a], p)
+    c4, c6 = _c(a)
+    A, B = -27 * c4 % p, -54 * c6 % p
+    if p >> 40 == 0:
+        # (centred residues: the invariants stay within 128 bits)
+        return _ap.ap([0, 0, 0, A - p if 2 * A > p else A, B - p if 2 * B > p else B], p)
+    from _sage_ec_ff import _Curve, _count
+    return p + 1 - _count(_Curve((0, 0, 0, A, B), p))
+
+
+def big_aplist(a, n):
+    """[(p, a_p)] for the primes p <= n, as the engine's aplist gives it,
+    for an integral model of any size."""
+    from sage_all import primes
+    return [(int(p), big_ap(a, int(p))) for p in primes(n + 1)]
 
 
 def tate(a, p):
@@ -219,6 +328,65 @@ def tate(a, p):
         k += 1
 
 
+def integral_scale(a):
+    """Clear denominators by x -> d^2 x, y -> d^3 y."""
+    d = 1
+    for t, w in zip(a, (1, 2, 3, 4, 6)):
+        if t.denominator != 1:
+            for p, e in _factor_int(t.denominator):
+                d = _m.lcm(d, p ** ((e + w - 1) // w))
+    return d, tuple(int(t * d ** w) for t, w in zip(a, (1, 2, 3, 4, 6)))
+
+
+def from_j(j, minimal_twist=True):
+    """Silverman, The Arithmetic of Elliptic Curves, III.1 and X.5.
+
+    For j = n/d put m = n - 1728d. The short equation with coefficients
+    -3nm, -2nm^2 has c4 = 144nm and discriminant 1728^2 n^2 m^3 d.
+    At p >= 5 remove sixth powers from n and fourth powers from m,
+    then twist out the remaining factors p^3 in n or p^2 in m. This
+    minimizes the local discriminant among twists there. Only the eight
+    square classes supported at 2, 3 and infinity remain to compare.
+    """
+    if j == 0:
+        return (0, 0, 1, 0, 0)
+    if j == 1728:
+        return (0, 0, 0, -1, 0)
+    if not minimal_twist:
+        return (0, 0, 0, -3*j*(j-1728), -2*j*(j-1728)**2)
+    n = j.numerator
+    m = n - 1728 * j.denominator
+    A, B = -3*n*m, -2*n*m*m
+    for p, e in _factor_int(A):
+        r = p ** min(e // 2, _v(B, p) // 3)
+        A //= r ** 2
+        B //= r ** 3
+
+    def candidate(t):
+        a = (0, 0, 0, A*t*t, B*t**3)
+        _, f2, _, k2 = tate(a, 2)
+        _, f3, _, k3 = tate(a, 3)
+        reduced = reduced_model(a, 2**k2 * 3**k3)
+        # Keep the original primitive short equation for the trivial twist.
+        return 2**f2 * 3**f3, a if t == 1 else reduced, reduced
+
+    choices = [candidate(t) for t in (1, -1, 2, -2, 3, -3, 6, -6)]
+    best = min(choices)[0]
+    tied = [(a, m) for N, a, m in choices if N == best]
+    if len(tied) > 1:
+        from _sage_modular import _cremona
+        labels = _cremona()[1]
+        if all(m in labels for a, m in tied):
+            return min(tied, key=lambda pair: labels[pair[1]])[0]
+        # The reference label table runs through conductor 9999. Its
+        # remaining tie winners are indexed by reduced equation only.
+        from _sage_ec_qq import TWIST_MODELS
+        for a, m in tied:
+            if "\n" + ",".join(map(str, m)) + "\n" in TWIST_MODELS:
+                return a
+    return min(tied)[0]
+
+
 def minimal_model(a):
     """A global minimal model, reduced as in Cremona (a1, a3 in {0, 1},
     a2 in {-1, 0, 1}), and its local data {p: (kodaira, f_p, c_p)}."""
@@ -228,6 +396,11 @@ def minimal_model(a):
     for p, _ in _factor_int(D):
         k = tate(a, p)[3]
         u *= p ** k
+    return reduced_model(a, u)
+
+
+def reduced_model(a, u):
+    """Cremona, Algorithms for Modular Elliptic Curves, reduced equation."""
     c4, c6 = _c(a)
     c4, c6 = c4 // u ** 4, c6 // u ** 6
     # Cremona's reduced model from (c4, c6)

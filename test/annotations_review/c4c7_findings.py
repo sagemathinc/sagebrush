@@ -1,4 +1,4 @@
-# astra's lazy-annotations 4c7ab32d findings; its setdefault on a made
+# the correctness review's lazy-annotations 4c7ab32d findings; its setdefault on a made
 # class's __classdict__ is a read here (such writes are refused, CORR-2F0-2:
 # test/annotations-review.test.ts)
 def case(label, src):

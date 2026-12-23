@@ -15,7 +15,7 @@ import cmath as _cm
 from fractions import Fraction as _F
 # (the local data, minimal models and torsion live in _sage_ec_local, a smaller
 # module the cheap calls load alone; their names stay importable from here)
-from _sage_ec_local import (_add, _b, _c, _change, _cubic_roots_mod, _disc, _factor_int, _int_roots_cubic, _inv, _legendre, _nl_torsion, _quadratic, _v, add, local_data, minimal_model, tate, torsion_order)
+from _sage_ec_local import (_add, _b, _c, _change, _cubic_roots_mod, _disc, _factor_int, _int_roots_cubic, _inv, _legendre, _nl_torsion, _quadratic, _v, add, from_j, integral_scale, local_data, minimal_model, reduced_model, tate, torsion_order)
 
 
 # ------------------------------------------------------------------ helpers
@@ -56,13 +56,13 @@ def _agm(a, b):
 _K = 200  # fixed point: x is X / 2^K
 
 
-def _real_root_fixed(coeffs):
+def _real_root_fixed(coeffs, K=_K):
     """The real root, as X / 2^K, of the integer cubic coeffs (positive
     leading coefficient, negative discriminant: exactly one real root), by
     exact bisection between the Cauchy bounds.  (A double seed overflowed
     for coefficients near 2^1000, the review of the ball heights' ECBALL-F4.)"""
     c0, c1, c2, c3 = (int(v) for v in coeffs)
-    one = 1 << _K
+    one = 1 << K
     g = lambda X: ((c0 * X + c1 * one) * X + c2 * one * one) * X + c3 * one ** 3
     R = (1 + max(abs(c1), abs(c2), abs(c3)) // c0 + 1) * one
     lo, hi = -R, R  # g(lo) < 0 < g(hi)
@@ -78,11 +78,11 @@ def _real_root_fixed(coeffs):
     return lo
 
 
-def _real_roots_fixed(coeffs):
+def _real_roots_fixed(coeffs, K=_K):
     """The three real roots, largest first, of the integer cubic coeffs
     (positive leading coefficient, positive discriminant), as X / 2^K."""
     c0, c1, c2, c3 = (int(v) for v in coeffs)
-    one = 1 << _K
+    one = 1 << K
     g = lambda X: ((c0 * X + c1 * one) * X + c2 * one * one) * X + c3 * one ** 3
     # critical points: roots of 3 c0 x^2 + 2 c1 x + c2
     disc = c1 * c1 - 3 * c0 * c2
@@ -94,7 +94,7 @@ def _real_roots_fixed(coeffs):
         glo = g(lo)
         if glo == 0:
             return lo
-        for _ in range(_K + 4 * max(1, (hi - lo).bit_length())):
+        for _ in range(K + 4 * max(1, (hi - lo).bit_length())):
             if hi - lo <= 1:
                 break
             mid = (lo + hi) // 2
@@ -115,6 +115,95 @@ def _real_roots_fixed(coeffs):
 def _fx(X):
     """X / 2^K as a float."""
     return X / (1 << _K) if abs(X) < (1 << 900) else float(_F(X, 1 << _K))
+
+
+def period_basis(a, bits=200):
+    """Enclose both periods by bisection and the arithmetic-geometric mean.
+
+    Completing the square and translating gives y^2 = x^3 + A*x + B
+    with the same differential. Set x = u^2 X, y = u^3 Y with u = 2^m
+    so |A/u^4| < 16 and |B/u^6| < 64. All roots now have modulus < 16.
+    Work with outward-rounded integer intervals in units of 2^-bits.
+    Only return a period when both bounds round to the same 53 bits.
+    """
+    from sage_all import RR
+    c4, c6 = _c(a)
+    A, B = -_F(c4)/48, -_F(c6)/864
+    m = max((v.numerator.bit_length()-v.denominator.bit_length()) // w
+            for v, w in ((A, 4), (B, 6)) if v)
+    u = _F(2)**m
+    A, B = A/u**4, B/u**6
+    S = 1 << bits
+    # floor(pi * 2^200), from the hexadecimal expansion of pi.
+    pi = 0x3243f6a8885a308d313198a2e03707344a4093822299f31d008
+    den = _m.lcm(A.denominator, B.denominator)
+    ax, bx = int(A*den)*S*S, int(B*den)*S**3
+
+    def sign(x):
+        return (den*x*x + ax)*x + bx
+
+    def root(lo, hi):
+        left = sign(lo)
+        if left * sign(hi) >= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        while hi-lo > 1:
+            mid = (hi+lo)//2
+            value = sign(mid)
+            if not value:
+                return mid, mid
+            if (value < 0) == (left < 0):
+                lo = mid
+            else:
+                hi = mid
+        return lo, hi
+
+    def sqrt(lo, hi):
+        if lo <= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        return _m.isqrt(lo*S), _m.isqrt(hi*S)+1
+
+    def period(a, b, half=False):
+        # AGM lies between the geometric and arithmetic iterates.
+        lo, hi = min(a[0], b[0]), max(a[1], b[1])
+        x, y = a
+        v, w = b
+        for _ in range(32):
+            x, v = (x+v)//2, _m.isqrt(x*v)
+            y, w = (y+w+1)//2, _m.isqrt(y*w)+1
+            lo, hi = max(lo, min(x, v)), min(hi, max(y, w))
+            if hi-lo < 64:
+                break
+        # The differential scales by 1/u. Divide exactly before rounding.
+        # The enclosure of pi stays at 200 bits. The AGM bounds have
+        # bits fractional bits, including on higher-precision retries.
+        scale = u * (2 if half else 1) / (1 << (bits-200))
+        lower = RR(_F(pi, hi)/scale)
+        upper = RR(_F(pi+1, lo)/scale)
+        if lower != upper or not lower:
+            raise ArithmeticError("unable to round period at 53 bits")
+        return lower
+
+    if _disc(a) > 0:
+        t = _m.isqrt(-ax//(3*den))
+        z, y, x = root(-16*S, -t), root(-t, t), root(t, 16*S)
+
+        def gap(a, b):
+            return sqrt(a[0]-b[1], a[1]-b[0])
+
+        b = gap(x, z)
+        return period(gap(x, y), b), period(gap(y, z), b)
+
+    # One real root e. The other two have real part -e/2 and
+    # distance r = sqrt(3e^2 + A) from e. One AGM step on the
+    # conjugate square roots gives sqrt((r+3e/2)/2) and sqrt(r).
+    x, y = root(-16*S, 16*S)
+    lo = 0 if x <= 0 <= y else min(x*x, y*y)
+    hi = max(x*x, y*y)
+    r, t = sqrt((3*lo + ax//den)//S, (3*hi + ax//den)//S+2)
+    h = sqrt((2*r+3*x)//4, (2*t+3*y)//4+1)
+    g = sqrt((2*r-3*y)//4, (2*t-3*x)//4+1)
+    b = sqrt(r, t)
+    return period(h, b), period(g, b, True)
 
 
 def real_period(a):
@@ -144,33 +233,45 @@ def real_period(a):
 
 # ------------------------------------------------------------------ L-series at s = 1
 
+# e^x E_1(x) = F(x) = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - ...))),  b_n = x + 2n + 1,  c_n = n^2   (A&S 5.1.22; DLMF 6.9.1's
+# even part).  Row n = 120, ..., 2 holds the parts of b_(n-1) and c_n that do not depend on x.
+_E1_STEPS = tuple((2.0 * n - 1.0, float(n * n)) for n in range(120, 1, -1))
+
+
+def _e1_tail(x):
+    """E_1(x) for x >= 1 (0.0 where it underflows, and at inf)."""
+    if x >= 740.0:  # E_1(740) < 2^-1075
+        return 0.0
+    # The last partial denominator kept is b_N.  With L_n the Laguerre polynomials the relative error of that is below
+    # (x + 1)/(x L_(N+1)(-x) sum_(k <= N+1) L_k(-x)), which decreases in x and is <= 2^-57 for this N.
+    n = int(114.0 / x + 5.95) if x < 75.0 else 5 if x < 131.0 else 4 if x < 305.0 else 3
+    # Backward: R_N = b_N,  R_(n-1) = b_(n-1) - c_n/R_n,  down to R_1.
+    r = x + (2 * n + 1)
+    for k, c in _E1_STEPS[1 - n:]:
+        r = x + k - c / r
+    # 1/F = b_0 - c_1/R_1 = x + (1 - 1/R_1): only the last sum rounds noticeably.
+    w = 1.0 - 1.0 / r
+    s = x + w
+    if x < 3.0:  # there its rounding error w - (s - x), exact as 0 < w < 1 <= x, is taken along
+        y = 1.0 / s
+        return _m.exp(-x) * (y - y * y * (w - (s - x)))
+    return _m.exp(-x) / s
+
+
 def _e1(x):
-    """The exponential integral E_1(x) for x > 0."""
-    if x < 1:
-        s, term, k = 0.0, 1.0, 1
-        while True:
-            term *= -x / k
-            add = -term / k
-            s += add
-            if abs(add) < 1e-18 * max(1.0, abs(s)):
-                break
-            k += 1
-        return -0.5772156649015328606 - _m.log(x) + s
-    # continued fraction (Lentz)
-    b = x + 1
-    c = 1 / 1e-300
-    d = 1 / b
-    h = d
-    for i in range(1, 300):
-        an = -i * i
-        b += 2
-        d = 1 / (an * d + b)
-        c = b + an / c
-        de = c * d
-        h *= de
-        if abs(de - 1) < 1e-16:
+    """The exponential integral E_1(x) for x > 0: the series DLMF 6.6.2 for
+    x < 1, else its continued fraction (_e1_tail)."""
+    if not x < 1:
+        return _e1_tail(x)
+    s, term, k = 0.0, 1.0, 1
+    while True:
+        term *= -x / k
+        add = -term / k
+        s += add
+        if abs(add) < 1e-18 * max(1.0, abs(s)):
             break
-    return h * _m.exp(-x)
+        k += 1
+    return -0.5772156649015328606 - _m.log(x) + s
 
 
 class _LData:
@@ -220,6 +321,35 @@ def _f_bound(ld, t):
             sabs += abs(term)
     tail = 2 * _m.exp(-q * (M + 1)) / (1 - _m.exp(-q))
     return s, tail * 1.01 + ((M + 10) * 2.3e-16 + 1e-13) * sabs + 1e-300
+
+
+def lseries_values(E, s, k=0, prec=53, check=False):
+    """L^(j)(E, s) for j <= k, enclosed on balls (engine/ap/src/lfun.rs):
+    sagebrush.ap.lfun's dict.  More a_n are computed when the evaluator
+    asks for them; the root number is decided by Dokchitser's check, or,
+    where the check leaves both signs open, taken from root_number() and
+    verified by the check.  The check runs on the curve's first evaluation
+    (and whenever check=True); later evaluations reuse its root number."""
+    from _sagebrush_lib import ap as _apm
+    ld = E._ldata()
+    # (the check runs on a curve's first evaluation; later ones reuse its
+    # root number and skip the second splitting point)
+    eps = getattr(ld, "lfun_eps", None)
+    # (each rung of the engine's precision may ask for more a_n: at most a
+    # few dozen requests, the list growing each time)
+    for _ in range(40):
+        try:
+            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check if check == "always" else (eps is None or check))
+        except ArithmeticError as e:
+            if eps is None and "RootNumberUndecided" in str(e):
+                eps = root_number(ld)
+                continue
+            raise
+        if "need" not in r:
+            ld.lfun_eps = r["eps"]
+            return r
+        ld.an = E.minimal_model().anlist(int(r["need"]) + 1)
+    raise ArithmeticError("L-function evaluation did not settle")
 
 
 def certified_low_rank(ld):
@@ -521,50 +651,6 @@ def _periods(a):
     return w1, w2, (e1,)
 
 
-def _gauss_legendre(f, lo, hi, n=20):
-    # nodes and weights for n = 20 (computed once)
-    global _GL
-    try:
-        nodes = _GL
-    except NameError:
-        nodes = None
-    if nodes is None:
-        xs = []
-        for i in range(1, n + 1):
-            x = _m.cos(_m.pi * (i - 0.25) / (n + 0.5))
-            for _ in range(100):
-                p0, p1 = 1.0, x
-                for k in range(2, n + 1):
-                    p0, p1 = p1, ((2 * k - 1) * x * p1 - (k - 1) * p0) / k
-                dp = n * (x * p1 - p0) / (x * x - 1)
-                dx = p1 / dp
-                x -= dx
-                if abs(dx) < 1e-16:
-                    break
-            xs.append((x, 2 / ((1 - x * x) * dp * dp)))
-        _GL = xs
-        nodes = xs
-    m, h = (lo + hi) / 2, (hi - lo) / 2
-    return h * sum(w * f(m + h * x) for x, w in nodes)
-
-
-def _integrate(f, lo, hi, tol=None, depth=0, whole=None):
-    """Adaptive Gauss-Legendre: an absolute tolerance shared by the halves,
-    never below what double precision can reach on a piece (else rounding
-    noise would split forever)."""
-    if whole is None:
-        whole = _gauss_legendre(f, lo, hi)
-    mid = (lo + hi) / 2
-    left, right = _gauss_legendre(f, lo, mid), _gauss_legendre(f, mid, hi)
-    halves = left + right
-    if tol is None:
-        tol = 1e-15 * max(1.0, abs(halves))
-    if abs(whole - halves) <= max(tol, 8e-16 * abs(halves)) or depth > 30:
-        return halves
-    return (_integrate(f, lo, mid, tol / 2, depth + 1, left) +
-            _integrate(f, mid, hi, tol / 2, depth + 1, right))
-
-
 def _carlson_rf(x, y, z):
     """Carlson's R_F(x, y, z) = 1/2 int_0^oo dt / sqrt((t+x)(t+y)(t+z)), by
     duplication (x, y, z real >= 0 or complex off the negative axis)."""
@@ -759,12 +845,66 @@ def _root_seeds(a):
     return [[str(E), _K] for E in r[1:]] if r[0] == "3" else [[str(r[1]), _K]]
 
 
-def real_period_ball(a, prec=128):
+def _period_seeds(a):
+    """The real roots' seeds for the engine's period: the engine looks for
+    each root within 2^-(K/2) of its seed, so with three real roots K
+    doubles from _K until those brackets are apart (roots 2^-111 apart,
+    y^2 = x^3 - 2^225 x^2 + 1, need K = 400), up to the engine's 4096
+    bits."""
+    b2, b4, b6, b8 = _b(a)
+    c = (4, b2, 2 * b4, b6)
+    three = _disc(a) > 0
+    K = _K
+    while True:
+        r = _real_roots_fixed(c, K) if three else [_real_root_fixed(c, K)]
+        one = 1 << K
+        g = lambda X: ((c[0] * X + c[1] * one) * X + c[2] * one * one) * X + c[3] * one ** 3
+        # (each seed a sign change within one unit, so a root really is
+        # there; with three, the roots apart by more than the brackets)
+        brackets = all(g(X) == 0 or (g(X) < 0) != (g(X + 1) < 0) for X in r)
+        apart = not three or min(r[0] - r[1], r[1] - r[2]).bit_length() > K // 2 + 4
+        if (brackets and apart) or K >= 4096:
+            return [[str(E), K] for E in r]
+        K = min(2 * K, 4096)
+
+
+def real_period_ball(a, prec=128, seeds=None):
     """(lo, hi): exact Fractions enclosing Omega_E of the model a (the
-    engine's AGM on balls; as real_period)."""
+    engine's AGM on balls; as real_period); seeds, when given, are
+    _period_seeds(a), made once for several precisions."""
     from _sagebrush_lib._engine import call
-    h = call("ec_real_period", a=[str(int(c)) for c in a], roots=_root_seeds(a), prec=int(prec))
+    h = call("ec_real_period", a=[str(int(c)) for c in a], roots=seeds if seeds is not None else _period_seeds(a), prec=int(prec))
     return _dyadic(int(h["lo"][0]), int(h["lo"][1])), _dyadic(int(h["hi"][0]), int(h["hi"][1]))
+
+
+def real_period_rounded(a, prec, scale=1):
+    """scale * Omega_E of the integral model a, rounded to RealField(prec):
+    the ball is recomputed at twice the precision until both its ends round
+    to the same element.  The AGM's inputs can cancel by about the
+    coefficients' size in bits (y^2 = x((x - A)^2 + 1) loses 2 log2 A), and
+    the doubling goes on to the 4096 bits the engine's interface takes;
+    past them the period is refused (NotImplementedError), never a rounded
+    guess."""
+    from sage_all import QQ, RealField
+    F = RealField(prec)
+    top = 4096  # (the precision ec_real_period takes)
+    wp = min(prec + 32, top)
+    if wp <= prec:
+        raise NotImplementedError("the real period at %d bits is not available in Sagebrush yet (the engine's balls take at most %d)" % (prec, top))
+    seeds = _period_seeds(a)
+    while True:
+        try:
+            lo, hi = real_period_ball(a, wp, seeds)
+            lo, hi = F(QQ(lo * scale)), F(QQ(hi * scale))
+            if lo == hi:
+                return lo
+            why = "the enclosure does not decide the rounding"
+        except ValueError as e:
+            # (the engine refuses a ball that the cancellation emptied)
+            why = str(e)
+        if wp >= top:
+            raise NotImplementedError("the real period of %s is not decided within the engine's %d bits (%s); this is not available in Sagebrush yet" % (list(a), top, why))
+        wp = min(2 * wp, top)
 
 
 def l_value_ball(ld):

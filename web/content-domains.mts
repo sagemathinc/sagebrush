@@ -13,7 +13,7 @@ export const CONTENT_DOMAINS = Object.freeze({
 export type ContentDomains = typeof CONTENT_DOMAINS;
 
 // The role hosts on a content root.  A first label beginning "p-" is reserved there for the option 3 project pages,
-// p-<26 base32> (web/cocalc-entry-worker; sec2 U3): no role or other host may take a p- name, and no host on a content
+// p-<26 base32> (web/cocalc-entry-worker; the security review U3): no role or other host may take a p- name, and no host on a content
 // root is ever named by a person.
 export const CONTENT_ROLES = Object.freeze([["filesOrigin", "files"], ["runOrigin", "run"], ["renderOrigin", "render"], ["agentOrigin", "agent"]] as const);
 export const RESERVED_LABEL_PREFIX = "p-";

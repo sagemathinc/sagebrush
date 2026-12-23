@@ -1,0 +1,12 @@
+== value-counts.keyboard-interrupt
+!! KeyboardInterrupt propagated
+== keyboard-interrupt.truth
+!! KeyboardInterrupt propagated
+== keyboard-interrupt.hash
+!! KeyboardInterrupt propagated
+== keyboard-interrupt.same-object
+([Raises(same)], [2])
+== value-counts.memory-error
+!! MemoryError propagated
+== memory-error.hash
+!! MemoryError propagated

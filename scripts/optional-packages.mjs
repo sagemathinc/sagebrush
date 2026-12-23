@@ -7,6 +7,12 @@
 //
 //   node scripts/optional-packages.mjs check [NAME...]
 //       each package's sagebrush.json, its pins, and the contract lint (§5)
+//   node scripts/optional-packages.mjs pin NAME...
+//       rewrite the SHA-256 of each shipped file in the named packages' sagebrush.json, after an edit or a merge
+//       (take one side of a conflict there, then run this), and print each change for review.  It writes nothing
+//       else, and nothing at all if any named package is refused: one whose new manifest check wouldn't read, or a js
+//       package, whose vendored files' pins are never rewritten from the files.  check still refuses any pin that
+//       doesn't match its file
 //   node scripts/optional-packages.mjs build --out DIR [--pre] [--costs FILE] [NAME...]
 //       a package set in DIR: pkg/<sha256>.json chunks, pkgset/<S>.json (S is
 //       the index's own SHA-256), pkgmeta/<S>/uses-<dir>.json; prints S.
@@ -44,20 +50,65 @@ export function canonical(v) {
   return JSON.stringify(v);
 }
 
-function walkFiles(dir, base = dir, out = []) {
+// (the names have / on every system, as manifests do)
+function walkFiles(dir, prefix = "", out = []) {
   for (const f of readdirSync(dir).sort()) {
     const p = join(dir, f), st = lstatSync(p);
     if (st.isSymbolicLink()) throw new Error(`${relative(root, p)} is a symbolic link (a package's files are its own)`);
     if (st.isDirectory()) {
-      if (f !== "__pycache__") walkFiles(p, base, out);
-    } else if (st.isFile()) out.push(relative(base, p));
+      if (f !== "__pycache__") walkFiles(p, `${prefix}${f}/`, out);
+    } else if (st.isFile()) out.push(prefix + f);
     else throw new Error(`${relative(root, p)} is not a file or a directory`);
   }
   return out;
 }
 
-/** The optional packages under root/optional (or just `names`): their manifests and file texts; throws on the first problem. */
-export function readOptional(rootDir = root, names = null) {
+/** Rewrite the named Python packages' pins from their files: [{dir, changes, unlisted}], the changes as lines
+ * "changed|added|removed <file>", and `unlisted` the shipped files that no module of python.modules names (a merge that
+ * took the other side's list loses one silently: check reads the list to the files, not back).  Every package is read,
+ * and its new manifest held to check's own reading (readOptional), before any is written: a refusal writes nothing. */
+export function repin(names, rootDir = root) {
+  const plans = [...new Set(names)].map((dir) => {
+    const at = join(rootDir, "optional", dir), file = join(at, "sagebrush.json");
+    const bad = (why) => {
+      throw new Error(`optional/${dir}: ${why}`);
+    };
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(dir) || !existsSync(file)) bad("no such package");
+    if (!lstatSync(at).isDirectory()) bad("a package is a directory of its own, not a link to one");
+    let m;
+    try {
+      m = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      bad(`sagebrush.json is not JSON (${e.message}); after a merge, take one side of its conflicts first`);
+    }
+    if (!m || typeof m !== "object" || Array.isArray(m)) bad("sagebrush.json must be an object");
+    if (Object.hasOwn(m, "js")) bad("a js package's pins hold its vendored files: they are never rewritten from the files");
+    if (!safePath(m.python?.root)) bad("python.root must be a directory inside the package");
+    const present = walkFiles(at).filter((f) => !DOCS.test(f) && f.startsWith(m.python.root + "/")).sort();
+    const old = new Map(Object.entries(m.files ?? {}));
+    const files = new Map(present.map((f) => [f, sha256(readFileSync(join(at, f)))]));
+    const next = { ...m, files: Object.fromEntries(files) };
+    readOptional(rootDir, [dir], { [dir]: next });
+    const changes = [];
+    for (const f of [...new Set([...old.keys(), ...files.keys()])].sort()) {
+      if (!old.has(f)) changes.push(`added ${f}`);
+      else if (!files.has(f)) changes.push(`removed ${f}`);
+      else if (old.get(f) !== files.get(f)) changes.push(`changed ${f}`);
+    }
+    // (a module's file: its package's __init__.py, which Python takes before a file of the same name)
+    const named = new Set(m.python.modules.map((mod) => {
+      const rel = m.python.root + "/" + mod.split(".").join("/");
+      return files.has(rel + "/__init__.py") ? rel + "/__init__.py" : rel + ".py";
+    }));
+    return { dir, file, next, changes, unlisted: present.filter((f) => !named.has(f)) };
+  });
+  for (const p of plans) if (p.changes.length) writeFileSync(p.file, JSON.stringify(p.next, null, 2) + "\n");
+  return plans.map(({ dir, changes, unlisted }) => ({ dir, changes, unlisted }));
+}
+
+/** The optional packages under root/optional (or just `names`): their manifests and file texts; throws on the first problem.
+ * `manifests` {dir: manifest} are read instead of those packages' own sagebrush.json (repin's, not yet written). */
+export function readOptional(rootDir = root, names = null, manifests = {}) {
   const odir = join(rootDir, "optional");
   const out = [];
   // (each directory of optional/ is a package; its README and other files are not)
@@ -71,7 +122,7 @@ export function readOptional(rootDir = root, names = null) {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(dir)) bad("a package's directory is its name: lowercase letters, digits and -");
     let m;
     try {
-      m = JSON.parse(readFileSync(join(at, "sagebrush.json"), "utf8"));
+      m = Object.hasOwn(manifests, dir) ? manifests[dir] : JSON.parse(readFileSync(join(at, "sagebrush.json"), "utf8"));
     } catch (e) {
       bad(`sagebrush.json is not JSON (${e.message})`);
     }
@@ -297,7 +348,7 @@ export function lintPackage(pkg, api, others = []) {
   // (a declared dynamic access waives its finding and is a use of the core
   // name it reaches, "access" (else its target), in its stated call form,
   // "call": [parameter names], or else at that name's maximum parameter
-  // level: §5.3, §6.2, astra's CORR-PR68-2)
+  // level: §5.3, §6.2, the correctness review's CORR-PR68-2)
   // (a finding no declaration waives: another package's private names and changes to its modules, which a reviewed
   // exception may never reach)
   const hard = (file, line, construct, target, message) => findings.push({ file, line, construct, target, message, hard: true });
@@ -561,7 +612,7 @@ export function lintPackage(pkg, api, others = []) {
     // the exact argument nodes of a reviewed dynamic access, such as the m of a
     // declared getattr(m, "f"): they reach what the declaration says and no more,
     // so they are not escapes. Only those nodes: any other reference on the same
-    // line is judged on its own (astra's CORR-PR68-2 on 18a26195).
+    // line is judged on its own (the correctness review's CORR-PR68-2 on 18a26195).
     const declaredArgs = new Set();
     const stored = (x) => {
       if (x?.k === "Tuple" || x?.k === "List") for (const y of x.elts ?? []) stored(y);
@@ -707,7 +758,7 @@ export function unboundArgs(api, use) {
 // bound "any" one that may be called with every parameter. An escaping core
 // name (an alias, passed or stored) can be used later in ways the lint can't
 // follow, so it takes the highest level of everything reachable from it: a
-// class's members too, and a module's every name and submodule (astra's
+// class's members too, and a module's every name and submodule (the correctness review's
 // CORR-PR68-2 on c6580f48: `n = m; n.f(1, extra=True)`).
 export function useLevel(api, use) {
   if (use.bound === "any" && !use.target.startsWith("*.")) {
@@ -917,6 +968,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         console.log(`${p.id}: ${findings.length ? findings.length + " contract finding(s)" : "ok"}; needs core API ${api.api} level ${level}`);
       }
       process.exit(bad ? 1 : 0);
+    } else if (cmd === "pin") {
+      if (!rest.length) throw new Error("pin needs the names of the packages");
+      for (const { dir, changes, unlisted } of repin(rest)) {
+        for (const c of changes) console.log(`optional/${dir}: ${c}`);
+        for (const f of unlisted) console.log(`optional/${dir}: no module of python.modules names ${f}`);
+        console.log(`optional/${dir}: ${changes.length} pin(s) rewritten`);
+      }
     } else if (cmd === "build") {
       const out = opt("--out");
       const costsFile = opt("--costs");
@@ -987,7 +1045,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
       process.exit(bad ? 1 : 0);
     } else {
-      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected [--allow-drop]] [--timeout SECONDS] [NAME...]");
+      console.error("usage: optional-packages.mjs check [NAME...] | pin NAME... | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected [--allow-drop]] [--timeout SECONDS] [NAME...]");
       process.exit(2);
     }
   } catch (e) {

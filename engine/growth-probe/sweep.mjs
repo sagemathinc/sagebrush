@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The growth envelope against the engine's own allocator (no-cliffs C r15
-// section 1; astra2's carried cases): every block's real page growth must be
+// section 1; the correctness review's carried cases): every block's real page growth must be
 // at most W(b) = ceil((b + 64) / 65536) * 65536 + 65536.  The probe module
 // (engine/growth-probe) allocates through the same global allocator as the
 // engine's module (std's dlmalloc on wasm32-unknown-unknown).

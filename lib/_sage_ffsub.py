@@ -58,7 +58,7 @@ _EMBED = _LIMITS["ff.embed_max"] if WORK == _limits.UNLIMITED else min(_LIMITS["
 EMBED_MAX = CONWAY_MAX if _EMBED == _limits.UNLIMITED else _EMBED
 # (the bits of EMBED_MAX: L (bits(p) - 1) past it is refused before p^L is
 # formed, which only fields of more than 2^EMBED_BITS elements can be; 20 at
-# 2^20, astra CORR-FFLIMIT-1; 23 at 10^7)
+# 2^20, the correctness review CORR-FFLIMIT-1; 23 at 10^7)
 EMBED_BITS = EMBED_MAX.bit_length() - 1
 
 
@@ -907,7 +907,7 @@ def change(xs, U, budget, refuse, fail, W=None):
     if 1 < un < wn and wn % un == 0:
         # (into a proper subfield: both scans charged first, the count's
         # here and the move's below (prime_value again for each element,
-        # deg W words each: daybreak2 LIMIT-F4PLAN-2), then the count done)
+        # deg W words each: the hardening review LIMIT-F4PLAN-2), then the count done)
         charge(budget, 2 * k * wn, refuse)
         k = sum(1 for x in xs if prime_value(x) is None)
     cost, hits = change_cost(W, U, k, refuse)
@@ -1128,7 +1128,7 @@ def split_roots(factors, K, L, paid, refuse, by_log):
         for i in range(k):
             out.append((r, e, None if lr is None else lr * pow(qk, i, ql - 1) % (ql - 1)))
             # (the k - 1 conjugates split_cost charges, and no more: none
-            # after the last, whose power would never be read; daybreak2
+            # after the last, whose power would never be read; the hardening review
             # LIMIT-SPLIT92-1)
             if i + 1 < k:
                 r = frobenius(r, qk)

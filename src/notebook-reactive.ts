@@ -67,7 +67,7 @@ export type CellState =
   | { state: "queued" }
   | { state: "running" }
   | { state: "done"; ok: boolean; ms: number }
-  | { state: "stale"; why: "budget" | "manual" | "ancestor" | "raised" | "loaded" | "restart" | "interrupted" | "approval"; note?: string }
+  | { state: "stale"; why: "budget" | "manual" | "ancestor" | "raised" | "loaded" | "restart" | "interrupted" | "approval" | "changed"; note?: string }
   | { state: "cancelled"; by: string; why: "exception" | "error" | "interrupted" }
   // (submitted: the cell was just run, so a syntax error can be shown by running it)
   | { state: "error"; errors: CellError[]; submitted?: boolean };
@@ -87,6 +87,8 @@ export interface ReactiveHost {
   forget(names: string[], cells?: string[]): Promise<void>;
   /** a cell's state changed */
   status(id: string, s: CellState): void;
+  /** true where nothing can run in the notebook's language here: an action registers its cells, and what it would run is stale */
+  refused?(): boolean;
   /**
    * Page-order scoping (optional): the new sources giving `name` one
    * defining cell, each later definition renamed (src/rename.ts
@@ -258,9 +260,11 @@ export class Reactive {
   private errorMap = new Map<string, CellError[]>();
   private errorsView = new MapView<string, CellError[]>([], this.errorMap);
   stale = new Set<string>();
+  /** the cells last seen manual, until submitted unmarked: code registered for one was only to be run by hand (byHand) */
+  wasManual = new Set<string>();
   /** each cell's last run time (ms), for the budget's prediction */
   times = new Map<string, number>();
-  /** how each cell's last run ended */
+  /** Outcomes belong to this session only. Restart clears them and late results cannot repopulate them. */
   outcome = new Map<string, "ok" | "exception" | "stopped" | "cancelled">();
   /** why each cancelled cell did not run: the cell it waits for (inherited by its descendants) */
   private cancelledBy = new Map<string, { by: string; why: "exception" | "error" | "interrupted" }>();
@@ -277,6 +281,9 @@ export class Reactive {
    * they are not cached (design/outputs.md) until the interpreter restarts */
   widgetDriven = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
+  // An action belongs to the interpreter session in which it was queued.
+  session = 0;
+  private actionSession = 0;
   private inFlight = 0;
   /** the running action's consent (remote approval), while it still holds */
   private consent: unknown = undefined;
@@ -405,6 +412,7 @@ export class Reactive {
   private async loadNow(opts: { stale?: boolean; fresh?: Set<string> }): Promise<RunReport> {
     {
       const cells = this.host.cells();
+      this.wasManual = new Set(cells.filter((c) => c.manual).map((c) => c.id));
       await this.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells, undefined, new Map(cells.map((c) => [c.id, c.version])));
       this.setErrors(new Map(this.graph.errors));
       for (const [id, errors] of this.errors) this.host.status(id, { state: "error", errors });
@@ -446,10 +454,12 @@ export class Reactive {
 
   /** The interpreter restarted: every cell is stale. */
   restarted(): void {
+    this.session++;
     this.outcome.clear();
     this.widgetDriven.clear();
     this.cancelledBy.clear();
-    for (const id of this.graph.ids) if (!this.errors.has(id)) this.markStale(id, "restart");
+    // A removal can already be registered while the old graph is still visible.
+    for (const id of this.graph.ids) if (this.registered.has(id) && !this.errors.has(id)) this.markStale(id, "restart");
   }
 
   /**
@@ -512,6 +522,71 @@ export class Reactive {
       }
     }
     return { pending: [...outPending], stale: [...outStale] };
+  }
+
+  /**
+   * The cells of `now` whose output would be another if the page were `then` (each in page order), nothing run or
+   * registered here: those with other code, those that would read from other cells than they do (by the graph of each,
+   * page-order scoping done as for a run), and all that depends on either.  For a page showing code not approved yet.
+   */
+  async otherwise(now: { id: string; code: string }[], then: { id: string; code: string }[]): Promise<Set<string>> {
+    const code = new Map(now.map((c) => [c.id, c.code])), next = new Map(then.map((c) => [c.id, c.code]));
+    const same = (id: string) => code.get(id) === next.get(id);
+    const was = await this.sourcesIn(now), will = await this.sourcesIn(then), before = was.from(new Set());
+    // (one that changes may show a value now, or none any more, which moves what `_` below it is: again until no more do)
+    for (let all = new Set<string>(); ;) {
+      const from = will.from(all);
+      const changed = now.map((c) => c.id).filter((id) => next.has(id) && (all.has(id) || !same(id) || before.get(id) !== from.get(id)));
+      const more = new Set([...changed, ...was.graph.closure(changed), ...will.graph.closure(changed)]);
+      if (more.size === all.size) return new Set(now.map((c) => c.id).filter((id) => all.has(id)));
+      all = more;
+    }
+  }
+  // The graph of these cells, and what each reads directly: for each name, output name and file, the cells it is from
+  // (`doubt`: cells that may show another value than in their last run, or none).
+  private async sourcesIn(cells: { id: string; code: string }[]): Promise<{ graph: NotebookGraph; from: (doubt: Set<string>) => Map<string, string> }> {
+    const h = this.host;
+    const r = new Reactive({ analyze: (c) => h.analyze(c), ...(h.rename ? { rename: (q) => h.rename!(q) } : {}), ...(h.spellings ? { spellings: (c, n) => h.spellings!(c, n) } : {}) } as ReactiveHost);
+    await r.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells);
+    const g = r.graph, ids = g.ids, code = new Map(cells.map((c) => [c.id, c.code]));
+    // (the analyzer failed, not the code: no answer, rather than a wrong one)
+    if (ids.some((id) => g.errors.get(id)?.some((e) => e.kind === "analyzer"))) throw new Error("the code could not be analyzed");
+    // (what a cell showed and its files: known if its last run here was of this code)
+    const ran = new Set(cells.filter((c) => this.outcome.get(c.id) === "ok" && this.submitted(c.id) === c.code).map((c) => c.id));
+    const files = new Map([...this.files].filter(([id]) => ran.has(id)));
+    g.setFiles(files);
+    // (another's aren't: it may write a file it names, if it writes any)
+    const mayWrite = (id: string, f: string) => !ran.has(id) && code.get(id)!.includes(f.slice(f.lastIndexOf("/") + 1)) && /write|save|dump|\bto_\w+\(|["'][rbt]*[wax+][bt+]*["']/.test(code.get(id)!);
+    // (print(x) shows none)
+    const prints = (id: string) => !g.definers.has("print") && /(^|\n)print\([^()\n]*\)\s*$/.test(code.get(id)!);
+    const from = (doubt: Set<string>) => {
+      const may = (id: string) => (doubt.has(id) || !ran.has(id)) && !!g.analysis(id)?.mayShow && !prints(id);
+      const shows = (id: string) => ran.has(id) && !doubt.has(id) && this.shown.has(id);
+      g.setShown(ids.filter((id) => shows(id) || may(id)));
+      // (the cells an output name can be from: up to the 1st, 2nd or 3rd above that does show one)
+      const outputs = (at: number, k: number) => {
+        const l: string[] = [];
+        while (k && --at >= 0) if (shows(ids[at])) l.push(ids[at]), k--; else if (may(ids[at])) l.push("?" + ids[at]);
+        return l;
+      };
+      return new Map(ids.map((id, at) => {
+        const a = g.analysis(id), names: string[] = [];
+        for (const n of new Set([...(a?.refs ?? []), ...(a?.mutations ?? [])])) {
+          // (of several var() cells, the one the graph has it from)
+          const ds = (g.definers.get(n) ?? []).filter((d) => d !== id && g.parents(id).has(d));
+          // (the updaters of a cell that is one itself: those above it)
+          let us = g.updatersOf.get(n) ?? [];
+          if (us.includes(id)) us = us.slice(0, us.indexOf(id));
+          // (the same import in several cells: the same thing from any of them)
+          const what = ds.length && !us.length ? g.analysis(ds[0])?.imports?.get(n) : undefined;
+          const one = what !== undefined && ds.every((d) => g.analysis(d)?.imports?.get(n) === what);
+          if (ds.length || us.length) names.push(JSON.stringify([written(n), one ? { import: what } : [ds, us]]));
+        }
+        const read = (files.get(id)?.reads ?? []).map((f) => JSON.stringify([f, ids.filter((w) => w !== id && (files.get(w)?.writes.includes(f) || mayWrite(w, f)))]));
+        return [id, JSON.stringify([names.sort(), ["_", "__", "___"].map((n, k) => (a?.outputs?.has(n) ? outputs(at, k + 1) : 0)), read.sort(), [...g.invalidatedBy(id)].sort()])] as const;
+      }));
+    };
+    return { graph: g, from };
   }
 
   /** Delete cells (already gone from the page): their names go, and the cells reading them rerun. */
@@ -620,14 +695,22 @@ export class Reactive {
   }
 
   private serial<T>(f: () => Promise<T>): Promise<T> {
+    const session = this.session;
     // (each serial step is one action: remote approval's budget is per action)
     const g = async () => {
+      this.actionSession = session;
       this.counts.rederives = this.counts.outputsKept = 0;
       this.action++;
       this.host.beginAction?.();
       try {
         return await f();
       } finally {
+        // Restart saw the graph as it was then. Analysis can finish registering
+        // new cells or clearing errors afterwards. Before the next action can
+        // run, include those cells in Run stale too.
+        if (session !== this.session) {
+          for (const id of this.graph.ids) if (!this.errors.has(id) && !this.stale.has(id)) this.markStale(id, "restart");
+        }
         this.consent = undefined;
         this.host.endAction?.();
       }
@@ -678,11 +761,12 @@ export class Reactive {
   // Page-order scoping: the code each cell runs.  A name defined by several
   // cells (not all the same import) and read by one is renamed in the later
   // definitions and the cells reading them; names that cannot be renamed
-  // keep their multiple-definition error.
-  private async effectiveCodes(sources: Map<string, string>): Promise<Map<string, string>> {
+  // keep their multiple-definition error.  (`use` false: only asked, the
+  // names of the code that runs stay as they are.)
+  private async effectiveCodes(sources: Map<string, string>, use = true): Promise<Map<string, string>> {
     const eff = new Map(sources);
     if (!this.host.rename || sources.size < 2) {
-      this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, new Map()) : new Map();
+      if (use) this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, new Map()) : new Map();
       return eff;
     }
     const an = new Map<string, CellAnalysis>();
@@ -725,7 +809,7 @@ export class Reactive {
         taken.add(name + SCOPE_SEP + k);
       }
     }
-    this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, scoped) : scoped;
+    if (use) this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, scoped) : scoped;
     return eff;
   }
 
@@ -742,14 +826,61 @@ export class Reactive {
     return { ran, stale, failed, cancelled, errors: Object.fromEntries(this.errors) };
   }
 
+  // The cells no automatic run may include: the manual ones, and ("changed") each whose manual mark went while the code
+  // registered for it isn't the page's any more (an agent's write replaced it): that code waits for ever, the new for a run.
+  private byHand(cells = this.host.cells()): Map<string, "manual" | "changed"> {
+    const out = new Map<string, "manual" | "changed">();
+    for (const c of cells) {
+      if (c.manual) { this.wasManual.add(c.id); out.set(c.id, "manual"); }
+      else if (!this.wasManual.has(c.id)) continue;
+      else if (this.registered.get(c.id)?.source === c.code) this.wasManual.delete(c.id);
+      else out.set(c.id, "changed");
+    }
+    return out;
+  }
+
+  // The graph as it would be with these cells' code as now in the editor (the other cells' as registered); nothing changes.
+  private async graphNow(edited: string[], cells: CellInfo[]): Promise<NotebookGraph> {
+    const sources = new Map<string, string>();
+    for (const c of cells) {
+      const source = edited.includes(c.id) ? c.code : this.registered.get(c.id)?.source;
+      if (source !== undefined) sources.set(c.id, source);
+    }
+    const list: GraphCell[] = [];
+    for (const [id, code] of await this.effectiveCodes(sources, false)) {
+      const a = await this.host.analyze(code);
+      list.push("error" in a ? { id, code, error: a.error } : { id, code, analysis: a });
+    }
+    const graph = new NotebookGraph(list);
+    graph.setFiles(this.files);
+    graph.setShown(this.shown);
+    return graph;
+  }
+  // (graphNow for the action in progress, when it runs cells while others wait "changed"; else null)
+  private asNow: NotebookGraph | null = null;
+  // Whether a cell asked for runs without `p`, a "changed" one above it: only where that one's new code gives it nothing
+  // and its old code never ran here, so left nothing; else it waits, stale.
+  private runsWithout(p: string, id: string): boolean {
+    return !!this.asNow && !this.asNow.parents(id).has(p) && !this.outcome.has(p);
+  }
+
   private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = []): Promise<RunReport> {
+    if (this.actionSession !== this.session) return this.report([], [], [], []);
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
     if (consent !== undefined) this.host.consent?.("beforeRegistration", consent);
     const cells = this.host.cells();
     const present = new Set(cells.map((c) => c.id));
     ids = ids.filter((id) => present.has(id));
-    // (never-run cells the cells run need, by their text now: submitted with them, so that they run first)
+    // (never-run cells the cells run need, by their text now: submitted with them, so that they run first; so is a
+    // "changed" one, whatever way they need it: a name it defines or changes in place, a file, an output)
+    const waiting = [...this.byHand(cells)].filter(([, why]) => why === "changed").map(([id]) => id);
+    pending = [...pending, ...waiting];
+    this.asNow = waiting.length && ids.length ? await this.graphNow([...ids, ...pending], cells) : null;
+    if (this.asNow) {
+      const above = this.asNow.closure(ids, { children: false, inclusive: false });
+      ids = [...ids, ...waiting.filter((id) => !ids.includes(id) && above.has(id))];
+    }
     if (pending.length && ids.length) ids = [...ids, ...(await this.upstream(ids, pending, cells)).pending];
     const before = new Set(this.graph.ids);
     const errorsBefore = new Set(this.errors.keys());
@@ -776,6 +907,7 @@ export class Reactive {
       if (ids.includes(c.id)) {
         sources.set(c.id, c.code);
         versions.set(c.id, c.version);
+        if (!c.manual) this.wasManual.delete(c.id);
       } else if (this.registered.has(c.id)) sources.set(c.id, this.registered.get(c.id)!.source);
     }
     const eff = await this.effectiveCodes(sources);
@@ -801,6 +933,7 @@ export class Reactive {
       for (const n of [...(this.registered.get(id)!.analysis?.mutations ?? []), ...(this.registered.get(id)!.analysis?.deleted ?? []), ...(this.registered.get(id)!.analysis?.unbinds ?? [])]) oldMutations.add(n);
       if (!this.errors.has(id)) for (const n of this.defsOf(id)) { forgetNow.add(n); forgetCells.add(id); }
       this.registered.delete(id);
+      this.wasManual.delete(id);
       this.stale.delete(id);
       this.times.delete(id);
       this.outcome.delete(id);
@@ -850,7 +983,7 @@ export class Reactive {
     for (const n of [...forgetNow]) if ((this.graph.definers.get(n) ?? []).some((d) => !changed.has(d) && !errors.has(d))) forgetNow.delete(n);
     // (with a host that sends waves, they go in the wave, before its first entry: execute)
     const initialForget = forgetNow.size ? { names: [...forgetNow], cells: [...forgetCells] } : null;
-    if (initialForget && !this.host.executeWave) await this.host.forget(initialForget.names, initialForget.cells);
+    if (initialForget && !this.host.executeWave && this.actionSession === this.session) await this.host.forget(initialForget.names, initialForget.cells);
 
     for (const [n, us] of this.graph.updatersOf) if ((updatersBefore.get(n) ?? us.join()) !== us.join()) oldMutations.add(n);
     const noLongerErrors = [...errorsBefore].filter((id) => !errors.has(id) && inGraph.has(id));
@@ -902,6 +1035,13 @@ export class Reactive {
   // `initialForget` (a host that sends waves only): the names to delete before anything runs, deferred to here so
   // that a wave can carry them; whatever happens, they are deleted before any cell runs.
   private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> {
+    // A restart can also arrive while analyzing cells or waiting for a forget.
+    if (this.actionSession !== this.session) return this.report([], [], [], []);
+    if (this.host.refused?.()) {
+      const waits = [...required, ...optional];
+      for (const id of waits) this.markStale(id, "loaded");
+      return this.report([], waits, [], []);
+    }
     const forgetFirst = async () => {
       if (!initialForget) return;
       const f = initialForget;
@@ -926,10 +1066,13 @@ export class Reactive {
         for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) { this.markStale(id, "ancestor"); dropped.push(id); }
       }
     }
-    const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
-    // optional cells not run: manual ones, and everything downstream of them
+    const byHand = this.byHand();
+    // optional cells not run: manual ones, and everything downstream of them (a "changed" one not even where a cell
+    // asked for reads it: runsWithout)
     const held = new Set<string>();
-    for (const id of optional) if (manual.has(id) && !all) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
+    const off = optional.filter((id) => byHand.has(id) && (!all || byHand.get(id) === "changed"));
+    for (const [id, why] of byHand) if (why === "changed" && required.delete(id)) off.push(id);
+    for (const id of off) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
     // and those downstream of a stale cell not run now (a manual one left stale before, one over the budget): run, they
     // would use its old values, and look current
     const running = new Set([...required, ...optional.filter((id) => !held.has(id))]);
@@ -942,13 +1085,14 @@ export class Reactive {
     const stale = new Set<string>(dropped);
     for (const id of held) {
       stale.add(id);
-      this.markStale(id, manual.has(id) ? "manual" : "ancestor");
+      this.markStale(id, byHand.get(id) ?? "ancestor");
     }
     for (const id of order) this.host.status(id, { state: "queued" });
     // remote approval: the action's plan, before anything runs (the precount; the person's consent)
     let notSent = new Map<string, string>();
     if (this.host.prepare && order.length) {
       const p = await this.host.prepare({ order, consent: this.consent, followUp: followAgain });
+      if (this.actionSession !== this.session) return this.report([], [], [], []);
       this.consent = undefined; // (used once)
       if (p?.refuse) {
         await forgetFirst();
@@ -964,6 +1108,7 @@ export class Reactive {
     // are the gateway's (src/wave-policy.ts), applied here in the same order and at the same points
     if (this.host.executeWave && (order.length || initialForget)) {
       const w = await this.wave(order, required, stale, notSent, budget, all, initialForget);
+      if (this.actionSession !== this.session) return this.report([], [], [], []);
       if (w && "refused" in w) {
         // (checked and not sent, all of it: nothing ran; the names still go, as they would have)
         await forgetFirst();
@@ -977,6 +1122,7 @@ export class Reactive {
       // (not formed: nothing was built, sent or charged for it; cell by cell, below)
     }
     await forgetFirst();
+    if (this.actionSession !== this.session) return this.report([], [], [], []);
     const blockedBy = new Map<string, { by: string; why: "exception" | "error" | "interrupted" }>();
     // (cells run in this action on input from a stale opaque cell above: a requested cell runs, as asked, but what it
     // invalidates must not rerun automatically on that partial input, so the staleness carries on through it)
@@ -1029,7 +1175,7 @@ export class Reactive {
           else if (!order.includes(p) && this.outcome.get(p) === "stopped") block = { by: p, why: "interrupted" };
           // (a parent that did not run because of another: that one)
           else if (!order.includes(p) && this.outcome.get(p) === "cancelled" && this.cancelledBy.has(p)) block = this.cancelledBy.get(p);
-          else if (stale.has(p)) {
+          else if (stale.has(p) && !(own.has(id) && byHand.get(p) === "changed" && this.runsWithout(p, id))) {
             stale.add(id);
             this.markStale(id, "ancestor");
             block = undefined;
@@ -1064,6 +1210,7 @@ export class Reactive {
       this.host.status(id, { state: "running" });
       const spec = this.runSpec(id)!;
       const r = await this.host.execute(id, spec.code, spec.forget, spec.scoped);
+      if (this.actionSession !== this.session) return this.report(ran, [...stale], failed, cancelled);
       // not sent at all (remote approval): stale, not run, not an error; what reads it waits too
       if (r.notRun) {
         stale.add(id);
@@ -1109,7 +1256,7 @@ export class Reactive {
         this.cancelDescendants(id, { by: id, why: "exception" }, blockedBy, order);
       }
     }
-    if (forgetLater.length) await this.host.forget(forgetLater, forgetLaterCells);
+    if (forgetLater.length && this.actionSession === this.session) await this.host.forget(forgetLater, forgetLaterCells);
     // readers of files written in this run (once: a writer they lead back to is not rerun)
     const more = this.followUps(followUp, outFollow, followAgain, stale);
     if (more.length && !stopped) {

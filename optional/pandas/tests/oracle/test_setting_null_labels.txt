@@ -1768,3 +1768,409 @@ option display.max_colwidth 50
 'category None:nan'
 == dict.x-none.none.datetime64[us]
 'datetime64[us] None:NaT'
+== dict.review.untyped
+'float64 None:5.0 x:6.0'
+== dict.none-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.none-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.none-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.none-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.none-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.none-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.none-x.none.untyped
+'float64 None:nan'
+== dict.nan-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.nan-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.nan-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.nan-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.nan-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.nan-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.nan-x.none.untyped
+'float64 None:nan'
+== dict.f64-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.f64-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.f64-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.f64-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.f64-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.f64-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.f64-x.none.untyped
+'float64 None:nan'
+== dict.nat-x.none-x.untyped
+'float64 None:nan x:6.0'
+== dict.nat-x.nan-x.untyped
+'float64 nan:nan x:6.0'
+== dict.nat-x.f64-x.untyped
+'float64 nan:nan x:6.0'
+== dict.nat-x.nat-x.untyped
+'int64 NaT:5 x:6'
+== dict.nat-x.list-x-none.untyped
+'float64 x:6.0 nan:nan'
+== dict.nat-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.nat-x.none.untyped
+'float64 None:nan'
+== dict.none-nan.none-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.x-none.none-x.untyped
+'float64 None:nan x:5.0'
+== dict.x-none.nan-x.untyped
+'int64 nan:6 x:5'
+== dict.x-none.f64-x.untyped
+'float64 nan:nan x:5.0'
+== dict.x-none.nat-x.untyped
+'float64 NaT:nan x:5.0'
+== dict.x-none.list-x-none.untyped
+'int64 x:5 nan:6'
+== dict.x-none.none-x-y.untyped
+'float64 None:nan x:5.0 y:nan'
+== dict.x-none.none.untyped
+'float64 None:nan'
+== dict.untyped.equal.none-nat
+'int64 NaT:10 NaT:11'
+== dict.untyped.equal.nat-nan
+'int64 NaT:10 NaT:11'
+== dict.untyped.equal.none-nan
+'int64 nan:10 nan:11'
+== dict.untyped.decimal-nan
+'float64 NaT:10.0 NaN:nan'
+== dict.untyped.complex-nan
+'float64 NaT:10.0 (nan+0j):nan'
+== dict.untyped.dated.'2024-01-01'
+'int64 2024-01-01:10 2024-01-01:10'
+== dict.untyped.dated.' '
+'float64 2024-01-01:nan  :nan'
+== dict.untyped.dated.' NaT '
+'float64 2024-01-01:nan  NaT :nan'
+== dict.untyped.dated.'NaT'
+'int64 2024-01-01:10 NaT:11'
+== dict.untyped.dated.''
+'int64 2024-01-01:10 :11'
+== dict.untyped.dated.'nan'
+'int64 2024-01-01:10 nan:11'
+== dict.untyped.dup.none-nat
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.untyped.dup.nat-nan
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.untyped.nat-target
+('float64 NaT:nan NaT:nan', 'DatetimeIndex', False)
+== dict.untyped.identical
+('int64 None:10', np.int64(10))
+== dict.untyped.equal-float
+'int64 nan:10'
+== dict.untyped.equal-named
+('int64 nan:10 x:11', 'k')
+== dict.untyped.none.none.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.none.obj
+'float64 None:nan x:nan'
+== dict.untyped.none.none.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.none.eqobj
+'float64 None:nan'
+== dict.untyped.none.none.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.none.none.single
+'int64 None:10'
+== dict.untyped.none.none.x
+'int64 nan:10 x:11'
+== dict.untyped.none.nan.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.nan.obj
+'float64 nan:nan x:nan'
+== dict.untyped.none.nan.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.nan.eqobj
+'float64 nan:nan'
+== dict.untyped.none.nan.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.none.nan.single
+'int64 nan:10'
+== dict.untyped.none.nan.x
+'int64 nan:10 x:11'
+== dict.untyped.none.nat.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.nat.obj
+'float64 NaT:10.0 x:nan'
+== dict.untyped.none.nat.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.nat.eqobj
+'int64 NaT:10'
+== dict.untyped.none.nat.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.none.nat.single
+'float64 NaT:nan'
+== dict.untyped.none.nat.x
+'float64 NaT:nan x:11.0'
+== dict.untyped.none.dec.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.dec.obj
+'float64 NaN:nan x:nan'
+== dict.untyped.none.dec.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.dec.eqobj
+'float64 NaN:nan'
+== dict.untyped.none.dec.list
+'float64 NaN:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.none.dec.single
+'float64 NaN:nan'
+== dict.untyped.none.dec.x
+'float64 NaN:nan x:11.0'
+== dict.untyped.none.cpx.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.cpx.obj
+'float64 (nan+0j):nan x:nan'
+== dict.untyped.none.cpx.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.cpx.eqobj
+'float64 (nan+0j):nan'
+== dict.untyped.nan.none.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.none.obj
+'float64 None:nan x:nan'
+== dict.untyped.nan.none.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.none.eqobj
+'float64 None:nan'
+== dict.untyped.nan.none.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nan.none.single
+'int64 None:10'
+== dict.untyped.nan.none.x
+'int64 nan:10 x:11'
+== dict.untyped.nan.nan.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.nan.obj
+'float64 nan:nan x:nan'
+== dict.untyped.nan.nan.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.nan.eqobj
+'float64 nan:nan'
+== dict.untyped.nan.nan.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nan.nan.single
+'int64 nan:10'
+== dict.untyped.nan.nan.x
+'int64 nan:10 x:11'
+== dict.untyped.nan.nat.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.nat.obj
+'float64 NaT:10.0 x:nan'
+== dict.untyped.nan.nat.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.nat.eqobj
+'int64 NaT:10'
+== dict.untyped.nan.nat.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nan.nat.single
+'int64 NaT:10'
+== dict.untyped.nan.nat.x
+'float64 NaT:nan x:11.0'
+== dict.untyped.nan.dec.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.dec.obj
+'float64 NaN:nan x:nan'
+== dict.untyped.nan.dec.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.dec.eqobj
+'float64 NaN:nan'
+== dict.untyped.nan.dec.list
+'float64 NaN:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.nan.dec.single
+'float64 NaN:nan'
+== dict.untyped.nan.dec.x
+'float64 NaN:nan x:11.0'
+== dict.untyped.nan.cpx.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.cpx.obj
+'float64 (nan+0j):nan x:nan'
+== dict.untyped.nan.cpx.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.cpx.eqobj
+'float64 (nan+0j):nan'
+== dict.untyped.nat.none.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.none.obj
+'float64 None:nan x:nan'
+== dict.untyped.nat.none.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.none.eqobj
+'float64 None:nan'
+== dict.untyped.nat.none.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nat.none.single
+'float64 None:nan'
+== dict.untyped.nat.none.x
+'float64 nan:nan x:11.0'
+== dict.untyped.nat.nan.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.nan.obj
+'float64 nan:nan x:nan'
+== dict.untyped.nat.nan.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.nan.eqobj
+'float64 nan:nan'
+== dict.untyped.nat.nan.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nat.nan.single
+'float64 nan:nan'
+== dict.untyped.nat.nan.x
+'float64 nan:nan x:11.0'
+== dict.untyped.nat.nat.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.nat.obj
+'float64 NaT:10.0 x:nan'
+== dict.untyped.nat.nat.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.nat.eqobj
+'int64 NaT:10'
+== dict.untyped.nat.nat.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nat.nat.single
+'int64 NaT:10'
+== dict.untyped.nat.nat.x
+'int64 NaT:10 x:11'
+== dict.untyped.nat.dec.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.dec.obj
+'float64 NaN:nan x:nan'
+== dict.untyped.nat.dec.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.dec.eqobj
+'float64 NaN:nan'
+== dict.untyped.nat.dec.list
+'float64 NaN:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.nat.dec.single
+'float64 NaN:nan'
+== dict.untyped.nat.dec.x
+'float64 NaN:nan x:11.0'
+== dict.untyped.nat.cpx.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.cpx.obj
+'float64 (nan+0j):nan x:nan'
+== dict.untyped.nat.cpx.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.cpx.eqobj
+'float64 (nan+0j):nan'
+== dict.untyped.dec.none.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.none.obj
+'float64 None:nan x:nan'
+== dict.untyped.dec.none.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.none.eqobj
+'float64 None:nan'
+== dict.untyped.dec.none.list
+'float64 NaT:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.dec.none.single
+'float64 None:nan'
+== dict.untyped.dec.none.x
+'float64 nan:nan x:11.0'
+== dict.untyped.dec.nan.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.nan.obj
+'float64 nan:nan x:nan'
+== dict.untyped.dec.nan.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.nan.eqobj
+'float64 nan:nan'
+== dict.untyped.dec.nan.list
+'float64 NaT:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.dec.nan.single
+'float64 nan:nan'
+== dict.untyped.dec.nan.x
+'float64 nan:nan x:11.0'
+== dict.untyped.dec.nat.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.nat.obj
+'float64 NaT:nan x:nan'
+== dict.untyped.dec.nat.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.nat.eqobj
+'float64 NaT:nan'
+== dict.untyped.dec.nat.list
+'float64 NaT:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.dec.nat.single
+'float64 NaT:nan'
+== dict.untyped.dec.nat.x
+'float64 NaT:nan x:11.0'
+== dict.untyped.dec.dec.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.dec.obj
+'float64 NaN:10.0 x:nan'
+== dict.untyped.dec.dec.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.dec.eqobj
+'int64 NaN:10'
+== dict.untyped.dec.dec.list
+'int64 NaN:10 2024-01-01 00:00:00:11'
+== dict.untyped.dec.dec.single
+'int64 NaN:10'
+== dict.untyped.dec.dec.x
+'int64 NaN:10 x:11'
+== dict.untyped.dec.cpx.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.cpx.obj
+'float64 (nan+0j):nan x:nan'
+== dict.untyped.dec.cpx.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.cpx.eqobj
+'float64 (nan+0j):nan'
+== align.dated.iso.loc
+[10.0, 20.0]
+== align.dated.iso.ctor
+[10, 20]
+== align.dated.iso.column
+[10, 20]
+== align.dated.blank.loc
+[nan, nan]
+== align.dated.blank.ctor
+[nan, nan]
+== align.dated.blank.column
+[nan, nan]
+== align.dated.month-blank.loc
+[nan, nan]
+== align.dated.month-blank.ctor
+[nan, nan]
+== align.dated.month-blank.column
+[nan, nan]
+== align.dated.nat.loc
+[10.0, nan]
+== align.dated.nat.ctor
+[10.0, nan]
+== align.dated.nat.column
+[10.0, nan]
+== align.dated.junk.loc
+[nan, nan]
+== align.dated.junk.ctor
+[nan, nan]
+== align.dated.junk.column
+[nan, nan]

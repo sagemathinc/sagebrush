@@ -1,5 +1,5 @@
 //! Stop polls that follow the work done, not the calls made (design note
-//! sklearn-trees r3 §6, LIMITS' L3).
+//! the decision-tree design note r3 §6, LIMITS' L3).
 //!
 //! Every loop whose trip count grows with the data calls [`tick`] with the
 //! elements it has just handled; one shared counter polls Stop

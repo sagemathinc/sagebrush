@@ -75,7 +75,7 @@ TEXT = {
     # the guard refuses rather than guess; plan-matlab-nocliffs r6 section 2.2)
     "need_unmeasured": "%(what)s needs about %(need)s, but Sagebrush can't measure the memory available here (%(reason)s), so it doesn't start it.",
     # (a fixed limit, the same with any memory: no route to more memory,
-    # which wouldn't help; astra's PR114-SEM-1)
+    # which wouldn't help; the correctness review's PR114-SEM-1)
     "fixed_title": "This computation is larger than Sagebrush allows.",
     "fixed_need": "%(what)s needs about %(need)s, but Sagebrush has a fixed limit of about %(limit)s for %(allowance_for)s.",
     "fixed": "This limit is the same whatever memory there is: more memory or a larger\nmachine won't help.",

@@ -317,7 +317,7 @@ try {
       await sagebrush.notebook.saved();
       return (await leftStore.loadRecord()).cells[0];
     })()`, 30000);
-    ok(saved.metadata?.sagebrush?.failed === true && saved.n === "8" && saved.outputs.some((o) => o.name === "stderr" && o.text === "Error: boom\n"), `${how}: Run all saved the late error before reopen: ` + J(saved));
+    ok(saved.metadata?.sagebrush?.failed === true && saved.n === (reactiveR ? "1" : "8") && saved.outputs.some((o) => o.name === "stderr" && o.text === "Error: boom\n"), `${how}: Run all saved the late error before reopen: ` + J(saved));
     await ev(`sagebrush.open(${J(nbK)})`, 30000);
     ok((await cur()) === nbK && (await out(0)).includes("Error: boom") && await failed(0), `${how}: left during Run all, the notebook reopened: ` + J(await out(0)));
     ok((await kept()) === shownBefore, "…keeps the outputs and counts of the cells Run all didn't reach: " + J(await kept()));

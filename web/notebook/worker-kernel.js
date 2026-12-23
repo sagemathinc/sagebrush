@@ -185,6 +185,14 @@ export class WorkerKernel {
   static count = 0;
   // (live data's admission for a kernel given none: set by web/notebook/kernel-live.js, which the pages import)
   static defaultLive = null;
+  /** Why this interpreter doesn't run a mode (a fallback runtime's, nbformat.js FALLBACK_BASE, whose code it would take
+   * for Python), or null for every mode it runs: its languages, none, or a name it doesn't know, which is Python as ever.
+   * (Here, not in a module of its own: this file is also loaded alone, from its text. The runs' chunk has it by its
+   * host's class, web/workspace/run-verbs.ts.) */
+  static cantRun(mode) {
+    const name = mode === "octave" ? "MATLAB (GNU Octave)" : mode === "gnur" ? "R (GNU R)" : mode === "cpython" ? "Python (CPython)" : null;
+    return name && `${name} can't run here, so nothing was run. Open the notebook in its own page and run it in a cell.`;
+  }
   /**
    * @param {object} o
    * @param {() => Worker} o.createWorker a new worker (or anything with postMessage/onmessage/terminate)
@@ -195,7 +203,7 @@ export class WorkerKernel {
    *   or the course's, never a document's; omitted or null for the defaults.  Every worker this kernel
    *   starts, restarts too, is given the same value first ({init}), and runs nothing before it is valid;
    *   anything else supplied (an object, a number...) is passed on as it is, for the worker to refuse:
-   *   settings given wrongly are never the defaults (astra CORR-FF93-1)
+   *   settings given wrongly are never the defaults (the correctness review CORR-FF93-1)
    * @param {{admit: Function, abort: Function}} [o.live] live data's admission (web/notebook/live-data.js's
    *   LiveCalls, with the adapter that holds the reader's key); none: WorkerKernel.defaultLive's, if the page set one
    *   (web/notebook/kernel-live.js), else every live-data request is unavailable
@@ -289,7 +297,7 @@ export class WorkerKernel {
     // (a barrier: every run, interact, question and check waits for onStart,
     // e.g. the notebook's package set resolved, and durable if pinned (index.html);
     // if it fails, what waits is stopped, and the next one starts a new
-    // worker: nothing ever runs in one whose start failed, astra's CORR-PR68-3)
+    // worker: nothing ever runs in one whose start failed, the correctness review's CORR-PR68-3)
     this.startError = null;
     // (with nothing to wait for, what is asked goes to the worker at once, as
     // before; else it is queued until the start is done)
@@ -314,7 +322,7 @@ export class WorkerKernel {
       this.interrupted.clear();
       // (X1: the languages' entries of an interpreter that never started are
       // gone, so the next user action asks again; nothing asks by itself,
-      // astra2's X1-CODE-START)
+      // the correctness review's X1-CODE-START)
       this.modeState.clear();
       this.modeClaims.clear();
       for (const p of pending) p.stopped(message);
@@ -405,7 +413,7 @@ export class WorkerKernel {
         if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
         if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
       }
-      if (m.start) p.start?.();
+      if (m.start) { this.startedId = m.id; p.start?.(); }
       // output of an @interact's function goes to that interact's area
       const dest = m.target != null ? this.targetSink(m.target) : p;
       // input(): the worker waits on m.buffer for a line (web/worker.ts's stdin);
@@ -470,8 +478,15 @@ export class WorkerKernel {
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
    * which files it read and wrote ({reads, writes}: paths).
+   * A fallback runtime's mode (cantRun) is refused: an error, nothing sent and nothing journaled.
    */
   execute(code, opts, sink) {
+    const no = WorkerKernel.cantRun(opts.mode);
+    if (no) {
+      sink.start?.();
+      sink.out?.(no + "\n", true);
+      return sink.done?.(0, { error: true });
+    }
     if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
@@ -486,8 +501,11 @@ export class WorkerKernel {
     this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget }));
   }
 
+  /** The sink of the run last started, while it is under way (not one still queued, nor a question). */
+  get runUnderWay() { return this.pending.get(this.startedId); }
   // after the start, in the order asked, if this is still pending in the same worker
   whenStarted(id, entry, f) {
+    this.onRequest?.(entry); // (what the page binds to it as it is asked: the folder its files go to)
     const w = this.worker;
     if (this.startDone && !this.startError && this.queued === 0) return f();
     this.queued++;
@@ -557,7 +575,7 @@ export class WorkerKernel {
   warm(mode) {
     if (!this.worker) return Promise.resolve(null);
     // (a worker whose start failed is replaced first, so the entry is the new
-    // interpreter's, astra2's X1-CODE-START)
+    // interpreter's, the correctness review's X1-CODE-START)
     this.retryStart();
     const r = this.modeEntry(mode);
     if (!r || !r.fresh) return Promise.resolve(null);
@@ -567,7 +585,8 @@ export class WorkerKernel {
   /** Ask the interpreter a question ({complete: text}, {check: source} or {warm: true}); resolves to its reply, or `fallback` if it restarts. */
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
-      if (!this.worker) return resolve(fallback);
+      // (a question about code in a language this interpreter doesn't run has no answer here)
+      if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
       const entry = { reply: resolve, stopped: () => resolve(fallback) };

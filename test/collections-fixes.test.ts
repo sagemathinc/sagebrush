@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// astra3's sweep A15-A21 (and A29, A30), compared with CPython 3.14
+// the correctness review's sweep A15-A21 (and A29, A30), compared with CPython 3.14
 // (test/collections_fixes_cases.py)
 const TEST = __dirname + "/../../test/";
 for (const name of ["collections_fixes_cases.py"]) {

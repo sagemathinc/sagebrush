@@ -115,7 +115,7 @@ function collect() {
   ok(c.done && c.done.complete === false && c.deps.map((d) => d[0]).join() === "/a.py", "an unreadable file: still imported, not followed, incomplete");
 }
 
-// ---- #172 r2's review: daybreak3's LIMIT-SHAREB-2 and CORR-SHAREB-3
+// ---- #172 r2's review: the hardening review's LIMIT-SHAREB-2 and CORR-SHAREB-3
 {
   // the source goes to the worker as bytes, transferred: never a cloned string
   const c = collect(), w = fakeWorker();

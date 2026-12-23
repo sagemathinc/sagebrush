@@ -779,7 +779,7 @@ def test_origin_refused_close():
         site = "https://dev.sagebrush.space"
         # (the upgrade, then the close at once, then EOF: a hello sent after it is never read.  The close is read
         # before the hello is sent: a hello arriving at a socket the server has closed may draw a TCP RST, which can
-        # discard the close frame still unread here (a ConnectionResetError, grader's flake log, Nov 6))
+        # discard the close frame still unread here (a ConnectionResetError, the test review's flake log, Nov 6))
         c = Client(port, origin=site)
         assert c.status == 101
         m = c.recv()
@@ -800,7 +800,7 @@ def test_origin_refused_close():
         assert refusal(port, origin=site, version="8") == "403"
         assert refusal(port, origin=site, key="short") == "403"
         assert refusal(port, origin=site, path="/") == "403"
-        assert refusal(port, origin=site, upgrade="h2c") == "403"  # (not a WebSocket upgrade: grader's X4)
+        assert refusal(port, origin=site, upgrade="h2c") == "403"  # (not a WebSocket upgrade: the test review's X4)
         for _ in range(5):  # (more than the wrong-code limit: a refusal is never a try)
             assert refusal(port, origin=site) == "4403"
         assert not p.status()["paired"] and p.status()["code_valid"]
@@ -877,7 +877,7 @@ def test_pair_link():
     # (the link's code and port pair, as the page would)
     c = Client(port)
     assert c.status == 101 and "result" in c.hello(q["pair"][0]), "the link's code didn't pair"
-    assert p.link() is None  # (its code is used: the link goes with it; grader's P4)
+    assert p.link() is None  # (its code is used: the link goes with it; the test review's P4)
     c.close()
     p.close()
     # (no live code, no link: an expired one isn't handed out)
@@ -1055,7 +1055,7 @@ if __name__ == "__main__":
     print("all pairing tests passed")
     # The remote runner's tests (design remote-v1, build step (a)) run here too, because CI's engine-cpython job
     # runs a fixed list of test files and this is the pairing's successor.  (A ci.yml line of their own is the
-    # cleanup: /scratch/sagebrush-reviews/remote-compute/ci-remote-tests/.)
+    # cleanup: a review evidence folder.)
     import runpy
     for remote_test in ("test_remote_es256.py", "test_remote_dpop.py", "test_remote_mangle.py", "test_remote_child.py",
                         "test_remote_gateway.py", "test_remote_pair.py", "test_remote_enroll.py", "test_remote_relay_fd.py", "test_remote_fd.py",

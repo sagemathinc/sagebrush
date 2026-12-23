@@ -49,7 +49,7 @@ assert.match(block("wasm-changes"), /\n      app_build: \$\{\{ steps\.paths\.out
 assert.match(block("wasm-changes"), /\n        run: CI_PR_LIGHT="\$\(head -n 1 \.github\/pr-ci-light 2>\/dev\/null \| tr -d ' \\t\\r'\)" node scripts\/ci-paths\.mjs >> "\$GITHUB_OUTPUT"\n/);
 assert.match(block("page"), /\n    if: .*&& needs\.wasm-changes\.outputs\.app_build != 'false' \}\}\n/);
 assert.match(block("app"), /needs\.page\.result == 'success'/);
-// (the desktop builds never run in the merge queue: master's push and the nightly build them, @sagebrush Dec 2 2026)
+// (the desktop builds never run in the merge queue: master's push and the nightly build them, the coordinator Dec 2 2026)
 assert.match(block("app"), /\n    if: \$\{\{ !cancelled\(\) && github\.repository == 'sagemathinc\/sagebrush' && github\.event_name != 'merge_group' && needs\.page\.result == 'success' \}\}\n/);
 assert.match(yml, /\n  schedule:\n    - cron: "41 10 \* \* \*"\n/);
 assert.match(block("app-ci"), /\n          APP_BUILD: \$\{\{ needs\.wasm-changes\.outputs\.app_build \}\}\n/);

@@ -191,7 +191,7 @@ export function measureFiles(files, rootDir, values, extra = {}, expected = EXPE
 // The bundles of a build, as size-budget.mjs's measure() names them: the
 // engine's files by group (the hash in the name dropped; the zone data as one),
 // the CLI bundle and its generated library and packages. All rows are bytes.
-// The examples gallery's bundles (plan-examples-gallery §5, daybreak2's ruling): the corpus (every file under
+// The examples gallery's bundles (plan-examples-gallery §5, the hardening review's ruling): the corpus (every file under
 // examples/), what the site serves of it (every file web/build.ts writes under web/site/public/examples: the pages, the
 // LaTeX previews, files.json, the ZIPs, the catalog) and the catalog on its own. Read after the build, never built
 // here. An absent tree has no bundle; added bundles use a zero base.
@@ -242,6 +242,11 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
     (files[key] ??= []).push(existsSync(file) ? file : f.size);
   }
   for (const f of ["pyjs.cjs", "lib.gen.js", "packages.gen.js"]) files[`cli/${f}`] = [join(rootDir, "build", "cli", f)];
+  // (the CLI's LaTeX command module, and the notebook page's sidecar (#18145: the LaTeX editor's modules and the examples
+  //  gallery's files, scripts/cli-sidecar.mjs), both beside the bundle in the npm package; each its own row)
+  if (existsSync(join(rootDir, "build", "cli", "sagebrush-latex.cjs"))) files["cli/sagebrush-latex.cjs"] = [join(rootDir, "build", "cli", "sagebrush-latex.cjs")];
+  const side = join(rootDir, "build", "cli", "page-sidecar.bin");
+  if (existsSync(side)) files["cli/page-sidecar.bin"] = [side];
   Object.assign(files, examplesFiles(rootDir));
   const latex = latexFiles(rootDir, latexRecipe);
   Object.assign(files, latex.files);
@@ -497,12 +502,17 @@ function readRecord(dir, name) {
   return strictParse(readFileSync(file, "utf8"));
 }
 
+// (a record made by this run, in this attempt or an earlier one: "re-run failed jobs" runs the gate again and keeps the
+// jobs that passed, whose records name the attempt they ran in.  Such a record is of the same commit and tree, by the
+// same job and recipe, all checked, so only a later attempt's, or one that isn't a plain number, is refused)
+const ATTEMPT = /^[1-9][0-9]{0,8}$/;
+const attemptOk = (got, now) => ATTEMPT.test(String(got)) && ATTEMPT.test(String(now)) && Number(got) <= Number(now);
 export function producerProblems(rec, commit, tree, job, env = process.env) {
   const p = recordProblems(rec, commit);
   if (rec?.tree !== tree) p.push("record tree does not match " + commit);
   if (env.GITHUB_RUN_ID && (String(rec?.run?.id) !== env.GITHUB_RUN_ID ||
-      String(rec?.run?.attempt) !== env.GITHUB_RUN_ATTEMPT || rec?.run?.job !== job))
-    p.push("record producer does not match this run, attempt and " + job + " job");
+      !attemptOk(rec?.run?.attempt, env.GITHUB_RUN_ATTEMPT) || rec?.run?.job !== job))
+    p.push("record producer does not match this run, this or an earlier attempt, and " + job + " job");
   if (env.GITHUB_EVENT_NAME && rec?.event !== env.GITHUB_EVENT_NAME) p.push("record event does not match this run");
   return p;
 }
@@ -522,7 +532,7 @@ async function gate() {
       const dir = arg("--records"), M = readRecord(dir, "merge-record.json");
       const N = t.base ? readRecord(dir, "base-record.json") : null;
       const S = t.side ? readRecord(dir, "side-record.json") : null;
-      const p = producerProblems(M, t.merge, git("rev-parse", t.merge + "^{tree}"), "checks");
+      const p = producerProblems(M, t.merge, git("rev-parse", t.merge + "^{tree}"), "size-totals");
       if (N) p.push(...producerProblems(N, t.base, git("rev-parse", t.base + "^{tree}"), "size-base"));
       if (S) p.push(...producerProblems(S, t.side, git("rev-parse", t.side + "^{tree}"), "size-base"));
       if (M.key?.measure_sha256 !== ownRecipeSha256()) p.push("record measurement recipe is not this run's script and LaTeX group definition");

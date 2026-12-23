@@ -12,15 +12,20 @@ r7).
 import datetime as _dt
 from datetime import date, datetime
 import math
+import operator
 
 import numpy as np
 
 from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
-from ._pd_dtypes import is_missing, infer, STR, INTS, FLOATS
+from ._pd_dtypes import is_missing, infer, resolve_dtype, STR, INTS, FLOATS, unzero
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
+
+
+_NOT_AN_INDEX = ("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays "
+                 "are valid indices")
 
 
 class Index(object):
@@ -135,6 +140,10 @@ class Index(object):
         return iter(self.tolist())
 
     def __getitem__(self, i):
+        i = unzero(i)
+        if isinstance(i, slice) and isinstance(self, RangeIndex):
+            r = range(self._pd_start, self._pd_stop, self._pd_step)[i]
+            return RangeIndex(r.start, r.stop, r.step, name=self._pd_name)
         if isinstance(i, slice):
             # (the positions the slice selects, as range() gives them from
             # indices: then a plain slice from the first to just past the
@@ -150,12 +159,38 @@ class Index(object):
                 if stop < 0:
                     stop = None
             return Index(self._pd_column().slice(start, stop, step), name=self._pd_name)
-        if isinstance(i, int):
-            n = len(self)
+        if isinstance(i, np.ndarray) and i.ndim == 0:
+            i = i[()]
+        if i is Ellipsis:
+            return self.copy()
+        if i is None or isinstance(i, (bool, np.bool_)):
+            # (numpy adds an axis, which pandas refuses; a RangeIndex takes neither)
+            if isinstance(self, RangeIndex):
+                raise IndexError(_NOT_AN_INDEX)
+            raise ValueError("Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a "
+                             "numpy array before indexing instead.")
+        if isinstance(i, (float, np.floating)) and not isinstance(self, RangeIndex):
+            raise IndexError("Indexing with a float is no longer supported. Manually convert to an integer key instead.")
+        if isinstance(i, (float, complex, str, bytes, np.floating)):
+            raise IndexError(_NOT_AN_INDEX)
+        if isinstance(i, (int, np.integer)) and not isinstance(i, (bool, np.bool_)):
+            i, n = int(i), len(self)
             if i < -n or i >= n:
                 raise IndexError("index %d is out of bounds for axis 0 with size %d" % (i, n))
-            return self._pd_column().value(i % n if i < 0 else i)
+            v = self._pd_column().value(i % n if i < 0 else i)
+            return int(v) if isinstance(self, RangeIndex) else v
+        from ._pd_series import Series
+        if isinstance(i, (list, range, np.ndarray, Index, Series)):
+            return self._pd_take(_key_positions(i, self))
         raise NotImplementedError("pandas: Index[%s] is not in Sagebrush's pandas 0.x subset" % type(i).__name__)
+
+    def _pd_scalar_positions(self, label):
+        """The positions of one label looked up alone, as pandas' get_loc:
+        True isn't a number index's 1, nor 1 a bool index's True."""
+        d = self._pd_column().dtype
+        if d == "bool" if not isinstance(label, (bool, np.bool_)) else d in INTS or d in FLOATS:
+            raise KeyError(label)
+        return self._pd_positions(label)
 
     def _pd_positions(self, label):
         """The positions of label: an int (unique), a list, or KeyError."""
@@ -205,14 +240,15 @@ class Index(object):
         return hit
 
     def get_loc(self, key):
-        p = self._pd_positions(key)
+        p = self._pd_scalar_positions(key)
         if isinstance(p, list):
             raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
         return p
 
     def __contains__(self, key):
+        key = unzero(key)
         try:
-            self._pd_positions(key)
+            self._pd_scalar_positions(key)
             return True
         except (KeyError, TypeError):
             return False
@@ -236,7 +272,12 @@ class Index(object):
             if d == "object":
                 return other.equals(self)
             return d in ("float64", "float32") and len(self) == 0 and len(other) == 0
-        return isinstance(other, Index) and self.tolist() == other.tolist()
+        if not isinstance(other, Index):
+            return False
+        # (pandas' array_equivalent: label by label, None and a float NaN of any width matching each other, NaT
+        # only NaT; a list's == missed them, a NaN never equal to a NaN, so equal indexes were joined apart)
+        xs, ys = self.tolist(), other.tolist()
+        return len(xs) == len(ys) and all(_same_label(x, y) for x, y in zip(xs, ys))
 
     def _pd_indexer(self, target):
         """For each label of target (an Index), its positions here (an int,
@@ -286,7 +327,249 @@ class Index(object):
     def __setitem__(self, key, value):
         raise TypeError("Index does not support mutable operations")
 
+    # (label by label, a bool array, as a Series of the labels compares)
+    def __eq__(self, other):
+        return _compare(self, other, "eq")
+
+    def __ne__(self, other):
+        return _compare(self, other, "ne")
+
+    def __lt__(self, other):
+        return _compare(self, other, "lt")
+
+    def __le__(self, other):
+        return _compare(self, other, "le")
+
+    def __gt__(self, other):
+        return _compare(self, other, "gt")
+
+    def __ge__(self, other):
+        return _compare(self, other, "ge")
+
+    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+        """NumPy's override (NEP 13), as pandas 3.1's Index: a Series' override comes first; a comparison is the
+        operator's, and so is a frame's operator; any other ufunc is that of the labels' array, an Index of the result."""
+        from ._pd_frame import DataFrame
+        from ._pd_series import Series
+        out = kwargs.get("out", ())
+        if any(isinstance(x, Series) for x in inputs + tuple(out)):
+            return NotImplemented
+        if any(isinstance(x, Index) for x in out):
+            raise TypeError("Index does not support mutable operations")
+        name = ufunc.__name__
+        if method == "__call__" and not kwargs and len(inputs) == 2:
+            a, b = inputs
+            if isinstance(a, DataFrame) or isinstance(b, DataFrame):
+                f = _FRAME_OPS.get(name)
+                if f is not None:
+                    return f(a, b)
+            elif name in _MIRROR:
+                op, mirror = _MIRROR[name]
+                return _compare(a, b, op) if isinstance(a, Index) else _compare(b, a, mirror)
+        if method == "__call__" and not kwargs and isinstance(self, RangeIndex) and name in _RANGE_OPS:
+            r = _range_ufunc(self, ufunc, inputs)
+            if r is not None:
+                return r
+        run = {"__call__": ufunc, "reduce": ufunc.reduce, "accumulate": ufunc.accumulate, "outer": ufunc.outer,
+               "at": ufunc.at}.get(method)
+        if run is None:
+            return NotImplemented
+        r = run(*[np.asarray(x) if isinstance(x, Index) else x for x in inputs], **kwargs)
+        if out or method not in ("__call__", "accumulate") or any(isinstance(x, DataFrame) for x in inputs):
+            return r
+        names = [x._pd_name for x in inputs if isinstance(x, Index)]
+        if name in _OPERATOR_UFUNCS:
+            label = names[0] if all(x == names[0] for x in names) else None
+        else:
+            # (pandas' operators drop two names that differ; its other ufuncs keep the first)
+            label = next((x for x in names if x is not None), None)
+
+        def wrap(v):
+            if not isinstance(v, np.ndarray):
+                return v
+            if v.ndim != 1:
+                raise ValueError("Index data must be 1-dimensional")
+            return Index(v.astype(np.float32) if v.dtype == np.float16 else v, name=label)
+        return tuple(wrap(v) for v in r) if isinstance(r, tuple) else wrap(r)
+
+    def _bitwise(self, op, a, b):
+        """a op b for &, | and ^, self one of the two: a Series' operator on the labels, by place."""
+        from ._pd_frame import DataFrame
+        from ._pd_series import Series
+        other = b if a is self else a
+        if isinstance(other, (Series, DataFrame)):
+            return NotImplemented
+        label = self._pd_name
+        if isinstance(other, Index):
+            label = label if other._pd_name == label else None
+        a, b = (Series(x, name=None) if x is self else np.asarray(x) if isinstance(x, Index) else x for x in (a, b))
+        r = op(a, b)
+        return r if r is NotImplemented else Index(np.asarray(r), name=label)
+
+    def __and__(self, o):
+        return self._bitwise(operator.and_, self, o)
+
+    def __rand__(self, o):
+        return self._bitwise(operator.and_, o, self)
+
+    def __or__(self, o):
+        return self._bitwise(operator.or_, self, o)
+
+    def __ror__(self, o):
+        return self._bitwise(operator.or_, o, self)
+
+    def __xor__(self, o):
+        return self._bitwise(operator.xor, self, o)
+
+    def __rxor__(self, o):
+        return self._bitwise(operator.xor, o, self)
+
     __hash__ = None
+
+
+# (what leaves the labels of a RangeIndex evenly spaced, with an integer as the other operand)
+# (the two-operand ufuncs pandas gives to its operators, by NumPy's names)
+_OPERATOR_UFUNCS = frozenset(("add", "subtract", "multiply", "divide", "true_divide", "floor_divide", "remainder", "power",
+                              "bitwise_and", "bitwise_or", "bitwise_xor"))
+_RANGE_OPS = ("add", "subtract", "multiply", "negative", "positive", "absolute")
+
+
+def _range_ufunc(index, ufunc, inputs):
+    """The RangeIndex of one of _RANGE_OPS, as pandas'; None where the labels are not evenly spaced any more."""
+    if any(x is not index and not isinstance(x, (int, np.integer, np.bool_)) for x in inputs):
+        return None
+
+    def f(v):
+        return int(ufunc(*[v if x is index else int(x) for x in inputs]))
+    first, stop, step = index._pd_start, index._pd_stop, index._pd_step
+    last = first + (len(index) - 1) * step
+    if len(inputs) == 2 and inputs[0] is inputs[1]:
+        return None
+    if ufunc.__name__ == "absolute":
+        if not len(index) or min(first, last) >= 0:
+            return RangeIndex(first, stop, step, name=index._pd_name)
+        if max(first, last) > 0:
+            return None
+        return RangeIndex(-first, -stop, -step, name=index._pd_name)
+    new = f(first + step) - f(first)
+    return RangeIndex(f(first), f(stop), new, name=index._pd_name) if new else None
+
+
+
+
+def _key_positions(key, index):
+    """The positions index[key] takes, for a list, range, array, Series or Index of positions, or of one bool a label.
+    pandas gives a str or datetime index's key to its extension arrays, which read a missing bool in a list as False and
+    take no mix of bools and integers; any other's to numpy, for which a bool among integers is 0 or 1."""
+    col, n = index._pd_column(), len(index)
+    ranged, times = isinstance(index, RangeIndex), col.dtype is DT
+    extension = times or col.dtype is STR
+    listed = isinstance(key, (list, range))
+    a = None if listed else key if isinstance(key, np.ndarray) else _key_array(key)
+    if a is not None and a.ndim != 1 or listed and any(isinstance(x, (list, tuple, np.ndarray)) for x in key):
+        raise NotImplementedError("pandas: Index[%s] of more than one dimension is not in Sagebrush's pandas 0.x subset"
+                                  % type(key).__name__)
+    if a is not None and a.dtype.kind in "biu":
+        return _mask_positions(a, n, ranged, extension, times) if a.dtype.kind == "b" else np.arange(n)[a].tolist()
+    values = list(key) if listed else a.tolist()
+    if listed and not values:
+        return []
+    flags = [isinstance(x, (bool, np.bool_)) for x in values]
+    whole = [isinstance(x, (int, np.integer)) and not b for x, b in zip(values, flags)]
+    missing = [x is None or isinstance(x, (float, np.floating)) and x != x for x in values]
+    if (listed or a.dtype.kind == "O") and values:
+        if all(flags):
+            if times and not listed:
+                raise IndexError("arrays used as indices must be of integer or boolean type")
+            return _mask_positions(np.array(values, dtype=bool), n, ranged, extension, times)
+        if not listed and all(b or m for b, m in zip(flags, missing)):
+            raise ValueError("Cannot mask with non-boolean array containing NA / NaN values")
+    if extension:
+        if listed and all(whole):
+            return np.arange(n)[np.array(values)].tolist()
+        if listed and any(flags) and all(b or m for b, m in zip(flags, missing)):
+            return _mask_positions(np.array([b and bool(x) for x, b in zip(values, flags)], dtype=bool), n, ranged, True, times)
+        if listed and any(whole) and all(w or m for w, m in zip(whole, missing)):
+            raise ValueError("Cannot index with an integer indexer containing NA values")
+        raise IndexError("arrays used as indices must be of integer or boolean type")
+    if (listed or ranged) and all(w or b for w, b in zip(whole, flags)):
+        return np.arange(n)[np.array(values, dtype=np.int64)].tolist()
+    if not values and not isinstance(key, np.ndarray):
+        return []
+    if ranged and all(isinstance(x, (int, float, complex, np.number)) and not m for x, m in zip(values, missing)):
+        raise NotImplementedError("pandas: RangeIndex[%s of %s] is not in Sagebrush's pandas 0.x subset"
+                                  % (type(key).__name__, "float" if listed else a.dtype))
+    raise IndexError("arrays used as indices must be of integer (or boolean) type" if isinstance(key, np.ndarray) else _NOT_AN_INDEX)
+
+
+def _key_array(key):
+    # (a Series' or an index's values as the array pandas' indexers see: str and datetime ones as objects)
+    col = key._pd_column() if isinstance(key, Index) else key._pd_col
+    if not col.is_list and col.dtype is not DT:
+        return col._pd_values
+    a = np.empty(len(col), dtype=object)
+    for i, x in enumerate(col.tolist()):
+        a[i] = x
+    return a
+
+
+def _mask_positions(mask, n, ranged, extension, times):
+    """The positions where a bool array of one value a label is true, with pandas' or numpy's error for another length."""
+    m = len(mask)
+    if m == n:
+        return np.arange(n)[mask].tolist()
+    if not m and (times or not ranged and not extension):
+        raise ValueError("The length of the boolean indexer cannot be 0 when the Index has length greater than 0.")
+    if ranged or extension:
+        raise IndexError("Boolean index has wrong length: %d instead of %d" % (m, n))
+    raise IndexError("boolean index did not match indexed array along axis 0; size of axis is %d but size of corresponding "
+                     "boolean axis is %d" % (n, m))
+
+
+# (a comparison ufunc's operator, and the one with its operands swapped)
+_MIRROR = {"equal": ("eq", "eq"), "not_equal": ("ne", "ne"), "less": ("lt", "gt"), "less_equal": ("le", "ge"),
+           "greater": ("gt", "lt"), "greater_equal": ("ge", "le")}
+# (the operators a frame answers for)
+_FRAME_OPS = {"equal": operator.eq, "not_equal": operator.ne, "less": operator.lt, "less_equal": operator.le,
+              "greater": operator.gt, "greater_equal": operator.ge, "add": operator.add, "subtract": operator.sub,
+              "multiply": operator.mul, "divide": operator.truediv, "true_divide": operator.truediv,
+              "floor_divide": operator.floordiv, "remainder": operator.mod, "power": operator.pow}
+
+
+def _compare(index, other, op):
+    from ._pd_frame import DataFrame
+    from ._pd_series import Series
+    if isinstance(other, (Series, DataFrame)):
+        return NotImplemented
+    n = len(index)
+    col = index._pd_column()
+    if col.dtype is STR and isinstance(other, DatetimeIndex):
+        return _compare(other, index, {"lt": "gt", "le": "ge", "gt": "lt", "ge": "le"}.get(op, op))
+    if isinstance(other, (np.ndarray, Index)) and (isinstance(other, Index) or other.ndim) and len(other) != n:
+        raise ValueError("Lengths must match to compare")
+    from . import _pd_reduce as R
+    if isinstance(other, np.ndarray) and other.ndim:
+        return R.compare_array(col, other, op)
+    if isinstance(other, (tuple, range)) and (col.dtype in INTS or col.dtype in FLOATS or col.dtype == "bool"):
+        # (numpy's own operator, which broadcasts an index of one label)
+        return R.compare_numbers(col, np.array(list(other)), op)
+    r = Series._pd_new(col, default_index(n), None)._pd_compare(other, op)
+    return r._pd_col._pd_values
+
+
+def _same_label(x, y):
+    # (two labels at the same position of equal indexes, as array_equivalent compares them: the same object always
+    # (a Decimal or complex NaN, an array); missing ones as _na_equal pairs them (None and a float NaN of any width,
+    # None to the left of a complex NaN, NaT only NaT, a Decimal NaN another); others by ==, one that can't compare
+    # (an array, a signaling NaN) unequal)
+    if x is y:
+        return True
+    if is_missing(x) or is_missing(y):
+        return is_missing(x) and is_missing(y) and _na_equal(x, y)
+    try:
+        return bool(x == y)
+    except (TypeError, ValueError, ArithmeticError):
+        return False
 
 
 def _is_times(data, dtype):
@@ -310,6 +593,8 @@ class DatetimeIndex(Index):
     def __init__(self, data=None, dtype=None, copy=False, name=None, freq=None):
         if freq is not None:
             raise NotImplementedError("pandas: DatetimeIndex(freq=) is not in Sagebrush's pandas 0.x subset")
+        if dtype is not None and resolve_dtype(dtype) is not DT:
+            raise NotImplementedError("pandas: DatetimeIndex(dtype=%r) is not in Sagebrush's pandas 0.x subset" % (dtype,))
         if not isinstance(data, (Index, Column)):
             from ._pd_datetime import to_datetime
             data = to_datetime([] if data is None else list(data))
@@ -324,6 +609,63 @@ class DatetimeIndex(Index):
         except (TypeError, ValueError, KeyError):
             # (the label as given, as pandas' KeyError has it)
             raise KeyError(label) from None
+
+    def _pd_scalar_positions(self, label):
+        """The positions of one label looked up alone, as pandas' get_loc:
+        a string that names a longer period than the index's own times (a
+        day, on an index of hours) every time in it (_pd_period); a NaT, None or NaN finds the NaTs (one its row, several their rows),
+        else _pd_positions. Only scalar lookups (.loc[x], s[x], x in index,
+        get_loc) read a missing label as NaT; lists, alignment, drop and the
+        other label checks keep _pd_positions' miss, as pandas does."""
+        if label is None or label is NaT or (isinstance(label, (float, np.floating)) and label != label):
+            try:
+                return Index._pd_positions(self, NaT)
+            except KeyError:
+                raise KeyError(label) from None
+        if isinstance(label, str):
+            hits = self._pd_period(label)
+            if hits is not None:
+                return hits
+        return self._pd_positions(label)
+
+    def _pd_period(self, label):
+        """pandas' _partial_date_slice: the positions of the times in the
+        period the string names, None where that isn't longer than the
+        index's resolution (the longest of a day, an hour, ... that divides
+        all its times); KeyError where it lies outside a sorted index's
+        times."""
+        from ._pd_datetime import string_bounds
+        if not label:
+            return None
+        try:
+            bounds = string_bounds(label)
+        except ValueError:
+            raise KeyError(label) from None
+        if bounds is None:
+            return None
+        lo, hi = bounds
+        v = self._pd_col._pd_values
+        t = v[v != NAT_INT]
+        unit = next(u for u in (86400 * 10 ** 6, 3600 * 10 ** 6, 60 * 10 ** 6, 10 ** 6, 1000, 1) if not (t % u).any())
+        if hi - lo + 1 <= unit:
+            return None
+        if len(v) and len(t) == len(v) and (hi < min(v[0], v[-1]) or lo > max(v[0], v[-1])) and (
+                (v[1:] >= v[:-1]).all() or (v[1:] <= v[:-1]).all()):
+            raise KeyError(label)
+        return ((v >= lo) & (v <= hi)).nonzero()[0].tolist()
+
+    def get_loc(self, key):
+        p = self._pd_scalar_positions(key)
+        if isinstance(p, list):
+            raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
+        return p
+
+    def __contains__(self, key):
+        try:
+            self._pd_scalar_positions(key)
+            return True
+        except (KeyError, TypeError):
+            return False
 
     def equals(self, other):
         """pandas 3.1's DatetimeIndex.equals: the same times (NaT equal to
@@ -733,7 +1075,21 @@ def _object_times(labels):
     return [NaT if _nat_like(v) else Timestamp(v) for v in labels]
 
 
-def _as_times(labels):
+# (the strings pandas reads as NaT: tslibs' nat_strings, and the empty string)
+NAT_STRINGS = frozenset(['', 'NaT', 'nat', 'NAT', 'nan', 'NaN', 'NAN'])
+
+
+def inferred_index(labels):
+    """Index(labels) of a list as pandas 3.1 infers it, also where
+    Sagebrush's Index doesn't yet: labels all None, float NaN or NaT, a
+    NaT among them, a DatetimeIndex of NaTs (a Decimal or complex NaN
+    among them leaves it of objects)."""
+    if labels and all(v is None or v is NaT or _float_nan(v) for v in labels) and any(v is NaT for v in labels):
+        return DatetimeIndex(Column(DT, np.full(len(labels), NAT_INT, dtype=np.int64)))
+    return Index(labels)
+
+
+def as_times(labels):
     """An object (or str) index's labels as pandas' DatetimeIndex.get_indexer
     converts them, or None where it compares them as objects: every label
     not missing (None, a float or complex NaN) a string that parses (all
@@ -746,9 +1102,15 @@ def _as_times(labels):
         out = []
         for v in labels:
             if isinstance(v, str):
+                if v in NAT_STRINGS:
+                    out.append(NaT)
+                    continue
                 try:
                     t = Timestamp(v)
                 except Exception:
+                    return None
+                if t is NaT:
+                    # (a string Sagebrush reads as NaT that pandas doesn't parse, ' ' or ' NaT ': none converted)
                     return None
                 out.append(t)
             else:
@@ -800,6 +1162,21 @@ def _boolish(index, labels):
     # (an index pandas reads as bools: of dtype bool, or of objects all bools)
     d = index._pd_column().dtype
     return d == "bool" or d == "object" and len(labels) > 0 and all(isinstance(v, (bool, np.bool_)) for v in labels)
+
+
+def bools_apart(index, labels, objects=True):
+    """Whether a list of labels is all bools on a numeric index, or all
+    numbers on one of bools: pandas finds none of them then (1 and True are
+    one label only where objects are compared). objects: an object index
+    whose labels are all bools is one of bools."""
+    if not len(labels):
+        return False
+    if all(isinstance(v, (bool, np.bool_)) for v in labels):
+        d = index._pd_column().dtype
+        return d in INTS or d in FLOATS
+    if not all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool) for v in labels):
+        return False
+    return index._pd_column().dtype == "bool" or objects and _boolish(index, index.tolist())
 
 
 def _bools_apart(src, labels, out):
@@ -859,7 +1236,7 @@ def all_tuples(index):
 def positions_of(src, labels):
     """The positions in src of each of labels as pandas' get_indexer finds
     them: by label_key, except that a DatetimeIndex reads an object or str
-    index of labels as times where pandas converts them (_as_times); -1
+    index of labels as times where pandas converts them (as_times); -1
     where src lacks the label, a list where it repeats it (no ValueError:
     for the callers that check that themselves)."""
     if isinstance(labels, DatetimeIndex) and not isinstance(src, DatetimeIndex):
@@ -870,7 +1247,7 @@ def positions_of(src, labels):
             src = times
     have, want = src.tolist(), labels.tolist()
     if src._pd_column().dtype is DT and (labels._pd_column().dtype == "object" or labels._pd_column().dtype is STR):
-        want = _as_times(want) or want
+        want = as_times(want) or want
     m = {}
     for i, v in enumerate(have):
         m.setdefault(label_key(v), []).append(i)
@@ -939,6 +1316,14 @@ class RangeIndex(Index):
         except ValueError:
             raise KeyError(label) from None
 
+    _pd_scalar_positions = _pd_positions
+
+    def __getitem__(self, i):
+        # (a label of the range is Python's int)
+        if isinstance(i, int) and not isinstance(i, (bool, np.bool_)) and -len(self) <= i < len(self):
+            return range(self._pd_start, self._pd_stop, self._pd_step)[i]
+        return Index.__getitem__(self, i)
+
     @property
     def is_unique(self):
         return True
@@ -951,7 +1336,7 @@ class RangeIndex(Index):
         if not labels:
             return RangeIndex(0, 0, name=self._pd_name)
         if len(labels) == 1:
-            return RangeIndex(labels[0], labels[0] + 1, name=self._pd_name)
+            return RangeIndex(labels[0], labels[0] + self._pd_step, self._pd_step, name=self._pd_name)
         step = labels[1] - labels[0]
         if step != 0 and all(labels[i + 1] - labels[i] == step for i in range(len(labels) - 1)):
             return RangeIndex(labels[0], labels[-1] + step, step, name=self._pd_name)
@@ -993,6 +1378,13 @@ def appended(index, label, how):
     if how == "new":
         return Index([label], name=name)
     vals = index.tolist()
+    if how == "insert" and isinstance(index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
+        # (a date string on a DatetimeIndex is a Timestamp label, the index still datetime64; "concat" keeps the string)
+        try:
+            t = Timestamp(label)
+            return Index(column_from(vals + [t], DT), name=name)
+        except (TypeError, ValueError):
+            pass
     if how == "insert":
         if isinstance(index, RangeIndex) and _is_number(label):
             n, step = len(index), index._pd_step

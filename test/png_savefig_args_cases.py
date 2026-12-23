@@ -1,4 +1,4 @@
-# savefig's arguments against matplotlib's (astra's probe in the review of
+# savefig's arguments against matplotlib's (the correctness review's probe in the review of
 # python-png 6bc9fec): transparent with and without a facecolor, colors,
 # subplots' figure arguments, the figure's facecolor when it is made, the
 # axes' white patches, file objects, SVG by format, metadata text.

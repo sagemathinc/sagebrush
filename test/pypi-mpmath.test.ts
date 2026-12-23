@@ -340,7 +340,7 @@ test("an in-place operator's symbol: not inherited by a nested operation on the 
 });
 
 // pypi-tests/mpmath is the pinned listing of upstream's suite, but its per-PR gate is bench/mpmath/compare.py (CI's
-// numeric group; SOURCE.json's "gate"; @sagebrush's ruling, Nov 9). So that the two can't drift apart: CI must
+// numeric group; SOURCE.json's "gate"; the coordinator's ruling, Nov 9). So that the two can't drift apart: CI must
 // still run compare.py over the same mpmath release, compare.py must still run every test_*.py of mpmath's own
 // tests, and those must be the files pypi-tests/mpmath pins, byte for byte.
 test("bench/mpmath runs the very suite pypi-tests/mpmath pins, over the shipped release", async () => {
@@ -372,7 +372,7 @@ test("bench/mpmath runs the very suite pypi-tests/mpmath pins, over the shipped 
 
 // The Core API records a registry package's modules only as its sagebrush.json declares them (python.modules),
 // not every submodule the introspection reaches; what was already recorded stays (scripts/core-api-surface.mjs,
-// undeclared(); @sagebrush's ruling, Nov 9). So mpmath is recorded as `mpmath` alone, and the packages recorded
+// undeclared(); the coordinator's ruling, Nov 9). So mpmath is recorded as `mpmath` alone, and the packages recorded
 // before keep their entries byte for byte (their hash below is master 2614c7ad's, but for the inherited `args`
 // descriptor every exception class gained at level 74, scipy.io's MatReadError's too).
 test("Core API: a registry package's undeclared submodules aren't recorded; earlier packages' records are unchanged", async () => {

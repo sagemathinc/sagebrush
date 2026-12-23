@@ -239,7 +239,7 @@ try {
   const kf = [await out(1), await out(2), await out(3), await out(4)];
   ok(JSON.stringify(r?.errors) === "[]" && JSON.stringify(kf) === JSON.stringify(["3", "(7, 11)", "Number Field in a with defining polynomial x^7 - 11", "a^2"]), `K.<a> defined twice: the cells below read the second, named a as written: ${JSON.stringify(kf)}`);
 
-  // review findings (sagebrush-codex, REACT-F1..F3)
+  // review findings (the Codex review, REACT-F1..F3)
   await fileNew();
   await set(["v = []", "x = 1", "v.append(x)", "print(v)", "α = 7", "print(α)"]);
   await run([0, 1, 2, 3, 4, 5]);
@@ -349,6 +349,20 @@ try {
   ok(JSON.stringify(v16.changed) === "[true]" && v16.same === 2, `F16: verify finds a picture that differs though its description does not (${JSON.stringify(v16)})`);
   v16 = await ev("sagebrush.notebook.verify().then((r) => r.changed.length)");
   ok(v16 === 0, `...and finds nothing when nothing differs (${v16})`);
+  // (#15134: an output loaded with its keys in another order, as another program writes them, is the same output)
+  await fileNew();
+  await set(["6 * 7"]);
+  await run([0]);
+  const v15134 = await ev(`(async () => {
+    const nb = sagebrush.notebook, c = nb.cells()[0];
+    const turned = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turned(x)])) : v);
+    const before = nb.saveOutputs(c.out), other = before.map(turned);
+    c.out.replaceChildren();
+    nb.loadOutputs(c.out, other);
+    const loaded = JSON.stringify(nb.saveOutputs(c.out)) !== JSON.stringify(before);
+    return { loaded, changed: (await nb.verify()).changed.length };
+  })()`);
+  ok(v15134.loaded && v15134.changed === 0, `verify: an unchanged output whose keys were in another order is the same (${JSON.stringify(v15134)})`);
 
   // second review: var('_x') is the cell's own; tracebacks keep longer names; verify does not hide text
   await fileNew();
@@ -366,6 +380,26 @@ try {
   await run(2);
   const vt = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before.trim(), c.after.trim()]))");
   ok(JSON.stringify(vt) === '[["sbclip3","sbclip2"]]', `verify finds a text difference, whatever the text (${JSON.stringify(vt)})`);
+
+  // (a long HTML output differing only in the part its text leaves out: said to be that, not a picture)
+  await set(["v = [1]", "w = v\nw[0] += 1", "class T:\n    def __repr__(self): return 'a\\n' * 6000 + str(v[0]) + '\\n' + 'b\\n' * 6000\n    def _repr_html_(self): return '<b>t</b>'\nT()"]);
+  await run([0, 1, 2]);
+  await run(1);
+  await run(2);
+  const vl = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before === c.after, c.after.length < 10200, c.left_out, c.pictures]))");
+  ok(JSON.stringify(vl) === "[[true,true,true,null]]", `verify says when the difference is in what a long output's text leaves out (${JSON.stringify(vl)})`);
+
+  // (and in an @interact, whose id is another one after the restart; its HTML counts in the cell's one limit)
+  await set(["v = [1]", "w = v\nw[0] += 1", "from ipywidgets import interact\nfrom IPython.display import HTML, display\n@interact\ndef f(i=(0, 1)):\n    display(HTML('a' * 5500 + 'xyz'[v[0] - 1] + 'b' * 5500))"]);
+  await run([0, 1, 2]);
+  await run(1);
+  await run(2);
+  const vi = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before.replace(/ id=\\S+/, '') === c.after.replace(/ id=\\S+/, ''), c.left_out, c.pictures]))");
+  ok(JSON.stringify(vi) === "[[true,true,null]]", `...in an interactive output too (${JSON.stringify(vi)})`);
+  await set(["from ipywidgets import interact\nfrom IPython.display import HTML, display\ndisplay(HTML('a' * 9900))\n@interact\ndef f(i=(0, 1)):\n    display(HTML('b' * 9900))"]);
+  await run([0]);
+  const ti = await ev("sagebrush.notebook.outputText(sagebrush.notebook.cells()[0].out)");
+  ok(ti.includes("a".repeat(9900)) && !ti.includes("b".repeat(10)) && ti.endsWith("[... 1 more HTML output left out ...]\n"), `one limit for a cell's HTML outputs, an @interact's too (${ti.length}: ${JSON.stringify(ti.slice(-160))})`);
 
   // second review, F5: away and back during a run: the output lands in the cell shown
   await fileNew();
@@ -571,7 +605,7 @@ try {
   await run([0, 1, 2, 3]);
   ok((await out(3)) === "division by zero", `except ... as x after a string containing "as x:" (${await out(3)})`);
 
-  // daybreak's review, F25: a renamed class and function keep their names (in this interpreter)
+  // the hardening review's review, F25: a renamed class and function keep their names (in this interpreter)
   await set(["class C:\n    pass\ndef f():\n    pass", "class C:\n    def m(self):\n        pass\ndef f():\n    pass\nprint(C.__name__, C.__qualname__, C.m.__qualname__, f.__name__, C())", "print(C.__name__)"]);
   await run([0, 1, 2]);
   ok(/^C C C\.m f <__main__\.C object at/.test(await out(1)) && (await out(2)) === "C", `renamed definitions keep their names (${await out(1)} | ${await out(2)})`);
@@ -714,7 +748,7 @@ try {
   // (the initialization reads no name of the cell's but the previous one:
   // a user's hasattr is not called; it comes after a docstring and a
   // __future__ import; a `global w` outside functions stays legal:
-  // sagebrush-codex's REACT-8C82-1, -2)
+  // the Codex review's REACT-8C82-1, -2)
   await set(["w = 1\nhasattr = 7\n__import__ = 8", "'''doc'''\nfrom __future__ import annotations\nglobal w\nif False:\n    w = 2\nprint('W', w, __doc__)", "print('V', w)"]);
   r = await run([0, 1, 2]);
   ok(JSON.stringify(r?.errors) === "[]" && /^W 1 (doc|None)$/.test(await out(1)) && (await out(2)) === "V 1", `the initialization after the prologue, with a global and a user's hasattr (${await out(1)}, ${await out(2)}; ${JSON.stringify(r)})`);

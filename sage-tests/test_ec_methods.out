@@ -1,0 +1,104 @@
+(3, -13/4, 5/8, -5/4, -9/32) True False
+Elliptic Curve defined by y^2 = x^3 - 13392*x - 1080432 over Rational Field (0, -4, 0, -160, -1264)
+Elliptic curve isogeny class 11a 3 ['11a1', '11a3', '11a2']
+[(5 : -6 : 1), (16 : -61 : 1)]
+(1.26920930427955, 0.634604652139777 + 1.45881661693850*I) 1.26920930427955
+[(I5, 1, 5, 5, 1)]
+True False
+(3, -3, 5/8, -13/16, -3/32) True False
+Elliptic Curve defined by y^2 = x^3 - 16*x + 16 over Rational Field (0, 0, 0, -16, 16)
+Elliptic curve isogeny class 37a 1 ['37a1']
+[(-1 : -1 : 1), (0 : -1 : 1), (1 : -1 : 1), (2 : -3 : 1), (6 : -15 : 1)]
+(2.99345864623196, 2.45138938198679*I) 2.99345864623196
+[(I1, 1, 1, 1, -1)]
+True True
+(3, -11/4, 5/8, -37/16, -33/64) True False
+Elliptic Curve defined by y^2 = x^3 - 30240*x - 1959984 over Rational Field (0, 4, 0, -368, -3184)
+Elliptic curve isogeny class 37b 3 ['37b1', '37b3', '37b2']
+[(8 : -19 : 1)]
+(1.08852159290423, 1.76761067023379*I) 1.08852159290423
+[(I3, 1, 3, 3, 1)]
+True True
+(3, -11/4, 5/8, -1, -1/16) True False
+Elliptic Curve defined by y^2 = x^3 - 3024*x + 46224 over Rational Field (0, 4, 0, -32, 16)
+Elliptic curve isogeny class 389a 1 ['389a1']
+[(-2 : -1 : 1), (-1 : -2 : 1), (0 : -1 : 1), (1 : -1 : 1), (3 : -6 : 1), (4 : -9 : 1), (6 : -16 : 1), (39 : -247 : 1), (133 : -1540 : 1), (188 : -2585 : 1)]
+(2.49021256085505, 1.97173770155165*I) 2.49021256085505
+[(I1, 1, 1, 1, 1)]
+True True
+(7/2, -15/4, 1/2, -7/16, -15/64) True False
+Elliptic Curve defined by y^2 = x^3 + 5805*x - 285714 over Rational Field (0, 1, 0, 72, -368)
+Elliptic curve isogeny class 14a 6 ['14a1', '14a2', '14a4', '14a3', '14a6', '14a5']
+[(1 : -1 : 1), (2 : -5 : 1), (9 : -33 : 1)]
+(1.98134195606688, 0.990670978033442 + 1.32549123968249*I) 1.98134195606688
+[(I6, 1, 6, 2, -1), (I3, 1, 3, 3, 1)]
+False True
+(7/2, -7/2, 1/2, -23/16, -1/16) True False
+Elliptic Curve defined by y^2 = x^3 - 12987*x - 263466 over Rational Field (0, 5, 0, -152, -624)
+Elliptic curve isogeny class 15a 8 ['15a1', '15a3', '15a4', '15a2', '15a7', '15a8', '15a6', '15a5']
+[(-2 : -2 : 1), (-1 : 0 : 1), (3 : -2 : 1), (8 : -27 : 1)]
+(1.40060304233260, 1.59624222213178*I) 1.40060304233260
+[(I4, 1, 4, 2, -1), (I4, 1, 4, 4, 1)]
+True True
+Principal ideal (5) of Integer Ring I0 True False False 1
+Principal ideal (5) of Integer Ring II False True False 1
+Principal ideal (5) of Integer Ring III False True False 2
+Principal ideal (5) of Integer Ring IV False True False 3
+Principal ideal (5) of Integer Ring I0* False True False 2
+Principal ideal (5) of Integer Ring IV* False True False 3
+Principal ideal (5) of Integer Ring III* False True False 2
+Principal ideal (5) of Integer Ring II* False True False 1
+Principal ideal (5) of Integer Ring I1* False True False 4
+Local data at Principal ideal (11) of Integer Ring:
+Reduction type: bad split multiplicative
+Local minimal model: Elliptic Curve defined by y^2 + y = x^3 - x^2 - 10*x - 20 over Rational Field
+Minimal discriminant valuation: 5
+Conductor exponent: 1
+Kodaira Symbol: I5
+Tamagawa Number: 5
+Elliptic Curve defined by y^2 + 7*x*y + 13*y = x^3 - 4*x^2 - 19*x - 7 over Rational Field Elliptic Curve defined by y^2 = x^3 + 4941*x + 185166 over Rational Field
+4*x^3 + 9*x^2 + 22*x + 29 Univariate Polynomial Ring in x over Rational Field
+[1, 4*x^3 + 9*x^2 + 22*x + 29, 3*x^4 + 9*x^3 + 33*x^2 + 87*x + 35, 8*x^9 + 54*x^8 + 345*x^7 + 1911*x^6 + 5481*x^5 + 11109*x^4 + 14250*x^3 + 5958*x^2 - 10148*x - 13224, 5*x^12 + 45*x^11 + 422*x^10 + 3745*x^9 + 15420*x^8 + 37920*x^7 + 44595*x^6 - 50343*x^5 - 390440*x^4 - 894390*x^3 - 1085510*x^2 - 904945*x - 426371]
+[(0 : 1 : 0)]
+Elliptic Curve defined by y^2 + 6*x*y + 8*y = x^3 - 3*x^2 - 13*x - 10 over Rational Field Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+4*x^3 - 4*x Univariate Polynomial Ring in x over Rational Field
+[1, 4*x^3 - 4*x, 3*x^4 - 6*x^2 - 1, 8*x^9 - 48*x^7 + 48*x^3 - 8*x, 5*x^12 - 62*x^10 - 105*x^8 + 300*x^6 - 125*x^4 + 50*x^2 + 1]
+[(0 : 1 : 0), (-1 : 0 : 1), (0 : 0 : 1), (1 : 0 : 1)]
+Elliptic Curve defined by y^2 + 6*x*y + 8*y = x^3 - 3*x^2 - 23/2*x - 4 over Rational Field Elliptic Curve defined by y^2 = x^3 + 1/2*x + 3 over Rational Field
+4*x^3 + 2*x + 12 Univariate Polynomial Ring in x over Rational Field
+[1, 4*x^3 + 2*x + 12, 3*x^4 + 3*x^2 + 36*x - 1/4, 8*x^9 + 24*x^7 + 504*x^6 + 252*x^4 + 858*x^3 - 54*x^2 - 865/2*x - 1731, 5*x^12 + 31*x^10 + 1140*x^9 - 105/4*x^8 + 360*x^7 - 4395/2*x^6 - 522*x^5 - 138365/16*x^4 - 43230*x^3 - 8665/16*x^2 - 34635/4*x - 1329407/64]
+[(0 : 1 : 0)]
+Elliptic Curve defined by y^2 + 6*x*y + 9*y = x^3 - 3*x^2 - 16*x - 14 over Rational Field Elliptic Curve defined by y^2 = x^3 - 16*x + 16 over Rational Field
+4*x^3 - 4*x + 1 Univariate Polynomial Ring in x over Rational Field
+[1, 4*x^3 - 4*x + 1, 3*x^4 - 6*x^2 + 3*x - 1, 8*x^9 - 48*x^7 + 42*x^6 - 42*x^4 + 54*x^3 - 18*x^2 - 2*x + 1, 5*x^12 - 62*x^10 + 95*x^9 - 105*x^8 - 60*x^7 + 285*x^6 - 174*x^5 - 5*x^4 - 5*x^3 + 35*x^2 - 15*x + 2]
+[(0 : 1 : 0)]
+0.0511114082399688 0.204445632959875 0.460002674159720
+[Real Field with 53 bits of precision, Complex Field with 53 bits of precision]
+[[(0 : 0 : 1)], [(0 : 0 : 1)], [(0 : 0 : 1)], [(0 : 0 : 1)]]
+[] [(-1 : -1 : 1), (-1 : 0 : 1), (0 : -1 : 1), (0 : 0 : 1), (1 : -1 : 1), (1 : 0 : 1), (2 : -3 : 1), (2 : 2 : 1), (6 : -15 : 1), (6 : 14 : 1)]
+[(0 : 1 : 0), (-1 : 0 : 1), (0 : -1 : 1), (0 : 1 : 1), (2 : -3 : 1), (2 : 3 : 1)] [(0 : -1 : 1), (2 : 3 : 1)]
+Additive abelian group isomorphic to Z/2 + Z/2 embedded in Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x over Finite Field of size 5 (2, 2) True False
+2 Elliptic Curve defined by y^2 = x^3 + x over Finite Field of size 5
+Additive abelian group isomorphic to Z/12 embedded in Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x over Finite Field of size 11 (12,) False True
+2 Elliptic Curve defined by y^2 = x^3 + 7*x over Finite Field of size 11
+Additive abelian group isomorphic to Z/10 + Z/2 embedded in Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x over Finite Field of size 13 (2, 10) True False
+2 Elliptic Curve defined by y^2 = x^3 + 9*x over Finite Field of size 13
+Additive abelian group isomorphic to Z/4 + Z/4 embedded in Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x over Finite Field of size 17 (4, 4) True False
+2 Elliptic Curve defined by y^2 = x^3 + 13*x over Finite Field of size 17
+Additive abelian group isomorphic to Z/96 embedded in Abelian group of points on Elliptic Curve defined by y^2 = x^3 + 2*x + 3 over Finite Field of size 101 (96,) True False
+2 Elliptic Curve defined by y^2 = x^3 + 78*x + 38 over Finite Field of size 101
+3 Elliptic Curve defined by y^2 = x^3 + 3 over Finite Field of size 5
+3 Elliptic Curve defined by y^2 = x^3 + 1 over Finite Field of size 7
+3 Elliptic Curve defined by y^2 = x^3 + 6 over Finite Field of size 11
+3 Elliptic Curve defined by y^2 = x^3 + 12 over Finite Field of size 13
+5472608727344311/9007199254740992 5472608727344311/18014398509481984 1740396681866471/2251799813685248
+869199637960691/1125899906842624 0 2788164975909389/2251799813685248
+216510688663509/562949953421312 216510688663509/1125899906842624 3065810630943641/2251799813685248
+5945768716025109/4503599627370496 5945768716025109/9007199254740992 5861487949741545/9007199254740992
+0 Rational Field [(0 : 1 : 0)]
+[(0 : 1 : 0), (5 : -6 : 1), (5 : 5 : 1), (16 : -61 : 1), (16 : 60 : 1)]
+Trivial group embedded in Abelian group of points on Elliptic Curve defined by y^2 + y = x^3 + x + 1 over Finite Field of size 2 ()
+(4, 250001876)
+(2, 499118234)
+(256, 256)
+(4, 260)

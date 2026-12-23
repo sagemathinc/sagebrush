@@ -1,0 +1,17 @@
+I True False -1
+[0, 1, 4, 9] True
+25 True
+5 I
+None True
+True False
+1.66666666666667 + 0.666666666666667*I
+True
+i i^2 False
+True
+I 4 5
+True 5
+True
+3
+True False
+True 10
+True False kept

@@ -40,13 +40,16 @@ fi
 printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::ForceIPv4 "true";\n' | sudo tee "$conf" > /dev/null
 # (the runner's own list, kept once, for --restore)
 [ -f "$f.orig" ] || sudo cp "$f" "$f.orig"
-# kernel.org's mirror can be down too (Nov 12). Put it first only if it answers
-# now; otherwise leave the runner's list as it is, so apt doesn't spend each
-# step waiting on a mirror that is gone.
+# kernel.org's mirror can be down too (Nov 12), or answer but crawl (Dec 19: 39 kB/s, three app runs in a row stalled
+# on it). Put it first only if it serves its whole release file (a few hundred KB) within 10 s at an average of
+# 100 kB/s or more, as curl measures it (speed_download, bytes/s); otherwise leave the runner's list as it is, so apt
+# doesn't spend each step waiting on a mirror that is gone or slow. (The average is checked after the transfer:
+# curl's --speed-limit needs the low speed to last --speed-time seconds, longer than a slow but short transfer takes.)
 codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
-if ! curl -fsS --connect-timeout 5 --max-time 10 -o /dev/null \
-    http://mirrors.edge.kernel.org/ubuntu/dists/$codename/InRelease; then
-  echo "kernel.org's Ubuntu mirror doesn't answer: apt mirrors left as they are"
+speed=$(curl -fsS --connect-timeout 5 --max-time 10 -o /dev/null -w '%{speed_download}' \
+    http://mirrors.edge.kernel.org/ubuntu/dists/$codename/InRelease) || speed=
+if ! awk -v s="$speed" 'BEGIN { exit !(s + 0 >= 100000) }'; then
+  echo "kernel.org's Ubuntu mirror doesn't answer, or answers slowly (${speed:-no} bytes/s): apt mirrors left as they are"
   cat "$f"
   exit 0
 fi

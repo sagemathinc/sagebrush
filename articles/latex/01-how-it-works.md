@@ -109,7 +109,7 @@ and in `check`. The kinds of problems it reports:
 |---|---|
 | `command`, `environment` | not supported: shown as written, marked |
 | `math` | KaTeX couldn't typeset a formula |
-| `not-rendered` | a picture the preview doesn't draw (pgfplots, or a TikZ feature such as `\clip`): a placeholder naming what it needs |
+| `not-rendered` | a picture the preview doesn't draw (pgfplots, or a TikZ feature such as `\shade`): a placeholder naming what it needs |
 | `image`, `input` | a file not found, or outside the document's folder |
 | `code` | SageTeX or PythonTeX code not run |
 | `expansion` | the expander stopped at one of its bounds |
