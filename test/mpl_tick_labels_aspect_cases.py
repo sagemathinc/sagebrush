@@ -153,3 +153,54 @@ def grid():
     f, ax = plt.subplots(2, 3); [q.imshow([[1, 2]] * 5) for q in ax.flat]; f.canvas.draw(); return [[float(v) for v in q.get_xticks()] for q in ax.flat][:2]
 one("grid", grid)
 one("add_axes", lambda: (lambda a: (a.imshow([[1], [2], [3]]), a.figure.canvas.draw(), [float(v) for v in a.get_xticks()])[2])(plt.figure().add_axes([0, 0, .5, 1])))
+tk = lambda *axs: [[[float(v) for v in t] for t in (a.get_xticks(), a.get_yticks())] for a in axs]
+def shared(sh, k, ratios, which, asp, lim, order):
+    # (the locator's axis is the first of the Axes sharing it: its box, whichever Axes has the aspect)
+    f = plt.figure(); g = f.add_gridspec(*sh, **ratios); a = f.add_subplot(g[0]); b = f.add_subplot(g[1], **{"share" + k: a}); a.plot([0, 4], [1, 2]); b.plot([0, 4], [0, 10])
+    for w in which: (a, b)[w].set_aspect(asp)
+    if lim: b.set_xlim(0, 4)
+    if order: b.get_position(); r = tk(a, b); a.get_position(); return r + tk(a, b)
+    f.canvas.draw(); return tk(b, a)
+for sh in ((2, 1), (1, 2)):
+    for k in "xy":
+        for ratios in ({}, {"height_ratios": [1, 3]} if sh == (2, 1) else {"width_ratios": [1, 4]}):
+            for which in ((), (0,), (1,), (0, 1)):
+                for asp in ("equal", 4):
+                    for lim in (0, 1):
+                        for order in (0, 1): one("shared %s %s %s %s %s %d%d" % (sh, k, ratios, which, asp, lim, order), lambda: shared(sh, k, ratios, which, asp, lim, order))
+def since(first, do, sub, log):
+    # (the box the aspect left when last applied, until it is applied again or the Axes is placed anew)
+    f, a = plt.subplots(); a.plot([1, 4], [1, 10]); a.set_xlim(1, 4)
+    if log: a.set_xscale("log"); a.set_yscale("log"); a.set_xlim(1, 1e9); a.set_ylim(1, 1e4)
+    if sub: f.subplots_adjust(left=.2)
+    if first: a.set_aspect(first)
+    f.canvas.draw(); r = tk(a); do(f, a); r += tk(a)
+    a.set_xticks(a.get_xticks()[::2]); f.canvas.draw(); return r + tk(a) + [lm(a)]
+for nm, do in (("equal", lambda f, a: a.set_aspect("equal")), ("auto", lambda f, a: a.set_aspect("auto")), ("lim", lambda f, a: a.set_ylim(1, 300)),
+               ("xlim", lambda f, a: a.set_xlim(1, 90)), ("adjust", lambda f, a: f.subplots_adjust(right=.8)), ("place", lambda f, a: a.set_position([.1, .1, .5, .8])),
+               ("same", lambda f, a: a.set_position(a.get_position(True))), ("size", lambda f, a: f.set_size_inches(12, 4)), ("pos", lambda f, a: (a.set_aspect(3), a.get_position())),
+               ("box", lambda f, a: a.set_box_aspect(4)), ("cla", lambda f, a: (a.cla(), a.plot([0, 7], [0, 9]))), ("adj", lambda f, a: (a.set_aspect(1), a.set_adjustable("datalim")))):
+    for first in (None, "equal", 5):
+        for sub in (0, 1):
+            for log in (0, 1): one("since %s %s %d%d" % (nm, first, sub, log), lambda: since(first, do, sub, log))
+def boxasp(v, dr):
+    f, a = plt.subplots(); a.plot([0, 4], [0, 10]); a.set_box_aspect(v)
+    if dr: f.canvas.draw()
+    return tk(a)
+for v in (.2, 1, 5):
+    for dr in (0, 1): one("boxasp %s %d" % (v, dr), lambda: boxasp(v, dr))
+def owner(sc, share, do, asp):
+    # (the locator's axis moves to an Axes cleared, or to the last of them once a scale is set)
+    f, ax = plt.subplots(1, 3, **{share: True}); [q.plot([1, 4], [1, 9]) for q in ax]; ax[asp].set_aspect(6)
+    getattr(ax[do], sc)(*(("linear",) if sc != "cla" else ())); [q.plot([1, 4], [1, 9]) for q in ax]
+    f.canvas.draw(); return tk(*ax)
+for sc in ("cla", "set_xscale", "set_yscale"):
+    for share in ("sharex", "sharey"):
+        for do in range(3):
+            for i in range(3): one("owner %s %s %d %d" % (sc, share, do, i), lambda: owner(sc, share, do, i))
+def moved(pars, size):
+    f, a = plt.subplots(); a.set_aspect("equal"); a.set_xlim(1, 900); a.set_ylim(1, 30)
+    if pars: f.subplots_adjust(left=.3)
+    a.set_position([.2, .2, .3, .7]); r = tk(a); f.set_size_inches(*size); f.canvas.draw(); return r + tk(a)
+for pars in (0, 1):
+    for size in ((9, 3), (4, 9)): one("moved %d %s" % (pars, size), lambda: moved(pars, size))
