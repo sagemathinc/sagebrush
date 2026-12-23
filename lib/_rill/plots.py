@@ -94,7 +94,7 @@ def _matplot(sess, call, args, fn):
     _only(args, ("x", "y", "type", "col", "lty", "lwd", "pch", "cex", "bg", "xlim", "ylim", "log", "add",
                  "xlab", "ylab", "main", "sub") + _TITLE_STYLE, fn)
     if fn != "matplot" and _arg(args, "add") is not MISSING:
-        # (R's error: matplot(add = TRUE) is what they call, so theirs is a second one)
+        # (they always add, ?matplot, and R 4.5.3 has an error for a second add =)
         raise NotSupported("%s(add =)" % fn)
     _refuse(args, fn)
     # (evaluated in this order, whatever the call's; the titles last, and not when adding: R 4.5.3)

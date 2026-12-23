@@ -342,7 +342,7 @@ def _lim(v, what, which=None):
         if which is None:
             raise NotSupported("%s other than two finite numbers" % what)
         raise _error("need finite '%slim' values" % which, None,
-                     ["plot", "plot.default", "localWindow", "plot.window"])
+                     ["plot"])
     return xs[0], xs[1]
 
 
@@ -676,7 +676,7 @@ def _deparsed(e):
         if len(text) > 450:
             raise NotSupported("plot() of a long value without xlab and ylab")  # (R breaks its deparse into lines)
         return text
-    # (deparse1(substitute(x)), as ?plot.default's labels: a name without backticks, and a deparse of more than one
+    # (the argument's expression, as ?plot.default's labels are: a name without backticks, and a deparse of more than one
     #  line joined by spaces, at a width cutoff of 500)
     if isinstance(e, Sym):
         return e.name
@@ -2397,7 +2397,7 @@ def _mentions(e, name):
 
 
 def _seq_error(message):
-    # (curve's points are seq.int(from, to, length.out = n)'s: its errors, under curve, R 4.5.3)
+    # (the two messages R 4.5.3 has for n, under curve: test_2 curve-n-coerced)
     return _error(message, None, ["curve"])
 
 
@@ -2446,7 +2446,7 @@ def _curve(sess, call, expr, vals, fn_value):
         raise _seq_error("'length.out' must be a finite number")
     if n < 0:
         raise _seq_error("'length.out' must be a non-negative number")
-    # (seq's length.out rounded up: n = 2.5 is 3 points, R 4.5.3)
+    # (rounded up: n = 2.5 is 3 points, R 4.5.3)
     n = int(math.ceil(n))
     if n < 1:
         raise NotSupported("curve(n =) below 1")
@@ -2480,7 +2480,7 @@ def _curve(sess, call, expr, vals, fn_value):
         if n == 1:
             xs = [lo]
         else:
-            # (seq.int(from, to, length.out = n)'s points: from + i * by, by = (to - from) / (n - 1), the last one
+            # (n equally spaced points, as ?curve: from + i * by, by = (to - from) / (n - 1), the last one
             # `to`; when to - from overflows, by halves, so a finite interval's points stay finite: R 4.5.3, a black
             # box, digit for digit)
             n1 = n - 1
