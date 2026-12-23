@@ -165,6 +165,14 @@ def check_exact_types():
     assert g.r(2).valuation(2) == 3 and repr(g.r(2) / g.r(1)) == "-1" and g.r(5).parent() == ZZ
     for d in (Gamma0(11).dimension_new_cusp_forms(2, p=11), Gamma0(11).dimension_new_cusp_forms(2)):
         assert d.parent() == QQ and repr(d / 3) == "1/3"
+    # Where there are no forms for the weight, the integer 0, so that sums
+    # with it stay integers: a count of coefficients, not one index.
+    h = Newforms(11)[0]
+    for k in (3, 1, 0, -2):
+        for d in (Gamma0(11).dimension_new_cusp_forms(k), Gamma0(11).dimension_new_cusp_forms(k, p=11)):
+            assert d == 0 and d.parent() == ZZ and h.coefficients(d + 2) == [1, -2], k
+    d = Gamma0(10).dimension_new_cusp_forms(2)
+    assert d == 0 and d.parent() == QQ and h.coefficients(d + 2) == [-2]
 
 
 def check_coefficient_requests():
@@ -199,6 +207,16 @@ def check_coefficient_requests():
             raises(SagebrushMemoryError, lambda: h.coefficients(iter(range(1, 2001))))
             raises(SagebrushMemoryError, lambda: h[:2000])
             assert h.coefficients([1, 1]) == [a1, a1]
+    # Every row of the basis is expanded: 16 at level 72, 24 at level 144.
+    import _sage_modular as sm
+    for N, n, value in ((72, 400, -141759), (144, 420, 0)):
+        h = EisensteinForms(N, 4).eisenstein_series()[0]
+        for warm in (False, True):
+            with patch.object(sys, "_sagebrush_heap_limit", 400000, create=True):
+                raises(SagebrushMemoryError, lambda: h.coefficients([n]))
+                raises(SagebrushMemoryError, lambda: h[n])
+            assert h.coefficients([n]) == [value]
+        sm._QBASIS.clear()
     # A single far index costs the expansion through it.
     for h, value in ((EisensteinForms(5, 4).eisenstein_series()[1], 258001380), (Newforms(14)[0], None)):
         with patch.object(sys, "_sagebrush_heap_limit", 400000, create=True):
@@ -305,7 +323,7 @@ def check_eta():
     assert eta_poly_relations([g, g**2], 2) is None
     assert str(eta_poly_relations([g, g**2], 3)) == "[x1^2 - x2]"
     for labels, want in (("xy", "x*y - 1"), ("t", "t0*t1 - 1"), ("xyz", "xyz0*xyz1 - 1"), ("x1", "x10*x11 - 1"),
-                         ("x,y", "x*y - 1"), (["u", "v"], "u*v - 1")):
+                         ("xx", "xx0*xx1 - 1"), ("x,y", "x*y - 1"), (["u", "v"], "u*v - 1")):
         assert str(eta_poly_relations([g, g**-1], 2, labels=labels)) == "[%s]" % want
     for labels in (["u"], ["u", "v", "w"]):
         raises(IndexError, lambda: eta_poly_relations([g, g**-1], 2, labels=labels))

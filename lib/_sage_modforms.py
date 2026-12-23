@@ -301,8 +301,8 @@ def _eta_poly_relations(eta_elements, degree, labels, verbose):
     if d <= 1:
         return None
     if isinstance(labels, str) and "," not in labels:
-        # As in Sage: 'xy' names x and y, and any other word w names w0 and w1.
-        labels = list(labels) if len(labels) == 2 and labels.isalpha() else [labels + "0", labels + "1"]
+        # As in Sage: 'xy' names x and y, and any other word w ('xx') names w0 and w1.
+        labels = list(labels) if len(set(labels)) == len(labels) == 2 and labels.isalpha() else [labels + "0", labels + "1"]
     P = PolynomialRing(QQ, names=labels)
     if P.ngens() != 2:
         raise IndexError("two labels are needed, one for each eta function")
