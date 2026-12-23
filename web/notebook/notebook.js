@@ -1388,6 +1388,8 @@ export function createNotebook(root, opts = {}) {
     // (the document the run is for, by its id: a run that ends while another one is shown on this interpreter is kept
     //  for it, never given to the document shown)
     const docAtStart = meta.id ?? null, owner = shown;
+    cell.held = false;
+    dropNote(cell);
     let cleared = false;
     // (an R cell whose run ended in R's error (stop(), a runtime error, a function not implemented yet; Sagebrush's R or
     // GNU R, reactive or not) is marked failed, as a cell with an error is, and kept so across a reopen: whoever checks
@@ -1800,6 +1802,7 @@ export function createNotebook(root, opts = {}) {
         } : {}),
         // page-order scoping (src/rename.ts in the analyzer's worker)
         ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode: lang(), octave: mode === "octave", sep: SCOPE_SEP }) } : {}),
+        refused: () => live() && !!opts.cantRun?.(mode),
         status(id, st) {
           if (!shown()) return;
           // (out of the reactive notebook: nothing is shown for its runs, and a cell it had queued is runnable again)
@@ -1836,10 +1839,17 @@ export function createNotebook(root, opts = {}) {
     }
   }
   // Only our diagnostics carry a formatter. Never rewrite ordinary stderr that happens to mention a cell.
-  function diagnostic(cell, format) {
-    const span = appendText(cell.out, format() + "\n", true).lastChild;
+  function diagnostic(box, format) {
+    const span = appendText(box, format() + "\n", true).lastChild;
     span.sbRelabel = () => { span.textContent = format() + "\n"; };
   }
+  // An error found without running the cell (the notebook opened, a cell moved, the language changed) isn't drawn over an
+  // output from before it: that stays the cell's, and saved, until the cell runs, and the error is in a note under it, not
+  // saved. Where nothing runs in this language (opts.cantRun), no error is ever in an output's place.
+  // (`cell.held`: its output is from another language; an output that is the same error, saved, is drawn again as itself)
+  const holdsOutput = (cell, st) => !!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id))
+    && cell.out.textContent.trim() !== st.errors.map(errorText).join("\n").trim());
+  const dropNote = (cell) => { cell.note?.remove(); cell.note = null; };
   function showStatus(cell, st) {
     const cls = cell.el.classList;
     // (a Run waiting behind another action: what the action before its own says (the one in flight: done; a reset after
@@ -1849,6 +1859,7 @@ export function createNotebook(root, opts = {}) {
       if (st.state === "stale" || st.state === "running" || st.state === "done") return;
       cell.waitingRun = false;
     }
+    dropNote(cell);
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
@@ -1880,16 +1891,21 @@ export function createNotebook(root, opts = {}) {
       if (cell.classicPrompt === "[*]") setPrompt(cell, st.why === "raised" ? cell.nBefore ?? "[ ]" : "[ ]");
       return;
     }
-    forgetInteracts(cell.out);
-    cell.out.textContent = "";
+    const held = st.state === "error" && holdsOutput(cell, st);
+    if (held) cell.out.after(cell.note = h("div", "out note"));
+    else {
+      forgetInteracts(cell.out);
+      cell.out.textContent = "";
+    }
+    const box = cell.note ?? cell.out;
     cell.time.textContent = "";
     freshen(cell);
-    setPrompt(cell, "[ ]");
+    if (!held) setPrompt(cell, "[ ]");
     if (st.state === "cancelled") {
       cls.remove("error");
       cls.add("cancelled");
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
-      diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
+      diagnostic(box, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
     } else if (st.state === "error") {
       cls.remove("cancelled");
       cls.add("error");
@@ -1897,16 +1913,16 @@ export function createNotebook(root, opts = {}) {
       // its language's words); such a cell defines nothing, so running it is harmless.
       // (Not on a remote kernel: it runs only what a person's Run approved, through the gate, so the
       // analyzer's own message is shown, below, and nothing is sent.)
-      if (st.submitted && st.errors.every((e) => e.kind === "syntax") && !kernel?.remote) {
+      if (!held && st.submitted && st.errors.every((e) => e.kind === "syntax") && !kernel?.remote) {
         execCell(cell, cell.ta.value).then(() => cls.add("error"));
         markEdited(cell);
         return;
       }
-      for (const e of st.errors) diagnostic(cell, () => errorText(e));
+      for (const e of st.errors) diagnostic(box, () => errorText(e));
       // the fix of a name several cells define: the later definitions get new names, in page order
       const names = [...new Set(st.errors.filter((e) => e.kind === "multiple-definition").map((e) => e.name))];
       if (names.length && opts.analyzer?.rename && !locked()) {
-        const bar = cell.out.appendChild(h("div", "fixes"));
+        const bar = box.appendChild(h("div", "fixes"));
         for (const n of names) {
           const b = bar.appendChild(h("button", "", { textContent: `Rename the later definitions of ${n} (${n}_2, …)`, title: `Keep the meaning of the cells in page order: each cell below the first that defines ${n} defines ${n}_2, ${n}_3, …, and the cells below it read that one` }));
           b.onclick = async () => {
@@ -2766,6 +2782,7 @@ export function createNotebook(root, opts = {}) {
   function setType(cell, type) {
     // raw cells (nbformat's): text kept as it is, never run
     cell.type = type === "markdown" || type === "raw" ? type : "code";
+    dropNote(cell);
     cell.el.classList.toggle("markdown", cell.type === "markdown");
     cell.el.classList.toggle("raw", cell.type === "raw");
     cell.el.classList.remove("rendered");
@@ -3858,12 +3875,12 @@ export function createNotebook(root, opts = {}) {
     // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
     if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) rehighlightFences(c.md);
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
-    if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
+    if (wasReactive && !reactive()) { for (const c of cells()) { dropNote(c); c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
     // (the reactive notebook: its cells are analyzed again in the new language, and stale)
     if (mode !== before && reactive() && kernel.reactive) {
       // (an action in flight runs only in the language it began in: the cells it had queued won't run)
-      if (wasReactive) for (const c of cells()) unqueue(c);
+      for (const c of cells()) { if (wasReactive) unqueue(c); c.held = true; }
       kernel.reactive.reset();
       kernel.remoteGate?.documentReplaced();
     }
@@ -3875,8 +3892,8 @@ export function createNotebook(root, opts = {}) {
   // An agent's batch of changes, applied together and then run once (the
   // reactive notebook: what they affect reruns, in graph order):
   //   {set: [{id, code?, type?}], insert: [{code, type?, after?: id | null (first), id?}], remove: [id]}
-  // `run: false`: nothing runs; with `register` too, the reactive notebook's graph is still of the cells as they are now,
-  // every cell stale and its outputs kept (a language this page can't run: no run will come to register them).
+  // `run: false`: nothing runs; with `register` too (a language this page can't run, opts.cantRun), the reactive notebook's
+  // scheduler is still told of the cells changed, added and removed, and of no others.
   // Resolves to {ids (of inserted cells), report (the run's), outputs (id -> text of the cells that ran)}.
   async function applyEdits(changes = {}, { run: doRun = true, register = false, budget: b, agent } = {}) {
     const changed = [];
@@ -3917,7 +3934,7 @@ export function createNotebook(root, opts = {}) {
     let report = null;
     if (doRun && reactive()) report = await engine().run(changed, { remove: removed, ...(b !== undefined ? { budget: b } : {}) });
     else if (doRun) for (const id of changed) await run(cellById(id));
-    else if (register && reactive()) { await engine().load({ quiet: true }); for (const c of cells()) if (c.type === "code") markEdited(c); }
+    else if (register && reactive()) await engine().run(changed, { remove: removed });
     const ran = report ? report.ran : changed;
     return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : ""])) };
   }
@@ -4088,7 +4105,7 @@ export function createNotebook(root, opts = {}) {
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
     setKernel(k, { stale = true } = {}) { if (k === kernel) return; bindKernel(k); relabel(); if (stale) for (const c of cells()) markStale(c); },
     /** The reactive notebook (design/reactive-notebook.md): on or off, and its budget (ms; Infinity: autorun, 0: lazy). */
-    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { c.el.classList.remove("cancelled", "error"); markEdited(c); } },
+    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { dropNote(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } },
     /** the scheduler (null until the document is loaded, or when off); reactiveOn: whether the notebook is reactive */
     get reactive() { return reactive() ? kernel.reactive ?? null : null; },
     get reactiveOn() { return reactive(); },

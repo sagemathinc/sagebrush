@@ -2128,6 +2128,7 @@ const readImageFile = async (path) => {
   return r?.content instanceof Uint8Array ? r.content : null;
 };
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages(),
+  cantRun: (m) => !!octaveRefusal(m),
   refuseRun: () => {
     const why = octaveRefusal(nb.mode), bar = $("#octave-refused");
     if (why && bar.textContent !== why) bar.textContent = why;

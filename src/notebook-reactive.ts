@@ -87,6 +87,8 @@ export interface ReactiveHost {
   forget(names: string[], cells?: string[]): Promise<void>;
   /** a cell's state changed */
   status(id: string, s: CellState): void;
+  /** true where nothing can run in the notebook's language here: an action registers its cells, and what it would run is stale */
+  refused?(): boolean;
   /**
    * Page-order scoping (optional): the new sources giving `name` one
    * defining cell, each later definition renamed (src/rename.ts
@@ -400,20 +402,17 @@ export class Reactive {
   /**
    * Take the notebook as it is, as when it is opened: every cell's code is
    * registered and, if `stale`, marked stale (its outputs, if any, are from
-   * another session).  Nothing runs.  `quiet`: again, over what was
-   * registered; the errors found are kept but not shown, as showing one
-   * replaces the cell's output.
+   * another session).  Nothing runs.
    */
-  load(opts: { stale?: boolean; fresh?: Set<string>; quiet?: boolean } = {}): Promise<RunReport> {
+  load(opts: { stale?: boolean; fresh?: Set<string> } = {}): Promise<RunReport> {
     return this.serial(() => this.loadNow(opts));
   }
-  private async loadNow(opts: { stale?: boolean; fresh?: Set<string>; quiet?: boolean }): Promise<RunReport> {
+  private async loadNow(opts: { stale?: boolean; fresh?: Set<string> }): Promise<RunReport> {
     {
       const cells = this.host.cells();
-      if (opts.quiet) { this.registered.clear(); this.stale.clear(); }
       await this.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells, undefined, new Map(cells.map((c) => [c.id, c.version])));
       this.setErrors(new Map(this.graph.errors));
-      if (!opts.quiet) for (const [id, errors] of this.errors) this.host.status(id, { state: "error", errors });
+      for (const [id, errors] of this.errors) this.host.status(id, { state: "error", errors });
       if (opts.stale ?? true) for (const c of cells) if (!this.errors.has(c.id) && !opts.fresh?.has(c.id)) this.markStale(c.id, "loaded");
       return this.report([], [], [], []);
     }
@@ -921,6 +920,11 @@ export class Reactive {
   private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> {
     // A restart can also arrive while analyzing cells or waiting for a forget.
     if (this.actionSession !== this.session) return this.report([], [], [], []);
+    if (this.host.refused?.()) {
+      const waits = [...required, ...optional];
+      for (const id of waits) this.markStale(id, "loaded");
+      return this.report([], waits, [], []);
+    }
     const forgetFirst = async () => {
       if (!initialForget) return;
       const f = initialForget;
