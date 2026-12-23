@@ -611,6 +611,7 @@ const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markb
 
 // (LaTeX's footnote symbols, \fnsymbol's order: \thanks marks)
 const FNSYM = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
+const NOTE_SYM = { dagger: "\u2020", dag: "\u2020", ddagger: "\u2021", ddag: "\u2021", ast: "\u2217", star: "\u22c6", S: "\u00a7", P: "\u00b6" };
 const fnsym = (k) => FNSYM[k - 1] ?? String(k);
 
 class Renderer {
@@ -775,7 +776,7 @@ class Renderer {
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
             if (nm === "par") break;
-            if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i); s += "{}^{" + (o ? this.mathStr(o) : (this.ctr.footnote = step(this.ctr.footnote))) + "}"; i = j; break; }
+            if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i), n = o ? this.mathStr(o).trim() : String(this.ctr.footnote = step(this.ctr.footnote)); s += "{}^{" + (/^[+-]?\d+$/.test(n) ? this.noteMark(+n, false)[1] : n) + "}"; i = j; break; }
             if (nm === "\r" || nm === "\t") { s += "\\ "; break; }   // (\<return>, \<tab>: control spaces, as in text)
             if (this.opCites && Object.hasOwn(this.opCites, nm)) for (const k of this.opCites[nm]) this.cited(null, k);
             s += "\\" + nm + (/^[A-Za-z@]+$/.test(nm) ? " " : "");
@@ -1169,6 +1170,27 @@ class Renderer {
     if (level <= 2 && (num || n.cmd === "chapter" || n.cmd === "part")) this.toc.push({ level, num, title: noHt(title), id });
     flow.noindent = true;
   }
+  // (a note's mark for the number v, [HTML, plain text]: \thefootnote's or in a minipage \thempfootnote's format where the
+  //  document gives one (the formats of counters, symbols, text and $..$; colours dropped), else the number, a minipage's
+  //  lettered, nothing at 0. A format this can't read, or a number LaTeX's format has no letter or symbol for: said)
+  noteMark(v, mini = this.inMini) {
+    const c = mini ? "mpfootnote" : "footnote", own = mini ? (v > 0 ? alph(v) : "") : String(v); let t = this.fmt["the" + c], bad = false;
+    if (t == null) return [own, own];
+    for (let k = 0; k < 9 && /\\the[a-z]/.test(t); k++) t = t.replace(/\\the([a-z]+) ?/g, (m, x) => (x === "footnote" ? this.fmt.thefootnote ?? "\\arabic{footnote}" : SEC_LEVEL[x] !== undefined ? this.numOf(x) : (bad = true, "")).slice(0, 500));
+    t = t.replace(/\\@(arabic|fnsymbol|alph|Alph|roman|Roman) *\\c@(\w+) ?/g, "\\$1{$2}").replace(/\\(arabic|fnsymbol|alph|Alph|roman|Roman) *\{([^{}]*)\}/g, (m, f, x) => {
+      x = x.trim(); const n = x === c ? v : Object.hasOwn(this.ctr, x) ? this.ctr[x] : NaN;
+      if (Number.isNaN(n) || (f !== "arabic" && f.toLowerCase() !== "roman" && (n < 0 || n > (f === "fnsymbol" ? 9 : 26)))) { bad = true; return ""; }
+      return f === "arabic" ? String(n) : n <= 0 ? "" : f === "fnsymbol" ? fnsym(n) : labelFill("\\" + f + "*", n);
+    }).replace(/\\(?:protect|relax|color *\{[^{}]*\})(?![A-Za-z]) */g, "").replace(/\\textcolor *\{[^{}]*\} *(?=\{)/g, "").replace(/\\(?:textsuperscript|mbox|hbox) *(?=\{)/g, "").replace(/\\ensuremath *\{([^{}]*)\}/g, "$$$1$$");
+    // (symbols in math, $\dagger$, $^{*}$: their characters)
+    t = t.replace(/\$([^$]*)\$/g, (m, x) => {
+      x = x.trim().replace(/^\^\s*(?:\{([^{}]*)\}|(.*))$/, (_, a, b) => a ?? b).replace(/\\(dagger|dag|ddagger|ddag|ast|star|S|P|Vert|\|)(?![A-Za-z]) */g, (_, s) => NOTE_SYM[s] ?? "\u2016").replace(/\*/g, "\u2217").trim();
+      return /[\\{}^_A-Za-z]/.test(x) ? "$" + x + "$" : x;
+    });
+    if (bad || /\\[A-Za-z@]/.test(this.labelHtml(t.replace(/\$[^$]*\$/g, ""), true))) { this.problem("footnote", "\\the" + c + ": a format the preview can't read, or no mark for this number; the number is shown"); return [own, own]; }
+    const p = this.labelHtml(t, true).trim();
+    return [this.labelHtml(t, false).trim(), p];
+  }
   // (\footnote, and \footnotetext, the note alone, with the counter as it stands, as \footnotemark left it)
   footnote(n, ctx, flow) {
     // (\footnote[n]: that number, signed, within TeX's limit, the counter not stepped, as in LaTeX; anything else (TeX
@@ -1179,14 +1201,14 @@ class Renderer {
     //  page's counter untouched)
     const c = this.inMini ? "mpfootnote" : "footnote";
     if (!num && !text) this.ctr[c] = step(this.ctr[c]);
-    const v = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : this.ctr[c], k = !this.inMini ? v : v > 0 ? alph(v) : "", id = this.nid("fn");
+    const v = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : this.ctr[c], [k, plain] = this.noteMark(v), id = this.nid("fn");
     const save = this.target;
-    this.setTarget(k, id, "footnote"); if (k === "") this.target.empty = true;
+    this.setTarget(plain, id, "footnote"); if (k === "") this.target.empty = true;
     const f = new Flow(false);
     this.walk(n.kids, Object.assign({}, ctx, { st: { al: "" } }), f);
     this.fnotes.push({ k, id, html: f.finish().join("") });
     this.target = save;
-    if (!text) flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
+    if (!text && k !== "") flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
   }
   // (a title field's \thanks: the field's own notes, replaced when the field is (an article's second \author), added to
   //  when it adds (amsart's))
@@ -2457,7 +2479,8 @@ const CMDS = {
   //  prints n, the counter left; what isn't one, \ref{fn:a}, as it reads)
   footnotemark: function (nodes, i, ctx, flow) {
     const [o, j] = this.opt(nodes, i);
-    flow.html("<sup>" + (o ? this.inline(o, ctx) : (this.ctr.footnote = step(this.ctr.footnote))) + "</sup>", ctx.st); return j;
+    const n = o ? this.str(o).trim() : String(this.ctr.footnote = step(this.ctr.footnote)), k = /^[+-]?\d+$/.test(n) ? this.noteMark(+n, false)[0] : this.inline(o, ctx);
+    if (k !== "") flow.html("<sup>" + k + "</sup>", ctx.st); return j;
   },
   // (\thepage, \arabic{page}: the page isn't known until the document is laid out in pages, so the mark says so, as
   //  \pageref's; data-thepage for a pass after layout. Any other counter as before)

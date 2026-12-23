@@ -10,7 +10,7 @@ import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
 // (the formats LaTeX defines for headings' and items' numbers and items' labels, which the renderer fills in: markFormat)
-const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
+const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv", "thefootnote", "thempfootnote"];
 const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
@@ -299,8 +299,14 @@ export class Machine extends CoreMachine {
   markFormat(name, before) {
     if (!FORMAT_NAMES.test(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
+    this.markFmt(name, d);
+  }
+  // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text for
+  //  it (\theenumii is \alph in LaTeX); \let\thefootnote\relax: a note without a mark)
+  markFmt(name, d) {
+    const base = this.getS("fmtbase:" + name), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
-    this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
+    this.mark({ k: "fmt", name, tpl: isBase ? null : plain ? this.toks2str(d.body) : d?.type === "prim" && d.name === "relax" && name.endsWith("footnote") ? "" : null });
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
@@ -335,12 +341,7 @@ export class Machine extends CoreMachine {
     // (the format macros' own meanings compared, so whatever TeX keeps or restores at the group's end (a local
     //  \renewcommand undone, a \global\let kept) the renderer's format follows)
     FORMAT_LIST.forEach((n, i) => {
-      const d = this.getS("m:" + n); if (d === before[i]) return;
-      // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
-      //  for it (\theenumii is \alph in LaTeX))
-      const base = this.getS("fmtbase:" + n), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
-      const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
-      this.mark({ k: "fmt", name: n, tpl: !isBase && plain ? this.toks2str(d.body) : null });
+      const d = this.getS("m:" + n); if (d !== before[i]) this.markFmt(n, d);
     });
   }
   finishUnit(nextIndex) {
@@ -964,6 +965,15 @@ export class Machine extends CoreMachine {
       coreNew.call(this, t);
       this.markFormat(this.intern.name(cs), before);
     });
+    // (\def\thefootnote{*}, \let\thefootnote\relax: the note's format passed on too)
+    for (const nm of ["def", "gdef", "edef", "xdef", "let"]) {
+      const f = core(nm);
+      P.prim(nm, function (t) {
+        const c = this.nextRaw(); if (c === null) return; this.back(c);
+        const n = isCs(c) ? this.intern.name(c) : "", note = n === "thefootnote" || n === "thempfootnote", before = note ? this.getS("m:" + n) : null;
+        f.call(this, t); if (note) this.markFormat(n, before);
+      });
+    }
     // (\renewcommand and \providecommand: as the core's, and a number's or a list label's format passed on, markFormat)
     for (const nm of ["renewcommand", "providecommand"]) {
       const coreDef = core(nm);

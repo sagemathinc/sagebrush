@@ -2615,6 +2615,45 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
 }
 
+// a note's mark in the document's own format, \thefootnote and \thempfootnote, however it is defined: pdflatex's text for
+// the same document (compared without spaces, in reading order, "*" as the symbol)
+{
+  const run = (p, t) => { const r = new Engine().update("\\documentclass{article}\\usepackage{xcolor}" + p + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }); return [r.chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), r.problems.map((x) => x.kind).join(), r.chunks.join("")]; };
+  const z = (s) => s.replace(/\s/g, "").replace(/\*/g, "\u2217");
+  for (const [p, t, want] of [
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x} B\\footnote{y}", "A∗ B† ∗x †y"],
+    ["", "\\renewcommand{\\thefootnote}{\\roman{footnote}}A\\footnotemark.\\footnotetext{T.}", "Ai . i T."],
+    ["", "\\renewcommand\\thefootnote{\\textcolor{red}{\\arabic{footnote}}}A\\footnote{x}", "A1 1x"],
+    ["", "\\renewcommand{\\thefootnote}{}\\footnotetext{Funding.}A\\footnote{q}", "A Funding. q"],
+    ["", "{\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote[2]{x}} B\\footnote{y}", "A† B 1 †x 1y"],
+    ["", "\\def\\thefootnote{*}A\\footnotetext{Equal contribution.}\\def\\thefootnote{\\arabic{footnote}} B\\footnote{y}", "A B1 * Equal contribution. 1y"],
+    ["", "\\renewcommand{\\thempfootnote}{\\arabic{mpfootnote}}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A1 1x"],
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x\\label{k}} see \\ref{k}", "A∗ see ∗ ∗x"],
+    ["", "\\let\\thefootnote\\relax\\footnotetext{Funding.} B", "B Funding."],
+    ["", "\\renewcommand{\\thefootnote}{$\\dagger$}A\\footnote{x\\label{k}} \\ref{k}", "A† † †x"],
+    ["", "\\renewcommand{\\thefootnote}{$^{\\fnsymbol{footnote}}$}A\\footnote{x}", "A ∗ ∗ x"],
+    ["", "\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}", "1 S A 1.1 1.1 x"],
+    ["", "\\makeatletter\\def\\thefootnote{\\@fnsymbol\\c@footnote}\\makeatother A\\footnote{x}", "A∗ ∗x"],
+    ["", "\\begingroup\\def\\thefootnote{\\fnsymbol{footnote}}A\\footnote[3]{x}\\endgroup B\\footnote{y}", "A‡ B 1 ‡x 1y"],
+    ["", "\\renewcommand{\\thefootnote}{\\alph{footnote})}A\\footnote{x}", "Aa) a) x"],
+    ["", "\\let\\sv\\thefootnote\\renewcommand{\\thefootnote}{\\Roman{footnote}}A\\footnote{x}\\let\\thefootnote\\sv B\\footnote{y}", "AI B2 Ix 2y"],
+    ["", "\\renewcommand{\\thefootnote}{\\ensuremath{\\fnsymbol{footnote}}}A\\footnote{x}", "A∗ ∗x"],
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnotemark[1] B\\footnotemark[2]\\footnotetext[1]{x}\\footnotetext[2]{y}", "A∗ B† ∗x †y"],
+    ["", "\\renewcommand\\thefootnote{}\\footnote{Grant.}\\addtocounter{footnote}{-1}\\renewcommand\\thefootnote{\\arabic{footnote}}B\\footnote{y}", "B1 Grant. 1y"],
+    ["", "\\renewcommand{\\thempfootnote}{\\thefootnote}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A0 0x"],
+    ["", "\\renewcommand{\\thefootnote}{(\\textit{\\alph{footnote}})}A\\footnote{x}", "A(a) (a) x"],
+    ["", "\\renewcommand{\\thefootnote}{\\dag}A\\footnote{x}", "A† †x"],
+    ["", "\\begin{minipage}{5cm}A\\footnote{x}{\\renewcommand{\\thempfootnote}{\\fnsymbol{mpfootnote}}B\\footnote{y}}C\\footnote{z}\\end{minipage}", "Aa B † C c ax †y cz"],
+    ["", "\\def\\blfootnote#1{\\begingroup\\renewcommand\\thefootnote{}\\footnote{#1}\\addtocounter{footnote}{-1}\\endgroup}\\blfootnote{Free.}A\\footnote{x}", "A1 Free. 1x"],
+    ["\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "A\\footnote{x} B\\footnote{y}", "A∗ B† ∗x †y"],
+    ["\\def\\thefootnote{\\alph{footnote}}", "A\\footnote{x} \\begin{minipage}{5cm}B\\footnote{y}\\end{minipage}", "A a B a a y a x"],
+  ]) { const [h, e] = run(p, t); check("note-format " + p + t, z(h) === z(want) && !e, [h, e]); }
+  // (a format the preview can't read, and a number with no symbol, where LaTeX stops: said, with the number)
+  for (const t of ["\\renewcommand{\\thefootnote}{\\fbox{\\arabic{footnote}}}\\setcounter{footnote}{9}A\\footnote{x}", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\setcounter{footnote}{9}A\\footnote{x}"]) { const [h, e] = run("", t); check("note-format-said " + t, h === "A 10 10 x" && e === "footnote", [h, e]); }
+  { const [h, , raw] = run("\\renewcommand{\\thefootnote}{}", "A\\footnote{x} B\\footnotemark"); check("note-format-empty-draws-no-mark", h === "A B x" && !/<sup/.test(raw), raw); }
+  { const [h] = run("\\usepackage{amsmath}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "$x\\footnotemark$\\footnotetext{n}"); check("note-format-in-math", h.includes("{}^{\u2217}"), h); }
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);
