@@ -113,8 +113,8 @@ def _assigned(e, inner=False):
 
 
 # (what a running function says of its own call: R computes these as part of the verb's argument)
-_OF_THE_CALL = {"nargs", "missing", "match.call", "sys.call", "sys.function", "Recall", "environment", "parent.frame",
-                "on.exit", "match.arg", "sys.frame", "sys.nframe"}
+_OF_THE_CALL = {"nargs", "missing", "Recall", "environment", "parent.frame", "on.exit", "match.arg", "match.call"} | \
+    {"sys." + k for k in ("call", "function", "frame", "nframe")}
 
 
 def _mentions(e, names):

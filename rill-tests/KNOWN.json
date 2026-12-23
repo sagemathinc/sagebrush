@@ -1307,17 +1307,17 @@
   },
   "rill-tests/dplyr/test_7.R#assigning-a-column-refused": {
    "class": "not-implemented",
-   "reason": "across(): a function written in the call that assigns a column's name changes .x itself in R, which substitutes the column for .x; refused",
+   "reason": "across(): a function written in the call that assigns a column's name changes .x itself in R, which substitutes the column for .x; refused (phase D)",
    "sha256": "fb72ba1c8c2bb9291085bcfa2800cad42afa1f97c43978f9084f48677bfb266e"
   },
   "rill-tests/dplyr/test_7.R#inner-function-refused": {
    "class": "not-implemented",
-   "reason": "across(): .x inside a function within a formula isn't found in R (its error); refused rather than computed",
+   "reason": "across(): .x inside a function within a formula isn't found in R (its error); refused (phase D)",
    "sha256": "5cc1b1252ab1e138beee763b2128b883f266bb88439f25fbe526967ff5071692"
   },
   "rill-tests/dplyr/test_7.R#more-arguments-refused": {
    "class": "not-implemented",
-   "reason": "across(.cols, .fns, ...) is deprecated in dplyr 1.2.1 and warns in the verb's own wording, which Rill doesn't have yet; refused",
+   "reason": "across(.cols, .fns, ...) is deprecated in dplyr 1.2.1 and warns in the verb's own wording, which Rill doesn't have yet; refused (phase D)",
    "sha256": "9ada931fad0ec9f92b6223188014bdd2707528cffc99672e5fdb4d268d121a6e"
   }
  },
