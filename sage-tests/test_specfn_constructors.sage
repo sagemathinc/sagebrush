@@ -139,6 +139,18 @@ try:
     print("unrelated fields", vector(E,[0,0]) / F['t'].gen())
 except (TypeError, NotImplementedError) as exc:
     print("unrelated fields", type(exc).__name__)
+try:
+    print("unrelated finite fields", (1/GF(7)['t'].gen()) * vector(GF(5),[0,0]))
+except (TypeError, NotImplementedError) as exc:
+    print("unrelated finite fields", type(exc).__name__)
+# (over a number field each entry is computed; Sage names the field too)
+c = E.gen(); Y = polygen(E, 'Y')
+print("number field", vector([c,1])/Y, (1/Y)*vector([c,1]), vector([c,1])/polygen(QQ,'Y') == vector([c/Y,1/Y]), vector({0:c/Y,1:1}))
+for f in (lambda: 1/Y + vector([c,1]), lambda: vector([c,1]) - 1/Y, lambda: (1/Y)/vector([c,1])):
+    try: print(f())
+    except TypeError: print("TypeError")
+print(1/Y == vector([c,1]), vector([c,1]) == 1/Y)
+print("dictionaries", [(v, v.base_ring()) for v in (vector({0:c,1:1}), vector({0:RR(2),2:1}), vector({0:GF(5)(2),2:1}), vector({1:1/2}), vector({3:7}), vector({}), vector(QQ,{0:1,2:3}), vector(GF(5),{1:7}), vector(RDF,{1:2}))])
 
 from sympy import Function, symbols
 n = symbols('n')

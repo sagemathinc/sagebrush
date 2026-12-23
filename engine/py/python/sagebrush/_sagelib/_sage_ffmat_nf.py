@@ -92,10 +92,19 @@ def _loose(x):
                and not sm._is_sr_scalar(e) and sm._inexact_parent(e) is None for r in rows for e in list.__iter__(r))
 
 
-def _plain(v):
-    """The vector v, or a list of entries, as a Vector whose ring its entries tell."""
-    import _sage_matrix
-    return _sage_matrix.Vector(list(v))
+def _plain(v, K=None):
+    """The vector v, or a list of entries, as a Vector whose ring its entries
+    tell; for entries computed over the field K, a rational function over QQ
+    (K(1)*(1/x)) is read over K where K is a number field."""
+    import _sage_matrix as sm
+    v = list(v)
+    if K is not None and sm._is_nf(K):
+        from _sage_frac import FractionFieldElement
+        for i, x in enumerate(v):
+            if sm._refused_fraction(x):
+                P = K[x._num.parent().variable_name()]
+                v[i] = FractionFieldElement(P(x._num.list()), P(x._den.list()), False)
+    return sm.Vector(v)
 
 
 def _sr_vector(entries):

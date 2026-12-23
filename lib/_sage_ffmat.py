@@ -1636,7 +1636,7 @@ class FFVector:
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
                 # field, where Sage has the vector over that)
-                return _nf()._plain([a * o for a in self._e])
+                return _nf()._plain([a * o for a in self._e], self._base)
             return NotImplemented
         return FFVector(self._base, [a * c for a in self._e])
 
@@ -1666,7 +1666,7 @@ class FFVector:
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
                 # field, where Sage has the vector over that)
-                return _nf()._plain([o * a for a in self._e])
+                return _nf()._plain([o * a for a in self._e], self._base)
             return NotImplemented
         return FFVector(self._base, [c * a for a in self._e])
 

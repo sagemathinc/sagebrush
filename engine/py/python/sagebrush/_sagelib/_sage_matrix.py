@@ -128,8 +128,7 @@ class Vector(list):
         # (read boundedly: a Vector is built from any iterable)
         items = _bounded_list(entries)
         # Scalar products can mix symbolic and fraction-field entries too.
-        from _sage_frac import FractionFieldElement
-        if any(isinstance(x, FractionFieldElement) for x in items):
+        if _refused_entries(items):
             if not any(isinstance(x, _sa()._Expr) for x in items):
                 _fraction_field_vector()
             items = [_sa().SR(x) for x in items]
@@ -234,8 +233,7 @@ class Vector(list):
             sage: (vector(QQ, [1/2, 2])/a).base_ring() is K
             True
         """
-        from _sage_frac import FractionFieldElement
-        if isinstance(other, FractionFieldElement):
+        if _refused_fraction(other):
             if self.base_ring() is _sa().SR:
                 return None
             _fraction_field_vector()
@@ -3948,6 +3946,28 @@ class _AmbientOther:
         return self._R
 
 
+def _is_nf(base):
+    """Whether base is a number field, absolute or relative."""
+    import _sage_nfpoly
+    return _sage_nfpoly.is_number_field(base) or type(base).__name__ == "NumberField_relative"
+
+
+def _refused_fraction(x):
+    """Whether x is a rational function whose vectors are refused: every one
+    but those over a number field, which are computed with entry by entry
+    (vector(K, [a, 1])/X)."""
+    from _sage_frac import FractionFieldElement
+    return isinstance(x, FractionFieldElement) and not _is_nf(x._num.base_ring())
+
+
+def _refused_entries(xs):
+    """Whether a vector of the entries xs is refused for its rational
+    functions: not where one of them is over a number field."""
+    from _sage_frac import FractionFieldElement
+    fractions = [x for x in xs if isinstance(x, FractionFieldElement)]
+    return bool(fractions) and all(_refused_fraction(x) for x in fractions)
+
+
 def _fraction_field_vector(*args, **kwds):
     raise NotImplementedError("vectors over univariate fraction fields are not available in sagebrush yet")
 
@@ -4212,17 +4232,17 @@ def vector(*args, **kwds):
         ...
         TypeError: unable to find a common ring for all elements
     """
-    from _sage_frac import _FractionField, FractionFieldElement
-    if args and isinstance(args[0], _FractionField):
+    from _sage_frac import _FractionField
+    if args and isinstance(args[0], _FractionField) and not _is_nf(args[0].ring().base_ring()):
         _fraction_field_vector()
-    if len(args) == 1 and isinstance(args[0], dict):
-        if any(isinstance(x, FractionFieldElement) for x in args[0].values()):
-            if not any(isinstance(x, _sa()._Expr) for x in args[0].values()):
-                _fraction_field_vector()
-            entries = args[0]
-            size = max(_vector_dim(i) for i in entries) + 1
-            _shape(1, size)
-            args = ([entries.get(i, 0) for i in range(size)],)
+    if len(args) in (1, 2) and isinstance(args[-1], dict):
+        # (the nonzero entries by position, never the positions themselves)
+        entries = args[-1]
+        if _refused_entries(entries.values()) and not any(isinstance(x, _sa()._Expr) for x in entries.values()):
+            _fraction_field_vector()
+        size = max([_vector_dim(i) for i in entries], default=-1) + 1
+        _shape(1, size)
+        args = args[:-1] + ([entries.get(i, 0) for i in range(size)],)
     if kwds:
         raise TypeError("vector() got an unexpected keyword argument %r" % next(iter(kwds)))
     import _sage_ffmat
@@ -4239,7 +4259,7 @@ def vector(*args, **kwds):
     # test, then empty)
     entries = _bounded_list(args[0])
     sa = _sa()
-    if ring is sa.SR and any(isinstance(x, FractionFieldElement) for x in entries):
+    if ring is sa.SR and any(_refused_fraction(x) for x in entries):
         entries = [sa.SR(x) for x in entries]
     if ring is sa.ZZ or ring is sa.QQ:
         # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
@@ -4502,12 +4522,11 @@ def _inferred_field(rows):
     """Resolve the common parent before building vectors or matrix rows."""
     import _sage_ff
     import _sage_ffmat
-    from _sage_frac import FractionFieldElement
     from itertools import chain
 
     # A symbolic entry promotes the entire matrix, including rows that
     # would need a fraction field if they stood alone.
-    if (any(isinstance(x, FractionFieldElement) for x in chain.from_iterable(rows))
+    if (any(_refused_fraction(x) for x in chain.from_iterable(rows))
             and any(isinstance(x, _sa()._Expr) for x in chain.from_iterable(rows))):
         return _sa().SR
 

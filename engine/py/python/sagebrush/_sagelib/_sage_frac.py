@@ -187,6 +187,15 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+def _is_vector(o):
+    """Whether o is a vector, which a rational function's own arithmetic
+    leaves to the vector's: its entries are no polynomial's coefficients."""
+    if isinstance(o, (int, _F, FractionFieldElement)):
+        return False
+    from _sage_matrix import Vector, _is_ffvector
+    return isinstance(o, Vector) or _is_ffvector(o)
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
@@ -447,12 +456,16 @@ class FractionFieldElement:
             return None
 
     def __add__(self, o):
+        if _is_vector(o):
+            return NotImplemented
         self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
         return FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den)
 
     def __radd__(self, o):
+        if _is_vector(o):
+            return NotImplemented
         self, o = _pair(self, o, "+", True)
         return self.__add__(o)
 
@@ -460,41 +473,49 @@ class FractionFieldElement:
         return FractionFieldElement(-self._num, self._den, False)
 
     def __sub__(self, o):
+        if _is_vector(o):
+            return NotImplemented
         self, o = _pair(self, o, "-")
         if o is None:
             return NotImplemented
         return self + (-o)
 
     def __rsub__(self, o):
+        if _is_vector(o):
+            return NotImplemented
         self, o = _pair(self, o, "-", True)
         return (-self) + o
 
     def __mul__(self, o):
         # Don't read a vector as polynomial coefficients. Leave unrelated
         # fields to the usual coercion checks below.
-        from _sage_matrix import Vector, _is_ffvector, _fraction_field_vector
-        if isinstance(o, Vector):
-            if o.base_ring() is _sa().SR:
-                return NotImplemented
+        from _sage_matrix import _is_ffvector, _fraction_field_vector, _refused_fraction
+        if _is_ffvector(o) and o.base_ring() is self._num.base_ring() and _refused_fraction(self):
             _fraction_field_vector()
-        if _is_ffvector(o) and o.base_ring() is self._num.base_ring():
-            _fraction_field_vector()
+        if _is_vector(o):
+            return NotImplemented
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
         return FractionFieldElement(self._num * o._num, self._den * o._den)
 
     def __rmul__(self, o):
+        if _is_vector(o):
+            return NotImplemented
         self, o = _pair(self, o, "*", True)
         return self.__mul__(o)
 
     def __truediv__(self, o):
+        if _is_vector(o):
+            return NotImplemented
         self, o = _pair(self, o, "/")
         if o is None:
             return NotImplemented
         return FractionFieldElement(self._num * o._den, self._den * o._num)
 
     def __rtruediv__(self, o):
+        if _is_vector(o):
+            return NotImplemented
         self, o = _pair(self, o, "/", True)
         return NotImplemented if o is None else o / self
 
@@ -512,6 +533,8 @@ class FractionFieldElement:
         return F.fraction_field()(F(n) * F(b), F(d) * F(a))
 
     def __eq__(self, o):
+        if _is_vector(o):
+            return False
         if isinstance(o, QuotientElement):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
