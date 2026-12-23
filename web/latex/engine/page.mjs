@@ -17,8 +17,10 @@ const AMS = /^ams(art|proc|book)$/;
 export function pageOf(cls, clsOpt, geom, geometry = null) {
   const ams = AMS.test(cls), co = String(clsOpt || "").split(",").map((x) => x.trim());
   let pt = 10, paper = /^scr/.test(cls) ? "a4" : "letter", land = false, two = false, side2 = ams || /^(book|amsbook)$/.test(cls);
-  for (const o of co) {
+  for (let o of co) {
     let m;
+    // (KOMA's own: paper=letter, paper=landscape)
+    if (/^scr/.test(cls) && (m = /^paper=(\w+)$/.exec(o))) o = m[1] === "landscape" ? m[1] : m[1] + "paper";
     if ((m = /^(\d+)pt$/.exec(o))) pt = +m[1];
     // (the AMS classes know a4paper and letterpaper only: another leaves their page Letter)
     else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) paper = m[1];

@@ -142,7 +142,7 @@ export function install() {
       const cw = ams ? 0 : cols ? (c.tw - 10) / 2 : c.tw, own = { paperwidth: p.pw, paperheight: p.ph };
       if (!c.known) return p === c ? own : { ...own, textwidth: p.tw, textheight: p.th };
       const osm = p.left - IN, esm = p.pw - p.left - p.tw - IN;
-      return late(s, { textwidth: p.tw, textheight: p.th, oddsidemargin: osm, evensidemargin: p === c ? whole(esm) : s.two ? esm : osm, topmargin: p.top - IN - s.hh - s.hsep, columnwidth: cw, linewidth: cw, hsize: cw,
+      return late(s, { textwidth: p.tw, textheight: p.th, oddsidemargin: osm, evensidemargin: p === c ? whole(esm) : s.two ? esm : osm - s.bo, topmargin: p.top - IN - s.hh - s.hsep, columnwidth: cw, linewidth: cw, hsize: cw,
         // (the AMS classes', known by their head, 12pt at 10pt and a point more a size)
         baselineskip: ams ? 12 + k : [12, 13.6, 14.5][k] ?? 12, topskip: ams ? 10 : c.pt, parindent: ams ? c.par : cols ? QUAD[c.pt] ?? 10 : [15, 17, 1.5 * QUAD[12]][k] ?? 15 }, own);
     };
@@ -151,25 +151,32 @@ export function install() {
     //  not yet turned)
     const late = (s, reg, own = { paperwidth: s.size[0], paperheight: s.size[1] }) => (c.known ? { ...reg, ...own, headheight: s.hh, headsep: s.hsep, footskip: s.fskip, marginparwidth: s.mpw ?? c.mp(), marginparsep: s.mpsep, columnsep: s.csep } : { ...reg, ...own });
     const reg0 = regs(c, base);
-    let s = { ...base }, page = null, again = [], work = 0;
+    // (what pass puts back to the class's: the registers)
+    const own = Object.fromEntries(["hh", "hsep", "fskip", "mpsep", "mpw", "csep", "bo", "size", "named", "two", "cols"].map((k) => [k, base[k]]));
+    let s = { ...base }, page = null, again = [], work = 0, held = false;
     reg = reg0;
     for (const o of c.geom) {
-      // (the options so far that set a register are read again, from the class's paper: headsep=2\headsep doubles it at each
-      //  \geometry, headsep=.1\paperwidth stays; needed only when one is a factor, and to a bound)
-      let { L: L0, R, T, B } = s, after = (work += again.length) < 2e5 && again.some(([, v]) => v?.includes("\\")) ? [...again] : [];
-      if (after.length) { s.size = base.size; s.named = base.named; }
+      const old = s; let n = again.length; s = { ...s };
       for (const [key, v] of keyvals(o)) {
-        if (key === "reset") { if (on(v)) { s = { ...base }; reg = reg0; after = []; again = []; } }
-        else if (LATE.test(key)) { after.push([key, v]); if (key !== "columnsep") again.push([key, v]); } else step(s, key, v);
+        if (key === "reset") { if (on(v)) { s = { ...base }; reg = reg0; again = []; n = 0; } }
+        else if (LATE.test(key)) again.push([key, v]); else step(s, key, v);
       }
-      for (const [key, v] of after) { reg = late(s, reg); step(s, key, v); }
-      page = s.pass ? null : layout(s);
+      if (s.pass) {
+        // (with pass the page is the class's, and what sets a register waits for the next call without it; a margin is
+        //  kept only where one was given before)
+        for (const k of ["L", "R", "T", "B"]) if (old[k] == null) s[k] = null;
+        Object.assign(s, own); held = true; page = null; reg = reg0; continue;
+      }
+      // (the options so far that set a register are read again, from the class's paper: headsep=2\headsep doubles it at each
+      //  \geometry, headsep=.1\paperwidth stays; needed only when one is a factor or waits, and to a bound)
+      const all = (work += n) < 2e5 && (held || again.slice(0, n).some(([, v]) => v?.includes("\\")));
+      if (all && n) { s.size = base.size; s.named = base.named; }
+      for (const [key, v] of all ? again : again.slice(n)) { reg = late(s, reg); step(s, key, v); }
+      held = false; page = layout(s);
       // (a scale is the body's size from there on, whatever the paper or scale given later)
-      if (page && s.hs != null) { if (s.W == null) s.TW ??= s.hs * (page.pw - s.bo); s.hs = null; }
-      if (page && s.vs != null) { if (s.H == null) s.TH ??= s.vs * page.ph; s.vs = null; }
-      // (with pass its margins are dropped, the rest kept for a later pass=false)
-      if (s.pass) Object.assign(s, { L: L0, R, T, B });
-      reg = page ? regs(page, s) : reg0;
+      if (s.hs != null) { if (s.W == null) s.TW ??= s.hs * (page.pw - s.bo); s.hs = null; }
+      if (s.vs != null) { if (s.H == null) s.TH ??= s.vs * page.ph; s.vs = null; }
+      reg = regs(page, s);
     }
     return page;
   };
