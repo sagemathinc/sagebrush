@@ -1,0 +1,505 @@
+{
+ "cases": [
+  {
+   "id": "cm-inf-ordinary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"Inf\"\n\"NA\"\n\"NA\"\n\"0.5\"\n\"1e-07\"\n"
+  },
+  {
+   "id": "cm-eps-equal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.5\"\n\"<0.5\"\n"
+  },
+  {
+   "id": "cm-group-limit-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1235\"\n\"0.0001\"\n\"2e-05\"\n"
+  },
+  {
+   "id": "cm-group-limit-4-below",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1235\"\n\"1e-04\"\n"
+  },
+  {
+   "id": "cm-group-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.12346\"\n\"0.00012\"\n"
+  },
+  {
+   "id": "cm-group-limit-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.123\"\n\"0.001\"\n"
+  },
+  {
+   "id": "cm-group-limit-3-below",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1\"\n\"1e-04\"\n"
+  },
+  {
+   "id": "cm-group-ulps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1235\"\n\"0.0001\"\n"
+  },
+  {
+   "id": "cm-group-ulps-below",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1235\"\n\"1e-04\"\n"
+  },
+  {
+   "id": "cm-group-ulps-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.123\"\n\"0.001\"\n"
+  },
+  {
+   "id": "cm-group-ulps-1-below",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1\"\n\"0.001\"\n"
+  },
+  {
+   "id": "cm-group-scipen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1235\"\n\"0.00009\"\n"
+  },
+  {
+   "id": "cm-group-scipen-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1235\"\n\"0.0001\"\n"
+  },
+  {
+   "id": "cm-group-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0\"\n\"2.00\"\n\"0.25\"\n"
+  },
+  {
+   "id": "cm-group-zero-small",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"1e-05\"\n\"0e+00\"\n\"0.25\"\n"
+  },
+  {
+   "id": "cm-group-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"-1e+00\"\n\"-5e-01\"\n\"0.5\"\n\"-1e-06\"\n"
+  },
+  {
+   "id": "cm-group-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"1.000e+00\"\n\"1.235e+01\"\n\"1.000e+06\"\n\"1.234e-03\"\n"
+  },
+  {
+   "id": "cm-p-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"<2e-16\"\n\"a long text\"\n\"a long text\"\n\"0.5\"\n"
+  },
+  {
+   "id": "cm-p-all-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"-\"\n\"-\"\n"
+  },
+  {
+   "id": "cm-nsmall-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"Inf\"\n"
+  },
+  {
+   "id": "cm-format-field",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\" -5e-01\"\n\" 1e-120\"\n\"  1e-20\"\n"
+  },
+  {
+   "id": "cm-eps-alone-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"<1e-05\"\n"
+  },
+  {
+   "id": "cm-eps-alone-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"<1e-05\"\n"
+  },
+  {
+   "id": "cm-eps-alone-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"<1e-05\"\n"
+  },
+  {
+   "id": "cm-eps-alone-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"< 1.2e-05\"\n"
+  },
+  {
+   "id": "cm-eps-alone-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"< 1.23e-05\"\n"
+  },
+  {
+   "id": "cm-eps-alone-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"< 1.23457e-05\"\n"
+  },
+  {
+   "id": "cm-eps-fit-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.000123\"\n\"< 1.2e-05\"\n"
+  },
+  {
+   "id": "cm-eps-fit-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.00012\"\n\"< 1e-05\"\n"
+  },
+  {
+   "id": "cm-eps-fit-8-of-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.000123\"\n\"< 1e-05\"\n"
+  },
+  {
+   "id": "cm-eps-cut-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1234567\"\n\"< 1.2e-05\"\n"
+  },
+  {
+   "id": "cm-eps-cut-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.12345678\"\n\"< 1.23e-05\"\n"
+  },
+  {
+   "id": "cm-eps-space-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1234\"\n\"<1e-05\"\n"
+  },
+  {
+   "id": "cm-eps-space-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.12345\"\n\"< 1e-05\"\n"
+  },
+  {
+   "id": "cm-eps-widest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.12345678\"\n\"1e-06\"\n\"< 1.23e-07\"\n"
+  },
+  {
+   "id": "cm-eps-padded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"<   1.2e-05\"\n\"<   1.2e-05\"\n\"      0.5\"\n"
+  },
+  {
+   "id": "cm-eps-nsmall",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.5000\"\n\"<0.0012\"\n"
+  },
+  {
+   "id": "cm-eps-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"     0.5\"\n\"<  1.2e-05\"\n"
+  },
+  {
+   "id": "cm-eps-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"<123\"\n\"500\"\n"
+  },
+  {
+   "id": "cm-digits-range-0",
+   "status": 1,
+   "stderr": "Error: invalid value 0 for 'digits' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cm-digits-range-23",
+   "status": 1,
+   "stderr": "Error: invalid value 23 for 'digits' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cm-digits-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.1234567889999999973361\"\n\"< 2.2204460492503130808e-16\"\n\"3.333333333333333006029e-07\"\n"
+  },
+  {
+   "id": "cm-sci-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"1.2e-01\"\n\"1.0e+00\"\n\"< 2e-16\"\n"
+  },
+  {
+   "id": "cm-sci-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\"\n"
+  },
+  {
+   "id": "cm-sci-false-above",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"1e-315\"\n"
+  },
+  {
+   "id": "cm-sci-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.0000001\"\n\"0.5\"\n"
+  },
+  {
+   "id": "cm-sci-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.0000001\"\n"
+  },
+  {
+   "id": "cm-sci-part",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"1e-07\"\n"
+  },
+  {
+   "id": "cm-sci-whole",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.0000001\"\n"
+  },
+  {
+   "id": "cm-sci-part-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"0.5\"\n"
+  },
+  {
+   "id": "cm-sci-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"5e-01\"\n"
+  },
+  {
+   "id": "cm-coef-smallest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "             a\n1 \" 8.504e-58\"\n2 \"-5.000e-01\"\n"
+  },
+  {
+   "id": "cm-coef-one-place-fewer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        a       b\n1 \"-0.12\" \" 0.00\"\n"
+  },
+  {
+   "id": "cm-coef-one-place",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a\n1 \"124\"\n"
+  },
+  {
+   "id": "cm-coef-one-place-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              a             b\n1 \"  -12841900\" \"10122703696\"\n"
+  },
+  {
+   "id": "cm-coef-one-place-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a\n1 \"-92\"\n"
+  },
+  {
+   "id": "cm-coef-two-places",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a\n1 \"3.9\"\n"
+  },
+  {
+   "id": "cm-coef-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          a         b\n1 \" 0.1235\" \"12.3456\"\n2 \" 2.0000\" \"30.0000\"\n"
+  },
+  {
+   "id": "cm-coef-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              a             b\n1 \"       0.00\" \"      52.59\"\n2 \"-2016694.61\" \"     100.00\"\n"
+  },
+  {
+   "id": "cm-coef-zeros",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a\n1 \"  0\"\n2 \"  0\"\n3 \"Inf\"\n"
+  },
+  {
+   "id": "cm-coef-no-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a     b\n1   \"\" \"NaN\"\n2 \"NA\"    \"\"\n"
+  },
+  {
+   "id": "cm-coef-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        a\n1    \"NA\"\n2 \"1.235\"\n3 \"  Inf\"\n4 \" -Inf\"\n5   \"NaN\"\n"
+  },
+  {
+   "id": "cm-coef-inf-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a\n1 \"  0\"\n2 \"Inf\"\n"
+  },
+  {
+   "id": "cm-coef-field",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                 a\n1 \"  1.000000e+02\"\n2 \" 1.172069e-308\"\n3 \" -1.000000e+01\"\n"
+  },
+  {
+   "id": "cm-coef-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a\n1 \"1.0e-320\"\n2 \" 1.5e+00\"\n"
+  },
+  {
+   "id": "cm-coef-huge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "             a\n1 \"1.235e+300\"\n2 \" 1.500e+00\"\n"
+  },
+  {
+   "id": "cm-coef-scipen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a\n1 \"1.50e+00\"\n2 \"2.25e+00\"\n"
+  },
+  {
+   "id": "cm-test-round",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        a\n1 \"12.35\"\n2 \" 0.00\"\n"
+  },
+  {
+   "id": "cm-test-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a\n1 \"12.3\"\n2 \" 0.5\"\n"
+  },
+  {
+   "id": "cm-test-together",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        a       b\n1 \"12.35\" \" 3.00\"\n2 \" 0.50\" \" 2.00\"\n"
+  },
+  {
+   "id": "cm-test-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a\n1  \"NA\"\n2 \"NaN\"\n3 \"Inf\"\n4 \" 15\"\n"
+  },
+  {
+   "id": "cm-stars-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a        b      \n1  \"1\" \"<2e-16\" \"***\"\n2  \"1\" \"<2e-16\" \"***\"\n3  \"1\"  \"0.001\" \"***\"\n4  \"1\"  \"0.001\" \"***\"\n5  \"1\"  \"0.001\" \"** \"\n6  \"1\"  \"0.010\" \"** \"\n7  \"1\"  \"0.010\" \"** \"\n8  \"1\"  \"0.010\" \"*  \"\n9  \"1\"  \"0.050\" \"*  \"\n10 \"1\"  \"0.050\" \".  \"\n11 \"1\"  \"0.100\" \".  \"\n12 \"1\"  \"0.100\" \".  \"\n13 \"1\"  \"0.100\" \"   \"\n14 \"1\"  \"1.000\" \"   \"\n"
+  },
+  {
+   "id": "cm-stars-hidden",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b\n1 \"1\" \"0.1\"\n2 \"1\" \"0.2\"\n"
+  },
+  {
+   "id": "cm-stars-shown",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b    \n1 \"1\" \"0.1\" \".\"\n2 \"1\" \"0.2\" \" \"\n"
+  },
+  {
+   "id": "cm-stars-hidden-1.5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b\n1 \"1\" \"0.5\"\n2 \"1\" \"1.5\"\n"
+  },
+  {
+   "id": "cm-stars-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a      b    \n1 \"1\"   \"NA\" \" \"\n2 \"1\"  \"NaN\" \" \"\n3 \"1\" \"0.05\" \"*\"\n"
+  },
+  {
+   "id": "cm-stars-all-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a    b\n1 \"1\" \"NA\"\n2 \"1\" \"NA\"\n"
+  },
+  {
+   "id": "cm-stars-shown-0.07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a      b    \n1 \"1\" \"0.07\" \".\"\n2 \"1\" \"0.50\" \" \"\n"
+  },
+  {
+   "id": "cm-stars-boundary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a        b      \n1 \"1\"   \"0.05\" \"*  \"\n2 \"1\" \"<2e-16\" \"***\"\n3 \"1\" \"<2e-16\" \"NA \"\n4 \"1\"   \"1.00\" \"NA \"\n5 \"1\"   \"1.00\" \"NA \"\n"
+  },
+  {
+   "id": "cm-stars-boundary-near",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a        b      \n1 \"1\"   \"0.02\" \"*  \"\n2 \"1\" \"<2e-16\" \"***\"\n3 \"1\"   \"1.00\" \"NA \"\n"
+  },
+  {
+   "id": "cm-stars-outside",
+   "status": 1,
+   "stderr": "Error: 'x' must be between 0 and 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cm-stars-outside-above",
+   "status": 1,
+   "stderr": "Error: 'x' must be between 0 and 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cm-stars-outside-inf",
+   "status": 1,
+   "stderr": "Error: 'x' must be between 0 and 1\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/lm/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}
