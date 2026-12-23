@@ -9,6 +9,7 @@ import { current, isRunning, save, session, state } from "./session";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { uiNext } from "./ui-flag";
+import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
@@ -120,7 +121,7 @@ function fold(key: string) { const f = folded(); if (f[key]) delete f[key]; else
 let newHere = () => {};
 export function setNewHere(f: () => void) { newHere = f; }
 /** Which button of the list this is: its chat's or its section's, and which of theirs. */
-const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
+const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   const list = $("#threads");
@@ -141,6 +142,7 @@ export function renderSidebar() {
   // (the next UI, with paired hosts: a section for each, then this browser's own chats; each folds to its heading, and a
   //  heading is dragged where the person wants it)
   const hosts = hostAgents?.hosts() ?? [];
+  inbox();
   if (!hosts.length) mine();
   else {
     const none = () => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: "No chats yet" }));
@@ -182,6 +184,29 @@ export function renderSidebar() {
     }
   }
   if (back) [...list.querySelectorAll<HTMLElement>("button")].find((b) => buttonOf(b) === back)?.focus({ preventScroll: true });
+  /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
+   *  questions beside it. */
+  function inbox() {
+    const l = hosts.flatMap((h) => h.chats.filter((c) => c.questions.length).map((c) => ({ h, c, q: c.questions[0] }))).sort((a, b) => a.q.at - b.q.at);
+    document.body.classList.toggle("asks-wait", l.length > 0);
+    if (!l.length) return;
+    const shut = !!folded().asks, n = l.reduce((s, x) => s + x.c.questions.length, 0);
+    const head = Object.assign(document.createElement("button"), { type: "button", className: "asks-h", title: "Agents that asked you something" });
+    head.setAttribute("aria-expanded", String(!shut));
+    head.append(Object.assign(document.createElement("span"), { className: "tcaret", textContent: shut ? "▸" : "▾" }), "Waiting for you", Object.assign(document.createElement("span"), { className: "asks-n", textContent: String(n) }));
+    head.onclick = () => fold("asks");
+    list.append(head);
+    if (!shut) for (const { h, c, q } of l) {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") });
+      b.dataset.asks = c.id;
+      const more = c.questions.length - 1, sub = Object.assign(document.createElement("small"), {});
+      sub.append(agoNode(q.at), `${more ? ` · ${more} more` : ""} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · ${c.title}`);
+      b.append(Object.assign(document.createElement("span"), { textContent: q.text }), sub);
+      b.title = `${q.text}\n${c.title}, on ${h.name}`;
+      b.onclick = () => (q.id ? hostAgents!.answer(c.id, q.id) : hostAgents!.open(c.id));
+      list.append(b);
+    }
+  }
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it. */
   function row(t: Thread, on?: { running: boolean; waiting: boolean }) {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });
@@ -189,7 +214,8 @@ export function renderSidebar() {
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
     a.textContent = t.title;
-    if (on?.waiting) a.append(Object.assign(document.createElement("span"), { className: "twait", textContent: "waiting for you", title: "The agent asked you something" }));
+    // (before its name: a long one would push it out of sight)
+    if (on?.waiting) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = async () => {
       if (on) { hostAgents!.open(t.id); return; }
