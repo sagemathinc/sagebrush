@@ -1,0 +1,1807 @@
+{
+ "cases": [
+  {
+   "id": "order-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim dimnames class | noquote | character \n"
+  },
+  {
+   "id": "order-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid comparison with complex values \n"
+  },
+  {
+   "id": "order-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "order-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n"
+  },
+  {
+   "id": "order-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" NA \n"
+  },
+  {
+   "id": "order-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n"
+  },
+  {
+   "id": "order-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n"
+  },
+  {
+   "id": "order-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim dimnames class | noquote | character \n"
+  },
+  {
+   "id": "order-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names | character | character \n"
+  },
+  {
+   "id": "order-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n"
+  },
+  {
+   "id": "order-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \n"
+  },
+  {
+   "id": "order-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n"
+  },
+  {
+   "id": "order-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim | noquote | character \n"
+  },
+  {
+   "id": "order-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim | noquote | character \n"
+  },
+  {
+   "id": "order-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n"
+  },
+  {
+   "id": "order-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a    <NA>\n"
+  },
+  {
+   "id": "order-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\n"
+  },
+  {
+   "id": "order-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "order-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n"
+  },
+  {
+   "id": "order-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "order-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+2i 0+2i   NA\n"
+  },
+  {
+   "id": "order-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim dimnames | noquote | character \n"
+  },
+  {
+   "id": "order-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names | character | character \n"
+  },
+  {
+   "id": "order-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "order-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "order-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim dimnames | noquote | character \n"
+  },
+  {
+   "id": "order-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 2.0\n"
+  },
+  {
+   "id": "order-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "order-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim | noquote | character \n"
+  },
+  {
+   "id": "order-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n"
+  },
+  {
+   "id": "order-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i   NA\n"
+  },
+  {
+   "id": "order-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim dimnames class | noquote | character \n"
+  },
+  {
+   "id": "order-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n"
+  },
+  {
+   "id": "order-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "order-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim dimnames class | noquote | character \n"
+  },
+  {
+   "id": "order-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n"
+  },
+  {
+   "id": "order-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n"
+  },
+  {
+   "id": "order-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1+0i\n"
+  },
+  {
+   "id": "order-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim dimnames | noquote | character \n"
+  },
+  {
+   "id": "order-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n"
+  },
+  {
+   "id": "order-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "order-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim dimnames class | noquote | character \n"
+  },
+  {
+   "id": "order-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim | noquote | character \n"
+  },
+  {
+   "id": "order-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "order-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a    b    <NA>\n"
+  },
+  {
+   "id": "order-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "order-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n"
+  },
+  {
+   "id": "order-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 days\n"
+  },
+  {
+   "id": "order-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'right' argument \n"
+  },
+  {
+   "id": "order-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid comparison with complex values \n"
+  },
+  {
+   "id": "order-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b \nabc  yz \n"
+  },
+  {
+   "id": "order-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "order-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "order-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i 0+1i 0+1i\n"
+  },
+  {
+   "id": "order-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "order-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "more-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5\n"
+  },
+  {
+   "id": "more-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\nobj right obj right [1] 1\n"
+  },
+  {
+   "id": "more-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x\n"
+  },
+  {
+   "id": "more-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x\n"
+  },
+  {
+   "id": "more-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x\n"
+  },
+  {
+   "id": "more-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x\n"
+  },
+  {
+   "id": "more-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class \n"
+  },
+  {
+   "id": "more-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"obj\" is missing, with no default \n"
+  },
+  {
+   "id": "more-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"obj\" is missing, with no default \n"
+  },
+  {
+   "id": "more-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r \n"
+  },
+  {
+   "id": "more-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "more-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\n"
+  },
+  {
+   "id": "more-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   a bbb\n"
+  },
+  {
+   "id": "more-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   \"a\" \"bbb\"\n"
+  },
+  {
+   "id": "more-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y \n  a bbb \n"
+  },
+  {
+   "id": "more-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "more-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\n"
+  },
+  {
+   "id": "more-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.23456 2.00000\n"
+  },
+  {
+   "id": "more-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.23 2.00\n"
+  },
+  {
+   "id": "more-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.23\n"
+  },
+  {
+   "id": "more-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "more-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "more-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "more-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "more-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "more-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"bb\"\n"
+  },
+  {
+   "id": "more-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "more-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid comparison with complex values \n"
+  },
+  {
+   "id": "more-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid comparison with complex values \n"
+  },
+  {
+   "id": "more-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i\n"
+  },
+  {
+   "id": "more-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "complex(0)\n"
+  },
+  {
+   "id": "more-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i\n"
+  },
+  {
+   "id": "more-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i 0+1i\n"
+  },
+  {
+   "id": "more-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n"
+  },
+  {
+   "id": "more-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n"
+  },
+  {
+   "id": "more-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "more-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "more-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "more-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "more-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "more-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "more-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n"
+  },
+  {
+   "id": "more-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \nnames class | noquote | character \n"
+  },
+  {
+   "id": "more-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \nnames class | noquote | character \n"
+  },
+  {
+   "id": "more-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \nnames class | noquote | character \n"
+  },
+  {
+   "id": "more-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n"
+  },
+  {
+   "id": "more-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "more-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n"
+  },
+  {
+   "id": "more-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim dimnames class | noquote | integer \na b \n1 2 \n"
+  },
+  {
+   "id": "more-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | integer \n[1] 2\n"
+  },
+  {
+   "id": "more-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | integer \nNULL\n"
+  },
+  {
+   "id": "more-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] NA NA\n"
+  },
+  {
+   "id": "more-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | double \nnumeric(0)\n"
+  },
+  {
+   "id": "more-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | integer | integer \n[1] NA\n"
+  },
+  {
+   "id": "more-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names | character | character \nnamed character(0)\n"
+  },
+  {
+   "id": "more-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names | character | character \n  a \n\"a\" \n"
+  },
+  {
+   "id": "more-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | integer \ninteger(0)\n"
+  },
+  {
+   "id": "more-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim dimnames class | noquote | character \nr s \na b \n"
+  },
+  {
+   "id": "more-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \nnamed character(0)\n"
+  },
+  {
+   "id": "more-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | complex \n[1] 1+0i\n"
+  },
+  {
+   "id": "more-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | integer | integer \n[1] 1 3 2\n"
+  },
+  {
+   "id": "more-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | integer | integer \n[1] 2 1\n"
+  },
+  {
+   "id": "more-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid comparison with complex values \n"
+  },
+  {
+   "id": "more-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \ncharacter(0)\n"
+  },
+  {
+   "id": "more-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] a\n"
+  },
+  {
+   "id": "more-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] a\n"
+  },
+  {
+   "id": "more-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"obj\" is missing, with no default \n"
+  },
+  {
+   "id": "more-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] a\n\n[[2]]\n[1] b\n\n"
+  },
+  {
+   "id": "more-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] a\n\n$b\n[1] b\n\n"
+  },
+  {
+   "id": "more-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    2    3\n"
+  },
+  {
+   "id": "more-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 3\n\n[[2]]\nnumeric(0)\n\n"
+  },
+  {
+   "id": "more-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "more-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (3) \n"
+  },
+  {
+   "id": "more-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "formal argument \"obj\" matched by multiple actual arguments \n"
+  },
+  {
+   "id": "more-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"argument \\\"obj\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "attributes-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] 4 k k k\n"
+  },
+  {
+   "id": "attributes-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | logical | logical \n[1]  TRUE FALSE    NA\n"
+  },
+  {
+   "id": "attributes-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n   p    q <NA> <NA> \n   b    a    d    c \n"
+  },
+  {
+   "id": "attributes-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | integer \n[1] 1 2 3 4\n"
+  },
+  {
+   "id": "attributes-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | integer \na b c d \n4 3 2 1 \n"
+  },
+  {
+   "id": "attributes-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim | noquote | character \n     [,1] [,2] [,3] [,4]\n[1,] b    <NA> a    aa  \n"
+  },
+  {
+   "id": "attributes-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n   p <NA> <NA> <NA> \n   b <NA>    a <NA> \n"
+  },
+  {
+   "id": "attributes-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"k\"  NA   \"-1\" \"3\"  \"a\" \n"
+  },
+  {
+   "id": "attributes-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n     [,1] [,2] [,3] [,4]\n[1,] b    k    k    k   \n"
+  },
+  {
+   "id": "attributes-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n     [,1] [,2] [,3] [,4]\n[1,]    b    k    d    c\n"
+  },
+  {
+   "id": "attributes-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n     [,1] [,2] [,3] [,4]\n[1,] b    a    d    c   \n"
+  },
+  {
+   "id": "attributes-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim | noquote | integer \n     [,1]\n[1,]    4\n[2,]    3\n[3,]    2\n[4,]    1\n"
+  },
+  {
+   "id": "attributes-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names | character | character \n                              n \n \"TRUE\" \"FALSE\"      NA     \"k\" \n"
+  },
+  {
+   "id": "attributes-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names | numeric | double \n   u    v    w    z \n 1.5   NA -1.0  3.0 \n"
+  },
+  {
+   "id": "attributes-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] b    <NA> a    aa  \n"
+  },
+  {
+   "id": "attributes-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] TRUE k    k    k   \n"
+  },
+  {
+   "id": "attributes-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | double \n v  w  z \nNA -1  3 \n"
+  },
+  {
+   "id": "attributes-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"4\" \"3\" \"2\" \"1\"\n"
+  },
+  {
+   "id": "attributes-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names | character | character \n<NA> <NA>    p <NA> <NA>    p \n \"a\" \"aa\"  \"b\"  \"a\" \"aa\"  \"b\" \n"
+  },
+  {
+   "id": "attributes-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] a b\n"
+  },
+  {
+   "id": "attributes-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | character \n     [,1] [,2] [,3] [,4]\n[1,]    4    k    k    k\n"
+  },
+  {
+   "id": "attributes-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"b\" \"a\" \"d\" \"c\"\n"
+  },
+  {
+   "id": "attributes-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] d c b a 9\n"
+  },
+  {
+   "id": "attributes-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n   p <NA>    r <NA> \n   b <NA>    d <NA> \n"
+  },
+  {
+   "id": "attributes-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n        n \n4 3 2 1 k \n"
+  },
+  {
+   "id": "attributes-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | integer \ns \n1 \n"
+  },
+  {
+   "id": "attributes-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | integer \n[1] 1 2 3 4\n"
+  },
+  {
+   "id": "attributes-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | double \n[1]  1.5   NA -1.0  3.0\n"
+  },
+  {
+   "id": "attributes-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names | character | character \n   u    v    w    z           \n \"k\"   NA  \"a\" \"aa\"   NA  \"k\" \n"
+  },
+  {
+   "id": "attributes-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | double \n q  r  s \nNA -1  3 \n"
+  },
+  {
+   "id": "attributes-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"b\" \"a\" \"d\" \"c\"\n"
+  },
+  {
+   "id": "attributes-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | numeric | double \n[1]  1.5   NA -1.0  3.0\n"
+  },
+  {
+   "id": "attributes-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] k    <NA> -1   3    <NA> k   \n"
+  },
+  {
+   "id": "attributes-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] b    <NA> a    aa   9   \n"
+  },
+  {
+   "id": "attributes-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | logical | logical \n[1]  TRUE FALSE    NA\n"
+  },
+  {
+   "id": "attributes-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n   p <NA>    r <NA> \n   b    k    a <NA> \n"
+  },
+  {
+   "id": "attributes-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"1.5\" NA    \"-1\"  \"3\"  \n"
+  },
+  {
+   "id": "attributes-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim | noquote | character \n     [,1]\n[1,]    b\n[2,] <NA>\n[3,]    a\n[4,]   aa\n"
+  },
+  {
+   "id": "attributes-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | integer \n   p    q <NA> <NA> \n   4    3    2    1 \n"
+  },
+  {
+   "id": "attributes-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n   p    q <NA> <NA>           \n   k    3    2    1 <NA>    k \n"
+  },
+  {
+   "id": "attributes-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | logical | logical \n[1]  TRUE FALSE    NA\n"
+  },
+  {
+   "id": "attributes-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | integer \n     [,1]\n[1,]    4\n[2,]    3\n[3,]    2\n[4,]    1\n"
+  },
+  {
+   "id": "attributes-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim class | noquote | double \n     [,1]\n[1,]  1.5\n[2,]   NA\n[3,] -1.0\n[4,]  3.0\n"
+  },
+  {
+   "id": "attributes-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"b\" \"a\" \"d\" \"c\" \"b\" \"a\" \"d\" \"c\"\n"
+  },
+  {
+   "id": "attributes-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"1\" NA  \"-\" \"3\"\n"
+  },
+  {
+   "id": "attributes-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | character \n   q    p <NA> <NA> \n   a    b    c    d \n"
+  },
+  {
+   "id": "attributes-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class names | noquote | character \n                            n \n TRUE FALSE  <NA>  TRUE     k \n"
+  },
+  {
+   "id": "attributes-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class | noquote | character \n[1] b a d c\n"
+  },
+  {
+   "id": "attributes-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dim | matrix array | double \n     [,1] [,2] [,3] [,4]\n[1,]  1.5   NA   -1    3\n"
+  },
+  {
+   "id": "attributes-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "names class | noquote | double \n  q   p \n NA 1.5 \n"
+  },
+  {
+   "id": "attributes-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"TRUE\"  \"FALSE\" NA      \"TRUE\" \n"
+  },
+  {
+   "id": "attributes-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "class dim | noquote | character \n     [,1] [,2]\n[1,]    b    a\n[2,] <NA>   aa\n"
+  },
+  {
+   "id": "attributes-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] NA    \"1.5\"\n"
+  },
+  {
+   "id": "attributes-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": " | character | character \n[1] \"4\" \"3\" \"2\" \"1\" \"a\"\n"
+  },
+  {
+   "id": "print-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 3 2 1\ninteger noquote / class \n"
+  },
+  {
+   "id": "print-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] abc z  \ncharacter noquote / class \n"
+  },
+  {
+   "id": "print-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"1\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b a \n2 1 \ndouble noquote / names class \n"
+  },
+  {
+   "id": "print-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b a \n2 1 \n"
+  },
+  {
+   "id": "print-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \nx \ncharacter noquote / names class \n"
+  },
+  {
+   "id": "print-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\ninteger integer / \n"
+  },
+  {
+   "id": "print-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"1\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "print-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    9 <NA>    a\ncharacter noquote / class \n"
+  },
+  {
+   "id": "print-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   b    d                \n   a    c <NA> <NA>    q \ncharacter noquote / names class \n"
+  },
+  {
+   "id": "print-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\"b  x\\ny\ncharacter noquote / class \n"
+  },
+  {
+   "id": "print-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b d \na c \n"
+  },
+  {
+   "id": "print-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "print-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \n[1,]\ncharacter noquote / class dim \n"
+  },
+  {
+   "id": "print-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5000000        NA 0.1234568\ndouble numeric / \n"
+  },
+  {
+   "id": "print-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "print-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'right' argument \n"
+  },
+  {
+   "id": "print-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"u\" \"v\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  a\"b x\\ny\ncharacter noquote / class \n"
+  },
+  {
+   "id": "print-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\nlogical logical / \n"
+  },
+  {
+   "id": "print-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\\"b\" \"x\\ny\" \"a\\\"b\" \"x\\ny\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abc\"\n"
+  },
+  {
+   "id": "print-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"bb\" \"NA\" \"d\" \ncharacter character / \n"
+  },
+  {
+   "id": "print-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0+\" \"2+\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"  NA \"a\"\n"
+  },
+  {
+   "id": "print-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a  bb d \ncharacter noquote / class \n"
+  },
+  {
+   "id": "print-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.\" NA   \"0.\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \nx \ncharacter noquote / names class \n"
+  },
+  {
+   "id": "print-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\nlogical logical / \n"
+  },
+  {
+   "id": "print-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \nx \n"
+  },
+  {
+   "id": "print-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] abc\n"
+  },
+  {
+   "id": "print-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "print-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] TRUE   NA\nlogical noquote / class dim \n"
+  },
+  {
+   "id": "print-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter noquote / class \n"
+  },
+  {
+   "id": "print-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 0+1i 2+1i\ncomplex noquote / class dim \n"
+  },
+  {
+   "id": "print-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "print-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\nlogical noquote / class \n"
+  },
+  {
+   "id": "print-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  p    Q\n"
+  },
+  {
+   "id": "print-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"  \"bc\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"c\"\ncharacter character / \n"
+  },
+  {
+   "id": "print-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    right \n\"noquote\" \ncharacter character / names \n"
+  },
+  {
+   "id": "print-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'type' (complex) of argument \n"
+  },
+  {
+   "id": "print-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\nlogical logical / \n"
+  },
+  {
+   "id": "print-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'quote' argument \n"
+  },
+  {
+   "id": "print-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    b     d \n TRUE FALSE \nlogical logical / names \n"
+  },
+  {
+   "id": "print-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\ninteger noquote / class \n"
+  },
+  {
+   "id": "print-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   u    v    b \n a\"b x\\ny    q \ncharacter noquote / names class \n"
+  },
+  {
+   "id": "print-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b a b \n1 2 1 2 \ninteger integer / names \n"
+  },
+  {
+   "id": "print-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "formal argument \"max\" matched by multiple actual arguments \n"
+  },
+  {
+   "id": "print-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] abc\n"
+  }
+ ],
+ "file": "rill-tests/noquote/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -41,6 +41,9 @@ def check_builtin(sess, f, e, v):
     True for one dimension with dimnames, which group.one_extent_call() decides."""
     from .base import ARRAY_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
+    if f is sess.builtins.get("[") and len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
+        # (tapply()'s value or an index that is one: group.index_one_extent keeps its dimension)
+        return True
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
         if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs and not (name == "which" and len(e.args) > 1):
