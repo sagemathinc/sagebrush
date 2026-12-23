@@ -237,7 +237,8 @@ export function historyPanel({ root, doc, result, params, onParams, onExport }) 
   if (!result.versions.length) put("p", "No versions to show.");
   else list(root, result.versions.map((v) => {
     const account = v.recordedAs === undefined ? "" : " · recorded as written by " + v.recordedAs;
-    return `${time(v.at)} · ${v.author.name ?? "name not recorded"} · ${v.status}${account}`;
+    // (an agent's change: the reader's line for it (history-author.js stepText), as plain text, #21555)
+    return `${time(v.at)} · ${typeof v.agent === "string" ? v.agent : v.author.name ?? "name not recorded"} · ${v.status}${account}`;
   }));
 }
 

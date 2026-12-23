@@ -123,6 +123,8 @@ def colormap(t, name="viridis"):
 def rgb_bytes(c):
     """A color's (r, g, b) bytes (black for one it can't read)."""
     c = to_color(c) or "#000000"
+    if c.startswith("#") and len(c) in (4, 5):  # (#rgb and #rgba: each digit doubled)
+        return tuple(17 * int(d, 16) for d in c[1:4])
     if c.startswith("#") and len(c) >= 7:
         return (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16))
     if c.startswith("rgb"):
@@ -517,8 +519,6 @@ def _tex_svg(tex):
             attrs += ' font-style="italic"'
         if style.get("bf"):
             attrs += ' font-weight="bold"'
-        if style.get("over"):
-            attrs += ' text-decoration="overline"'
         return "<tspan%s>%s</tspan>" % (attrs, _esc(text)) if attrs else _esc(text)
 
     def run(style):
@@ -553,7 +553,8 @@ def _tex_svg(tex):
                 elif name in ("mathbb", "mathcal", "mathscr", "mathfrak", "mathtt"):
                     out.append(render(group(), dict(style, it=False, font=name)))
                 elif name in ("overline", "bar", "widebar"):
-                    out.append(render(group(), dict(style, over=True)))
+                    # (one line over all of it, its signs and scripts too: \overline{x+y} is not \bar{x} + \bar{y})
+                    out.append('<tspan text-decoration="overline">%s</tspan>' % render(group(), style))
                 elif name in ("hat", "widehat", "tilde", "widetilde", "vec", "dot", "ddot"):
                     mark = {"hat": "\u0302", "widehat": "\u0302", "tilde": "\u0303", "widetilde": "\u0303",
                             "vec": "\u20d7", "dot": "\u0307", "ddot": "\u0308"}[name]
@@ -761,12 +762,29 @@ _Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "pat
               "segments": 2, "axline": 2, "text": 3}
 
 
-def _z_order(prims):
+def _z_of(p):
+    # (_z_line: a line's markers alone, or errorbar's data line, at a line's zorder and not its kind's)
+    z = p.options.get("zorder")
+    return z if z is not None else getattr(p, "_z_line", None) or _Z_DEFAULT.get(p.kind, 2)
+
+
+def _z_order(prims, always=False):
     """The order a panel's primitives are drawn in: as they were added, or, when one has a zorder given (its
     "zorder" option), by zorder, matplotlib's default for the others (_Z_DEFAULT), ties as added."""
-    if not any(p.options.get("zorder") is not None for p in prims):
+    if not always and not any(p.options.get("zorder") is not None for p in prims):
         return prims
-    return sorted(prims, key=lambda p: p.options["zorder"] if p.options.get("zorder") is not None else _Z_DEFAULT.get(p.kind, 2))
+    return sorted(prims, key=_z_of)
+
+
+class _GridAt:
+    """a panel's grid lines, drawn among its primitives at a zorder"""
+    kind = "grid"
+
+    def __init__(self, svg, z):
+        self._svg, self.options = svg, {"zorder": z}
+
+    def svg(self, P):
+        return self._svg
 
 
 class Line(Primitive):
@@ -828,9 +846,9 @@ class Line(Primitive):
         if parts:
             dash = o.get("dash") or DASHES.get(o.get("linestyle", "-"), None)
             out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="%s"%s%s/>' % (
-                "".join(parts), _esc(color), _fmt(o.get("thickness", 1.5)), o.get("cap", "round"),
+                "".join(parts), _esc(color), _fmt_width(o.get("thickness", 1.5)), o.get("cap", "round"),
                 ' stroke-dasharray="%s"' % dash if dash else "",
-                ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
+                ' stroke-opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
             if o.get("later") is not None and float(o.get("markersize", 3.5) or 0) > 0:
                 # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
@@ -1039,6 +1057,20 @@ def _agg_layers(alpha, n):
     return 1 - p / 255.0
 
 
+# Whether the SVG drawn is for the PDF writer (for_pdf).
+_FOR_PDF = False
+
+
+def for_pdf(on):
+    """Sets whether an SVG is drawn for the PDF writer; returns what it was.
+    Alphas are then as given, not the renderer's byte, as matplotlib's PDF
+    writer has them (0.001 is not 0 there), and a label's bars are marked
+    only (the PDF writer draws them, in its own font's widths)."""
+    global _FOR_PDF
+    old, _FOR_PDF = _FOR_PDF, on
+    return old
+
+
 def _alpha_each(alpha):
     """A group's alpha as matplotlib applies it: to each shape in it on its
     own, its face and its edge (so where shapes, or an edge and its face,
@@ -1046,7 +1078,7 @@ def _alpha_each(alpha):
     alpha its renderer's byte (so 0.004 is 1/255, never 0, and 0.001 is 0)"""
     if alpha is None:
         return ""
-    a = "%.6g" % (_agg_byte(alpha) / 255.0)
+    a = _fmt_alpha(max(0.0, min(1.0, float(alpha)))) if _FOR_PDF else "%.6g" % (_agg_byte(alpha) / 255.0)
     return ' fill-opacity="%s" stroke-opacity="%s"' % (a, a)
 
 
@@ -1223,9 +1255,9 @@ class Polygon(Primitive):
         if edge and ea is not None:
             edge = _without_alpha(edge)
         return '<path d="%s" fill="%s"%s%s%s%s/>' % (
-            d, _esc(fill), ' fill-opacity="%s"' % _fmt(a) if a is not None else "",
+            d, _esc(fill), ' fill-opacity="%s"' % _fmt_alpha(a) if a is not None else "",
             ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt_width(o.get("thickness", 1))) if edge else "",
-            ' stroke-opacity="%s"' % _fmt(ea) if edge and ea is not None else "",
+            ' stroke-opacity="%s"' % _fmt_alpha(ea) if edge and ea is not None else "",
             ' stroke-dasharray="%s"' % dash if dash else "")
 
     def describe(self):
@@ -1286,7 +1318,10 @@ class Rects(Primitive):
                 continue
             if styles:
                 s = styles[i]
-                if s["hidden"]:
+                if s["hidden"] or o.get("bar_level", s["zorder"]) != s["zorder"]:
+                    continue
+                if s["turned"] is not None:
+                    out.append(s["turned"].svg(P))
                     continue
                 e, wd, al = s["edge"], abs(s["width"]), s["alpha"]
                 stroke = e and e != "none" and wd != 0
@@ -1578,11 +1613,11 @@ def _fmt_width(w):
     """A stroke width in the SVG: _fmt's, but a nonzero one too thin for two decimals keeps its digits (written
     '0' it was no edge at all; matplotlib draws it at its width)."""
     s = _fmt(w)
-    return "%g" % w if s == "0" and w != 0 else s
+    return "%g" % float(w) if s == "0" and w != 0 else s
 
 
 def _fmt_alpha(a):
-    return ("%.6f" % a).rstrip("0").rstrip(".") or "0"
+    return ("%.6f" % float(a)).rstrip("0").rstrip(".") or "0"
 
 
 # (a line of text, in em: matplotlib 3.11's font's ascent and descent, and
@@ -1756,7 +1791,7 @@ class Text(Primitive):
         return box + "".join('<text x="%s" y="%s" font-size="%s" text-anchor="%s" dominant-baseline="%s"%s%s>%s</text>' % (
             _fmt(x), _fmt(y), _fmt(fs), a, base,
             (' fill="%s"' % _esc(color) if color else "") + (
-                ' opacity="%s"' % _fmt(float(o["alpha"])) if o.get("alpha") is not None else "") + "".join(
+                ' opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "") + "".join(
                     ' %s="%s"' % (k, _esc(v)) for k, v in o.get("font") or ()),
             ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "", body)
             for x, y, body, base, a in texts)
@@ -1801,7 +1836,7 @@ class Arrow(Primitive):
         head = "M%s %sL%s %sL%s %sZ" % (_fmt(b[0]), _fmt(b[1]), _fmt(bx - uy * hw), _fmt(by + ux * hw), _fmt(bx + uy * hw), _fmt(by - ux * hw))
         dash = DASHES.get(o.get("linestyle", "-"), None)
         return '<path d="M%s %sL%s %s" stroke="%s" stroke-width="%s"%s/><path d="%s" fill="%s"/>' % (
-            _fmt(a[0]), _fmt(a[1]), _fmt(bx), _fmt(by), c, _fmt(w),
+            _fmt(a[0]), _fmt(a[1]), _fmt(bx), _fmt(by), c, _fmt_width(w),
             ' stroke-dasharray="%s"' % dash if dash else "", head, c)
 
     def describe(self):
@@ -1950,9 +1985,9 @@ class AxLine(Primitive):
             d = "M%s %sH%s" % (_fmt(P.frac(a, 0)[0]), _fmt(p[1]), _fmt(P.frac(b, 0)[0]))
         dash = DASHES.get(o.get("linestyle", "-"))
         return '<path d="%s" stroke="%s" stroke-width="%s"%s%s/>' % (
-            d, _esc(to_color(o.get("color"), "currentColor")), _fmt(o.get("thickness", 1)),
+            d, _esc(to_color(o.get("color"), "currentColor")), _fmt_width(o.get("thickness", 1)),
             ' stroke-dasharray="%s"' % dash if dash else "",
-            ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
+            ' stroke-opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "")
 
     def describe(self):
         return "%s line at %s = %s" % ("vertical" if self.vertical else "horizontal", "x" if self.vertical else "y", _num(self.value))
@@ -3270,6 +3305,8 @@ class Panel:
         floor = 1e-9 if o.get("exact") else 20
         pw, ph = max(floor, w - left - right), max(floor, h - top - bottom)
         ar = o.get("aspect_ratio")
+        # (anchor: where the plot area shrunk to a shape is in its room, from the bottom left; the middle by default)
+        cx, cy = o.get("anchor") or (0.5, 0.5)
         if o.get("fit_aspect") and ar not in (None, "automatic", "auto"):
             # keep the ranges (given or autoscaled) and shrink the plot area
             # to their shape instead
@@ -3279,9 +3316,15 @@ class Panel:
             xr, yr = span(bx[0], bx[1], bx[4]), span(bx[2], bx[3], bx[5]) * float(ar)
             if xr > 0 and yr > 0:
                 k = min(pw / xr, ph / yr)
-                left += (pw - xr * k) / 2
-                top += (ph - yr * k) / 2
+                left += (pw - xr * k) * cx
+                top += (ph - yr * k) * (1 - cy)
                 pw, ph = xr * k, yr * k
+        elif o.get("box_aspect") is not None:
+            # (matplotlib's set_box_aspect: the plot area as high as this times its width, whatever the ranges)
+            k = min(pw, ph / o["box_aspect"])
+            left += (pw - k) * cx
+            top += (ph - k * o["box_aspect"]) * (1 - cy)
+            pw, ph = k, k * o["box_aspect"]
         H = getattr(getattr(self, "_host_panel", None), "_plot_box", None) if o.get("twin_host") else None
         if H is not None:
             # (a twin (matplotlib's twinx): its host's plot area and x axis, the host drawn already; its own y axis)
@@ -3323,7 +3366,12 @@ class Panel:
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="none"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o["facecolor"])))
         # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
-        z_mode = _z_order(self.primitives) is not self.primitives
+        # (grid_z: the grid among the primitives by its zorder, matplotlib's axisbelow='line')
+        grid_z = o.get("grid_z") if o.get("grid") else None
+        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None
+        if z_mode and grid_z is None and o.get("grid"):
+            # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
+            grid_z = o.get("grid_level")
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
@@ -3345,7 +3393,7 @@ class Panel:
                     _fmt(o.get("grid_width", 1)), ' stroke-dasharray="%s"' % _esc(o["grid_dash"]) if o.get("grid_dash") else "")
             else:
                 grid = '<path d="%s" stroke="currentColor" stroke-opacity="0.15" stroke-width="1"/>' % "".join(g)
-            if not o.get("grid_above"):
+            if not o.get("grid_above") and grid_z is None:
                 out.append(grid)
         if show_axes:
             out.append(self._axes_svg(P, xt, yt, frame))
@@ -3356,8 +3404,8 @@ class Panel:
                 b = '<g data-nolayout="1">' + b + '<!--/nolayout--></g>'
             return b
 
-        order = _z_order(self.primitives)
-        if order is self.primitives:
+        order = _z_order(self.primitives, z_mode)
+        if not z_mode:
             out.append('<g clip-path="url(#%s)">' % cid)
             free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
             for p in order:
@@ -3370,6 +3418,8 @@ class Panel:
             # an annotation's zorder among them, text's default 3, as matplotlib's)
             # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
             clipped = False
+            if grid_z is not None:
+                order = sorted(order + [_GridAt(grid, grid_z)], key=_z_of)
             for p in order:
                 c = p.options.get("clip") is not False and not p.options.get("under")
                 if c != clipped:
@@ -3378,7 +3428,7 @@ class Panel:
                 out.append(body(p))
             if clipped:
                 out.append("</g>")
-        if grid and o.get("grid_above"):
+        if grid and o.get("grid_above") and grid_z is None:
             out.append(grid)
         if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
             # filled regions reach the frame: draw it again on top
@@ -3414,12 +3464,12 @@ class Panel:
             if room:
                 ty -= room - 0.3 * ts
             # (matplotlib's titles, up to three: at the left, the center and the right)
-            for loc, text, size, color in o.get("titles") or [("center", title, tts, None)]:
+            for loc, text, size, color, weight, al in o.get("titles") or [("center", title, tts, None, o.get("title_weight", "600"), None)]:
                 tx, anchor = {"left": (P.left, "start"), "right": (P.left + pw, "end")}.get(loc, (P.left + pw / 2, "middle"))
                 out.append('<text x="%s" y="%s" text-anchor="%s" font-size="%s"%s%s>%s</text>' % (
                     _fmt(tx), _fmt(ty - sub_h), anchor, _fmt(size),
-                    ' font-weight="%s"' % _esc(o.get("title_weight", "600")) if o.get("title_weight", "600") != "normal" else "",
-                    _fill(color or o.get("title_color")), rich(text, size)))
+                    ' font-weight="%s"' % _esc(weight) if weight != "normal" else "",
+                    _fill(color or o.get("title_color")) + (' opacity="%s"' % _fmt_alpha(al) if al is not None else ""), rich(text, size)))
             if sub:
                 out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
                     _fmt(P.left + pw / 2), _fmt(ty), _fmt(tts), ' font-weight="bold"' if sub[1] == "bold" else "", rich(sub[0], tts)))
@@ -3435,7 +3485,7 @@ class Panel:
         o = self.options
         if frame:
             # (frame_hidden: matplotlib's frame off, its ticks still drawn, as a pie's set afterwards)
-            if not o.get("frame_hidden"):
+            if not o.get("frame_hidden") and not o.get("frame_off"):
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
                     _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))
             ax_y, ax_x = P.top + P.h, P.left
@@ -3910,7 +3960,9 @@ class Panel:
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s/>' % (
                     _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("thickness", 1)))
-                     + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
+                     + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")
+                     + (' stroke-dasharray="%s"' % DASHES[p.options["linestyle"]]
+                        if p.kind == "polygon" and DASHES.get(p.options.get("linestyle")) else "")) if ec else ""))
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s">%s</text>' % (
                 _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), mk.svg(s, 11 * k) if mk else _rich(s)))
         out.append("</g>")
@@ -4046,7 +4098,9 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
             for k in flips:
                 panel.options[k] = not panel.options.get(k)
             panel._mirror = (False, False)
-        body.append(s)
+        if panel.options.get("panel_hidden"):
+            continue  # (a matplotlib Axes not visible: laid out, for a twin drawn in its place, and not drawn)
+        body.append((panel.options.get("panel_z", 0), s))
         if panel.options.get("overlay"):
             continue  # (a figure's legend (Figure.legend), over the plots: not a plot of its own)
         # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
@@ -4056,12 +4110,44 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
         else:
             hosts[id(panel)] = len(descs)
             descs.append(d)
+    # (drawn in the order of matplotlib's zorders (panel_z), in the order given where they are equal)
+    body = [s for _, s in sorted(body, key=lambda b: b[0])]
     if title:
         body.insert(0, '<text x="%s" y="20" text-anchor="middle" font-size="15" font-weight="600">%s</text>' % (
             _fmt(width / 2), markup.svg(title, 15) if markup else _rich(title)))
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
-    return "".join(body), desc
+    body = "".join(body)
+    if not _FOR_PDF and ' text-decoration="overline"' in body:
+        from _pdf import draw_bars
+        body = draw_bars(body)
+    return shift_text(body), desc
+
+
+# Where a text's letters stand below its y for each dominant-baseline, in Arial: half its x-height, half its ascent
+# less its descent, 0.8 of its ascent.
+_BASELINES = {"middle": "0.26em", "central": "0.346em", "hanging": "0.724em"}
+
+
+def shift_text(svg):
+    """SVG drawing with its texts' dominant-baseline as a dy, which every renderer follows (librsvg 2.58, Ubuntu
+    24.04's, ignores dominant-baseline). A text that starts with a shifted tspan, a script, gets a zero-width space
+    first: a browser would take the tspan's dy in place of the text's."""
+    import re
+
+    def shifted(m):
+        dy = _BASELINES.get(m.group(2))
+        return m.group(1) + (' dy="%s"' % dy if dy else "") + m.group(3) + (
+            "\u200b" if dy and ' dy="' in m.group(4) else "") + m.group(4)
+    return re.sub(r'(<text\b[^>]*) dominant-baseline="(\w+)"([^>]*>)((?:<tspan[^>]*>)*)', shifted, svg)
+
+
+def unshift_text(svg):
+    """shift_text undone, for the PNG and PDF writers: they place a text in their own fonts."""
+    import re
+    names = {v: k for k, v in _BASELINES.items()}
+    return re.sub(r'(<text\b[^>]*) dy="([\d.]+em)"', lambda m: '%s dominant-baseline="%s"' % (m.group(1), names[m.group(2)])
+                  if m.group(2) in names else m.group(), svg)
 
 
 def _svg_open(width, height, desc, cls="sb-plot", extra="", x0=0.0, y0=0.0):
@@ -4321,15 +4407,30 @@ def save_svg(svg, filename):
         f.write(svg)
 
 
+def save_name(filename):
+    """The path a picture is saved to and its lower-case extension, as Sage
+    reads them (os.path.splitext: '.pdf' and 'a.b/x' have none). Sage writes
+    a name without one as NAME.sobj; no such file here, and nothing is
+    written to NAME itself, which may be another file."""
+    import os
+    name = os.fspath(filename)
+    if isinstance(name, bytes):
+        return name, None  # (Sage takes no extension given as bytes)
+    ext = os.path.splitext(name)[1].lower()
+    if not ext:
+        raise NotImplementedError("saving a picture as %r (Sage's .sobj files) is not available in Sagebrush: "
+                                  "give the file name an extension, such as .svg" % (name + ".sobj"))
+    return name, ext[1:]
+
+
 def save_figure(svg, filename, dpi=None, transparent=False):
     """Sage's Graphics.save: SVG, vector PDF, or PNG at dpi pixels per inch.
     Unknown extensions raise ValueError."""
-    if filename is None:
-        raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
-    name = filename if hasattr(filename, "write") else str(filename)
-    ext = name.rsplit(".", 1)[-1].lower() if isinstance(name, str) and "." in name else "svg"
-    if ext == "svg":
+    if hasattr(filename, "write"):
         return save_svg(svg, filename)
+    name, ext = save_name(filename)
+    if ext == "svg":
+        return save_svg(svg, name)
     if ext == "pdf":
         from _pdf import figure_pdf
         data = figure_pdf(svg, transparent)

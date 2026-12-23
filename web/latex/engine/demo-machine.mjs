@@ -9,6 +9,9 @@ import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern
 import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
+// (the formats LaTeX defines for headings' and items' numbers and items' labels, which the renderer fills in: markFormat)
+const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
+const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
 // instead of being dropped with E-UNDEF-CS
@@ -108,6 +111,9 @@ export function registerPackageCommands(spec) {
 //  registers commands (packageCommands) imports it first; with nothing registered, nothing reads it)
 let IMPLIED = null;
 export function setImplied(t) { IMPLIED = t; }
+// (only these counters need an expansion request retained for a lazy layout renderer)
+export const LAZY_RENDER_COUNTERS = new Set(["algorithm", "ALG@line", "ALC@line"]);
+
 export function impliedBy(kind, name, opts = "") {
   if (!IMPLIED) return [];
   const out = new Set((IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean));
@@ -136,7 +142,48 @@ const INPUT_NEST = 16;
 
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
+const CELL_ENDS = new Set(["\\", "tabularnewline", "cr", "crcr"]);
+// (commands whose argument is rows, and commands whose argument is one line of text: how many arguments come before it)
+const CELL_COMMANDS = new Map("substack shortstack makecell thead matrix pmatrix cases".split(" ").map((n) => [n, 0]));
+const BOX_COMMANDS = new Map([..."mbox makebox fbox framebox hbox text llap rlap clap".split(" ").map((n) => [n, 0]), ..."raisebox colorbox scalebox rotatebox sbox savebox".split(" ").map((n) => [n, 1]), ["fcolorbox", 2], ["resizebox", 2]]);
+// (what loads amsmath)
+const AMSMATH = "pkg:amsmath pkg:mathtools pkg:empheq cls:amsart cls:amsbook cls:amsproc cls:beamer cls:acmart".split(" ");
+// (an event that shows nothing: a space, a source line's start)
+const blank = (e) => e === SPACE_TOK || e?.k === "pos";
+// (a group that is part of a formula and ends with it at the latest: the formula, \left...\right, and \bgroup in it)
+const isMath = (g) => g?.kind === "math" || g?.kind === "left", inFormula = (g) => isMath(g) || !!g?.let;
+// (what ends with the cell, the environment or the argument around it: that, and any other \bgroup without its \egroup)
+const isOpen = (g) => isMath(g) || !!g?.named;
+const AT_TOK = mkChar(CAT.OTHER, 64), OPEN_TOK = mkChar(CAT.OTHER, 91), CLOSE_TOK = mkChar(CAT.OTHER, 93);
+const CELL_ENVS = /^(?:tabular[xy]?|longtable|array|smallmatrix|(?:align|gather)ed|alignedat|split|subarray|CD|(?:tabular|[pbBvV]?matrix|(?:d?r|d)?cases|(?:fl)?align|alignat|gather|multline|eqnarray)\*?)$/;
+// (how many arguments come before a table's columns: a width)
+const specAt = (g) => +/^tabular[*xy]/.test(g.env);
+// (a table's, whose cells are text)
+const TEXT_CELLS = /^(?:tabular|longtable$)/;
+// (environments that begin a paragraph or a display of their own: a formula left open before one ends there)
+const NOT_IN_MATH = /^(?:itemize|enumerate|description|center|quote|quotation|verse|flushleft|flushright|(?:figure|table|equation|align|alignat|flalign|gather|multline|eqnarray)\*?)$/;
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+// (one run's clock, TeX's: read once, so \time is the same everywhere in it, an incremental run's too: the pipeline's,
+//  which begins the document again when what it read has changed)
+let CLOCK = null;
+export const newClock = () => ({ at: new Date(), n: 0 });   // (n: how much of it was read, String(at)'s first letters: to the day, or the minute)
+export function setClock(c) { CLOCK = c; }
+export const clockMoved = (c) => String(new Date()).slice(0, c.n) !== String(c.at).slice(0, c.n);
+// (the classes that print today's date for a title without a \date; and those whose title block isn't \maketitle's, or
+//  has fields given once each: theirs are typeset where they are written)
+const NO_DATE = /^(?:ams(?:art|book|proc)|revtex.*|aastex.*|elsarticle|acmart|IEEEtran)$/, FIELDS_AT_ONCE = /^(?:aastex.*|elsarticle)$/;
+const DATE = { year: (d) => d.getFullYear(), month: (d) => d.getMonth() + 1, day: (d) => d.getDate(), time: (d) => d.getHours() * 60 + d.getMinutes() };
+const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
+// (one group alone: its inside; a token list's parts between its commas, not those inside a group)
+const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
+const commaParts = (l) => {
+  const items = [[]]; let d = 0;
+  for (const t of l) {
+    if (isB(t)) d++; else if (isE(t)) d--;
+    if (d === 0 && t === mkChar(CAT.OTHER, 44)) items.push([]); else items[items.length - 1].push(t);
+  }
+  return items;
+};
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
@@ -145,10 +192,237 @@ export class Machine extends CoreMachine {
     // (a counter the renderer numbers itself: its value here is stale, so \arabic of it is left for the renderer, said)
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
     this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
+    // (the same by register: \the of an alias or of \count n reaches the register, not the name)
+    this.rendererReg = (n) => { for (const c of RENDER_OWNED) if (!SECTIONS.has(c) && this.counterReg(c) === n) return true; return false; };
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
+    this.mathToks = new Map([["(", "open"], ["[", "open"], [")", "close"], ["]", "close"], ["par", "close"], ["arraybackslash", "rows"],
+      ..."centering raggedright raggedleft Centering RaggedRight RaggedLeft".split(" ").map((n) => [n, "lines"]), ..."left right middle".split(" ").map((n) => [n, n])].map(([n, k]) => [this.csTok(n), k]));
     this.installDemoPrimitives();
   }
-  emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
+  // nested table group; ordinary documents and ungrouped row commands emit no additional events.
+  columnCounter(n) {
+    if (!this.ev || this.groups.length < 3 || !this.getS("ccreg:" + n)) return;
+    let braces = 0;
+    for (let k = this.groups.length - 1; k >= 0; k--) {
+      const g = this.groups[k];
+      if (g.kind === "brace") braces++;
+      if (/^tabular(?:\*|x)?$/.test(g.env || "")) {
+        if (braces >= 2) {
+          const at = this.groups[this.groups.length - 1], seen = (this.columnCounterGroups ??= new WeakSet());
+          if (!seen.has(at)) { seen.add(at); this.mark({ k: "colcounter" }); }
+        }
+        return;
+      }
+    }
+  }
+  // (TeX's date registers: today's until the document sets them)
+  regGet(n) { this.columnCounter(n); return Object.hasOwn(DATE, n) && this.getS("r:" + n) === undefined ? this.clock(n) : super.regGet(n); }
+  clock(n) { const c = (CLOCK ??= newClock()); c.n = Math.max(c.n, n === "time" ? 21 : 15); return DATE[n](c.at); }
+  // (\year and the others set only where a number follows: siunitx's unit, \DeclareSIUnit\year{yr} and \SI{3}{\giga\year},
+  //  is an argument of a command that isn't run here)
+  step(t) {
+    if (isCs(t) && !this.lastNoexpand && Object.hasOwn(DATE, this.intern.name(t)) && this.mean(t)?.n === this.intern.name(t)) {
+      const u = this.skipSpacesX(), m = u !== null && isCs(u) && this.mean(u); if (u !== null) this.back(u);
+      if (!(m ? /^(?:count|(?:math)?chardef)$/.test(m.type) || m.name === "count" : /^[-=+0-9'"`]$/.test(this.toks2str(u === null ? [] : [u])))) { this.put(t); return; }
+    }
+    super.step(t);
+  }
+  // (a title's \title or \date, t: kept where it names \today, itself or through a macro, and typeset where the title is
+  //  printed, as LaTeX does, with the \today of then; true: kept, nothing to emit. beamer's furniture shows them before
+  //  any title page, so there it is typeset here too)
+  titleField(t, nm) {
+    const cls = this.getS("sb:cls") ?? "";
+    if (nm === "date") this.setS("sb:dated", 1, true);
+    if (FIELDS_AT_ONCE.test(cls) || (cls !== "beamer" && this.getS("sb:titled")) || !(this.saysToday ??= [...this.files.values()].some((x) => x.includes("\\today")))) return false;
+    const b = this.readOptRaw(), a = this.readArgRaw(), o = mkChar(CAT.OTHER, 91), c = mkChar(CAT.OTHER, 93);
+    const ts = [...(b ? [o, ...b, c] : []), mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)], late = this.namesToday(a, new Set()), k = "sb:late:" + nm;
+    if (late) { this.charge(ts.length); this.reserve(ts.length * 4); }
+    if (late || this.getS(k)) this.setS(k, meaning("data", { data: late ? ts : [] }), true);
+    if (late && cls !== "beamer") return true;
+    this.pushList(ts); return false;
+  }
+  namesToday(ts, seen) {
+    for (const t of ts) {
+      if (!isCs(t) || seen.has(t) || seen.size > 500) continue;
+      seen.add(t); const m = this.mean(t);
+      if (this.intern.name(t) === "today" || (m?.type === "xprim" && m.name === "today") || (/^l?macro$/.test(m?.type) && (this.namesToday(m.body, seen) || this.namesToday(m.dflt ?? [], seen)))) return true;
+    }
+    return false;
+  }
+  // (what \maketitle, or a \titlepage of beamer's, sets first: the fields kept for it, and today's date for a title
+  //  without one)
+  titleLate() {
+    const out = [], cls = this.getS("sb:cls") ?? "", put = (nm, ts) => out.push(this.csTok("sb@put@" + nm), ...ts);
+    for (const nm of ["title", "date"]) { const d = this.getS("sb:late:" + nm)?.data; if (d?.length && !(nm === "date" && /^(?:acmart|IEEEtran)$/.test(cls))) put(nm, d); }   // (those print no date)
+    if (!this.getS("sb:dated") && !NO_DATE.test(cls)) put("date", [mkChar(CAT.BGROUP, 123), this.csTok("today"), mkChar(CAT.EGROUP, 125)]);
+    return out;
+  }
+  regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
+  emit(t) { if (isCs(t)) { const nm = this.intern.name(t); if ((nm === "title" || nm === "date") && this.titleField(t, nm)) return; } this.put(t); }
+  // (a table's or an alignment's cell is a group too: ended, and the next begun, at an & and a \\ of its own; so is a
+  //  \substack's or a \shortstack's row, whose braces are the group here. \centering and the like make \\ a line of the
+  //  cell's own text, to the cell's end or \arraybackslash)
+  cellOf(t) {
+    let n = this.groups.length - 1, lines = false; while (isOpen(this.groups[n])) lines = this.groups[n--].lines || lines;   // (what is unclosed ends with its cell)
+    const g = this.groups[n], nm = this.nameOf(t);
+    if (g?.kind !== "cell" && g?.kind !== "brace") return null;
+    if (nm !== null ? !CELL_ENDS.has(nm) : catOf(t) !== CAT.ALIGN && !(g.env === "CD" && t === AT_TOK)) return null;
+    if (g.kind === "brace") return this.argOwner(g, CELL_COMMANDS) ? g : null;
+    return nm === "\\" && (lines || g.lines) ? null : g;
+  }
+  // (the group g ended and begun again: what \aftergroup kept in it is given back, to be read in the new one, as the box
+  //  or the cell around it in LaTeX; what is kept there again goes on after it)
+  reopen(g, next = false) {
+    const after = next ? [] : g.after; if (!next) g.after = [];
+    if (g.kind === "brace") { this.endGroup("brace", true); super.beginGroup("brace"); } else { this.endGroup(g.kind); this.beginGroup(g.kind); }
+    const h = this.top(); h.at = g.at; h.env = g.env; h.again = !next;
+    return after;
+  }
+  // (what stands before the braces g, its place, and how many of its arguments are between; looked for only so far back)
+  argsBefore(g) {
+    let i = g.at - 1, n = 0; const low = Math.max(0, i - 400);
+    const back = (open, close) => { let d = 0; for (; i >= low; i--) { const e = this.ev[i]; if (close(e)) d++; else if (open(e) && --d === 0) { i--; return true; } } return false; };
+    while (i >= low) {
+      const e = this.ev[i];
+      if (blank(e)) i--;
+      else if (e === CLOSE_TOK) { if (!back((x) => x === OPEN_TOK, (x) => x === CLOSE_TOK)) break; }
+      else if (e?.k === "c" && n < 2) { n++; if (!back((x) => x?.k === "o", (x) => x?.k === "c")) break; }
+      else return { e, i, n };
+    }
+    return { e: null, i: -1, n };
+  }
+  // (whether the braces g are the argument that counts of one of these commands, {name: how many arguments come before it})
+  argOwner(g, names) { const { e, n } = this.argsBefore(g); return names.get(this.nameOf(e)) === n; }
+  // (text on one line, \mbox's or an l, c or r column's: $$ there is an empty formula, not a display)
+  oneLine() {
+    for (let k = this.groups.length - 1; k >= 0; k--) {
+      const g = this.groups[k];
+      if (g.kind === "brace") { const { e, n } = this.argsBefore(g), nm = this.nameOf(e); if (BOX_COMMANDS.get(nm) === n) return true; if (nm === "parbox" && n === 1) return false; }
+      else if (g.kind === "cell") {
+        if (!TEXT_CELLS.test(g.env)) return false;
+        let d = 0, spec = "", n = specAt(g);
+        for (let i = g.at, end = Math.min(this.ev.length, i + 400); i < end; i++) { const e = this.ev[i]; if (e?.k === "o") { if (d++ === 0) spec = ""; } else if (e?.k === "c") { if (--d === 0 && n-- === 0) break; } else if (d === 1 && typeof e === "number" && !isCs(e)) spec += String.fromCodePoint(codeOf(e)); }
+        return /^[lcr|\s@!<>]*$/.test(spec);
+      } else if (g.kind !== "semi") return false;
+    }
+    return false;
+  }
+  // (nothing in this row yet: spaces, rules and the row end's own [length] since the one before)
+  atRowStart() {
+    for (let i = this.ev.length - 1, low = Math.max(0, i - 60); i >= low; i--) {
+      const e = this.ev[i], nm = this.nameOf(e);
+      if (CELL_ENDS.has(nm)) return true;
+      if (blank(e) || /^(?:hline|(?:top|mid|bottom)rule)$/.test(nm)) continue;
+      if (e !== CLOSE_TOK) return false;
+      while (i > low && this.ev[i] !== OPEN_TOK) i--;
+      while (blank(this.ev[i - 1])) i--;
+      return CELL_ENDS.has(this.nameOf(this.ev[i - 1]));
+    }
+    return false;
+  }
+  // (a token of the text: it ends or begins a formula, a cell)
+  put(t) {
+    const g = isCs(t) || t === AT_TOK || catOf(t) === CAT.ALIGN ? this.cellOf(t) : null;
+    if (g) {
+      this.endMath();
+      if (g.after.length && !g.again) { this.pushList(this.reopen(g).concat([t])); return; }
+      this.reopen(g, true);
+      const nm = this.nameOf(t);
+      if (nm === "cr" || nm === "crcr") {   // (\crcr after a row's end is nothing)
+        if (nm === "crcr" && this.atRowStart()) return;
+        this.crEnd = true; t = this.csTok(TEXT_CELLS.test(g.env) ? "tabularnewline" : "cr");
+      }
+    }
+    else if (this.crEnd && t !== SPACE_TOK) { this.crEnd = false; if (t === OPEN_TOK) this.emitTok(this.csTok("relax")); }   // (\cr takes no [length]: this is the cell's text)
+    let math = isCs(t) ? this.mathToks.get(t) : catOf(t) === CAT.MATH ? "$" : undefined;
+    if (math === "lines" || math === "rows") { let n = this.groups.length - 1; while (this.groups[n]?.kind === "math") n--; const g = this.groups[n]; if (g?.kind === "cell" || g?.named) g.lines = math === "lines"; math = undefined; }
+    const delim = this.delim; if (t !== SPACE_TOK && t !== this.csTok("relax")) this.delim = null;
+    if (/^(?:left|right|middle)$/.test(math)) { this.emitTok(t); if (math === "left") this.beginGroup("left"); else this.delim = math; return; }
+    // (\char`$ is the character, as \char`\$)
+    if (math === "$" && this.ev[this.ev.length - 1] === mkChar(CAT.OTHER, 96) && this.ev[this.ev.length - 2] === this.csTok("char")) { t = this.csTok("$"); math = undefined; }
+    if (math) this.mathTok(math, t);
+    this.emitTok(t);
+    if (this.mathPos === -1) this.mathPos = this.ev.length;
+    // (\right and its delimiter end the group \left began, \middle's begin another: what \aftergroup kept comes after it)
+    if (delim && this.delim === null) { const g = this.top(); if (g?.kind === "left") { this.endGroup("left"); if (delim === "middle") this.beginGroup("left"); } }
+  }
+  top() { return this.groups[this.groups.length - 1]; }
+  nameOf(e) { return typeof e === "number" && isCs(e) ? this.intern.name(e) : null; }   // (an event's command name, else null)
+  endMath(is = inFormula) { while (is(this.top())) this.endPart(); }
+  // (the last group, part of a formula, ended where the source doesn't)
+  endPart() { const g = this.top(); this.endGroup(g.kind, false, g.named); }
+  // (a formula is a group: from $, $$, \( or \[ to its end; a paragraph's end ends an unclosed one. As in TeX, a $ whose
+  //  next token is a $ begins a display, and the $ after a display's end belongs to that end: the group ends with it)
+  mathTok(k, t) {
+    const pair = this.mathPos === this.ev.length || this.mathPair, ends = this.mathPair === "end";   // (the second $ of $$)
+    this.mathPos = null; this.mathPair = false;
+    if (k === "$" && pair) { if (ends) this.endGroup("math"); return; }
+    if (k === "open" && inFormula(this.top())) return;
+    while (inFormula(this.top()) && this.top().kind !== "math") this.endPart();   // (a \left without its \right)
+    const top = this.top();
+    if (top?.kind === "math") {
+      if (k === "$" && top.display) { if (this.nextIsDollar()) { this.mathPair = "end"; return; } this.mathPos = -1; }
+      // (amsmath's \] ends an environment too: what \aftergroup kept is read, and undone, in that)
+      const after = k === "close" && top.ams ? top.after.splice(0) : [];
+      this.endGroup("math");
+      if (after.length) { this.beginGroup("semi"); this.pushList(after.concat([this.csTok("sb@endsemi")])); }
+    } else if (k === "$" && this.nextIsDollar()) { this.mathPair = true; if (!this.oneLine()) { this.beginGroup("math"); this.top().display = true; } }
+    else if (k === "$" || k === "open") { this.beginGroup("math"); if (t === this.csTok("[")) this.top().ams = AMSMATH.some((x) => this.getS("ld:" + x)); }
+  }
+  // (looked at in place, never read and put back: \verb and the like after a $ read their text from the file's line)
+  nextIsDollar() {
+    const is = (t) => { if (isCs(t)) { const m = this.mean(t); if (m?.type !== "char") return false; t = m.tok; } return catOf(t) === CAT.MATH; };
+    let k = this.stack.length - 1; while (k >= 0 && this.stack[k].kind !== "file" && this.stack[k].i >= this.stack[k].toks.length) k--;
+    const f = this.stack[k]; if (!f) return false;
+    if (f.kind !== "file") return is(f.toks[f.i]);
+    let L = f.line, i = f.li, pos = f.pos, skip = f.st === 2;   // (skip: after a name, spaces and the line's end are nothing)
+    for (let n = 0; n < 64; ) {
+      if (L === null) {
+        if (pos >= f.text.length || f.endinput) return false;
+        let e = f.text.indexOf("\n", pos); if (e < 0) e = f.text.length;
+        L = f.text.slice(pos, e); pos = e + 1; i = 0; while (L[i] === " " || L[i] === "\t") i++;
+        n++; skip = false;
+      }
+      if (i >= L.length) { if (!skip) return false; L = null; continue; }
+      const c = L.codePointAt(i), cat = this.cat(c);
+      if (cat === CAT.MATH) return true;
+      if (cat === CAT.COMMENT || (cat === CAT.EOL && skip)) { L = null; continue; }
+      if (cat === CAT.SPACE && skip) { i++; continue; }
+      if (cat !== CAT.ESC) return false;
+      let j = i + 1; while (j < L.length && this.cat(L.codePointAt(j)) === CAT.LETTER) j++;
+      return is(this.csTok(L.slice(i + 1, Math.max(j, i + 2))));
+    }
+    return false;
+  }
+  // (a table's column specification keeps the names \bgroup and \egroup, for the renderer: >{\bgroup\bfseries}l<{\egroup}
+  //  is a group begun in one insertion and ended in the other)
+  inColumnSpec() {
+    for (let k = this.groups.length - 1; k > 0 && this.groups[k].kind === "brace"; k--) {
+      const g = this.groups[k], up = this.groups[k - 1], { e, i, n } = this.argsBefore(g);
+      if (up.kind === "cell" && i === up.at - 1) return n === specAt(up);
+      if (this.nameOf(e) === "multicolumn") return n === 1;
+    }
+    return false;
+  }
+  // (whether the group is text: a box's, \hbox to 3cm's too, or an environment's)
+  boxText(g) {
+    if (g.kind !== "brace") return /^(?:minipage|tab|long)/.test(g.env);
+    let { e, i } = this.argsBefore(g);
+    for (let k = 0; k < 24 && typeof e === "number" && !isCs(e); k++) e = this.ev[--i];
+    const nm = this.nameOf(e); return BOX_COMMANDS.has(nm) || /^(?:v(?:box|top|center)|intertext|parbox|text(?!style).*)$/.test(nm);
+  }
+  stepChar(t) {
+    const c = catOf(t);
+    if (c !== CAT.BGROUP && c !== CAT.EGROUP) return super.stepChar(t);
+    if (this.inColumnSpec()) return this.emit(this.csTok(c === CAT.BGROUP ? "bgroup" : "egroup"));
+    if (c === CAT.EGROUP) return this.endGroup("brace", false, true);
+    super.stepChar(t);
+    // (in a formula it ends with the formula, unless it is, or is in, a box's text)
+    const g = this.top(); if (this.boxText(g)) return; g.named = true;
+    for (const x of this.groups) g.let = x.kind === "math" || (g.let && !this.boxText(x));
+  }
+  emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
   loadOwner(kind, name, opts = "") {
@@ -254,9 +528,81 @@ export class Machine extends CoreMachine {
     t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
     return /[\\{}]/.test(t) ? String(val(name)) : t;
   }
+  // (the document's own format for a heading's or an item's number, or an item's label (\renewcommand\thesection
+  //  {\Roman{section}}, \labelenumi{(\alph{enumi})}): its text passed to the renderer, which numbers headings and items
+  //  and fills it in, in reading order, so a definition in a group ends with it; only when the definition changed
+  //  (\providecommand of one that exists doesn't); a format with arguments is passed as none, LaTeX's own then)
+  markFormat(name, before) {
+    if (!FORMAT_NAMES.test(name)) return;
+    const d = this.getS("m:" + name); if (d === before) return;
+    const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+    this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
+  }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
-  beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
-  endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
+  beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") { this.top().at = this.ev.length; this.mark({ k: "o" }); } }
+  // (a } or \egroup too many, which TeX goes on without: no brace is open, or the last group is \begingroup's. In a
+  //  command's argument the } is that argument's end, whatever was left open in it)
+  extraBrace(byName) {
+    const past = (g) => (byName ? isMath : inFormula)(g);
+    let n = this.groups.length - 1, open = false; while (past(this.groups[n])) open = this.groups[n--].named || open;
+    if (this.groups[n]?.kind === "brace") return false;
+    if (open) { this.endGroup("brace", false, true); return true; }   // (a } that can only be the \bgroup's)
+    // (the braces open so far, counted on from where the last call stopped)
+    let b = this.openBraces; if (b?.ev !== this.ev || b.i > this.ev.length) b = this.openBraces = { ev: this.ev, i: 0, d: 0 };
+    for (; b.i < this.ev.length; b.i++) { const k = this.ev[b.i]?.k; if (k === "o") b.d++; else if (k === "c") b.d--; }
+    let extra = b.d <= 0;
+    if (!extra && this.groups[n]?.kind === "semi") {
+      while (n >= 0 && this.groups[n].kind !== "brace") n--;
+      const e = this.ev[this.groups[n]?.at - 1]; extra = n >= 0 && this.nameOf(e) === null && e?.k !== "c" && e !== CLOSE_TOK;
+    }
+    if (extra) this.d("E-EXTRA-ENDGROUP");
+    return extra;
+  }
+  // (a conditional in the document's body on a name the preview gives no meaning to (\ifdefined\item, \ifx\pdfoutput
+  //  \undefined): LaTeX may take the other branch. Inside it, no \end is compared; at its \fi, if the branch taken left
+  //  the environments open other than it found them, or the branch skipped has \begin's and \end's that don't pair, no
+  //  \end is compared from there on. One that leaves them as they were (\ifdefined\showsolutions Answer.\fi, or a whole
+  //  environment in a branch) changes nothing after it (#19368's review). unsureAt: the depth of the outermost such
+  //  conditional while it is open; unsureEnv, the environments open at its start; unsureSkip, the skipped \begin's less
+  //  \end's)
+  envDepth() { let n = 0; for (const g of this.groups) if (g.kind === "env") n++; return n; }
+  condUnsure() { if (this.inBody && this.unsureAt === undefined) { this.unsureAt = this.conds.length; this.unsureEnv = this.envDepth(); this.unsureSkip = 0; } }
+  condPopped() {
+    if (this.unsureAt === undefined || this.conds.length > this.unsureAt) return;
+    if (this.envDepth() !== this.unsureEnv || this.unsureSkip !== 0) this.envUnsure();
+    this.unsureAt = undefined;
+  }
+  inUnsure() { return this.unsureAt !== undefined && this.conds.length > this.unsureAt; }
+  envUnsure() { if (!this.getS("sb:envoff")) this.setS("sb:envoff", 1, true); }
+  skipSaw(t) { if (this.inUnsure()) { const n = this.intern.name(t); if (n === "begin") this.unsureSkip++; else if (n === "end") this.unsureSkip--; } }
+  // (an environment's group closed by a brace, or a brace group by an \end: the preview's groups no longer follow
+  //  LaTeX's (a verbatim argument it reads as code, \jverb{\begin{frame}}; beamer's \only<1>{\begin{x}}), so from here
+  //  on an \end is not compared with the open environment (#19368): kept in the state, so a checkpoint carries it)
+  // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
+  //  before it, marked for the renderer, null being LaTeX's own. A formula not closed ends with the group around it)
+  endGroup(kind, row = false, byName = false) {   // (row: a \substack's row, not its braces; byName: \egroup, not })
+    if (kind === "brace" && !row && this.inBody && this.extraBrace(byName)) return;
+    if (kind !== "math" && kind !== "left") while ((byName ? isMath : kind === "brace" ? inFormula : isOpen)(this.top()) && !row) this.endPart();
+    // (the last row of a \shortstack: what \aftergroup kept is read in it)
+    const g = this.top();
+    if (kind === "brace" && !row && g?.after.length && !g.again && this.argOwner(g, CELL_COMMANDS)) { this.pushList(this.reopen(g).concat([mkChar(CAT.EGROUP, 125)])); return; }
+    const changed = this.top()?.saved.size > 0;
+    const before = changed && FORMAT_LIST.map((n) => this.getS("m:" + n));
+    if (kind === "brace" && !row) this.mark({ k: "c" });
+    if (g && g.kind !== kind && (kind === "env" || g.kind === "env") && !this.getS("sb:envoff")) this.setS("sb:envoff", 1, true);
+    super.endGroup(kind);
+    if (!changed) return;
+    // (the format macros' own meanings compared, so whatever TeX keeps or restores at the group's end (a local
+    //  \renewcommand undone, a \global\let kept) the renderer's format follows)
+    FORMAT_LIST.forEach((n, i) => {
+      const d = this.getS("m:" + n); if (d === before[i]) return;
+      // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
+      //  for it (\theenumii is \alph in LaTeX))
+      const base = this.getS("fmtbase:" + n), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
+      const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+      this.mark({ k: "fmt", name: n, tpl: !isBase && plain ? this.toks2str(d.body) : null });
+    });
+  }
   finishUnit(nextIndex) {
     super.finishUnit(nextIndex);
     this.units[this.units.length - 1].ev = this.ev;
@@ -267,7 +613,7 @@ export class Machine extends CoreMachine {
   //  unless a line at or after it is marked, so the highest line marked is that of the highest offset counted. Not the
   //  outer reader's place: after the main file read itself, that is behind lines already marked (the correctness review POS-A4-1))
   restore(ck, files, delta = 0) {
-    super.restore(ck, files, delta); this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
+    super.restore(ck, files, delta); this.unsureAt = undefined; this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
     this.akH = this.srcSeen.get(this.mainPath); this.rt = 0; this.dd = 0;
     const seen = this.srcSeen.get(this.mainPath), text = files.get(this.mainPath);
     this.posFrontier = seen === undefined || typeof text !== "string" ? -1 : seen <= 0 ? 0 : text.lastIndexOf("\n", seen - 1) + 1;
@@ -331,6 +677,8 @@ export class Machine extends CoreMachine {
         if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" });
         else { read.add(k); st.urlBefore = URL_NAMES.map((nm) => this.getS("m:" + nm)); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
       }
+      // (its file read: its \AtEndOfPackage code, once; what that code adds with \AtEndOfPackage isn't run, as in LaTeX)
+      if (st.atEnd) { const l = st.atEnd; st.atEnd = null; this.pushList(l.concat([this.csTok("sb@nextpkg")])); return; }
       // (its file read (or none): its registered commands now)
       // (a \url or \href its file defined: the package's, for a later package to replace)
       if (st.urlBefore) URL_NAMES.forEach((nm, i) => { if (this.getS("m:" + nm) !== st.urlBefore[i]) (this.styUrl ??= new Set()).add(nm); });
@@ -338,6 +686,30 @@ export class Machine extends CoreMachine {
     }
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
+  }
+  // (a token list expanded, as \edef does)
+  expanded(l) { if (!l.some(isCs)) return l; this.pushList([mkChar(CAT.BGROUP, 123)].concat(l, [mkChar(CAT.EGROUP, 125)])); return this.readGroupExpanded(); }
+  // (an option list's options, each its tokens, as LaTeX reads them: the spaces typed between dropped, a group after one,
+  //  or alone between two, without its braces; only then macros expanded, so a space from a macro stays. In an optional
+  //  argument that is one group, the group's inside)
+  optList(l, bracket = false) {
+    if (!l) return [];
+    const out = [], todo = [...(bracket ? strip(l) : l)].reverse();
+    this.charge(todo.length);
+    let part = [], sp = false;
+    const flush = () => { for (const x of strip(part)) out.push(x); part = []; };
+    while (todo.length) {
+      const t = todo.pop();
+      if (t === SPACE_TOK) { flush(); sp = true; continue; }
+      if (!isB(t)) part.push(t);
+      else {
+        const g = [t]; for (let d = 1; d && todo.length;) { const x = todo.pop(); g.push(x); if (isB(x)) d++; else if (isE(x)) d--; }
+        if (sp) { this.charge(g.length); for (let k = g.length - 2; k > 0; k--) todo.push(g[k]); } else for (const x of g) part.push(x);
+      }
+      sp = false;
+    }
+    flush();
+    return commaParts(this.expanded(out)).filter((o) => o.length);
   }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
@@ -422,10 +794,11 @@ export class Machine extends CoreMachine {
     const put = (o) => (isCodeEnv(env) ? this.item(o, ap) : this.mark(o));
     if (!f || f.kind !== "file") { this.d("E-VERBATIM-IN-ARG"); put({ k: "verbenv", env, text: "", inarg: true }); return; }
     const esc = env.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp("\\\\end\\s*\\{" + esc + "\\}", "g");
     const restStart = f.line === null ? f.pos : f.lineStart + f.li;   // absolute offset of the rest of the current line
-    re.lastIndex = restStart;
-    const m = re.exec(f.text);
+    // (LaTeX ends it only at "\end{env}" exactly: "\end {verbatim}" inside is text (#19368's review); the spaced form
+    //  only when no exact one follows)
+    let m = null;
+    for (const re of [new RegExp("\\\\end\\{" + esc + "\\}", "g"), new RegExp("\\\\end\\s*\\{" + esc + "\\}", "g")]) { re.lastIndex = restStart; m = re.exec(f.text); if (m) break; }
     let text;
     let unterminated = false, truncated = false;
     if (!m) { this.d("E-UNTERMINATED-VERBATIM"); text = f.text.slice(restStart); f.pos = f.text.length; f.line = null; unterminated = true; }
@@ -517,7 +890,8 @@ export class Machine extends CoreMachine {
     const isVerb = (env) => VERBATIM.has(env);
     // \begin / \end: the core's behaviour, plus markers (the name is read here, then pushed back for the core)
     P.prim("begin", function (t) {
-      const ap = this.placeOf(), env = this.readArgString();
+      // (the name as written, spaces kept: LaTeX's \@currenvir, which an \end is compared with)
+      const ap = this.placeOf(), raw = this.toks2str(this.readArgShortRaw()), env = raw.trim();
       // verbatim: exactly the core's branch (its reader must be the file on top of the stack, not a pushed list)
       if (isVerb(env) && !(MAGMA_ENVS.has(env) && this.getS("m:" + env) !== undefined)) { this.charge(env.length); this.skipVerbatim(env, ap); return; }
       if (env === "document") {
@@ -526,11 +900,32 @@ export class Machine extends CoreMachine {
         if (this.getS("m:magma") !== ourMagma) this.mark({ k: "own", name: "magma" });
         for (const e of MAGMA_ENVS) if (this.getS("m:" + e) !== undefined) this.mark({ k: "own", name: e });
       }
-      else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
+      if (NOT_IN_MATH.test(env)) this.endMath();
+      if (env !== "document") this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
-      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
+      // (its name as written, and where it began, for an \end that doesn't match it: the main file's line, read now, as a
+      //  marker in the events, so a run that reuses them moves it with the text, as the "pos" markers (pipeline.mjs); in
+      //  an \input file, none)
+      if (env !== "document") {
+        let f; for (let i = this.stack.length - 1; i >= 0 && !f; i--) if (this.stack[i].kind === "file") f = this.stack[i];
+        const g = this.groups[this.groups.length - 1];
+        if (g?.env === env) { g.raw = raw; if (f?.path === this.mainPath) { g.bm = { k: "bpos", at: f.line === null ? f.pos : f.lineStart ?? 0, ep: POS_EPOCH }; this.mark(g.bm); } }
+      }
+      if (CELL_ENVS.test(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
+      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
+        // (beamer's \titlepage prints the date too; elsewhere the name is only an environment's)
+        if (this.getS("sb:cls") === "beamer" && this.getS("m:titlepage") === undefined) this.letTo(this.csTok("titlepage"), this.csTok("sb@titlepage"), true); }
     });
+    // (\today, as LaTeX's: from \month, \day and \year)
+    P.xprim("today", function () { const [y, m, d] = ["year", "month", "day"].map((n) => this.regGet(n)); this.pushList(this.str2toks((m > 0 && m < 13 ? new Date(0, m, 0).toLocaleString("en-US", { month: "long" }) : "") + " " + d + ", " + y)); });
+    for (const nm of ["title", "date"]) P.prim("sb@put@" + nm, function () { this.put(this.csTok(nm)); });
+    for (const [nm, cs] of [["maketitle", "maketitle"], ["sb@titlepage", "titlepage"]]) {
+      P.prim("sb@now@" + cs, function () { this.emit(this.csTok(cs)); });
+      // (LaTeX's \maketitle prints its title once; one in the preamble is an argument of a command that isn't run, a \patchcmd's)
+      P.prim(nm, function () { if (!this.getS("sb:indoc")) { this.put(this.csTok(cs)); return; } const again = this.getS("sb:titled") && this.getS("sb:cls") !== "beamer"; this.setS("sb:titled", 1, true); this.pushList([...(again ? [] : this.titleLate()), this.csTok("sb@now@" + cs)]); });
+    }
+    for (const n of Object.keys(DATE)) P.A = P.A.set("m:" + n, meaning("count", { n }));
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
     // (as doc's \AtBeginDocument{\MakeShortVerb{\|}}: run at once, "|" was \verb in the preamble that follows, #622);
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and
@@ -546,9 +941,27 @@ export class Machine extends CoreMachine {
       this.defineMacro("sb@bdhook", meaning("macro", { pre: [], delims: [], body: old.concat(a), long: true, prot: false }), true);
     });
     P.prim("end", function (t) {
-      const env = this.readArgString();
+      const raw = this.toks2str(this.readArgShortRaw()), env = raw.trim();
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
+      // (the last cell; closed by another environment's name too, a mistake the text goes on after, but not by a user's
+      //  environment, whose end code closes the table itself)
+      if (env !== "document" && this.getS("m:end" + env) === undefined) this.endMath(isOpen);
+      { const gs = this.groups, n = gs.length, g = gs[n - 1];
+        if (g?.kind === "cell" && env !== "document" && (gs[n - 2]?.env === env || this.getS("m:end" + env) === undefined)) {
+          if (g.after.length && !g.again) { const after = this.reopen(g); this.pushArg(raw); this.back(t); this.pushList(after); return; }
+          this.endGroup("cell");
+        } }
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
+      // (an \end that isn't the open environment's, or \end{document} with one still open: LaTeX stops with
+      //  "\begin{itemize} on input line 3 ended by \end{itemise}", so check says it (#19368). Only an environment's own
+      //  group on top is compared, as LaTeX compares \@currenvir, by the names as written; a user environment's \end runs
+      //  its end code first, so that one is not compared here. At \end{document}, each environment still open, under any
+      //  \begingroup or brace group)
+      const open = (g) => g?.kind === "env" && g.env !== "document";
+      const say = (g, end) => this.mark({ k: "err", code: "envend", name: g.raw ?? g.env, text: end, ...(g.bm ? { bm: g.bm } : {}) });
+      if (this.getS("sb:envoff") || this.inUnsure()) { /* (the groups no longer LaTeX's, or a branch LaTeX may not take: nothing compared) */ }
+      else if (env === "document") { for (let i = this.groups.length - 1; i >= 0 && this.groups[i].env !== "document"; i--) if (open(this.groups[i])) say(this.groups[i], "document"); }
+      else if (this.getS("m:end" + env) === undefined) { const g = this.groups[this.groups.length - 1]; if (open(g) && (g.raw ?? g.env) !== raw) say(g, raw); }
       this.pushArg(env);
       coreEnd.call(this, t);
     });
@@ -566,20 +979,20 @@ export class Machine extends CoreMachine {
     // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an
     // environment's command: there, nothing)
     P.prim("sb@column", function (t) {
-      const top = this.groups[this.groups.length - 1];
+      this.endMath(); const top = this.top();
       if (top?.env === "column") return;
       if (top?.kind === "sbcol") this.endGroup("sbcol");
       this.emit(t);
       if (this.groups[this.groups.length - 1]?.env === "columns") this.beginGroup("sbcol");
     });
     // a user environment's end: the end macro's output comes first, then the marker
-    P.prim("sb@endgroup", function () { const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
+    P.prim("sb@endgroup", function () { this.endMath(); const g = this.top(); this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)
     P.prim("documentclass", function (t) {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
       //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
       //  [authoryear], and it doesn't load natbib at all with [nonatbib])
@@ -588,7 +1001,13 @@ export class Machine extends CoreMachine {
         const off = (cls === "acmart" && lastClassOpt(co, "natbib") === "false") || (cls === "elsarticle" && lastClassOpt(co, "nonatbib") !== null);
         // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
-        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
+        // (aastex and elsarticle's [authoryear] cite natbib's authors and years, as pdflatex's "(Jones et al. 1990)" shows:
+        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before)
+        if (!off) {
+          this.setS("sb:natbib", "1", true);
+          if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") });
+          else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: pass.join(",") });
+        }
       }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
@@ -619,6 +1038,10 @@ export class Machine extends CoreMachine {
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+      // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
+      //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
+      const none = meaning("data", { data: "none" });
+      for (const n of FORMAT_LIST) this.setS("fmtbase:" + n, this.getS("m:" + n) ?? none, true);
     });
     // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
     // the document's \the was; then on to the renderer
@@ -626,6 +1049,9 @@ export class Machine extends CoreMachine {
       const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
       if (r >= 0) this.regSet(r, 0, true);
       this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
+      // (and its format, the renderer's, marked: a group's end after it compares with this global meaning, so gives \Alph
+      //  back, not the document's format from before \appendix; beamer's appendix keeps its numbers)
+      if (this.getS("sb:cls") !== "beamer") this.mark({ k: "fmt", name: "the" + c, tpl: "\\Alph{" + c + "}" });
       this.emit(t);
     });
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
@@ -645,11 +1071,21 @@ export class Machine extends CoreMachine {
         this.mark({ k: "geom", opt: opt ? this.toks2str(opt) : "" });
         this.defineMacro("geometry", meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@geometry")], long: false, prot: false }), true);
       }
+      // (amsthm loaded: its theorem heads end with a period. By name, through a macro's text (\usepackage{\thmpkg}), or as
+      //  ntheorem's [amsthm] option)
+      {
+        const one = names.trim(), mm = /^\\([A-Za-z@]+)$/.exec(one), md = mm ? this.getS("m:" + mm[1]) : null;
+        const shown = md && ((md.type === "macro" && !md.delims.length) || (md.type === "lmacro" && md.n === 0)) ? this.toks2str(md.body) : names;
+        const ns = shown.split(",").map((x) => x.trim()), os = (opt ? this.toks2str(opt) : "").split(",").map((x) => x.trim());
+        if (ns.includes("amsthm") || (ns.includes("ntheorem") && os.includes("amsthm"))) this.mark({ k: "amsthm" });
+      }
       // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
       const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [], keyOf = {};
+      // (xspace's \xspace, the core's \sb@xspace, defined by the package, never over a document's own)
+      if (list.includes("xspace") && this.getS("m:xspace") === undefined) this.setS("m:xspace", this.getS("m:sb@xspace"), true);
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -659,7 +1095,7 @@ export class Machine extends CoreMachine {
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
         if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
       }
-      this.mark({ k: "pkg", names: list, where });
+      this.mark({ k: "pkg", names: list, where, opt: opt ? this.toks2str(opt) : "" });
       // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
       //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
       this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);
@@ -669,7 +1105,7 @@ export class Machine extends CoreMachine {
       //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
       const steps = list.map((n) => ({ name: n, key: keyOf[n], url: urlOwners(URL_PACKAGES, n) }));
       if (!reads.length) for (const st of steps) this.ownPkg(st);
-      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64), opts: this.optList(opt, true) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
     // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
@@ -686,16 +1122,71 @@ export class Machine extends CoreMachine {
     P.prim("@setfontsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
     P.prim("@setsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
     P.prim("usepackage", usePkg(coreUse));
-    // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
-    //  each takes its arguments and does nothing)
-    const star = (m) => { const t = m.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42) && t !== null) m.back(t); };
+    // (a package file's own declarations, read in the document's own packages above: each takes its arguments; its
+    //  options, below)
+    // (ulem's \newcommand\hl{\bgroup\markoverwith{...}\ULon}: \ULon{text} ends the group)
+    P.prim("markoverwith", function () { this.readArgRaw(); });
+    P.prim("ULon", function () { const a = this.readArgRaw(); this.pushList([this.csTok("uline"), mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125), this.csTok("egroup")]); });
     P.prim("ProvidesPackage", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("ProvidesFile", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
-    P.prim("DeclareOption", function () { const t = this.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42)) { if (t !== null) this.back(t); this.readArgRaw(); } this.readArgRaw(); });
-    P.prim("ExecuteOptions", function () { this.readArgRaw(); });
-    P.prim("PassOptionsToPackage", function () { this.readArgRaw(); this.readArgRaw(); });
-    P.prim("ProcessOptions", function () { star(this); });
+    // (its options, as pdflatex runs them: \ProcessOptions, those declared, in that order, that its \usepackage gives it,
+    //  or a \PassOptionsToPackage, or the class was given; then \DeclareOption*'s code for each other one of its own.
+    //  Starred: the class's it declares, then its own but those, each as it comes. One at a time, so an option's code can
+    //  declare another; a declared one's code is gone once it has run, \DeclareOption*'s stays)
+    const frame = (m) => { const fr = m.pkgFrames?.at(-1), st = fr?.steps[0]; if (st) { st.decl ??= new Map(); st.names ??= []; st.opts = fr.opts; } return st; };
+    const opts = (m, k) => m.getS("opt:" + k)?.data ?? [];
+    const setCur = (m, l) => m.defineMacro("CurrentOption", meaning("macro", { pre: [], delims: [], body: l, long: false, prot: false }), false);
+    // (it: gives {o, code} at each turn; \CurrentOption is o while its code runs, and after them all what it was before)
+    const runOpts = (m, it, end) => { (m.optRuns ??= []).push({ it, end, was: end ? [] : m.mean(m.csTok("CurrentOption"))?.body ?? [] }); m.pushList([m.csTok("sb@nextopt")]); };
+    P.prim("sb@nextopt", function () {
+      const run = this.optRuns?.at(-1); if (!run) return;
+      const { value: x, done } = run.it.next();
+      if (done) { this.optRuns.pop(); setCur(this, run.was); run.end?.(); return; }
+      this.charge(x.o.length + 1); setCur(this, x.o); this.pushList(x.code.concat([this.csTok("sb@nextopt")]));
+    });
+    P.A = P.A.set("m:CurrentOption", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }));
+    P.prim("DeclareOption", function () {
+      const t = this.skipSpacesRaw(), any = t === mkChar(CAT.OTHER, 42); if (!any && t !== null) this.back(t);
+      const o = any ? null : this.expanded(this.readArgRaw()), code = this.readArgRaw(), fr = frame(this);
+      if (any) { if (fr) fr.other = code; } else if (fr) { const k = this.toks2str(o); fr.names.push(k); fr.decl.set(k, { o, code }); }
+    });
+    P.prim("ExecuteOptions", function () {
+      const l = this.optList(this.readArgRaw()), fr = frame(this), m = this;
+      if (fr) runOpts(this, (function* () { for (const x of l) { const o = strip(x), d = fr.decl.get(m.toks2str(o)); if (d?.code) yield { o, code: d.code }; } })());
+    });
+    P.prim("PassOptionsToPackage", function () {
+      const l = this.optList(this.readArgRaw()), to = this.toks2str(this.expanded(this.readArgRaw())), k = "pkg:" + to, was = opts(this, k);
+      // (lazy renderers can decline unsupported settings from the commands actually expanded, including inputs)
+      this.mark({ k: "pkgopt", names: to.split(",").map((n) => n.trim()), opt: l.map((o) => this.toks2str(o)).join(",") });
+      this.charge(was.length + 1); this.setS("opt:" + k, meaning("data", { data: was.concat(l) }), true);
+    });
+    // (outside a package file, nothing; one list, bounded as \AtBeginDocument's)
+    P.prim("AtEndOfPackage", function () {
+      const a = this.readArgRaw(), st = this.pkgFrames?.at(-1)?.steps[0]; if (!st || st.atEnd === null) return;
+      const n = (st.atEnd?.length ?? 0) + a.length;
+      if (n > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      this.charge(n); this.reserve(n * 4); st.atEnd = (st.atEnd ?? []).concat(a);
+    });
+    P.prim("PassOptionsToClass", function () { this.readArgRaw(); this.readArgRaw(); });
+    P.prim("OptionNotUsed", function () {});
+    P.prim("ProcessOptions", function () {
+      const t = this.skipSpacesRaw(), given = t === mkChar(CAT.OTHER, 42); if (!given && t !== null) this.back(t);
+      const fr = frame(this), m = this; if (!fr) return;
+      const keyed = (l) => l.map((x) => { const o = strip(x), k = m.toks2str(o); return { o, k, raw: o === x ? k : null }; }), cls = keyed(opts(this, "cls")), own = keyed(opts(this, "pkg:" + fr.name).concat(fr.opts));
+      const names = [...fr.names]; this.charge(cls.length + own.length + names.length);
+      // (one's code run, then gone, a new one it gave itself too: a later option can declare it again)
+      const once = function* (k, o) { const d = fr.decl.get(k); if (d?.code) { yield { o: o ?? d.o, code: d.code }; fr.decl.get(k).code = []; } };
+      runOpts(this, (function* () {
+        if (given) for (const x of cls) yield* once(x.k, x.o);
+        else {
+          const asked = new Set([...cls, ...own].map((x) => x.raw));   // (one in braces, {a}, isn't seen here but below, as in LaTeX)
+          for (const k of names) if (asked.has(k)) yield* once(k);
+        }
+        // (one an earlier \ProcessOptions was through with: an unknown one, starred only)
+        for (const x of own) { const d = fr.decl.get(x.k), code = d ? d.code ?? (given && fr.other) : fr.other; if (code) yield { o: x.o, code }; }
+      })(), () => { for (const d of fr.decl.values()) d.code = null; });
+    });
     P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
     P.prim("label", function (t) {
@@ -738,7 +1229,12 @@ export class Machine extends CoreMachine {
       //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
       const key = this.readArgString();
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}) });
+      // (a note's own macros expanded, as LaTeX typesets it: \cite[\apj]{k} with \newcommand{\apj}{Local} is [1, Local];
+      //  what the machine leaves, a command the renderer draws, stays as written for it)
+      const noteOf = (ts) => { if (!ts || !ts.length) return ts; this.pushList([mkChar(CAT.BGROUP, 123), ...ts, mkChar(CAT.EGROUP, 125)]); return this.readGroupExpanded(); };
+      pre = noteOf(pre); opt = noteOf(opt);
+      // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
+      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
@@ -754,8 +1250,25 @@ export class Machine extends CoreMachine {
       }
       this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
       if (star) this.back(mkChar(CAT.OTHER, 42));
+      const before = this.getS("m:" + this.intern.name(cs));
       coreNew.call(this, t);
+      this.markFormat(this.intern.name(cs), before);
     });
+    // (\renewcommand and \providecommand: as the core's, and a number's or a list label's format passed on, markFormat)
+    for (const nm of ["renewcommand", "providecommand"]) {
+      const coreDef = core(nm);
+      P.prim(nm, function (t) {
+        const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
+        const cs = this.csArg(); if (cs === null) return;
+        // (\providecommand of a format LaTeX always defines, \labelenumi, \thesection: it exists, so nothing changes)
+        if (nm === "providecommand" && FORMAT_NAMES.test(this.intern.name(cs))) { this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment(); return; }
+        this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
+        if (star) this.back(mkChar(CAT.OTHER, 42));
+        const before = this.getS("m:" + this.intern.name(cs));
+        coreDef.call(this, t);
+        this.markFormat(this.intern.name(cs), before);
+      });
+    }
     // SageTeX S1 (plan r4 sections 1-3): \sage{...} and \sageplot[opts][fmt]{...} are primitives here, so a macro that
     // expands to them reaches them in expansion order; each becomes one code-item marker (never executed here: the
     // page's executor runs the ordered items, with consent, in the runner). Code in verbatim, comments or false
@@ -795,13 +1308,27 @@ export class Machine extends CoreMachine {
         // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
         //  \ref follow), still in the contents)
         const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
-        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (a heading past secnumdepth isn't numbered and its counter isn't stepped, as LaTeX's \@sect: \the\c@section
+        //  after an unnumbered \section is still 0)
+        const lvl = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 }[nm], dr = this.counterReg("secnumdepth");
+        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0 && (lvl === undefined || lvl <= (dr >= 0 ? this.regGet(dr) : 3))) this.stepCounterRef(ctr);
+        if (ctr && nm !== "footnote") this.endMath();
+        this.beginGroup("arg"); if (nm === "caption") this.top().caption = true;   // (the text is a group, as in LaTeX: what is defined in it ends with it)
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
-        this.pushList(arg.concat([this.csTok("sb@eot")]));
+        this.pushList(arg.concat([this.csTok("sb@eog")]));
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
+    P.prim("sb@endsemi", function () { this.endGroup("semi"); });
+    P.prim("sb@eog", function (t) {
+      this.endMath(); const g = this.top();
+      if (g?.kind === "arg" && g.after.length) {
+        // (a caption is in boxes of its own: what is kept again stays in it too, to a depth no document reaches)
+        const n = g.again || 0; if (n < (g.caption ? 8 : 1)) { this.pushList(this.reopen(g).concat([t])); Object.assign(this.top(), { again: n + 1, caption: g.caption }); return; }
+        if (g.caption) g.after = [];
+      }
+      this.mark({ k: "eot" }); this.endGroup("arg"); });
     // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
     //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
     //  matter their own ways: as before)
@@ -877,9 +1404,6 @@ export class Machine extends CoreMachine {
     // costs its size once
     P.prim("@for", function () {
       const cs = this.nextRaw(); if (cs === null || !isCs(cs)) return;
-      const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
-      // (one group alone: its inside)
-      const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
       let l = [];
       for (let t = this.nextRaw(), d = 0; ; t = this.nextRaw()) {
         if (t === null) throw new BoundError("E-RUNAWAY-DEF");
@@ -890,20 +1414,18 @@ export class Machine extends CoreMachine {
       const body = this.readArgRaw();
       if (l[0] === mkChar(CAT.OTHER, 58) && l[1] === mkChar(CAT.OTHER, 61)) l = l.slice(2);
       l = strip(l);
-      if (l.length && isCs(l[0])) {
+      // (a macro with an optional argument expands once to its look for a [, one item with what follows it: that is a copy
+      //  of the macro here, as LaTeX's \\lst is, so that the loop's variable or its body can define \lst again)
+      const m0 = l.length && isCs(l[0]) ? this.mean(l[0]) : null;
+      if (m0?.type === "lmacro" && m0.dflt) { const nm = "\\" + this.intern.name(l[0]); this.setS("m:" + nm, m0, false); l = [this.csTok(nm)].concat(l.slice(1)); }
+      else if (m0) {
         const end = this.csTok("sb@forend");
         this.pushList(l.concat([end])); this.nextXOnce();
         l = [];
         for (let t = this.nextRaw(); t !== end; t = this.nextRaw()) { if (t === null) throw new BoundError("E-RUNAWAY-DEF"); l.push(t); this.charge(1); }
       }
       if (!l.length) return;
-      const items = [[]];
-      for (let k = 0, d = 0; k < l.length; k++) {
-        const t = l[k];
-        if (isB(t)) d++; else if (isE(t)) d--;
-        if (d === 0 && t === mkChar(CAT.OTHER, 44)) { items.push([]); continue; }
-        items[items.length - 1].push(t);
-      }
+      const items = commaParts(l);
       const n = this.getS("sb:forn") ?? 0; this.setS("sb:forn", n + 1, true);
       const bodyCs = this.csTok("sb@for@" + n);
       this.defineMacro("sb@for@" + n, meaning("macro", { pre: [], delims: [], body, long: true, prot: false }), false);
@@ -922,14 +1444,20 @@ export class Machine extends CoreMachine {
     //  as LaTeX's does (a caption after \stepcounter{figure} is the next one; \thefigure in a \the reads it)
     { const f = core("stepcounter");
       P.prim("stepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readArgString();
+        // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
+        this.pushArg(name); f.call(this, t);
         if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
       }); }
     //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before; so is one
     //  reset by such a counter other than a section's, [enumi] or [figure], whose value here doesn't follow the renderer's)
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readArgString();
+        // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
+        this.pushArg(name); f.call(this, t);
         if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
@@ -938,6 +1466,8 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readArgString();
+        // (a lazy renderer may own this counter without the core having a register for it; retain the request)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
         // Beamer's theorem counter steps in the renderer. Pass additions as deltas, not stale totals.
         if (name === "theorem" && this.getS("sb:cls") === "beamer" && this.counterReg(name) < 0) {
           this.pushList(this.readArgRaw().concat(this.csTok("relax")));
@@ -950,9 +1480,14 @@ export class Machine extends CoreMachine {
     }
     // inline verbatim: the text is kept
     for (const nm of ["verb", "lstinline", "Verb"]) P.prim(nm, function () {
-      const f = this.stack[this.stack.length - 1];
+      // (from the file under any spent token list: \newcommand{\code}{\verb} then \code|x|, as LaTeX reads it; one still
+      //  being read is an argument's, where \verb can't be)
+      let k = this.stack.length - 1; while (k > 0 && this.stack[k].kind !== "file" && this.stack[k].i >= this.stack[k].toks.length) k--;
+      const f = this.stack[k];
       if (!f || f.kind !== "file" || f.line === null) { this.d("E-VERB-IN-ARG"); return; }
       const L = f.line; let star = false;
+      // (\verb |x|: the spaces after the control word are skipped, TeX's state S, so | is the delimiter)
+      if (f.st === 2) while (L[f.li] === " " || L[f.li] === "\t") f.li++;
       if (L[f.li] === "*") { f.li++; star = true; }
       if (nm !== "verb" && L[f.li] === "[") { const e = L.indexOf("]", f.li); f.li = e < 0 ? L.length : e + 1; }
       const d = L[f.li]; const close = d === "{" ? "}" : d;
@@ -1023,10 +1558,22 @@ export class Machine extends CoreMachine {
     const urlPrim = (nm) => function (t) {
       if (nm === "href") this.readOptRaw();
       const b = this.skipSpacesRaw();
+      const bar = nm === "url" && b !== null ? this.urlBetween(b) : null;
+      if (bar) { this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...bar, mkChar(CAT.EGROUP, 125)]); return; }
       if (b === null || b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
       const saved = URL_CPS.map((cp) => this.cat(cp)); for (const cp of URL_CPS) this.setS("cat:" + cp, CAT.OTHER, true);
       let arg; try { this.back(b); arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
+    };
+    // (url's \url|address|, between two of one character, as \verb's, its spaces dropped: the address, as written, where the
+    //  second is on the same line; else null, and nothing is read. Not "[", \renewrobustcmd\url[1]'s, nor an address with
+    //  braces. hyperref's \url takes no such address)
+    P.urlBetween = function (b) {
+      const f = this.stack[this.stack.length - 1];
+      if (catOf(b) !== CAT.OTHER || codeOf(b) === 91 || !f?.line || ["hyperref", "bookmark"].some((p) => this.getS("ld:pkg:" + p) || this.getS("ldu:pkg:" + p))) return null;
+      const end = f.line.indexOf(String.fromCodePoint(codeOf(b)), f.li), out = f.line.slice(f.li, end); if (end < 0 || /[{}]/.test(out)) return null;
+      this.charge(out.length); this.countSrc(f, end); f.li = end + 1; f.st = 1;
+      return [...out.replace(/\s/g, "")].map((c) => mkChar(CAT.OTHER, c.codePointAt(0)));
     };
     const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
     // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load

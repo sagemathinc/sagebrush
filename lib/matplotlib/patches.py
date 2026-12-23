@@ -39,6 +39,15 @@ def _check_alpha(alpha):
         raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
 
 
+def _check_ls(ls):
+    # (matplotlib's check of a linestyle: a name, or (offset, (on, off, ...)))
+    if isinstance(ls, str) and ls not in ("-", "--", "-.", ":", "None", " ", "", "none", "solid", "dashed", "dashdot", "dotted"):
+        raise ValueError("%r is not a valid value for ls; supported values are '-', '--', '-.', ':', 'None', "
+                         "' ', '', 'solid', 'dashed', 'dashdot', 'dotted'" % (ls,))
+    if not isinstance(ls, (str, tuple)) and ls is not None:
+        raise ValueError("Unrecognized linestyle: %r" % (ls,))
+
+
 class _Resolved(tuple):
     """an RGBA tuple to_rgba made of a color when it was set (a cycle color 'C0'), kept as it is"""
 
@@ -91,7 +100,7 @@ class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
     def __init__(self, *, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, fill=True, alpha=None,
-                 linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, **kw):
+                 linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, visible=True, **kw):
         face = facecolor if facecolor is not None else fc
         edge = edgecolor if edgecolor is not None else ec
         # (color sets both, over a facecolor or edgecolor given, with matplotlib's warning; their short names fc and ec
@@ -109,11 +118,12 @@ class Patch:
         _check_color(edge)
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
-        self._alpha, self._label = alpha, label
+        self._alpha, self._label, self._zorder = alpha, label, None if zorder is None else float(zorder)
         # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         # (the outline's linestyle, as drawn: 'none' no outline, '--' dashed, as matplotlib's)
         self._ls = linestyle if linestyle is not None else ls
+        self._visible = bool(visible)
         self._face_default = None
         self._rc_face()
         self.axes = None
@@ -180,11 +190,39 @@ class Patch:
     def get_alpha(self):
         return self._alpha
 
+    _visible = True
+
     def get_visible(self):
-        return True
+        return self._visible
+
+    def set_visible(self, b):
+        self._visible = bool(b)
+        self._shown()
 
     def get_zorder(self):
-        return 1  # (matplotlib's patches')
+        return 1 if self._zorder is None else self._zorder
+
+    def set_zorder(self, z):
+        self._zorder = z  # (None: matplotlib's patches', 1)
+        self._shown()
+
+    def _shown(self):
+        # (whether the shape drawn is shown, and where it is stacked)
+        pr = self._drawn()
+        if pr is not None:
+            pr.options["hidden"] = not self._visible
+            pr.options["zorder"] = None if self._zorder is None else float(self._zorder)
+
+    def get_linestyle(self):
+        """The outline's linestyle as given, 'solid' when none was, 'None' for no outline, as matplotlib's."""
+        if self.__dict__.get("_ls_read") is not None:
+            return self._ls_read  # (a histogram's: _bars._hist_linestyle)
+        return "solid" if self._ls is None else "None" if self._ls in (" ", "", "none") else self._ls
+
+    def set_linestyle(self, ls):
+        _check_ls(ls)
+        self._ls, self._ls_read = ls, None
+        self._restyle()
 
     def set_label(self, s):
         self._label, self._label_none = None if s is None else str(s), s is None
@@ -207,7 +245,7 @@ class Patch:
             return
         from matplotlib.pyplot import _patch_prim
         o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
-        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "face_given", "edge_given",
+        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "linestyle", "face_given", "edge_given",
                   "edge_alpha", "lw_rc"):
             pr.options.pop(k, None)
             if k in o:
@@ -319,7 +357,7 @@ class Rectangle(Patch):
     # (a bar of Axes.bar, barh or hist: the drawn bars it is one of and its place among them, so that a setter changes the
     # drawing; and which of its numbers still are the ones the call made, NumPy scalars when read, as matplotlib's)
     _bar, _np = None, ()
-    _visible, _zorder, _gone = True, None, False
+    _gone = False
 
     def _read(self, k):
         v = self.__dict__[k]
@@ -337,12 +375,12 @@ class Rectangle(Patch):
         self._np = tuple(k for k in self._np if k not in new)
         self.__dict__.update(new)
         if self._bar is not None:
-            from matplotlib.pyplot import _bar_moved
+            from matplotlib._bars import _bar_moved
             _bar_moved(self)
 
     def _restyle(self):
         if self._bar is not None:
-            from matplotlib.pyplot import _bar_restyled
+            from matplotlib._bars import _bar_restyled
             return _bar_restyled(self)
         super()._restyle()
 
@@ -356,7 +394,7 @@ class Rectangle(Patch):
     def remove(self):
         """Take the rectangle off its Axes; the limits stay, as matplotlib's."""
         if self._bar is not None:
-            from matplotlib.pyplot import _bar_removed
+            from matplotlib._bars import _bar_removed
             _bar_removed(self)
         elif getattr(self, "_prim", None) is not None:
             self._prim.options.update(hidden=True, legend_role="none")
@@ -367,18 +405,11 @@ class Rectangle(Patch):
             raise ValueError("list.remove(x): x not in list") if self._gone else NotImplementedError("cannot remove artist")
         self.axes, self._gone = None, True
 
-    def get_visible(self):
-        return self._visible
-
-    def set_visible(self, b):
-        self._visible = bool(b)
+    def _shown(self):
         if self._bar is not None:
             self._restyle()
-        elif getattr(self, "_prim", None) is not None:
-            self._prim.options["hidden"] = not self._visible
-
-    def get_zorder(self):
-        return 1 if self._zorder is None else self._zorder
+        else:
+            super()._shown()
 
     def get_x(self):
         return self._read("_x")

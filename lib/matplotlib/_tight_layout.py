@@ -345,7 +345,7 @@ def _layout_input(ax, dpi):
         ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
         xlabelpad=float(rcParams["axes.labelpad"]),
         ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
-        titles=[(text, loc, _pt(size)) for loc, text, size, _ in ax._titles_drawn()],
+        titles=[(t[1], t[0], _pt(t[2])) for t in ax._titles_drawn()],
         titlepad=float(o["_title_pad"]) if o.get("_title_pad") is not None else float(rcParams["axes.titlepad"]), spines={})
 
 
@@ -359,8 +359,10 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     axes = [ax for ax in fig.axes if getattr(ax, "_cb_of", None) is None]
     if any(getattr(ax, "_cbs", None) or getattr(ax, "_cb_of", None) is not None for ax in fig.axes):
         return
-    grid = [ax for ax in axes if _uses_grid(ax)]
-    others = [ax for ax in axes if not _uses_grid(ax)]
+    # (a subplot given a position is still one: the room it and its labels take past its cell is
+    # measured, as matplotlib's, and then it is put back in the cell)
+    grid = [ax for ax in axes if _uses_grid(ax, bounds=False)]
+    others = [ax for ax in axes if not _uses_grid(ax, bounds=False)]
     # (a grid with subplot parameters of its own isn't moved by the figure's, as matplotlib's)
     own = [ax for ax in grid if getattr(ax, "_spec", None) is not None
            and ax._spec.get_topmost_subplotspec().get_gridspec().locally_modified_subplot_params()]
@@ -386,17 +388,18 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
                           "another." % ("rows" if rows % nr else "columns"), UserWarning, stacklevel=3)
             return
         if spec is None:
-            x, y, w, h = ax._rect
+            x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
             r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
             r1, c1, key = r0 + 1, c0 + 1, (nr, nc, r0, c0)
         else:
             r0, r1, c0, c1, key = spec.rowspan[0], spec.rowspan[-1] + 1, spec.colspan[0], spec.colspan[-1] + 1, spec
         dr, dc = rows // nr, cols // nc
         if key not in cells:
-            cb = _cell(ax) if spec is None else spec.get_position(fig)
+            cb = _cell(ax, bounds=False) if spec is None else spec.get_position(fig)
             cells[key] = [(r0 * dr, r1 * dr), (c0 * dc, c1 * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
-        cells[key][3].append(axes_tight_bbox(_layout_input(ax, dpi), dpi))
-    cells = [(rs, cs, ab, _union(tbs)) for rs, cs, ab, tbs in cells.values()]
+        if ax.get_visible():  # (an Axes not visible takes no room, as matplotlib's)
+            cells[key][3].append(axes_tight_bbox(_layout_input(ax, dpi), dpi))
+    cells = [(rs, cs, ab, _union(tbs)) for rs, cs, ab, tbs in cells.values() if tbs]
     W, H = fig._size
     sup = None
     if fig._suptitle:

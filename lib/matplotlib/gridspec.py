@@ -65,7 +65,7 @@ class GridSpecBase:
         if not 0 <= k < n:
             raise IndexError("index %s is out of bounds for %s with size %d"
                              % (key, "GridSpec" if axis is None else "axis %d" % axis, n))
-        return int(k), int(k)
+        return k, k
 
     def __getitem__(self, key):
         if isinstance(key, tuple):
@@ -74,6 +74,7 @@ class GridSpecBase:
             except ValueError as err:
                 raise ValueError("Unrecognized subplot spec") from err
             (r0, r1), (c0, c1) = self._span(r, self.nrows, 0), self._span(c, self.ncols, 1)
+            _whole(r0, c0)
             return SubplotSpec(self, r0 * self.ncols + c0, r1 * self.ncols + c1)
         return SubplotSpec(self, *self._span(key, self.nrows * self.ncols, None))
 
@@ -140,6 +141,12 @@ class GridSpecFromSubplotSpec(GridSpecBase):
         raise AttributeError("'GridSpecFromSubplotSpec' object has no attribute 'update'")
 
 
+def _whole(*index):
+    for k in index:
+        if not hasattr(k, "__index__"):
+            raise TypeError("only int indices permitted")
+
+
 class SubplotSpec:
     """The cells num1 to num2 (inclusive, counted row by row) of a grid."""
 
@@ -167,6 +174,7 @@ class SubplotSpec:
         """The cells' box, a Bbox in figure fractions."""
         from matplotlib.transforms import Bbox
         bottoms, tops, lefts, rights = self._gridspec.get_grid_positions(figure)
+        _whole(self.num1, self.num2)
         rows, cols = [self.rowspan[0], self.rowspan[-1]], [self.colspan[0], self.colspan[-1]]
         return Bbox.from_extents(float(lefts[cols].min()), float(bottoms[rows].min()),
                                  float(rights[cols].max()), float(tops[rows].max()))
@@ -186,9 +194,16 @@ class SubplotSpec:
         return hash((id(self._gridspec), self.num1, self.num2))
 
 
+def _even_grid(fig, nrows, ncols):
+    """a new grid of a figure with nothing of its own: a single cell of it is placed by the subplot parameters alone"""
+    g = GridSpec(nrows, ncols, figure=fig)
+    g._even = True
+    return g
+
+
 def top_grid(ax):
-    """the figure's grid an Axes made from a SubplotSpec is on (the outermost, for a nested one), or None"""
-    spec = getattr(ax, "_spec", None)
+    """the figure's grid an Axes made on one is on (the outermost, for a nested one), or None"""
+    spec = getattr(ax, "_subplot_at", None)
     return None if spec is None else spec.get_topmost_subplotspec().get_gridspec()
 
 
@@ -199,7 +214,7 @@ def move_axes(fig, grid=None):
              if getattr(ax, "_spec", None) is not None and (grid is None or top_grid(ax) is grid)]
     for ax, b in boxes:
         new = (b.x0, 1 - b.y1, b.width, b.height)
-        ax._bounds = ax._grid_cell = None
+        ax._bounds, ax._grid_cell, ax._spec_box = None, None, b
         old = getattr(ax, "_cb_rect", None)
         if old is None:
             ax._rect = new
