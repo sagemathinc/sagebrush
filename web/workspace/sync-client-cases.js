@@ -2964,6 +2964,16 @@ async function firstTrashPlaces() {
       await a.remove("/box");
       return [o, f];
     }, { "/Trash/box": "/ < /box", "/Trash/box/n.txt": "two", "/Trash/n.txt": "one < /box/n.txt" }],
+    ...["file", "folder"].map((kind) => [`a ${kind} from a folder made again, then the one that was in`, async (a) => {
+      // (the folder made again has waited for the first of that name, and goes up before what was in it)
+      await a.mkdir("/a");
+      await a.mkdir("/a/x");
+      await a.remove("/a/x");
+      const x = await a.mkdir("/a/x"), f = kind === "file" ? await a.create("/a/x/f", { content: "text" }) : await a.mkdir("/a/x/f");
+      await a.remove("/a/x/f");
+      await a.remove("/a");
+      return [x, f];
+    }, { "/Trash/a": "/ < /a", "/Trash/a/x": "/", "/Trash/f": (kind === "file" ? "text" : "/") + " < /a/x/f", "/Trash/x": "/ < /a/x" }, ["/Trash/a", "/Trash/f"], { "/Trash/x": "/ < /a/x", "/a": "/", "/a/x": "/", "/a/x/f": kind === "file" ? "text" : "/" }]),
     ["three, each in the next, the outer one's name taken again", async (a) => {
       await a.mkdir("/p");
       const q = await a.mkdir("/p/q");
@@ -3124,6 +3134,61 @@ async function firstTrashPlaces() {
       const last = {}, bare = async (w) => Object.fromEntries(Object.entries(await treeOf(w)).map(([p, t]) => [p, t.replace(/ < .*/, "")]));
       check(await until(async () => (await agreeing(a, b, last)()) && [(last.a = await bare(a)), (last.b = await bare(b))].every((o) => J(o) === J(want)), 12_000), `${what}: the same on both: ` + J([last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
     } finally { await stop(ca); await stop(cb); }
+  }
+  for (const [name, then, want] of [
+    ["in place", async () => {}, { "/Trash/a": "/ < /a", "/a": "/", "/a/f": "text", "/a/s": "/", "/a/s/g": "g" }],
+    ["in Trash", async (a) => { await a.remove("/a/f"); await a.remove("/a/s"); }, { "/Trash/a": "/ < /a", "/Trash/f": "text < /a/f", "/Trash/s": "/ < /a/s", "/Trash/s/g": "g", "/a": "/" }],
+  ]) {
+    // (a folder made again, and what was in the first moved into it.  A reads none of the log while its journal drains, so
+    // its index has them in the first folder all along)
+    const what = `first sync, places in Trash: moved into the folder made again, ${name}, the index behind`;
+    let { a, b, ca, cb } = await twoDevices();
+    const was = W.Outbox.prototype.drainJournal, deaf = (n) => ctl("set", { set: { dropPulled: n, dropIndex: n } });
+    try {
+      await a.mkdir("/a");
+      await a.create("/a/f", { content: "text" });
+      await a.mkdir("/a/s");
+      await a.create("/a/s/g", { content: "g" });
+      check(await until(() => settled(a, ca)), `${what}: up`);
+      for (const p of ["/a/f", "/a/s/g"]) { await seen(b, cb, p); await until(async () => { const e = await b.stat(p); return e && !e.remote; }); }
+      await stop(ca);
+      await stop(cb);
+      await account();
+      for (const p of ["f", "s"]) await a.rename("/a/" + p, "/" + p);
+      await a.remove("/a");
+      await a.mkdir("/a");
+      for (const p of ["f", "s"]) await a.rename("/" + p, "/a/" + p);
+      await then(a);
+      cb = viewClient(b);
+      await until(() => settled(b, cb), 20_000);
+      await stop(cb);
+      let drained = false, made = 0;
+      W.Outbox.prototype.drainJournal = async function (indexed) {
+        if (indexed && !made) await deaf(1000);
+        const r = await was.call(this, indexed);
+        made += r.made;
+        if (made && !r.more) drained = true;
+        return r;
+      };
+      ca = viewClient(a);
+      const sent = await until(() => drained, 15_000);
+      await sleep(300);
+      W.Outbox.prototype.drainJournal = was;
+      await deaf(0);
+      await stop(ca);
+      ca = viewClient(a);
+      check(sent && (await until(() => settled(a, ca), 20_000)), `${what}: A up`);
+      const c = await fresh(), cc = viewClient(c), last = {};
+      try {
+        const same = async () => (await agreeing(a, c, last)()) && [(last.a = await treeOf(a)), (last.b = await treeOf(c))].every((o) => J(o) === J(want));
+        check(await until(same, 12_000), `${what}: the same on a new device: ` + J([last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
+      } finally { await stop(cc); }
+    } finally {
+      W.Outbox.prototype.drainJournal = was;
+      await deaf(0);
+      await stop(ca);
+      await stop(cb);
+    }
   }
   {
     // (a file in a folder in Trash on both, which B had put in Trash by itself: A, with nothing to send of it, has it where

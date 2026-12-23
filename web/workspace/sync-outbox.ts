@@ -20,7 +20,7 @@
 //   watermark, sequence and records, and one never sends another's.
 // - One sender per device and namespace: the tab holding the Web Lock `sagebrush-sync:<ns>` (sender()).
 // - dropOps (Workspace) never deletes ops past any namespace's watermark: they haven't been scanned yet.
-import { MAX_NAME, MAX_PATH, TRASH, parentOf, splitExt, within, type Kind } from "./paths";
+import { MAX_DEPTH, MAX_NAME, MAX_PATH, TRASH, parentOf, splitExt, within, type Kind } from "./paths";
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
@@ -548,6 +548,13 @@ export class Outbox {
         const [base, ext] = jr.kind === "folder" || splitExt(jr.name)[1].length > 100 ? [jr.name, ""] : splitExt(jr.name), end = ` ${jr.id.slice(0, 5)}${ext}`;
         return "/" + base.slice(0, Math.max(0, MAX_NAME - end.length)).replace(/[\ud800-\udbff]$/, "") + end;
       };
+      /** Whether the server has it at its place to go to Trash from: in that very folder, not one that had the name before,
+       * which may have gone to Trash with it since (what this device sent is in the index only once its echo has come). */
+      const sits = async (there: { path?: string }, place: { to: string; parent?: string }) => {
+        if (placeKey(there.path!) !== placeKey(place.to)) return false;
+        const up = parentOf(there.path!);
+        return !place.parent || up === "/" || ((await req(ix.index("byKey").get([gp, placeKey(up)]))) as { id?: string } | undefined)?.id === place.parent;
+      };
       /** Where one goes to Trash from if the folder it was in is there no more: by its name alone, if that is free. */
       const alone = async (jr: JRec) => {
         const [base, ext] = splitExt(jr.name);
@@ -555,10 +562,10 @@ export class Outbox {
         return ownName(jr);
       };
       /** The folder that held `p` when `q` went to Trash, on the server: by identity (none: the root), with the steps that
-       * put it there again (`steps`), if it is in Trash by itself since.  `wait`: still to be sent.  `none`: not there now,
+       * put it there again (`steps`), if it is in Trash by itself since.  `wait`: one still to be sent first.  `none`: not there now,
        * or in Trash there, where another device put it: it isn't brought back for this. */
       type Step = { rec: JRec; to: string; parent?: string; now: Partial<JRec> };
-      const folderOf = async (p: string, q: string, steps: Step[]): Promise<{ id?: string; wait?: true; none?: true }> => {
+      const folderOf = async (p: string, q: string, steps: Step[]): Promise<{ id?: string; wait?: string; none?: true }> => {
         const up = parentOf(p);
         if (up === "/") return {};
         const ev = await entriesOf(tx);
@@ -567,8 +574,10 @@ export class Outbox {
         const t = best && (await recOf(best[1]));
         if (best && t && !t.sent && t.made) {
           const rest = up.slice(best[2].length), top = await ev.byIdent(t.id), f = rest ? top && (await ev.get(top.path + rest)) : top;
-          const there = await confOf(t.id);
-          if (f?.kind === "folder" && f.ident && (!rest || (await recOf(f.ident))?.sent !== undefined) && (t.mine || t.used || t.placed || !there?.path || !within(there.path, TRASH))) {
+          const there = await confOf(t.id), fr = rest && f?.ident ? await recOf(f.ident) : undefined;
+          // (that one made again where another in the queue was, say: it had to wait for that)
+          if (f?.kind === "folder" && f.ident && fr && !fr.sent && !fr.gone) return { wait: f.ident };
+          if (f?.kind === "folder" && f.ident && (!rest || fr?.sent !== undefined) && (t.mine || t.used || t.placed || !there?.path || !within(there.path, TRASH))) {
             if (t.placed || steps.some((s) => s.rec.id === t.id)) return { id: f.ident };
             const c = await folderOf(best[2], best[0], steps);
             if (c.wait) return c;
@@ -581,7 +590,7 @@ export class Outbox {
         const here = await ev.get(up);
         if (here?.kind !== "folder" || !here.ident) return { none: true };
         const rec = await recOf(here.ident), there = await confOf(here.ident);
-        if (rec && !rec.sent && !rec.gone) return { wait: true };
+        if (rec && !rec.sent && !rec.gone) return { wait: here.ident };
         if (there ? there.gone || within(there.path!, TRASH) : !rec?.sent) return { none: true };
         return { id: here.ident };
       };
@@ -647,19 +656,16 @@ export class Outbox {
         /** where it goes to Trash from, and that folder */
         let place: { to: string; parent?: string; none?: true } = { to: fromOf(jr) };
         if (stage === 2) {
-          const again = pos.back !== q;
-          const wait = top && jr.held && again, up = parentOf(fromOf(jr)), ev = await entriesOf(tx);
+          // (`back`: what this one waited for last; nothing twice)
+          const wait = top && jr.held && !pos.back.startsWith(q);
           // (by itself, then)
           out1 = !jr.mine && (await amiss(live, fromOf(jr), q));
           const c = wait || jr.placed || (live && within(live.path!, TRASH) && !jr.used && !jr.mine && !out1) ? {} : await folderOf(fromOf(jr), q, steps);
-          if (wait || (c.wait && again)) {
-            // (first what waits in it, or the folders it goes in)
+          if (wait || (c.wait && pos.back !== `${q}:${c.wait}`)) {
+            // (first what waits in it, or the folder it goes in, after those that one is in)
             if (wait) pos.todo = await inside(jr.id);
-            else for (let a = up; a !== "/"; a = parentOf(a)) {
-              const f = (await ev.get(a))?.ident;
-              if (f) pos.todo.unshift([f, false]);
-            }
-            pos.back = q;
+            else for (let f = await recOf(c.wait!); f && !f.sent && !f.trashed && pos.todo.length < MAX_DEPTH; f = await recOf(f.parent)) pos.todo.unshift([f.id, false]);
+            pos.back = wait ? q : `${q}:${c.wait}`;
             back = true;
             break;
           }
@@ -686,7 +692,7 @@ export class Outbox {
           // (one in Trash there too, with nothing sent under it, stays as it is)
           if (jr.mine || jr.used || jr.placed || out1 || !live || !within(live.path!, TRASH)) {
             const at = live && !within(live.path!, TRASH) ? live.path! : place.to, stays = place.none && !jr.mine && !out1;
-            if (!jr.placed && !(live && placeKey(live.path!) === placeKey(place.to)) && !stays) ops.push(mk("rename", at, { to: place.to, ...(place.parent ? { parent: place.parent } : {}) }));
+            if (!jr.placed && !(live && (await sits(live, place))) && !stays) ops.push(mk("rename", at, { to: place.to, ...(place.parent ? { parent: place.parent } : {}) }));
             ops.push(mk("remove", stays ? at : place.to, { to: TRASH + "/" + jr.name }));
           }
         } else if (pos.leave && stage === 1 && !todo && (await leaves(jr, live))) {
@@ -714,7 +720,7 @@ export class Outbox {
           // (something in the queue had its place: after it.  In a folder in Trash, the place it had there)
           if (pos.tops && !jr.trashed) {
             const f = under === undefined ? undefined : await recOf(under), was = f && (await pathOf(f.id));
-            const inPlace = live && placeKey(live.path!) === placeKey(f ? `${(await confOf(jr.parent))?.path}/${jr.name}` : placed);
+            const inPlace = live && !(jr.placed && !f) && placeKey(live.path!) === placeKey(f ? `${(await confOf(jr.parent))?.path}/${jr.name}` : placed);
             if (!inPlace && (!f || was) && (await waits(f ? fromOf(f) + placed.slice(was!.length) : await outOfTrash(placed), f?.q))) {
               if (f && !f.held) j.put({ ...f, held: true });
               continue;
@@ -742,7 +748,8 @@ export class Outbox {
               const f = ((await req(ix.get([gp, jr.parent]))) as { path?: string } | undefined)?.path;
               if (!within(live.path!, TRASH) && (f === undefined || live.path!.normalize("NFC") !== `${f}/${jr.name}`.normalize("NFC"))) ops.push(mk("rename", live.path!, { to: await outOfTrash(placed), ...parent }));
             } else if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
-            else if (!jr.trashed && live.path!.normalize("NFC") !== placed.normalize("NFC")) ops.push(mk("rename", live.path!, { to: placed, ...parent }));
+            // (one that left a folder of the queue is at a name of its own, whatever the index has yet)
+            else if (!jr.trashed && (jr.placed || live.path!.normalize("NFC") !== placed.normalize("NFC"))) ops.push(mk("rename", jr.placed ? ownName(jr) : live.path!, { to: placed, ...parent }));
             if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !((jr.trashed || under !== undefined) && !jr.bases)) {
               // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them; never its own bytes,
               // which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
@@ -752,7 +759,7 @@ export class Outbox {
             // (after its write, which would bring it back out)
             // (nor one in Trash there in a folder, but for what was sent of it)
             if (jr.trashed && !inTrash && (ops.length || out1 || !within(live.path!, TRASH))) {
-              const moved = out1 || (!within(live.path!, TRASH) && !place.none && placeKey(live.path!) !== placeKey(place.to));
+              const moved = out1 || (!within(live.path!, TRASH) && !place.none && !(await sits(live, place)));
               if (moved) ops.push(mk("rename", live.path!, { to: place.to, ...(place.parent ? { parent: place.parent } : {}) }));
               ops.push(mk("remove", moved ? place.to : live.path!, { to: trashTo }));
             }
