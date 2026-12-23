@@ -629,9 +629,13 @@ def analytic_rank_balls(E, max_rank=12):
     max_rank excludes 0 at 848 bits.  The value L^(r)(E,1) is a double near
     the enclosure."""
     precs = (53, 106, 212, 424, 848)
+    check = True
 
     def first_nonzero(k, prec):
-        r = lseries_values(E, 1.0, k, prec)
+        # (the first evaluation checks the data; the others reuse its root number)
+        nonlocal check
+        r = lseries_values(E, 1.0, k, prec, check=check)
+        check = False
         parity = 0 if r["eps"] == 1 else 1
         for j in range(parity, k + 1, 2):
             lo, hi = r["derivs"][j][0], r["derivs"][j][1]
