@@ -457,7 +457,7 @@ class NumberField_absolute(_ParentMethods):
                         raise ValueError("cannot convert %s to %s (regardless of embeddings)" % (x, self))
                     return self(p[0])
                 if _same_number_field(S, self):
-                    return self(p.list())
+                    return self((p.list() + [0] * self._n)[:self._n])
                 raise TypeError("unable to convert %s to %s" % (x, self))
         kind, v = _layer(x)
         if kind == "constant" and not _is_nf_polynomial(x) and type(x).__name__ not in ("Polynomial", "Series"):

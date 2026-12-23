@@ -89,7 +89,7 @@ K(L.gen()^2) | (3, True)
 K(L.gen()) | ERR ValueError
 relative is_zero | (True, True, False)
 relative field to its base | (2, True)
-K(L(a)) | ERR ValueError
+K(L(a)) | u
 another variable | (False, False, True, v, True)
 K(v) | ERR TypeError
 w == a | (True, True, True, False, True, True, False, False)
