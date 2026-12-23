@@ -12,19 +12,20 @@ from .values import MISSING, NULL, RVector
 
 
 def _fixed_significant(x, flags, width, precision):
+    """formatC(format = "fg") of one number: ?formatC: "fixed format as "f", but digits as the minimum number of
+    significant digits", trailing zeros dropped without the "#" flag.  With e the exponent of x, whose first digit stands
+    for 10^e, that is digits - e - 1 decimals, none when x has more digits before the point.  A number that rounds up to
+    the next power of ten at so many digits (9.96 to 10) is refused: R's texts there aren't this rule's."""
     if x == 0:
         return ["0"]
     digits = max(1, precision)
     e, _ = fmt._significant(x, digits)
+    if abs(x) < float("1e%d" % e):
+        # (below the double that 10^e is, so the rounding gave it one more digit; 1e-6 itself, a double a little below
+        # its decimal value, isn't)
+        raise NotSupported("formatC() in format fg of a number that its digits round up to a power of ten")
     decimals = max(0, digits - e - 1)
-    original_e, _ = fmt._significant(x, 17)
-    rounded = float("%.*e" % (digits - 1, x)) if e > original_e else x
-    if e > original_e and e >= 2 and decimals == 0:
-        rounded = abs(rounded)
-    scientific_carry = e > original_e and e == 1 and digits == 1
-    if scientific_carry and precision == 0:
-        raise NotSupported("formatC(format = \"fg\", digits = 0) at a scientific carry boundary")
-    raw = ("%" + "".join(c for c in "+ #" if c in flags) + (".*e" if scientific_carry else ".*f")) % (decimals, rounded)
+    raw = ("%" + "".join(c for c in "+ #" if c in flags) + ".*f") % (decimals, x)
     if "#" not in flags and decimals:
         raw = raw.rstrip("0").rstrip(".")
     if "0" in flags and "-" not in flags:

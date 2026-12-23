@@ -1479,6 +1479,56 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/print/test_7.R#formatC-fixed-significant-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-small-negative-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-carry-exponent-grid": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-positive-small-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-fg-small-unpadded": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "7149a25f5f2d779b24cf34a226140eeceae33d9f93f3c827228d42fcdcce98da"
+  },
+  "rill-tests/print/test_6.R#formatc-conversions": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "2cf52cddcc7e0c33ddd5acdf2c77edd9cbb2a495340218a770d3b99894236178"
+  },
+  "rill-tests/print/test_17230.R#fmtc-17230-fg-zero-controls": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "dedfbf4bd8ed4e971cd9c53c8b739e12f5bb21376aeb31fd6858738568f9fadb"
+  },
+  "rill-tests/print/test_8.R#formatC-negative-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_8.R#formatC-negative-noncarry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_10.R#fg-nonzero-scientific-neighbors": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (phase A)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   }
  },
  "format": 1
