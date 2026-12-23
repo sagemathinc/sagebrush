@@ -3,8 +3,9 @@
 //   2. else 00README.XXX: the first `<file> toplevelfile` line;
 //   3. else every .tex file with \documentclass or \documentstyle outside comments: if one, that one; if several, those
 //      no other file \input's or \include's, then the first by name. A file with \begin{document} that takes its
-//      \documentclass from a preamble it \input's is the main file where no complete one is, or where it is named as
-//      papers are (main.tex) and the complete one isn't.
+//      \documentclass from a preamble it \input's is the main file where no complete one is, where the complete ones are
+//      its own \input's, or where it is named as papers are (main.tex) and the complete ones, beside it or in folders of
+//      its folder, aren't.
 // A name from a 00README is only a hint: it must equal (after the same normalization) a .tex file that was kept, or
 // step 3 decides. A hint file over HINT_MAX bytes is ignored unread, and 00README.json is parsed with a bounded
 // parser (at most JSON_DEPTH deep, JSON_VALUES values); anything over is ignored. TeX files are scanned as bytes
@@ -53,13 +54,24 @@ export function hasDocumentClass(b: Uint8Array): boolean {
   return found;
 }
 
+/** The first byte from `j` that isn't a space, a tab, a comment (with its line's end) or one of `lines` line ends. */
+function gap(b: Uint8Array, j: number, lines: number): number {
+  for (;; j++) {
+    const c = b[j];
+    if (c === PCT) while (j < b.length && b[j] !== NL && b[j] !== CR) j++;
+    else if (c === NL || c === CR) {
+      if (lines-- <= 0) return j;
+    } else if (c !== 0x20 && c !== 0x09) return j;
+    if (b[j] === CR && b[j + 1] === NL) j++;
+  }
+}
+
 /** Whether TeX source holds \begin{document} outside comments. */
 function hasBeginDocument(b: Uint8Array): boolean {
   let found = false;
   scan(b, (i) => {
     if (!at(b, i + 1, BEGIN)) return;
-    let j = i + 1 + BEGIN.length;
-    while (b[j] === 0x20 || b[j] === 0x09 || b[j] === NL || b[j] === CR) j++;
+    const j = gap(b, i + 1 + BEGIN.length, Infinity);
     return (found = b[j] === 0x7b && at(b, j + 1, DOCUMENT) && b[j + 1 + DOCUMENT.length] === 0x7d);
   });
   return found;
@@ -93,12 +105,8 @@ function eachInput(b: Uint8Array, fn: (arg: string) => boolean | void): void {
   scan(b, (i) => {
     const w = at(b, i + 1, INPUT) ? INPUT : at(b, i + 1, INCLUDE) ? INCLUDE : null;
     if (!w) return;
-    let j = i + 1 + w.length;
-    // (spaces and tabs, and one line end, as TeX reads them: two would be a paragraph)
-    while (j < b.length && (b[j] === 0x20 || b[j] === 0x09)) j++;
-    if (b[j] === CR && b[j + 1] === NL) j += 2;
-    else if (b[j] === NL || b[j] === CR) j++;
-    while (j < b.length && (b[j] === 0x20 || b[j] === 0x09)) j++;
+    // (spaces, tabs and comments, and one line end, as TeX reads them: two would be a paragraph)
+    let j = gap(b, i + 1 + w.length, 1);
     let end: number;
     if (b[j] === 0x7b) {
       j++;
@@ -214,11 +222,6 @@ export function mainFileOf(files: { path: string; bytes: Uint8Array }[]): Main {
     const b = byName.get(p);
     return b && b.length <= HINT_MAX ? new TextDecoder().decode(b) : null;
   };
-  // (as TeX finds it: a name with .tex is that file; one without is name.tex if that exists, else the name itself)
-  const inputOf = (arg: string, dir = "") => {
-    const a = dir + norm(arg);
-    return a.toLowerCase().endsWith(".tex") || !tex.has(a + ".tex") ? a : a + ".tex";
-  };
   const candidates = [...tex].filter(([, b]) => hasDocumentClass(b)).map(([p]) => p).sort(order);
   const others = (main: string) => candidates.filter((p) => p !== main);
 
@@ -241,50 +244,83 @@ export function mainFileOf(files: { path: string; bytes: Uint8Array }[]): Main {
       }
     }
   }
-  // (a \documentclass in a file with no \begin{document}, there or in what it \input's: a preamble of its own. The files
-  //  with \begin{document} that \input it, or \input a file that does, looked for beside them and then from the top.
-  //  At most SPLIT_INPUTS arguments are read for this in all)
-  let left = SPLIT_INPUTS;
-  const reads = (p: string, b: Uint8Array, fn: (c: string) => boolean) => {
-    let hit = false;
-    const dir = p.slice(0, p.lastIndexOf("/") + 1);
-    eachInput(b, (arg) => {
-      if (left-- <= 0) return true;
-      const near = inputOf(arg, dir);
-      return (hit = fn(tex.has(near) ? near : inputOf(arg)));
-    });
-    return hit;
-  };
-  // (each file looked through once, however often it is \input)
-  const begun = new Map<string, boolean>();
-  const begins = (p: string) => {
-    if (!begun.has(p)) begun.set(p, hasBeginDocument(tex.get(p)!));
-    return begun.get(p)!;
-  };
-  const preambles = new Set(candidates.filter((p) => !begins(p) && !reads(p, tex.get(p)!, (c) => tex.has(c) && begins(c))));
-  const apart = new Set<string>(), through = new Set<string>();
-  if (preambles.size) {
-    const classed = new Set(candidates), rest = [...tex].filter(([p]) => !classed.has(p));
-    for (const [p, b] of rest) if (reads(p, b, (c) => preambles.has(c))) (begins(p) ? apart : through).add(p);
-    if (through.size) for (const [p, b] of rest) if (!apart.has(p) && begins(p) && reads(p, b, (c) => through.has(c))) apart.add(p);
-  }
-  const split = [...apart].sort(order);
+  const cands = new Set(candidates);
+  const { split, own, links } = splitPapers(tex, byName, cands);
+  split.sort(order);
   if (candidates.length <= 1 && !split.length) return { main: candidates[0] ?? null, via: candidates.length ? "tex" : null, others: [] };
   // (only hits on the candidates are kept, never every argument: at most one entry per candidate)
-  const cands = new Set(candidates);
   const included = new Set<string>();
-  for (const [p, b] of tex) {
+  if (links) for (const [p, to] of links) for (const c of to) { if (c !== p && cands.has(c)) included.add(c); }
+  else for (const [p, b] of tex) {
     eachInput(b, (arg) => {
-      const c = inputOf(arg);
+      const a = norm(arg), c = a.toLowerCase().endsWith(".tex") || !tex.has(a + ".tex") ? a : a + ".tex";
       if (c !== p && cands.has(c)) included.add(c);
       return included.size === cands.size;
     });
   }
-  // (a complete file before one with its preamble apart, which may be a figure's or a letter's, unless in the same folder
-  //  only the second is named as papers are: main.tex before supp.tex, ms.tex before fig1.tex)
-  const whole = candidates.find((p) => !included.has(p) && !(split.length && preambles.has(p)));
+  // (a complete file before one with its preamble apart, which may be a figure's or a letter's, unless only the second is
+  //  named as papers are, and no complete one is outside its folder: main.tex before supp.tex, ms.tex before figs/a.tex)
+  const free = candidates.filter((p) => !included.has(p));
+  const whole = free.length ? free : candidates.filter((p) => !own.has(p));
   const folder = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);
-  const named = split.find((p) => PAPER.test(p) && (!whole || folder(p) === folder(whole)));
-  const main = whole && (!named || PAPER.test(whole)) ? whole : named ?? split[0] ?? candidates[0];
+  const named = split.find((p) => PAPER.test(p) && whole.every((w) => !PAPER.test(w) && w.startsWith(folder(p))));
+  const main = named ?? whole[0] ?? split[0] ?? candidates[0];
   return { main, via: "tex", others: [...others(main), ...split.filter((p) => p !== main)].sort(order) };
+}
+
+/** The papers whose \documentclass is in a file they \input (`split`), what those \input, at any depth (`own`), and what
+ * each file \input's (`links`; null where that wasn't read, or is past SPLIT_INPUTS arguments: then no paper is split). */
+function splitPapers(tex: Map<string, Uint8Array>, byName: Map<string, Uint8Array>, cands: Set<string>) {
+  const none = { split: [] as string[], own: new Set<string>(), links: null as Map<string, Set<string>> | null };
+  const begun = new Set([...tex].filter(([, b]) => hasBeginDocument(b)).map(([p]) => p));
+  if ([...begun].every((p) => cands.has(p))) return none;
+  // (a name with .tex is that file; one without is name.tex if that exists, else the name itself: beside the file that
+  //  \input's it, then in each folder above)
+  const find = (arg: string, from: string) => {
+    for (let dir = from.split("/"); dir.length; ) {
+      dir.pop();
+      const at: string[] = [...dir];
+      let out = false;
+      for (const s of norm(arg).split("/")) {
+        if (s === "..") out ||= at.pop() === undefined;
+        else if (s !== "." && s !== "") at.push(s);
+      }
+      const p = at.join("/");
+      if (!out) for (const q of p.toLowerCase().endsWith(".tex") ? [p] : [p + ".tex", p]) if (byName.has(q)) return q;
+    }
+    return null;
+  };
+  const links = new Map<string, Set<string>>(), back = new Map<string, string[]>(), classes = new Set(cands), todo = [...tex.keys()];
+  let left = SPLIT_INPUTS;
+  while (todo.length) {
+    const p = todo.pop()!, b = byName.get(p)!, to = new Set<string>();
+    if (links.has(p)) continue;
+    links.set(p, to);
+    if (!tex.has(p)) {
+      if (hasDocumentClass(b)) classes.add(p);
+      if (hasBeginDocument(b)) begun.add(p);
+    }
+    eachInput(b, (arg) => {
+      if (left-- <= 0) return true;
+      const c = find(arg, p);
+      if (c !== null) to.add(c);
+    });
+    if (left < 0) return none;
+    for (const c of to) {
+      back.set(c, [...(back.get(c) ?? []), p]);
+      if (!links.has(c)) todo.push(c);
+    }
+  }
+  // (the files from which one of `from` is reached, each looked at once; not through a file that `stop` names)
+  const reach = (from: Iterable<string>, next: (p: string) => Iterable<string>, stop?: Set<string>) => {
+    const seen = new Set(from), list = [...seen];
+    for (let p; (p = list.pop()) !== undefined; ) for (const q of next(p)) if (!seen.has(q) && !stop?.has(q)) { seen.add(q); list.push(q); }
+    return seen;
+  };
+  const above = (p: string) => back.get(p) ?? [];
+  const withText = reach(begun, above);
+  const complete = new Set([...classes].filter((p) => withText.has(p)));
+  const classed = reach([...classes].filter((p) => !complete.has(p)), above, complete);
+  const split = [...tex.keys()].filter((p) => begun.has(p) && !classes.has(p) && classed.has(p));
+  return { split, own: reach(split.flatMap((p) => [...links.get(p)!]), (p) => links.get(p) ?? []), links };
 }
