@@ -108,6 +108,21 @@ def _names(keys, rest_x, rest_y, suffixes, no_dups):
             [s + suffixes[1] if s in shared or s in taken else s for s in rest_y])
 
 
+# (what merge() holds for each column of x and of y beside its values: its positions, its name in the sets of names, its
+# vectors.  240 bytes, measured with 5,000 key columns a side: test/rill.test.ts, merge() holds no more than it reserves)
+_PLAN_BYTES = 512
+
+
+def _new_names(keys, rest_x, rest_y, suffixes, no_dups):
+    """A reservation for the text of the names that _names() gives a suffix, 4 bytes a character at most."""
+    twice = {*rest_x, *(keys if no_dups else ())}
+    n, chars = 0, 0
+    for s in rest_y:
+        if s in twice:
+            n, chars = n + 1, chars + 2 * len(s) + len(suffixes[0]) + len(suffixes[1])
+    return mem.reserve(0, "character", (2 * n, "character"), extra_bytes=4 * chars)
+
+
 def _warn_repeated(sess, names):
     """R's warning about names given again: each one after its first is listed, v, v for a name given three times
     (repeated-names-warning-*)."""
@@ -247,8 +262,8 @@ def _cross(x, y, suffixes):
     if not nx or not ny:
         raise NotSupported("merge() without key columns of a data frame without rows")
     n = nx * ny
-    nms = _names((), x.attrs["names"].data, y.attrs["names"].data, suffixes, False)
-    with _reservation(n, x, y, 0):
+    with _new_names((), x.attrs["names"].data, y.attrs["names"].data, suffixes, False), _reservation(n, x, y, 0):
+        nms = _names((), x.attrs["names"].data, y.attrs["names"].data, suffixes, False)
         xi, yi = list(range(nx)) * ny, [j for j in range(ny) for _ in range(nx)]
         cols = [_take(c, xi) for c in x.data] + [_take(c, yi) for c in y.data]
         # (the class before the row names, as without sort: test_86.R holdc-99)
@@ -261,6 +276,11 @@ def merge(sess, call, args):
     nx, ny = list(x.attrs["names"].data), list(y.attrs["names"].data)
     if None in nx or None in ny:
         raise NotSupported("merge() of a data frame with a missing column name")
+    with mem.reserve(len(nx) + len(ny), "list", extra_bytes=_PLAN_BYTES * (len(nx) + len(ny))):
+        return _merged(sess, call, given, x, y, nx, ny)
+
+
+def _merged(sess, call, given, x, y, nx, ny):
     by = given.get("by")
     if by is None:
         common = set(ny)
@@ -294,8 +314,13 @@ def merge(sess, call, args):
     rest = [nx[j] for j in left], [ny[j] for j in right]
     if set(keys) & set(rest[0]) or _ROWS in bx and _ROW_NAMES in rest[1]:
         raise NotSupported("merge() of a data frame with another column named as a key")
-    named = _names(keys, *rest, suffixes, no_dups)
+    with _new_names(keys, *rest, suffixes, no_dups):
+        return _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right,
+                       _names(keys, *rest, suffixes, no_dups))
 
+
+def _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right, named):
+    """merge()'s rows and columns, its arguments read: keys at bx and by_, the other columns at left and right."""
     m, n = nrow_of(x), nrow_of(y)
     # (the matching's peak: each key column's text and value, the joined texts, the codes, positions and partners)
     texts = sum(sum(len(s) for s in c.data if s is not None) for f, at in ((x, bx), (y, by_))

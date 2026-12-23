@@ -3737,12 +3737,10 @@ cases = {
   # widest column, and the grouping column)
   "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
   "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
-  # (merge: the plan, merge.PLAN_COL_BYTES a column; then each row's key, a double, and merge.KEY_ROW_BYTES a row;
-  # then, the largest, the result: 50 rows of one double column and their automatic row names, each row's sort key
-  # (a double) and merge.PAIR_BYTES, the column's PLAN_COL_BYTES, and the plan and the first step's KEY_ROW_BYTES a
-  # row still held, with its names' characters: "a" each side and the longer suffix, 2 * (1 + 2) at
-  # merge.NAME_CHAR_BYTES)
-  "merge(dz, dz)": 50 * 32 + 50 * 64 + 50 * 64 + 50 * 128 + 320 + 2 * 320 + 4 * 6 + 100 * 160,
+  # (merge: two columns' plan, a slot and merge._PLAN_BYTES each, no new names; the 100 rows of both sides: their key
+  # columns, the keys and the joined texts at a string each, and 6 integers a row; then the result, 50 rows of at most
+  # two columns, the key column twice, 5 integers a row, and two strings for each of the two columns)
+  "merge(dz, dz)": 2 * 8 + 2 * 512 + 100 * 3 * 136 + 6 * 100 * 32 + 50 * 2 * 136 + 50 * 2 * 136 + 5 * 50 * 32 + 4 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -3757,9 +3755,11 @@ cases["inherits(x, ch, TRUE)"] = 2 * 32
 cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
 # (I: its copy of x, classed)
 cases["I(x)"] = 50 * 32
-peak = [0]
+# (outer: what the operation's own outer reservations hold when a further one is asked for, merge()'s alone)
+peak, outer = [0], [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
+    outer[0] = mem.open_bytes()
     r = real_enter(self)
     peak[0] = max(peak[0], mem.open_bytes())
     return r
@@ -3775,7 +3775,7 @@ for src, want in cases.items():
         s.evaluate(parse(src)[0])
         short = "admitted"
     except _memguard.SagebrushMemoryError as e:
-        short = [e.need_bytes, e.limit_bytes]
+        short = [outer[0] + e.need_bytes, outer[0] + e.limit_bytes]
     out[src] = [want, at, short, mem.open_bytes()]
 # (review: rank reserves before it builds anything from x: a refused rank has built no NA flags, only counted the
 # elements it keys in one pass over z's 50, its keys being charged for those alone)
