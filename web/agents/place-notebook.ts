@@ -258,7 +258,16 @@ export function mountPlaceNotebook(o: {
       },
       subscribe: (f: (d: unknown) => void) => { remote = f; return () => { if (remote === f) remote = null; }; },
     };
-    comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    // (a language the interpreter doesn't run (GNU Octave, GNU R, CPython): a Run is refused before it clears a cell, said
+    //  on the pane's warning line, and nothing done here replaces a saved output)
+    const cantRun = (m: unknown): string | null => mod.WorkerKernel.cantRun(m);
+    let refused = false;
+    const refuseRun = () => {
+      const why = cantRun(comp?.mode);
+      if (why) { chrome.warn(why); refused = true; } else if (refused) { refused = false; if (!warned) chrome.unwarn(); }
+      return !!why;
+    };
+    comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { comp.destroy?.(); return; }
     await comp.attach(store);
     if (!alive) return;

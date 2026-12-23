@@ -44,7 +44,7 @@ const S = {
   // (the hosts the approve route paired, as GET /hosts lists them, and the grants POST /hosts/<id>/grants took)
   hostRows: new Map(), grants: [],
   // (the service's own rule, before it compares a genesis: an entry's auth_time_ms is exactly the session's reauth_ms)
-  strictAuth: false, signedInAt: Date.now() - 1000, reauthAt: undefined,
+  strictAuth: false, signedInAt: Date.now() - 1000, reauthAt: undefined, freshMs: 5 * 60_000,
   // (the cookie switched to another account (account), whose own fleet's chain (otherChain) the chain read then serves)
   account: undefined, otherChain: [], lookupDelay: 0, approveFailBefore: false, dupAnswers: [], switchAfterPost: undefined,
   // (answers held on a gate the test opens: the next GET /hosts (its list read as the request came), the next grant POST
@@ -72,7 +72,7 @@ const td = new TextDecoder();
 // (the sign-in time stays put between reads, as the service's does: signedInAt, or reauthAt once a test signs in again;
 //  an aged sign-in (reauthAge over a minute) is set relative to now)
 const reauthMs = () => S.reauthAt ?? (S.reauthAge > 60_000 ? Date.now() - S.reauthAge : S.signedInAt);
-const session = () => ({ account: S.account ?? ACCOUNT, reauth_ms: reauthMs(), now_ms: Date.now(), fresh_ms: 5 * 60_000 });
+const session = () => ({ account: S.account ?? ACCOUNT, reauth_ms: reauthMs(), now_ms: Date.now(), fresh_ms: S.freshMs });
 const PAGE_HEADERS = { "content-security-policy": PAGE_CSP, "x-frame-options": "DENY", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
@@ -678,6 +678,22 @@ try {
     const k = await kept(Q);
     ok(S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length === n && k.keys === 0 && (await Q.buttons()).length === 0, "P-23/#5: Create with a sign-in that aged on the page: Sign in again, nothing sent or kept", { k, status: await Q.status() });
     S.reauthAge = 1000;
+  }
+  // ---- #13131: the service decides how old a sign-in may be (the session's own window, up to 72 hours) and by which clock:
+  // whatever the page offers "Create my fleet" for, the click creates, dated on the service's clock
+  for (const [what, ago, freshMs, ahead] of [["8-hour window, signed in two hours ago", 120, 480, 0], ["8-hour window, signed in 16 minutes ago", 16, 480, 0],
+    ["15-minute window, signed in 14 minutes ago, the browser's clock two minutes ahead", 14, 15, 2], ["15-minute window, just signed in, the browser's clock 10 minutes behind", 0, 15, -10]]) {
+    fresh("ok"); S.strictAuth = true; S.freshMs = freshMs * 60_000; S.reauthAt = Date.now() - ago * 60_000 - 1000;
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.ev(`(() => { const real = Date.now; Date.now = () => real() + ${ahead * 60_000}; return true; })()`);
+    const t0 = Date.now();
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery") || /^Not created/.test(document.getElementById("status").textContent)`, 20000);
+    const k = await kept(Q), body = S.chain.length === 1 ? core.parseCanonical(core.enc(S.chain[0])).body : null;
+    ok(k.keys === 1 && k.pins === 1 && body?.op === "genesis" && body.auth_time_ms === S.reauthAt && body.at_ms >= t0 && body.at_ms <= Date.now(), `P-23b/#13131: ${what}: created, dated on the service's clock`, { k, at: body?.at_ms - t0, status: await Q.status() });
+    S.freshMs = 5 * 60_000; fresh("ok");
   }
   // ---- #6: "I've saved it" while the session read fails: the code is gone at once
   {
