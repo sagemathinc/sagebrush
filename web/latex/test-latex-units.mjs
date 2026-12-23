@@ -2990,6 +2990,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ["report", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{t}}\\author{A\\thanks{u}}\\date{}", "\\maketitle \\renewcommand{\\thefootnote}{\\Roman{footnote}}B\\footnote{f}", "T a A b a t b u B I I f"],
     ["report", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T}\\author{A\\footnotemark[1]}\\date{}", "\\renewcommand{\\thefootnote}{\\arabic{footnote}}\\maketitle", "T A 1"],
     ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n\\protect\\label{k}}}\\author{A}\\date{}", "\\maketitle\\chapter{C}See \\ref{k}.\\appendix\\chapter{D}", "T 0.1 A 0.1 n Chapter 1 C See 0.1. Appendix A D"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\appendix\\chapter{D}\\maketitle x", "Appendix A D T A.1 A A.1 n x"],
     ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\maketitle\\chapter{C}", "T 0.1 A 0.1 n Chapter 1 C"],
     ["article", "\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T ∗ A ∗ A 1 ∗ q 1 x"],
   ]) { const h = new Engine().update("\\documentclass{" + c + "}" + pre + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); check("note-format-title-" + c, h === want, h); }
