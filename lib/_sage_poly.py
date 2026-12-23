@@ -532,6 +532,8 @@ def _algebraic_extension(R, gens):
         if emb in ("I", "-I"):
             emb = emb[:-1] + "1*I"  # (as Sage prints the embeddings of QQ[I], QQ[-I])
         K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        if K.__dict__.setdefault("_root", a) != a:
+            raise NotImplementedError("two embeddings that print alike")
         if a._is_real():
             # Retain the exact embedding for ordering roots in this field.
             K._real_embedding = _sage_qqbar.AA(a)

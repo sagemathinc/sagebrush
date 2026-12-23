@@ -136,6 +136,10 @@
   "owner": "univariate polynomials/runtime memory",
   "reason": "docstring text of the dense coefficient bound; refuses nothing"
  },
+ "lib/_sage_poly.py :: _algebraic_extension :: raise NotImplementedError(\"two embeddings that print alike\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
  "lib/_sage_poly.py :: _resultant_pow_peak :: peak, j, cap = 0, 1, k #0": {
   "class": "none",
   "owner": "univariate polynomials/runtime memory",

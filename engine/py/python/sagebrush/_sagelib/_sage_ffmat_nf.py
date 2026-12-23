@@ -15,8 +15,8 @@ def _nf_meet(R, S, a, b):
         return _nf_pushout(R, S)
     # (a number field without an embedding, and a relative one, meets
     # nothing else: Sage's TypeError.  With one, it meets SR, and AA (a
-    # real field) and QQbar, by its embedding, and the numerical fields:
-    # not modelled)
+    # real field) and QQbar, by its embedding, and the numerical fields,
+    # complex when it is)
     import _sage_nf
     K, X, c = (R, S, b) if a in ("nf", "rel") else (S, R, a)
     if not _sage_nf._nf_embedded(K):
@@ -25,6 +25,9 @@ def _nf_meet(R, S, a, b):
         return X
     if c == "AA":
         return X if _sage_nf._more()._nf_real(K) else None
+    from _sage_ffmat import _complexified, _num_kind
+    if _num_kind(X) is not None:
+        return X if _sage_nf._more()._nf_real(K) else _complexified(X)
     raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
 
 
@@ -98,6 +101,12 @@ def _plain(v):
     return _sage_matrix.Vector(list(v))
 
 
+def _entry_products(rows, v):
+    """The vector of the sums of the products of each of the rows with v, which holds polynomials, in the ring
+    where the entries meet."""
+    return _plain([sum((x * y for x, y in zip(r, v)), _sa().ZZ(0)) for r in rows])
+
+
 def _sr_vector(entries):
     """The vector over SR of entries."""
     import _sage_matrix
@@ -110,6 +119,105 @@ def _sr_matrix(M):
     """The matrix M over SR, its number field entries by their embedding."""
     import _sage_matrix
     return _sage_matrix.Matrix(_sa().SR, [[_sr_entry(x) for x in r] for r in M._rows], M.ncols())
+
+
+def _scalar_op(M, c, op, left, P):
+    """M op c (c op M when left) for a scalar c over P and a matrix M over a number field with an embedding, where
+    the two rings meet by it: SR, AA, QQbar or a field of real or complex numbers; None for any other."""
+    import operator
+    import _sage_nf
+    K = M._base
+    if op == "*" and not _rel_base(K) and getattr(c, "_sb_ring_element", False) and _ring_class(P) is None:
+        # (a polynomial: the products, in the ring where it meets the entries)
+        import _sage_matrix
+        return _sage_matrix.Matrix(_sa().SR, [[c * x for x in r] for r in M._rows], M.ncols())
+    if left and op == "/" or P is K or _rel_base(K) or not _sage_nf._nf_embedded(K) or _ring_class(P) in (None, "nf", "rel"):
+        return None
+    X = _vector_pushout(K, P)
+    if X is None:
+        return None
+    A = _sr_matrix(M) if X is _sa().SR else FFMatrix(X, M._rows, M.ncols())
+    f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv}[op]
+    c = X(c)
+    return f(c, A) if left else f(A, c)
+
+
+def _matrix_op(M, o, op, left):
+    """M op o (o op M when left) for a matrix M over a number field and a matrix o held over SR: over the number
+    field of o's entries, over SR, or, where o holds polynomials, entry by entry in the rings where they meet."""
+    import operator
+    import _sage_matrix
+    f = {"+": operator.add, "-": operator.sub, "*": operator.mul}[op]
+    v = _nf_view(o)
+    if v is o:
+        M = _sage_matrix.Matrix(_sa().SR, M._rows, M.ncols()) if _loose(o) else _sr_matrix(M)
+    return f(v, M) if left else f(M, v)
+
+
+def _solve_operands(M, b):
+    """(M, b) for M.solve_right(b), M over a number field and b over another ring, in the ring where they meet;
+    None where b is over M's field already; ("x", x) with the solution x where the exact inverse of M gives it."""
+    b = _nf_view(b)
+    B = b._base if isinstance(b, (FFMatrix, FFVector)) else b.base_ring() if hasattr(b, "base_ring") else None
+    if B is None or B is M._base or B is _sa().ZZ or B is _sa().QQ:
+        return (M, b) if isinstance(b, FFMatrix) else None
+    from _sage_ffmat import _num_kind
+    if (_loose(b) or _num_kind(B)) and M.is_square() and M.is_invertible() and (len(b) if _vec_base(b) is not None else b.nrows()) == M.nrows():
+        return "x", M.inverse() * b
+    if _loose(b):
+        raise NotImplementedError("solving over %r with entries of another ring than its elements is not available in sagebrush yet" % (M._base,))
+    P = _vector_pushout(M._base, B)
+    if P is None:
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), b.parent()))
+    if P is _sa().SR:
+        return _sr_matrix(M), b
+    if P is not M._base:
+        M = FFMatrix(P, M._rows, M.ncols())
+    return M, FFMatrix(P, b._rows, b.ncols()) if hasattr(b, "_rows") else FFVector(P, list(b))
+
+
+def _over_qqbar(M):
+    """The matrix M, over a number field with an embedding, over QQbar, and [(eigenvalue, multiplicity)] there in
+    the order of their real and imaginary parts; M and None when its eigenvalues are in the field."""
+    factors = [(g, int(e)) for g, e in M.charpoly().factor()]
+    if all(g.degree() == 1 for g, _ in factors):
+        return M, None
+    QQbar = _sa().QQbar
+    if sum(g.degree() for g, _ in factors) * M._base._n > 40:
+        raise NotImplementedError("the eigenvalues in QQbar of a %d x %d matrix over a number field of degree %d are not available in sagebrush yet" % (M.nrows(), M.ncols(), M._base._n))
+    ev = [(QQbar(r), e) for g, e in factors for r in ([-g[0] / g[1]] if g.degree() == 1 else _algebraic_roots(g, M._base))]
+    C = _sa().ComplexField(100)
+    return FFMatrix(QQbar, M._rows, M.ncols()), sorted(ev, key=lambda t: (C(t[0]).real(), C(t[0]).imag()))
+
+
+def _algebraic_roots(g, K):
+    """The roots in QQbar of g, irreducible of degree m over K.  They are roots of its norm to QQ, which is the
+    characteristic polynomial of g's companion matrix with its entries as matrices over QQ; those that are g's are
+    the m at which g is 0 within the error of its value, once only m are."""
+    sa = _sa()
+    m, d = g.degree(), K._n
+    c = [K(x) / K(g[m]) for x in g.list()]
+    rows = [[sa.QQ(0)] * (m * d) for _ in range(m * d)]
+    for i in range(m):
+        for j, x in (((i - 1, K(1)),) if i else ()) + ((m - 1, -c[i]),):
+            for k, r in enumerate(x.matrix().rows()):
+                for h, y in enumerate(r):
+                    rows[i * d + k][j * d + h] += y
+    roots = sa.matrix(sa.QQ, rows).charpoly().roots(sa.QQbar, multiplicities=False)
+    p = 100
+    while p <= 1 << 14:
+        C, R = sa.ComplexField(p), sa.RealField(p)
+        cs, near = [C(x) for x in c], []
+        for r in roots:
+            z, v, bound = C(r), C(0), R(0)
+            for x in reversed(cs):
+                v, bound = v * z + x, bound * (abs(z) + 1) + abs(x) + 1
+            if abs(v) <= bound * R(2) ** (16 - p):
+                near.append(r)
+        if len(near) == m:
+            return near
+        p *= 2
+    raise NotImplementedError("the roots of %r are too close to other roots of its norm to tell them apart in sagebrush" % (g,))
 
 
 def _matrix_times_vector(M, v, left):

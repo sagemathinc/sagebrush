@@ -183,8 +183,12 @@ def _meet_symbolic(cls):
     """cls with its arithmetic taking _symbolic_pair's or _symbolic_and_number's
     operands where they are not None (a quotient only by a scalar)."""
     def wrap(f, op, reflected):
+        sign = {_operator.add: "+", _operator.sub: "-"}.get(op, "*")
+
         @_ft.wraps(f)
         def method(self, other):
+            if getattr(other, "_is_ffmatrix", False) and isinstance(self, Matrix) and _ffmat()._nf_with_sr(other, self):
+                return _ffmat()._nf()._matrix_op(other, self, sign, not reflected)
             p = _symbolic_pair(self, other)
             if p is None:
                 p = _symbolic_and_number(self, other)
@@ -3454,7 +3458,8 @@ class Matrix:
         if side == "right":
             P = [list(r) for r in zip(*P)]
         if isinstance(self, _sage_ffmat.FFMatrix):
-            return _sage_ffmat.FFMatrix(self._base, D), _sage_ffmat.FFMatrix(self._base, P)
+            B = _sage_qqbar.QQbar if alg and _sage_ffmat._nf_ring(self._base) else self._base
+            return _sage_ffmat.FFMatrix(B, D), _sage_ffmat.FFMatrix(B, P)
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)

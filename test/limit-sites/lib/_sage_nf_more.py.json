@@ -29,6 +29,10 @@
   "owner": "number fields",
   "reason": "an expression that is no element of the field: conversion is tried and the caller raises Sage's TypeError; refuses nothing for size"
  },
+ "lib/_sage_nf_more.py :: _gen_among_roots :: raise NotImplementedError(\"the inclusion of %r in %r is not available in sagebrush yet\" % (L, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
  "lib/_sage_nf_more.py :: _nf_inside :: \"\"\"Whether the field S lies in K, both quadratic with an embedding or cyclotomic; NotImplementedError for #0": {
   "class": "coverage",
   "owner": "number fields",

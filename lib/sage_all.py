@@ -1257,7 +1257,8 @@ class Rational(_Fraction):
             return _rational_power(self, e)
         # Fraction may otherwise dispatch to the reflected power with a
         # float base. Preserve the exact rational for modular exponents.
-        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod):
+        # (Python 3.12's own would make the base a float beside a number field element)
+        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod) or type(e).__name__ == "NumberFieldElement":
             return NotImplemented
         return Rational._pow(self, e)
 

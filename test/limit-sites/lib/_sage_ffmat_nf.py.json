@@ -1,4 +1,8 @@
 {
+ "lib/_sage_ffmat_nf.py :: _algebraic_roots :: raise NotImplementedError(\"the roots of %r are too close to other roots of its norm to tell them apart in sagebrush\" % (g,)) #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
  "lib/_sage_ffmat_nf.py :: _matrix_times_vector :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent()))) #0": {
   "class": "none",
   "owner": "number fields",
@@ -19,9 +23,17 @@
   "owner": "number fields",
   "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
  },
+ "lib/_sage_ffmat_nf.py :: _over_qqbar :: raise NotImplementedError(\"the eigenvalues in QQbar of a %d x %d matrix over a number field of degree %d are not available in sagebrush yet\" % (M.nrows(), M.ncols(), M._base._n)) #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
  "lib/_sage_ffmat_nf.py :: _scalar_meet :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), P)) #0": {
   "class": "none",
   "owner": "number fields",
   "reason": "a TypeError for a vector and a matrix, vector or ring with no common parent, in Sage's coercion words; refuses nothing Sage computes"
+ },
+ "lib/_sage_ffmat_nf.py :: _solve_operands :: raise NotImplementedError(\"solving over %r with entries of another ring than its elements is not available in sagebrush yet\" % (M._base,)) #0": {
+  "class": "coverage",
+  "owner": "number fields"
  }
 }

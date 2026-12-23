@@ -90,11 +90,6 @@
   "owner": "coercion model",
   "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a family that can't say"
  },
- "lib/_parents.py :: _complex_order.compare :: except (TypeError, ValueError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "the other operand isn't a number of this field: NotImplemented, and Python asks it or refuses"
- },
  "lib/_parents.py :: _decides_ :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "coercion model",

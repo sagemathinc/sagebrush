@@ -1634,16 +1634,19 @@ def pushout(R, S):
 
 
 def _complex_order(op):
-    """The comparison op of complex numbers, as Sage's: by the real part, then the imaginary part."""
+    """The comparison op of complex numbers, as Sage's: by the real part, then the imaginary part, in the
+    field where the two meet (the one of less precision)."""
     def compare(self, o):
-        if type(o).__name__ in ("Expression", "NumberFieldElement") or not (
-                isinstance(o, (int, float, complex, _Fraction)) or getattr(o, "parent", None) is not None):
-            return NotImplemented
-        try:
-            b = self.parent()(o)
-        except (TypeError, ValueError, NotImplementedError):
-            return NotImplemented
-        return op((self.real(), self.imag()), (b.real(), b.imag()))
+        P = self.parent()
+        if not isinstance(o, (int, float, complex, _Fraction)) and not _is_a(o, _ALGEBRAIC):
+            from _sage_ffmat import _num_kind, _num_pushout
+            Q = getattr(o, "parent", None)
+            Q = Q() if callable(Q) else None
+            if Q is None or _num_kind(Q) is None or _num_kind(P) is None:
+                return NotImplemented  # (no number that converts to P by itself, GF(5)(2); SR and number fields compare)
+            P = _num_pushout(P, Q)
+        a, b = P(self), P(o)
+        return op((a.real(), a.imag()), (b.real(), b.imag()))
     return compare
 
 

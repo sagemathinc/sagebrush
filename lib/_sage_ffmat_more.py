@@ -6,6 +6,7 @@ permanent and Pfaffian, the minimal polynomial, eigenvalues and
 eigenvectors, LU, and the Jordan and rational forms; the vector helpers.
 Their values, errors and printing are the same whenever this loads."""
 import itertools
+import sys as _sys
 
 import _sage_ff as _ff
 from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _sa, _vec_base
@@ -767,8 +768,47 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvalues", args, kwds)
+        ev = self._splitting()[1]
+        if ev is not None:
+            return [lam for lam, e in ev for _ in range(e)]
         ev = self._split_eigenvalues("eigenvalues of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them in extension fields)" % self._base)
         return [lam for lam, e in ev for _ in range(e)]
+
+    def _splitting(self):
+        """This matrix and None, or, over a number field with an embedding that lacks an eigenvalue, the matrix
+        over QQbar, where Sage's eigenvalues are, with [(eigenvalue, multiplicity)]."""
+        nf = _sys.modules.get("_sage_nf")
+        if nf is None or not nf._nf_embedded(self._base) or not self.is_square():
+            return self, None
+        from _sage_ffmat import _nf
+        return _nf()._over_qqbar(self)
+
+    def subs(self, *args, **kwds):
+        """The matrix with subs of each entry: of an exact field's elements, without variables, the matrix.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); matrix([[a, 1]]).subs(x=2)
+            [a 1]
+        """
+        return FFMatrix(self._base, [[e.subs(*args, **kwds) if hasattr(e, "subs") else e for e in r] for r in self._rows], self._ncols)
+
+    substitute = subs
+
+    def n(self, prec=None, digits=None, algorithm=None):
+        """The matrix of the numerical values of the entries.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); matrix([[a, 1]]).n(digits=5)
+            [1.4142 1.0000]
+        """
+        if getattr(self._base, "_numeric", False):
+            return self._numeric_route("n", (), {k: v for k, v in (("prec", prec), ("digits", digits), ("algorithm", algorithm)) if v is not None})
+        n = _sa().n
+        return _sa().matrix([[n(e, prec=prec, digits=digits) for e in r] for r in self._rows]) if self._rows and self._ncols else self
+
+    numerical_approx = n
 
     def _square_for(self, side):
         # (Sage's message names the matrix it works on: the transpose for
@@ -780,7 +820,8 @@ class FFMatrixMethods:
     def _eigenvectors(self, side):
         from _sage_ffmat import _frozen
         self._square_for(side)
-        ev = self._split_eigenvalues("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar")
+        self, ev = self._splitting()
+        ev = ev or self._split_eigenvalues("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar")
         n = self.nrows()
         out = []
         for lam, e in ev:
@@ -822,7 +863,8 @@ class FFMatrixMethods:
 
     def _eigenspaces(self, side):
         self._square_for(side)
-        ev = self._split_eigenvalues("eigenspaces of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them over extension fields)" % self._base)
+        self, ev = self._splitting()
+        ev = ev or self._split_eigenvalues("eigenspaces of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them over extension fields)" % self._base)
         n = self.nrows()
         out = []
         for lam, e in ev:

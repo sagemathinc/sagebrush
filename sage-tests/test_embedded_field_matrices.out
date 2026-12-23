@@ -1,0 +1,604 @@
+M Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [a 1] [1 2] [0.6650960146265734?, 2.749117547746522?] 2*a - 1 x^2 + (-a - 2)*x + 2*a - 1 [4*a + 2 2*a + 7] [2*a + 7  a + 12] False
+M + 3 [a + 3     1] [    1     5]
+3 + M [a + 3     1] [    1     5]
+M - 3 [a - 3     1] [    1    -1]
+3 - M [-a + 3     -1] [    -1      1]
+M * 3 [3*a   3] [  3   6]
+3 * M [3*a   3] [  3   6]
+M / 3 [1/3*a   1/3] [  1/3   2/3]
+M == 3 False
+3 == M False
+M + matrix 3 [a + 3     1] [    2     3]
+matrix 3 + M [a + 3     1] [    2     3]
+M - matrix 3 [a - 3     1] [    0     1]
+matrix 3 - M [-a + 3     -1] [     0     -1]
+M * matrix 3 [3*a + 1       1] [      5       2]
+matrix 3 * M [  3*a     3] [a + 1     3]
+M == matrix 3 False
+matrix 3 == M False
+M solve 3 (10/7*a + 5/7, -5/7*a + 1/7) [10/7*a + 5/7 -2/7*a - 1/7] [-5/7*a + 1/7  1/7*a + 4/7]
+M augment 3 [a, 1, 3, 1, 2, 1] [a, 1, 1, 2, 3, 1]
+M + 1/2 [a + 1/2       1] [      1     5/2]
+1/2 + M [a + 1/2       1] [      1     5/2]
+M - 1/2 [a - 1/2       1] [      1     3/2]
+1/2 - M [-a + 1/2       -1] [      -1     -3/2]
+M * 1/2 [1/2*a   1/2] [  1/2     1]
+1/2 * M [1/2*a   1/2] [  1/2     1]
+M / 1/2 [2*a   2] [  2   4]
+M == 1/2 False
+1/2 == M False
+M + matrix 1/2 [a + 1/2       1] [      2       3]
+matrix 1/2 + M [a + 1/2       1] [      2       3]
+M - matrix 1/2 [a - 1/2       1] [      0       1]
+matrix 1/2 - M [-a + 1/2       -1] [       0       -1]
+M * matrix 1/2 [1/2*a + 1         1] [      5/2         2]
+matrix 1/2 * M [1/2*a   1/2] [a + 1     3]
+M == matrix 1/2 False
+matrix 1/2 == M False
+M solve 1/2 (0, 1/2) [           0 -2/7*a - 1/7] [         1/2  1/7*a + 4/7]
+M augment 1/2 [a, 1, 1/2, 1, 2, 1] [a, 1, 1, 2, 1/2, 1]
+M + AA [3.146264369941973?                  1] [                 1 3.732050807568878?]
+AA + M [3.146264369941973?                  1] [                 1 3.732050807568878?]
+M - AA [-0.3178372451957823?                    1] [                   1  0.2679491924311227?]
+AA - M [ 0.3178372451957823?                   -1] [                  -1 -0.2679491924311227?]
+M * AA [2.449489742783178? 1.732050807568878?] [1.732050807568878? 3.464101615137755?]
+AA * M [2.449489742783178? 1.732050807568878?] [1.732050807568878? 3.464101615137755?]
+M / AA [0.8164965809277260? 0.5773502691896258?] [0.5773502691896258?  1.154700538379252?]
+M == AA False
+AA == M False
+M + matrix AA [3.146264369941973?                  1] [                 2                  3]
+matrix AA + M [3.146264369941973?                  1] [                 2                  3]
+M - matrix AA [-0.3178372451957823?                    1] [                   0                    1]
+matrix AA - M [0.3178372451957823?                  -1] [                  0                  -1]
+M * matrix AA [3.449489742783178?                  1] [3.732050807568878?                  2]
+matrix AA * M [2.449489742783178? 1.732050807568878?] [2.414213562373095?                  3]
+M == matrix AA False
+matrix AA == M False
+M solve AA (1.347661923074897?, -0.1738309615374484?) [  1.347661923074897? -0.5469181606780272?] [-0.1738309615374484?  0.7734590803390136?]
+M augment AA [1.414213562373095?, 1, 1.732050807568878?, 1, 2, 1] [1.414213562373095?, 1, 1, 2, 1.732050807568878?, 1]
+M + QQb [1.414213562373095? + 1*I                        1] [                       1                    I + 2]
+QQb + M [1.414213562373095? + 1*I                        1] [                       1                    I + 2]
+M - QQb [1.414213562373095? - 1*I                        1] [                       1                   -I + 2]
+QQb - M [-1.414213562373095? + 1*I                        -1] [                       -1                     I - 2]
+M * QQb [1.414213562373095?*I                    I] [                   I                  2*I]
+QQb * M [1.414213562373095?*I                    I] [                   I                  2*I]
+M / QQb [-1.414213562373095?*I                    -I] [                   -I                  -2*I]
+M == QQb False
+QQb == M False
+M + matrix QQb [1.414213562373095? + 1*I                        1] [                       2                        3]
+matrix QQb + M [1.414213562373095? + 1*I                        1] [                       2                        3]
+M - matrix QQb [1.414213562373095? - 1*I                        1] [                       0                        1]
+matrix QQb - M [-1.414213562373095? + 1*I                        -1] [                        0                        -1]
+M * matrix QQb [1 + 1.414213562373095?*I                        1] [                   I + 2                        2]
+matrix QQb * M [1.414213562373095?*I                    I] [  2.414213562373095?                    3]
+M == matrix QQb False
+matrix QQb == M False
+M solve QQb (-0.5469181606780272? + 1.093836321356055?*I, 0.7734590803390136? - 0.5469181606780272?*I) [-0.5469181606780272? + 1.093836321356055?*I                        -0.5469181606780272?] [0.7734590803390136? - 0.5469181606780272?*I                         0.7734590803390136?]
+M augment QQb [1.414213562373095?, 1, I, 1, 2, 1] [1.414213562373095?, 1, 1, 2, I, 1]
+M + sqrt3 [sqrt(3) + sqrt(2)                 1] [                1       sqrt(3) + 2]
+sqrt3 + M [sqrt(3) + sqrt(2)                 1] [                1       sqrt(3) + 2]
+M - sqrt3 [-sqrt(3) + sqrt(2)                  1] [                 1       -sqrt(3) + 2]
+sqrt3 - M [sqrt(3) - sqrt(2)                -1] [               -1       sqrt(3) - 2]
+M * sqrt3 [sqrt(3)*sqrt(2)         sqrt(3)] [        sqrt(3)       2*sqrt(3)]
+sqrt3 * M [sqrt(3)*sqrt(2)         sqrt(3)] [        sqrt(3)       2*sqrt(3)]
+M / sqrt3 [1/3*sqrt(3)*sqrt(2)         1/3*sqrt(3)] [        1/3*sqrt(3)         2/3*sqrt(3)]
+M == sqrt3 False
+sqrt3 == M False
+M + matrix sqrt3 [sqrt(3) + sqrt(2)                 1] [                2                 3]
+matrix sqrt3 + M [sqrt(3) + sqrt(2)                 1] [                2                 3]
+M - matrix sqrt3 [-sqrt(3) + sqrt(2)                  1] [                 0                  1]
+matrix sqrt3 - M [sqrt(3) - sqrt(2)                -1] [                0                -1]
+M * matrix sqrt3 [sqrt(3)*sqrt(2) + 1                   1] [        sqrt(3) + 2                   2]
+matrix sqrt3 * M [sqrt(3)*sqrt(2)         sqrt(3)] [    sqrt(2) + 1               3]
+M == matrix sqrt3 False
+matrix sqrt3 == M False
+M augment sqrt3 [sqrt(2), 1, sqrt(3), 1, 2, 1] [sqrt(2), 1, 1, 2, sqrt(3), 1]
+M + pi [pi + sqrt(2)            1] [           1       pi + 2]
+pi + M [pi + sqrt(2)            1] [           1       pi + 2]
+M - pi [-pi + sqrt(2)             1] [            1       -pi + 2]
+pi - M [pi - sqrt(2)           -1] [          -1       pi - 2]
+M * pi [sqrt(2)*pi         pi] [        pi       2*pi]
+pi * M [sqrt(2)*pi         pi] [        pi       2*pi]
+M / pi [sqrt(2)/pi       1/pi] [      1/pi       2/pi]
+M == pi False
+pi == M False
+M + matrix pi [pi + sqrt(2)            1] [           2            3]
+matrix pi + M [pi + sqrt(2)            1] [           2            3]
+M - matrix pi [-pi + sqrt(2)             1] [            0             1]
+matrix pi - M [pi - sqrt(2)           -1] [           0           -1]
+M * matrix pi [sqrt(2)*pi + 1              1] [        pi + 2              2]
+matrix pi * M [ sqrt(2)*pi          pi] [sqrt(2) + 1           3]
+M == matrix pi False
+matrix pi == M False
+M augment pi [sqrt(2), 1, pi, 1, 2, 1] [sqrt(2), 1, 1, 2, pi, 1]
+M + x [x + sqrt(2)           1] [          1       x + 2]
+x + M [x + sqrt(2)           1] [          1       x + 2]
+M - x [-x + sqrt(2)            1] [           1       -x + 2]
+x - M [x - sqrt(2)          -1] [         -1       x - 2]
+M * x [sqrt(2)*x         x] [        x       2*x]
+x * M [sqrt(2)*x         x] [        x       2*x]
+M / x [sqrt(2)/x       1/x] [      1/x       2/x]
+M == x False
+x == M False
+M + matrix x [x + sqrt(2)           1] [          2           3]
+matrix x + M [x + sqrt(2)           1] [          2           3]
+M - matrix x [-x + sqrt(2)            1] [           0            1]
+matrix x - M [x - sqrt(2)          -1] [          0          -1]
+M * matrix x [sqrt(2)*x + 1             1] [        x + 2             2]
+matrix x * M [  sqrt(2)*x           x] [sqrt(2) + 1           3]
+M == matrix x False
+matrix x == M False
+M augment x [sqrt(2), 1, x, 1, 2, 1] [sqrt(2), 1, 1, 2, x, 1]
+M * t [a*t   t] [  t 2*t]
+t * M [a*t   t] [  t 2*t]
+M + matrix t [t + a     1] [    2     3]
+matrix t + M [t + a     1] [    2     3]
+M - matrix t [-t + a      1] [     0      1]
+matrix t - M [t - a    -1] [    0    -1]
+M * matrix t [a*t + 1       1] [  t + 2       2]
+matrix t * M [  a*t     t] [a + 1     3]
+M + RR (Real Field with 53 bits of precision, [1.9142135624, 1.0, 1.0, 2.5])
+RR + M (Real Field with 53 bits of precision, [1.9142135624, 1.0, 1.0, 2.5])
+M - RR (Real Field with 53 bits of precision, [0.9142135624, 1.0, 1.0, 1.5])
+RR - M (Real Field with 53 bits of precision, [0.9142135624, 1.0, 1.0, 1.5])
+M * RR (Real Field with 53 bits of precision, [0.7071067812, 0.5, 0.5, 1.0])
+RR * M (Real Field with 53 bits of precision, [0.7071067812, 0.5, 0.5, 1.0])
+M / RR (Real Field with 53 bits of precision, [2.8284271247, 2.0, 2.0, 4.0])
+M == RR False
+RR == M False
+M + matrix RR (Real Field with 53 bits of precision, [1.9142135624, 1.0, 2.0, 3.0])
+matrix RR + M (Real Field with 53 bits of precision, [1.9142135624, 1.0, 2.0, 3.0])
+M - matrix RR (Real Field with 53 bits of precision, [0.9142135624, 1.0, 0.0, 1.0])
+matrix RR - M (Real Field with 53 bits of precision, [0.9142135624, 1.0, 0.0, 1.0])
+M * matrix RR (Real Field with 53 bits of precision, [1.7071067812, 1.0, 2.5, 2.0])
+matrix RR * M (Real Field with 53 bits of precision, [0.7071067812, 0.5, 2.4142135624, 3.0])
+M == matrix RR False
+matrix RR == M False
+M + RDF (Real Double Field, [1.9142135624, 1.0, 1.0, 2.5])
+RDF + M (Real Double Field, [1.9142135624, 1.0, 1.0, 2.5])
+M - RDF (Real Double Field, [0.9142135624, 1.0, 1.0, 1.5])
+RDF - M (Real Double Field, [0.9142135624, 1.0, 1.0, 1.5])
+M * RDF (Real Double Field, [0.7071067812, 0.5, 0.5, 1.0])
+RDF * M (Real Double Field, [0.7071067812, 0.5, 0.5, 1.0])
+M / RDF (Real Double Field, [2.8284271247, 2.0, 2.0, 4.0])
+M == RDF False
+RDF == M False
+M + matrix RDF (Real Double Field, [1.9142135624, 1.0, 2.0, 3.0])
+matrix RDF + M (Real Double Field, [1.9142135624, 1.0, 2.0, 3.0])
+M - matrix RDF (Real Double Field, [0.9142135624, 1.0, 0.0, 1.0])
+matrix RDF - M (Real Double Field, [0.9142135624, 1.0, 0.0, 1.0])
+M * matrix RDF (Real Double Field, [1.7071067812, 1.0, 2.5, 2.0])
+matrix RDF * M (Real Double Field, [0.7071067812, 0.5, 2.4142135624, 3.0])
+M == matrix RDF False
+matrix RDF == M False
+M + float (Real Double Field, [1.9142135624, 1.0, 1.0, 2.5])
+float + M (Real Double Field, [1.9142135624, 1.0, 1.0, 2.5])
+M - float (Real Double Field, [0.9142135624, 1.0, 1.0, 1.5])
+float - M (Real Double Field, [0.9142135624, 1.0, 1.0, 1.5])
+M * float (Real Double Field, [0.7071067812, 0.5, 0.5, 1.0])
+float * M (Real Double Field, [0.7071067812, 0.5, 0.5, 1.0])
+M / float (Real Double Field, [2.8284271247, 2.0, 2.0, 4.0])
+M == float False
+float == M False
+M + matrix float (Real Double Field, [1.9142135624, 1.0, 2.0, 3.0])
+matrix float + M (Real Double Field, [1.9142135624, 1.0, 2.0, 3.0])
+M - matrix float (Real Double Field, [0.9142135624, 1.0, 0.0, 1.0])
+matrix float - M (Real Double Field, [0.9142135624, 1.0, 0.0, 1.0])
+M * matrix float (Real Double Field, [1.7071067812, 1.0, 2.5, 2.0])
+matrix float * M (Real Double Field, [0.7071067812, 0.5, 2.4142135624, 3.0])
+M == matrix float False
+matrix float == M False
+M + CC (Complex Field with 53 bits of precision, [('2.41421356237311', '1.00000000000000'), 1.0, 1.0, ('3.00000000000000', '1.00000000000000')])
+CC + M (Complex Field with 53 bits of precision, [('2.41421356237311', '1.00000000000000'), 1.0, 1.0, ('3.00000000000000', '1.00000000000000')])
+M - CC (Complex Field with 53 bits of precision, [('0.414213562373106', '-1.00000000000000'), 1.0, 1.0, ('1.00000000000000', '-1.00000000000000')])
+CC - M (Complex Field with 53 bits of precision, [('-0.414213562373106', '1.00000000000000'), 1.0, 1.0, ('-1.00000000000000', '1.00000000000000')])
+M * CC (Complex Field with 53 bits of precision, [('1.41421356237311', '1.41421356237311'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('2.00000000000000', '2.00000000000000')])
+CC * M (Complex Field with 53 bits of precision, [('1.41421356237311', '1.41421356237311'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('2.00000000000000', '2.00000000000000')])
+M / CC (Complex Field with 53 bits of precision, [('0.707106781186553', '-0.707106781186553'), ('0.500000000000000', '-0.500000000000000'), ('0.500000000000000', '-0.500000000000000'), ('1.00000000000000', '-1.00000000000000')])
+M == CC False
+CC == M False
+M + matrix CC (Complex Field with 53 bits of precision, [('2.41421356237311', '1.00000000000000'), 1.0, 2.0, 3.0])
+matrix CC + M (Complex Field with 53 bits of precision, [('2.41421356237311', '1.00000000000000'), 1.0, 2.0, 3.0])
+M - matrix CC (Complex Field with 53 bits of precision, [('0.414213562373106', '-1.00000000000000'), 1.0, 0.0, 1.0])
+matrix CC - M (Complex Field with 53 bits of precision, [('-0.414213562373106', '1.00000000000000'), 1.0, 0.0, 1.0])
+M * matrix CC (Complex Field with 53 bits of precision, [('2.41421356237311', '1.41421356237311'), 1.0, ('3.00000000000000', '1.00000000000000'), 2.0])
+matrix CC * M (Complex Field with 53 bits of precision, [('1.41421356237311', '1.41421356237311'), ('1.00000000000000', '1.00000000000000'), 2.4142135624, 3.0])
+M == matrix CC False
+matrix CC == M False
+M + CDF (Complex Double Field, [('2.41421356237311', '1.00000000000000'), 1.0, 1.0, ('3.00000000000000', '1.00000000000000')])
+CDF + M (Complex Double Field, [('2.41421356237311', '1.00000000000000'), 1.0, 1.0, ('3.00000000000000', '1.00000000000000')])
+M - CDF (Complex Double Field, [('0.414213562373106', '-1.00000000000000'), 1.0, 1.0, ('1.00000000000000', '-1.00000000000000')])
+CDF - M (Complex Double Field, [('-0.414213562373106', '1.00000000000000'), 1.0, 1.0, ('-1.00000000000000', '1.00000000000000')])
+M * CDF (Complex Double Field, [('1.41421356237311', '1.41421356237311'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('2.00000000000000', '2.00000000000000')])
+CDF * M (Complex Double Field, [('1.41421356237311', '1.41421356237311'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('2.00000000000000', '2.00000000000000')])
+M / CDF (Complex Double Field, [('0.707106781186553', '-0.707106781186553'), ('0.500000000000000', '-0.500000000000000'), ('0.500000000000000', '-0.500000000000000'), ('1.00000000000000', '-1.00000000000000')])
+M == CDF False
+CDF == M False
+M + matrix CDF (Complex Double Field, [('2.41421356237311', '1.00000000000000'), 1.0, 2.0, 3.0])
+matrix CDF + M (Complex Double Field, [('2.41421356237311', '1.00000000000000'), 1.0, 2.0, 3.0])
+M - matrix CDF (Complex Double Field, [('0.414213562373106', '-1.00000000000000'), 1.0, 0.0, 1.0])
+matrix CDF - M (Complex Double Field, [('-0.414213562373106', '1.00000000000000'), 1.0, 0.0, 1.0])
+M * matrix CDF (Complex Double Field, [('2.41421356237311', '1.41421356237311'), 1.0, ('3.00000000000000', '1.00000000000000'), 2.0])
+matrix CDF * M (Complex Double Field, [('1.41421356237311', '1.41421356237311'), ('1.00000000000000', '1.00000000000000'), 2.4142135624, 3.0])
+M == matrix CDF False
+matrix CDF == M False
+M + RF100 (Real Field with 100 bits of precision, [3.4142135624, 1.0, 1.0, 4.0])
+RF100 + M (Real Field with 100 bits of precision, [3.4142135624, 1.0, 1.0, 4.0])
+M - RF100 (Real Field with 100 bits of precision, [0.5857864376, 1.0, 1.0, 0.0])
+RF100 - M (Real Field with 100 bits of precision, [0.5857864376, 1.0, 1.0, 0.0])
+M * RF100 (Real Field with 100 bits of precision, [2.8284271247, 2.0, 2.0, 4.0])
+RF100 * M (Real Field with 100 bits of precision, [2.8284271247, 2.0, 2.0, 4.0])
+M / RF100 (Real Field with 100 bits of precision, [0.7071067812, 0.5, 0.5, 1.0])
+M == RF100 False
+RF100 == M False
+M + matrix RF100 (Real Field with 100 bits of precision, [3.4142135624, 1.0, 2.0, 3.0])
+matrix RF100 + M (Real Field with 100 bits of precision, [3.4142135624, 1.0, 2.0, 3.0])
+M - matrix RF100 (Real Field with 100 bits of precision, [0.5857864376, 1.0, 0.0, 1.0])
+matrix RF100 - M (Real Field with 100 bits of precision, [0.5857864376, 1.0, 0.0, 1.0])
+M * matrix RF100 (Real Field with 100 bits of precision, [3.8284271247, 1.0, 4.0, 2.0])
+matrix RF100 * M (Real Field with 100 bits of precision, [2.8284271247, 2.0, 2.4142135624, 3.0])
+M == matrix RF100 False
+matrix RF100 == M False
+N Number Field in a with defining polynomial x^2 + 1 with a = 1*I [a 1] [1 2] [-0.3721451156992538? + 0.8643929452353856?*I, 2.372145115699254? + 0.1356070547646145?*I] 2*a - 1 x^2 + (-a - 2)*x + 2*a - 1 [  a + 2 2*a + 4] [2*a + 4  a + 12] False
+N + 3 [a + 3     1] [    1     5]
+3 + N [a + 3     1] [    1     5]
+N - 3 [a - 3     1] [    1    -1]
+3 - N [-a + 3     -1] [    -1      1]
+N * 3 [3*a   3] [  3   6]
+3 * N [3*a   3] [  3   6]
+N / 3 [1/3*a   1/3] [  1/3   2/3]
+N == 3 False
+3 == N False
+N + matrix 3 [a + 3     1] [    2     3]
+matrix 3 + N [a + 3     1] [    2     3]
+N - matrix 3 [a - 3     1] [    0     1]
+matrix 3 - N [-a + 3     -1] [     0     -1]
+N * matrix 3 [3*a + 1       1] [      5       2]
+matrix 3 * N [  3*a     3] [a + 1     3]
+N == matrix 3 False
+matrix 3 == N False
+N solve 3 (-2*a - 1, a + 1) [    -2*a - 1  2/5*a + 1/5] [       a + 1 -1/5*a + 2/5]
+N augment 3 [a, 1, 3, 1, 2, 1] [a, 1, 1, 2, 3, 1]
+N + 1/2 [a + 1/2       1] [      1     5/2]
+1/2 + N [a + 1/2       1] [      1     5/2]
+N - 1/2 [a - 1/2       1] [      1     3/2]
+1/2 - N [-a + 1/2       -1] [      -1     -3/2]
+N * 1/2 [1/2*a   1/2] [  1/2     1]
+1/2 * N [1/2*a   1/2] [  1/2     1]
+N / 1/2 [2*a   2] [  2   4]
+N == 1/2 False
+1/2 == N False
+N + matrix 1/2 [a + 1/2       1] [      2       3]
+matrix 1/2 + N [a + 1/2       1] [      2       3]
+N - matrix 1/2 [a - 1/2       1] [      0       1]
+matrix 1/2 - N [-a + 1/2       -1] [       0       -1]
+N * matrix 1/2 [1/2*a + 1         1] [      5/2         2]
+matrix 1/2 * N [1/2*a   1/2] [a + 1     3]
+N == matrix 1/2 False
+matrix 1/2 == N False
+N solve 1/2 (0, 1/2) [           0  2/5*a + 1/5] [         1/2 -1/5*a + 2/5]
+N augment 1/2 [a, 1, 1/2, 1, 2, 1] [a, 1, 1, 2, 1/2, 1]
+N + AA TypeError
+AA + N TypeError
+N - AA TypeError
+AA - N TypeError
+N * AA TypeError
+AA * N TypeError
+N / AA TypeError
+N == AA False
+AA == N False
+N + matrix AA TypeError
+matrix AA + N TypeError
+N - matrix AA TypeError
+matrix AA - N TypeError
+N * matrix AA TypeError
+matrix AA * N TypeError
+N == matrix AA False
+matrix AA == N False
+N solve AA TypeError TypeError
+N augment AA TypeError TypeError
+N + QQb [  2*I     1] [    1 I + 2]
+QQb + N [  2*I     1] [    1 I + 2]
+N - QQb [     0      1] [     1 -I + 2]
+QQb - N [    0    -1] [   -1 I - 2]
+N * QQb [ -1   I] [  I 2*I]
+QQb * N [ -1   I] [  I 2*I]
+N / QQb [   1   -I] [  -I -2*I]
+N == QQb False
+QQb == N False
+N + matrix QQb [2*I   1] [  2   3]
+matrix QQb + N [2*I   1] [  2   3]
+N - matrix QQb [0 1] [0 1]
+matrix QQb - N [ 0 -1] [ 0 -1]
+N * matrix QQb [    0     1] [I + 2     2]
+matrix QQb * N [   -1     I] [I + 1     3]
+N == matrix QQb False
+matrix QQb == N False
+N solve QQb (1, 0) [           1  2/5*I + 1/5] [           0 -1/5*I + 2/5]
+N augment QQb [I, 1, I, 1, 2, 1] [I, 1, 1, 2, I, 1]
+N + sqrt3 [sqrt(3) + I           1] [          1 sqrt(3) + 2]
+sqrt3 + N [sqrt(3) + I           1] [          1 sqrt(3) + 2]
+N - sqrt3 [-sqrt(3) + I            1] [           1 -sqrt(3) + 2]
+sqrt3 - N [sqrt(3) - I          -1] [         -1 sqrt(3) - 2]
+N * sqrt3 [I*sqrt(3)   sqrt(3)] [  sqrt(3) 2*sqrt(3)]
+sqrt3 * N [I*sqrt(3)   sqrt(3)] [  sqrt(3) 2*sqrt(3)]
+N / sqrt3 [1/3*I*sqrt(3)   1/3*sqrt(3)] [  1/3*sqrt(3)   2/3*sqrt(3)]
+N == sqrt3 False
+sqrt3 == N False
+N + matrix sqrt3 [sqrt(3) + I           1] [          2           3]
+matrix sqrt3 + N [sqrt(3) + I           1] [          2           3]
+N - matrix sqrt3 [-sqrt(3) + I            1] [           0            1]
+matrix sqrt3 - N [sqrt(3) - I          -1] [          0          -1]
+N * matrix sqrt3 [I*sqrt(3) + 1             1] [  sqrt(3) + 2             2]
+matrix sqrt3 * N [I*sqrt(3)   sqrt(3)] [    I + 1         3]
+N == matrix sqrt3 False
+matrix sqrt3 == N False
+N augment sqrt3 [I, 1, sqrt(3), 1, 2, 1] [I, 1, 1, 2, sqrt(3), 1]
+N + pi [pi + I      1] [     1 pi + 2]
+pi + N [pi + I      1] [     1 pi + 2]
+N - pi [-pi + I       1] [      1 -pi + 2]
+pi - N [pi - I     -1] [    -1 pi - 2]
+N * pi [I*pi   pi] [  pi 2*pi]
+pi * N [I*pi   pi] [  pi 2*pi]
+N / pi [I/pi 1/pi] [1/pi 2/pi]
+N == pi False
+pi == N False
+N + matrix pi [pi + I      1] [     2      3]
+matrix pi + N [pi + I      1] [     2      3]
+N - matrix pi [-pi + I       1] [      0       1]
+matrix pi - N [pi - I     -1] [     0     -1]
+N * matrix pi [I*pi + 1        1] [  pi + 2        2]
+matrix pi * N [ I*pi    pi] [I + 1     3]
+N == matrix pi False
+matrix pi == N False
+N augment pi [I, 1, pi, 1, 2, 1] [I, 1, 1, 2, pi, 1]
+N + x [x + I     1] [    1 x + 2]
+x + N [x + I     1] [    1 x + 2]
+N - x [-x + I      1] [     1 -x + 2]
+x - N [x - I    -1] [   -1 x - 2]
+N * x [I*x   x] [  x 2*x]
+x * N [I*x   x] [  x 2*x]
+N / x [I/x 1/x] [1/x 2/x]
+N == x False
+x == N False
+N + matrix x [x + I     1] [    2     3]
+matrix x + N [x + I     1] [    2     3]
+N - matrix x [-x + I      1] [     0      1]
+matrix x - N [x - I    -1] [    0    -1]
+N * matrix x [I*x + 1       1] [  x + 2       2]
+matrix x * N [  I*x     x] [I + 1     3]
+N == matrix x False
+matrix x == N False
+N augment x [I, 1, x, 1, 2, 1] [I, 1, 1, 2, x, 1]
+N * t [a*t   t] [  t 2*t]
+t * N [a*t   t] [  t 2*t]
+N + matrix t [t + a     1] [    2     3]
+matrix t + N [t + a     1] [    2     3]
+N - matrix t [-t + a      1] [     0      1]
+matrix t - N [t - a    -1] [    0    -1]
+N * matrix t [a*t + 1       1] [  t + 2       2]
+matrix t * N [  a*t     t] [a + 1     3]
+N + RR (Complex Field with 53 bits of precision, [('0.500000000000000', '1.00000000000000'), 1.0, 1.0, 2.5])
+RR + N (Complex Field with 53 bits of precision, [('0.500000000000000', '1.00000000000000'), 1.0, 1.0, 2.5])
+N - RR (Complex Field with 53 bits of precision, [('-0.500000000000000', '1.00000000000000'), 1.0, 1.0, 1.5])
+RR - N (Complex Field with 53 bits of precision, [('0.500000000000000', '-1.00000000000000'), 1.0, 1.0, 1.5])
+N * RR (Complex Field with 53 bits of precision, [0.5, 0.5, 0.5, 1.0])
+RR * N (Complex Field with 53 bits of precision, [0.5, 0.5, 0.5, 1.0])
+N / RR (Complex Field with 53 bits of precision, [2.0, 2.0, 2.0, 4.0])
+N == RR False
+RR == N False
+N + matrix RR (Complex Field with 53 bits of precision, [('0.500000000000000', '1.00000000000000'), 1.0, 2.0, 3.0])
+matrix RR + N (Complex Field with 53 bits of precision, [('0.500000000000000', '1.00000000000000'), 1.0, 2.0, 3.0])
+N - matrix RR (Complex Field with 53 bits of precision, [('-0.500000000000000', '1.00000000000000'), 1.0, 0.0, 1.0])
+matrix RR - N (Complex Field with 53 bits of precision, [('0.500000000000000', '-1.00000000000000'), 1.0, 0.0, 1.0])
+N * matrix RR (Complex Field with 53 bits of precision, [('1.00000000000000', '0.500000000000000'), 1.0, 2.5, 2.0])
+matrix RR * N (Complex Field with 53 bits of precision, [0.5, 0.5, ('1.00000000000000', '1.00000000000000'), 3.0])
+N == matrix RR False
+matrix RR == N False
+N + RDF (Complex Double Field, [('0.500000000000000', '1.00000000000000'), 1.0, 1.0, 2.5])
+RDF + N (Complex Double Field, [('0.500000000000000', '1.00000000000000'), 1.0, 1.0, 2.5])
+N - RDF (Complex Double Field, [('-0.500000000000000', '1.00000000000000'), 1.0, 1.0, 1.5])
+RDF - N (Complex Double Field, [('0.500000000000000', '-1.00000000000000'), 1.0, 1.0, 1.5])
+N * RDF (Complex Double Field, [0.5, 0.5, 0.5, 1.0])
+RDF * N (Complex Double Field, [0.5, 0.5, 0.5, 1.0])
+N / RDF (Complex Double Field, [2.0, 2.0, 2.0, 4.0])
+N == RDF False
+RDF == N False
+N + matrix RDF (Complex Double Field, [('0.500000000000000', '1.00000000000000'), 1.0, 2.0, 3.0])
+matrix RDF + N (Complex Double Field, [('0.500000000000000', '1.00000000000000'), 1.0, 2.0, 3.0])
+N - matrix RDF (Complex Double Field, [('-0.500000000000000', '1.00000000000000'), 1.0, 0.0, 1.0])
+matrix RDF - N (Complex Double Field, [('0.500000000000000', '-1.00000000000000'), 1.0, 0.0, 1.0])
+N * matrix RDF (Complex Double Field, [('1.00000000000000', '0.500000000000000'), 1.0, 2.5, 2.0])
+matrix RDF * N (Complex Double Field, [0.5, 0.5, ('1.00000000000000', '1.00000000000000'), 3.0])
+N == matrix RDF False
+matrix RDF == N False
+N + float (Complex Double Field, [('0.500000000000000', '1.00000000000000'), 1.0, 1.0, 2.5])
+float + N (Complex Double Field, [('0.500000000000000', '1.00000000000000'), 1.0, 1.0, 2.5])
+N - float (Complex Double Field, [('-0.500000000000000', '1.00000000000000'), 1.0, 1.0, 1.5])
+float - N (Complex Double Field, [('0.500000000000000', '-1.00000000000000'), 1.0, 1.0, 1.5])
+N * float (Complex Double Field, [0.5, 0.5, 0.5, 1.0])
+float * N (Complex Double Field, [0.5, 0.5, 0.5, 1.0])
+N / float (Complex Double Field, [2.0, 2.0, 2.0, 4.0])
+N == float False
+float == N False
+N + matrix float (Complex Double Field, [('0.500000000000000', '1.00000000000000'), 1.0, 2.0, 3.0])
+matrix float + N (Complex Double Field, [('0.500000000000000', '1.00000000000000'), 1.0, 2.0, 3.0])
+N - matrix float (Complex Double Field, [('-0.500000000000000', '1.00000000000000'), 1.0, 0.0, 1.0])
+matrix float - N (Complex Double Field, [('0.500000000000000', '-1.00000000000000'), 1.0, 0.0, 1.0])
+N * matrix float (Complex Double Field, [('1.00000000000000', '0.500000000000000'), 1.0, 2.5, 2.0])
+matrix float * N (Complex Double Field, [0.5, 0.5, ('1.00000000000000', '1.00000000000000'), 3.0])
+N == matrix float False
+matrix float == N False
+N + CC (Complex Field with 53 bits of precision, [('1.00000000000000', '2.00000000000000'), 1.0, 1.0, ('3.00000000000000', '1.00000000000000')])
+CC + N (Complex Field with 53 bits of precision, [('1.00000000000000', '2.00000000000000'), 1.0, 1.0, ('3.00000000000000', '1.00000000000000')])
+N - CC (Complex Field with 53 bits of precision, [1.0, 1.0, 1.0, ('1.00000000000000', '-1.00000000000000')])
+CC - N (Complex Field with 53 bits of precision, [1.0, 1.0, 1.0, ('-1.00000000000000', '1.00000000000000')])
+N * CC (Complex Field with 53 bits of precision, [('-1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('2.00000000000000', '2.00000000000000')])
+CC * N (Complex Field with 53 bits of precision, [('-1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('2.00000000000000', '2.00000000000000')])
+N / CC (Complex Field with 53 bits of precision, [('0.500000000000000', '0.500000000000000'), ('0.500000000000000', '-0.500000000000000'), ('0.500000000000000', '-0.500000000000000'), ('1.00000000000000', '-1.00000000000000')])
+N == CC False
+CC == N False
+N + matrix CC (Complex Field with 53 bits of precision, [('1.00000000000000', '2.00000000000000'), 1.0, 2.0, 3.0])
+matrix CC + N (Complex Field with 53 bits of precision, [('1.00000000000000', '2.00000000000000'), 1.0, 2.0, 3.0])
+N - matrix CC (Complex Field with 53 bits of precision, [1.0, 1.0, 0.0, 1.0])
+matrix CC - N (Complex Field with 53 bits of precision, [1.0, 1.0, 0.0, 1.0])
+N * matrix CC (Complex Field with 53 bits of precision, [1.0, 1.0, ('3.00000000000000', '1.00000000000000'), 2.0])
+matrix CC * N (Complex Field with 53 bits of precision, [('-1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), 3.0])
+N == matrix CC False
+matrix CC == N False
+N + CDF (Complex Double Field, [('1.00000000000000', '2.00000000000000'), 1.0, 1.0, ('3.00000000000000', '1.00000000000000')])
+CDF + N (Complex Double Field, [('1.00000000000000', '2.00000000000000'), 1.0, 1.0, ('3.00000000000000', '1.00000000000000')])
+N - CDF (Complex Double Field, [1.0, 1.0, 1.0, ('1.00000000000000', '-1.00000000000000')])
+CDF - N (Complex Double Field, [1.0, 1.0, 1.0, ('-1.00000000000000', '1.00000000000000')])
+N * CDF (Complex Double Field, [('-1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('2.00000000000000', '2.00000000000000')])
+CDF * N (Complex Double Field, [('-1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('2.00000000000000', '2.00000000000000')])
+N / CDF (Complex Double Field, [('0.500000000000000', '0.500000000000000'), ('0.500000000000000', '-0.500000000000000'), ('0.500000000000000', '-0.500000000000000'), ('1.00000000000000', '-1.00000000000000')])
+N == CDF False
+CDF == N False
+N + matrix CDF (Complex Double Field, [('1.00000000000000', '2.00000000000000'), 1.0, 2.0, 3.0])
+matrix CDF + N (Complex Double Field, [('1.00000000000000', '2.00000000000000'), 1.0, 2.0, 3.0])
+N - matrix CDF (Complex Double Field, [1.0, 1.0, 0.0, 1.0])
+matrix CDF - N (Complex Double Field, [1.0, 1.0, 0.0, 1.0])
+N * matrix CDF (Complex Double Field, [1.0, 1.0, ('3.00000000000000', '1.00000000000000'), 2.0])
+matrix CDF * N (Complex Double Field, [('-1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), ('1.00000000000000', '1.00000000000000'), 3.0])
+N == matrix CDF False
+matrix CDF == N False
+N + RF100 (Complex Field with 100 bits of precision, [('2.00000000000000', '1.00000000000000'), 1.0, 1.0, 4.0])
+RF100 + N (Complex Field with 100 bits of precision, [('2.00000000000000', '1.00000000000000'), 1.0, 1.0, 4.0])
+N - RF100 (Complex Field with 100 bits of precision, [('-2.00000000000000', '1.00000000000000'), 1.0, 1.0, 0.0])
+RF100 - N (Complex Field with 100 bits of precision, [('2.00000000000000', '-1.00000000000000'), 1.0, 1.0, 0.0])
+N * RF100 (Complex Field with 100 bits of precision, [2.0, 2.0, 2.0, 4.0])
+RF100 * N (Complex Field with 100 bits of precision, [2.0, 2.0, 2.0, 4.0])
+N / RF100 (Complex Field with 100 bits of precision, [0.5, 0.5, 0.5, 1.0])
+N == RF100 False
+RF100 == N False
+N + matrix RF100 (Complex Field with 100 bits of precision, [('2.00000000000000', '1.00000000000000'), 1.0, 2.0, 3.0])
+matrix RF100 + N (Complex Field with 100 bits of precision, [('2.00000000000000', '1.00000000000000'), 1.0, 2.0, 3.0])
+N - matrix RF100 (Complex Field with 100 bits of precision, [('-2.00000000000000', '1.00000000000000'), 1.0, 0.0, 1.0])
+matrix RF100 - N (Complex Field with 100 bits of precision, [('2.00000000000000', '-1.00000000000000'), 1.0, 0.0, 1.0])
+N * matrix RF100 (Complex Field with 100 bits of precision, [('1.00000000000000', '2.00000000000000'), 1.0, 4.0, 2.0])
+matrix RF100 * N (Complex Field with 100 bits of precision, [2.0, 2.0, ('1.00000000000000', '1.00000000000000'), 3.0])
+N == matrix RF100 False
+matrix RF100 == N False
+R Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [a] [a] a x - a [2*a] True
+R + 3 [a + 3]
+3 + R [a + 3]
+R - 3 [a - 3]
+3 - R [-a + 3]
+R * 3 [3*a]
+3 * R [3*a]
+R / 3 [1/3*a]
+R == 3 False
+3 == R False
+R + 1/2 [a + 1/2]
+1/2 + R [a + 1/2]
+R - 1/2 [a - 1/2]
+1/2 - R [-a + 1/2]
+R * 1/2 [1/2*a]
+1/2 * R [1/2*a]
+R / 1/2 [2*a]
+R == 1/2 False
+1/2 == R False
+R + AA [3.146264369941973?]
+AA + R [3.146264369941973?]
+R - AA [-0.3178372451957823?]
+AA - R [0.3178372451957823?]
+R * AA [2.449489742783178?]
+AA * R [2.449489742783178?]
+R / AA [0.8164965809277260?]
+R == AA False
+AA == R False
+R + QQb [1.414213562373095? + 1*I]
+QQb + R [1.414213562373095? + 1*I]
+R - QQb [1.414213562373095? - 1*I]
+QQb - R [-1.414213562373095? + 1*I]
+R * QQb [1.414213562373095?*I]
+QQb * R [1.414213562373095?*I]
+R / QQb [-1.414213562373095?*I]
+R == QQb False
+QQb == R False
+R + sqrt3 [sqrt(3) + sqrt(2)]
+sqrt3 + R [sqrt(3) + sqrt(2)]
+R - sqrt3 [-sqrt(3) + sqrt(2)]
+sqrt3 - R [sqrt(3) - sqrt(2)]
+R * sqrt3 [sqrt(3)*sqrt(2)]
+sqrt3 * R [sqrt(3)*sqrt(2)]
+R / sqrt3 [1/3*sqrt(3)*sqrt(2)]
+R == sqrt3 False
+sqrt3 == R False
+R + pi [pi + sqrt(2)]
+pi + R [pi + sqrt(2)]
+R - pi [-pi + sqrt(2)]
+pi - R [pi - sqrt(2)]
+R * pi [sqrt(2)*pi]
+pi * R [sqrt(2)*pi]
+R / pi [sqrt(2)/pi]
+R == pi False
+pi == R False
+R + x [x + sqrt(2)]
+x + R [x + sqrt(2)]
+R - x [-x + sqrt(2)]
+x - R [x - sqrt(2)]
+R * x [sqrt(2)*x]
+x * R [sqrt(2)*x]
+R / x [sqrt(2)/x]
+R == x False
+x == R False
+R * t [a*t]
+t * R [a*t]
+R + RR (Real Field with 53 bits of precision, [1.9142135624])
+RR + R (Real Field with 53 bits of precision, [1.9142135624])
+R - RR (Real Field with 53 bits of precision, [0.9142135624])
+RR - R (Real Field with 53 bits of precision, [0.9142135624])
+R * RR (Real Field with 53 bits of precision, [0.7071067812])
+RR * R (Real Field with 53 bits of precision, [0.7071067812])
+R / RR (Real Field with 53 bits of precision, [2.8284271247])
+R == RR False
+RR == R False
+R + RDF (Real Double Field, [1.9142135624])
+RDF + R (Real Double Field, [1.9142135624])
+R - RDF (Real Double Field, [0.9142135624])
+RDF - R (Real Double Field, [0.9142135624])
+R * RDF (Real Double Field, [0.7071067812])
+RDF * R (Real Double Field, [0.7071067812])
+R / RDF (Real Double Field, [2.8284271247])
+R == RDF False
+RDF == R False
+R + float (Real Double Field, [1.9142135624])
+float + R (Real Double Field, [1.9142135624])
+R - float (Real Double Field, [0.9142135624])
+float - R (Real Double Field, [0.9142135624])
+R * float (Real Double Field, [0.7071067812])
+float * R (Real Double Field, [0.7071067812])
+R / float (Real Double Field, [2.8284271247])
+R == float False
+float == R False
+R + CC (Complex Field with 53 bits of precision, [('2.41421356237311', '1.00000000000000')])
+CC + R (Complex Field with 53 bits of precision, [('2.41421356237311', '1.00000000000000')])
+R - CC (Complex Field with 53 bits of precision, [('0.414213562373106', '-1.00000000000000')])
+CC - R (Complex Field with 53 bits of precision, [('-0.414213562373106', '1.00000000000000')])
+R * CC (Complex Field with 53 bits of precision, [('1.41421356237311', '1.41421356237311')])
+CC * R (Complex Field with 53 bits of precision, [('1.41421356237311', '1.41421356237311')])
+R / CC (Complex Field with 53 bits of precision, [('0.707106781186553', '-0.707106781186553')])
+R == CC False
+CC == R False
+R + CDF (Complex Double Field, [('2.41421356237311', '1.00000000000000')])
+CDF + R (Complex Double Field, [('2.41421356237311', '1.00000000000000')])
+R - CDF (Complex Double Field, [('0.414213562373106', '-1.00000000000000')])
+CDF - R (Complex Double Field, [('-0.414213562373106', '1.00000000000000')])
+R * CDF (Complex Double Field, [('1.41421356237311', '1.41421356237311')])
+CDF * R (Complex Double Field, [('1.41421356237311', '1.41421356237311')])
+R / CDF (Complex Double Field, [('0.707106781186553', '-0.707106781186553')])
+R == CDF False
+CDF == R False
+R + RF100 (Real Field with 100 bits of precision, [3.4142135624])
+RF100 + R (Real Field with 100 bits of precision, [3.4142135624])
+R - RF100 (Real Field with 100 bits of precision, [0.5857864376])
+RF100 - R (Real Field with 100 bits of precision, [0.5857864376])
+R * RF100 (Real Field with 100 bits of precision, [2.8284271247])
+RF100 * R (Real Field with 100 bits of precision, [2.8284271247])
+R / RF100 (Real Field with 100 bits of precision, [0.7071067812])
+R == RF100 False
+RF100 == R False
+M vector t ((a*t + 1, t + 2), (a*t + 1, t + 2)) [a, 1, t, 1, 2, 1] [a, 1, 1, 2, t, 1]
+K vector t ((k*t + 1, t + 2), (k*t + 1, t + 2)) [k, 1, t, 1, 2, 1] [k, 1, 1, 2, t, 1]

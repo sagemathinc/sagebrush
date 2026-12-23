@@ -394,6 +394,8 @@ class NumberField_absolute(_ParentMethods):
         if n is not None:
             import cmath
             return cmath.exp(2j * cmath.pi / int(n))
+        if "_root" in self.__dict__:
+            return complex(_sa().ComplexField(53)(self._root))
         v = str(self._emb).replace("?", "").replace("*I", "j").replace(" ", "")
         return complex("1j" if v == "I" else "-1j" if v == "-I" else v)
 
@@ -1489,7 +1491,7 @@ _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__"
 def _late(name):
     def f(self, *args):
         _more()
-        return _RationalValue.__dict__[name](self, *args)
+        return getattr(type(self), name)(self, *args)  # (the class's own, where it has one)
     f.__name__ = name
     return f
 
@@ -1689,8 +1691,8 @@ class NumberFieldElement(_RationalValue):
             # do the values of embedded fields when one contains the other
             if all(c == 0 for c in self._c[1:]) or all(c == 0 for c in other._c[1:]):
                 return not any(self._c[1:]) and not any(other._c[1:]) and self._c[0] == other._c[0]
-            y = _more()._embedded_convert(other, self._K)
-            return y is not None and y._c == self._c
+            ab = _more()._embedded_pair(self, other)
+            return ab is not None and ab[0]._c == ab[1]._c
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:
@@ -2698,13 +2700,14 @@ def QuadraticField(D, name="a", names=None, embedding=True, **kwds):
     r = math.isqrt(abs(D))
     root = str(r) if r * r == abs(D) else _interval_repr_sqrt(abs(D))
     emb = root if D > 0 else root + "*I"
-    if embedding is None:
+    if embedding is None or embedding is False:
         emb = None
-    elif embedding is not True:
-        z = complex(embedding)
-        if (z.real if D > 0 else z.imag) < 0:
-            emb = "-" + emb
-    return _unique(NumberField_absolute([-D, 0, 1], str(name), emb))
+    K = NumberField_absolute([-D, 0, 1], str(name), emb)
+    if emb is not None and embedding is not True:
+        # (the root as NumberField chooses it; the field is the one QuadraticField(D) gives when that is its root)
+        _more()._choose_root(K, embedding)
+        K._emb, K._chosen, K._emb_twin = "-" + emb if K._emb.startswith("-") else emb, False, 0
+    return _unique(K)
 
 
 def _interval_repr_sqrt(n):
