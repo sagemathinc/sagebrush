@@ -223,8 +223,8 @@ export const LATEX_LAZY_CAPS = {
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
   //  measured + 64)
-  //  59,655 / 22,621: Dec 23 2026, paths, closings and rounded corners as pgf's (59,591 / 22,557 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 59655, gzip: 22621 },
+  //  59,681 / 22,627: Dec 23 2026, paths, closings and rounded corners as pgf's (59,617 / 22,563 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 59681, gzip: 22627 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
