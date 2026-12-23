@@ -37,6 +37,7 @@ import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
 import { bytesFor } from "./sync-pins";
 import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey } from "./sync-confirmed";
 import { capture as captureAdoption } from "./sync-adopt";
+import { makeNoCopies } from "./sync-nocopy";
 import { SENDER_HOLD, ReplayHalted, runReplay } from "./sync-replay";
 import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
@@ -73,6 +74,9 @@ export const CLIENT = {
   uploadsAtOnce: 2,
   /** the largest single PUT the server takes (share/server.ts MAX_PUT) */
   maxPut: 95 * 2 ** 20,
+  /** (#22928) texts a conflict had no name for that couldn't be made files yet: tried again after this long, then twice as
+   * long each time */
+  textsMs: 60_000,
   /** refusals kept for the Sync panel */
   refusalsKept: 100,
   /** index pages read at most in one slice of a connection (each at most 1,000 ops and 1 MiB: LIMIT-PR58-3);
@@ -917,6 +921,7 @@ export class SyncClient {
     if (!c.writable) this.say({ state: "paused", ns: c.ns, reason: m.state === "readonly" ? "read-only" : String(m.state) });
     // (D11: a large move's rewrite or view left by a reload, resumed now, not at the next page (quiescence))
     if (this.opts.onIndex && !c.halted) this.largeKick(c);
+    if (this.opts.onIndex) this.textsKick(c);
     this.armIdle(c);
     this.armLive(c);
     this.fetchKick(c);
@@ -1189,6 +1194,7 @@ export class SyncClient {
     if (this.dk.size) await this.dkSettle(c);
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
     this.fetchKick(c);
+    if (this.opts.onIndex && ops.length) this.textsKick(c);
     this.cursor = last;
     c.reading = m.more;
     this.pullState = pullAfter;
@@ -2352,6 +2358,21 @@ export class SyncClient {
 
   // ---- large moves (D11): driven in the connection's message chain, as the pages that wait for them are
 
+  private texting = false;
+  private textsAgain = false;
+  /** (#22928) The texts of this device's that a conflict had no name for, made files: at each connection and after each page;
+   * what can't be yet (this browser or the workspace is full), again later, each time twice as long, up to about two hours. */
+  private textsKick(c: Conn, n = 0) {
+    if (this.conn !== c || this.stopped) return;
+    if (this.texting) { this.textsAgain = true; return; }
+    this.texting = true;
+    this.textsAgain = false;
+    void makeNoCopies(this.w).catch((e) => { console.warn("sync: a conflict's text:", e); return true; }).then((left) => {
+      this.texting = false;
+      if (this.textsAgain && this.conn && !this.stopped) this.textsKick(this.conn);
+      else if (left && this.conn === c) this.wake(c, "texts", this.clock.now() + CLIENT.textsMs * 2 ** Math.min(n, 7), () => this.textsKick(c, n + 1));
+    });
+  }
   /** This namespace's pending large-move work (its confirmed rewrite, its view's replay) run in the message chain. */
   private largeKick(c: Conn) {
     c.chain = c.chain.then(async () => {

@@ -2516,6 +2516,142 @@ async function readoptedTrash() {
     }
   }
 }
+/** `w` connected with the log unread until its writes are accepted, then stopped: its next pull has them after what other
+ * devices did before. */
+async function sentUnread(w, n = 1) {
+  const count = async () => (await serverOps(w)).mine.filter((o) => o.op === "write").length, had = await count();
+  // (the server's index answers dropped, whether asked for or sent by itself)
+  await ctl("set", { set: { dropPulled: 1000, dropIndex: 1000 } });
+  const c = viewClient(w);
+  try {
+    return await until(async () => (await count()) >= had + n, 15_000);
+  } finally {
+    await stop(c);
+    await ctl("set", { set: { dropPulled: 0, dropIndex: 0 } });
+  }
+}
+const textsKept = async (w) => (await keys(w.ws, "meta")).filter((k) => typeof k === "string" && /^conflict(Text|Maybe):/.test(k));
+async function noCopyKept() {
+  // (#22928: what a conflict had no name for is kept with its bytes until it is a file)
+  const p = "/x." + "e".repeat(240), texts = (o) => J(Object.values(o ?? {}).sort());
+  const both = async (setup) => {
+    const { a, b, ca, cb } = await twoDevices();
+    await a.create(p, { content: "init" });
+    await until(() => settled(a, ca));
+    await seen(b, cb, p);
+    check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${setup}: on B`);
+    await stop(ca);
+    await stop(cb);
+    await b.write(p, "B's own");
+    return { a, b };
+  };
+  const last = {}, keep = W.CLIENT.textsMs, units = W.OVERLAY.pageUnits;
+  // (one: B applies each op of the pull in a transaction of its own, so A's come before the one that skips B's write)
+  for (const one of [false, true]) {
+    // (A deletes the file for good before B's text comes)
+    const what = `a conflict with no name, the file deleted for good${one ? ", an op at a time" : ""}`, { a, b } = await both(what);
+    const ca = viewClient(a);
+    let cb;
+    try {
+      await a.remove(p);
+      await a.emptyTrash();
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      if (one) {
+        check(await sentUnread(b), `${what}: B's sent, the log unread`);
+        W.OVERLAY.pageUnits = 1;
+      }
+      cb = viewClient(b);
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["B's own"])), 15_000), `${what}: B's text on both: ` + J([texts(last.a), texts(last.b)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+    } finally {
+      W.OVERLAY.pageUnits = units;
+      await stop(ca);
+      if (cb) await stop(cb);
+    }
+  }
+  for (const how of ["by itself", "at the next connection"]) {
+    // (B's workspace is full; A's text takes the file's place meanwhile, and B's is in none of its versions any more)
+    const what = `a conflict with no name, no room, ${how}`, { a, b } = await both(what), limits = b.limits;
+    const ca = viewClient(a);
+    let cb;
+    try {
+      await a.write(p, "A's own");
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      W.CLIENT.textsMs = how === "by itself" ? 300 : 600_000;
+      if (how === "by itself") {
+        check(await sentUnread(b), `${what}: B's sent, the log unread`);
+        W.OVERLAY.pageUnits = 1;
+      }
+      b.limits = { ...limits, maxEntries: (await all(b.ws, "entries")).length };
+      cb = viewClient(b);
+      check(await until(async () => (await settled(b, cb)) && (await (async () => { const e = await b.stat(p); return e && !e.remote && new TextDecoder().decode(await b.contents(e)); })()) === "A's own", 15_000), `${what}: A's text here`);
+      check((await textsKept(b)).length === 1, `${what}: B's kept`);
+      await new Promise((ok, no) => { const t = b.ws.transaction(["versions", "versionBytes"], "readwrite"); t.objectStore("versions").clear(); t.objectStore("versionBytes").clear(); t.oncomplete = ok; t.onabort = () => no(t.error); });
+      await sleep(700);
+      check((await textsKept(b)).length === 1 && !(await b.list("/")).some((e) => e.path.includes("conflict")), `${what}: still kept`);
+      b.limits = limits;
+      if (how !== "by itself") {
+        await stop(cb);
+        cb = viewClient(b);
+      }
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's own", "B's own"])), 15_000), `${what}: both texts on both: ` + J([texts(last.a), texts(last.b)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+      if (how === "by itself") continue;
+      // (the copy deleted, then sync reset on B: it reads the log from its start, and what was settled doesn't come back)
+      const copy = Object.keys(last.b).find((q) => q !== p);
+      await b.remove(copy);
+      await b.emptyTrash();
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's own"])), 15_000), `${what}: the copy deleted on both`);
+      await stop(cb);
+      await W.resetSyncHere(b);
+      await b.create("/after", { content: "after" });
+      cb = viewClient(b);
+      check(await until(agreeing(a, b, last, (o) => o["/after"] === "after"), 20_000), `${what}: after a reset, in sync`);
+      check(texts(last.b) === J(["A's own", "after"]) && (await textsKept(b)).length === 0, `${what}: after a reset, no copy again: ` + texts(last.b));
+    } finally {
+      W.CLIENT.textsMs = keep;
+      W.OVERLAY.pageUnits = units;
+      b.limits = limits;
+      await stop(ca);
+      if (cb) await stop(cb);
+    }
+  }
+}
+async function noCopyName() {
+  // (#22928: both edit one file at once, and `name (conflict, <device>).ext` doesn't fit: the path's length, or an extension
+  // that fills the name.  B's text, whose write does nothing, is on both as a file under a name that fits)
+  const deep = ("/" + "d".repeat(246)).repeat(4), long = "x." + "e".repeat(240);
+  for (const [how, p] of [["a long path", deep + "/abcdefghijklmnopqrstuv.txt"], ["a path with no room at all", deep + "/" + "a".repeat(30) + ".txt"], ["a long extension", "/" + long], ["a long extension, in a folder", "/in/" + long]]) {
+    const what = `no name for a conflict's copy, ${how}`;
+    let { a, b, ca, cb } = await twoDevices();
+    try {
+      const up = p.split("/").slice(1, -1);
+      for (let i = 0; i < up.length; i++) await a.mkdir("/" + up.slice(0, i + 1).join("/"));
+      await a.create(p, { content: "init" });
+      await until(() => settled(a, ca));
+      await seen(b, cb, p);
+      check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${what}: on B`);
+      await stop(ca);
+      await stop(cb);
+      await a.write(p, "A's own");
+      await b.write(p, "B's own");
+      ca = viewClient(a);
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      cb = viewClient(b);
+      const last = {}, both = (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"]);
+      check(await until(agreeing(a, b, last, both), 15_000), `${what}: both texts on both: ` + J([last.a, last.b].map((o) => Object.entries(o ?? {}).map(([q, t]) => [q.length, q.slice(-60), t]))));
+      const copy = Object.keys(last.b).find((q) => q !== p) ?? "";
+      check(copy.includes(`(conflict, ${b.device.slice(0, 8)})`) && copy.length <= 1024, `${what}: its name says what it is: ` + J([copy.length, copy.slice(-60)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+      // (each goes on by itself)
+      await b.write(copy, "B's next");
+      check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && o[copy] === "B's next"), 15_000), `${what}: the copy is a file like any other`);
+    } finally {
+      await stop(ca);
+      await stop(cb);
+    }
+  }
+}
 /** Every file of `w`, Trash's too, by path: its text. */
 async function filesOf(w) {
   const o = {};
@@ -7703,7 +7839,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, readopted, readoptedTrash, readoptedFolder, readoptedWhose, readoptedModel, firstTrashFolder, firstTrashPlaces, readoptedPurged, overtakenTrash, overtakenAway, overtakenThree, overtakenOwnLater, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, readopted, readoptedTrash, readoptedFolder, readoptedWhose, readoptedModel, firstTrashFolder, noCopyName, noCopyKept, firstTrashPlaces, readoptedPurged, overtakenTrash, overtakenAway, overtakenThree, overtakenOwnLater, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 

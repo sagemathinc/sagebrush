@@ -1617,6 +1617,24 @@ export class Workspace {
   async createCopyOf(source: Pick<Entry, "made">, p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal } & Collect = {}): Promise<Entry> {
     return this.createAs(p, opts, source.made);
   }
+  /** (sync, #22928) A data file at `p` of `bytes`, which `meta`'s record at `key` has kept: the record deleted in the file's own
+   * transaction, so it is made once.  False: the record isn't there any more (another tab made it), and nothing is made. */
+  async createKept(p: string, bytes: Uint8Array, key: string): Promise<boolean> {
+    const q = path(p), gone = new Error("made already");
+    if (q === "/" || within(q, TRASH) || kindOf(q) !== "file") throw new WorkspaceError("invalid", `can't make ${q}`);
+    try {
+      await this.locked(() => this.make(q, "file", bytes, undefined, undefined, "elsewhere", async (tx) => {
+        const meta = tx.objectStore("meta");
+        if ((await req(meta.getKey(key))) === undefined) throw gone;
+        meta.delete(key);
+        return () => {};
+      }));
+      return true;
+    } catch (e) {
+      if (e === gone) return false;
+      throw e;
+    }
+  }
   private async createAs(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal } & Collect & Admitted, made: Entry["made"], guard?: SaveGuard): Promise<Entry> {
     const q = path(p), kind = kindOf(q), content = owned(opts.content, this.limits.maxFileBytes), collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     if (q === "/" || within(q, TRASH)) throw new WorkspaceError("invalid", `can't make ${q}`);

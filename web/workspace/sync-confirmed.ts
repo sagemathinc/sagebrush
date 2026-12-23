@@ -9,6 +9,7 @@
 // - Two cursors (D5): `apply_after` is the durable cursor, `sync:<ns>:cursor`; only ops past it are reduced, as one
 //   contiguous suffix, in the transaction that writes it.  Ops at or below it (a lowered request, to find this
 //   device's echoes) are for echo matching only: never reduced, never moving it.
+import { noteNoCopy } from "./sync-nocopy";
 import type { Workspace } from "./api";
 import { inTx, req, hex } from "./db";
 import { MAX_DEPTH, MAX_PATH, TRASH, parentOf, within } from "./paths";
@@ -498,6 +499,8 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
           if (large && hooks.onLarge) await hooks.onLarge(tx, large);
           const skip = new Set(large?.replay ?? []);
           await adoptedOver(tx, ns, idbStore(tx, prefix), w.device, taken ?? [], outcomes ?? []);
+          const readTo = taken?.at(-1)?.seq;
+          await noteNoCopy(tx, ns, idbStore(tx, prefix), w.device, taken ?? [], outcomes ?? [], readTo === undefined ? [] : ops.filter((o) => o.seq > readTo));
           await madeAgain(tx, ns, idbStore(tx, prefix), changed);
           if (taken?.length && emptied(taken[0], w.device)) await overtaken(tx, ns, idbStore(tx, prefix), w.device, taken, changed);
           const written = await writtenSince(tx, ns, taken ?? [], outcomes ?? []);

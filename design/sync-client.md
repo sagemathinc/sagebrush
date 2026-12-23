@@ -106,6 +106,7 @@ Without the bytes, the server refuses the op with `missing`. `limit`, `storage_f
 - an edit after a delete brings the file back out of Trash;
 - a second new file at a path becomes `name (2)`;
 - a write whose `base` isn't the current `sha256` becomes `name (conflict, <device>).ext`.
+  - Where that name doesn't fit (the path's length, or an extension that fills the name), the write is skipped on the server and on every device (#22928). The device that wrote it keeps the text, with its bytes, in the page's own transaction, before the page's view can replace or drop them. It then makes a new file of it, under a shorter name that fits, or in a folder above. The file is made, and what was kept is deleted, in one transaction, so it is made once. If there is no room yet, it is tried again at the next connection, after the next page, and by a timer.
 
 Its test vectors are JSON, so the server's adoption of it (the auth agent, later) runs the same ones.
 
