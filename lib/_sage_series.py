@@ -258,6 +258,35 @@ class SeriesRing_(_ParentMethods):
         """
         return self._base
 
+    def change_ring(self, R):
+        """The series ring over R in the same variable, with the same default precision.
+
+        EXAMPLES::
+
+            sage: PowerSeriesRing(QQ, 't').change_ring(GF(7)), LaurentSeriesRing(QQ, 't', default_prec=7).change_ring(RR).default_prec()
+            (Power Series Ring in t over Finite Field of size 7, 7)
+        """
+        if not callable(R) or isinstance(R, type) or hasattr(R, "parent"):  # (an element or a type)
+            raise TypeError("base_ring must be a commutative ring")
+        return (LaurentSeriesRing if self._laurent else PowerSeriesRing)(
+            R, self._name, default_prec=self._dp, sparse=self._sparse)
+
+    def base_extend(self, R):
+        """The series ring over R, a ring the coefficients coerce into.
+
+        EXAMPLES::
+
+            sage: PowerSeriesRing(QQ, 't').base_extend(RR)
+            Power Series Ring in t over Real Field with 53 bits of precision
+            sage: PowerSeriesRing(QQ, 't').base_extend(ZZ)
+            Traceback (most recent call last):
+            ...
+            TypeError: no base extension defined
+        """
+        if R is not self._base and not (hasattr(R, "has_coerce_map_from") and R.has_coerce_map_from(self._base)):
+            raise TypeError("no base extension defined")
+        return self.change_ring(R)
+
     def variable_name(self):
         """The name of the variable.
 
@@ -2452,6 +2481,32 @@ class Series:
         """
         p = _minp(self._prec, o._prec)
         return _sa().infinity if p is None else _sa().Integer(p)
+
+    def change_ring(self, R):
+        """The series with its coefficients converted into R, to the same precision.
+
+        EXAMPLES::
+
+            sage: R.<w> = ZZ[[]]; f = 1 + 5*w + 7*w^2 + O(w^4); f.change_ring(GF(5))
+            1 + 2*w^2 + O(w^4)
+            sage: (1 + w/2).change_ring(ZZ)
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
+        """
+        S = self._R.change_ring(R)
+        return Series(S, self._v, [R(c) for c in self._c], self._prec)
+
+    def base_extend(self, R):
+        """The series over R, a ring its coefficients coerce into.
+
+        EXAMPLES::
+
+            sage: R.<w> = QQ[[]]; (1 + 2*w + O(w^3)).base_extend(RR)
+            1.00000000000000 + 2.00000000000000*w + O(w^3)
+        """
+        self._R.base_extend(R)
+        return self.change_ring(R)
 
     # ---- calculus
     def derivative(self, *args):

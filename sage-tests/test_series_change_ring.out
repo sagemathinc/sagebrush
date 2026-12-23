@@ -1,0 +1,24 @@
+0 (1 + 2*t^2 + O(t^4), Power Series Ring in t over Finite Field of size 5)
+1 (1 + 5*t + 7*t^2, Power Series Ring in t over Rational Field)
+2 (1 + 5*t + 7*t^2 + O(t^4), Power Series Ring in t over Integer Ring)
+3 TypeError no conversion of this rational to integer
+4 ZeroDivisionError inverse of Mod(0, 5) does not exist
+5 1.00000000000000 + 0.500000000000000*t
+6 (t^-2 + 2 + O(t^2), Laurent Series Ring in t over Finite Field of size 5)
+7 (O(t^4), 4)
+8 TypeError no conversion of this rational to integer
+9 Laurent Series Ring in t over Real Field with 53 bits of precision
+10 1 + 5/2*t
+11 7
+12 1.00000000000000 + 2.00000000000000*t
+13 TypeError no base extension defined
+14 1 + 2*t
+15 TypeError base_ring must be a commutative ring
+16 TypeError base_ring must be a commutative ring
+17 O(t^3)
+18 Power Series Ring in t over Finite Field of size 7
+19 Laurent Series Ring in t over Finite Field of size 7
+20 Power Series Ring in t over Real Field with 53 bits of precision
+21 1.00000000000000 + 2.00000000000000*t
+22 1 + 2*t + 4*t^2
+23 1 + 2*t
