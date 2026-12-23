@@ -75,8 +75,8 @@ def _data_and_dots(sess, call, args, verb):
     dots = [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k]
     if sess.frame is not None or any(isinstance(e, _Promise) for _, e in dots):
         # (its options are values, not expressions of the data)
-        dots = [(n, e if n in _OPTIONS else _selecting(passed(sess, e, sess.frame), e) if verb in ("select", "drop_na")
-                 else passed(sess, e, sess.frame)) for n, e in dots]
+        dots = [(n, e if n in _OPTIONS else _selecting(passed(sess, e, sess.frame), e)
+                 if verb in ("select", "drop_na") else passed(sess, e, sess.frame)) for n, e in dots]
     if verb in ("filter", "mutate") or verb == "arrange" and dots:
         # (their data mask refuses a frame whose column names repeat, before any argument runs, even with none for
         # filter() and mutate(); arrange() with no keys builds none and returns the frame, as select() takes it,

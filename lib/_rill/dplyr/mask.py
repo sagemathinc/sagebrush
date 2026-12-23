@@ -9,9 +9,10 @@ when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun
 Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
 """
 
-from ..eval import _RELEASED, UNFORCED, NotSupported, RError, _DataPromise, _dot_index, _Promise
+from ..eval import (_RELEASED, UNFORCED, NotSupported, RError, _DataPromise, _dot_index, _Literal, _missing_error,
+                    _Promise)
 from ..fmt import deparse, deparse_call_line
-from ..values import Lang, RList, RVector, Sym
+from ..values import MISSING, Lang, RList, RVector, Sym
 from .rlang import RlangError
 
 
@@ -113,38 +114,48 @@ def within(e, part):
 
 
 def _braced(sess, e, frame):
-    """For {{ v }}, v an argument of the function calling the verb: v's promise; else None."""
+    """For {{ v }} in a function: (what v is bound to there, or among the global variables,); else ().  v is never a
+    column of the data (dplyr 1.2.1: f <- function(d, x = NULL) mutate(d, z = {{ x }}); f(d) makes no z)."""
     if frame is None:
-        return None
+        return ()
     for _ in range(2):
         if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "{" and len(e.args) == 1):
-            return None
+            return ()
         e = e.args[0][1]
     if not isinstance(e, Sym):
-        return None
-    value, owner = sess._binding(e.name, frame)
-    return value if owner is not None and isinstance(value, _Promise) else None
+        return ()
+    value, _ = sess._binding(e.name, frame)
+    if value is MISSING:
+        raise _missing_error(e.name)
+    return () if value is None else (value,)
 
 
 def passed(sess, e, frame):
     """A verb's argument as whoever wrote it did: one a function passes on, through `...` or as {{ v }}, is that
     function's caller's expression, whose names are the data's columns first and its caller's variables next (dplyr
-    1.2.1: f <- function(d, ...) mutate(d, ...); f(d, y = x * 2) is mutate(d, y = x * 2))."""
+    1.2.1: f <- function(d, ...) mutate(d, ...); f(d, y = x * 2) is mutate(d, y = x * 2)).  One already
+    evaluated is its value."""
     while True:
         if isinstance(e, Sym) and frame is not None and _dot_index(e.name) is not None:
             # (..1, an argument by itself, is the one passed on; inside a longer one it is its value)
-            p = sess._dot(e.name, _dot_index(e.name), frame)
-            p = p if isinstance(p, _Promise) else None
+            bound = (sess._dot(e.name, _dot_index(e.name), frame),)
+        elif isinstance(e, _Promise):
+            bound = () if isinstance(e, (Dot, _DataPromise)) else (e,)
         else:
-            p = e if isinstance(e, _Promise) and not isinstance(e, (Dot, _DataPromise)) else _braced(sess, e, frame)
-        if p is None or not (isinstance(p.expr, (_Promise, Sym, Lang)) or isinstance(p.expr, RVector)):
+            bound = _braced(sess, e, frame)
+        if not bound:
             break
-        if isinstance(p.expr, RVector):
-            return p.expr
-        if p.env is _RELEASED:
-            raise NotSupported("a verb given an argument its function has already evaluated")
-        e, frame = p.expr, p.env
-        e = _with_env(e, frame)
+        p, = bound
+        if not isinstance(p, _Promise):
+            return p
+        x = p.expr
+        if p.value is not UNFORCED:
+            # (R 4.5.3: f <- function(d, ...) { list(...); mutate(d, ...) }; f(d, y = x) has the variable x)
+            return p.value
+        if isinstance(x, _Literal) or not isinstance(x, (_Promise, Sym, Lang)):
+            return x.value if isinstance(x, _Literal) else x
+        frame = p.env
+        e = _with_env(x, frame)
     # ({{ v }} inside it)
 
     def f(x):
@@ -152,24 +163,38 @@ def passed(sess, e, frame):
             return None
         args = []
         for n, a in x.args:
-            v = passed(sess, a, frame) if _braced(sess, a, frame) is not None else _walk(a, f)
+            v = passed(sess, a, frame) if _braced(sess, a, frame) else _walk(a, f)
             args.append((n, Embraced(v, v.env) if isinstance(v, (PassedSym, PassedCall)) else v))
         return Lang(_walk(x.fn, f), args)
     out = _walk(e, f)
     return out if out is e or not isinstance(e, PassedCall) else _with_env(out, e.env)
 
 
-_PRECEDENCE = {op: k for k, ops in enumerate((("~",), ("|", "||"), ("&", "&&"), ("!",), ("==", "!=", "<", ">", "<=", ">="),
+_COMPARISONS = ("==", "!=", "<", ">", "<=", ">=")
+_PRECEDENCE = {op: k for k, ops in enumerate((("~",), ("|", "||"), ("&", "&&"), ("!",), _COMPARISONS,
                                               ("+", "-"), ("*", "/"), ("%%", "%/%", "%in%"), (":",), ("^",)))
                for op in ops}
+
+
+_VECTORS = {"double": "<dbl>", "integer": "<int>", "character": "<chr>", "logical": "<lgl>", "complex": "<cpl>"}
 
 
 def _parenthesized(parent, i, a):
     """What {{ v }}, the i-th argument of parent, was given, in the parentheses it needs there."""
     def rank(x):
-        return _PRECEDENCE.get(x.fn.name) if isinstance(x, Lang) and isinstance(x.fn, Sym) else None
+        if not (isinstance(x, Lang) and isinstance(x.fn, Sym)):
+            return None
+        # (a sign binds tighter than any operator but ^)
+        return 8.5 if len(x.args) == 1 and x.fn.name in ("-", "+") else _PRECEDENCE.get(x.fn.name)
     outer, inner = rank(parent), rank(a)
-    if outer is None or inner is None or inner > outer or inner == outer and i == 0:
+    if inner is None:
+        return a
+    if outer is None:
+        if i or not (isinstance(parent.fn, Sym) and parent.fn.name in ("[", "[[", "$", "@")):
+            return a
+    elif inner > outer or inner == 8.5 and (i or outer == 8.5):
+        return a
+    elif inner == outer and parent.fn.name not in _COMPARISONS and (i == 0) == (parent.fn.name != "^"):
         return a
     return Lang(Sym("("), [(None, a)])
 
@@ -186,6 +211,11 @@ def deparse_arg(e):
         if any(isinstance(a, (Dot, Embraced)) for _, a in x.args) or isinstance(x.fn, Dot):
             return Lang(show(x.fn), [(n, show(a, x, i)) for i, (n, a) in enumerate(x.args)])
         return None
+    if isinstance(e, RVector) and len(e.data) != 1:
+        # (a value where an expression was)
+        if e.attrs or e.type not in _VECTORS:
+            raise NotSupported("a column named after a value of this kind")
+        return _VECTORS[e.type]
     return deparse(_walk(e, f))
 
 

@@ -43,3 +43,22 @@ sapply(list(data.frame(a = 1:3), data.frame(a = 4:6)), with, a)
 lapply(list(data.frame(a = 1:3)), with, sum(a))
 #-- with-promise-error-calls
 delayedAssign("z", log("a")); with(list(k = 5), mean(z))
+#-- verb-arguments-embraced-values
+suppressPackageStartupMessages(library(dplyr)); d <- data.frame(x = 1:4, g = c("a", "b", "a", "b"))
+f <- function(d, x = NULL) summarise(d, n = length({{ x }})); f(d); f(d, x)
+f <- function(d, x) mutate(d, z = {{ x }}); f(d, NULL); f(d, 3)
+f <- function(d, x) mutate(d, z = {{ x }}); tryCatch(f(d), error = function(e) cat("error\n"))
+f <- function(d, x) { x <- x + 1; mutate(d, z = {{ x }}) }; f(d, 3)
+f <- function(d, x) { x <- 2; filter(d, x > {{ x }}) }; f(d, 1)
+sapply(1:2, function(x) mutate(d, z = {{ x }})$z)
+f <- function(d, by = NULL) summarise(group_by(d, {{ by }}), m = mean(x)); f(d); f(d, g)
+#-- verb-arguments-already-evaluated
+suppressPackageStartupMessages(library(dplyr)); d <- data.frame(x = 1:4); x <- 50; k <- 5
+f <- function(d, ...) { a <- c(...); mutate(d, ...) }; f(d, y = k * 2); f(d, y = x); f(d, x + 1); f(d, c(1, 2, 3, 4))
+f <- function(d, v) { v; mutate(d, y = {{ v }}) }; f(d, x); f(d, 2)
+#-- verb-arguments-embraced-labels
+suppressPackageStartupMessages(library(dplyr)); d <- data.frame(x = 1:4)
+g <- function(d, v) mutate(d, -{{ v }}); g(d, x + 1); g(d, x * 2); g(d, x^2); g(d, -x)
+g <- function(d, v) mutate(d, 2^{{ v }}); g(d, x^2); g(d, x + 1); g(d, -x)
+g <- function(d, v) mutate(d, {{ v }}[1], {{ v }}^2, 2 - {{ v }}); g(d, x + 1); g(d, x)
+g <- function(d, v) mutate(d, {{ v }} > 2); g(d, x + 1)

@@ -47,6 +47,24 @@
    "status": 1,
    "stderr": "Error in log(\"a\") : non-numeric argument to mathematical function\nCalls: with -> with.default -> eval -> eval -> mean\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "verb-arguments-embraced-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  n\n1 0\n  n\n1 4\n  x g\n1 1 a\n2 2 b\n3 3 a\n4 4 b\n  x g z\n1 1 a 3\n2 2 b 3\n3 3 a 3\n4 4 b 3\nerror\n  x g z\n1 1 a 4\n2 2 b 4\n3 3 a 4\n4 4 b 4\n  x g\n1 3 a\n2 4 b\n     [,1] [,2]\n[1,]    1    2\n[2,]    1    2\n[3,]    1    2\n[4,]    1    2\n# A tibble: 1 × 1\n      m\n  <dbl>\n1   2.5\n# A tibble: 2 × 2\n  g         m\n  <chr> <dbl>\n1 a         2\n2 b         3\n"
+  },
+  {
+   "id": "verb-arguments-already-evaluated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x  y\n1 1 10\n2 2 10\n3 3 10\n4 4 10\n  x  y\n1 1 50\n2 2 50\n3 3 50\n4 4 50\n  x 51\n1 1 51\n2 2 51\n3 3 51\n4 4 51\n  x <dbl>\n1 1     1\n2 2     2\n3 3     3\n4 4     4\n  x  y\n1 1 50\n2 2 50\n3 3 50\n4 4 50\n  x y\n1 1 2\n2 2 2\n3 3 2\n4 4 2\n"
+  },
+  {
+   "id": "verb-arguments-embraced-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x -(x + 1)\n1 1       -2\n2 2       -3\n3 3       -4\n4 4       -5\n  x -(x * 2)\n1 1       -2\n2 2       -4\n3 3       -6\n4 4       -8\n  x -x^2\n1 1   -1\n2 2   -4\n3 3   -9\n4 4  -16\n  x --x\n1 1   1\n2 2   2\n3 3   3\n4 4   4\n  x 2^x^2\n1 1     2\n2 2    16\n3 3   512\n4 4 65536\n  x 2^(x + 1)\n1 1         4\n2 2         8\n3 3        16\n4 4        32\n  x   2^-x\n1 1 0.5000\n2 2 0.2500\n3 3 0.1250\n4 4 0.0625\n  x (x + 1)[1] (x + 1)^2 2 - (x + 1)\n1 1          2         4           0\n2 2          2         9          -1\n3 3          2        16          -2\n4 4          2        25          -3\n  x x[1] x^2 2 - x\n1 1    1   1     1\n2 2    1   4     0\n3 3    1   9    -1\n4 4    1  16    -2\n  x x + 1 > 2\n1 1     FALSE\n2 2      TRUE\n3 3      TRUE\n4 4      TRUE\n"
   }
  ],
  "file": "rill-tests/dplyr/test_6.R",
