@@ -243,6 +243,18 @@ def is_plain(call):
     return isinstance(call, PlainCall) or isinstance(getattr(call, "shown", None), PlainCall)
 
 
+# (the first argument of the calls an apply function or aggregate() makes: FUN(X[[i]], ...))
+X_I = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
+
+
+def user_call(call):
+    """The call an error's or a warning's header names in place of one R's own code makes (a method's, a group's):
+    the program's own call of the function as written, or none where another function made it, of X[[i]] (sapply's) or
+    of values (do.call's, Map's)."""
+    shown = getattr(call, "shown", None) or call
+    return PLAIN if any(a is X_I or isinstance(a, _Literal) for _, a in shown.args) else call
+
+
 def method_call(call, method):
     """The method's call R names, with the arguments as the call was written (R 4.5.3: f <- function(...) mean(...);
     f("a") warns in mean.default(...), lapply(list("a"), mean) in mean.default(X[[i]], ...)); none for a call Rill

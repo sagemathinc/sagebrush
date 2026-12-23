@@ -3497,7 +3497,7 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
-           "as.table": ("as.table", "as.table.default"), "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
+           "as.table": ("as.table", "as.table.default"), "chol": ("chol", "chol.default"),
            "pretty": ("pretty", "pretty.default"),
            "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),

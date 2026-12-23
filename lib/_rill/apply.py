@@ -5,13 +5,13 @@ import math
 
 from . import fmt, mem
 from .args import Closure, match
-from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call
+from .eval import PLAIN, X_I, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call
 from .lists import RANK, _element, names_of, plain
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
-FUN_CALL = Lang(sym("FUN"), [(None, Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])), (None, sym("..."))])
+FUN_CALL = Lang(sym("FUN"), [(None, X_I), (None, sym("..."))])
 # (what Reduce() passes f, by its `right`, for the labels cbind(), rbind() and data.frame() make of it)
 REDUCE_ARGS = {right: Lang(sym("f"), [(None, sym("init")), (None, Lang(sym("[["), [(None, sym("x")), (None, sym("i"))]))]
                            [::-1 if right else 1]) for right in (False, True)}

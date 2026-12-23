@@ -1,0 +1,217 @@
+{
+ "cases": [
+  {
+   "id": "f-is-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n[1]  2  4  4 16\ntype 2 \n[1]  3  6  6 16\ntype 3 \n[1]  2  2  2 16\ntype 4 \n[1]  2  4  4 16\ntype 5 \n[1]  8  8  8 16\ntype 6 \n[1]  4  4  4 16\ntype 7 \nerror: 'partial' index 7 outside bounds\ntype 8 \n[1]  8  8  8 16\ntype 9 \n[1]  8  8  8 16\n"
+  },
+  {
+   "id": "w-slack-above-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e00000015798ep+5 \n0x1.e000000c14605p+5 \n0x1.e000000ec3923p+5 \n0x1.e0000323f6d53p+5 \n"
+  },
+  {
+   "id": "x2-date-storage",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"double\"\n"
+  },
+  {
+   "id": "c-fuzz-past",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  5  5 NA\n[1]  5  5 NA\n[1]  8  8 NA\n[1]  8  8 NA\n[1]  3 NA\n[1]  5 NA NA\n[1] 5 5 5\n"
+  },
+  {
+   "id": "sum-factor-maxsum-string-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a       b (Other) \n      3       2      NA \n      a       b       c       d       e       f (Other) \n      7       6       5       4       3       2      NA \n      a       b (Other) \n      3       2       1 \n      a       b (Other) \n      3       2      NA \n      a       b (Other) \n      3       2      NA \n a  b  c  d  e  f  g  h  i  j  k  l \n12 11 10  9  8  7  6  5  4  3  2  1 \n      a       b       c       d       e       f       g       h       i (Other) \n     12      11      10       9       8       7       6       5       4       6 \n      a       b (Other) \n      7       6      15 \n"
+  },
+  {
+   "id": "sum-default-digits-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.858824e-15  1.915135e-15 -3.330669e-15 -9.436896e-16  0.000000e+00\n[6]  3.330669e-15\n[1]  1.387779e-16 -8.326673e-17 -3.330669e-16  5.551115e-17  0.000000e+00\n[6]  3.330669e-16\n[1] -5.551115e-17  2.775558e-17  0.000000e+00  5.551115e-17  0.000000e+00\n[6]  0.000000e+00\n[1] 0 0 0 0 0 0\n"
+  },
+  {
+   "id": "c-digits-order-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "c-digits-order-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "c-digits-order-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: digits >= 1 is not TRUE\n"
+  },
+  {
+   "id": "c-digits-order-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: digits >= 1 is not TRUE\n"
+  },
+  {
+   "id": "c-digits-order-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: digits >= 1 are not all TRUE\n"
+  },
+  {
+   "id": "c-digits-order-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "c-digits-order-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid 'x' type in 'x && y'\n"
+  },
+  {
+   "id": "c-digits-order-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid 'x' type in 'x && y'\n"
+  },
+  {
+   "id": "c-digits-many-1",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-2",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-3",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-4",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-5",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-6",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-7",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-8",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-9",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-10",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-11",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-12",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-digits-many-13",
+   "status": 1,
+   "stderr": "Error: unexpected ',' in \"show <- function(expr, ...) tryCatch(withCallingHandlers(print(expr), warning = function(w, ...) { cat(\"warning: \", conditionMessage(w), \"\\n\", sep = \"\"),\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "c-fuzz-odd-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid comparison with complex values\n"
+  },
+  {
+   "id": "c-fuzz-odd-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid comparison with complex values\n"
+  },
+  {
+   "id": "c-fuzz-odd-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: default method not implemented for type 'list'\n"
+  },
+  {
+   "id": "c-fuzz-odd-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: fuzz >= 0 is not TRUE\n"
+  },
+  {
+   "id": "c-fuzz-odd-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50% \n  2 \n"
+  },
+  {
+   "id": "c-fuzz-odd-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: fuzz >= 0 is not TRUE\n"
+  },
+  {
+   "id": "c-fuzz-odd-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: fuzz >= 0 is not TRUE\n"
+  },
+  {
+   "id": "c-fuzz-odd-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: fuzz >= 0 is not TRUE\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_907.R",
+ "format": "rill-out",
+ "v": 1
+}

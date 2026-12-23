@@ -1,0 +1,571 @@
+{
+ "cases": [
+  {
+   "id": "t-is-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-is-sevenL",
+   "status": 0,
+   "stderr": "",
+   "stdout": "30% 50% \n2.4 4.0 \n"
+  },
+  {
+   "id": "t-is-big",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-frac-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-frac-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-frac-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-frac-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-frac-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-frac-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-frac-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "t-frac-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "f-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "f-is-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n[1] 1 1 2 2\ntype 2 \n[1] 1.0 1.5 2.0 2.0\ntype 3 \n[1] 1 1 1 2\ntype 4 \n[1] 1.0000 1.0000 1.0005 1.9000\ntype 5 \n[1] 1.4995 1.5000 1.5005 2.8000\ntype 6 \n[1] 1.1994 1.2000 1.2006 2.5600\ntype 7 \n[1] 1.7996 1.8000 1.8004 3.0400\ntype 8 \n[1] 1.399467 1.400000 1.400533 2.720000\ntype 9 \n[1] 1.424475 1.425000 1.425525 2.740000\n"
+  },
+  {
+   "id": "f-is-neg",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \nerror: fuzz >= 0 is not TRUE\ntype 2 \nerror: fuzz >= 0 is not TRUE\ntype 3 \nerror: fuzz >= 0 is not TRUE\ntype 4 \nerror: fuzz >= 0 is not TRUE\ntype 5 \nerror: fuzz >= 0 is not TRUE\ntype 6 \nerror: fuzz >= 0 is not TRUE\ntype 7 \nerror: fuzz >= 0 is not TRUE\ntype 8 \nerror: fuzz >= 0 is not TRUE\ntype 9 \nerror: fuzz >= 0 is not TRUE\n"
+  },
+  {
+   "id": "f-is-negbig",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \nerror: fuzz >= 0 is not TRUE\ntype 2 \nerror: fuzz >= 0 is not TRUE\ntype 3 \nerror: fuzz >= 0 is not TRUE\ntype 4 \nerror: fuzz >= 0 is not TRUE\ntype 5 \nerror: fuzz >= 0 is not TRUE\ntype 6 \nerror: fuzz >= 0 is not TRUE\ntype 7 \nerror: fuzz >= 0 is not TRUE\ntype 8 \nerror: fuzz >= 0 is not TRUE\ntype 9 \nerror: fuzz >= 0 is not TRUE\n"
+  },
+  {
+   "id": "f-type7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e847ffffffff1p+19 0x1.e847ffffffff8p+19 0x1.e847ffffffffcp+19 0x1.e848p+19 0x1.e848000000007p+19 0x1.e84800000000fp+19 0x1.e84800000001fp+19 \n"
+  },
+  {
+   "id": "f-type7L",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e847ffffffffcp+19 0x1.e848000000007p+19 \n0x1.e847ffffffffcp+19 0x1.e848000000007p+19 \n"
+  },
+  {
+   "id": "f-large-n",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.388p+13 0x1.d4cp+14 0x1.117p+16 0x1.c52p+14 0x1.bd5p+15 \n0x1.3884p+13 0x1.d4c2p+14 0x1.11708p+16 0x1.c522p+14 0x1.bd51p+15 \n0x1.388p+13 0x1.d4cp+14 0x1.117p+16 0x1.c52p+14 0x1.bd5p+15 \n0x1.388p+13 0x1.d4cp+14 0x1.117p+16 0x1.c52p+14 0x1.bd5p+15 \n0x1.3884p+13 0x1.d4c2p+14 0x1.11708p+16 0x1.c52p+14 0x1.bd5p+15 \n0x1.388p+13 0x1.d4cp+14 0x1.117p+16 0x1.c52p+14 0x1.bd5p+15 \n0x1.388p+13 0x1.d4cp+14 0x1.117p+16 0x1.c52p+14 0x1.bd5p+15 \n0x1.3884p+13 0x1.d4c2p+14 0x1.11708p+16 0x1.c521fffffffffp+14 0x1.bd50fffffffffp+15 \n0x1.3880ccccccccdp+13 0x1.d4c1333333333p+14 0x1.1170b33333333p+16 0x1.c52128f5c28f5p+14 0x1.bd5123d70a3d6p+15 \n0x1.3882eeeeeeefp+13 0x1.d4c1bbbbbbbbcp+14 0x1.1170911111111p+16 0x1.c521b851eb852p+14 0x1.bd510bf258bf3p+15 \n0x1.3883333333334p+13 0x1.d4c1cccccccccp+14 0x1.11708ccccccccp+16 0x1.c521ca3d70a3dp+14 0x1.bd5108f5c28f5p+15 \n"
+  },
+  {
+   "id": "d-abbrev",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: argument 3 matches multiple formal arguments\n30% \n  1 \n33% \n  2 \n33.33333% \n        2 \nerror: argument 3 matches multiple formal arguments\nerror: argument 3 matches multiple formal arguments\n"
+  },
+  {
+   "id": "d-position",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n33.3% \n    1 \n33.3% \n    1 \n"
+  },
+  {
+   "id": "d-extra",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50% \n2.5 \nerror: evaluated\n50% \n2.5 \n50% \n2.5 \n"
+  },
+  {
+   "id": "d-xname",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50% \n2.5 \n50% \n2.5 \n"
+  },
+  {
+   "id": "d-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: formal argument \"probs\" matched by multiple actual arguments\n"
+  },
+  {
+   "id": "o-xna",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xna + prange\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + prange, type = 2\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + pchar\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + pchar, type = 2\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + type0\nerror: 'type' must be an integer in 1..9\nxna + type10\nerror: 'type' must be an integer in 1..9\nxna + typena\nerror: 'type' must be an integer in 1..9\nxna + narm\nerror: missing value where TRUE/FALSE needed\nxna + narm, type = 2\nerror: missing value where TRUE/FALSE needed\nxna + names\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + names, type = 2\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + digits\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + digits, type = 2\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + fuzz\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nxna + fuzz, type = 2\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n"
+  },
+  {
+   "id": "o-xfac",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xfac + prange\nerror: (unordered) factors are not allowed\nxfac + prange, type = 2\nerror: (unordered) factors are not allowed\nxfac + pchar\nerror: (unordered) factors are not allowed\nxfac + pchar, type = 2\nerror: (unordered) factors are not allowed\nxfac + type0\nerror: 'type' must be an integer in 1..9\nxfac + type10\nerror: 'type' must be an integer in 1..9\nxfac + typena\nerror: 'type' must be an integer in 1..9\nxfac + narm\nerror: (unordered) factors are not allowed\nxfac + narm, type = 2\nerror: (unordered) factors are not allowed\nxfac + names\nerror: (unordered) factors are not allowed\nxfac + names, type = 2\nerror: (unordered) factors are not allowed\nxfac + digits\nerror: (unordered) factors are not allowed\nxfac + digits, type = 2\nerror: (unordered) factors are not allowed\nxfac + fuzz\nerror: (unordered) factors are not allowed\nxfac + fuzz, type = 2\nerror: (unordered) factors are not allowed\n"
+  },
+  {
+   "id": "o-prange",
+   "status": 0,
+   "stderr": "",
+   "stdout": "prange + type0\nerror: 'type' must be an integer in 1..9\nprange + type10\nerror: 'type' must be an integer in 1..9\nprange + typena\nerror: 'type' must be an integer in 1..9\nprange + narm\nerror: missing value where TRUE/FALSE needed\nprange + narm, type = 2\nerror: missing value where TRUE/FALSE needed\nprange + names\nerror: 'probs' outside [0,1]\nprange + names, type = 2\nerror: 'probs' outside [0,1]\nprange + digits\nerror: 'probs' outside [0,1]\nprange + digits, type = 2\nerror: 'probs' outside [0,1]\nprange + fuzz\nerror: 'probs' outside [0,1]\nprange + fuzz, type = 2\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "o-pchar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "pchar + type0\nerror: 'type' must be an integer in 1..9\npchar + type10\nerror: 'type' must be an integer in 1..9\npchar + typena\nerror: 'type' must be an integer in 1..9\npchar + narm\nerror: missing value where TRUE/FALSE needed\npchar + narm, type = 2\nerror: missing value where TRUE/FALSE needed\npchar + names\nerror: 'probs' outside [0,1]\npchar + names, type = 2\nerror: 'probs' outside [0,1]\npchar + digits\nerror: 'probs' outside [0,1]\npchar + digits, type = 2\nerror: 'probs' outside [0,1]\npchar + fuzz\nerror: 'probs' outside [0,1]\npchar + fuzz, type = 2\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "o-type0",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type0 + narm\nerror: 'type' must be an integer in 1..9\ntype0 + names\nerror: 'type' must be an integer in 1..9\ntype0 + digits\nerror: 'type' must be an integer in 1..9\ntype0 + fuzz\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "o-type10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type10 + narm\nerror: 'type' must be an integer in 1..9\ntype10 + names\nerror: 'type' must be an integer in 1..9\ntype10 + digits\nerror: 'type' must be an integer in 1..9\ntype10 + fuzz\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "o-typena",
+   "status": 0,
+   "stderr": "",
+   "stdout": "typena + narm\nerror: 'type' must be an integer in 1..9\ntypena + names\nerror: 'type' must be an integer in 1..9\ntypena + digits\nerror: 'type' must be an integer in 1..9\ntypena + fuzz\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "o-narm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "narm + names\nerror: missing value where TRUE/FALSE needed\nnarm + names, type = 2\nerror: missing value where TRUE/FALSE needed\nnarm + digits\nerror: missing value where TRUE/FALSE needed\nnarm + digits, type = 2\nerror: missing value where TRUE/FALSE needed\nnarm + fuzz\nerror: missing value where TRUE/FALSE needed\nnarm + fuzz, type = 2\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "o-xnafac",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: (unordered) factors are not allowed\nerror: 'type' must be 1 or 3 for ordered factors\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n"
+  },
+  {
+   "id": "b-interp",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.0624dd2f1a9fcp-10 0x1.0624dd2f1a9fcp-10 0x1.4c985f06f6946p-5 0x1.f92c5f92c5f94p-4 0x1.258bf258bf259p-2 0x1.0000000000001p+0 0x1.0666666666665p+1 0x1.fc28f5c28f5c2p+2 0x1.4a3d70a3d70a1p+3 \n0x1.0624dd2f1a9fcp-10 0x1.54c985f06f699p-6 0x1.710cb295e9e1dp-4 0x1.eb851eb851eb8p-3 0x1.c5f92c5f92c61p-2 0x1.c000000000002p+0 0x1.d70a3d70a3d6dp+1 0x1.6ae147ae147adp+3 0x1.9666666666666p+3 \n0x1.0624dd2f1a9fcp-10 0x1.0624dd2f1a9fcp-10 0x1.eecbfb15b574p-5 0x1.8bf258bf258bep-3 0x1.a06d3a06d3a08p-2 0x1.e666666666666p+0 0x1.1ae147ae147adp+2 0x1.9666666666666p+3 0x1.9666666666666p+3 \n0x1.f6fd21ff2e49p-6 0x1.eecbfb15b574p-5 0x1.2c5f92c5f92c8p-3 0x1.258bf258bf258p-2 0x1.eb851eb851ebap-2 0x1.9999999999998p+0 0x1.7851eb851eb8p+1 0x1.13d70a3d70a3fp+3 0x1.551eb851eb84fp+3 \n0x1.0624dd2f1a9fcp-10 0x1.f212d77318fc4p-8 0x1.487fcb923a29ep-4 0x1.cba9876543212p-3 0x1.b97530eca8644p-2 0x1.ccccccccccccdp+0 0x1.f69d0369d036cp+1 0x1.87e4b17e4b17fp+3 0x1.9666666666666p+3 \n0x1.0624dd2f1a9fcp-10 0x1.652bd3c361139p-7 0x1.52a305532617dp-4 0x1.d3a06d3a06d38p-3 0x1.bc962fc962fcbp-2 0x1.c999999999998p+0 0x1.eeb851eb851e6p+1 0x1.80a3d70a3d70bp+3 0x1.9666666666666p+3 \n"
+  },
+  {
+   "id": "b-type2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.9db22d0e56042p-5 0x1.bbbbbbbbbbbbcp-3 0x1.0888888888888p-1 0x1.7333333333334p+0 0x1.0333333333334p+2 0x1.299999999999ap+3 \n0x1.9999999999999p-2 \n0x1.1c37937e08p+53 \n"
+  },
+  {
+   "id": "b-equal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 \n0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 \n0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 \n0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 \n0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 \n0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 \n0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 0x1.5555555555555p-2 \n0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 \n0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 \n0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 \n0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 \n0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 \n0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 0x1.7e43c8800759cp+996 \n0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 \n0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 \n0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 \n0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 \n0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 \n0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000001p-1022 \n"
+  },
+  {
+   "id": "b-cancel",
+   "status": 0,
+   "stderr": "",
+   "stdout": "-0x1.0e0198eaee001p+53 -0x1.717b72f0a3fffp+52 -0x1.8de76816d7ffcp+51 -0x1.c6bf52633ffd5p+48 \n-0x1.ff973cafa8003p+51 -0x1.550f7dca6fff9p+50 0x1.550f7dca70011p+50 0x1.ff973cafa8005p+51 \n-0x1.550f7dca70001p+52 -0x1.c6bf52633fffbp+50 0x1.c6bf52634000ap+50 0x1.550f7dca70001p+52 \n-0x1.550f7dca7p+51 -0x1.c6bf52634p+49 0x1.c6bf52634000ep+49 0x1.550f7dca6fffdp+51 \n-0x1.1c37937e08002p+52 -0x1.7af4c4a80aaabp+50 0x1.7af4c4a80aaa8p+50 0x1.1c37937e08p+52 \n-0x1.151c96347afffp+52 -0x1.717b72f0a3ff8p+50 0x1.717b72f0a4007p+50 0x1.151c96347b004p+52 \n"
+  },
+  {
+   "id": "b-large-n",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1p+0 0x1.62e5acd0c3ebep+3 0x1.22a788fc76de5p+4 0x1.bdfeda1d7824ap+4 0x1.f9b61d023725p+4 \n0x1.3504f333f9de6p+0 0x1.639df693a804p+3 0x1.22dfdc9f6c5cp+4 0x1.be2393746ef2fp+4 0x1.f9d680cda323cp+4 \n0x1p+0 0x1.62e5acd0c3ebep+3 0x1.22a788fc76de5p+4 0x1.bdfeda1d7824ap+4 0x1.f9b61d023725p+4 \n0x1p+0 0x1.62e5acd0c3ebep+3 0x1.22a788fc76de5p+4 0x1.bdfeda1d7824ap+4 0x1.f9b61d023725p+4 \n0x1.3504f333f9de6p+0 0x1.639df693a804p+3 0x1.22dfdc9f6c5cp+4 0x1.be2393746ef2fp+4 0x1.f9d680cda323cp+4 \n0x1.001b2559b4363p+0 0x1.6313028b75e38p+3 0x1.22ccb5f241da4p+4 0x1.be37ebcc09166p+4 0x1.f9f6d403a907dp+4 \n0x1.69eec10e3f86ap+0 0x1.6428ea9bda249p+3 0x1.22f3034c96ddcp+4 0x1.be0f3b1cd4cf8p+4 0x1.f9b62d979d3fap+4 \n0x1.2361ae95e2a65p+0 0x1.636fa53b974e8p+3 0x1.22d97a65b3861p+4 0x1.be2a5b91a2542p+4 0x1.f9e14734fa6fcp+4 \n0x1.27ca7fbd68746p+0 0x1.637b39919b7bep+3 0x1.22db12f421bb8p+4 0x1.be28a98a557bdp+4 0x1.f9de959b249ccp+4 \n"
+  },
+  {
+   "id": "b-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1p+0 0x1p+2 0x1.6p+3 0x1.ep+4 \n0x1p+0 0x1p+2 0x1.6p+3 0x1.ep+4 \n0x1p+0 0x1p+0 0x1p+2 0x1.ep+4 \n0x1p+0 0x1.9999999999999p+0 0x1.599999999999bp+2 0x1.6666666666667p+4 \n0x1p+0 0x1.8ccccccccccccp+1 0x1.1cccccccccccep+3 0x1.ep+4 \n0x1p+0 0x1.4p+1 0x1.28p+3 0x1.ep+4 \n0x1.e666666666667p+0 0x1.d999999999999p+1 0x1.119999999999bp+3 0x1.84ccccccccccep+4 \n0x1p+0 0x1.7333333333333p+1 0x1.208888888888bp+3 0x1.ep+4 \n0x1p+0 0x1.7999999999999p+1 0x1.1f9999999999bp+3 0x1.ep+4 \n"
+  },
+  {
+   "id": "b-weight-near-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.6666666666663p-1 0x1.6666666666663p-1 0x1.6666666666665p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.666666666666bp-1 0x1.666666666666fp-1 \n0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.666666666666fp-1 0x1.6666666666675p-1 \n0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.666666666666fp-1 \n"
+  },
+  {
+   "id": "w-whole-n100",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 7% 14% 28% 29% 55% 56% 57% 58% 30% 60% 70% \n  8  15  29  29  56  57  57  58  30  60  70 \n  7%  14%  28%  29%  55%  56%  57%  58%  30%  60%  70% \n 8.0 15.0 29.0 29.5 56.0 57.0 57.5 58.5 30.5 60.5 70.5 \n 7% 14% 28% 29% 55% 56% 57% 58% 30% 60% 70% \n  7  14  28  29  55  56  57  58  30  60  70 \n 7% 14% 28% 29% 55% 56% 57% 58% 30% 60% 70% \n  7  14  28  29  55  56  57  58  30  60  70 \n  7%  14%  28%  29%  55%  56%  57%  58%  30%  60%  70% \n 7.5 14.5 28.5 29.5 55.5 56.5 57.5 58.5 30.5 60.5 70.5 \n   7%   14%   28%   29%   55%   56%   57%   58%   30%   60%   70% \n 7.07 14.14 28.28 29.29 55.55 56.56 57.57 58.58 30.30 60.60 70.70 \n   7%   14%   28%   29%   55%   56%   57%   58%   30%   60%   70% \n 7.93 14.86 28.72 29.71 55.45 56.44 57.43 58.42 30.70 60.40 70.30 \n       7%       14%       28%       29%       55%       56%       57%       58% \n 7.356667 14.380000 28.426667 29.430000 55.516667 56.520000 57.523333 58.526667 \n      30%       60%       70% \n30.433333 60.533333 70.566667 \n     7%     14%     28%     29%     55%     56%     57%     58%     30%     60% \n 7.3925 14.4100 28.4450 29.4475 55.5125 56.5150 57.5175 58.5200 30.4500 60.5250 \n    70% \n70.5500 \n 7% 14% 28% 29% 55% 56% 57% 58% 30% 60% 70% \n  8  15  29  29  56  57  57  58  30  60  70 \n  7%  14%  28%  29%  55%  56%  57%  58%  30%  60%  70% \n 8.0 15.0 29.0 29.0 56.0 57.0 57.0 58.0 30.5 60.5 70.5 \n 7% 14% 28% 29% 55% 56% 57% 58% 30% 60% 70% \n  7  14  28  29  55  56  57  58  30  60  70 \n"
+  },
+  {
+   "id": "w-whole-n25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "28% 56% 32% 60% \n  8  15   8  15 \n 28%  56%  32%  60% \n 8.0 15.0  8.5 15.5 \n28% 56% 32% 60% \n  7  14   8  15 \n28% 56% 32% 60% \n  7  14   8  15 \n 28%  56%  32%  60% \n 7.5 14.5  8.5 15.5 \n  28%   56%   32%   60% \n 7.28 14.56  8.32 15.60 \n  28%   56%   32%   60% \n 7.72 14.44  8.68 15.40 \n      28%       56%       32%       60% \n 7.426667 14.520000  8.440000 15.533333 \n   28%    56%    32%    60% \n 7.445 14.515  8.455 15.525 \n28% 56% 32% 60% \n  8  15   8  15 \n 28%  56%  32%  60% \n 8.0 15.0  8.5 15.5 \n28% 56% 32% 60% \n  7  14   8  15 \n"
+  },
+  {
+   "id": "w-whole-n50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "14% 28% 56% 58% 30% \n  8  15  29  29  15 \n 14%  28%  56%  58%  30% \n 8.0 15.0 29.0 29.5 15.5 \n14% 28% 56% 58% 30% \n  7  14  28  29  15 \n14% 28% 56% 58% 30% \n  7  14  28  29  15 \n 14%  28%  56%  58%  30% \n 7.5 14.5 28.5 29.5 15.5 \n  14%   28%   56%   58%   30% \n 7.14 14.28 28.56 29.58 15.30 \n  14%   28%   56%   58%   30% \n 7.86 14.72 28.44 29.42 15.70 \n     14%      28%      56%      58%      30% \n 7.38000 14.42667 28.52000 29.52667 15.43333 \n   14%    28%    56%    58%    30% \n 7.410 14.445 28.515 29.520 15.450 \n14% 28% 56% 58% 30% \n  8  15  29  29  15 \n 14%  28%  56%  58%  30% \n 8.0 15.0 29.0 29.0 15.5 \n14% 28% 56% 58% 30% \n  7  14  28  29  15 \n"
+  },
+  {
+   "id": "w-whole-n75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "28% 56% 68%  4% \n 22  43  52   3 \n 28%  56%  68%   4% \n22.0 43.0 52.0  3.5 \n28% 56% 68%  4% \n 21  42  51   3 \n28% 56% 68%  4% \n 21  42  51   3 \n 28%  56%  68%   4% \n21.5 42.5 51.5  3.5 \n  28%   56%   68%    4% \n21.28 42.56 51.68  3.04 \n  28%   56%   68%    4% \n21.72 42.44 51.32  3.96 \n      28%       56%       68%        4% \n21.426667 42.520000 51.560000  3.346667 \n   28%    56%    68%     4% \n21.445 42.515 51.545  3.385 \n28% 56% 68%  4% \n 22  43  52   3 \n 28%  56%  68%   4% \n22.0 43.0 52.0  3.5 \n28% 56% 68%  4% \n 21  42  51   3 \n"
+  },
+  {
+   "id": "w-whole-n90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "70% 35% 10% 30% \n 63  32   9  27 \n 70%  35%  10%  30% \n63.5 32.0  9.5 27.5 \n70% 35% 10% 30% \n 63  32   9  27 \n 70%  35%  10%  30% \n63.0 31.5  9.0 27.0 \n 70%  35%  10%  30% \n63.5 32.0  9.5 27.5 \n  70%   35%   10%   30% \n63.70 31.85  9.10 27.30 \n  70%   35%   10%   30% \n63.30 32.15  9.90 27.70 \n      70%       35%       10%       30% \n63.566667 31.950000  9.366667 27.433333 \n    70%     35%     10%     30% \n63.5500 31.9625  9.4000 27.4500 \n70% 35% 10% 30% \n 63  32   9  27 \n 70%  35%  10%  30% \n63.0 32.0  9.5 27.5 \n70% 35% 10% 30% \n 63  31   9  27 \n"
+  },
+  {
+   "id": "w-whole-n10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "10% 20% 30% 60% 70% 90% \n  1   2   3   6   7   9 \n10% 20% 30% 60% 70% 90% \n1.5 2.5 3.5 6.5 7.5 9.5 \n10% 20% 30% 60% 70% 90% \n  1   2   3   6   7   9 \n10% 20% 30% 60% 70% 90% \n  1   2   3   6   7   9 \n10% 20% 30% 60% 70% 90% \n1.5 2.5 3.5 6.5 7.5 9.5 \n10% 20% 30% 60% 70% 90% \n1.1 2.2 3.3 6.6 7.7 9.9 \n10% 20% 30% 60% 70% 90% \n1.9 2.8 3.7 6.4 7.3 9.1 \n     10%      20%      30%      60%      70%      90% \n1.366667 2.400000 3.433333 6.533333 7.566667 9.633333 \n  10%   20%   30%   60%   70%   90% \n1.400 2.425 3.450 6.525 7.550 9.600 \n10% 20% 30% 60% 70% 90% \n  1   2   3   6   7   9 \n10% 20% 30% 60% 70% 90% \n1.5 2.5 3.5 6.5 7.5 9.5 \n10% 20% 30% 60% 70% 90% \n  1   2   3   6   7   9 \n"
+  },
+  {
+   "id": "w-whole-n1000",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 0.7%    7%   29%   57% 60.1% \n    7    70   290   570   601 \n 0.7%    7%   29%   57% 60.1% \n  7.5  70.5 290.5 570.5 601.5 \n 0.7%    7%   29%   57% 60.1% \n    7    70   290   570   601 \n 0.7%    7%   29%   57% 60.1% \n    7    70   290   570   601 \n 0.7%    7%   29%   57% 60.1% \n  7.5  70.5 290.5 570.5 601.5 \n   0.7%      7%     29%     57%   60.1% \n  7.007  70.070 290.290 570.570 601.601 \n   0.7%      7%     29%     57%   60.1% \n  7.993  70.930 290.710 570.430 601.399 \n      0.7%         7%        29%        57%      60.1% \n  7.335667  70.356667 290.430000 570.523333 601.533667 \n     0.7%        7%       29%       57%     60.1% \n  7.37675  70.39250 290.44750 570.51750 601.52525 \n 0.7%    7%   29%   57% 60.1% \n    7    70   290   570   601 \n 0.7%    7%   29%   57% 60.1% \n  7.5  70.5 290.5 570.5 601.5 \n 0.7%    7%   29%   57% 60.1% \n    7    70   290   570   601 \n"
+  },
+  {
+   "id": "w-half-type3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "14.5% 28.5% 54.5% 56.5% 57.5% 12.5% 13.5% \n   15    29    55    57    58    12    14 \n14.5% 28.5% 54.5% 56.5% 57.5% 12.5% 13.5% \n   14    28    55    56    57    12    14 \n58%  2% 10% 30% 50% \n 15   1   2   8  12 \n29% 57%  1%  3% \n 15  29   1   2 \n"
+  },
+  {
+   "id": "w-default-below",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 \n0x1.2c4p+9 0x1.2c4p+9 0x1.2c4p+9 0x1.2c4p+9 0x1.2c4p+9 0x1.2c4p+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 \n0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 \n0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2bffffffffffap+9 0x1.2bffffffffff9p+9 0x1.2bffffffffff8p+9 0x1.2bffffffffff7p+9 0x1.2bffffffffff6p+9 0x1.2bffffffffff5p+9 0x1.2bffffffffff4p+9 \n"
+  },
+  {
+   "id": "w-default-above",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1p+0 0x1p+1 0x1p+1 0x1p+1 \n0x1.8p+0 0x1p+1 0x1p+1 0x1p+1 \n0x1p+0 0x1p+0 0x1p+0 0x1p+0 \n0x1p+0 0x1p+0 0x1p+0 0x1p+0 \n0x1.8p+1 0x1p+2 0x1p+2 0x1p+2 \n0x1.cp+1 0x1p+2 0x1p+2 0x1p+2 \n0x1.8p+1 0x1.8p+1 0x1.8p+1 0x1.8p+1 \n0x1.8p+1 0x1.8p+1 0x1.8000000000002p+1 0x1.8000000000003p+1 \n0x1.4p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 \n0x1.6p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 \n0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 \n0x1.4p+2 0x1.4000000000001p+2 0x1.4000000000002p+2 0x1.4000000000003p+2 \n0x1.cp+2 0x1p+3 0x1p+3 0x1p+3 \n0x1.ep+2 0x1p+3 0x1p+3 0x1p+3 \n0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 \n0x1.cp+2 0x1.c000000000001p+2 0x1.c000000000002p+2 0x1.c000000000003p+2 \n0x1p+3 0x1.2p+3 0x1.2p+3 0x1.2p+3 \n0x1.1p+3 0x1.2p+3 0x1.2p+3 0x1.2p+3 \n0x1p+3 0x1p+3 0x1p+3 0x1p+3 \n0x1p+3 0x1.0000000000001p+3 0x1.0000000000002p+3 0x1.0000000000003p+3 \n0x1.2p+3 0x1.4p+3 0x1.4p+3 0x1.4p+3 \n0x1.3p+3 0x1.4p+3 0x1.4p+3 0x1.4p+3 \n0x1.2p+3 0x1.2p+3 0x1.2p+3 0x1.2p+3 \n0x1.2p+3 0x1.2000000000001p+3 0x1.2000000000002p+3 0x1.2000000000003p+3 \n0x1.2cp+9 0x1.2c8p+9 0x1.2c8p+9 0x1.2c8p+9 \n0x1.2c4p+9 0x1.2c8p+9 0x1.2c8p+9 0x1.2c8p+9 \n0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 0x1.2cp+9 \n0x1.2cp+9 0x1.2c00000000001p+9 0x1.2c00000000002p+9 0x1.2c00000000003p+9 \n"
+  },
+  {
+   "id": "w-slack-below-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e4p+5 \n0x1.e4p+5 \n0x1.ep+5 \n"
+  },
+  {
+   "id": "w-slack-above-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e8p+5 \n0x1.e8p+5 \n0x1.e8p+5 \n0x1.e8p+5 \n"
+  },
+  {
+   "id": "w-slack-below-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e8p+5 \n0x1.e8p+5 \n0x1.ep+5 \n"
+  },
+  {
+   "id": "w-slack-above-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e8p+5 \n0x1.e8p+5 \n0x1.e8p+5 \n0x1.e8p+5 \n"
+  },
+  {
+   "id": "w-slack-below-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.dffffcd959f8fp+5 \n"
+  },
+  {
+   "id": "w-slack-above-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.e000000ec3923p+5 \n0x1.e0000323f6d52p+5 \n"
+  },
+  {
+   "id": "w-slack-below-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.dffffcd959f8fp+5 \n"
+  },
+  {
+   "id": "w-slack-above-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.e000000ec3923p+5 \n0x1.e0000323f6d52p+5 \n"
+  },
+  {
+   "id": "w-slack-below-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.dffffcd959f8ep+5 \n"
+  },
+  {
+   "id": "w-slack-above-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.e000000ec3923p+5 \n0x1.e0000323f6d53p+5 \n"
+  },
+  {
+   "id": "w-slack-below-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.dffffcd959f9p+5 \n"
+  },
+  {
+   "id": "w-slack-above-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.e000000ec3926p+5 \n0x1.e0000323f6d55p+5 \n"
+  },
+  {
+   "id": "w-slack-below-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.dffffcd959f8fp+5 \n"
+  },
+  {
+   "id": "w-slack-above-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ep+5 \n0x1.ep+5 \n0x1.e000000ec3923p+5 \n0x1.e0000323f6d53p+5 \n"
+  },
+  {
+   "id": "w-slack-scale",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1p+0 \n0x0p+0 \n0x1p+0 \n0x0p+0 \n0x1p+0 \n0x0p+0 \n0x1p+0 \n0x0p+0 \n0x1p+0 \n0x0p+0 \n0x1p+0 \n0x0p+0 \n"
+  },
+  {
+   "id": "l-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.5%\"      \"33.33333%\" \"50%\"       \"50%\"      \n"
+  },
+  {
+   "id": "l-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.50000%\"  \"33.33333%\" \"50.00000%\" \"50.00000%\"\n"
+  },
+  {
+   "id": "l-100-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.5%\" \"\"     \"50%\"  \"50%\" \n[1] \"0.5%\"  \"\"      \"\"      \"50.0%\"\n"
+  },
+  {
+   "id": "l-100-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"33%\"  \"50%\"  \"100%\" \"25%\"  \"25%\" \n[1] \"33%\"  \"50%\"  \"100%\" \"25%\"  \"25%\" \n[1] \"33.3%\"  \"50.0%\"  \"100.0%\" \"25.0%\"  \"25.0%\" \n[1] \"33.33333%\"  \"50.00000%\"  \"100.00000%\" \"25.00000%\"  \"25.00000%\" \n[1] \"33.333333%\"  \"50.000000%\"  \"100.000000%\" \"25.000000%\"  \"25.000000%\" \n[1] \"33.3333333333333%\"  \"50.0000000000000%\"  \"100.0000000000000%\"\n[4] \"25.0000000000000%\"  \"25.0000000000000%\" \n[1] \"33.33333333333333%\"  \"50.00000000000000%\"  \"100.00000000000000%\"\n[4] \"25.00000000000000%\"  \"25.00000000000000%\" \n[1] \"33.333333333333329%\"  \"50.000000000000000%\"  \"100.000000000000000%\"\n[4] \"25.000000000000000%\"  \"25.000000000000000%\" \n"
+  },
+  {
+   "id": "l-100-small",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.1%\"   \"50.0%\"  \"100.0%\" \"25.0%\" \n[1] \"0.01%\"   \"50.00%\"  \"100.00%\" \"25.00%\" \n[1] \"0.001%\"   \"50.000%\"  \"100.000%\" \"25.000%\" \n[1] \"1.0e-04%\" \"5.0e+01%\" \"1.0e+02%\" \"2.5e+01%\"\n[1] \"1.0e-05%\" \"5.0e+01%\" \"1.0e+02%\" \"2.5e+01%\"\n[1] \"1.0e-06%\" \"5.0e+01%\" \"1.0e+02%\" \"2.5e+01%\"\n[1] \"1.0e-07%\" \"5.0e+01%\" \"1.0e+02%\" \"2.5e+01%\"\n[1] \"1.0e-08%\" \"5.0e+01%\" \"1.0e+02%\" \"2.5e+01%\"\n[1] \"1.0e-09%\" \"5.0e+01%\" \"1.0e+02%\" \"2.5e+01%\"\n[1] \"1.0e-10%\" \"5.0e+01%\" \"1.0e+02%\" \"2.5e+01%\"\n"
+  },
+  {
+   "id": "l-100-small-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"3e+01%\" \"1e-08%\" \"1e+02%\" \"2e+01%\"\n[1] \"3.3e+01%\" \"1.0e-08%\" \"1.0e+02%\" \"2.5e+01%\"\n[1] \"3.33e+01%\" \"1.00e-08%\" \"1.00e+02%\" \"2.50e+01%\"\n[1] \"33.33333333%\"  \"0.00000001%\"   \"100.00000000%\" \"25.00000000%\" \n[1] \"33.3333333333333%\"  \"0.0000000100000%\"   \"100.0000000000000%\"\n[4] \"25.0000000000000%\" \n"
+  },
+  {
+   "id": "l-100-scipen",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -2e+01) : invalid 'scipen' -20, used -9\n",
+   "stdout": "[1] \"3.333333e+01%\" \"5.000000e+01%\" \"5.000000e+01%\"\n[1] \"0.00000001%\"  \"50.00000000%\" \"50.00000000%\"\n"
+  },
+  {
+   "id": "l-100-outdec",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"33.33333%\" \"50.00000%\" \"50.00000%\"\n"
+  },
+  {
+   "id": "l-100-whole",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0%\"   \"25%\"  \"50%\"  \"100%\"\n"
+  },
+  {
+   "id": "l-100-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "10.0% 37.5% 10.0% 37.5% \n  1.4   2.5   1.4   2.5 \n"
+  },
+  {
+   "id": "l-few-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"12%\"   \"100%\"  \"100%\"  \"0.05%\" \"100%\"  \"100%\" \n[1] \"12%\"   \"100%\"  \"100%\"  \"0.05%\" \"100%\"  \"98%\"  \n[1] \"12.3%\" \"100%\"  \"99.9%\" \"0.05%\" \"99.5%\" \"98.5%\"\n[1] \"12.35%\" \"99.95%\" \"99.95%\" \"0.05%\"  \"99.5%\"  \"98.5%\" \n[1] \"12.345%\" \"99.95%\"  \"99.949%\" \"0.05%\"   \"99.5%\"   \"98.5%\"  \n"
+  },
+  {
+   "id": "x2-date-p",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \nNA \n   \nNA \nerror: * not defined for \"Date\" objects\nerror: * not defined for \"Date\" objects\nDate of length 0\nDate of length 0\nerror: * not defined for \"Date\" objects\nDate of length 0\n          0% \n\"2024-01-01\" \n          0% \n\"2024-01-01\" \nerror: * not defined for \"Date\" objects\n          0% \n\"2024-01-01\" \n        100% \n\"2024-01-04\" \n        100% \n\"2024-01-04\" \nerror: * not defined for \"Date\" objects\n        100% \n\"2024-01-04\" \n         50%              \n\"2024-01-02\"           NA \n         50%              \n\"2024-01-02\"           NA \nerror: * not defined for \"Date\" objects\nerror: * not defined for \"Date\" objects\n"
+  },
+  {
+   "id": "x2-ordered-p",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     \n<NA> \nLevels: a < b\n     \n<NA> \nLevels: a < b\nordered()\nLevels: a < b\nordered()\nLevels: a < b\n  0% 100% \n   a    b \nLevels: a < b\n  0% 100% \n   a    b \nLevels: a < b\n Ord.factor w/ 2 levels \"a\"<\"b\": 2\n - attr(*, \"names\")= chr \"50%\"\n Ord.factor w/ 2 levels \"a\"<\"b\": 1 1 2 2 2\n"
+  },
+  {
+   "id": "x2-ordered-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n<NA> <NA> <NA> <NA> <NA> \nLevels: a < b\n[1] <NA> <NA> <NA> <NA> <NA>\nLevels: a < b\n"
+  },
+  {
+   "id": "x2-ordered-notype",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'type' must be 1 or 3 for ordered factors\nerror: 'type' must be 1 or 3 for ordered factors\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "x2-string-p",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \nNA \n   \nNA \nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\ncharacter(0)\ncharacter(0)\nerror: non-numeric argument to binary operator\ncharacter(0)\n  0% 100% \n \"a\"  \"c\" \n  0% 100% \n \"a\"  \"c\" \nerror: non-numeric argument to binary operator\n  0% 100% \n \"a\"  \"c\" \n    50% \n NA \"b\" \n    50% \n NA \"b\" \nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "x2-string-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n  \"\" \"10\"  \"a\"  \"b\"  \"B\" \n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x2-date-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \nerror: * not defined for \"Date\" objects\nTime differences in days\n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x2-posixct-seconds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'x' not found\nerror: object 'x' not found\nerror: object 'x' not found\nerror: object 'x' not found\n"
+  },
+  {
+   "id": "x2-difftime-p",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of NA mins\ndifftime of length 0\nTime differences in mins\n    50% \n NA   2 \nTime difference of 2 mins\nTime difference of 3 mins\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n"
+  },
+  {
+   "id": "x2-pstring-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "x2-logical-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n0.00 0.25 0.50 0.75 1.00 \nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n   0    0    0    1    1 \n"
+  },
+  {
+   "id": "x2-named-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\nNULL\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "x2-ordered-messages",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\nerror: missing value where TRUE/FALSE needed\nerror: 'type' must be 1 or 3 for ordered factors\nerror: (unordered) factors are not allowed\n"
+  },
+  {
+   "id": "x2-type2-no-average",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          0% \n\"2024-01-01\" \n         10% \n\"2024-01-01\" \nerror: * not defined for \"Date\" objects\n         30% \n\"2024-01-02\" \nerror: * not defined for \"Date\" objects\nerror: * not defined for \"Date\" objects\n         90% \n\"2024-01-04\" \n        100% \n\"2024-01-04\" \n         10%          30% \n\"2024-01-01\" \"2024-01-02\" \nerror: * not defined for \"Date\" objects\n 0% \n\"a\" \n10% \n\"a\" \nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\n100% \n \"d\" \n"
+  },
+  {
+   "id": "x2-interp-no-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          0% \n\"2024-01-01\" \n        100% \n\"2024-01-05\" \nerror: * not defined for \"Date\" objects\nerror: * not defined for \"Date\" objects\n          0% \n\"2024-01-01\" \n        100% \n\"2024-01-05\" \n         50% \n\"2024-01-03\" \n         30% \n\"2024-01-02\" \n          0% \n\"2024-01-01\" \n        100% \n\"2024-01-05\" \n         50% \n\"2024-01-03\" \nerror: * not defined for \"Date\" objects\nerror: * not defined for \"Date\" objects\nerror: * not defined for \"Date\" objects\nerror: * not defined for \"Date\" objects\nerror: * not defined for \"Date\" objects\n          0% \n\"2024-01-01\" \n        100% \n\"2024-01-05\" \n         50% \n\"2024-01-03\" \nerror: * not defined for \"Date\" objects\n          0% \n\"2024-01-01\" \n        100% \n\"2024-01-05\" \n         50% \n\"2024-01-03\" \nerror: * not defined for \"Date\" objects\n 0% \n\"a\" \nerror: non-numeric argument to binary operator\n 0% \n\"a\" \n50% \n\"c\" \n 0% \n\"a\" \n50% \n\"c\" \nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\n 0% \n\"a\" \n50% \n\"c\" \n 0% \n\"a\" \n50% \n\"c\" \n"
+  },
+  {
+   "id": "x2-date-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         40% \n\"2024-01-01\" \n         40% \n\"2024-01-01\" \n         40% \n\"2024-01-01\" \n         40% \n\"2024-01-01\" \n         40% \n\"2024-01-01\" \n         40% \n\"2024-01-01\" \nerror: * not defined for \"Date\" objects\n         40% \n\"2024-01-01\" \n         40% \n\"2024-01-01\" \n"
+  },
+  {
+   "id": "w-type3-even-odd",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1p+2 0x1p+2 0x1p+2 0x1p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 \n0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 \n0x1.8p+2 0x1.8p+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.8p+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 \n0x1.cp+2 0x1p+3 0x1p+3 0x1p+3 0x1p+3 0x1p+3 0x1p+3 0x1p+3 0x1p+3 0x1p+3 0x1p+3 0x1p+3 \n0x1p+2 0x1p+2 0x1p+2 0x1p+2 0x1p+2 0x1p+2 0x1p+2 0x1p+2 0x1p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 \n0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.4p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 \n0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.8p+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 \n0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1.cp+2 0x1p+3 0x1p+3 0x1p+3 0x1p+3 \n"
+  },
+  {
+   "id": "b-equal-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "b-equal-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.999999999999ap-4 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 0x1.6666666666666p-1 \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_905.R",
+ "format": "rill-out",
+ "v": 1
+}

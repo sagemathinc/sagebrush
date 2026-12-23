@@ -1,0 +1,661 @@
+{
+ "cases": [
+  {
+   "id": "x-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    0%    25%    50%    75%   100% \n 1.000  1.750  2.750  5.125 10.000 \n"
+  },
+  {
+   "id": "x-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n1.00 3.25 4.50 6.00 9.00 \n"
+  },
+  {
+   "id": "x-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n0.00 0.75 1.00 1.00 1.00 \n"
+  },
+  {
+   "id": "x-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "x-charnum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "x-raw",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'x' not found\n"
+  },
+  {
+   "id": "x-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: (unordered) factors are not allowed\n"
+  },
+  {
+   "id": "x-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'x' must be atomic\n"
+  },
+  {
+   "id": "x-df1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: cannot xtfrm data frames\n"
+  },
+  {
+   "id": "x-df2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: cannot xtfrm data frames\n"
+  },
+  {
+   "id": "x-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n1.00 2.25 3.50 4.75 6.00 \n"
+  },
+  {
+   "id": "x-ts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'x' not found\n"
+  },
+  {
+   "id": "x-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n"
+  },
+  {
+   "id": "x-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n"
+  },
+  {
+   "id": "x-posixlt",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'x' not found\n"
+  },
+  {
+   "id": "x-posixct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'x' not found\n"
+  },
+  {
+   "id": "x-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x-emptyint",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x-emptychar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "x-emptylgl",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x-emptyfac",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: (unordered) factors are not allowed\n"
+  },
+  {
+   "id": "x-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n7.25 7.25 7.25 7.25 7.25 \n"
+  },
+  {
+   "id": "x-oneint",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n   7    7    7    7    7 \n"
+  },
+  {
+   "id": "x-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n1.00 1.25 1.50 1.75 2.00 \n"
+  },
+  {
+   "id": "x-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "x-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: argument \"x\" is missing, with no default\nerror: argument \"x\" is missing, with no default\n"
+  },
+  {
+   "id": "x-types-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \nerror: (unordered) factors are not allowed\ntype 2 \nerror: (unordered) factors are not allowed\ntype 3 \nerror: (unordered) factors are not allowed\ntype 4 \nerror: (unordered) factors are not allowed\ntype 5 \nerror: (unordered) factors are not allowed\ntype 6 \nerror: (unordered) factors are not allowed\ntype 7 \nerror: (unordered) factors are not allowed\ntype 8 \nerror: (unordered) factors are not allowed\ntype 9 \nerror: (unordered) factors are not allowed\n"
+  },
+  {
+   "id": "x-types-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n30% 50% \nmid mid \nLevels: lo < mid < hi\ntype 2 \nerror: 'type' must be 1 or 3 for ordered factors\ntype 3 \n30% 50% \n lo mid \nLevels: lo < mid < hi\ntype 4 \nerror: 'type' must be 1 or 3 for ordered factors\ntype 5 \nerror: 'type' must be 1 or 3 for ordered factors\ntype 6 \nerror: 'type' must be 1 or 3 for ordered factors\ntype 7 \nerror: 'type' must be 1 or 3 for ordered factors\ntype 8 \nerror: 'type' must be 1 or 3 for ordered factors\ntype 9 \nerror: 'type' must be 1 or 3 for ordered factors\n"
+  },
+  {
+   "id": "x-types-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n         30%          50% \n\"2024-01-04\" \"2024-01-04\" \ntype 2 \nerror: * not defined for \"Date\" objects\ntype 3 \n         30%          50% \n\"2024-01-01\" \"2024-01-04\" \ntype 4 \nerror: * not defined for \"Date\" objects\ntype 5 \nerror: * not defined for \"Date\" objects\ntype 6 \nerror: * not defined for \"Date\" objects\ntype 7 \nerror: * not defined for \"Date\" objects\ntype 8 \nerror: * not defined for \"Date\" objects\ntype 9 \nerror: * not defined for \"Date\" objects\n"
+  },
+  {
+   "id": "x-types-posixct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \nerror: object 'x' not found\ntype 2 \nerror: object 'x' not found\ntype 3 \nerror: object 'x' not found\ntype 4 \nerror: object 'x' not found\ntype 5 \nerror: object 'x' not found\ntype 6 \nerror: object 'x' not found\ntype 7 \nerror: object 'x' not found\ntype 8 \nerror: object 'x' not found\ntype 9 \nerror: object 'x' not found\n"
+  },
+  {
+   "id": "x-types-posixlt",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \nerror: object 'x' not found\ntype 2 \nerror: object 'x' not found\ntype 3 \nerror: object 'x' not found\ntype 4 \nerror: object 'x' not found\ntype 5 \nerror: object 'x' not found\ntype 6 \nerror: object 'x' not found\ntype 7 \nerror: object 'x' not found\ntype 8 \nerror: object 'x' not found\ntype 9 \nerror: object 'x' not found\n"
+  },
+  {
+   "id": "x-types-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \nTime differences in mins\n30% 50% \n  2   2 \ntype 2 \nTime differences in mins\n30% 50% \n2.0 3.5 \ntype 3 \nTime differences in mins\n30% 50% \n  1   2 \ntype 4 \nTime differences in mins\n30% 50% \n1.2 2.0 \ntype 5 \nTime differences in mins\n30% 50% \n1.7 3.5 \ntype 6 \nTime differences in mins\n30% 50% \n1.5 3.5 \ntype 7 \nTime differences in mins\n30% 50% \n1.9 3.5 \ntype 8 \nTime differences in mins\n     30%      50% \n1.633333 3.500000 \ntype 9 \nTime differences in mins\n 30%  50% \n1.65 3.50 \n"
+  },
+  {
+   "id": "x-types-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n30% 50% \n  4   4 \ntype 2 \n30% 50% \n4.0 4.5 \ntype 3 \n30% 50% \n  1   4 \ntype 4 \n30% 50% \n1.6 4.0 \ntype 5 \n30% 50% \n3.1 4.5 \ntype 6 \n30% 50% \n2.5 4.5 \ntype 7 \n30% 50% \n3.7 4.5 \ntype 8 \n30% 50% \n2.9 4.5 \ntype 9 \n 30%  50% \n2.95 4.50 \n"
+  },
+  {
+   "id": "x-types-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n30% 50% \n  0   0 \ntype 2 \n30% 50% \n0.0 0.5 \ntype 3 \n30% 50% \n  0   0 \ntype 4 \n30% 50% \n  0   0 \ntype 5 \n30% 50% \n0.0 0.5 \ntype 6 \n30% 50% \n0.0 0.5 \ntype 7 \n30% 50% \n0.0 0.5 \ntype 8 \n30% 50% \n0.0 0.5 \ntype 9 \n30% 50% \n0.0 0.5 \n"
+  },
+  {
+   "id": "x-types-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n30% 50% \n\"b\" \"b\" \ntype 2 \nerror: non-numeric argument to binary operator\ntype 3 \n30% 50% \n\"a\" \"b\" \ntype 4 \nerror: non-numeric argument to binary operator\ntype 5 \nerror: non-numeric argument to binary operator\ntype 6 \nerror: non-numeric argument to binary operator\ntype 7 \nerror: non-numeric argument to binary operator\ntype 8 \nerror: non-numeric argument to binary operator\ntype 9 \nerror: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "x-types-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n 30%  50% \n1+5i 1+5i\ntype 2 \n   30%    50% \n1.0+5i 1.5+3i\ntype 3 \n 30%  50% \n1-1i 1+5i\ntype 4 \n   30%    50% \n1+0.2i 1+5.0i\ntype 5 \n     30%      50% \n1.0+3.2i 1.5+3.0i\ntype 6 \n   30%    50% \n1.0+2i 1.5+3i\ntype 7 \n     30%      50% \n1.0+4.4i 1.5+3.0i\ntype 8 \n     30%      50% \n1.0+2.8i 1.5+3.0i\ntype 9 \n     30%      50% \n1.0+2.9i 1.5+3.0i\n"
+  },
+  {
+   "id": "x-types-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \nerror: 'x' must be atomic\ntype 2 \nerror: 'x' must be atomic\ntype 3 \nerror: 'x' must be atomic\ntype 4 \nerror: 'x' must be atomic\ntype 5 \nerror: 'x' must be atomic\ntype 6 \nerror: 'x' must be atomic\ntype 7 \nerror: 'x' must be atomic\ntype 8 \nerror: 'x' must be atomic\ntype 9 \nerror: 'x' must be atomic\n"
+  },
+  {
+   "id": "x-types-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n30% 50% \n  4   4 \ntype 2 \n30% 50% \n4.0 4.5 \ntype 3 \n30% 50% \n  3   4 \ntype 4 \n30% 50% \n3.2 4.0 \ntype 5 \n30% 50% \n3.7 4.5 \ntype 6 \n30% 50% \n3.5 4.5 \ntype 7 \n30% 50% \n3.9 4.5 \ntype 8 \n     30%      50% \n3.633333 4.500000 \ntype 9 \n 30%  50% \n3.65 4.50 \n"
+  },
+  {
+   "id": "x-types-raw",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \nerror: object 'x' not found\ntype 2 \nerror: object 'x' not found\ntype 3 \nerror: object 'x' not found\ntype 4 \nerror: object 'x' not found\ntype 5 \nerror: object 'x' not found\ntype 6 \nerror: object 'x' not found\ntype 7 \nerror: object 'x' not found\ntype 8 \nerror: object 'x' not found\ntype 9 \nerror: object 'x' not found\n"
+  },
+  {
+   "id": "x-types-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n30% 50% \n NA  NA \ntype 2 \n30% 50% \n NA  NA \ntype 3 \n30% 50% \n NA  NA \ntype 4 \n30% 50% \n NA  NA \ntype 5 \n30% 50% \n NA  NA \ntype 6 \n30% 50% \n NA  NA \ntype 7 \n30% 50% \n NA  NA \ntype 8 \n30% 50% \n NA  NA \ntype 9 \n30% 50% \n NA  NA \n"
+  },
+  {
+   "id": "x-types-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n 30%  50% \n7.25 7.25 \ntype 2 \n 30%  50% \n7.25 7.25 \ntype 3 \n 30%  50% \n7.25 7.25 \ntype 4 \n 30%  50% \n7.25 7.25 \ntype 5 \n 30%  50% \n7.25 7.25 \ntype 6 \n 30%  50% \n7.25 7.25 \ntype 7 \n 30%  50% \n7.25 7.25 \ntype 8 \n 30%  50% \n7.25 7.25 \ntype 9 \n 30%  50% \n7.25 7.25 \n"
+  },
+  {
+   "id": "x-result-storage",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 double \n2 double \n3 double \n4 double \n5 double \n6 double \n7 double \n8 double \n9 double \n1 double \n2 double \n3 double \n4 double \n5 double \n6 double \n7 double \n8 double \n9 double \n1 double \n2 double \n3 double \n4 double \n5 double \n6 double \n7 double \n8 double \n9 double \n"
+  },
+  {
+   "id": "x-result-storage-interp",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 double double \n2 double double \n3 double double \n4 double double \n5 double double \n6 double double \n7 double double \n8 double double \n9 double double \n"
+  },
+  {
+   "id": "x-has-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n   1    1    1    3    3 \n"
+  },
+  {
+   "id": "x-has-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n   1    1    1    3    3 \n"
+  },
+  {
+   "id": "x-has-onlyna",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x-has-onlynareal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x-has-onlynan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n  NA   NA   NA   NA   NA \n"
+  },
+  {
+   "id": "x-has-naint",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n   1    1    1    1    1 \nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n   1    1    1    1    1 \n"
+  },
+  {
+   "id": "x-has-nachar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\nerror: non-numeric argument to binary operator\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n  0%  25%  50%  75% 100% \n \"a\"  \"a\"  \"a\"  \"a\"  \"a\" \n"
+  },
+  {
+   "id": "x-has-nafac",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: (unordered) factors are not allowed\nerror: (unordered) factors are not allowed\nerror: (unordered) factors are not allowed\nerror: (unordered) factors are not allowed\n"
+  },
+  {
+   "id": "x-has-nadate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing values and NaN's not allowed if 'na.rm' is FALSE\nerror: * not defined for \"Date\" objects\nerror: missing values and NaN's not allowed if 'na.rm' is FALSE\n          0%          25%          50%          75%         100% \n\"2024-01-01\" \"2024-01-01\" \"2024-01-01\" \"2024-01-01\" \"2024-01-01\" \n"
+  },
+  {
+   "id": "x-posinf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n  0%  10%  25%  50%  75%  90% 100% \n   1    1    1    2    3  Inf  Inf \ntype 2 \n  0%  10%  25%  50%  75%  90% 100% \n 1.0  1.0  1.5  2.5  Inf  Inf  Inf \ntype 3 \n  0%  10%  25%  50%  75%  90% 100% \n   1    1    1    2    3  Inf  Inf \ntype 4 \n  0%  10%  25%  50%  75%  90% 100% \n   1    1    1    2    3  Inf  Inf \ntype 5 \n  0%  10%  25%  50%  75%  90% 100% \n 1.0  1.0  1.5  2.5  Inf  Inf  Inf \ntype 6 \n  0%  10%  25%  50%  75%  90% 100% \n1.00 1.00 1.25 2.50  Inf  Inf  Inf \ntype 7 \n  0%  10%  25%  50%  75%  90% 100% \n1.00 1.30 1.75 2.50  Inf  Inf  Inf \ntype 8 \n      0%      10%      25%      50%      75%      90%     100% \n1.000000 1.000000 1.416667 2.500000      Inf      Inf      Inf \ntype 9 \n    0%    10%    25%    50%    75%    90%   100% \n1.0000 1.0000 1.4375 2.5000    Inf    Inf    Inf \n"
+  },
+  {
+   "id": "x-neginf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1    2    3    3 \ntype 2 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf  1.5  2.5  3.0  3.0 \ntype 3 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1    2    3    3 \ntype 4 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf  1.0  2.0  2.6  3.0 \ntype 5 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf  1.5  2.5  3.0  3.0 \ntype 6 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf 1.50 2.75 3.00 3.00 \ntype 7 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf 1.50 2.25 2.70 3.00 \ntype 8 \n      0%      10%      25%      50%      75%      90%     100% \n    -Inf     -Inf     -Inf 1.500000 2.583333 3.000000 3.000000 \ntype 9 \n    0%    10%    25%    50%    75%    90%   100% \n  -Inf   -Inf   -Inf 1.5000 2.5625 3.0000 3.0000 \n"
+  },
+  {
+   "id": "x-bothinf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1  Inf  Inf  Inf \ntype 2 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1  Inf  Inf  Inf \ntype 3 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1    1  Inf  Inf \ntype 4 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf -Inf  Inf  Inf  Inf \ntype 5 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1  Inf  Inf  Inf \ntype 6 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1  Inf  Inf  Inf \ntype 7 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1  Inf  Inf  Inf \ntype 8 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1  Inf  Inf  Inf \ntype 9 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    1  Inf  Inf  Inf \n"
+  },
+  {
+   "id": "x-twoinf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf -Inf  Inf  Inf  Inf \ntype 2 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf  NaN  Inf  Inf  Inf \ntype 3 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf -Inf  Inf  Inf  Inf \ntype 4 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf -Inf  NaN  NaN  Inf \ntype 5 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf  NaN  Inf  Inf  Inf \ntype 6 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf  NaN  Inf  Inf  Inf \ntype 7 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf  NaN  NaN  NaN  NaN  NaN  Inf \ntype 8 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf  NaN  Inf  Inf  Inf \ntype 9 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf  NaN  Inf  Inf  Inf \n"
+  },
+  {
+   "id": "x-allinf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 2 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 3 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 4 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 5 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 6 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 7 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 8 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 9 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \n"
+  },
+  {
+   "id": "x-manyinf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    0  Inf  Inf  Inf \ntype 2 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    0  Inf  Inf  Inf \ntype 3 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf -Inf  Inf  Inf  Inf \ntype 4 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf -Inf  Inf  Inf  Inf \ntype 5 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    0  Inf  Inf  Inf \ntype 6 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    0  Inf  Inf  Inf \ntype 7 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    0  Inf  Inf  Inf \ntype 8 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    0  Inf  Inf  Inf \ntype 9 \n  0%  10%  25%  50%  75%  90% 100% \n-Inf -Inf -Inf    0  Inf  Inf  Inf \n"
+  },
+  {
+   "id": "x-oneinf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type 1 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 2 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 3 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 4 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 5 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 6 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 7 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 8 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \ntype 9 \n  0%  10%  25%  50%  75%  90% 100% \n Inf  Inf  Inf  Inf  Inf  Inf  Inf \n"
+  },
+  {
+   "id": "x-inf-exact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50% \n  2 \n75% \n  4 \n75.00001% \n      Inf \n74.99999% \n        4 \n"
+  },
+  {
+   "id": "x-huge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      30%       50%       70% \n-1.7e+308 -1.7e+308 -3.4e+307 \n       30%        50%        70% \n-1.36e+308   0.00e+00  1.36e+308 \n      30%       50%       70% \n-1.7e+308   0.0e+00  1.7e+308 \n      30%       50%       70% \n-6.8e+307   0.0e+00  6.8e+307 \n           30%            50%            70% \n-1.586667e+308 -7.983361e+292  1.586667e+308 \n       30%        50%        70% \n-1.53e+308   0.00e+00  1.53e+308 \n50% \n  0 \n     50% \n1.7e+308 \n      50% \n1.65e+308 \n"
+  },
+  {
+   "id": "x-subnormal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x0.0000000000001p-1022 0x0.0000000000002p-1022 0x0.0000000000002p-1022 \n0x0.0000000000001p-1022 0x0.0000000000002p-1022 0x0.0000000000002p-1022 \n0x0.0000000000001p-1022 0x0.0000000000002p-1022 0x0.0000000000002p-1022 \n0x0.0000000000001p-1022 0x0.0000000000001p-1022 0x0.0000000000002p-1022 \n0x0.0000000000001p-1022 0x0.0000000000002p-1022 0x0.0000000000002p-1022 \n0x0.0000000000001p-1022 0x0.0000000000002p-1022 0x0.0000000000003p-1022 \n0x0.0000000000002p-1022 0x0.0000000000002p-1022 0x0.0000000000003p-1022 \n0x0.0000000000001p-1022 0x0.0000000000002p-1022 0x0.0000000000002p-1022 \n0x0.0000000000001p-1022 0x0.0000000000002p-1022 0x0.0000000000002p-1022 \n"
+  },
+  {
+   "id": "x-negzero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 -0x0p+0 \n-0x0p+0 -0x0p+0 0x0p+0 \n0x0p+0 0x0p+0 -0x0p+0 \n-0x0p+0 \n"
+  },
+  {
+   "id": "x-bigint",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.fffffff8p+30 0x1.fffffff8p+30 \n0x1.fffffff8p+30 0x1.fffffffap+30 \n0x1.fffffff8p+30 0x1.fffffff8p+30 \n0x1.fffffff8p+30 0x1.fffffff8p+30 \n0x1.fffffff8p+30 0x1.fffffffap+30 \n0x1.fffffff8p+30 0x1.fffffffap+30 \n0x1.fffffff9p+30 0x1.fffffffap+30 \n0x1.fffffff8p+30 0x1.fffffffap+30 \n0x1.fffffff8p+30 0x1.fffffffap+30 \n       50% \n2147483646 \n"
+  },
+  {
+   "id": "x-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n   1    2    2    3    3 \n  0%  25%  50%  75% 100% \n   1    2    2    3    3 \n  0%  25%  50%  75% 100% \n   1    2    2    2    3 \n  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n  0%  25%  50%  75% 100% \n   1    2    2    3    3 \n  0%  25%  50%  75% 100% \n1.00 1.75 2.00 3.00 3.00 \n  0%  25%  50%  75% 100% \n1.00 2.00 2.00 2.75 3.00 \n      0%      25%      50%      75%     100% \n1.000000 1.916667 2.000000 3.000000 3.000000 \n    0%    25%    50%    75%   100% \n1.0000 1.9375 2.0000 3.0000 3.0000 \n"
+  },
+  {
+   "id": "x-unsorted-same",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "x-not-changed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n 1.0  2.5  5.0  7.5  9.0 \n[1] 9 1 7 3\n"
+  },
+  {
+   "id": "x-dim-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Named num [1:5] 3 3.75 4.5 5.25 6\n - attr(*, \"names\")= chr [1:5] \"0%\" \"25%\" \"50%\" \"75%\" ...\n num [1:5] 3 3.75 4.5 5.25 6\n"
+  },
+  {
+   "id": "x-factor-ordered-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50% \n lo \nLevels: lo < hi\n50% \n lo \nLevels: lo < hi\n50% \n lo \nLevels: lo < hi\nerror: 'type' must be 1 or 3 for ordered factors\nerror: 'type' must be 1 or 3 for ordered factors\nerror: 'type' must be an integer in 1..9\n"
+  },
+  {
+   "id": "x-date-structure",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Date[1:1], format: \"2024-01-04\"\n - attr(*, \"names\")=\"50%\"\n Date[1:1], format: \"2024-01-04\"\n - attr(*, \"names\")=\"50%\"\nerror: * not defined for \"Date\" objects\n"
+  },
+  {
+   "id": "x-posixct-structure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: object 'x' not found\nerror: object 'x' not found\nerror: object 'x' not found\n"
+  },
+  {
+   "id": "p-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "p-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "p-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \nNA \n   \nNA \n[1] NA\n"
+  },
+  {
+   "id": "p-nareal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \nNA \n   \nNA \n[1] NA\n"
+  },
+  {
+   "id": "p-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \nNaN \n    \nNaN \n[1] NaN\n"
+  },
+  {
+   "id": "p-namix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50%     25% \n  4  NA   2 \n50%     25% \n4.0  NA 1.5 \n[1]  4 NA  2\n"
+  },
+  {
+   "id": "p-nanmix",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 50%           100% \n   4  NaN   NA   16 \n 50%           100% \n   4  NaN   NA   16 \n[1]   4 NaN  NA  16\n"
+  },
+  {
+   "id": "p-neg",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-above",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-percent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-neginf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "p-word",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "100% \n  16 \n100% \n  16 \n[1] 16\n"
+  },
+  {
+   "id": "p-lgl",
+   "status": 0,
+   "stderr": "",
+   "stdout": "100%   0% \n  16    1 \n100%   0% \n  16    1 \n[1] 16  1\n"
+  },
+  {
+   "id": "p-int",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0% 100% \n   1   16 \n  0% 100% \n   1   16 \n[1]  1 16\n"
+  },
+  {
+   "id": "p-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "p-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid comparison with complex values\nerror: invalid comparison with complex values\nerror: invalid comparison with complex values\n"
+  },
+  {
+   "id": "p-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "p-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "10% 20% 30% 40% \n1.4 1.8 2.4 3.2 \n10% 20% 30% 40% \n1.0 1.2 1.8 2.8 \n[1] 1.4 1.8 2.4 3.2\n"
+  },
+  {
+   "id": "p-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 10%  90% \n 1.4 12.8 \n10% 90% \n  1  16 \n[1]  1.4 12.8\n"
+  },
+  {
+   "id": "p-desc",
+   "status": 0,
+   "stderr": "",
+   "stdout": "100%  50%   0% \n  16    4    1 \n100%  50%   0% \n  16    4    1 \n[1] 16  4  1\n"
+  },
+  {
+   "id": "p-rep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50% 50% 50% \n  4   4   4 \n50% 50% 50% \n  4   4   4 \n[1] 4 4 4\n"
+  },
+  {
+   "id": "p-onebad",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-nabad",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-func",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: comparison (<) is possible only for atomic and list types\nerror: comparison (<) is possible only for atomic and list types\nerror: comparison (<) is possible only for atomic and list types\n"
+  },
+  {
+   "id": "p-df",
+   "status": 0,
+   "stderr": "",
+   "stdout": "50% \n  4 \n50% \n  4 \n[1] 4\n"
+  },
+  {
+   "id": "p-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0% \n 1 \n0% \n 1 \n[1] 1\n"
+  },
+  {
+   "id": "p-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n   1    2    4    8   16 \n[1] TRUE\n"
+  },
+  {
+   "id": "p-low-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0% \n 1 \nerror: 'probs' outside [0,1]\n0% \n 1 \nerror: 'probs' outside [0,1]\n0% \n 1 \nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-high-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "100% \n  16 \nerror: 'probs' outside [0,1]\n100% \n  16 \nerror: 'probs' outside [0,1]\n100% \n  16 \nerror: 'probs' outside [0,1]\n"
+  },
+  {
+   "id": "p-moved-label",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0% 100% \n   1   16 \n  0% 100% \n   1   16 \n0x1p+0 0x1p+4 \n0x1p+0 0x1p+4 \n"
+  },
+  {
+   "id": "p-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1p+0 0x1p+0 0x1.0000000000002p+0 0x1.0000000000012p+0 0x1p+4 \n0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001% \n                                                                                                                                                                                                                                                                                                            1 \n                                                                                                                                                                                                                                                                                           0.000000000000001% \n                                                                                                                                                                                                                                                                                                            1 \n                                                                                                                                                                                                                                                                                                         100% \n                                                                                                                                                                                                                                                                                                           16 \n"
+  },
+  {
+   "id": "p-na-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    50% \n NA  NA \n   \nNA \nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "p-na-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    50% \n NA   3 \n   \nNA \nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "p-na-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    30%     \n NA   2 NaN \n    30%     \n NA   2 NaN \n    30%     \n NA   2 NaN \n    30%     \n NA 1.5 NaN \n    30%     \n NA   2 NaN \n    30%     \n NA 1.8 NaN \n    30%     \n NA 2.4 NaN \n              30%          \n      NA 1.933333      NaN \n      30%      \n  NA 1.95  NaN \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_901.R",
+ "format": "rill-out",
+ "v": 1
+}

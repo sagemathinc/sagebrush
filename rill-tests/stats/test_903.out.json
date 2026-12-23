@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "sum-default-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.234560 1.790115 2.345670 4.485590 6.111105 9.876540\n[1] 1.234560 1.790115 2.345670 4.485590 6.111105 9.876540\n[1] 1.2 1.8 2.3 4.5 6.1 9.9\n"
+  },
+  {
+   "id": "sum-default-count-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1200 1500 1800 1800 2100 2300 1234\n"
+  },
+  {
+   "id": "sum-default-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.75    6.00   10.50   20.00   32.00 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     2.0     4.0    10.5    16.0    32.0 \n'type' must be an integer in 1..9 \n'type' must be an integer in 1..9 \n'type' must be an integer in 1..9 \n"
+  },
+  {
+   "id": "sum-default-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA NA NA NA NA\n[1]  1  2  2  4  6 10\n[1] 1.00 1.79 2.00 4.49 6.00 9.88\ninvalid second argument of length 0 \n"
+  },
+  {
+   "id": "sum-time-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12345.678901200001 12346.178901200001 12346.678901200001 12363.819267499999\n[5] 12372.889450600000 12399.100000000000\n[1] 12350 12350 12350 12360 12370 12400\n[1] 12345.680000000000 12346.180000000000 12346.680000000000 12363.820000000000\n[5] 12372.889999999999 12399.100000000000\n[1] 1.2345680000000001 1.5123460000000000 1.7901229999999999 1.7901229999999999\n[5] 2.0679010000000000 2.3456790000000001\n[1] 1.2300000000000000 1.5100000000000000 1.7900000000000000 1.7900000000000000\n[5] 2.0699999999999998 2.3500000000000001\n"
+  },
+  {
+   "id": "sum-time-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in mins\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n1.0e-10 5.0e-01 1.0e+00 1.0e+00 1.5e+00 2.0e+00       1 \nTime differences in hours\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.50    1.75    2.00    2.50    3.00    4.00 \n"
+  },
+  {
+   "id": "sum-factor-maxsum-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \nthe condition has length > 1 \nmissing value where TRUE/FALSE needed \ninvalid comparison with complex values \n      c (Other) \n      3       3 \na b c \n1 2 3 \nnon-numeric argument to binary operator \n(Other)    NA's \n      6       1 \n"
+  },
+  {
+   "id": "sum-factor-odd-maxsum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Other) \n      6 \n(Other) \n      6 \n      a (Other) \n      1       5 \nonly 0's may be mixed with negative subscripts \n      a (Other) \n      1       5 \n      c       a (Other) \n      3       1       2 \nresult would be too long a vector \n(Other) \n      0 \n(Other)    NA's \n      1       1 \n                (Other) \n     NA      NA       0 \n"
+  },
+  {
+   "id": "sum-print-count-moved",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a      b      c      d      e      f   NA's \n 1.875  2.250  4.583  6.125 10.000  1.000    1.5 \n"
+  },
+  {
+   "id": "sum-frame-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       d             \n Min.   :2024-01-01  \n 1st Qu.:2024-01-01  \n Median :2024-01-02  \n Mean   :2024-01-21  \n 3rd Qu.:2024-01-31  \n Max.   :2024-03-01  \n       d             \n Min.   :2024-01-01  \n 1st Qu.:2024-01-01  \n Median :2024-01-02  \n Mean   :2024-01-21  \n 3rd Qu.:2024-01-31  \n Max.   :2024-03-01  \n       d             \n Min.   :2024-01-01  \n 1st Qu.:2024-01-01  \n Median :2024-01-02  \n Mean   :2024-01-21  \n 3rd Qu.:2024-01-31  \n Max.   :2024-03-01  \n"
+  },
+  {
+   "id": "sum-frame-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       u                 \n Min.   :1.000e-10 mins  \n 1st Qu.:1.000e+00 mins  \n Median :2.000e+00 mins  \n Mean   :1.667e+00 mins  \n 3rd Qu.:2.500e+00 mins  \n Max.   :3.000e+00 mins  \n"
+  },
+  {
+   "id": "sum-frame-error-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \ninvalid value -5 for 'digits' argument \n"
+  },
+  {
+   "id": "sum-frame-head-first-label",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"\" \"\"\n\n[[2]]\n[1] \"          name\"\n\n[[1]]\n[1] \"\" \"\"\n\n[[2]]\n[1] \"name\"\n\n"
+  },
+  {
+   "id": "sum-frame-print-max",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a             b             c      \n Min.   :1.0   Min.   :4.0   Min.   :7.0  \n 1st Qu.:1.5   1st Qu.:4.5   1st Qu.:7.5  \n [ reached 'max' / getOption(\"max.print\") -- omitted 4 rows ]\n       a             b      \n Min.   :1.0   Min.   :4.0  \n [ reached 'max' / getOption(\"max.print\") -- omitted 5 rows and 1 column ]\n\n\n\n\n\n\n\n [ reached 'max' / getOption(\"max.print\") -- omitted 5 rows and 3 columns ]\n"
+  },
+  {
+   "id": "sum-frame-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x            \n Min.   :1.00e-300  \n 1st Qu.:1.25e-300  \n Median :1.50e-300  \n Mean   :1.50e-300  \n 3rd Qu.:1.75e-300  \n Max.   :2.00e-300  \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_903.R",
+ "format": "rill-out",
+ "v": 1
+}

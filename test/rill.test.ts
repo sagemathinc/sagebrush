@@ -3619,9 +3619,9 @@ cases = {
   # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
   "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
   # the descriptive statistics: the result and a sorted copy of x as floats (quantile and summary: their names'
-  # strings too; fivenum of a named vector, its five names)
+  # strings too, and x's values as floats beside the sorted ones; fivenum of a named vector, its five names)
   "median(z)": 64 + 50 * 64,
-  "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136,
+  "quantile(z)": 5 * 64 + 2 * 50 * 64 + 5 * 136,
   "var(z)": 64 + 50 * 64,
   "sd(z)": 64 + 50 * 64,
   "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,

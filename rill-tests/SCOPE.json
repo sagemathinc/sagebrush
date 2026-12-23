@@ -336,7 +336,14 @@
   "rill-tests/everyday/test_4.R",
   "rill-tests/access/test_6.R",
   "rill-tests/math/test_32.R",
-  "rill-tests/lm/test_7.R"
+  "rill-tests/lm/test_7.R",
+  "rill-tests/stats/test_901.R",
+  "rill-tests/stats/test_902.R",
+  "rill-tests/stats/test_903.R",
+  "rill-tests/stats/test_904.R",
+  "rill-tests/stats/test_905.R",
+  "rill-tests/stats/test_906.R",
+  "rill-tests/stats/test_907.R"
  ],
  "format": 1,
  "note": "The case files the Rill corpus replay covers (design/rill.md §7; grader's conditions, Nov 7): whole files, never a held-out one; the scope only grows, and a removal needs a stated reason in its PR."
