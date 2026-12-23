@@ -607,10 +607,11 @@ export class Board {
     return el;
   }
 
-  /** Run code items with this engine (their elements are built again). */
+  /** Run code items with this engine (their elements are built again; not the one being written in place: its fields,
+   * and the focus in them, would go from under the person typing. It is built again when they leave it). */
   setCode(host: CodeHost | null) {
     this.code = host;
-    for (const [id, el] of this.cache) if (el.dataset.code) { el.remove(); this.cache.delete(id); this.mounted.delete(id); }
+    for (const [id, el] of this.cache) if (el.dataset.code && el !== this.editingEl) { el.remove(); this.cache.delete(id); this.mounted.delete(id); }
     this.mountedFor = null;
     this.request();
   }

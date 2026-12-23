@@ -118,25 +118,25 @@ try {
   await ev("document.querySelector('.board-toolbar .tb-more').click(), 1");
   check(/^Add a note with Sage code/.test((await menuRow()) ?? ""), "...and the menu opened again: " + (await menuRow()));
   await ev("document.querySelector('.board-toolbar .tb-more').click(), 1");
-  // an item written in place: a double click, sent again every half second while no editor is open (one, 300 ms after
-  // the load, was lost now and then on a busy machine); true once its placeholder names the language
-  const written = async (id, language) => {
-    const t = Date.now();
-    while (Date.now() - t < 10000) {
-      await ev(`(() => { if (document.querySelector('.board-editing')) return 0; const r = window.board.clientRect('${id}'); if (!r) return 0; const x = r.left + 30, y = r.top + 12; document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: x, clientY: y })); return 1; })()`);
-      if (await until(`(document.querySelector('.board-editing .be-code')?.placeholder ?? '').startsWith('${language} (Shift+Enter runs it')`, 500)) return true;
-    }
-    return false;
-  };
   // (a code item of the board, empty, written in place: as a new one is)
   await ev(`${B}.editing(false), 1`);
   await ev(`${B}.load(${JSON.stringify({ title: "Magma", mode: "magma", nodes: [{ id: "c", title: "New", code: "", x: 0, y: 0, w: 300 }] })}).then(() => 1)`);
   await ev(`${B}.editing(true), 1`);
-  check(await written("c", "Magma"), "...and a code item's placeholder, written in place: " + (await ev("document.querySelector('.board-editing .be-code')?.placeholder ?? null")));
+  await sleep(300);
+  await ev("(() => { const r = window.board.clientRect('c'); const x = r.left + 30, y = r.top + 12; document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: x, clientY: y })); return 1; })()");
+  check(await until("/^Magma \\(Shift\\+Enter runs it/.test(document.querySelector('.board-editing .be-code')?.placeholder ?? '')", 5000), "...and a code item's placeholder, written in place: " + (await ev("document.querySelector('.board-editing .be-code')?.placeholder ?? null")));
   await ev(`${B}.editing(false), 1`);
   await ev(`${B}.load(${JSON.stringify({ title: "Own", nodes: [{ id: "s", title: "In Sage", mode: "sage", code: "", x: 0, y: 0, w: 300 }] })}).then(() => 1)`);
   await ev(`${B}.editing(true), 1`);
-  check(await written("s", "Sage"), "an item in Sage on a Python board, written in place: its placeholder says Sage: " + (await ev("document.querySelector('.board-editing .be-code')?.placeholder ?? null")));
+  await sleep(300);
+  await ev("(() => { const r = window.board.clientRect('s'); const x = r.left + 30, y = r.top + 12, el = document.elementFromPoint(x, y); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: x, clientY: y })); return 1; })()");
+  check(await until("/^Sage \\(Shift\\+Enter runs it/.test(document.querySelector('.board-editing .be-code')?.placeholder ?? '')", 5000), "an item in Sage on a Python board, written in place: its placeholder says Sage: " + (await ev("document.querySelector('.board-editing .be-code')?.placeholder ?? null")));
+  // (an interpreter ready while an item is written: the code items are built again, but not that one, whose fields went
+  // from under the person typing; the check above was red now and then for it)
+  const typed = await ev("(() => { const f = document.querySelector('.board-editing .be-code'); if (!f) return 'no field'; f.focus(); f.value = '2 + 3'; f.dispatchEvent(new Event('input', { bubbles: true })); window.board.setCode(window.board.code); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(!f.isConnected ? 'its field gone' : document.activeElement !== f ? 'its focus gone' : f.value)))); })()");
+  check(typed === "2 + 3", "an interpreter ready while an item is written: its field, what is typed and the focus stay: " + typed);
+  await ev(`${B}.editing(false), 1`);
+  check(await until(`${B}.snapshot().doc.nodes[0].code === '2 + 3' && !document.querySelector('.board-editing') && document.querySelector('.board-code-src')?.textContent.trim() === '2 + 3' && !!document.querySelector('.board-code-run')`, 5000), "...and, left, it is kept and shown with its code and its Run button: " + (await ev(`JSON.stringify([${B}.snapshot().doc.nodes, !!document.querySelector('.board-editing'), document.querySelector('.board-code-src')?.outerHTML.slice(0, 300), !!document.querySelector('.board-code-run')])`)));
   await ev(`${B}.editing(false), 1`);
 
   check(!errors.length, "no errors: " + errors.join(" | "));
