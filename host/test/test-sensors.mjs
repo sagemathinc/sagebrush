@@ -55,11 +55,16 @@ const H0 = Date.parse("2026-12-21T00:00:00Z");
   ok(parseWake('noise\n{"wake": true, "summary": "first"}\n{"wake": false}\n{"wake": true, "summary": "last", "data": {"n": 1}}\ntrailing')?.summary === "last" && parseWake("nothing") === null && parseWake('{"wake": true, "data": "' + "x".repeat(20_000) + '"}').data.startsWith("(data over"), "a wake line: the last one wins; none, no wake; data over 16 KB left out");
 }
 
+// (a script's node is the one in the system's folders. A machine that keeps it elsewhere, as our own CI's do, lends
+//  these rows the one on this test's PATH: they are about how a script runs, not where node is)
+const SYSTEM_NODE = Bun.which("node", { PATH: SYSTEM_PATH }), NODE = SYSTEM_NODE ?? Bun.which("node");
+const lent = SYSTEM_NODE ? {} : { which: (n) => (n === "node" ? NODE : Bun.which(n, { PATH: SYSTEM_PATH })) };
+if (!SYSTEM_NODE) console.log(`     (no node in ${SYSTEM_PATH}: the node scripts here run with ${NODE})`);
 function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: () => null, inside: () => false });
   const ws = openWatches({ dir: join(home, name, "w"), checker, hostPath: () => null, now, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 20, read: 0 }, deliver: (chat, id, text) => { delivered.push({ chat, id, text }); return true; } });
-  const ss = openSensors({ dir: join(home, name, "s"), watches: ws, cwd: work, now, tickMs: 3_600_000, ...extra });
+  const ss = openSensors({ dir: join(home, name, "s"), watches: ws, cwd: work, now, tickMs: 3_600_000, ...lent, ...extra });
   return { ws, ss, delivered, dir: join(home, name, "s") };
 }
 const settle = () => new Promise((r) => setTimeout(r, 60));
@@ -482,7 +487,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   //  is in the run's own temp folder)
   const nohooks = join(home, "nohooks.cjs");
   writeFileSync(nohooks, 'const M = require("node:module"); try { delete M.registerHooks; } catch {} if (typeof M.registerHooks === "function") M.registerHooks = undefined;\n');
-  const wrap = join(home, "old-node"); writeFileSync(wrap, `#!/bin/sh\nexec ${Bun.which("node", { PATH: SYSTEM_PATH })} --require "${nohooks}" "$@"\n`, { mode: 0o755 });
+  const wrap = join(home, "old-node"); writeFileSync(wrap, `#!/bin/sh\nexec ${NODE} --require "${nohooks}" "$@"\n`, { mode: 0o755 });
   const marker = join(work, "old-node-ran.out");
   const h = harness("oldnode", { which: (n) => (n === "node" ? wrap : Bun.which(n, { PATH: SYSTEM_PATH })) });
   const s1 = approved(h.ss, "c1", { kind: "script", title: "n", language: "node", script: `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")`, schedule: { kind: "interval", minutes: 60 } });
