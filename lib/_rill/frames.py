@@ -3,7 +3,8 @@ and dim, which also read a matrix's or an array's "dim" attribute.  What each re
 4.5.3's (rill-tests/df/); each result's whole peak is reserved before it is built (§8.5).
 
 A data frame is a list of columns of one length, with attributes "names", "class" ("data.frame") and
-"row.names" (integers 1..n until given, else strings).  A column is an atomic vector without names, or a factor.
+"row.names" (integers 1..n until given, else strings).  A column is an atomic vector or a factor (with
+names in a model frame).
 
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
@@ -694,11 +695,14 @@ def _picked_row_names(rn, rows, tibble):
 
 
 def _take(col, rows, every=False):
-    # (every row of a column with no attributes to drop: the column itself, shared, as Rill never writes a vector in
-    # place; a selection of columns copies none of them)
+    """The column's elements at rows (positions), with their names, a factor's levels and the class of a Date, a time
+    difference or I(): what [ keeps of them, R 4.5.3 (a model frame's columns may have names)."""
     f = _factors()
     factor = f.is_factor(col)
-    if every and (not col.attrs or factor and set(col.attrs) == {"levels", "class"}
+    # (every row of a column with nothing to drop: the column itself, shared, as Rill never writes a vector in
+    # place; a selection of columns copies none of them)
+    if every and (not col.attrs or set(col.attrs) == {"names"}
+                  or factor and set(col.attrs) <= {"levels", "class", "names"}
                   and list(col.attrs["class"].data) in (["factor"], ["ordered", "factor"])):
         return col
     # (a packed column's rows, or a factor's packed codes, stay packed: packed.py)
@@ -706,16 +710,19 @@ def _take(col, rows, every=False):
         data = [None if r is None else col.data[r] for r in rows]
     else:
         data = col.data.take(rows) if hasattr(col.data, "take") else [col.data[r] for r in rows]
+    names = col.attrs.get("names") if col.attrs else None
+    if names is not None:
+        names = RVector("character", [None if r is None else names.data[r] for r in rows])
     if factor:
-        return f.make(data, list(f.levels_of(col)), "ordered" in col.attrs["class"].data)
+        return f.make(data, list(f.levels_of(col)), "ordered" in col.attrs["class"].data, names)
+    attrs = {}
     if _is_time_column(col):
-        # (a Date column's rows stay Dates, with their names, R 4.5.3)
         attrs = {k: a for k, a in col.attrs.items() if k in ("class", "units")}
-        nm = col.attrs.get("names")
-        if nm is not None:
-            attrs["names"] = RVector("character", [None if r is None else nm.data[r] for r in rows])
-        return RVector(col.type, data, attrs)
-    return RVector(col.type, data)
+    elif col.attrs and "class" in col.attrs and list(col.attrs["class"].data) == ["AsIs"]:
+        attrs = {"class": col.attrs["class"]}
+    if names is not None:
+        attrs = {"names": names, **attrs}
+    return RVector(col.type, data, attrs or None)
 
 
 def index_df(df, args, call):
@@ -770,8 +777,11 @@ def _pick_reservation(df, ilen, cbound, *extra, extra_bytes=0):
     for c in df.data:
         if f.is_factor(c):
             most = max(most, len(f.levels_of(c)))
+    # (a column's names are picked with it: a cell for each picked row, for as many columns as may have names)
+    named = cbound if any(c.attrs and "names" in c.attrs for c in df.data) else 0
     return mem.reserve(bound * max(1, cbound), "character", (bound, "integer"), (bound, "character"),
-                       (cbound, "integer"), (most * cbound, "list"), *extra, extra_bytes=extra_bytes)
+                       (cbound, "integer"), (most * cbound, "list"), (bound * named, "character"), *extra,
+                       extra_bytes=extra_bytes)
 
 
 def _absent_column(df, j):
@@ -804,6 +814,9 @@ def _pick(df, i, j, drop, call):
         return _take(df.data[cs[0]], rows, every)
     picked = [_take(df.data[c], rows, every) for c in cs]
     if drop and len(rows) == 1 and cs:
+        if set(df.attrs) - {"names", "row.names", "class"}:
+            # (a model frame's terms stay on the list, R 4.5.3)
+            raise NotSupported("df[i, , drop = TRUE] of a data frame with other attributes")
         # (a list of the row's values under the columns' own names: repeated ones kept when a row subscript is
         # given, d[1, ] and d[1, j], made unique when it is omitted, d[, ] and d[, j], R 4.5.3)
         row_names = [names[c] for c in cs]
@@ -936,14 +949,7 @@ def _head_tail(sess, call, args, tail):
     has_names = bool(x.attrs) and x.attrs.get("names") is not None
     with mem.reserve(k, x.type, (k, "integer"), (levels, "list"), *([(k, "character")] if has_names else [])):
         rows = list(range(total - k, total)) if tail else list(range(k))
-        return _head_vector(x, rows)
-
-def _head_vector(x, rows):
-    picked = _take(x, rows)
-    names = x.attrs.get("names") if x.attrs else None
-    if names is not None:
-        picked.attrs = {"names": RVector("character", [names.data[r] for r in rows]), **(picked.attrs or {})}
-    return picked
+        return _take(x, rows)
 
 
 def head(sess, call, args):
