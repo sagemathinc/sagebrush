@@ -871,7 +871,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   if (again && scopes.length && !opts.room) {
     if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
     scopes[0].space = next; scopes[0].P = null;
-    ui.status.textContent = "the space was written again: Back out of the rooms to see it";
+    ui.status.textContent = refused ? refusal : "the space was written again: Back out of the rooms to see it";
     return;
   }
   const view = again && space ? { pos: camera.position.clone(), target: controls.target.clone(), sel: selected } : null;
@@ -1641,7 +1641,9 @@ addEventListener("resize", viewOffset);
 // room: treeroom.js, pyroom.js), Back past where you entered leaves it, and the title shows the rooms you are in, each
 // a way back out.  `scopes`: the spaces left on the way in, outermost first, with their places.
 const scopes = [];
-let spaceName = "", entering = false, refreshed: (() => void) | null = null, focusNode = null; // (focusNode: what an import named, arrived at)
+let spaceName = "", focusNode = null; // (focusNode: what an import named, arrived at)
+// (the entry under way, and the space written again meanwhile, shown once it is over; another space ends the entry)
+let entry: { refreshed: (() => void) | null } | null = null;
 const MAX_SHOWN = 4000; // (lines of a file the drawer highlights)
 const ENTER_HINT = { dir: "Its folders and files, and what imports what", python: "Its functions and classes, and what calls what",
   import: "Through to the file it imports", js: "Its functions and classes, and what calls what", class: "Its methods, and which calls which",
@@ -1771,8 +1773,8 @@ async function roomFor(nd, k) {
 let refusal: string | null = null; // (why an object wasn't entered: said until something else is, load)
 async function enterRoom(nd, direct = false) {
   const k = enterKind(nd);
-  if (!k || entering || editing.active || editing.loading || editing.saving) return false;
-  entering = true;
+  if (!k || entry || editing.active || editing.loading || editing.saving) return false;
+  const mine = entry = { refreshed: null };
   editing.busy(true);
   ui.status.textContent = "entering " + shortTitle(nd) + "…";
   const from = space, P = P3 ? Float64Array.from(P3) : null;
@@ -1797,6 +1799,7 @@ async function enterRoom(nd, direct = false) {
     if (focusNode && !xr.presenting) openOverlay(focusNode);
     return true;
   } catch (e) {
+    if (entry !== mine) return false; // (another space is shown by now)
     if (pushed) {
       // (half in: back out to where you were)
       scopes.pop();
@@ -1807,17 +1810,16 @@ async function enterRoom(nd, direct = false) {
     ui.status.textContent = refusal = "couldn't enter " + shortTitle(nd) + ": " + (e?.message ?? e);
     return false;
   } finally {
-    entering = false;
-    editing.busy(false);
     // (the same space written again meanwhile: shown now, or, once inside, what Back leads out to)
-    const show = refreshed;
-    refreshed = null;
+    const show = entry === mine ? mine.refreshed : null;
+    if (entry === mine) entry = null;
+    if (!entry) editing.busy(false);
     show?.();
   }
 }
 // (out of the room you are in, to the space around it, as it was; returns where you were in it when you entered)
 function leaveRoom() {
-  if (entering) return null;
+  if (entry) return null;
   const s = scopes.pop();
   if (!s) return null;
   const k = history.findLastIndex((v) => v.leave);
@@ -1843,7 +1845,7 @@ function leaveRoom() {
   return v ?? { pos: camera.position.clone(), target: controls.target.clone(), sel: null };
 }
 function leaveTo(k) {
-  if (entering) return;
+  if (entry) return;
   let v = null;
   while (scopes.length > k) v = leaveRoom() ?? v;
   if (v) flyBack(v);
@@ -2968,16 +2970,17 @@ function embed() {
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
     if (m.sagebrush === "space-file" && Number.isSafeInteger(m.id)) return answered(m);
     if (m.sagebrush !== "space-load" || detached) return;
-    if (editing.dirty) editing.external(() => receive(m));
-    else receive(m);
+    arrive(m);
   });
+  // (never over unsaved edits, also when it has waited for an entry)
+  const arrive = (m) => editing.dirty ? editing.external(() => receive(m)) : receive(m);
   function receive(m) {
     const name = String(m.name ?? "space");
     const again = name === current;
     // (written again while an object of it is entered, as a folder is once its files are read: it waits until you are in,
     //  or refused, so the entry goes on. Only the latest is kept, and another space takes its place at once)
-    if (again && entering) { refreshed = () => receive(m); return; }
-    refreshed = null;
+    if (again && entry) { entry.refreshed = () => arrive(m); return; }
+    if (!again) entry = null;
     if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
     current = name;
     load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(async () => {
