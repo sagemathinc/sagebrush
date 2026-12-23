@@ -662,3 +662,21 @@ print(json.dumps([[[drawn(b, *d) for d in ((n, 0), (0, n))] for n in (0.000999, 
   for (const k of [0, 1, 2, 3]) assert.deepEqual(got[k], [[[1, 1], [1, 1]], [[3, 0], [3, 0]]], `region ${k}`);
   for (const k of [4, 5, 6]) assert.deepEqual(got[k], [[1, 0], [1, 1], [1, 1], [1, 1]], `length ${k}`);
 });
+
+test("R graphics: each arrow shorter than 1/1000 inch gives a warning, and length = 0 gives neither warning nor head", () => {
+  const got = run(SHOW + `
+import re
+W = "  zero-length arrow is of indeterminate angle and so skipped\\n"
+def warned(src):
+    return _rill.run_cases([["x", "plot(1:2); " + src]])[0]["stderr"].count(W)
+def strokes(src):
+    svg = figures('plot(1:2, type = "n"); ' + src)[-1][0]
+    return sum(d.count("M") for d in re.findall(r'<path d="([^"]*)" stroke="#FF0000"', svg))
+A = ["arrows(c(1, 1.5), 1, c(1, 1.5), 1%s)", "arrows(c(1, 1.2, 1.5), 1, c(1, 1.4, 1.5), 1%s)", "arrows(1, 1, 1, 1%s)", "arrows(1, 1, 2, 2%s)"]
+heads = ["", ", length = 1e-300"] + [", length = 0, code = %d" % k for k in (1, 2, 3)]
+print(json.dumps([[[warned(a % h), strokes(a % (h + ', col = "red"'))] for a in A] for h in heads]))
+`);
+  // (warnings and strokes in R 4.5.3's pdf(): two short arrows; a long one between two short; one short; one long)
+  const some = [[2, 2], [2, 5], [1, 1], [0, 3]], none = [[0, 2], [0, 3], [0, 1], [0, 1]];
+  assert.deepEqual(got, [some, some, none, none, none]);
+});

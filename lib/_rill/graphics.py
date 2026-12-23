@@ -2289,6 +2289,8 @@ def arrows(sess, call, args):
     quads = _pairs(args, "arrows", call)
     col = _plain_col(args, "arrows", fmt.deparse(call), ["arrows"])
     lwd = _lwd(args, "arrows")
+    if not length:
+        code = 0  # (no heads and no warning, however short the arrow: R 4.5.3)
     if code:
         # (?arrows, Details: no heads, with a warning, on an arrow shorter than 1/1000 inch, whose direction rounding
         # can hide; its shaft is drawn, a dot. R 4.5.3 warns at 0.000999 inch and not at 0.001001, in one plot
@@ -2296,7 +2298,9 @@ def arrows(sess, call, args):
         sx, sy = page.usr[1] - page.usr[0], page.usr[3] - page.usr[2]
         long = [math.hypot((q[2] - q[0]) / sx * page.pin[0], (q[3] - q[1]) / sy * page.pin[1]) > 1e-3 for q in quads]
         if not all(long):
-            sess.warn("zero-length arrow is of indeterminate angle and so skipped", call)
+            # (one warning for each, R 4.5.3)
+            for _ in range(long.count(False)):
+                sess.warn("zero-length arrow is of indeterminate angle and so skipped", call)
             _drawn(sess, page, ("segments", [q for q, k in zip(quads, long) if not k], col, 0, lwd, 0.0, 0.0))
             quads = [q for q, k in zip(quads, long) if k]
             if not quads:
