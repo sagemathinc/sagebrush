@@ -83,6 +83,36 @@
    "status": 1,
    "stderr": "Error in regexec(\"(\", \"a\") : regcomp error: 'Missing ')''\nCalls: f -> regexec\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-through",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\" \"2\" \n[1] \"abc\"\n"
+  },
+  {
+   "id": "regmatches-assign-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"av\" \"bv\"\n     [,1] [,2]\n[1,] \"av\" \"bv\"\n"
+  },
+  {
+   "id": "regmatches-assign-nothing-matches",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p   q \n\"a\"  NA \n"
+  },
+  {
+   "id": "regmatches-assign-na-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"aZ\" \"NA\"\n"
+  },
+  {
+   "id": "regmatches-assign-list-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"aa\" \"b3\"\n[1] \"N\"\n"
   }
  ],
  "file": "rill-tests/str/test_804.R",

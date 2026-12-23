@@ -19,6 +19,7 @@ BUDGET = 2 * 10 ** 8       # steps of the backtracking engine, at worst, for one
 MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
 MAX_NODES = 400         # positions of the automaton
 MAX_STATES = 1500       # states looked at to decide the longest match
+MAX_STEPS = 600000      # steps of that decision, shared by the patterns of one call
 MAX_ALPHABET = 256      # different characters that aren't ASCII, in the texts of a pattern with classes
 REPEAT_MAX = 255        # the default dialect's own limit in {m,n}
 
@@ -338,7 +339,7 @@ class _Parser:
                     self.bad("Unknown character class name")
                 ivs.extend(self.cls(name))
                 i = k + 2
-                if p.startswith("-", i) and not p.startswith("-]", i):
+                if self.dangling(i):
                     self.bad("Invalid character range")
                 continue
             lo, i, whole = self.member(p, i)
@@ -360,7 +361,7 @@ class _Parser:
                     if self.perl:
                         self.refuse("this range")
                     self.bad("Invalid character range")
-                if p.startswith("-", i) and not p.startswith("-]", i):
+                if self.dangling(i):
                     if self.perl:
                         self.refuse("this range")
                     self.bad("Invalid character range")
@@ -368,10 +369,24 @@ class _Parser:
         self.i = i + 1
         if self.fold:
             ivs = [iv for one in ivs for iv in _fold((one,))]
-        apart, ivs = sum(hi - lo + 1 for lo, hi in ivs), _union(ivs)
-        if negated and not self.perl and apart != sum(hi - lo + 1 for lo, hi in ivs):
-            self.refuse("a negated bracket whose members overlap")  # ("[^aa-c]" finds "b" in R 4.5.3)
+        if negated and not self.perl:
+            # (R 4.5.3: "[^aa-c]" finds "b" and "[^a-cb-d]" finds "d"; one inside another, as in "[^a-cb]", is well)
+            before = None
+            for lo, hi in sorted(set(ivs)):
+                if before and lo <= before[1] and (lo == before[0] or hi > before[1]):
+                    self.refuse("a negated bracket whose members overlap")
+                if not before or hi > before[1]:
+                    before = lo, hi
+        ivs = _union(ivs)
         return _negate(ivs) if negated else ivs
+
+    def dangling(self, i):
+        """Whether the range or class that ends at i is followed by a "-" that can't start a member of its own (the
+        default dialect reads "[a-c--z]" as a-c and the range from "-" to "z")."""
+        p = self.p
+        if not p.startswith("-", i) or p.startswith("-]", i):
+            return False
+        return self.perl or not p.startswith("--", i) or p[i + 2:i + 3] in ("", "]")
 
     def member(self, p, i):
         """One character of a bracket expression: (its code, the next place, None), or a class: (None, next, set)."""
@@ -561,18 +576,23 @@ class _Cost:
     def visit(self, node, after, final):
         """(ways, work) of node; after: what can follow it; final: nothing that could fail follows it."""
         kind = node[0]
-        if kind in ("set", "at"):
+        if kind == "set":
             return 1, 1
+        if kind == "at":
+            return 1, 8 if node[1] in _WORDS else 1  # (a word boundary is written as several lookarounds)
         if kind == "look":
-            return 1, 1 + self.visit(node[3], (), False)[1]
+            return 1, 3 + self.visit(node[3], (), False)[1]
         if kind == "group":
             return self.visit(node[1], after, final)
         if kind == "cat":
-            ways, work = 1, 0
+            ways, work, tests = 1, 0, 0  # (tests: the assertions next, tried again at each end a repeat offers)
             for n in reversed(node[1]):
                 w, k = self.visit(n, after, final)
+                if n[0] != "at":
+                    k *= 1 + tests
                 ways, work = w * ways, k + w * work
                 f, empty = self.first(n)
+                tests = tests + k if n[0] == "at" else tests if empty else 0
                 after = _union(f + after) if empty else f
                 final = final and n[0] == "rep" and n[2] == 0
             return ways, work
@@ -639,7 +659,7 @@ class _Cost:
         return (hi - lo + 1) * w ** hi, k * hi * w ** hi
 
     def bound(self, texts, anchored):
-        """The steps for these texts, at worst."""
+        """The steps to search these texts once, at worst; anchored: from their start only."""
         import re
         sizes = {}
         for s in texts:
@@ -727,13 +747,14 @@ class _Automaton:
         return then
 
 
-def _always_longest(tree, limit=MAX_STATES):
+def _always_longest(tree, share=1):
     """Whether the first match, in the order a backtracking engine tries, always ends where the longest one does.
 
     Both are followed at once, over every text: the threads in order of priority, cut after one that has matched
     (what the first match can still be), and all of them (what the longest can be).  They part exactly where the
-    full set has matched and the ordered one hasn't."""
+    full set has matched and the ordered one hasn't.  share: how many patterns the call has, for MAX_STEPS."""
     a = _Automaton(tree)
+    left = MAX_STEPS // share
     words = any(n[0] == "at" and n[1] in _WORDS for n in a.nodes)
     cuts = {0, TOP + 1}
     for ivs in [n[1] for n in a.nodes if n[0] == "set"] + ([_CLASS["word"]] if words else []):
@@ -749,6 +770,10 @@ def _always_longest(tree, limit=MAX_STATES):
             letters.append(c)
     if len(letters) > 64:
         return False
+    # (the letters each set holds)
+    held = {ivs: frozenset(c for c in letters if _has(ivs, c)) for ivs in sets}
+    nexts = {k: (held[n[1]], n[2]) for k, n in enumerate(a.nodes) if n[0] == "set"}
+    word = frozenset(c for c in [65, 32] + letters if _has(_CLASS["word"], c))
 
     def holds(kind, prev, nxt):
         # (prev: None at the start of the text, "" at a restart, where ^ doesn't hold)
@@ -757,13 +782,13 @@ def _always_longest(tree, limit=MAX_STATES):
         if kind == "end":
             return nxt is None
         edge = prev is None or prev == "" or nxt is None
-        w1 = isinstance(prev, int) and _has(_CLASS["word"], prev)
-        w2 = nxt is not None and _has(_CLASS["word"], nxt)
+        w1, w2 = prev in word, nxt in word
         return {"word": edge or w1 != w2, "inside": not edge and w1 == w2, "opens": w2 and not w1,
                 "closes": w1 and not w2}[kind]
 
     def close(kernel, prev, nxt, cut):
         """The set nodes reached from kernel, in order, and whether a match is; cut: nothing after the match."""
+        nonlocal left
         out, done, matched = [], set(), False
         stack = list(reversed(kernel))
         while stack:
@@ -783,6 +808,7 @@ def _always_longest(tree, limit=MAX_STATES):
                 matched = True
                 if cut:
                     break
+        left -= len(done) + 5
         return out, matched
 
     # (a search starts at the start of the text, after a match, or after any character)
@@ -797,13 +823,15 @@ def _always_longest(tree, limit=MAX_STATES):
                 return False
             if c is None:
                 continue
-            step = lambda ks: tuple(dict.fromkeys(a.nodes[k][2] for k in ks if _has(a.nodes[k][1], c)))
+            if left < 0:
+                return False
+            step = lambda ks: tuple(dict.fromkeys(nexts[k][1] for k in ks if c in nexts[k][0]))
             nf = tuple(sorted(step(f)))
             if not nf:
                 continue
-            state = (step(r), nf, (65 if _has(_CLASS["word"], c) else 32) if words else 0)
+            state = (step(r), nf, (65 if c in word else 32) if words else 0)
             if state not in known:
-                if len(known) >= limit:
+                if len(known) >= MAX_STATES:
                     return False
                 known.add(state)
                 todo.append(state)
@@ -948,9 +976,9 @@ def _ambiguous(tree):
 _ready = {}
 
 
-def prepare(p, fn, perl=False, fold=False, groups=False, extra=()):
+def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
     """Pattern p's (tree, parser), refused where no text could make it run; extra: the characters of the texts that
-    aren't ASCII, for the default dialect's classes."""
+    aren't ASCII, for the default dialect's classes; share: how many patterns the call has."""
     key = (p, fn, perl, fold, groups, extra)
     got = _ready.get(key)
     if got is not None:
@@ -971,10 +999,10 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=()):
             if any(n[0] == "rep" and n[4] for n in varies):
                 if len(varies) > 1 or not _plain_lazy(tree, varies[0]):
                     raise NotSupported(hard)
-            elif varies and not _always_longest(tree):
+            elif varies and not _always_longest(tree, share):
                 # (the longer branch first, where their lengths are fixed: Mr|Mrs as Mrs|Mr)
                 tree = _longer_first(tree if groups else _uncaptured(tree))
-                if not _always_longest(tree):
+                if not _always_longest(tree, share):
                     raise NotSupported(hard)
             if groups and parser.groups and _ambiguous(tree):
                 raise NotSupported(hard)
@@ -991,21 +1019,22 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=()):
     return tree, parser
 
 
-def check(p, fn, perl, fold, groups):
+def check(p, fn, perl, fold, groups, share=1):
     """Refuse p before the call's arguments run, if no text could make it run."""
     try:
-        prepare(p, fn, perl, fold, groups)
+        prepare(p, fn, perl, fold, groups, (), share)
     except _Invalid:
         pass  # (R's own error, when the call runs)
 
 
-def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=False):
+def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=False, share=1):
     """Pattern p for texts (a list, None for NA), or R's warning and error, or a refusal.  groups: whether what the
-    pattern's groups match is asked for; wide: whether some text or pattern elsewhere in the call isn't ASCII."""
+    pattern's groups match is asked for; wide: whether some text or pattern elsewhere in the call isn't ASCII;
+    share: how many patterns the call has."""
     what = fn + "()"
     ascii_only = not wide and p.isascii() and all(s is None or s.isascii() for s in texts)
     try:
-        tree, parser = prepare(p, fn, perl, fold, groups)
+        tree, parser = prepare(p, fn, perl, fold, groups, (), share)
         if not ascii_only:
             if parser.fold:
                 raise NotSupported("%s ignoring case in text that isn't ASCII" % what)
@@ -1021,7 +1050,7 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
                         odd.update(c for c in s if c > "\x7f")
                         if len(odd) > MAX_ALPHABET:
                             raise NotSupported("%s with a character class, on text in this many characters" % what)
-                tree, parser = prepare(p, fn, perl, fold, groups, tuple(sorted(map(ord, odd))))
+                tree, parser = prepare(p, fn, perl, fold, groups, tuple(sorted(map(ord, odd))), share)
     except _Invalid as err:
         shown = "invalid regular expression '%s'" % p
         if perl:
@@ -1033,11 +1062,15 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
             raise RError("invalid regular expression, reason '%s'" % err.args, call) from None
         sess.warn("TRE pattern compilation error '%s'" % err.args, call)
         raise RError("%s, reason '%s'" % (shown, err.args[0]), call) from None
-    anchored = tree == ("at", "start") or tree[0] == "cat" and tree[1][:1] == [("at", "start")]
+    # (strsplit searches the rest after each piece as a text of its own, where ^ holds again)
+    anchored = fn != "strsplit" and (
+        tree == ("at", "start") or tree[0] == "cat" and tree[1][:1] == [("at", "start")])
+    # (these count their matches before they build the result)
+    passes = 2 if fn in ("sub", "gsub", "strsplit", "gregexpr") else 1
     rx = Regex(tree, parser.groups if groups else 0, perl, not perl and not ascii_only)
     cost = _Cost(tree)
     try:
-        if cost.bound(texts, anchored) > BUDGET or cost.turns > MAX_TURNS:
+        if passes * cost.bound(texts, anchored) > BUDGET or cost.turns > MAX_TURNS:
             raise _Costly()
     except _Costly:
         raise NotSupported("%s with this regular expression on text this long" % what) from None

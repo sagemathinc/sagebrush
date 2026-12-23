@@ -33,3 +33,13 @@ gregexpr("(", "é")
 #-- regexec-invalid
 f <- function() regexec("(", "a")
 f()
+#-- regmatches-assign-through
+x <- c("ab", "b"); m <- regexpr("b", x); regmatches(x, m)[2] <- "2"; x; y <- "abc"; names(regmatches(y, gregexpr("b", y))) <- "k"; y
+#-- regmatches-assign-matrix
+x <- matrix(c("a1", "b2"), 1); y <- x; regmatches(x, gregexpr("[0-9]", x)) <- "v"; x; regmatches(y, regexpr("[0-9]", y)) <- "v"; y
+#-- regmatches-assign-nothing-matches
+x <- c(p = "a", q = NA); m <- regexpr("[0-9]", x); regmatches(x, m) <- toupper(regmatches(x, m)); x
+#-- regmatches-assign-na-match
+x <- c("a1", "b2"); regmatches(x, gregexpr("[0-9]", c("a1", NA))) <- "Z"; x
+#-- regmatches-assign-list-kinds
+x <- c("a1", "b2"); regmatches(x, gregexpr("[0-9]", x)) <- list(c("a", NA), 3L); x; z <- "k=v"; regmatches(z, regexec("\\w=\\w", z)) <- "N"; z
