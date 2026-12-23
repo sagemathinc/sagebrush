@@ -1042,7 +1042,7 @@ class Picture {
   }
   // where: {at: text of a point}, {canvas: point}, or {path: {spec, cur, seg}} (a node on a path)
   // (the styles a node's options define are the node's; an anchor, above and the like too, is its path's or its scope's
-  //  until it has its own, but not their pos, name, label or distance)
+  //  until it has its own, but not their name, label or distance, nor yet their pos, which TeX does take over between two points)
   node(spec, st0, where) { return this.styleGroup(() => this.node1(spec, st0, where)); }
   node1(spec, st0, where) {
     if (++this.nodeCount > TIKZ_LIMITS.NODES) fail("more than " + TIKZ_LIMITS.NODES + " nodes in a picture");
